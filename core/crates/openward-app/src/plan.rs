@@ -70,6 +70,33 @@ pub struct Plan {
     pub coding: crate::charset::Coding,
 }
 
+/// The trust and authentication authority under which an SSH connection
+/// was made. Routing equivalence alone is not enough to share a session:
+/// two saved hosts can name the same server while deliberately using
+/// different pins, identities, agents, or proxy configuration.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ReuseProfile {
+    hops: Vec<ReuseHop>,
+    agent_forward: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ReuseHop {
+    host: Option<ItemId>,
+    address: String,
+    port: u16,
+    user: String,
+    identity_files: Vec<PathBuf>,
+    certificate_files: Vec<PathBuf>,
+    identities_only: bool,
+    agent: Option<PathBuf>,
+    proxy_command: Option<String>,
+    proxy: Option<openward_ssh::proxy::Proxy>,
+    host_key_policy: HostKeyPolicy,
+    known_hosts: Vec<PathBuf>,
+    legacy_host_keys: bool,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum PlanError {
     #[error(transparent)]
@@ -89,8 +116,8 @@ pub enum PlanError {
 }
 
 impl Plan {
-    /// Who connects where, and through what. Plans with the same key can
-    /// share one connection: a terminal and the SFTP browser of a host.
+    /// Who connects where, and through what, for route-scoped UI state.
+    /// Connection reuse additionally requires [`Self::reuse_profile`].
     pub fn key(&self) -> String {
         let key = self.ssh_key();
         match self.protocol {
@@ -113,6 +140,31 @@ impl Plan {
             (Some(command), _) => format!("{} via {command}", hops.join(" > ")),
             (None, Some(p)) => format!("{} via proxy {}", hops.join(" > "), p.address()),
             (None, None) => hops.join(" > "),
+        }
+    }
+
+    pub(crate) fn reuse_profile(&self) -> ReuseProfile {
+        ReuseProfile {
+            hops: self
+                .hops
+                .iter()
+                .map(|hop| ReuseHop {
+                    host: hop.host,
+                    address: hop.address.clone(),
+                    port: hop.port,
+                    user: hop.user.clone(),
+                    identity_files: hop.identity_files.clone(),
+                    certificate_files: hop.certificate_files.clone(),
+                    identities_only: hop.identities_only,
+                    agent: hop.agent.clone(),
+                    proxy_command: hop.proxy_command.clone(),
+                    proxy: hop.proxy.clone(),
+                    host_key_policy: hop.host_key_policy,
+                    known_hosts: hop.known_hosts.clone(),
+                    legacy_host_keys: hop.legacy_host_keys,
+                })
+                .collect(),
+            agent_forward: self.agent_forward,
         }
     }
 
@@ -496,6 +548,70 @@ mod tests {
             hop.identity_files[0],
             PathBuf::from("/home/ana/.ssh/id_ed25519")
         );
+    }
+
+    #[test]
+    fn reuse_profile_separates_saved_hosts_trust_and_authentication() {
+        use openward_ssh::proxy::{Proxy as SshProxy, ProxyKind};
+
+        let mut v = Vault::open_in_memory().unwrap();
+        let host = host(&mut v, "shared", None, Settings::default());
+        let base = Plan::for_host(&v, host, &local()).unwrap();
+        let other = host(&mut v, "other", None, Settings::default());
+        let profile = base.reuse_profile();
+        let separate = |plan: Plan| assert_ne!(profile, plan.reuse_profile());
+
+        let mut changed = base.clone();
+        changed.hops[0].host = Some(other);
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].host_key_policy = HostKeyPolicy::Strict;
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].known_hosts = vec![PathBuf::from("/strict/known_hosts")];
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].identity_files = vec![PathBuf::from("/keys/restricted")];
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].certificate_files = vec![PathBuf::from("/keys/restricted-cert.pub")];
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].identities_only = !changed.hops[0].identities_only;
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].agent = Some(PathBuf::from("/tmp/other-agent.sock"));
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].legacy_host_keys = !changed.hops[0].legacy_host_keys;
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].proxy = Some(SshProxy {
+            kind: ProxyKind::Socks5,
+            host: "proxy.example.com".into(),
+            port: 1080,
+            user: Some("ana".into()),
+            password: None,
+        });
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.agent_forward = !changed.agent_forward;
+        separate(changed);
+
+        let mut ordinary = base.clone();
+        ordinary.term = "screen".into();
+        ordinary.hops[0].keepalive = Some(Duration::from_secs(60));
+        ordinary.hops[0].read_os_release = !ordinary.hops[0].read_os_release;
+        assert_eq!(profile, ordinary.reuse_profile());
     }
 
     #[test]

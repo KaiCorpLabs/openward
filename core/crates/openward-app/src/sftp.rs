@@ -6,7 +6,6 @@
 //! Transfers are the app's, not the browser's: closing a browser leaves
 //! them running, on the connection they had.
 
-use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -20,7 +19,7 @@ use crate::alive::{self, Timing};
 use crate::connect::{self, Ctx, lock};
 use crate::events::{Event, Failure, Stage};
 use crate::live::Live;
-use crate::plan::Plan;
+use crate::plan::{Plan, ReuseProfile};
 use crate::{RECONNECT_ATTEMPTS, reconnect_delay};
 
 pub use openward_sftp::Error as SftpError;
@@ -34,20 +33,40 @@ pub struct Sftp {
     task: Mutex<Option<JoinHandle<()>>>,
 }
 
-/// The links in use, by plan key: a browser opened again for a host takes
-/// up the link its transfers were left on, so they can go on.
+/// The links in use, by security profile: a browser opened again for the
+/// same host and authority takes up the link its transfers were left on.
 #[derive(Default)]
-pub(crate) struct Links(Mutex<HashMap<String, Weak<Link>>>);
+pub(crate) struct Links(Mutex<Vec<(ReuseProfile, Weak<Link>)>>);
 
 impl Links {
-    pub fn get(&self, key: &str, label: &str) -> Arc<Link> {
+    pub fn get(
+        &self,
+        plan: &Plan,
+        label: &str,
+        still_trusted: impl Fn(&Live) -> bool,
+    ) -> Arc<Link> {
         let mut links = lock(&self.0);
-        links.retain(|_, w| w.strong_count() > 0);
-        if let Some(link) = links.get(key).and_then(Weak::upgrade) {
-            return link;
+        links.retain(|(_, weak)| weak.strong_count() > 0);
+        let profile = plan.reuse_profile();
+        if let Some(index) = links
+            .iter()
+            .position(|(candidate, _)| candidate == &profile)
+        {
+            if let Some(link) = links[index].1.upgrade() {
+                match link.kept::<Live>() {
+                    Some(live) if still_trusted(&live) => return link,
+                    // A connection for this profile is still being made.
+                    None if link.get().is_none() => return link,
+                    _ => {
+                        links.remove(index);
+                    }
+                }
+            } else {
+                links.remove(index);
+            }
         }
         let link = Link::new(label);
-        links.insert(key.to_owned(), Arc::downgrade(&link));
+        links.push((profile, Arc::downgrade(&link)));
         link
     }
 }
@@ -259,13 +278,12 @@ async fn session(plan: &Plan, ctx: &Ctx, link: &Link) -> (Option<Failure>, bool)
     sink.send(Event::Route {
         hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
     });
-    let key = plan.key();
-    let live = match ctx.live.find(&key) {
+    let live = match ctx.reusable(plan) {
         Some(live) => live,
         None => match connect::run(plan, ctx).await {
             Ok(sessions) => {
                 let live = Live::new(plan, sessions, ctx.runtime.clone());
-                ctx.live.add(key, &live);
+                ctx.live.add(&live);
                 ctx.learn_systems(plan, &live);
                 ctx.autostart(plan, &live).await;
                 live

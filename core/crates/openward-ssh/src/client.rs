@@ -148,6 +148,10 @@ impl Info {
 
 struct Shared {
     info: Info,
+    /// The key or certificate the server actually presented. Reusers need
+    /// the full value, not only its display fingerprint, to re-evaluate it
+    /// against the trust sources in force when they ask for the session.
+    server_key: Option<PublicKeyOrCertificate>,
     /// Remote forward port on the server → local address it leads to, and
     /// how many connections are going through it.
     remote_forwards: HashMap<u32, (String, u16, Arc<AtomicU32>)>,
@@ -255,8 +259,12 @@ impl client::Handler for Handler {
             let types = types.iter().map(ToString::to_string).collect();
             (verdict, plain, types)
         };
-        self.shared.lock().unwrap().info.host_key_fingerprint =
-            key.fingerprint(russh::keys::HashAlg::Sha256).to_string();
+        {
+            let mut shared = self.shared.lock().unwrap();
+            shared.server_key = Some(copy_server_key(offered));
+            shared.info.host_key_fingerprint =
+                key.fingerprint(russh::keys::HashAlg::Sha256).to_string();
+        }
         // The key's own verdict: the plain key's, after a bad certificate.
         let own = plain.clone().unwrap_or_else(|| verdict.clone());
         if own.trusted() {
@@ -595,6 +603,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
     let config = Arc::new(config);
     let shared = Arc::new(Mutex::new(Shared {
         info: Info::default(),
+        server_key: None,
         remote_forwards: HashMap::new(),
         started,
         asking: false,
@@ -1160,6 +1169,16 @@ impl Session {
         self.shared.lock().unwrap().info.clone()
     }
 
+    /// The host key or certificate accepted when this transport opened.
+    pub fn server_key(&self) -> Option<PublicKeyOrCertificate> {
+        self.shared
+            .lock()
+            .unwrap()
+            .server_key
+            .as_ref()
+            .map(copy_server_key)
+    }
+
     fn done(&self, outcome: Outcome) -> Outcome {
         if outcome.success() {
             let mut shared = self.shared.lock().unwrap();
@@ -1542,6 +1561,18 @@ impl Session {
             .handle
             .disconnect(russh::Disconnect::ByApplication, "", "en")
             .await;
+    }
+}
+
+fn copy_server_key(key: &PublicKeyOrCertificate) -> PublicKeyOrCertificate {
+    match key {
+        PublicKeyOrCertificate::PublicKey { key, hash_alg } => PublicKeyOrCertificate::PublicKey {
+            key: key.clone(),
+            hash_alg: *hash_alg,
+        },
+        PublicKeyOrCertificate::Certificate(certificate) => {
+            PublicKeyOrCertificate::Certificate(certificate.clone())
+        }
     }
 }
 
