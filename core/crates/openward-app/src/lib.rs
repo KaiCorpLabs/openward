@@ -499,8 +499,7 @@ impl App {
         };
         let ctx = self.ctx(&sink);
         self.runtime.spawn(async move {
-            let key = plan.key();
-            let live = match ctx.live.find(&key) {
+            let live = match ctx.reusable(&plan) {
                 Some(live) => live,
                 None => {
                     ctx.sink.send(Event::Route {
@@ -509,7 +508,7 @@ impl App {
                     match connect::run(&plan, &ctx).await {
                         Ok(sessions) => {
                             let live = Live::new(&plan, sessions, ctx.runtime.clone());
-                            ctx.live.add(key, &live);
+                            ctx.live.add(&live);
                             ctx.learn_systems(&plan, &live);
                             live
                         }
@@ -568,7 +567,7 @@ impl App {
     /// next one.
     async fn learn_system(&self, host: ItemId) -> anyhow::Result<bool> {
         let plan = self.plan(host)?.ssh()?;
-        let Some(live) = self.live.find(&plan.key()) else {
+        let Some(live) = connect::reusable(&plan, &self.live, &self.vault, &self.security) else {
             return Ok(false);
         };
         let vault = Arc::clone(&self.vault);
@@ -713,11 +712,14 @@ impl App {
         sink: Arc<dyn EventSink>,
     ) -> Result<(), PlanError> {
         let gate = self.security.gate();
-        let _permission = gate.read()?;
+        let permission = gate.read()?;
 
         let plan = target.plan(&self.vault(), &self.local)?.ssh()?;
+        drop(permission);
         let label = plan.hops.last().map_or("", |h| h.label.as_str());
-        let link = self.links.get(&plan.key(), label);
+        let link = self.links.get(&plan, label, |live| {
+            connect::reusable_live(&plan, live, &self.vault, &self.security)
+        });
         let (vault, local) = (Arc::clone(&self.vault), self.local.clone());
         let plan_of = move || {
             target
@@ -1156,7 +1158,7 @@ async fn session(
     sink.send(Event::Route {
         hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
     });
-    let live = match reuse.then(|| ctx.live.find(&plan.key())).flatten() {
+    let live = match reuse.then(|| ctx.reusable(plan)).flatten() {
         // Up already: its tunnels and the system it learnt are there.
         Some(live) => live,
         None => {
@@ -1165,7 +1167,7 @@ async fn session(
                 Err(failure) => return (None, Some(failure), false),
             };
             // An SFTP browser for the same host can go over it.
-            ctx.live.add(plan.key(), &live);
+            ctx.live.add(&live);
             ctx.learn_systems(plan, &live);
             ctx.autostart(plan, &live).await;
             live

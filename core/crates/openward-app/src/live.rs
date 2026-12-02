@@ -11,7 +11,7 @@ use tokio::runtime::Handle;
 
 use crate::connect::lock;
 use crate::events::{Connected, Trust};
-use crate::plan::Plan;
+use crate::plan::{Plan, ReuseProfile};
 
 pub(crate) struct Live {
     /// Jumps first, the target last: each runs over the one before.
@@ -19,6 +19,8 @@ pub(crate) struct Live {
     /// What the status bar says about it.
     pub connected: Connected,
     runtime: Handle,
+    /// Trust and authentication settings under which `sessions` opened.
+    reuse_profile: ReuseProfile,
     /// The server stopped answering: nothing should use it any more.
     lost: AtomicBool,
 }
@@ -51,6 +53,7 @@ impl Live {
             sessions,
             connected,
             runtime,
+            reuse_profile: plan.reuse_profile(),
             lost: AtomicBool::new(false),
         })
     }
@@ -105,6 +108,10 @@ impl Live {
     pub fn runtime(&self) -> &Handle {
         &self.runtime
     }
+
+    pub(crate) fn matches(&self, plan: &Plan) -> bool {
+        self.reuse_profile == plan.reuse_profile()
+    }
 }
 
 /// How long saying goodbye to a server may take.
@@ -123,24 +130,29 @@ impl Drop for Live {
     }
 }
 
-/// The connections that are up, by plan key.
+/// Connections that are up. A live session itself carries the complete
+/// trust and authentication profile that is allowed to reuse it.
 #[derive(Default)]
 pub(crate) struct Registry {
-    live: Mutex<Vec<(String, Weak<Live>)>>,
+    live: Mutex<Vec<Weak<Live>>>,
 }
 
 impl Registry {
-    /// A connection up for `key`, if any.
-    pub fn find(&self, key: &str) -> Option<Arc<Live>> {
-        let mut live = lock(&self.live);
-        live.retain(|(_, w)| w.strong_count() > 0);
-        live.iter()
-            .filter(|(k, _)| k == key)
-            .filter_map(|(_, w)| w.upgrade())
-            .find(|l| !l.is_closed())
+    /// An open connection with the same security profile whose host keys
+    /// also pass the caller's current trust check.
+    pub fn find(&self, plan: &Plan, still_trusted: impl Fn(&Live) -> bool) -> Option<Arc<Live>> {
+        let candidates = {
+            let mut live = lock(&self.live);
+            live.retain(|weak| weak.strong_count() > 0);
+            live.iter()
+                .filter_map(Weak::upgrade)
+                .filter(|live| live.matches(plan) && !live.is_closed())
+                .collect::<Vec<_>>()
+        };
+        candidates.into_iter().find(|live| still_trusted(live))
     }
 
-    pub fn add(&self, key: String, conn: &Arc<Live>) {
-        lock(&self.live).push((key, Arc::downgrade(conn)));
+    pub fn add(&self, conn: &Arc<Live>) {
+        lock(&self.live).push(Arc::downgrade(conn));
     }
 }
