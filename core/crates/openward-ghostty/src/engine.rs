@@ -1169,10 +1169,11 @@ impl TermEngine for GhosttyEngine {
     }
 
     fn resize(&mut self, size: Size) {
+        let (width, height) = self.effects().cell_px;
         // SAFETY: valid terminal.
         unsafe {
             ok(
-                sys::ghostty_terminal_resize(self.term, size.cols, size.rows, CELL_W_PX, CELL_H_PX),
+                sys::ghostty_terminal_resize(self.term, size.cols, size.rows, width, height),
                 "resize",
             );
         }

@@ -133,13 +133,13 @@ impl Files {
         Ok(())
     }
     fn doc_path(&self, name: &str) -> io::Result<PathBuf> {
-        if !["history", "recent"].contains(&name) {
+        if !LOCAL_DOCUMENTS.contains(&name) {
             return Err(err("unknown document"));
         }
         Ok(self.root.join(format!("{name}.json")))
     }
     pub fn migrate_documents(&self) -> io::Result<()> {
-        for name in ["history", "recent"] {
+        for &name in LOCAL_DOCUMENTS {
             for suffix in [".json", ".json.tmp", ".json.bad"] {
                 let path = self.root.join(format!("{name}{suffix}"));
                 let Some(bytes) = read_optional(&path, MAX_LOCAL_BYTES + 45)? else {
@@ -206,6 +206,7 @@ impl Files {
         }
     }
 }
+const LOCAL_DOCUMENTS: &[&str] = &["history", "recent", "ssh_sessions"];
 pub(crate) fn valid_id(id: &str) -> io::Result<()> {
     let parsed = id.parse::<crate::vault::proto::ItemId>().map_err(err)?;
     if parsed.to_string() != id {

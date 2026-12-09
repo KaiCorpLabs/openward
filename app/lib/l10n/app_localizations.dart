@@ -3902,6 +3902,24 @@ abstract class AppLocalizations {
   /// **'Lo que conecte a {here} llega a {dest} como si saliera de {host}.'**
   String localSentence(String here, String dest, String host);
 
+  /// No description provided for @keepLocalTerminals.
+  ///
+  /// In es, this message translates to:
+  /// **'Conservar terminales locales al salir'**
+  String get keepLocalTerminals;
+
+  /// No description provided for @keepLocalTerminalsHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión.'**
+  String get keepLocalTerminalsHelp;
+
+  /// No description provided for @keepLocalTerminalsMissing.
+  ///
+  /// In es, this message translates to:
+  /// **'Instala GNU Screen en este equipo para conservar los terminales locales.'**
+  String get keepLocalTerminalsMissing;
+
   /// No description provided for @localShell.
   ///
   /// In es, this message translates to:
@@ -6359,7 +6377,7 @@ abstract class AppLocalizations {
   /// No description provided for @persistentOn.
   ///
   /// In es, this message translates to:
-  /// **'Sí, en tmux: sigue tras un corte'**
+  /// **'Sí, recuperar con tmux al volver a abrir Openward'**
   String get persistentOn;
 
   /// No description provided for @persistentSession.

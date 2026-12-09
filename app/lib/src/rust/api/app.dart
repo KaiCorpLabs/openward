@@ -139,6 +139,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// False for a session still going on.
   Future<bool> deleteLog({required String id});
 
+  Future<List<String>> detachedLocalSessions();
+
   Future<void> disableNative();
 
   Future<void> enableNative({required bool linuxAck});
@@ -291,6 +293,9 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// The `known_hosts` file OpenWard reads, as the UI names it.
   String knownHostsFile();
 
+  /// A local multiplexer is available for new persistent terminals.
+  bool localPersistenceAvailable();
+
   Future<void> lockVault();
 
   LogEntry? log({required String id});
@@ -346,6 +351,12 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   /// A player for a recording, at its start.
   Future<LogPlayer> openLog({required String id, required int scrollback});
+
+  Stream<SessionEvent> openPersistentLocal({
+    required TerminalSession session,
+    String? resume,
+    required int scrollback,
+  });
 
   /// Opens the serial port at `path` in `session`. In Dart this returns
   /// the stream of its events, as for a host: connected, or closed with
@@ -465,6 +476,13 @@ abstract class OpenWard implements RustOpaqueInterface {
   });
 
   Future<void> resumeLegacyVault();
+
+  /// Reconnects a saved host to its existing tmux session after app exit.
+  Stream<SessionEvent> resumeSsh({
+    required TerminalSession session,
+    required String hostId,
+    required String tmux,
+  });
 
   void resumeTransfer({required BigInt id});
 

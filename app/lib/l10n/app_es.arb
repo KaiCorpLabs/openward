@@ -2043,6 +2043,9 @@
       }
     }
   },
+  "keepLocalTerminals": "Conservar terminales locales al salir",
+  "keepLocalTerminalsHelp": "Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión.",
+  "keepLocalTerminalsMissing": "Instala GNU Screen en este equipo para conservar los terminales locales.",
   "localShell": "Local",
   "localTerminal": "Terminal local",
   "localUser": "tu usuario local",
@@ -2986,7 +2989,7 @@
     }
   },
   "persistentOff": "No",
-  "persistentOn": "Sí, en tmux: sigue tras un corte",
+  "persistentOn": "Sí, recuperar con tmux al volver a abrir Openward",
   "persistentSession": "Sesión persistente",
   "pickIdentity": "Elige una identidad o «Ninguna».",
   "pinField": "PIN",

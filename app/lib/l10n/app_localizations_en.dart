@@ -2524,6 +2524,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get keepLocalTerminals => 'Keep local terminals running on quit';
+
+  @override
+  String get keepLocalTerminalsHelp =>
+      'New local terminals keep running when you quit Openward and reopen when you return. Closing their tab or pane ends the session.';
+
+  @override
+  String get keepLocalTerminalsMissing =>
+      'Install GNU Screen on this computer to keep local terminals running.';
+
+  @override
   String get localShell => 'Local';
 
   @override
@@ -4056,7 +4067,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get persistentOff => 'No';
 
   @override
-  String get persistentOn => 'Yes, in tmux: it goes on after a cut';
+  String get persistentOn => 'Yes, resume in tmux when Openward reopens';
 
   @override
   String get persistentSession => 'Persistent session';

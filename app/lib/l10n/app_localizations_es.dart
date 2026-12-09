@@ -2527,6 +2527,17 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get keepLocalTerminals => 'Conservar terminales locales al salir';
+
+  @override
+  String get keepLocalTerminalsHelp =>
+      'Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión.';
+
+  @override
+  String get keepLocalTerminalsMissing =>
+      'Instala GNU Screen en este equipo para conservar los terminales locales.';
+
+  @override
   String get localShell => 'Local';
 
   @override
@@ -4071,7 +4082,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get persistentOff => 'No';
 
   @override
-  String get persistentOn => 'Sí, en tmux: sigue tras un corte';
+  String get persistentOn =>
+      'Sí, recuperar con tmux al volver a abrir Openward';
 
   @override
   String get persistentSession => 'Sesión persistente';
