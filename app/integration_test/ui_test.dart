@@ -950,7 +950,7 @@ Host web-1 web-2
       'the local session',
     );
     original.session.text(
-      text: "exec sh -c 'tag=42; echo before-\$tag-\$\$; while read line && [ \"\$line\" != end ]; do echo \$line-\$tag-\$\$; done'\n",
+      text: "exec sh -c 'tag=42; echo; echo before-\$tag-\$\$; while read line && [ \"\$line\" != end ]; do echo \$line-\$tag-\$\$; done'\n",
     );
     String? pid;
     await _until(tester, () {
@@ -985,7 +985,7 @@ Host web-1 web-2
     await _until(tester, () => resumed.phase == Phase.closed, 'shell exit');
     await tester.tap(find.text('Reiniciar').first);
     await _until(tester, () => resumed.phase == Phase.running, 'a fresh shell');
-    resumed.session.text(text: "echo restarted-\$\$\n");
+    resumed.session.text(text: "echo; echo restarted-\$\$\n");
     await _until(tester, () {
       final match = RegExp(
         r'^restarted-(\d+)$',
