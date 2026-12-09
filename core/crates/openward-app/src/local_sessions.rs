@@ -302,15 +302,13 @@ mod tests {
             app.open_persistent_local(&term, None, 1000, Arc::new(Sink))
                 .unwrap();
             // A foreground application with state held only in its memory.
-            term.text("sh -c 'tag=42; echo ready-$tag-$$; while read line; do echo $line-$tag-$$; done'\n");
-            wait_for(&term, "ready-42-");
+            term.text("sh -c 'tag=42; echo; echo ready-$tag-$$; echo started-$tag; while read line; do echo $line-$tag-$$; done'\n");
+            wait_for(&term, "started-42");
             let screen = term.screen_text();
             let pid = screen
                 .lines()
-                .find_map(|line| line.trim().strip_prefix("ready-42-"))
-                .unwrap()
-                .parse::<u32>()
-                .unwrap();
+                .find_map(|line| line.trim().strip_prefix("ready-42-")?.parse::<u32>().ok())
+                .unwrap_or_else(|| panic!("no foreground PID on screen:\n{screen}"));
             std::fs::write(Path::new(&profile).join("test-pid"), pid.to_string()).unwrap();
             return;
         }
