@@ -296,11 +296,12 @@ impl App {
         let gate = self.security.gate();
         let _permission = gate.read()?;
 
-        if resume.is_none()
-            && let Some(serial) = target.serial(&self.vault())?
-        {
-            self.open_serial_line(terminal, &target, serial, sink);
-            return Ok(());
+        if resume.is_none() {
+            let serial = target.serial(&self.vault())?;
+            if let Some(serial) = serial {
+                self.open_serial_line(terminal, &target, serial, sink);
+                return Ok(());
+            }
         }
         // Checked now so that a plan that cannot run fails at once.
         let plan = target.plan(&self.vault(), &self.local)?;
