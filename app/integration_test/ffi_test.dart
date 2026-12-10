@@ -42,12 +42,15 @@ void main() {
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('openward-ffi-');
+    addTearDown(() => dir.delete(recursive: true));
     app = await OpenWard.open(
       dataDir: '${dir.path}/data',
       requireOnboarding: false,
     );
+    addTearDown(() {
+      if (!app.isDisposed) app.dispose();
+    });
   });
-  tearDown(() => dir.delete(recursive: true));
 
   Future<void> until(bool Function() done, String what) async {
     final deadline = DateTime.now().add(const Duration(seconds: 10));
@@ -893,11 +896,15 @@ Host db
       dataDir: '${dir.path}/own',
       sshDir: ssh.path,
     );
+    addTearDown(own.dispose);
     await own.createHost(
       spec: const HostSpec(label: 'bastion', address: 'bastion.example.com'),
     );
     await own.trustHostKey(host: 'web.example.com', port: 2222, key: key);
-    expect(own.knownHostsFile(), file.path);
+    expect(
+      await FileSystemEntity.identical(own.knownHostsFile(), file.path),
+      isTrue,
+    );
 
     final rows = await own.knownHostRows(query: '');
     expect(await own.knownHostCount(), rows.length);
@@ -1032,6 +1039,7 @@ Host db
       dataDir: '${dir.path}/keys-data',
       home: home.path,
     );
+    addTearDown(mine.dispose);
     expect(await mine.keys(), isEmpty);
     final made = await mine.generateKey(
       name: 'id_ed25519',
@@ -1043,7 +1051,9 @@ Host db
     expect(made.key!.encrypted, isTrue);
     expect(made.key!.fingerprint, startsWith('SHA256:'));
     final private = File('${home.path}/.ssh/id_ed25519');
-    expect(private.statSync().modeString(), 'rw-------');
+    if (!Platform.isWindows) {
+      expect(private.statSync().modeString(), 'rw-------');
+    }
     final line = (await mine.publicKeyLine(path: '~/.ssh/id_ed25519'))!;
     expect(line, startsWith('ssh-ed25519 '));
     expect(line, endsWith(' ana@portatil'));
