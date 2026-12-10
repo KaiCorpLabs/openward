@@ -4751,6 +4751,8 @@
   "vaultDeviceUnlock": "Desbloquear con esta cuenta del sistema",
   "vaultDeviceError": "Clave del equipo no disponible. Desbloquea el llavero original del sistema y reinténtalo. La configuración no ha terminado; tus datos no se muestran.",
   "vaultProtectedStatus": "Cifrado · contraseña y kit configurados",
+  "newsDesktopTitle": "Pestañas y menús de escritorio",
+  "newsDesktopBody": "La pestaña activa se distingue mejor. En macOS puedes abrir una pestaña desde Archivo y mostrar u ocultar la barra lateral desde Ver.",
   "newsVaultTitle": "Elige cómo guardar tu vault",
   "newsVaultBody": "Al abrir un perfil sin cifrar puedes seguir en claro o elegir protección con contraseña o con el llavero del dispositivo. Puedes activar el cifrado más adelante en Ajustes › Seguridad.",
   "newsRecoveryTitle": "Recuperación y copias portables",

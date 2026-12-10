@@ -6692,6 +6692,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
 
   @override
+  String get newsDesktopTitle => 'Pestañas y menús de escritorio';
+
+  @override
+  String get newsDesktopBody =>
+      'La pestaña activa se distingue mejor. En macOS puedes abrir una pestaña desde Archivo y mostrar u ocultar la barra lateral desde Ver.';
+
+  @override
   String get newsVaultTitle => 'Elige cómo guardar tu vault';
 
   @override

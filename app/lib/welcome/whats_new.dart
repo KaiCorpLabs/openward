@@ -24,7 +24,7 @@ import '../window/shortcuts.dart';
 /// new logo, 0.3.1-beta.7 each server's system by its logo, 0.3.3-beta.1
 /// the session logs, 0.3.4-beta.1 Telnet and serial ports, Mosh, security
 /// keys, the terminal's options, suggestions, and snippets on several hosts.
-const newsVersion = '0.4.0-beta.2';
+const newsVersion = '0.4.0-beta.3';
 
 /// Who updated and has not seen this release's news yet.
 bool shouldShowNews(Settings s) => s.welcomed && s.seenNews != newsVersion;
@@ -49,8 +49,9 @@ class _WhatsNew extends StatelessWidget {
     String keys(String apple, String other) => macShortcuts ? apple : other;
     // Marked new: what came after who saw the news before.
     final items = [
-      (Icons.lock_outline, l.newsVaultTitle, l.newsVaultBody, true),
-      (Icons.restore, l.newsRecoveryTitle, l.newsRecoveryBody, true),
+      (Icons.desktop_windows, l.newsDesktopTitle, l.newsDesktopBody, true),
+      (Icons.lock_outline, l.newsVaultTitle, l.newsVaultBody, false),
+      (Icons.restore, l.newsRecoveryTitle, l.newsRecoveryBody, false),
       (Icons.cable, l.newsLinesTitle, l.newsLinesBody, false),
       (Icons.wifi_tethering, l.newsMoshTitle, l.newsMoshBody, false),
       (Icons.usb, l.newsSecurityKeysTitle, l.newsSecurityKeysBody, false),

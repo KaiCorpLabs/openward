@@ -1,6 +1,6 @@
-# Guía de pruebas · 0.4.0-beta.2
+# Guía de pruebas · 0.4.0-beta.3
 
-Candidata build32. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build 33. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -11,6 +11,9 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 1. Instalar el artefacto de la CI del commit de la PR, comprobando su procedencia
    en el trabajo App de cada sistema. En macOS el snapshot incluye el commit
    en su nombre y `.commit`; Linux/Windows quedan ligados al artefacto y run.
+   Para actualizar una beta instalada desde el tap en macOS, ejecutar
+   `brew update` y `brew upgrade --cask kaicorplabs/tap/openward`. Comprobar
+   con `brew list --cask --versions openward` que figura `0.4.0-beta.3`.
 2. Crear una copia externa privada del perfil 0.3 y un perfil de prueba separado.
    `OPENWARD_DATA` permite elegir este último al arrancar la app. Usar solo una
    instancia por perfil. No compartir un perfil entre versiones.
@@ -123,5 +126,4 @@ en los tres sistemas complementan, sin sustituir, las pruebas personales.
 | Revisión visual de maquetas | Referencia y conformidad | Pendiente en #33 |
 
 Anotar cada resultado en #37 o #33 con commit y evidencia. Mantener #37 abierto
-mientras falten estas puertas. La publicación pública, etiqueta de distribución
-y cask se deciden aparte; esta preparación no los publica.
+mientras falten estas puertas.
