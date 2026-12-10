@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:openward/app.dart';
 import 'package:openward/core/providers.dart';
+import 'package:openward/core/rust_init.dart';
 import 'package:openward/core/errors.dart' show appNavigator;
 import 'package:openward/core/settings.dart';
 import 'package:openward/history/history.dart';
@@ -41,7 +42,6 @@ import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart'
     show ConflictChoice, TransferDirection;
 import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/hosts/hosts_page.dart';
 import 'package:openward/hosts/sidebar.dart';
 import 'package:openward/logs/log_viewer.dart';
@@ -278,7 +278,7 @@ Future<void> _connect(WidgetTester tester, String label) async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() => RustLib.init());
+  setUpAll(initRustLib);
 
   late Directory dir;
   late OpenWard app;
@@ -1168,12 +1168,22 @@ done
       await _until(tester, () => c.phase == Phase.running, 'the shell');
       TerminalPaneState pane() =>
           tester.state<TerminalPaneState>(find.byType(TerminalPane));
+      // A login shell can still print its prompt after the PTY starts.
+      // Measure a foreground process that stays quiet until asked to reply.
+      c.session.text(
+        text: "exec sh -c 'tag=42; echo ready-\$tag; while read line; do sleep 0.3; echo \$line-\$tag; done'\n",
+      );
+      await _until(
+        tester,
+        () => c.session.screenText().contains('ready-42'),
+        'the quiet foreground process',
+      );
       await _until(tester, () => !pane().polling, 'the terminal to go idle');
       // Nothing comes: it stays idle.
       await tester.pump(const Duration(seconds: 1));
       expect(pane().polling, isFalse);
       // Output brings frames back, and they stop once it is drawn.
-      c.session.text(text: 'sleep 0.3; echo idle-\$((6*7))\n');
+      c.session.text(text: 'idle\n');
       await _until(tester, () => pane().polling, 'frames for the output');
       await _until(
         tester,

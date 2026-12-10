@@ -28,9 +28,8 @@ class _VaultHomeState extends ConsumerState<VaultHome> {
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(securityProvider);
-    final app = ref.read(openWardProvider);
     opened |= vaultVisible(view);
-    final reminder = app.vaultNeedsPassword();
+    final reminder = ref.watch(vaultNeedsPasswordProvider);
     return opened
         ? Column(
             children: [
