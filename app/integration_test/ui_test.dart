@@ -1168,12 +1168,22 @@ done
       await _until(tester, () => c.phase == Phase.running, 'the shell');
       TerminalPaneState pane() =>
           tester.state<TerminalPaneState>(find.byType(TerminalPane));
+      // A login shell can still print its prompt after the PTY starts.
+      // Measure a foreground process that stays quiet until asked to reply.
+      c.session.text(
+        text: "exec sh -c 'tag=42; echo ready-\$tag; while read line; do sleep 0.3; echo \$line-\$tag; done'\n",
+      );
+      await _until(
+        tester,
+        () => c.session.screenText().contains('ready-42'),
+        'the quiet foreground process',
+      );
       await _until(tester, () => !pane().polling, 'the terminal to go idle');
       // Nothing comes: it stays idle.
       await tester.pump(const Duration(seconds: 1));
       expect(pane().polling, isFalse);
       // Output brings frames back, and they stop once it is drawn.
-      c.session.text(text: 'sleep 0.3; echo idle-\$((6*7))\n');
+      c.session.text(text: 'idle\n');
       await _until(tester, () => pane().polling, 'frames for the output');
       await _until(
         tester,
