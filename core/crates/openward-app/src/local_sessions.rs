@@ -296,35 +296,54 @@ mod tests {
             return;
         }
         const PROFILE: &str = "OPENWARD_TEST_PERSISTENT_PROFILE";
+        const PHASE: &str = "OPENWARD_TEST_PERSISTENT_PHASE";
         if let Some(profile) = std::env::var_os(PROFILE) {
-            let app = App::open(Path::new(&profile)).unwrap();
-            let term = app.terminal(80, 24, 1000);
-            app.open_persistent_local(&term, None, 1000, Arc::new(Sink))
-                .unwrap();
-            // A foreground application with state held only in its memory.
-            term.text("sh -c 'tag=42; echo; echo ready-$tag-$$; echo started-$tag; while read line; do echo $line-$tag-$$; done'\n");
-            wait_for(&term, "started-42");
-            let screen = term.screen_text();
-            let pid = screen
-                .lines()
-                .find_map(|line| line.trim().strip_prefix("ready-42-")?.parse::<u32>().ok())
-                .unwrap_or_else(|| panic!("no foreground PID on screen:\n{screen}"));
-            std::fs::write(Path::new(&profile).join("test-pid"), pid.to_string()).unwrap();
+            let profile = Path::new(&profile);
+            let app = App::open(profile).unwrap();
+            match std::env::var(PHASE).unwrap().as_str() {
+                "start" => start_foreground_process(&app, profile),
+                "resume" => resume_foreground_process(&app, profile),
+                phase => panic!("unexpected test phase: {phase}"),
+            }
             return;
         }
 
+        // Run each application in its own process with the same login shell.
+        // Neither Screen client shares the parallel test runner's process.
         let profile = tempfile::tempdir().unwrap();
-        let status = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "local_sessions::tests::same_local_process_after_restart",
-            ])
-            .env(PROFILE, profile.path())
-            .env("SHELL", "/bin/sh")
-            .status()
+        for phase in ["start", "resume"] {
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "local_sessions::tests::same_local_process_after_restart",
+                    "--nocapture",
+                ])
+                .env(PROFILE, profile.path())
+                .env(PHASE, phase)
+                .env("SHELL", "/bin/sh")
+                .status()
+                .unwrap();
+            assert!(status.success(), "application {phase} failed: {status}");
+        }
+    }
+
+    fn start_foreground_process(app: &App, profile: &Path) {
+        let term = app.terminal(80, 24, 1000);
+        app.open_persistent_local(&term, None, 1000, Arc::new(Sink))
             .unwrap();
-        assert!(status.success());
-        let app = App::open(profile.path()).unwrap();
+        // Replace the login shell with a foreground application whose state
+        // is held only in memory. Its PID and tag must survive the restart.
+        term.text("exec sh -c 'tag=42; echo; echo ready-$tag-$$; echo started-$tag; while read line; do echo $line-$tag-$$; done'\n");
+        wait_for(&term, "started-42");
+        let display = term.screen_text();
+        let pid = display
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("ready-42-")?.parse::<u32>().ok())
+            .unwrap_or_else(|| panic!("no foreground PID on screen:\n{display}"));
+        std::fs::write(profile.join("test-pid"), pid.to_string()).unwrap();
+    }
+
+    fn resume_foreground_process(app: &App, profile: &Path) {
         let ids = app.detached_local_sessions().unwrap();
         assert_eq!(
             ids.len(),
@@ -340,10 +359,10 @@ mod tests {
                 let _ = std::fs::remove_dir(&self.0.sockets);
             }
         }
-        let _cleanup = Cleanup(session);
+        let cleanup = Cleanup(session);
         app.open_persistent_local(&term, Some(ids[0].clone()), 1000, Arc::new(Sink))
             .unwrap();
-        let pid = std::fs::read_to_string(profile.path().join("test-pid")).unwrap();
+        let pid = std::fs::read_to_string(profile.join("test-pid")).unwrap();
         let response = format!("resumed-42-{pid}");
         // Screen may attach before it repaints, or discard input while setting
         // up the client PTY. Ask the foreground process for a fresh response.
@@ -357,7 +376,11 @@ mod tests {
             }
             assert!(
                 Instant::now() < deadline,
-                "waiting for {response}: {display}"
+                "waiting for {response}: {display}\nScreen: {:?}\nforeground process: {:?}",
+                cleanup.0.command().arg("-ls").output(),
+                Command::new("ps")
+                    .args(["-p", pid.trim(), "-o", "pid=,ppid=,pgid=,stat=,comm="])
+                    .output(),
             );
         }
         term.end_persistent_local().unwrap();
