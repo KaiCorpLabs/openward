@@ -10406,6 +10406,18 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsDesktopTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Pestañas y menús de escritorio'**
+  String get newsDesktopTitle;
+
+  /// No description provided for @newsDesktopBody.
+  ///
+  /// In es, this message translates to:
+  /// **'La pestaña activa se distingue mejor. En macOS puedes abrir una pestaña desde Archivo y mostrar u ocultar la barra lateral desde Ver.'**
+  String get newsDesktopBody;
+
   /// No description provided for @newsVaultTitle.
   ///
   /// In es, this message translates to:

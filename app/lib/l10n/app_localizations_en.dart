@@ -6665,6 +6665,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsDesktopTitle => 'Desktop tabs and menus';
+
+  @override
+  String get newsDesktopBody =>
+      'The active tab is easier to spot. On macOS, open a tab from File and show or hide the sidebar from View.';
+
+  @override
   String get newsVaultTitle => 'Choose how to store your vault';
 
   @override

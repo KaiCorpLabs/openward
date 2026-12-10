@@ -2153,6 +2153,8 @@
   "vaultDeviceUnlock": "Unlock with this OS account",
   "vaultDeviceError": "Device key unavailable. Unlock the original OS keyring and try again. Setup has not completed; your data is not shown.",
   "vaultProtectedStatus": "Encrypted · password and recovery kit configured",
+  "newsDesktopTitle": "Desktop tabs and menus",
+  "newsDesktopBody": "The active tab is easier to spot. On macOS, open a tab from File and show or hide the sidebar from View.",
   "newsVaultTitle": "Choose how to store your vault",
   "newsVaultBody": "When you open an unencrypted profile, you can keep it unencrypted, set a master password, or use the device keyring. You can turn encryption on later in Settings › Security.",
   "newsRecoveryTitle": "Recovery and portable backups",
