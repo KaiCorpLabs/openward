@@ -131,6 +131,24 @@ impl Vault {
     ) -> Result<LockedVault> {
         migration::migrate(path, password, params)
     }
+    /// The choice belongs to this database. An encrypted header always takes precedence.
+    pub fn plaintext_chosen(&self) -> Result<bool> {
+        Ok(!self.is_encrypted()
+            && self
+                .store
+                .metadata("plaintext_opt_in_v1")?
+                .is_some_and(|v| v.as_slice() == [1]))
+    }
+    pub fn choose_plaintext(&self) -> Result<()> {
+        if self.is_encrypted() {
+            return Err(Error::Invalid("the vault is already encrypted"));
+        }
+        self.store.conn.execute(
+            "INSERT OR REPLACE INTO meta (key,value) VALUES ('plaintext_opt_in_v1',x'01')",
+            [],
+        )?;
+        Ok(())
+    }
     pub fn is_encrypted(&self) -> bool {
         self.store.header.is_some()
     }

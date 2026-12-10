@@ -158,6 +158,7 @@ class Settings {
     this.cursorBlink = false,
     this.bellFlash = true,
     this.onExit = OnExit.clean,
+    this.persistentLocal = false,
     this.commandHistory = true,
     this.sidebar = SidebarMode.open,
     this.sidebarOnSession = SidebarOnSession.keep,
@@ -222,6 +223,7 @@ class Settings {
   /// Whether a pane closes by itself when its shell ends. A connection
   /// that drops never does: it reconnects.
   final OnExit onExit;
+  final bool persistentLocal;
 
   /// Commands typed in terminals are kept on this device, to find and
   /// send again (never in the vault).
@@ -317,6 +319,7 @@ class Settings {
     bool? cursorBlink,
     bool? bellFlash,
     OnExit? onExit,
+    bool? persistentLocal,
     bool? commandHistory,
     SidebarMode? sidebar,
     SidebarOnSession? sidebarOnSession,
@@ -353,6 +356,7 @@ class Settings {
     cursorBlink: cursorBlink ?? this.cursorBlink,
     bellFlash: bellFlash ?? this.bellFlash,
     onExit: onExit ?? this.onExit,
+    persistentLocal: persistentLocal ?? this.persistentLocal,
     commandHistory: commandHistory ?? this.commandHistory,
     sidebar: sidebar ?? this.sidebar,
     sidebarOnSession: sidebarOnSession ?? this.sidebarOnSession,
@@ -411,6 +415,7 @@ class Settings {
     'cursor_blink': cursorBlink,
     'bell_flash': bellFlash,
     'on_exit': onExit.name,
+    'persistent_local': persistentLocal,
     'command_history': commandHistory,
     'sidebar': sidebar.name,
     'sidebar_on_session': sidebarOnSession.name,
@@ -482,6 +487,7 @@ class Settings {
       cursorBlink: flag('cursor_blink', d.cursorBlink),
       bellFlash: flag('bell_flash', d.bellFlash),
       onExit: pick(OnExit.values, 'on_exit', d.onExit),
+      persistentLocal: flag('persistent_local', d.persistentLocal),
       commandHistory: flag('command_history', d.commandHistory),
       sidebar: pick(SidebarMode.values, 'sidebar', d.sidebar),
       sidebarOnSession: pick(

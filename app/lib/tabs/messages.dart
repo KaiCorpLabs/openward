@@ -133,6 +133,9 @@ String statusText(AppLocalizations l, ConnectionController c) {
       if (s != null) return l.reconnectingStage(stageText(l, s));
       return l.reconnectingEllipsis;
     case Phase.running:
+      if (c is TerminalController && c.keepLocal) {
+        return '${l.localTerminal} · ${l.persistentSession}';
+      }
       return l.localTerminal;
     case Phase.connected:
       return l.statusConnected;

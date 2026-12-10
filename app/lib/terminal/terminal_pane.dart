@@ -120,11 +120,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   void initState() {
     super.initState();
     focusNode.addListener(_onFocusChange);
-    _c.wakePane = _wake;
-    _c.visible = true;
-    _c.focusTerminal = _focusSoon;
-    if (!widget.readOnly) _c.keyBar = this;
-    _wake();
+    _attachPane();
     // Its language for the line that marks a new shell after a cut.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -143,6 +139,25 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       r.setCursorOn(blinking ? !r.cursorOn : true);
     });
     if (widget.autofocus) _focusSoon();
+  }
+
+  void _attachPane() {
+    _c.wakePane = _wake;
+    _c.visible = true;
+    _c.focusTerminal = _focusSoon;
+    _c.keyBar = widget.readOnly ? null : this;
+    _wake();
+  }
+
+  void _detachPane(TerminalController controller) {
+    _resize?.cancel();
+    _resize = null;
+    // A split or move can mount the replacement before disposing this pane.
+    if (controller.wakePane != _wake) return;
+    controller.wakePane = null;
+    controller.visible = false;
+    controller.focusTerminal = null;
+    controller.keyBar = null;
   }
 
   void _applyCursor(Settings s) {
@@ -193,7 +208,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     // rebuild that one mid-build.
     if (!identical(r, _renderer)) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) r.setFocused(focusNode.hasFocus);
+        if (!mounted || _c.isDisposed || !identical(r, _c.currentRenderer)) {
+          return;
+        }
+        r.setFocused(focusNode.hasFocus);
         _wake();
       });
     }
@@ -205,22 +223,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     super.didUpdateWidget(oldWidget);
     if (widget.autofocus && !oldWidget.autofocus) _focusSoon();
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.visible = false;
-      if (oldWidget.controller.focusTerminal == _focusSoon) {
-        oldWidget.controller.focusTerminal = null;
-      }
-      if (oldWidget.controller.wakePane == _wake) {
-        oldWidget.controller.wakePane = null;
-      }
-      if (oldWidget.controller.keyBar == this) {
-        oldWidget.controller.keyBar = null;
-      }
+      _detachPane(oldWidget.controller);
       _setGhost(null);
-      _c.wakePane = _wake;
-      _c.visible = true;
-      _c.focusTerminal = _focusSoon;
-      if (!widget.readOnly) _c.keyBar = this;
-      _wake();
+      _attachPane();
       _applyCursor(ref.read(settingsProvider));
       _cols = _rows = 0;
     }
@@ -229,15 +234,11 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @override
   void dispose() {
     _ticker.dispose();
-    _resize?.cancel();
+    _detachPane(_c);
     _blink?.cancel();
     _autoScroll?.cancel();
     _input?.close();
     focusNode.dispose();
-    if (_c.wakePane == _wake) _c.wakePane = null;
-    _c.visible = false;
-    if (_c.focusTerminal == _focusSoon) _c.focusTerminal = null;
-    if (_c.keyBar == this) _c.keyBar = null;
     _touchHold?.cancel();
     super.dispose();
   }
@@ -340,10 +341,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _session.text(text: rest);
   }
 
-  /// The size on its way to the core. Dragging a divider or the window
-  /// changes it every frame, and each change reflows the history and sends
-  /// the server a window change, which makes the shell redraw its prompt:
-  /// the size goes once it stops changing for a moment.
+  /// Coalesce a drag's reflows, but keep sending the latest size while
+  /// the drag is in progress so interactive programs can keep up.
   Timer? _resize;
 
   void _layout(BoxConstraints c, TerminalRenderer r) {
@@ -354,20 +353,25 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     final first = _cols == 0;
     _cols = cols;
     _rows = rows;
+    final controller = _c;
+    bool ownsPane() =>
+        mounted && !controller.isDisposed && controller.wakePane == _wake;
     void apply() {
-      if (!mounted || widget.readOnly) return;
-      _session.resize(cols: cols, rows: rows);
+      _resize = null;
+      if (!ownsPane() || widget.readOnly) return;
+      controller.session.resize(cols: _cols, rows: _rows);
       _updateImeRects();
     }
 
-    _resize?.cancel();
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      // What the pane says it measures follows the drag as it happens.
-      widget.controller.grid.value = (cols, rows);
-      if (first) apply();
+      if (!ownsPane()) return;
+      controller.grid.value = (_cols, _rows);
+      if (first) {
+        apply();
+      } else {
+        _resize ??= Timer(const Duration(milliseconds: 80), apply);
+      }
     });
-    if (!first) _resize = Timer(const Duration(milliseconds: 120), apply);
   }
 
   // -------------------------------------------------------------- keyboard

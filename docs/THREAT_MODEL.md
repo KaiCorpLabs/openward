@@ -31,8 +31,10 @@ Las copias contienen el vault; no incluyen archivos externos ni datos locales
 D6 (historial, recientes y grabaciones). Las copias antiguas mantienen sus factores.
 
 El [onboarding D8](../spec/vault-onboarding-v1.md) bloquea el acceso al legado
-hasta confirmar contraseña+kit o elegir expresamente «Más tarde». Esta segunda
-vía cifra con una clave aleatoria del llavero de la cuenta del sistema, exige
+hasta elegir cómo guardarlo. **Continuar sin cifrar** deja el perfil legible para
+quien tenga acceso a sus archivos y recuerda la elección en el vault. Las otras
+opciones son contraseña con kit de recuperación y cifrado con una clave del
+llavero de la cuenta del sistema. Esta última opción exige
 aviso de sesión en Linux y mantiene un recordatorio permanente. No ofrece
 recuperación portable; perder el llavero puede perder el vault. La conversión
 a contraseña+kit conserva las claves y los datos. Formato4 impide abrir este
@@ -95,7 +97,7 @@ En la carpeta de datos de la app (en macOS, `~/Library/Application Support/dev.o
 
 | Archivo | Qué guarda | Permisos | En 0.4.0-beta.1 | Contrato |
 |---|---|---|---|---|
-| `vault.db` (con `-wal`, `-shm` y `.lock`) | Hosts y grupos (etiquetas, direcciones, usuarios, notas, el texto con el que se detectó el sistema), identidades y secretos guardados explícitamente, claves de host de confianza, snippets, túneles y espacios de trabajo | 0600 | Cifrado por ítem, tras onboarding; legado inaccesible mientras se prepara | D3–D8 |
+| `vault.db` (con `-wal`, `-shm` y `.lock`) | Hosts y grupos (etiquetas, direcciones, usuarios, notas, el texto con el que se detectó el sistema), identidades y secretos guardados explícitamente, claves de host de confianza, snippets, túneles y espacios de trabajo | 0600 | En claro si se elige; cifrado por ítem si se activa la protección | D3–D8 |
 | `history.json` | Cada orden, dónde y cuándo se ejecutó (hasta 2000) | 0600, carpeta 0700 | OWLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 |
 | `recent.json` | Las conexiones: a dónde, etiqueta y cuándo | 0600, carpeta 0700 | OWLD1 con vault cifrado; legado en claro hasta activarlo | Implementado D6 (D0-2) |
 | `logs/` (`.json`, `.cast.gz`, `.txt.gz`) | Cada sesión (quién, a dónde, cuándo) y, si se graba, lo que se vio | 0700 y 0600 | Metadatos OWLD1 y flujos OWLF1, clave por sesión | Implementado D6 (D0-2); legado en claro hasta activar |

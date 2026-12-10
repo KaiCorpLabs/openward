@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/providers.dart';
 import 'package:openward/core/settings.dart';
 import 'package:openward/src/rust/api/app.dart';
+import 'package:openward/src/rust/api/local_data.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart';
@@ -58,6 +59,22 @@ class FakeSession extends Fake implements TerminalSession {
 }
 
 class FakeOpenWard extends Fake implements OpenWard {
+  final _localDocuments = <LocalDocument, String>{};
+  @override
+  String? readLocalDocument({required LocalDocument kind}) =>
+      _localDocuments[kind];
+  @override
+  void writeLocalDocument({
+    required LocalDocument kind,
+    required String json,
+  }) => _localDocuments[kind] = json;
+  @override
+  void eraseLocalDocument({required LocalDocument kind}) =>
+      _localDocuments.remove(kind);
+  @override
+  bool localPersistenceAvailable() => true;
+  @override
+  Future<List<String>> detachedLocalSessions() async => [];
   bool onboardingRequired = false;
   bool needsPassword = false;
   @override
@@ -65,6 +82,7 @@ class FakeOpenWard extends Fake implements OpenWard {
   @override
   bool vaultNeedsPassword() => needsPassword;
   SecurityView security = SecurityView(
+    onboardingRequired: false,
     phase: VaultPhase.legacy,
     autoLockSeconds: BigInt.from(900),
     nativeEnabled: false,
@@ -86,6 +104,7 @@ class FakeOpenWard extends Fake implements OpenWard {
   @override
   Future<void> lockVault() async {
     security = SecurityView(
+      onboardingRequired: false,
       phase: VaultPhase.locked,
       autoLockSeconds: security.autoLockSeconds,
       nativeEnabled: security.nativeEnabled,

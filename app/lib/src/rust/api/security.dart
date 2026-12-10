@@ -20,12 +20,14 @@ enum NativeProtection {
 
 class SecurityView {
   final VaultPhase phase;
+  final bool onboardingRequired;
   final BigInt autoLockSeconds;
   final bool nativeEnabled;
   final bool recoveryAvailable;
 
   const SecurityView({
     required this.phase,
+    required this.onboardingRequired,
     required this.autoLockSeconds,
     required this.nativeEnabled,
     required this.recoveryAvailable,
@@ -34,6 +36,7 @@ class SecurityView {
   @override
   int get hashCode =>
       phase.hashCode ^
+      onboardingRequired.hashCode ^
       autoLockSeconds.hashCode ^
       nativeEnabled.hashCode ^
       recoveryAvailable.hashCode;
@@ -44,6 +47,7 @@ class SecurityView {
       other is SecurityView &&
           runtimeType == other.runtimeType &&
           phase == other.phase &&
+          onboardingRequired == other.onboardingRequired &&
           autoLockSeconds == other.autoLockSeconds &&
           nativeEnabled == other.nativeEnabled &&
           recoveryAvailable == other.recoveryAvailable;

@@ -555,8 +555,8 @@ mod tests {
         use openward_ssh::proxy::{Proxy as SshProxy, ProxyKind};
 
         let mut v = Vault::open_in_memory().unwrap();
-        let host = host(&mut v, "shared", None, Settings::default());
-        let base = Plan::for_host(&v, host, &local()).unwrap();
+        let host_id = host(&mut v, "shared", None, Settings::default());
+        let base = Plan::for_host(&v, host_id, &local()).unwrap();
         let other = host(&mut v, "other", None, Settings::default());
         let profile = base.reuse_profile();
         let separate = |plan: Plan| assert_ne!(profile, plan.reuse_profile());

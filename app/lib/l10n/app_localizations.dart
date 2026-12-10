@@ -3902,6 +3902,24 @@ abstract class AppLocalizations {
   /// **'Lo que conecte a {here} llega a {dest} como si saliera de {host}.'**
   String localSentence(String here, String dest, String host);
 
+  /// No description provided for @keepLocalTerminals.
+  ///
+  /// In es, this message translates to:
+  /// **'Conservar terminales locales al salir'**
+  String get keepLocalTerminals;
+
+  /// No description provided for @keepLocalTerminalsHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión.'**
+  String get keepLocalTerminalsHelp;
+
+  /// No description provided for @keepLocalTerminalsMissing.
+  ///
+  /// In es, this message translates to:
+  /// **'Instala GNU Screen en este equipo para conservar los terminales locales.'**
+  String get keepLocalTerminalsMissing;
+
   /// No description provided for @localShell.
   ///
   /// In es, this message translates to:
@@ -6359,7 +6377,7 @@ abstract class AppLocalizations {
   /// No description provided for @persistentOn.
   ///
   /// In es, this message translates to:
-  /// **'Sí, en tmux: sigue tras un corte'**
+  /// **'Sí, recuperar con tmux al volver a abrir Openward'**
   String get persistentOn;
 
   /// No description provided for @persistentSession.
@@ -9785,7 +9803,7 @@ abstract class AppLocalizations {
   /// No description provided for @vaultLegacy.
   ///
   /// In es, this message translates to:
-  /// **'Este vault todavía no está cifrado. Configura una contraseña y guarda el kit antes de activar el bloqueo.'**
+  /// **'Este vault está sin cifrar. Puedes protegerlo con una contraseña maestra y un kit de recuperación.'**
   String get vaultLegacy;
 
   /// No description provided for @vaultRecovery.
@@ -10265,13 +10283,19 @@ abstract class AppLocalizations {
   /// No description provided for @vaultOnboardingBody.
   ///
   /// In es, this message translates to:
-  /// **'Crea una contraseña maestra y guarda el kit de recuperación antes de usar OpenWard. Los datos existentes se migran en su ubicación. Guarda el kit fuera del equipo: sin contraseña, kit o método de desbloqueo habilitado, no se puede recuperar el vault.'**
+  /// **'Puedes cifrar el vault con una contraseña maestra y un kit de recuperación, o usarlo en claro. Sin cifrado, quien pueda leer tu perfil podrá leer tus datos. Puedes activar el cifrado después en Ajustes → Seguridad.'**
   String get vaultOnboardingBody;
+
+  /// No description provided for @vaultContinuePlaintext.
+  ///
+  /// In es, this message translates to:
+  /// **'Continuar sin cifrar'**
+  String get vaultContinuePlaintext;
 
   /// No description provided for @vaultLater.
   ///
   /// In es, this message translates to:
-  /// **'Más tarde · proteger en este equipo'**
+  /// **'Cifrar con la cuenta de este dispositivo'**
   String get vaultLater;
 
   /// No description provided for @vaultDeviceWarning.
@@ -10313,13 +10337,13 @@ abstract class AppLocalizations {
   /// No description provided for @newsVaultTitle.
   ///
   /// In es, this message translates to:
-  /// **'Tu vault cifrado'**
+  /// **'Elige cómo guardar tu vault'**
   String get newsVaultTitle;
 
   /// No description provided for @newsVaultBody.
   ///
   /// In es, this message translates to:
-  /// **'Contraseña maestra, desbloqueo opcional del sistema, bloqueo automático y credenciales, historial y registros de sesión cifrados. Ajustes › Seguridad reúne los controles.'**
+  /// **'Al abrir un perfil sin cifrar puedes seguir en claro o elegir protección con contraseña o con el llavero del dispositivo. Puedes activar el cifrado más adelante en Ajustes › Seguridad.'**
   String get newsVaultBody;
 
   /// No description provided for @newsRecoveryTitle.

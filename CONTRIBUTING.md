@@ -20,7 +20,7 @@ make test
 make deny     # licencias y avisos de seguridad de las dependencias
 ```
 
-Todo lo que hace la CI, aquí (núcleo, destinos móviles, spikes, dependencias, la app y sus pruebas de ventana, con los servidores SSH de prueba): `make ci`. Sin las pruebas de ventana, `make ci-quick`. Nada llega a `main` sin `make ci` en verde.
+Antes de integrar en `main` o publicar una versión, comprueba que la CI de GitHub Actions ha pasado para el commit de la PR. En el repositorio público se ejecuta en runners de GitHub para Linux, macOS y Windows. Para reproducir un fallo en tu equipo puedes ejecutar la prueba afectada, `make ci-quick` o, en macOS, `make ci`.
 
 El núcleo prohíbe `unsafe` (`unsafe_code = "forbid"`). Las únicas excepciones son crates de FFI aislados y revisados (bindings de Flutter, firmantes de plataforma, motores en C) y un préstamo del descriptor del terminal local en `openward-pty`.
 
