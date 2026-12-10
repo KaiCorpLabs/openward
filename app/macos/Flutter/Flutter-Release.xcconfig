@@ -1,2 +1,3 @@
 #include "ephemeral/Flutter-Generated.xcconfig"
-OTHER_LDFLAGS = $(inherited) -force_load "$(BUILT_PRODUCTS_DIR)/libopenward_ffi.a" -framework IOKit -framework Security
+// Dart looks up the statically linked Rust bridge by name at runtime.
+OTHER_LDFLAGS = $(inherited) -force_load "$(BUILT_PRODUCTS_DIR)/libopenward_ffi.a" -Wl,-export_dynamic -framework IOKit -framework Security
