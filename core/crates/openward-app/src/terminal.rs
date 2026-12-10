@@ -26,7 +26,7 @@ use openward_telnet::Telnet;
 pub use openward_term::CursorShape;
 use openward_term::{FrameEncoder, Size, TermEngine};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::alive::Activity;
@@ -131,7 +131,10 @@ enum Io {
     None,
     Pty(Arc<Pty>),
     /// SSH or Telnet: input queued for the task that sends it.
-    Remote(mpsc::Sender<RemoteCmd>),
+    Remote {
+        tx: mpsc::Sender<RemoteCmd>,
+        window: watch::Sender<WindowChange>,
+    },
     /// A serial port: input queued for its writing thread. Set, `stop`
     /// tells its reading thread to let the port go.
     Serial {
@@ -143,22 +146,53 @@ enum Io {
 /// Chunks of output waiting for the parse thread.
 const PARSE_QUEUE: usize = 64;
 
-/// Input, resizes and the terminal's answers waiting for the server. A
+/// Input and the terminal's answers waiting for the server. A
 /// server that stops reading (no window) holds them back; past this many,
 /// typing goes nowhere and the parse waits, rather than piling up.
 const SEND_QUEUE: usize = 256;
 
-pub(crate) enum RemoteCmd {
+#[derive(Clone)]
+struct WindowChange {
+    size: Size,
+    /// The engine's in-band size report, if the program requested one.
+    report: Vec<u8>,
+}
+
+enum RemoteCmd {
     /// Typed, pasted or the terminal's answers.
     Data(Vec<u8>),
-    Resize(u16, u16),
-    /// Telnet's own answers, ready for the wire.
-    Raw(Vec<u8>),
+    Resize(WindowChange),
     /// A serial break.
     Break,
 }
 
+struct RemoteInput {
+    commands: mpsc::Receiver<RemoteCmd>,
+    window: watch::Receiver<WindowChange>,
+}
+
+impl RemoteInput {
+    async fn recv(&mut self) -> Option<RemoteCmd> {
+        tokio::select! {
+            // Input following a resize (including a program querying the
+            // terminal size) should already see the new geometry.
+            biased;
+            changed = self.window.changed() => {
+                if changed.is_ok() {
+                    Some(RemoteCmd::Resize(self.window.borrow_and_update().clone()))
+                } else {
+                    self.commands.recv().await
+                }
+            }
+            cmd = self.commands.recv() => cmd,
+        }
+    }
+}
+
+type RemoteCloser = Box<dyn FnOnce() -> Option<JoinHandle<()>> + Send>;
+
 pub struct Terminal {
+    pub(crate) local_attachment: Mutex<crate::local_sessions::LocalAttachment>,
     state: Arc<Mutex<State>>,
     io: Arc<Mutex<Io>>,
     /// The connection task; aborting it drops the SSH sessions.
@@ -168,7 +202,7 @@ pub struct Terminal {
     activity: Arc<Activity>,
     /// Run when the terminal is closed on purpose: ending a persistent
     /// session on the server.
-    closer: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    closer: Mutex<Option<RemoteCloser>>,
     /// The tmux session of a persistent shell: the same for every
     /// connection of this terminal, so that reconnecting finds it again.
     tmux: Mutex<Option<String>>,
@@ -197,6 +231,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Terminal {
     pub fn new(cols: u16, rows: u16, scrollback: usize) -> Arc<Self> {
         Arc::new(Self {
+            local_attachment: Mutex::default(),
             state: Arc::new(Mutex::new(State {
                 engine: GhosttyEngine::new(Size::new(cols, rows), scrollback),
                 enc: FrameEncoder::new(),
@@ -223,8 +258,12 @@ impl Terminal {
     }
 
     /// The name of this terminal's tmux session, made the first time.
-    pub(crate) fn tmux_name(&self, make: impl FnOnce() -> String) -> String {
-        lock(&self.tmux).get_or_insert_with(make).clone()
+    pub(crate) fn tmux_name(&self, resume: Option<&str>, make: impl FnOnce() -> String) -> String {
+        let mut tmux = lock(&self.tmux);
+        if let Some(name) = resume {
+            *tmux = Some(name.to_owned());
+        }
+        tmux.get_or_insert_with(make).clone()
     }
 
     pub fn size(&self) -> Size {
@@ -338,7 +377,7 @@ impl Terminal {
     ) -> anyhow::Result<()> {
         let (pty, mut reader) = Pty::spawn(&spawn)?;
         let pty = Arc::new(pty);
-        *lock(&self.io) = Io::Pty(Arc::clone(&pty));
+        self.install_pty(&pty, &spawn);
         sink.send(Event::Started {
             program: spawn
                 .program
@@ -388,7 +427,7 @@ impl Terminal {
     ) -> anyhow::Result<Program> {
         let (pty, mut reader) = Pty::spawn(&spawn)?;
         let pty = Arc::new(pty);
-        *lock(&self.io) = Io::Pty(Arc::clone(&pty));
+        self.install_pty(&pty, &spawn);
         let (saw, seen) = tokio::sync::oneshot::channel();
         let (ended, exited) = tokio::sync::oneshot::channel();
         let state = Arc::clone(&self.state);
@@ -434,6 +473,15 @@ impl Terminal {
         Ok(Program { seen, exited })
     }
 
+    fn install_pty(&self, pty: &Arc<Pty>, spawn: &Spawn) {
+        let mut io = lock(&self.io);
+        let size = self.size();
+        if size != Size::new(spawn.cols, spawn.rows) {
+            let _ = pty.resize(size.cols, size.rows);
+        }
+        *io = Io::Pty(Arc::clone(pty));
+    }
+
     /// Talks to an open serial port: `connected` goes out at once, and
     /// the session closes when the terminal lets the port go, or with a
     /// failure if the port went (the cable was pulled).
@@ -456,7 +504,7 @@ impl Terminal {
             .spawn(move || {
                 while let Some(cmd) = rx.blocking_recv() {
                     let sent = match cmd {
-                        RemoteCmd::Data(bytes) | RemoteCmd::Raw(bytes) => {
+                        RemoteCmd::Data(bytes) => {
                             typed.sent();
                             writer.write(&bytes)
                         }
@@ -529,8 +577,15 @@ impl Terminal {
     }
 
     /// What closing the terminal on purpose also does (replacing the last).
-    pub(crate) fn set_closer(&self, closer: impl FnOnce() + Send + 'static) {
+    pub(crate) fn set_closer(
+        &self,
+        closer: impl FnOnce() -> Option<JoinHandle<()>> + Send + 'static,
+    ) {
         *lock(&self.closer) = Some(Box::new(closer));
+    }
+
+    pub(crate) fn in_tmux(&self) -> bool {
+        lock(&self.closer).is_some()
     }
 
     /// A line of OpenWard's own on the screen, as if output (`\r\n` and
@@ -548,10 +603,26 @@ impl Terminal {
     /// Ends the connection or the local program for good, a persistent
     /// session on the server too. The screen stays.
     pub fn close(&self) {
-        self.end_log(End::Closed);
-        if let Some(closer) = lock(&self.closer).take() {
-            closer();
+        drop(self.start_close());
+    }
+
+    fn start_close(&self) -> Option<JoinHandle<()>> {
+        let cleanup = lock(&self.closer).take().and_then(|close| close());
+        self.detach_on_exit();
+        cleanup
+    }
+
+    /// An explicit pane close can be followed immediately by quitting the
+    /// app. Let callers wait for the bounded tmux cleanup before doing so.
+    pub async fn end_persistent_ssh(&self) {
+        if let Some(cleanup) = self.start_close() {
+            let _ = cleanup.await;
         }
+    }
+
+    /// App exit releases the SSH client while its tmux server keeps running.
+    pub fn detach_on_exit(&self) {
+        self.end_log(End::Closed);
         self.detach();
     }
 
@@ -579,7 +650,7 @@ impl Terminal {
         match std::mem::replace(&mut *lock(&self.io), Io::None) {
             Io::Pty(pty) => pty.kill(),
             Io::Serial { stop, .. } => stop.store(true, Ordering::Relaxed),
-            Io::None | Io::Remote(_) => {}
+            Io::None | Io::Remote { .. } => {}
         }
     }
 
@@ -612,7 +683,9 @@ impl Terminal {
         };
         match &*lock(&self.io) {
             Io::Pty(pty) => pty.write(&bytes).is_ok(),
-            Io::Remote(tx) | Io::Serial { tx, .. } => tx.try_send(RemoteCmd::Data(bytes)).is_ok(),
+            Io::Remote { tx, .. } | Io::Serial { tx, .. } => {
+                tx.try_send(RemoteCmd::Data(bytes)).is_ok()
+            }
             Io::None => false,
         }
     }
@@ -769,23 +842,32 @@ impl Terminal {
     }
 
     pub fn resize(&self, cols: u16, rows: u16) {
-        {
+        let size = Size::new(cols, rows);
+        let io = lock(&self.io);
+        let report = {
             let mut s = lock(&self.state);
-            if s.engine.size() == Size::new(cols, rows) {
+            if s.engine.size() == size {
                 return;
             }
-            s.engine.resize(Size::new(cols, rows));
+            s.engine.resize(size);
             if let Some(log) = &s.log {
-                log.resize(cols, rows);
+                log.resize(size.cols, size.rows);
             }
             s.touch();
-        }
-        match &*lock(&self.io) {
+            s.engine.take_host_writes()
+        };
+        match &*io {
             Io::Pty(pty) => {
-                let _ = pty.resize(cols, rows);
+                let _ = pty.resize(size.cols, size.rows);
+                if !report.is_empty() {
+                    let _ = pty.write(&report);
+                }
             }
-            Io::Remote(tx) => {
-                let _ = tx.try_send(RemoteCmd::Resize(cols, rows));
+            Io::Remote { window, .. } => {
+                window.send_replace(WindowChange { size, report });
+            }
+            Io::Serial { tx, .. } if !report.is_empty() => {
+                let _ = tx.try_send(RemoteCmd::Data(report));
             }
             Io::Serial { .. } | Io::None => {}
         }
@@ -932,18 +1014,42 @@ impl Pipe {
         Arc::clone(&self.activity)
     }
 
-    /// Pumps an open shell channel until it closes; returns its exit code,
-    /// or the failure if the connection broke.
+    /// Geometry has its own slot so a full input queue cannot drop the
+    /// final resize. Account for changes while the channel was opening.
+    fn remote_input(&self, opened_at: Size) -> (mpsc::Sender<RemoteCmd>, RemoteInput) {
+        let (tx, commands) = mpsc::channel(SEND_QUEUE);
+        let mut io = lock(&self.io);
+        let size = self.size();
+        let (window, mut changes) = watch::channel(WindowChange {
+            size,
+            report: Vec::new(),
+        });
+        if size != opened_at {
+            changes.mark_changed();
+        }
+        *io = Io::Remote {
+            tx: tx.clone(),
+            window,
+        };
+        (
+            tx,
+            RemoteInput {
+                commands,
+                window: changes,
+            },
+        )
+    }
+
     /// Wires input to an open shell channel at once, then returns what
     /// pumps it until it closes: its exit code, or the failure if the
     /// connection broke. Input sent after this call reaches the shell.
     pub(crate) fn pump_ssh(
         &self,
         channel: openward_ssh::russh::Channel<Msg>,
+        opened_at: Size,
         label: &str,
     ) -> impl Future<Output = (Option<u32>, Option<Failure>)> + Send + 'static {
-        let (tx, rx) = mpsc::channel::<RemoteCmd>(SEND_QUEUE);
-        *lock(&self.io) = Io::Remote(tx.clone());
+        let (tx, rx) = self.remote_input(opened_at);
         let (state, io, activity, label) = (
             Arc::clone(&self.state),
             Arc::clone(&self.io),
@@ -956,7 +1062,7 @@ impl Pipe {
     async fn pump(
         channel: openward_ssh::russh::Channel<Msg>,
         tx: mpsc::Sender<RemoteCmd>,
-        mut rx: mpsc::Receiver<RemoteCmd>,
+        mut rx: RemoteInput,
         state: Arc<Mutex<State>>,
         io: Arc<Mutex<Io>>,
         activity: Arc<Activity>,
@@ -968,14 +1074,25 @@ impl Pipe {
             let mut w = write.make_writer();
             while let Some(cmd) = rx.recv().await {
                 match cmd {
-                    RemoteCmd::Data(bytes) | RemoteCmd::Raw(bytes) => {
+                    RemoteCmd::Data(bytes) => {
                         typed.sent();
                         if w.write_all(&bytes).await.is_err() || w.flush().await.is_err() {
                             break;
                         }
                     }
-                    RemoteCmd::Resize(c, r) => {
-                        let _ = write.window_change(u32::from(c), u32::from(r), 0, 0).await;
+                    RemoteCmd::Resize(WindowChange { size, report }) => {
+                        if write
+                            .window_change(size.cols.into(), size.rows.into(), 0, 0)
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                        if !report.is_empty()
+                            && (w.write_all(&report).await.is_err() || w.flush().await.is_err())
+                        {
+                            break;
+                        }
                     }
                     RemoteCmd::Break => {}
                 }
@@ -1040,9 +1157,8 @@ impl Pipe {
         term: &str,
         label: &str,
     ) -> impl Future<Output = (Option<u32>, Option<Failure>)> + Send + 'static {
-        let (tx, mut rx) = mpsc::channel::<RemoteCmd>(SEND_QUEUE);
-        *lock(&self.io) = Io::Remote(tx.clone());
         let size = self.size();
+        let (tx, mut rx) = self.remote_input(size);
         let telnet = Arc::new(Mutex::new(Telnet::new(term, size.cols, size.rows)));
         let (state, io, activity, label) = (
             Arc::clone(&self.state),
@@ -1051,21 +1167,31 @@ impl Pipe {
             label.to_owned(),
         );
         async move {
-            let (mut read, mut write) = tokio::io::split(stream);
+            let (mut read, write) = tokio::io::split(stream);
+            let output = tokio::sync::Mutex::new(write);
             let first = lock(&telnet).start();
+            if output.lock().await.write_all(&first).await.is_err() {
+                *lock(&io) = Io::None;
+                return (None, Some(Failure::lost(label)));
+            }
             let (typed, said) = (Arc::clone(&activity), Arc::clone(&telnet));
+            let output = &output;
             let writer = async move {
-                if write.write_all(&first).await.is_err() {
-                    return;
-                }
                 while let Some(cmd) = rx.recv().await {
+                    let mut write = output.lock().await;
                     let bytes = match cmd {
                         RemoteCmd::Data(bytes) => {
                             typed.sent();
                             lock(&said).send(&bytes)
                         }
-                        RemoteCmd::Resize(c, r) => lock(&said).resize(c, r),
-                        RemoteCmd::Raw(bytes) => bytes,
+                        RemoteCmd::Resize(WindowChange { size, report }) => {
+                            let mut telnet = lock(&said);
+                            let mut bytes = telnet.resize(size.cols, size.rows);
+                            if !report.is_empty() {
+                                bytes.extend(telnet.send(&report));
+                            }
+                            bytes
+                        }
                         RemoteCmd::Break => continue,
                     };
                     if !bytes.is_empty()
@@ -1087,8 +1213,15 @@ impl Pipe {
                     };
                     activity.received();
                     let got = lock(&telnet).receive(&buf[..n]);
-                    if !got.reply.is_empty() && tx.send(RemoteCmd::Raw(got.reply)).await.is_err() {
-                        return false;
+                    if !got.reply.is_empty() {
+                        // Queue the negotiated size on the wire before a later
+                        // window change can supersede it.
+                        let mut write = output.lock().await;
+                        if write.write_all(&got.reply).await.is_err()
+                            || write.flush().await.is_err()
+                        {
+                            return false;
+                        }
                     }
                     if got.data.is_empty() {
                         continue;
@@ -1148,7 +1281,7 @@ fn parser(
 
 impl Drop for Terminal {
     fn drop(&mut self) {
-        self.close();
+        self.detach_on_exit();
     }
 }
 
@@ -1162,12 +1295,39 @@ mod tests {
     #[test]
     fn input_for_a_server_that_reads_nothing_is_bounded() {
         let term = Terminal::new(40, 4, 100);
-        let (tx, _rx) = mpsc::channel(SEND_QUEUE);
-        *lock(&term.io) = Io::Remote(tx);
+        let (_tx, _rx) = term.pipe().remote_input(term.size());
         for _ in 0..SEND_QUEUE {
             assert!(term.send(b"x".to_vec()));
         }
         assert!(!term.send(b"x".to_vec()));
+    }
+
+    #[tokio::test]
+    async fn remote_resizes_catch_up_after_open_and_when_input_is_full() {
+        let term = Terminal::new(80, 24, 100);
+        let requested = term.size();
+        term.resize(60, 12);
+        let (_tx, mut input) = term.pipe().remote_input(requested);
+        let next = tokio::time::timeout(std::time::Duration::from_secs(1), input.recv()).await;
+        let Ok(Some(RemoteCmd::Resize(change))) = next else {
+            panic!("missing resize after opening");
+        };
+        assert_eq!(change.size, Size::new(60, 12));
+
+        term.set_cell_pixels(9.0, 18.0);
+        Terminal::output(&term.state, b"\x1b[?2048h");
+        for _ in 0..SEND_QUEUE {
+            assert!(term.send(vec![b'x']));
+        }
+        term.resize(70, 15);
+        term.resize(90, 20);
+        // The final dimensions and their in-band report arrive even if the
+        // program writes nothing more after the resize.
+        let Some(RemoteCmd::Resize(change)) = input.recv().await else {
+            panic!("missing resize with a full input queue");
+        };
+        assert_eq!(change.size, Size::new(90, 20));
+        assert_eq!(change.report, b"\x1b[48;20;90;360;810t");
     }
 
     /// The UI hears of new output once until it looks, and nothing while
@@ -1204,8 +1364,7 @@ mod tests {
     #[test]
     fn a_host_in_another_charset_is_read_and_written_in_it() {
         let term = Terminal::new(40, 4, 100);
-        let (tx, mut rx) = mpsc::channel(SEND_QUEUE);
-        *lock(&term.io) = Io::Remote(tx);
+        let (_tx, mut rx) = term.pipe().remote_input(term.size());
         term.set_coding(Coding {
             charset: crate::charset::Charset::of("iso-8859-1"),
             backspace_h: false,
@@ -1217,7 +1376,7 @@ mod tests {
             term.screen_text()
         );
         term.text("ñ");
-        match rx.try_recv() {
+        match rx.commands.try_recv() {
             Ok(RemoteCmd::Data(bytes)) => assert_eq!(bytes, b"\xf1"),
             _ => panic!("nothing sent"),
         }
@@ -1248,14 +1407,13 @@ mod tests {
         assert_eq!(kitty, b"\x1b[127;5u");
 
         let term = Terminal::new(40, 4, 100);
-        let (tx, mut rx) = mpsc::channel(SEND_QUEUE);
-        *lock(&term.io) = Io::Remote(tx);
+        let (_tx, mut rx) = term.pipe().remote_input(term.size());
         term.set_coding(Coding {
             charset: None,
             backspace_h: true,
         });
         assert!(term.key(BACKSPACE, KeyKind::Down, 0, String::new(), 0));
-        match rx.try_recv() {
+        match rx.commands.try_recv() {
             Ok(RemoteCmd::Data(bytes)) => assert_eq!(bytes, [0x08]),
             _ => panic!("nothing sent"),
         }

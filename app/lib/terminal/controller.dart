@@ -26,7 +26,10 @@ class TerminalController extends ConnectionController {
     required super.label,
     super.hostId,
     super.target,
-    int scrollback = 0,
+    this.scrollback = 0,
+    this.keepLocal = false,
+    this._resumeLocal,
+    this.savedTmux,
     this.reuse = false,
   }) : session = app.terminal(cols: 80, rows: 24, scrollback: scrollback) {
     _wakes = session.watch().listen((_) => _onWake());
@@ -35,6 +38,13 @@ class TerminalController extends ConnectionController {
   /// Over the connection to its host that is up already, if one is
   /// (snippets run on several hosts): no logging in again.
   final bool reuse;
+  final int scrollback;
+  final bool keepLocal;
+  String? _resumeLocal;
+
+  /// Existing session to reattach to, including after a failed attempt.
+  String? savedTmux;
+  VoidCallback? onRemoteShellChanged;
 
   /// What to type in each new shell once it is up (the host's startup
   /// snippet), worked out then; null for nothing.
@@ -53,7 +63,9 @@ class TerminalController extends ConnectionController {
     required super.app,
     required super.label,
     required this.session,
-  }) : reuse = false {
+  }) : reuse = false,
+       keepLocal = false,
+       scrollback = 0 {
     _wakes = session.watch().listen((_) => _onWake());
   }
 
@@ -211,12 +223,25 @@ class TerminalController extends ConnectionController {
   Stream<SessionEvent> open() {
     final hostId = this.hostId;
     final target = this.target;
+    // Only startup restores a session. Restart after exit opens a fresh shell.
+    final resume = _resumeLocal;
+    _resumeLocal = null;
+    final tmux = savedTmux;
+    if (hostId != null && tmux != null) {
+      return app.resumeSsh(session: session, hostId: hostId, tmux: tmux);
+    }
     return hostId != null
         ? reuse
               ? app.connectReusing(session: session, hostId: hostId)
               : app.connect(session: session, hostId: hostId)
         : target == null
-        ? app.openLocal(session: session)
+        ? keepLocal
+              ? app.openPersistentLocal(
+                  session: session,
+                  resume: resume,
+                  scrollback: scrollback,
+                )
+              : app.openLocal(session: session)
         : target.isSerial
         ? app.openSerial(
             session: session,
@@ -255,6 +280,10 @@ class TerminalController extends ConnectionController {
     final down = phase == Phase.reconnecting;
     final since = stalledSince ?? reconnectingSince;
     super.onEvent(e);
+    if (e.kind == SessionEventKind.connected ||
+        e.kind == SessionEventKind.closed) {
+      onRemoteShellChanged?.call();
+    }
     // The core begins and ends the log as the events go by, before
     // they come here.
     _readLog();
@@ -576,12 +605,16 @@ class TerminalController extends ConnectionController {
   void _notify() => notify();
 
   @override
-  void dispose() {
+  void dispose({bool leavingApp = false}) {
     _wakes?.cancel();
     _quiet?.cancel();
     _background?.cancel();
     grid.dispose();
-    session.close();
+    if (leavingApp && savedTmux != null) {
+      session.detachOnExit();
+    } else {
+      session.close();
+    }
     session.dispose();
     _renderer?.dispose();
     super.dispose();

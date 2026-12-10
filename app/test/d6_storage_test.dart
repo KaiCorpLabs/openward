@@ -26,6 +26,7 @@ class Core extends FakeOpenWard {
   int writes = 0;
   void phase(VaultPhase phase) {
     security = SecurityView(
+      onboardingRequired: false,
       phase: phase,
       autoLockSeconds: BigInt.from(900),
       nativeEnabled: false,

@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
-import '../core/errors.dart' show appNavigator;
+import '../core/errors.dart' show appNavigator, reportUncaught;
+import '../core/local_documents.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
-import '../l10n/l10n.dart';
 import '../home/recent.dart';
+import '../l10n/l10n.dart';
+import '../security/state.dart' show vaultVisible;
 import '../sftp/sftp_controller.dart';
 import '../sftp/transfers.dart';
 import '../snippets/snippets.dart'
@@ -17,6 +21,7 @@ import '../snippets/snippets.dart'
         snippetsProvider,
         prepareStartupSnippet,
         reviewSnippetCommands;
+import '../src/rust/api/session.dart' show PersistenceKind;
 import '../src/rust/api/vault.dart';
 import '../terminal/controller.dart';
 import 'panes.dart';
@@ -147,7 +152,11 @@ class TabsNotifier extends Notifier<TabsState> {
   TabsState build() {
     ref.onDispose(() {
       for (final t in _live) {
-        t.dispose();
+        if (t is TerminalController) {
+          t.dispose(leavingApp: true);
+        } else {
+          t.dispose();
+        }
       }
       _live.clear();
     });
@@ -176,6 +185,7 @@ class TabsNotifier extends Notifier<TabsState> {
 
   TerminalController _start(TerminalController c) {
     _live.add(c);
+    if (c.hostId != null) c.onRemoteShellChanged = () => _trackTmux(c);
     c.addListener(() => _closeOnExit(c));
     c.addListener(() => _keepRecent(c));
     c.start();
@@ -226,6 +236,8 @@ class TabsNotifier extends Notifier<TabsState> {
     String? hostId,
     QuickTarget? target,
     bool reuse = false,
+    String? resumeLocal,
+    String? savedTmux,
   }) {
     final c = TerminalController(
       app: ref.read(openWardProvider),
@@ -234,6 +246,13 @@ class TabsNotifier extends Notifier<TabsState> {
       target: target,
       scrollback: ref.read(settingsProvider).scrollback,
       reuse: reuse,
+      keepLocal:
+          hostId == null &&
+          target == null &&
+          Device.persistentLocal &&
+          (resumeLocal != null || ref.read(settingsProvider).persistentLocal),
+      resumeLocal: resumeLocal,
+      savedTmux: savedTmux,
     );
     // Worked out at each new shell: the host's setting may change.
     if (hostId != null) {
@@ -289,6 +308,149 @@ class TabsNotifier extends Notifier<TabsState> {
     _add(_controller(label: _localLabel));
   }
 
+  // Only session names and saved host IDs go in this device's vault-protected
+  // document. Keep pending changes if the vault locks while SSH is closing.
+  final Map<String, String?> _tmuxChanges = {};
+  bool _restoredSsh = false;
+
+  Map<String, String> _readTmux(LocalDocuments store) {
+    final data = store.read(LocalDocument.sshSessions);
+    if (data is! Map) return {};
+    return {
+      for (final MapEntry(:key, :value) in data.entries)
+        if (key is String && value is String) key: value,
+    };
+  }
+
+  void _saveTmux(String name, String? hostId) {
+    _tmuxChanges[name] = hostId;
+    _flushTmux();
+  }
+
+  void _flushTmux() {
+    if (_tmuxChanges.isEmpty) return;
+    final store = ref.read(localDocumentsProvider);
+    if (!store.visible) return;
+    try {
+      final saved = _readTmux(store);
+      for (final entry in _tmuxChanges.entries) {
+        final hostId = entry.value;
+        if (hostId == null) {
+          saved.remove(entry.key);
+        } else {
+          saved[entry.key] = hostId;
+        }
+      }
+      if (saved.isEmpty) {
+        store.erase(LocalDocument.sshSessions);
+      } else {
+        store.write(LocalDocument.sshSessions, saved);
+      }
+      _tmuxChanges.clear();
+    } catch (e, stack) {
+      reportUncaught(e, stack);
+    }
+  }
+
+  void _trackTmux(TerminalController c) {
+    if (!_live.contains(c)) return;
+    final p = c.persistent;
+    if (c.phase == Phase.connected &&
+        c.savedTmux == null &&
+        p != null &&
+        p.state != PersistenceKind.noTmux &&
+        c.connected?.mosh == false) {
+      final app = ref.read(openWardProvider);
+      if (!vaultVisible(app.securityState()) ||
+          ref.read(libraryProvider).host(c.hostId!) == null ||
+          app.host(id: c.hostId!).effective.persistentSession != true) {
+        return;
+      }
+      c.savedTmux = p.session;
+      _saveTmux(p.session, c.hostId);
+    } else if (c.phase == Phase.closed &&
+        c.closed != null &&
+        c.closed!.failure == null &&
+        c.savedTmux != null) {
+      // A normal shell exit or a confirmed missing remote session. Network
+      // and authentication failures keep the bookmark for the next attempt.
+      _saveTmux(c.savedTmux!, null);
+      c.savedTmux = null;
+    }
+  }
+
+  void restoreSshSessions() {
+    final app = ref.read(openWardProvider);
+    if (!vaultVisible(app.securityState()) || app.vaultOnboardingRequired()) {
+      return;
+    }
+    _flushTmux();
+    for (final c in _live.whereType<TerminalController>()) {
+      if (c.hostId != null) _trackTmux(c);
+    }
+    if (_restoredSsh) return;
+    final store = ref.read(localDocumentsProvider);
+    if (!store.visible) return;
+    try {
+      final saved = _readTmux(store);
+      final library = ref.read(libraryProvider);
+      final restore = <(HostView, String)>[];
+      final open = {for (final c in state.sessions) c.savedTmux};
+      for (final entry in saved.entries) {
+        if (open.contains(entry.key)) continue;
+        final host = library.host(entry.value);
+        if (host == null ||
+            host.protocol != ProtocolKind.ssh ||
+            app.host(id: host.id).effective.persistentSession != true) {
+          _tmuxChanges[entry.key] = null;
+          continue;
+        }
+        restore.add((host, entry.key));
+      }
+      addTabs([
+        for (final (host, name) in restore)
+          SessionTab(
+            _start(
+              _controller(label: host.label, hostId: host.id, savedTmux: name),
+            ),
+          ),
+      ], front: state.current);
+      _restoredSsh = true;
+      _flushTmux();
+    } catch (e, stack) {
+      reportUncaught(e, stack);
+    }
+  }
+
+  bool _restoredLocals = false;
+
+  Future<void> restoreLocalSessions() async {
+    if (!Device.persistentLocal || _restoredLocals) return;
+    final app = ref.read(openWardProvider);
+    if (!vaultVisible(app.securityState()) || app.vaultOnboardingRequired()) {
+      return;
+    }
+    _restoredLocals = true;
+    try {
+      final ids = await app.detachedLocalSessions();
+      if (!ref.mounted) return;
+      if (!vaultVisible(app.securityState())) {
+        _restoredLocals = false;
+        return;
+      }
+      final added = [
+        for (final id in ids)
+          SessionTab(_start(_controller(label: _localLabel, resumeLocal: id))),
+      ];
+      addTabs(added, front: state.current);
+    } catch (e, stack) {
+      _restoredLocals = false;
+      if (ref.mounted && vaultVisible(app.securityState())) {
+        reportUncaught(e, stack);
+      }
+    }
+  }
+
   /// Brings a page to the front, opening it if it is not open.
   void openPage(PageKind page) {
     final at = state.tabs.indexWhere((t) => t is PageTab && t.page == page);
@@ -316,11 +478,34 @@ class TabsNotifier extends Notifier<TabsState> {
     select((state.active + step) % n);
   }
 
+  final Set<Future<void>> _closingTerminals = {};
+
+  Future<void> finishTerminalClosures() => Future.wait(_closingTerminals);
+
   void _dispose(ConnectionController c) {
+    Future<void>? ending;
+    if (c is TerminalController) {
+      if (c.savedTmux != null) {
+        _saveTmux(c.savedTmux!, null);
+        ending = c.session.endPersistentSsh();
+      } else if (c.keepLocal) {
+        ending = c.session.endPersistentLocal();
+      }
+    }
+    final ended = ending?.catchError((Object e, StackTrace stack) {
+      reportUncaught(e, stack);
+    });
+    if (ended != null) {
+      _closingTerminals.add(ended);
+      unawaited(ended.whenComplete(() => _closingTerminals.remove(ended)));
+    }
     _live.remove(c);
     if (_up.remove(c)) ref.read(recentProvider.notifier).ended(c);
     // After the frame that unmounts its pane, which may still poll it.
-    SchedulerBinding.instance.addPostFrameCallback((_) => c.dispose());
+    SchedulerBinding.instance.addPostFrameCallback((_) async {
+      if (ended != null) await ended;
+      c.dispose();
+    });
   }
 
   /// Closed tabs, the last one last.

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# The CI of .github/workflows/ci.yml, run on this machine. Actions does not
-# run jobs for this repository, so main only moves forward with a passing
-# run here:
+# GitHub Actions validates pull requests and releases. To reproduce failures
+# on this machine, use one of the following commands:
 #
-#   tool/ci.sh           # everything, as before a release or a push to main
+#   tool/ci.sh           # full local suite on macOS
 #   tool/ci.sh --quick   # without the window tests, for each commit
 #   tool/ci.sh --check   # exit 0 if HEAD has a full passing run
 #

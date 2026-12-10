@@ -17,6 +17,7 @@ import 'hosts/hosts_page.dart';
 import 'hosts/rail.dart';
 import 'hosts/sidebar.dart';
 import 'settings/settings_page.dart';
+import 'security/state.dart';
 import 'sftp/sftp_view.dart';
 import 'tabs/close_guard.dart' as guard;
 import 'tabs/session_view.dart';
@@ -89,10 +90,25 @@ class _HomeState extends ConsumerState<Home> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual(securityProvider, (_, next) {
+      if (vaultVisible(next)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            final tabs = ref.read(tabsProvider.notifier);
+            tabs.restoreSshSessions();
+            unawaited(tabs.restoreLocalSessions());
+          }
+        });
+      }
+    }, fireImmediately: true);
     _exit = AppLifecycleListener(
-      onExitRequested: () async => mounted && !await guard.confirmQuit(context)
-          ? AppExitResponse.cancel
-          : AppExitResponse.exit,
+      onExitRequested: () async {
+        if (!mounted) return AppExitResponse.exit;
+        final tabs = ref.read(tabsProvider.notifier);
+        if (!await guard.confirmQuit(context)) return AppExitResponse.cancel;
+        await tabs.finishTerminalClosures();
+        return AppExitResponse.exit;
+      },
     );
     _vault = ref.read(openWardProvider).watchVault().listen((_) {
       // A burst of writes (an import, a drag of favorites) is read once.

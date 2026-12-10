@@ -57,6 +57,48 @@ void main() {
     }
   }
 
+  test(
+    'an existing profile can stay plaintext across restarts and encrypt later',
+    () async {
+      final path = '${dir.path}/optional';
+      var target = await OpenWard.open(dataDir: path, requireOnboarding: false);
+      try {
+        final id = await target.createHost(
+          spec: const HostSpec(
+            label: 'before choice',
+            address: 'plain.invalid',
+          ),
+        );
+        target.dispose();
+        target = await OpenWard.open(dataDir: path);
+        expect(target.securityState().onboardingRequired, isTrue);
+        await target.continueWithoutEncryption();
+        expect(target.securityState().phase, VaultPhase.legacy);
+        expect(target.host(id: id).spec.label, 'before choice');
+        target.dispose();
+        target = await OpenWard.open(dataDir: path);
+        expect(target.securityState().onboardingRequired, isFalse);
+        expect(target.vaultNeedsPassword(), isFalse);
+        expect(target.host(id: id).spec.address, 'plain.invalid');
+        const password = 'Meteor-7-Parchment-Unfurl-Quartz-92!';
+        final groups = (await target.prepareVault(password: password))
+            .split('-');
+        await target.completeVaultSetup(group3: groups[3], group12: groups[12]);
+        target.dispose();
+        target = await OpenWard.open(dataDir: path);
+        expect(target.securityState().phase, VaultPhase.locked);
+        await expectLater(
+          target.continueWithoutEncryption(),
+          throwsA(isA<VaultError>()),
+        );
+        await target.unlockVault(password: password);
+        expect(target.host(id: id).spec.label, 'before choice');
+      } finally {
+        target.dispose();
+      }
+    },
+  );
+
   /// The core built into the app is the version the app says it is: a
   /// stale library would not be.
   test('D8 mandatory onboarding gates legacy data and enables independent recovery', () async {
