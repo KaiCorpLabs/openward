@@ -82,6 +82,7 @@ class FakeOpenWard extends Fake implements OpenWard {
   @override
   bool vaultNeedsPassword() => needsPassword;
   SecurityView security = SecurityView(
+    onboardingRequired: false,
     phase: VaultPhase.legacy,
     autoLockSeconds: BigInt.from(900),
     nativeEnabled: false,
@@ -103,6 +104,7 @@ class FakeOpenWard extends Fake implements OpenWard {
   @override
   Future<void> lockVault() async {
     security = SecurityView(
+      onboardingRequired: false,
       phase: VaultPhase.locked,
       autoLockSeconds: security.autoLockSeconds,
       nativeEnabled: security.nativeEnabled,

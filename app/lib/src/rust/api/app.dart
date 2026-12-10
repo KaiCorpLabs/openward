@@ -111,6 +111,8 @@ abstract class OpenWard implements RustOpaqueInterface {
     int? port,
   });
 
+  Future<void> continueWithoutEncryption();
+
   Future<String> createGroup({required GroupSpec spec});
 
   Future<String> createHost({required HostSpec spec});
