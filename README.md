@@ -69,7 +69,7 @@ Desde un clon recién hecho, `make setup` instala lo que el proyecto fija y dice
 make setup    # las herramientas y libghostty-vt
 make test     # pruebas del núcleo
 make lint     # rustfmt + clippy en modo estricto
-make ci       # todo lo que mira la CI, aquí, como antes de subir a main
+make ci       # opcional en macOS, para reproducir la CI en tu equipo
 ```
 
 La app y sus pruebas, en [`app/README.md`](app/README.md).

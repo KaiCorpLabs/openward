@@ -25,6 +25,14 @@ class Core extends FakeOpenWard {
   bool rejectPassword = false;
   bool rejectDevice = false;
   int deferred = 0;
+  bool rejectPlaintext = false;
+  @override
+  Future<void> continueWithoutEncryption() async {
+    if (rejectPlaintext) throw StateError('write failed');
+    onboardingRequired = false;
+    phase(VaultPhase.legacy);
+  }
+
   @override
   Future<void> deferVaultSetup({required bool linuxAck}) async {
     deferred++;
@@ -57,8 +65,9 @@ class Core extends FakeOpenWard {
   Core() {
     security = view(VaultPhase.locked);
   }
-  static SecurityView view(VaultPhase phase) => SecurityView(
+  SecurityView view(VaultPhase phase) => SecurityView(
     phase: phase,
+    onboardingRequired: onboardingRequired,
     autoLockSeconds: BigInt.from(900),
     nativeEnabled: true,
     recoveryAvailable: true,
@@ -168,6 +177,30 @@ void main() {
       await core.securityEvents.close();
     },
   );
+  testWidgets('plaintext opens Home without a keyring or recovery setup', (
+    tester,
+  ) async {
+    final core = LinuxCore()
+      ..onboardingRequired = true
+      ..rejectDevice = true
+      ..rejectPlaintext = true;
+    core.phase(VaultPhase.legacy);
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    final plain = find.text('Continue without encryption');
+    await tester.ensureVisible(plain);
+    await tester.tap(plain);
+    await tester.pumpAndSettle();
+    expect(find.text('private-content 0'), findsNothing);
+    core.rejectPlaintext = false;
+    await tester.tap(plain);
+    await tester.pumpAndSettle();
+    expect(find.text('private-content 0'), findsOneWidget);
+    expect(core.deferred, 0);
+    expect(core.needsPassword, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
   testWidgets(
     'Linux later requires explicit session protection acknowledgement',
     (tester) async {
@@ -444,6 +477,7 @@ void main() {
       final core = Core()..needsPassword = true;
       core.security = SecurityView(
         phase: VaultPhase.unlocked,
+        onboardingRequired: false,
         autoLockSeconds: BigInt.from(900),
         nativeEnabled: false,
         recoveryAvailable: false,

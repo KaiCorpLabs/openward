@@ -1,11 +1,20 @@
 # Vault onboarding v1 (D8)
 
-Production `OpenWard.open` requires onboarding before exposing legacy data.
+Production `OpenWard.open` asks for a protection choice before exposing a new or previously unconfigured plaintext vault.
 The Rust access gate denies reads, mutations, connection actions and derived
 local data while Flutter shows setup. Only password strength, prepared-kit
 QR/PDF and setup controls are available. Cancelling setup stays on onboarding.
 The debug-only opt-out and alternate-home constructors exist for isolated
 legacy fixtures; release builds reject the opt-out.
+
+## Continue without encryption
+
+An explicit choice records a one-byte opt-in in the plaintext database before
+opening the access gate. The profile stays in its existing SQLite format and
+reopens directly. No password, recovery kit, or system keyring is involved.
+Someone with read access to the profile can read its unencrypted data. The
+user can enable encryption later in Security settings. Encrypted databases
+always use their existing unlock path, regardless of the plaintext marker.
 
 ## Password and recovery kit
 
@@ -15,9 +24,9 @@ also open successfully before publishing an unlocked state. A failed migration
 preserves the original; a post-install failure stays locked. No plaintext Home
 is displayed as an error fallback. Existing encrypted vaults start locked.
 
-## Explicit beta “Later”
+## Optional device encryption
 
-“Later” is a separate OS-session factor, never a biometric fallback. A random
+Device encryption uses a separate OS-session factor, never a biometric fallback. A random
 256-bit key is stored in the macOS data-protection keychain, Windows credential
 locker or Linux Secret Service. The Windows credential locker follows OS
 account policy, including any roaming; no hardware or non-exportability claim

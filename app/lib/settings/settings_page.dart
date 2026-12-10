@@ -532,6 +532,9 @@ class _Terminal extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final l = context.l10n;
+    final canPersist =
+        Device.persistentLocal &&
+        ref.read(openWardProvider).localPersistenceAvailable();
     // Thousands apart with a thin space, as both languages accept: 10 000.
     String lines(int n) =>
         '$n'.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]} ');
@@ -577,6 +580,21 @@ class _Terminal extends ConsumerWidget {
                 notifier.update((s) => s.copyWith(onExit: v.single)),
           ),
         ),
+        if (Device.persistentLocal)
+          _Row(
+            label: l.keepLocalTerminals,
+            help: canPersist
+                ? l.keepLocalTerminalsHelp
+                : l.keepLocalTerminalsMissing,
+            control: Switch(
+              key: const ValueKey('settings.persistentLocal'),
+              value: s.persistentLocal,
+              onChanged: canPersist || s.persistentLocal
+                  ? (v) =>
+                        notifier.update((s) => s.copyWith(persistentLocal: v))
+                  : null,
+            ),
+          ),
         _Row(
           label: l.autocomplete,
           help: s.commandHistory

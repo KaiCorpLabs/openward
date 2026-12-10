@@ -28,8 +28,7 @@ class _VaultHomeState extends ConsumerState<VaultHome> {
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(securityProvider);
-    final app = ref.read(openWardProvider);
-    opened |= vaultVisible(view) && !app.vaultOnboardingRequired();
+    opened |= vaultVisible(view);
     final reminder = ref.watch(vaultNeedsPasswordProvider);
     return opened
         ? Column(
@@ -120,8 +119,8 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(securityProvider);
-    final onboarding = ref.read(openWardProvider).vaultOnboardingRequired();
-    final visible = vaultVisible(view) && !nativeCovered && !onboarding;
+    final onboarding = view.onboardingRequired;
+    final visible = vaultVisible(view) && !nativeCovered;
     ref.listen(securityProvider, (previous, next) {
       if (vaultVisible(next) == (previous != null && vaultVisible(previous))) {
         return;

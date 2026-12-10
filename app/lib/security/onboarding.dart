@@ -22,15 +22,15 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
   bool busy = false;
   bool acknowledged = false;
   String? error;
-  Future<void> later() async {
+  Future<void> choose(Future<void> Function() apply, String failure) async {
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      await ref.read(openWardProvider).deferVaultSetup(linuxAck: acknowledged);
+      await apply();
     } on Object {
-      if (mounted) setState(() => error = context.l10n.vaultDeviceError);
+      if (mounted) setState(() => error = failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -42,9 +42,8 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
     final c = owOf(context).colors;
     final view = ref.watch(securityProvider);
     final pending = busy || view.phase == VaultPhase.changing;
-    final linux =
-        ref.read(openWardProvider).nativeProtection() ==
-        NativeProtection.sessionKeyring;
+    final app = ref.read(openWardProvider);
+    final linux = app.nativeProtection() == NativeProtection.sessionKeyring;
     final topBar = customTitleBar && !ref.watch(fullScreenProvider);
     return Material(
       color: c.surface,
@@ -106,6 +105,18 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
                                   pending ? l.vaultBusy : l.vaultEnable,
                                 ),
                               ),
+                              OutlinedButton(
+                                key: const ValueKey(
+                                  'vault.onboarding.plaintext',
+                                ),
+                                onPressed: pending
+                                    ? null
+                                    : () => choose(
+                                        app.continueWithoutEncryption,
+                                        l.errStorage,
+                                      ),
+                                child: Text(l.vaultContinuePlaintext),
+                              ),
                               const SizedBox(height: 24),
                               Text(
                                 Device.mobile
@@ -136,7 +147,12 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
                                 key: const ValueKey('vault.onboarding.later'),
                                 onPressed: pending || (linux && !acknowledged)
                                     ? null
-                                    : later,
+                                    : () => choose(
+                                        () => app.deferVaultSetup(
+                                          linuxAck: acknowledged,
+                                        ),
+                                        l.vaultDeviceError,
+                                      ),
                                 child: Text(l.vaultLater),
                               ),
                             ],

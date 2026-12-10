@@ -18,6 +18,9 @@ abstract final class Device {
   /// shell is not what an SSH client is for.
   static bool get localTerminal => !mobile;
 
+  static bool get persistentLocal =>
+      localTerminal && (Platform.isLinux || Platform.isMacOS);
+
   /// Serial ports: USB on Android is a later phase; iOS has none.
   static bool get serialPorts => !mobile;
 

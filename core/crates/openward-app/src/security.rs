@@ -36,6 +36,7 @@ pub enum Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Status {
     pub phase: Phase,
+    pub onboarding_required: bool,
     pub auto_lock_seconds: u64,
     pub native_enabled: bool,
     pub recovery_available: bool,
@@ -182,10 +183,33 @@ impl VaultSession {
         })
     }
     /// Must be set before exposing the production FFI handle.
-    pub fn require_onboarding(&self) {
+    pub fn require_onboarding(&self) -> Result<()> {
         if self.status().phase == Phase::Legacy {
-            self.gate.onboarding.store(true, Ordering::Release);
+            let required = !self.guard().plaintext_chosen()?;
+            self.gate.onboarding.store(required, Ordering::Release);
         }
+        Ok(())
+    }
+    pub fn continue_without_encryption(&self) -> Result<()> {
+        let _busy = self
+            .operation
+            .try_lock()
+            .map_err(|_| Error::Invalid("setup is still in progress"))?;
+        let access = self.gate.control_read()?;
+        if self.status().phase != Phase::Legacy || !self.onboarding_required() {
+            return Err(Error::Invalid(
+                "not choosing protection for a plaintext vault",
+            ));
+        }
+        let mut vault = self.guard();
+        vault.choose_plaintext()?;
+        self.cancel_setup();
+        self.bind_vault_waker(&mut vault);
+        self.gate.onboarding.store(false, Ordering::Release);
+        drop(vault);
+        drop(access);
+        self.notify();
+        Ok(())
     }
     pub fn onboarding_required(&self) -> bool {
         self.gate.onboarding.load(Ordering::Acquire)
@@ -239,6 +263,7 @@ impl VaultSession {
         };
         Status {
             phase,
+            onboarding_required: self.onboarding_required(),
             auto_lock_seconds: self.timeout.load(Ordering::Acquire),
             native_enabled: self.native_enabled.load(Ordering::Acquire),
             recovery_available: self.recovery_available.load(Ordering::Acquire),
@@ -265,6 +290,16 @@ impl VaultSession {
     pub fn watch_vault(&self, wake: Waker) {
         *self.vault_wake.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&wake));
         if let Ok(mut vault) = self.access() {
+            vault.on_change(move || wake());
+        }
+    }
+    fn bind_vault_waker(&self, vault: &mut Vault) {
+        if let Some(wake) = self
+            .vault_wake
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        {
             vault.on_change(move || wake());
         }
     }
@@ -545,7 +580,7 @@ impl VaultSession {
             Vault::migrate_with_recovery(&self.path, setup.password.as_bytes(), params, &setup.kit)
         })
     }
-    /// Beta escape hatch: encryption is mandatory even when password setup is deferred.
+    /// Optional device protection for a vault without a master password.
     pub fn defer_setup(&self, store: &dyn native::Store, linux_ack: bool) -> Result<()> {
         let _busy = self
             .operation
@@ -647,14 +682,7 @@ impl VaultSession {
                 return Err(e);
             }
         }
-        if let Some(wake) = self
-            .vault_wake
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-        {
-            vault.on_change(move || wake());
-        }
+        self.bind_vault_waker(&mut vault);
         self.needs_password
             .store(vault.is_device_only()?, Ordering::Release);
         self.recovery_available
@@ -1019,7 +1047,7 @@ mod factor_tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("vault.db");
         let s = VaultSession::open(&path).unwrap();
-        s.require_onboarding();
+        s.require_onboarding().unwrap();
         assert!(s.onboarding_required());
         assert!(s.gate.read().is_err());
         assert!(s.access().is_err());
@@ -1082,11 +1110,36 @@ mod factor_tests {
         assert!(s.gate.read().is_ok());
     }
     #[test]
-    fn mandatory_onboarding_allows_confirmed_password_and_kit_only() {
+    fn plaintext_choice_persists_and_discards_an_unfinished_setup() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("vault.db");
         let s = VaultSession::open(&path).unwrap();
-        s.require_onboarding();
+        s.require_onboarding().unwrap();
+        let pending = s
+            .prepare_setup(zeroize::Zeroizing::new(
+                "D8-Conductor-Marzipan-Fjord-87!".into(),
+            ))
+            .unwrap();
+        s.continue_without_encryption().unwrap();
+        let groups: Vec<_> = pending.kit.split('-').collect();
+        assert!(s.complete_setup(groups[3], groups[12]).is_err());
+        assert!(!s.guard().is_encrypted());
+        assert!(s.gate.read().is_ok());
+        drop(s);
+
+        let s = VaultSession::open(&path).unwrap();
+        s.require_onboarding().unwrap();
+        assert!(!s.status().onboarding_required);
+        assert!(!s.needs_password());
+        assert!(!s.guard().is_device_only().unwrap());
+        assert!(s.access().is_ok());
+    }
+    #[test]
+    fn choosing_encryption_requires_a_confirmed_password_and_kit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.db");
+        let s = VaultSession::open(&path).unwrap();
+        s.require_onboarding().unwrap();
         let pending = s
             .prepare_setup(zeroize::Zeroizing::new(
                 "D8-Conductor-Marzipan-Fjord-87!".into(),
