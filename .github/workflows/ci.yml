@@ -368,6 +368,12 @@ jobs:
       - name: Install Rust from rust-toolchain.toml
         working-directory: core
         run: rustup show
+      - name: Ensure unzip is available for the Flutter SDK
+        if: runner.os == 'Windows'
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --yes --no-progress
+          fi
       - name: Flutter version
         id: flutter
         run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
