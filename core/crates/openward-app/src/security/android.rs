@@ -8,19 +8,21 @@
 //! `openward-ffi` hands over the Java VM and the class from `JNI_OnLoad`,
 //! which runs when the activity loads the library (`MainActivity.kt`).
 use super::native::{Error, Key};
-use jni::JavaVM;
-use jni::objects::{GlobalRef, JByteArray, JClass, JValue};
+use jni::objects::{JByteArray, JClass};
+use jni::refs::Global;
+use jni::strings::JNIStr;
+use jni::{JValue, JavaVM, jni_sig, jni_str};
 use std::sync::OnceLock;
 use zeroize::Zeroizing;
 
 /// The class the activity defines: `dev.openward.openward.VaultKeystore`.
-pub const CLASS: &str = "dev/openward/openward/VaultKeystore";
+pub const CLASS: &JNIStr = jni_str!("dev/openward/openward/VaultKeystore");
 
-static BRIDGE: OnceLock<(JavaVM, GlobalRef)> = OnceLock::new();
+static BRIDGE: OnceLock<(JavaVM, Global<JClass<'static>>)> = OnceLock::new();
 
 /// Called once, from `JNI_OnLoad`, with the class found on the loading
 /// thread: other threads see only the system class loader.
-pub fn init(vm: JavaVM, class: GlobalRef) {
+pub fn init(vm: JavaVM, class: Global<JClass<'static>>) {
     let _ = BRIDGE.set((vm, class));
 }
 
@@ -35,41 +37,23 @@ fn failure(code: u8) -> Error {
 }
 
 /// Calls `VaultKeystore.<method>(id, biometric): byte[]`.
-fn call(method: &str, id: &str, biometric: bool) -> Result<Zeroizing<Vec<u8>>, Error> {
+fn call(method: &JNIStr, id: &str, biometric: bool) -> Result<Zeroizing<Vec<u8>>, Error> {
     let (vm, class) = BRIDGE.get().ok_or(Error::Unavailable)?;
-    let mut env = vm
-        .attach_current_thread()
-        .map_err(|e| Error::Failed(format!("JNI: {e}")))?;
-    let class: &JClass = class.as_obj().into();
-    let id = env
-        .new_string(id)
-        .map_err(|e| Error::Failed(format!("JNI: {e}")))?;
-    let answer = env.call_static_method(
-        class,
-        method,
-        "(Ljava/lang/String;Z)[B",
-        &[JValue::Object(&id), JValue::Bool(u8::from(biometric))],
-    );
-    let answer = match answer {
-        Ok(v) => v,
-        Err(e) => {
-            // An exception left pending would fail every later call.
-            let _ = env.exception_clear();
-            return Err(Error::Failed(format!("JNI: {e}")));
-        }
-    };
-    let array: JByteArray = answer
-        .l()
-        .map_err(|e| Error::Failed(format!("JNI: {e}")))?
-        .into();
-    let bytes = Zeroizing::new(
-        env.convert_byte_array(&array)
-            .map_err(|e| Error::Failed(format!("JNI: {e}")))?,
-    );
-    Ok(bytes)
+    vm.attach_current_thread_for_scope(|env| -> jni::errors::Result<_> {
+        let id = env.new_string(id)?;
+        let answer = env.call_static_method(
+            &**class,
+            method,
+            jni_sig!("(Ljava/lang/String;Z)[B"),
+            &[JValue::Object(&id), JValue::Bool(biometric)],
+        )?;
+        let array = JByteArray::cast_local(env, answer.l()?)?;
+        Ok(Zeroizing::new(env.convert_byte_array(&array)?))
+    })
+    .map_err(|e| Error::Failed(format!("JNI: {e}")))
 }
 
-fn key(method: &str, id: &str, biometric: bool) -> Result<Key, Error> {
+fn key(method: &JNIStr, id: &str, biometric: bool) -> Result<Key, Error> {
     let bytes = call(method, id, biometric)?;
     match bytes.len() {
         32 => {
@@ -85,18 +69,18 @@ fn key(method: &str, id: &str, biometric: bool) -> Result<Key, Error> {
 /// Makes a new key for `id`: behind the fingerprint or the face when
 /// `biometric`, which asks for it once to encrypt.
 pub fn create(id: &str, biometric: bool) -> Result<Key, Error> {
-    key("create", id, biometric)
+    key(jni_str!("create"), id, biometric)
 }
 
 /// The key of `id`, asking for the fingerprint or the face when
 /// `biometric`.
 pub fn read(id: &str, biometric: bool) -> Result<Key, Error> {
-    key("read", id, biometric)
+    key(jni_str!("read"), id, biometric)
 }
 
 /// Forgets the key of `id` and its Keystore key. Missing is no error.
 pub fn remove(id: &str, biometric: bool) -> Result<(), Error> {
-    let bytes = call("remove", id, biometric)?;
+    let bytes = call(jni_str!("remove"), id, biometric)?;
     match bytes.first() {
         None | Some(3) => Ok(()),
         Some(&code) => Err(failure(code)),

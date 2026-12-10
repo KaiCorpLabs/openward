@@ -30,6 +30,7 @@ pub mod vault_keys;
 
 mod connect;
 mod live;
+mod local_sessions;
 mod mosh;
 mod system;
 
@@ -64,6 +65,8 @@ use tunnels::Tunnels;
 pub const DEFAULT_SCROLLBACK: usize = 10_000;
 
 pub struct App {
+    data_dir: PathBuf,
+    local_clients: Mutex<std::collections::HashMap<String, Weak<local_sessions::LocalServer>>>,
     vault: Arc<Mutex<Vault>>,
     security: Arc<security::VaultSession>,
     protected: Arc<protected::Files>,
@@ -144,6 +147,8 @@ impl App {
             }
         });
         Ok(Self {
+            data_dir,
+            local_clients: Mutex::default(),
             vault,
             security,
             protected,
@@ -204,7 +209,25 @@ impl App {
         host: ItemId,
         sink: Arc<dyn EventSink>,
     ) -> Result<(), PlanError> {
-        self.connect_to(terminal, Target::Host(host), sink, false)
+        self.connect_to(terminal, Target::Host(host), sink, false, None)
+    }
+
+    /// Reattach only to the tmux session saved for this pane on app exit.
+    pub fn resume_ssh(
+        &self,
+        terminal: &Arc<Terminal>,
+        host: ItemId,
+        name: &str,
+        sink: Arc<dyn EventSink>,
+    ) -> Result<(), PlanError> {
+        // The name is read from disk and will be used in a remote shell command.
+        if !name
+            .strip_prefix("ow-")
+            .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            return Err(vault::Error::Invalid("invalid saved tmux session").into());
+        }
+        self.connect_to(terminal, Target::Host(host), sink, false, Some(name))
     }
 
     /// As [`App::connect`], over the connection to the host that is up
@@ -217,7 +240,7 @@ impl App {
         host: ItemId,
         sink: Arc<dyn EventSink>,
     ) -> Result<(), PlanError> {
-        self.connect_to(terminal, Target::Host(host), sink, true)
+        self.connect_to(terminal, Target::Host(host), sink, true, None)
     }
 
     /// As [`App::connect`], to an address that is not saved, with the
@@ -244,6 +267,7 @@ impl App {
             },
             sink,
             false,
+            None,
         )
     }
 
@@ -258,7 +282,7 @@ impl App {
     ) {
         let target = Target::Serial { path, line };
         // Only a host can fail to plan; this is not one.
-        let _ = self.connect_to(terminal, target, sink, false);
+        let _ = self.connect_to(terminal, target, sink, false, None);
     }
 
     fn connect_to(
@@ -267,14 +291,17 @@ impl App {
         target: Target,
         sink: Arc<dyn EventSink>,
         reuse: bool,
+        resume: Option<&str>,
     ) -> Result<(), PlanError> {
         let gate = self.security.gate();
         let _permission = gate.read()?;
 
-        let serial = target.serial(&self.vault())?;
-        if let Some(serial) = serial {
-            self.open_serial_line(terminal, &target, serial, sink);
-            return Ok(());
+        if resume.is_none() {
+            let serial = target.serial(&self.vault())?;
+            if let Some(serial) = serial {
+                self.open_serial_line(terminal, &target, serial, sink);
+                return Ok(());
+            }
         }
         // Checked now so that a plan that cannot run fails at once.
         let plan = target.plan(&self.vault(), &self.local)?;
@@ -295,7 +322,8 @@ impl App {
         let sink: Arc<dyn EventSink> = logs::LogSink::new(sink, &self.logs, terminal, begin);
         let ctx = self.ctx(&sink);
         let term = Arc::downgrade(terminal);
-        let tmux = terminal.tmux_name(tmux_session_name);
+        let tmux = terminal.tmux_name(resume, tmux_session_name);
+        let mut restoring = resume.is_some();
         let task = self.runtime.spawn(async move {
             let mut attempt = 0;
             loop {
@@ -309,17 +337,25 @@ impl App {
                         });
                     }
                 };
+                if restoring && !plan.persistent {
+                    return sink.send(Event::Closed {
+                        exit_code: Some(0),
+                        failure: None,
+                    });
+                }
                 let (exit_code, failure, connected) = match plan.protocol {
                     Protocol::Telnet => telnet_session(&plan, &ctx, &term).await,
-                    _ => session(&plan, &ctx, &term, &tmux, reuse && attempt == 0).await,
+                    _ => session(&plan, &ctx, &term, &tmux, reuse && attempt == 0, restoring).await,
                 };
                 if connected {
                     attempt = 0;
+                    // Reconnect an established tmux pane only to its own shell.
+                    restoring |= plan.persistent && term.upgrade().is_some_and(|t| t.in_tmux());
                 }
-                // Only a connection that was up and then went away is
-                // tried again, and only while the network is the problem.
-                let lost =
-                    matches!(failure, Some(Failure::Network { .. })) && (connected || attempt > 0);
+                // Previously connected shells (including saved ones) retry
+                // transient network failures.
+                let lost = matches!(failure, Some(Failure::Network { .. }))
+                    && (connected || restoring || attempt > 0);
                 if !lost || attempt >= RECONNECT_ATTEMPTS || term.strong_count() == 0 {
                     return sink.send(Event::Closed { exit_code, failure });
                 }
@@ -752,10 +788,26 @@ impl App {
         let _permission = gate.read()?;
 
         terminal.close();
+        self.attach_local(
+            terminal,
+            Spawn {
+                program,
+                ..Spawn::default()
+            },
+            sink,
+        )
+    }
+
+    fn attach_local(
+        &self,
+        terminal: &Arc<Terminal>,
+        spawn: Spawn,
+        sink: Arc<dyn EventSink>,
+    ) -> anyhow::Result<()> {
         let size = terminal.size();
         let begin = logs::Begin {
             place: logs::Place::Local,
-            label: program.clone().unwrap_or_default(),
+            label: spawn.program.clone().unwrap_or_default(),
             address: "~".into(),
             marking: None,
             system: None,
@@ -768,11 +820,10 @@ impl App {
         let sink = logs::LogSink::new(sink, &self.logs, terminal, begin);
         terminal.attach_pty(
             Spawn {
-                program,
                 cols: size.cols,
                 rows: size.rows,
                 cwd: Some(self.local.home.clone()),
-                ..Spawn::default()
+                ..spawn
             },
             sink,
         )
@@ -1059,23 +1110,22 @@ pub(crate) fn no_answer(silent: Duration) -> String {
     format!("no answer for {} s", silent.as_secs())
 }
 
-/// A terminal's tmux session: `ow-` and eight hex digits.
+/// A distinct session per pane, including panes on the same host.
 fn tmux_session_name() -> String {
-    format!("ow-{:08x}", rand::random::<u32>())
+    format!("ow-{:032x}", rand::random::<u128>())
 }
 
-/// Whether `session` can be found again: no tmux, found or new. Through
-/// `sh`, whatever the login shell is. A server that does not answer in
-/// [`TMUX_CHECK`] is taken for one without tmux: an ordinary shell rather
-/// than a connection that hangs.
-async fn tmux_state(target: &openward_ssh::client::Session, session: &str) -> Persistence {
+/// Check whether tmux and this session exist. An inconclusive probe
+/// returns None so a restore keeps its bookmark and retries.
+async fn tmux_state(target: &openward_ssh::client::Session, session: &str) -> Option<Persistence> {
     let check = format!(
-        "sh -c 'command -v tmux >/dev/null 2>&1 || exit 3; tmux has-session -t {session} 2>/dev/null'"
+        "sh -c 'command -v tmux >/dev/null 2>&1 || exit 3; tmux has-session -t ={session} 2>/dev/null'"
     );
     match tokio::time::timeout(TMUX_CHECK, target.exec_short(&check)).await {
-        Ok(Ok(o)) if o.status == Some(0) => Persistence::Resumed,
-        Ok(Ok(o)) if o.status == Some(1) => Persistence::New,
-        _ => Persistence::NoTmux,
+        Ok(Ok(o)) if o.status == Some(0) => Some(Persistence::Resumed),
+        Ok(Ok(o)) if o.status == Some(1) => Some(Persistence::New),
+        Ok(Ok(o)) if o.status == Some(3) => Some(Persistence::NoTmux),
+        _ => None,
     }
 }
 
@@ -1151,6 +1201,7 @@ async fn session(
     term: &Weak<Terminal>,
     tmux: &str,
     reuse: bool,
+    restoring: bool,
 ) -> (Option<u32>, Option<Failure>, bool) {
     let sink = &ctx.sink;
     sink.send(Event::Route {
@@ -1171,10 +1222,18 @@ async fn session(
             live
         }
     };
+    if restoring {
+        return shell(plan, ctx, term, tmux, live, TmuxMode::Restore).await;
+    }
     if let Some(server) = &plan.mosh {
         return mosh_session(plan, ctx, term, tmux, live, server).await;
     }
-    shell(plan, ctx, term, tmux, live, plan.persistent).await
+    let mode = if plan.persistent {
+        TmuxMode::Enabled
+    } else {
+        TmuxMode::Off
+    };
+    shell(plan, ctx, term, tmux, live, mode).await
 }
 
 /// The session over Mosh, on a connection that is up: SSH starts the
@@ -1201,7 +1260,7 @@ async fn mosh_session(
     });
     let over_ssh = |reason| {
         sink.send(Event::MoshFallback { reason });
-        shell(plan, ctx, term, tmux, Arc::clone(&live), true)
+        shell(plan, ctx, term, tmux, Arc::clone(&live), TmuxMode::Enabled)
     };
     let Some(client) = openward_ssh::client::find_program("mosh-client").await else {
         return over_ssh(MoshFallback::NoClient).await;
@@ -1280,14 +1339,21 @@ async fn mosh_session(
     (exit_code, None, true)
 }
 
-/// The shell on a connection that is up, in tmux when `persistent`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TmuxMode {
+    Off,
+    Enabled,
+    Restore,
+}
+
+/// The shell on a connection that is up, optionally inside tmux.
 async fn shell(
     plan: &Plan,
     ctx: &Ctx,
     term: &Weak<Terminal>,
     tmux: &str,
     live: Arc<Live>,
-    persistent: bool,
+    mode: TmuxMode,
 ) -> (Option<u32>, Option<Failure>, bool) {
     let sink = &ctx.sink;
     let Some(pipe) = term.upgrade().map(|t| {
@@ -1304,11 +1370,17 @@ async fn shell(
         label: target_hop.label.clone(),
         stage: Stage::OpeningShell,
     });
-    let size = pipe.size();
-    let (cols, rows) = (u32::from(size.cols), u32::from(size.rows));
     let target = live.target();
-    let persistence = if persistent {
-        let state = tmux_state(target, tmux).await;
+    let persistence = if mode != TmuxMode::Off {
+        let checked = tmux_state(target, tmux).await;
+        if mode == TmuxMode::Restore {
+            match checked {
+                Some(Persistence::Resumed) => {}
+                Some(_) => return (Some(0), None, false),
+                None => return (None, Some(Failure::lost(target_hop.label.clone())), false),
+            }
+        }
+        let state = checked.unwrap_or(Persistence::NoTmux);
         sink.send(Event::Persistent {
             session: tmux.to_owned(),
             state,
@@ -1318,10 +1390,17 @@ async fn shell(
         None
     };
     let in_tmux = matches!(persistence, Some(Persistence::New | Persistence::Resumed));
+    let size = pipe.size();
+    let (cols, rows) = (u32::from(size.cols), u32::from(size.rows));
     let opened = if in_tmux {
+        let command = if mode == TmuxMode::Restore {
+            format!("sh -c 'exec tmux attach-session -t ={tmux}'")
+        } else {
+            tmux_command(tmux)
+        };
         target
             .command_with(
-                &tmux_command(tmux),
+                &command,
                 &plan.term,
                 cols,
                 rows,
@@ -1346,20 +1425,17 @@ async fn shell(
         let weak = Arc::downgrade(&live);
         let name = tmux.to_owned();
         t.set_closer(move || {
-            if let Some(live) = weak.upgrade() {
-                live.runtime().clone().spawn(async move {
-                    let kill = format!("tmux kill-session -t {name}");
-                    let _ = tokio::time::timeout(
-                        Duration::from_secs(3),
-                        live.target().exec_short(&kill),
-                    )
-                    .await;
-                });
-            }
+            let live = weak.upgrade()?;
+            Some(live.runtime().clone().spawn(async move {
+                let kill = format!("sh -c 'tmux kill-session -t ={name}'");
+                let _ =
+                    tokio::time::timeout(Duration::from_secs(3), live.target().exec_short(&kill))
+                        .await;
+            }))
         });
     }
     // Input goes to the shell before anyone hears it is connected.
-    let pump = pipe.pump_ssh(channel, &target_hop.label);
+    let pump = pipe.pump_ssh(channel, size, &target_hop.label);
     let activity = pipe.activity();
     drop(pipe);
     sink.send(Event::Connected(live.connected.clone()));

@@ -17,8 +17,7 @@ test:
 	@nc -z 127.0.0.1 22100 2>/dev/null || echo "warning: S2 servers not running: the SSH tests skip (make ssh, or make ci)"
 	cd core && cargo test --workspace
 
-# The CI, run here (tool/ci.sh): everything before a release or a push to
-# main; without the window tests for each commit; and whether HEAD passed.
+# Optional local checks for reproducing failures from GitHub Actions.
 ci:
 	tool/ci.sh
 

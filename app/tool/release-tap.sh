@@ -60,7 +60,7 @@ fi
 sed -E -i '' \
   -e "s/^  version \".*\"/  version \"$version\"/" \
   -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" "$cask"
-brew style --cask "$cask"
+brew style --cask kaicorplabs/tap/openward
 # Downloads the published file and checks it against the cask's sha256.
 brew fetch --cask --force kaicorplabs/tap/openward
 

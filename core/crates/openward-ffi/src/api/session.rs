@@ -1272,6 +1272,21 @@ impl TerminalSession {
         self.term.close();
     }
 
+    /// Releases the client without terminating its remote tmux session.
+    #[frb(sync)]
+    pub fn detach_on_exit(&self) {
+        self.term.detach_on_exit();
+    }
+
+    pub async fn end_persistent_ssh(&self) {
+        self.term.end_persistent_ssh().await;
+    }
+
+    /// An explicitly closed local pane also ends its detached server.
+    pub fn end_persistent_local(&self) -> Result<(), super::vault::VaultError> {
+        Ok(self.term.end_persistent_local()?)
+    }
+
     /// Sends a break down a serial port (a router's ROM monitor waits for
     /// one); false if this is not a serial port.
     #[frb(sync)]

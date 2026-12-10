@@ -36,6 +36,7 @@ import 'package:openward/identities/identities.dart';
 import 'package:openward/keys/keys.dart';
 import 'package:openward/src/rust/api/app.dart';
 import 'package:openward/src/rust/api/identities.dart';
+import 'package:openward/src/rust/api/local_data.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart'
     show ConflictChoice, TransferDirection;
@@ -296,6 +297,7 @@ void main() {
   Future<ProviderContainer> launch(
     WidgetTester tester, {
     bool welcomed = true,
+    bool settle = true,
     String? sshConfig,
     List<Override> overrides = const [],
   }) async {
@@ -329,7 +331,7 @@ void main() {
         ),
       ),
     );
-    await _settle(tester);
+    if (settle) await _settle(tester);
     return ProviderScope.containerOf(tester.element(find.byType(OpenWardApp)));
   }
 
@@ -923,6 +925,165 @@ Host web-1 web-2
     final again = container.read(tabsProvider).current! as SessionTab;
     expect(again.panes.leaves.map((p) => p.controller), [dos, uno]);
   });
+
+  testWidgets('persistent local terminals return when the app reopens', (
+    tester,
+  ) async {
+    if (!app.localPersistenceAvailable()) return;
+    var container = await launch(tester);
+    final tabs = container.read(tabsProvider.notifier);
+    tabs.openPage(PageKind.settings);
+    container
+        .read(settingsSectionProvider.notifier)
+        .show(SettingsSection.terminal);
+    await tester.pump();
+    final toggle = find.byKey(const ValueKey('settings.persistentLocal'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(container.read(settingsProvider).persistentLocal, isTrue);
+    tabs.openLocal();
+    final original = container.read(tabsProvider).currentSession!;
+    await _until(
+      tester,
+      () => original.phase == Phase.running,
+      'the local session',
+    );
+    original.session.text(
+      text: "exec sh -c 'tag=42; echo; echo before-\$tag-\$\$; while read line && [ \"\$line\" != end ]; do echo \$line-\$tag-\$\$; done'\n",
+    );
+    String? pid;
+    await _until(tester, () {
+      pid = RegExp(
+        r'^before-42-(\d+)$',
+        multiLine: true,
+      ).firstMatch(original.session.screenText())?.group(1);
+      return pid != null;
+    }, 'the foreground process');
+    // Dispose the window and its provider scope, just as on quit.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    container = await launch(tester);
+    await _until(
+      tester,
+      () => container.read(tabsProvider).currentSession?.phase == Phase.running,
+      'automatic reattachment',
+    );
+    final resumed = container.read(tabsProvider).currentSession!;
+    expect(resumed.keepLocal, isTrue);
+    resumed.session.text(text: 'again\n');
+    await _until(
+      tester,
+      () => resumed.session.screenText().contains('again-42-$pid'),
+      'the same foreground process',
+    );
+    expect(find.text('Terminal local · Sesión persistente'), findsOneWidget);
+    container
+        .read(settingsProvider.notifier)
+        .update((s) => s.copyWith(onExit: OnExit.never));
+    resumed.session.text(text: 'end\n');
+    await _until(tester, () => resumed.phase == Phase.closed, 'shell exit');
+    await tester.tap(find.text('Reiniciar').first);
+    await _until(tester, () => resumed.phase == Phase.running, 'a fresh shell');
+    resumed.session.text(text: "echo; echo restarted-\$\$\n");
+    await _until(tester, () {
+      final match = RegExp(
+        r'^restarted-(\d+)$',
+        multiLine: true,
+      ).firstMatch(resumed.session.screenText());
+      return match != null && match.group(1) != pid;
+    }, 'a new shell PID');
+    container.read(tabsProvider.notifier).closeSession(resumed);
+    await container.read(tabsProvider.notifier).finishTerminalClosures();
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    container = await launch(tester);
+    expect(container.read(tabsProvider).sessions, isEmpty);
+    expect(await app.detachedLocalSessions(), isEmpty);
+  });
+
+  testWidgets('a running TUI redraws after resizing, splitting and moving', (
+    tester,
+  ) async {
+    final container = await launch(tester);
+    final tabs = container.read(tabsProvider.notifier);
+    tabs.openLocal();
+    final tab = container.read(tabsProvider).current! as SessionTab;
+    final pane = tab.panes.active;
+    final c = pane.controller!;
+    await _until(tester, () => c.phase == Phase.running, 'the shell');
+    final program = File('${dir.path}/tui.sh')
+      ..writeAsStringSync(r'''
+stty -echo
+tag=ready
+draw() {
+  set -- $(stty size)
+  printf '\033[?2026h\033[H\033[2Jpid=%s\033[%s;1H%sx%s %s\033[?2026l' "$$" "$1" "$2" "$1" "$tag"
+}
+trap draw WINCH
+draw
+while :; do
+  if read -r line; then
+    tag=$line
+    if [ "$tag" = alternate ]; then printf '\033[?1049h'; fi
+    draw
+  fi
+done
+''');
+    c.session.text(text: "sh '${program.path}'\n");
+    String? pid;
+    Future<void> expectScreen(String tag) async {
+      await _until(tester, () {
+        final (cols, rows) = c.grid.value;
+        final renderer = c.currentRenderer;
+        if (renderer == null ||
+            renderer.rowText(rows - 1) != '${cols}x$rows $tag') {
+          return false;
+        }
+        final header = renderer.rowText(0);
+        if (!RegExp(r'^pid=\d+$').hasMatch(header)) return false;
+        pid ??= header;
+        return header == pid;
+      }, 'the TUI at the current grid size with $tag');
+    }
+
+    await expectScreen('ready');
+    final original = c.grid.value;
+    tester.view.physicalSize = const Size(1080, 700) * 2;
+    await tester.pump();
+    expect(c.grid.value, isNot(original));
+    await expectScreen('ready');
+    final whole = c.grid.value;
+    c.session.text(text: 'alternate\n');
+    await expectScreen('alternate');
+    tabs.split(Axis.horizontal);
+    await tester.pump();
+    expect(c.grid.value.$1, lessThan(whole.$1));
+    await expectScreen('alternate');
+
+    // Once drawing has gone idle, output must wake the replacement pane.
+    Future<void> typeAfterIdle(String tag) async {
+      final view = find.byWidgetPredicate(
+        (w) => w is TerminalPane && w.controller == c,
+      );
+      await _until(
+        tester,
+        () => !tester.state<TerminalPaneState>(view).polling,
+        'idle',
+      );
+      c.session.text(text: '$tag\n');
+      await expectScreen(tag);
+    }
+
+    await typeAfterIdle('split');
+    tabs.moveToNewTab(tab, pane);
+    await tester.pump();
+    expect(c.grid.value, whole);
+    await typeAfterIdle('moved');
+    tabs.closeSession(c);
+    await tester.pump();
+  }, skip: Platform.isWindows);
 
   testWidgets('a single terminal dragged onto a half of itself splits '
       'around it', (tester) async {
@@ -2094,6 +2255,134 @@ Host web-1 web-2
     await _shot(tester, '84-tmux-back');
     container.read(tabsProvider.notifier).close(0);
     await _settle(tester);
+  });
+
+  testWidgets('ssh: reopen Openward and resume distinct remote processes', (
+    tester,
+  ) async {
+    final fixtures = await _servers();
+    if (fixtures == null) return markTestSkipped('S2 servers not running');
+    HostSpec hostAt(int port) => HostSpec(
+      label: 'bastion',
+      address: '127.0.0.1',
+      settings: SettingsSpec(
+        user: 'demo',
+        port: port,
+        identityFiles: ['$fixtures/id_ed25519'],
+        agent: AgentKind.off,
+        hostKeyPolicy: KeyPolicy.acceptNew,
+        persistentSession: true,
+      ),
+    );
+    final id = await app.createHost(spec: hostAt(22100));
+    var container = await launch(tester);
+    final processes = <String, String>{};
+    for (final tag in ['one', 'two']) {
+      container
+          .read(tabsProvider.notifier)
+          .openHost(container.read(libraryProvider).host(id)!);
+      final c = container.read(tabsProvider).currentSession!;
+      await _until(tester, () => c.savedTmux != null, 'tmux $tag');
+      c.session.text(
+        text:
+            "exec sh -c 'tag=$tag; echo ready-\$tag-\$\$; while read line; do echo \$line-\$tag-\$\$; done'\n",
+      );
+      await _until(tester, () {
+        final match = RegExp(
+          '^ready-($tag-[0-9]+)\$',
+          multiLine: true,
+        ).firstMatch(c.session.screenText());
+        if (match == null) return false;
+        processes[c.savedTmux!] = match.group(1)!;
+        return true;
+      }, 'the remote PID for $tag');
+    }
+    expect(processes, hasLength(2));
+    expect(await confirmQuit(tester.element(find.byType(Sidebar))), isTrue);
+
+    Future<void> quit() async {
+      await container.read(tabsProvider.notifier).finishTerminalClosures();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      app.dispose();
+    }
+
+    Future<void> reopen({bool settle = true}) async {
+      app = await OpenWard.open(
+        dataDir: '${dir.path}/data',
+        requireOnboarding: false,
+      );
+      container = await launch(tester, settle: settle);
+    }
+
+    await quit();
+    await reopen();
+    await _until(tester, () {
+      final sessions = container.read(tabsProvider).sessions;
+      return sessions.length == 2 &&
+          sessions.every((c) => c.phase == Phase.connected);
+    }, 'both SSH tabs to return');
+    final restored = container.read(tabsProvider).sessions.toList();
+    for (final c in restored) {
+      expect(c.persistent?.state, PersistenceKind.resumed);
+      final process = processes[c.savedTmux!]!;
+      c.session.text(text: 'again\n');
+      await _until(
+        tester,
+        () => c.session.screenText().contains('again-$process'),
+        'same PID $process',
+      );
+    }
+    final closedName = restored.first.savedTmux!;
+    container.read(tabsProvider.notifier).closeSession(restored.first);
+    await tester.pump();
+    // The host is temporarily unreachable the next time Openward opens.
+    await app.updateHost(
+      id: id,
+      rev: app.host(id: id).rev,
+      spec: hostAt(1),
+    );
+    await quit();
+    await reopen(settle: false);
+    await _until(
+      tester,
+      () =>
+          container.read(tabsProvider).currentSession?.phase ==
+          Phase.reconnecting,
+      'retry while the host is unavailable',
+    );
+    await app.updateHost(
+      id: id,
+      rev: app.host(id: id).rev,
+      spec: hostAt(22100),
+    );
+    await _until(
+      tester,
+      () =>
+          container.read(tabsProvider).currentSession?.phase == Phase.connected,
+      'only the open session to return',
+    );
+    final remaining = container.read(tabsProvider).sessions.single;
+    expect(remaining.savedTmux, restored.last.savedTmux);
+    final survivor = remaining.savedTmux!;
+    await quit();
+    // The remote session ends while Openward is closed (e.g. server reboot).
+    final runtime = Platform.environment['S2_RUNTIME'] ?? 'podman';
+    Future<int> tmux(String cmd, String name) async => (await Process.run(
+      runtime,
+      ['exec', '-u', 'demo', 'bastion', 'tmux', cmd, '-t', '=$name'],
+    )).exitCode;
+    expect(await tmux('has-session', closedName), 1);
+    expect(await tmux('kill-session', survivor), 0);
+    await reopen();
+    await _until(
+      tester,
+      () =>
+          container.read(tabsProvider).sessions.isEmpty &&
+          app.readLocalDocument(kind: LocalDocument.sshSessions) == null,
+      'finished remote sessions to be forgotten',
+    );
+    expect(await tmux('has-session', survivor), 1);
   });
 
   testWidgets('ssh: the host key question in the tab, then the shell', (

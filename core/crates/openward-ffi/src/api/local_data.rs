@@ -5,12 +5,14 @@ use flutter_rust_bridge::frb;
 pub enum LocalDocument {
     History,
     Recent,
+    SshSessions,
 }
 #[frb(ignore)]
 fn name(kind: LocalDocument) -> &'static str {
     match kind {
         LocalDocument::History => "history",
         LocalDocument::Recent => "recent",
+        LocalDocument::SshSessions => "ssh_sessions",
     }
 }
 impl OpenWard {

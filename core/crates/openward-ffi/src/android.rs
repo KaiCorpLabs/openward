@@ -9,19 +9,18 @@ use std::ffi::c_void;
 /// Called by the VM on `System.loadLibrary`. The class is looked up here,
 /// on the loading thread, the one that sees the app's class loader. Without
 /// it the library still loads: the Keystore is then "unavailable".
+///
+/// # Safety
+/// Android passes the live VM pointer when it loads this library.
 #[unsafe(no_mangle)]
-pub extern "system" fn JNI_OnLoad(vm: JavaVM, _: *mut c_void) -> jint {
-    let class = match vm.get_env() {
-        Ok(mut env) => match env.find_class(openward_app::security::android::CLASS) {
-            Ok(class) => env.new_global_ref(class).ok(),
-            Err(_) => {
-                let _ = env.exception_clear();
-                None
-            }
-        },
-        Err(_) => None,
-    };
-    if let Some(class) = class {
+pub unsafe extern "system" fn JNI_OnLoad(raw: *mut jni::sys::JavaVM, _: *mut c_void) -> jint {
+    // SAFETY: the VM owns this pointer for the lifetime of the library.
+    let vm = unsafe { JavaVM::from_raw(raw) };
+    let class = vm.attach_current_thread_for_scope(|env| {
+        let class = env.find_class(openward_app::security::android::CLASS)?;
+        env.new_global_ref(class)
+    });
+    if let Ok(class) = class {
         openward_app::security::android::init(vm, class);
     }
     JNI_VERSION_1_6

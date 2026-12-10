@@ -24,7 +24,7 @@ import '../window/shortcuts.dart';
 /// new logo, 0.3.1-beta.7 each server's system by its logo, 0.3.3-beta.1
 /// the session logs, 0.3.4-beta.1 Telnet and serial ports, Mosh, security
 /// keys, the terminal's options, suggestions, and snippets on several hosts.
-const newsVersion = '0.4.0-beta.1';
+const newsVersion = '0.4.0-beta.2';
 
 /// Who updated and has not seen this release's news yet.
 bool shouldShowNews(Settings s) => s.welcomed && s.seenNews != newsVersion;
