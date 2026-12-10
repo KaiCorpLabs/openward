@@ -1,4 +1,4 @@
-# Guía de pruebas · 0.4.0-beta.1
+# Guía de pruebas · 0.4.0-beta.2
 
 Candidata build32. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
@@ -18,20 +18,18 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
 
 
-Con un perfil de prueba sin cifrar, elige **Continuar sin cifrar**, guarda un
-host y reinicia. Comprueba que el host sigue ahí y que se abre sin pedir una
-clave. Activa el cifrado desde Ajustes → Seguridad y comprueba que al reiniciar
-se solicita el desbloqueo y se recupera el mismo host.
-
 ## Onboarding y migración
 
-- Perfil nuevo: Home no aparece hasta confirmar contraseña y los dos grupos
+- En **Continuar sin cifrar**, guardar un host y reiniciar. Comprobar que el
+  host sigue ahí y se abre sin pedir una clave. Activar después el cifrado desde
+  Ajustes → Seguridad y comprobar que se recupera el mismo host al desbloquear.
+- Al elegir contraseña, Home no aparece hasta confirmar los dos grupos
   solicitados del kit. Cancelar, contraseña débil o confirmación errónea dejan
   el onboarding cerrado. Guardar el kit en un medio independiente, probar QR/PDF.
 - Perfil 0.3: comparar todos los datos tras migrar; cerrar y reabrir, comprobar
   historial/recientes y reproducir una grabación antigua. El vault debe arrancar
   bloqueado. Los archivos auxiliares deben abrirse solo tras desbloquearlo.
-- «Más tarde»: aceptar el aviso de Linux si corresponde; comprobar cifrado,
+- «Cifrar con la cuenta de este dispositivo»: aceptar el aviso de Linux si corresponde; comprobar cifrado,
   recordatorio permanente, bloqueo y reapertura con la cuenta del sistema.
   Un llavero ausente/cancelado deja la pantalla cerrada. No eliminar el único
   llavero de un vault real para probar esta condición: usar un perfil desechable.
