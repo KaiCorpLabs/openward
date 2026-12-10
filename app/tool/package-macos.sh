@@ -49,9 +49,18 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 "${flutter[@]}" build macos --release
 
 built=build/macos/Build/Products/Release/OpenWard.app
-archs="$(lipo -archs "$built/Contents/MacOS/OpenWard")"
+binary="$built/Contents/MacOS/OpenWard"
+archs="$(lipo -archs "$binary")"
 [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] ||
   { echo "error: the app has $archs, not arm64 and x86_64" >&2; exit 1; }
+# Check the same entry point that initRustLib() looks up in the process.
+# A universal executable can still have its Rust exports stripped at link time.
+probe=_frbgen_openward_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer
+for arch in arm64 x86_64; do
+  xcrun dyld_info -arch "$arch" -exports "$binary" |
+    awk -v symbol="$probe" '$NF == symbol { found=1 } END { exit !found }' ||
+    { echo "error: Rust bridge export missing from the $arch executable" >&2; exit 1; }
+done
 codesign --verify --deep "$built"
 
 stage="$(mktemp -d)"
