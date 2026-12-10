@@ -23,7 +23,9 @@ use openward_ssh::client::{
 use openward_ssh::known_hosts::{KnownHosts, Unknown, Verdict};
 use openward_ssh::proxy::ProxyAuthRequired;
 use openward_ssh::russh::MethodKind;
-use openward_ssh::russh::keys::{Certificate, HashAlg, PrivateKey, PublicKey};
+use openward_ssh::russh::keys::{
+    Certificate, HashAlg, PrivateKey, PublicKey, PublicKeyOrCertificate,
+};
 use openward_vault::Vault;
 use openward_vault::proto::{Data, HostKeyPolicy, ItemId};
 use zeroize::Zeroizing;
@@ -32,7 +34,7 @@ use crate::events::{
     Answer, ChangedKey, Event, EventSink, Failure, KeySource, PreviousKey, Prompt, Prompts,
     Question, Stage,
 };
-use crate::live::Registry;
+use crate::live::{Live, Registry};
 use crate::local::Local;
 use crate::plan::{Hop, Plan};
 use crate::system;
@@ -194,11 +196,80 @@ impl Ctx {
     /// The vault's trusted keys, and `~/.ssh/known_hosts`.
     /// OpenWard's trusted keys, and OpenSSH's in `files`.
     fn known_hosts(&self, files: &[PathBuf]) -> Result<KnownTexts, Failure> {
-        let gate = self.security.gate();
-        let _permission = gate.read().map_err(|e| Failure::Other(e.to_string()))?;
-        let openssh = read_known_files(files);
-        Ok(KnownTexts::of(&lock(&self.vault), openssh))
+        known_hosts(&self.vault, &self.security, files)
     }
+
+    /// A live connection made with this plan's security profile and still
+    /// trusted by all of the plan's current host-key sources.
+    pub fn reusable(&self, plan: &Plan) -> Option<Arc<Live>> {
+        reusable(plan, &self.live, &self.vault, &self.security)
+    }
+}
+
+fn known_hosts(
+    vault: &Mutex<Vault>,
+    security: &crate::security::VaultSession,
+    files: &[PathBuf],
+) -> Result<KnownTexts, Failure> {
+    let gate = security.gate();
+    let _permission = gate.read().map_err(|e| Failure::Other(e.to_string()))?;
+    let openssh = read_known_files(files);
+    Ok(KnownTexts::of(&lock(vault), openssh))
+}
+
+/// Finds a reusable connection only after checking the full profile and
+/// every negotiated server key against trust sources as they exist now.
+pub(crate) fn reusable(
+    plan: &Plan,
+    registry: &Registry,
+    vault: &Mutex<Vault>,
+    security: &crate::security::VaultSession,
+) -> Option<Arc<Live>> {
+    registry.find(plan, |live| reusable_live(plan, live, vault, security))
+}
+
+pub(crate) fn reusable_live(
+    plan: &Plan,
+    live: &Live,
+    vault: &Mutex<Vault>,
+    security: &crate::security::VaultSession,
+) -> bool {
+    if !live.matches(plan) || live.is_closed() || live.sessions().len() != plan.hops.len() {
+        return false;
+    }
+    plan.hops.iter().zip(live.sessions()).all(|(hop, session)| {
+        let Some(server_key) = session.server_key() else {
+            return false;
+        };
+        let Ok(texts) = known_hosts(vault, security, &hop.known_hosts) else {
+            return false;
+        };
+        server_key_is_trusted(texts.known(), &hop.address, hop.port, &server_key)
+    })
+}
+
+/// Mirrors the SSH handshake's certificate fallback: an invalid host
+/// certificate may use its plain subject only when that exact key is pinned.
+fn server_key_is_trusted(
+    mut known: KnownHosts,
+    host: &str,
+    port: u16,
+    offered: &PublicKeyOrCertificate,
+) -> bool {
+    let verdict = known.check(host, port, offered);
+    if verdict.trusted() {
+        return true;
+    }
+    let (Verdict::BadCertificate(_), PublicKeyOrCertificate::Certificate(certificate)) =
+        (verdict, offered)
+    else {
+        return false;
+    };
+    let plain = PublicKeyOrCertificate::PublicKey {
+        key: PublicKey::from(certificate.public_key().clone()),
+        hash_alg: None,
+    };
+    known.check(host, port, &plain).trusted()
 }
 
 fn read_known_files(files: &[PathBuf]) -> String {
@@ -1133,7 +1204,7 @@ async fn password(
 mod trust_tests {
     use super::*;
     use crate::App;
-    use openward_ssh::russh::keys::{PublicKeyOrCertificate, ssh_key::private::Ed25519Keypair};
+    use openward_ssh::russh::keys::ssh_key::private::Ed25519Keypair;
     use openward_vault::proto::KnownHost;
 
     fn key(seed: u8) -> PublicKey {
@@ -1146,6 +1217,29 @@ mod trust_tests {
             key,
             hash_alg: None,
         }
+    }
+
+    #[test]
+    fn a_reused_server_key_must_remain_trusted() {
+        let accepted = key(10);
+        let accepted_line = accepted.to_openssh().unwrap();
+        let replacement_line = key(11).to_openssh().unwrap();
+        let offered = offered(accepted);
+        let trusts = |text: &str| {
+            server_key_is_trusted(
+                KnownHosts::parse(text, Unknown::Reject),
+                "host.example",
+                22,
+                &offered,
+            )
+        };
+
+        assert!(trusts(&format!("host.example {accepted_line}\n")));
+        assert!(!trusts(""));
+        assert!(!trusts(&format!("host.example {replacement_line}\n")));
+        assert!(!trusts(&format!(
+            "host.example {accepted_line}\n@revoked * {accepted_line}\n"
+        )));
     }
 
     struct Sink;
