@@ -202,7 +202,7 @@ impl OpenWard {
         }
         let app = Arc::new(App::open(&PathBuf::from(data_dir))?);
         if require_onboarding.unwrap_or(true) {
-            app.security().require_onboarding();
+            app.security().require_onboarding()?;
         }
         Ok(Self { app })
     }
@@ -241,7 +241,7 @@ impl OpenWard {
         };
         let app = Arc::new(App::open_as(&PathBuf::from(data_dir), local)?);
         if require_onboarding.unwrap_or(false) {
-            app.security().require_onboarding();
+            app.security().require_onboarding()?;
         }
         Ok(Self { app })
     }
@@ -680,6 +680,22 @@ impl OpenWard {
         })
     }
 
+    /// Reconnects a saved host to its existing tmux session after app exit.
+    pub fn resume_ssh(
+        &self,
+        session: &TerminalSession,
+        host_id: String,
+        tmux: String,
+        events: StreamSink<SessionEvent>,
+    ) {
+        let gate = self.app.security().gate();
+        super::security::connection(&gate, Some(&session.access), events, |sink| {
+            self.app
+                .resume_ssh(&session.term, super::vault::id(&host_id)?, &tmux, sink)?;
+            Ok(())
+        })
+    }
+
     /// As [`OpenWard::connect`], over the connection to the host that is
     /// up already, if one is: no logging in again.
     pub fn connect_reusing(
@@ -767,6 +783,35 @@ impl OpenWard {
         let gate = self.app.security().gate();
         super::security::connection(&gate, Some(&session.access), events, |sink| {
             self.app.open_local(&session.term, None, sink)?;
+            Ok(())
+        })
+    }
+
+    /// A local multiplexer is available for new persistent terminals.
+    #[frb(sync)]
+    pub fn local_persistence_available(&self) -> bool {
+        self.app.local_persistence_available()
+    }
+
+    pub fn detached_local_sessions(&self) -> Result<Vec<String>, VaultError> {
+        Ok(self.app.detached_local_sessions()?)
+    }
+
+    pub fn open_persistent_local(
+        &self,
+        session: &TerminalSession,
+        resume: Option<String>,
+        scrollback: u32,
+        events: StreamSink<SessionEvent>,
+    ) {
+        let gate = self.app.security().gate();
+        super::security::connection(&gate, Some(&session.access), events, |sink| {
+            self.app.open_persistent_local(
+                &session.term,
+                resume,
+                scrollback.min(1_000_000) as usize,
+                sink,
+            )?;
             Ok(())
         })
     }

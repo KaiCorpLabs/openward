@@ -29,6 +29,7 @@ const key = SshKey(
 class Core extends FakeOpenWard {
   Core() {
     security = SecurityView(
+      onboardingRequired: false,
       phase: VaultPhase.unlocked,
       autoLockSeconds: BigInt.from(900),
       nativeEnabled: false,

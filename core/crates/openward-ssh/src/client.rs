@@ -1635,6 +1635,7 @@ mod tests {
             })),
             shared: Arc::new(Mutex::new(Shared {
                 info: Info::default(),
+                server_key: None,
                 remote_forwards: HashMap::new(),
                 started: Instant::now(),
                 asking: false,
@@ -1661,6 +1662,7 @@ mod tests {
     async fn time_asking_the_user_does_not_count() {
         let shared = Mutex::new(Shared {
             info: Info::default(),
+            server_key: None,
             remote_forwards: HashMap::new(),
             started: Instant::now(),
             asking: false,

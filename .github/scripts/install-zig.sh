@@ -31,6 +31,10 @@ if command -v sha256sum >/dev/null; then
 else
   echo "$sha  $name.$ext" | shasum -a 256 -c -
 fi
-if [[ "$ext" == zip ]]; then unzip -q "$name.$ext"; else tar -xf "$name.$ext"; fi
+if [[ "$ext" == zip ]]; then
+  python -m zipfile -e "$name.$ext" .
+else
+  tar -xf "$name.$ext"
+fi
 echo "$dir/$name" >> "${GITHUB_PATH:-/dev/null}"
 "$dir/$name/zig" version

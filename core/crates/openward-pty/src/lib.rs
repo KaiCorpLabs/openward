@@ -80,13 +80,8 @@ impl Pty {
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "OpenWard");
         cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
-        // Apps started from Finder or a launcher often have no locale.
-        if !cfg!(windows)
-            && ["LANG", "LC_ALL", "LC_CTYPE"]
-                .iter()
-                .all(|v| std::env::var_os(v).is_none())
-        {
-            cmd.env("LANG", system_locale());
+        if let Some(lang) = fallback_locale() {
+            cmd.env("LANG", lang);
         }
         for (k, v) in &spawn.env {
             cmd.env(k, v);
@@ -194,6 +189,15 @@ impl Drop for Pty {
 /// `LANG` for a program started without one: the system's language with
 /// UTF-8 (macOS keeps it in `AppleLocale`, not in the environment), when
 /// that locale exists; else one that always does.
+/// Apps started from Finder or a launcher often have no locale.
+pub fn fallback_locale() -> Option<String> {
+    let missing = !cfg!(windows)
+        && ["LANG", "LC_ALL", "LC_CTYPE"]
+            .iter()
+            .all(|v| std::env::var_os(v).is_none());
+    missing.then(system_locale)
+}
+
 fn system_locale() -> String {
     static LOCALE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     LOCALE
