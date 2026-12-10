@@ -9803,7 +9803,7 @@ abstract class AppLocalizations {
   /// No description provided for @vaultLegacy.
   ///
   /// In es, this message translates to:
-  /// **'Este vault todavía no está cifrado. Configura una contraseña y guarda el kit antes de activar el bloqueo.'**
+  /// **'Este vault está sin cifrar. Puedes protegerlo con una contraseña maestra y un kit de recuperación.'**
   String get vaultLegacy;
 
   /// No description provided for @vaultRecovery.
@@ -10283,13 +10283,19 @@ abstract class AppLocalizations {
   /// No description provided for @vaultOnboardingBody.
   ///
   /// In es, this message translates to:
-  /// **'Crea una contraseña maestra y guarda el kit de recuperación antes de usar OpenWard. Los datos existentes se migran en su ubicación. Guarda el kit fuera del equipo: sin contraseña, kit o método de desbloqueo habilitado, no se puede recuperar el vault.'**
+  /// **'Puedes cifrar el vault con una contraseña maestra y un kit de recuperación, o usarlo en claro. Sin cifrado, quien pueda leer tu perfil podrá leer tus datos. Puedes activar el cifrado después en Ajustes → Seguridad.'**
   String get vaultOnboardingBody;
+
+  /// No description provided for @vaultContinuePlaintext.
+  ///
+  /// In es, this message translates to:
+  /// **'Continuar sin cifrar'**
+  String get vaultContinuePlaintext;
 
   /// No description provided for @vaultLater.
   ///
   /// In es, this message translates to:
-  /// **'Más tarde · proteger en este equipo'**
+  /// **'Cifrar con la cuenta de este dispositivo'**
   String get vaultLater;
 
   /// No description provided for @vaultDeviceWarning.
@@ -10331,13 +10337,13 @@ abstract class AppLocalizations {
   /// No description provided for @newsVaultTitle.
   ///
   /// In es, this message translates to:
-  /// **'Tu vault cifrado'**
+  /// **'Elige cómo guardar tu vault'**
   String get newsVaultTitle;
 
   /// No description provided for @newsVaultBody.
   ///
   /// In es, this message translates to:
-  /// **'Contraseña maestra, desbloqueo opcional del sistema, bloqueo automático y credenciales, historial y registros de sesión cifrados. Ajustes › Seguridad reúne los controles.'**
+  /// **'Al abrir un perfil sin cifrar puedes seguir en claro o elegir protección con contraseña o con el llavero del dispositivo. Puedes activar el cifrado más adelante en Ajustes › Seguridad.'**
   String get newsVaultBody;
 
   /// No description provided for @newsRecoveryTitle.

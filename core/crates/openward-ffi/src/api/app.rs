@@ -202,7 +202,7 @@ impl OpenWard {
         }
         let app = Arc::new(App::open(&PathBuf::from(data_dir))?);
         if require_onboarding.unwrap_or(true) {
-            app.security().require_onboarding();
+            app.security().require_onboarding()?;
         }
         Ok(Self { app })
     }
@@ -241,7 +241,7 @@ impl OpenWard {
         };
         let app = Arc::new(App::open_as(&PathBuf::from(data_dir), local)?);
         if require_onboarding.unwrap_or(false) {
-            app.security().require_onboarding();
+            app.security().require_onboarding()?;
         }
         Ok(Self { app })
     }

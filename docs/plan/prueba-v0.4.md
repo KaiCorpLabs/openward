@@ -1,6 +1,6 @@
 # Guía de pruebas · 0.4.0-beta.1
 
-Candidata build31. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build32. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -16,6 +16,12 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
    instancia por perfil. No compartir un perfil entre versiones.
 3. Preparar un host de pruebas. Anotar recuentos y contenido de hosts, grupos,
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
+
+
+Con un perfil de prueba sin cifrar, elige **Continuar sin cifrar**, guarda un
+host y reinicia. Comprueba que el host sigue ahí y que se abre sin pedir una
+clave. Activa el cifrado desde Ajustes → Seguridad y comprueba que al reiniciar
+se solicita el desbloqueo y se recupera el mismo host.
 
 ## Onboarding y migración
 

@@ -6319,7 +6319,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vaultLegacy =>
-      'This vault is not encrypted yet. Set a password and save the kit before enabling locking.';
+      'This vault is unencrypted. You can protect it with a master password and recovery kit.';
 
   @override
   String get vaultRecovery => 'Use recovery kit';
@@ -6597,10 +6597,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vaultOnboardingBody =>
-      'Create a master password and save your recovery kit before using OpenWard. Existing data is migrated in place. Keep the kit offline: without a password, kit or enabled unlock method, the vault cannot be recovered.';
+      'You can encrypt the vault with a master password and recovery kit, or use it unencrypted. Anyone who can read your profile can read its unencrypted data. You can turn encryption on later in Settings → Security.';
 
   @override
-  String get vaultLater => 'Later · protect on this device';
+  String get vaultContinuePlaintext => 'Continue without encryption';
+
+  @override
+  String get vaultLater => 'Encrypt with this device’s account';
 
   @override
   String get vaultDeviceWarning =>
@@ -6625,11 +6628,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
-  String get newsVaultTitle => 'Your encrypted vault';
+  String get newsVaultTitle => 'Choose how to store your vault';
 
   @override
   String get newsVaultBody =>
-      'Master password, optional OS unlock, automatic locking, and encrypted credentials, history and session logs. Settings › Security brings the controls together.';
+      'When you open an unencrypted profile, you can keep it unencrypted, set a master password, or use the device keyring. You can turn encryption on later in Settings › Security.';
 
   @override
   String get newsRecoveryTitle => 'Recovery and portable backups';
