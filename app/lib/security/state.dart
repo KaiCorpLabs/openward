@@ -4,7 +4,8 @@ import '../core/providers.dart';
 import '../src/rust/api/security.dart';
 
 bool vaultVisible(SecurityView view) =>
-    view.phase == VaultPhase.legacy || view.phase == VaultPhase.unlocked;
+    !view.onboardingRequired &&
+    (view.phase == VaultPhase.legacy || view.phase == VaultPhase.unlocked);
 
 class SecurityNotifier extends Notifier<SecurityView> {
   @override

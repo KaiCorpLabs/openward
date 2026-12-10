@@ -118,9 +118,11 @@ Future<bool> confirmQuit(BuildContext context) {
       .sessions
       .where(
         (c) =>
-            c.phase == Phase.connected ||
-            c.phase == Phase.running ||
-            c.phase == Phase.reconnecting,
+            !c.keepLocal &&
+            c.savedTmux == null &&
+            (c.phase == Phase.connected ||
+                c.phase == Phase.running ||
+                c.phase == Phase.reconnecting),
       )
       .length;
   // Paused ones too: the queue does not outlive the app.

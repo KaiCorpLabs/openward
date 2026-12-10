@@ -89,6 +89,7 @@ pub enum VaultPhase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SecurityView {
     pub phase: VaultPhase,
+    pub onboarding_required: bool,
     pub auto_lock_seconds: u64,
     pub native_enabled: bool,
     pub recovery_available: bool,
@@ -103,6 +104,7 @@ impl From<Status> for SecurityView {
                 Phase::Changing => VaultPhase::Changing,
                 Phase::LegacyPaused => VaultPhase::LegacyPaused,
             },
+            onboarding_required: s.onboarding_required,
             auto_lock_seconds: s.auto_lock_seconds,
             native_enabled: s.native_enabled,
             recovery_available: s.recovery_available,
@@ -117,6 +119,9 @@ impl OpenWard {
     #[frb(sync)]
     pub fn vault_needs_password(&self) -> bool {
         self.app.security().needs_password()
+    }
+    pub fn continue_without_encryption(&self) -> Result<(), VaultError> {
+        Ok(self.app.security().continue_without_encryption()?)
     }
     pub fn defer_vault_setup(&self, linux_ack: bool) -> Result<(), VaultError> {
         Ok(self

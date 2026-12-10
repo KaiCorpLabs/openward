@@ -37,6 +37,7 @@ class _UiPolishCore extends FakeOpenWard {
     if (unlocked) {
       security = SecurityView(
         phase: VaultPhase.unlocked,
+        onboardingRequired: false,
         autoLockSeconds: BigInt.from(900),
         nativeEnabled: false,
         recoveryAvailable: true,

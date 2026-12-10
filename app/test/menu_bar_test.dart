@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/platform.dart';
+import 'package:openward/core/settings.dart';
 import 'package:openward/l10n/l10n.dart';
 import 'package:openward/palette/command_palette.dart';
 import 'package:openward/src/rust/api/security.dart';
@@ -38,6 +39,7 @@ class _SecurityCore extends FakeOpenWard {
   _SecurityCore(VaultPhase initial) {
     security = SecurityView(
       phase: initial,
+      onboardingRequired: false,
       autoLockSeconds: BigInt.from(900),
       nativeEnabled: false,
       recoveryAvailable: false,
@@ -47,6 +49,7 @@ class _SecurityCore extends FakeOpenWard {
   void setPhase(VaultPhase phase) {
     security = SecurityView(
       phase: phase,
+      onboardingRequired: security.onboardingRequired,
       autoLockSeconds: security.autoLockSeconds,
       nativeEnabled: security.nativeEnabled,
       recoveryAvailable: security.recoveryAvailable,
@@ -146,6 +149,13 @@ void main() {
     (tester) async {
       final app = _SecurityCore(VaultPhase.unlocked);
       final container = fakeContainer(app);
+
+      container
+          .read(settingsProvider.notifier)
+          .update(
+            (settings) =>
+                settings.copyWith(shortcutProfile: ShortcutProfile.mac),
+          );
 
       await tester.pumpWidget(
         wrap(container, const OwMenuBar(child: Scaffold(body: Text('body')))),

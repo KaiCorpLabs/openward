@@ -31,6 +31,14 @@ abstract class TerminalSession implements RustOpaqueInterface {
   /// begins, read when typing starts.
   CellPos? cursorCell();
 
+  /// Releases the client without terminating its remote tmux session.
+  void detachOnExit();
+
+  /// An explicitly closed local pane also ends its detached server.
+  Future<void> endPersistentLocal();
+
+  Future<void> endPersistentSsh();
+
   void endSearch();
 
   void focus({required bool gained});
