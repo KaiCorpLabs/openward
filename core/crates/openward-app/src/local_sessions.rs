@@ -343,10 +343,23 @@ mod tests {
         let _cleanup = Cleanup(session);
         app.open_persistent_local(&term, Some(ids[0].clone()), 1000, Arc::new(Sink))
             .unwrap();
-        wait_for(&term, "ready-42-");
         let pid = std::fs::read_to_string(profile.path().join("test-pid")).unwrap();
-        term.text("resumed\n");
-        wait_for(&term, &format!("resumed-42-{pid}"));
+        let response = format!("resumed-42-{pid}");
+        // Screen may attach before it repaints, or discard input while setting
+        // up the client PTY. Ask the foreground process for a fresh response.
+        let deadline = Instant::now() + Duration::from_secs(8);
+        loop {
+            term.text("resumed\n");
+            std::thread::sleep(Duration::from_millis(100));
+            let display = term.screen_text();
+            if display.lines().any(|line| line.trim() == response) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "waiting for {response}: {display}"
+            );
+        }
         term.end_persistent_local().unwrap();
         term.close();
         assert!(app.detached_local_sessions().unwrap().is_empty());
