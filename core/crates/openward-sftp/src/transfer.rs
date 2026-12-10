@@ -139,6 +139,12 @@ impl Link {
     pub fn set_kept(&self, remote: Arc<Remote>, keep: Arc<dyn std::any::Any + Send + Sync>) {
         *lock(&self.remote) = Some((remote, Some(keep)));
     }
+
+    /// The value keeping the current remote alive, when it has this type.
+    pub fn kept<T: std::any::Any + Send + Sync>(&self) -> Option<Arc<T>> {
+        let keep = lock(&self.remote).as_ref()?.1.as_ref().map(Arc::clone)?;
+        keep.downcast().ok()
+    }
 }
 
 /// A name the copy would take that the destination already has.
