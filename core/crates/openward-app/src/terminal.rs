@@ -373,9 +373,10 @@ impl Terminal {
     pub(crate) fn attach_pty(
         self: &Arc<Self>,
         spawn: Spawn,
+        pty: Pty,
+        mut reader: Box<dyn Read + Send>,
         sink: Arc<dyn EventSink>,
     ) -> anyhow::Result<()> {
-        let (pty, mut reader) = Pty::spawn(&spawn)?;
         let pty = Arc::new(pty);
         self.install_pty(&pty, &spawn);
         sink.send(Event::Started {
