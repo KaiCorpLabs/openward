@@ -6665,6 +6665,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsScreenTitle => 'Reconnecting to GNU Screen';
+
+  @override
+  String get newsScreenBody =>
+      'When you reopen a persistent local terminal, your first keystroke goes to the same running process.';
+
+  @override
   String get newsDesktopTitle => 'Desktop tabs and menus';
 
   @override

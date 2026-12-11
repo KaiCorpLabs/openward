@@ -10406,6 +10406,18 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsScreenTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Reconexión con GNU Screen'**
+  String get newsScreenTitle;
+
+  /// No description provided for @newsScreenBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Al reabrir un terminal local persistente, puedes seguir escribiendo en el mismo proceso desde la primera pulsación.'**
+  String get newsScreenBody;
+
   /// No description provided for @newsDesktopTitle.
   ///
   /// In es, this message translates to:

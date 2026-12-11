@@ -6692,6 +6692,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
 
   @override
+  String get newsScreenTitle => 'Reconexión con GNU Screen';
+
+  @override
+  String get newsScreenBody =>
+      'Al reabrir un terminal local persistente, puedes seguir escribiendo en el mismo proceso desde la primera pulsación.';
+
+  @override
   String get newsDesktopTitle => 'Pestañas y menús de escritorio';
 
   @override
