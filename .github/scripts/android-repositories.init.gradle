@@ -1,0 +1,32 @@
+import org.gradle.api.artifacts.ArtifactRepositoryContainer
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def mirrorMavenCentral = { repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repo ->
+        if (repo.url?.toString() == ArtifactRepositoryContainer.MAVEN_CENTRAL_URL) {
+            repo.url = centralMirror
+        }
+    }
+}
+
+beforeSettings { settings ->
+    mirrorMavenCentral(settings.pluginManagement.repositories)
+    mirrorMavenCentral(settings.dependencyResolutionManagement.repositories)
+}
+
+settingsEvaluated { settings ->
+    // Flutter's included Gradle build uses the implicit Plugin Portal, which
+    // redirects Kotlin dependencies to Central. Keep the portal for plugins
+    // that are only published there.
+    def repositories = settings.pluginManagement.repositories
+    if (repositories.isEmpty()) {
+        repositories.maven { url = centralMirror }
+        repositories.gradlePluginPortal()
+    }
+}
+
+beforeProject { project ->
+    mirrorMavenCentral(project.buildscript.repositories)
+    mirrorMavenCentral(project.repositories)
+}
