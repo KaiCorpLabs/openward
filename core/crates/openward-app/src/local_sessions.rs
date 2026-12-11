@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
-use openward_pty::Spawn;
+use openward_pty::{Pty, Spawn};
 use openward_vault::proto::ItemId;
 use sha2::{Digest, Sha256};
 
@@ -100,6 +100,10 @@ impl LocalServer {
     }
 
     fn detached(&self) -> anyhow::Result<Vec<String>> {
+        #[cfg(target_os = "macos")]
+        if self.executable == "/usr/bin/screen" {
+            return self.apple_detached_sessions();
+        }
         // Screen's -ls exit status varies by version even for a nonempty list.
         let out = self.command().env("LC_ALL", "C").arg("-ls").output()?;
         let mut ids = Vec::new();
@@ -116,6 +120,53 @@ impl LocalServer {
         Ok(ids)
     }
 
+    #[cfg(target_os = "macos")]
+    fn apple_detached_sessions(&self) -> anyhow::Result<Vec<String>> {
+        use std::os::unix::fs::{FileTypeExt, MetadataExt};
+
+        // Apple's Screen reopens its FIFO after each message. Even `screen -ls`
+        // opens and closes the writer, so a concurrent attach message can be
+        // discarded when Screen closes the old reader. Inspect its mode and
+        // check that the recorded PID actually holds this endpoint open.
+        let dir = self.sockets.canonicalize()?;
+        let mut ids = Vec::new();
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some((pid, id)) = name.to_str().and_then(|n| n.split_once('.')) else {
+                continue;
+            };
+            if !pid.parse::<u32>().is_ok_and(|p| p > 1)
+                || !valid_id(id)
+                || (!self.id.is_empty() && id != self.id)
+            {
+                continue;
+            }
+            let meta = match entry.metadata() {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                result => result?,
+            };
+            if !(meta.file_type().is_fifo() || meta.file_type().is_socket())
+                || meta.uid() != rustix::process::geteuid().as_raw()
+                || meta.mode() & 0o777 != 0o600
+            {
+                continue;
+            }
+            let open = Command::new("/usr/sbin/lsof")
+                .args(["-nP", "-p", pid, "-Fn"])
+                .output()?;
+            let path = entry.path();
+            if String::from_utf8_lossy(&open.stdout)
+                .lines()
+                .any(|line| line.strip_prefix('n').map(Path::new) == Some(&path))
+            {
+                ids.push(id.to_owned());
+            }
+        }
+        ids.sort_unstable();
+        Ok(ids)
+    }
+
     fn client(&self) -> Spawn {
         Spawn {
             program: Some(self.executable.into()),
@@ -125,6 +176,44 @@ impl LocalServer {
             env: vec![("SCREENDIR".into(), self.sockets.display().to_string())],
             ..Spawn::default()
         }
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn attach(
+        &self,
+        spawn: &Spawn,
+    ) -> anyhow::Result<(Pty, Box<dyn std::io::Read + Send>)> {
+        let mut retried = false;
+        loop {
+            let (pty, reader) = Pty::spawn(spawn)?;
+            // Screen puts this client's PTY in raw mode after accepting its
+            // attach message. Until then input would only echo on the PTY.
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while pty.exit_code().is_none() && Instant::now() < deadline {
+                if pty.is_raw_input() {
+                    return Ok((pty, reader));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            pty.kill();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while pty.exit_code().is_none() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            ensure!(pty.exit_code().is_some(), "GNU Screen client did not exit");
+            // Only replace the failed client. A completed shell or a session
+            // claimed by another display must never be restarted or taken over.
+            ensure!(
+                !retried && self.detached()?.contains(&self.id),
+                "GNU Screen could not attach to the persistent local session"
+            );
+            retried = true;
+        }
+    }
+
+    #[cfg(not(unix))]
+    pub(crate) fn attach(&self, _: &Spawn) -> anyhow::Result<(Pty, Box<dyn std::io::Read + Send>)> {
+        anyhow::bail!("GNU Screen is unavailable on this platform")
     }
 
     fn end(&self) -> anyhow::Result<()> {
@@ -257,7 +346,7 @@ impl App {
                 "This local session has ended or is already attached"
             );
         }
-        if let Err(e) = self.attach_local(term, server.client(), sink) {
+        if let Err(e) = self.attach_local(term, server.client(), sink, Some(&server)) {
             if create {
                 let _ = server.end();
             }
@@ -273,21 +362,56 @@ mod tests {
     use super::*;
     use crate::Event;
 
+    const TIMEOUT: Duration = Duration::from_secs(8);
+
     struct Sink;
     impl EventSink for Sink {
         fn send(&self, _: Event) {}
     }
 
-    fn wait_for(term: &Terminal, text: &str) {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        while !term.screen_text().contains(text) {
-            assert!(
-                Instant::now() < deadline,
-                "waiting for {text}: {}",
-                term.screen_text()
-            );
+    fn wait_for_line(term: &Terminal, text: &str) {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let display = term.screen_text();
+            if display.lines().any(|line| line.trim() == text) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "waiting for {text}: {display}");
             std::thread::sleep(Duration::from_millis(25));
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn apple_registry_requires_a_detached_fifo_held_by_its_named_process() {
+        use rustix::fs::{Mode, OFlags, open};
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let id = ItemId::new().to_string();
+        let path = dir.path().join(format!("{}.{id}", std::process::id()));
+        let server = LocalServer {
+            executable: "/usr/bin/screen",
+            sockets: dir.path().into(),
+            config: dir.path().join("screenrc"),
+            id: id.clone(),
+        };
+        assert!(
+            Command::new("/usr/bin/mkfifo")
+                .args(["-m", "600"])
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let reader = open(&path, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty()).unwrap();
+        assert_eq!(server.detached().unwrap(), [id]);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(server.detached().unwrap().is_empty());
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        drop(reader);
+        // Even with a live PID, a leftover FIFO cannot be resumed.
+        assert!(server.detached().unwrap().is_empty());
     }
 
     #[test]
@@ -334,7 +458,7 @@ mod tests {
         // Replace the login shell with a foreground application whose state
         // is held only in memory. Its PID and tag must survive the restart.
         term.text("exec sh -c 'tag=42; echo; echo ready-$tag-$$; echo started-$tag; while read line; do echo $line-$tag-$$; done'\n");
-        wait_for(&term, "started-42");
+        wait_for_line(&term, "started-42");
         let display = term.screen_text();
         let pid = display
             .lines()
@@ -344,7 +468,20 @@ mod tests {
     }
 
     fn resume_foreground_process(app: &App, profile: &Path) {
-        let ids = app.detached_local_sessions().unwrap();
+        // The old application has exited, but its Screen server releases the
+        // client asynchronously. Wait until it advertises the saved session.
+        let deadline = Instant::now() + TIMEOUT;
+        let ids = loop {
+            let ids = app.detached_local_sessions().unwrap();
+            if !ids.is_empty() {
+                break ids;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "Screen did not detach after app exit"
+            );
+            std::thread::sleep(Duration::from_millis(25));
+        };
         assert_eq!(
             ids.len(),
             1,
@@ -359,30 +496,13 @@ mod tests {
                 let _ = std::fs::remove_dir(&self.0.sockets);
             }
         }
-        let cleanup = Cleanup(session);
+        let _cleanup = Cleanup(session);
         app.open_persistent_local(&term, Some(ids[0].clone()), 1000, Arc::new(Sink))
             .unwrap();
         let pid = std::fs::read_to_string(profile.join("test-pid")).unwrap();
-        let response = format!("resumed-42-{pid}");
-        // Screen may attach before it repaints, or discard input while setting
-        // up the client PTY. Ask the foreground process for a fresh response.
-        let deadline = Instant::now() + Duration::from_secs(8);
-        loop {
-            term.text("resumed\n");
-            std::thread::sleep(Duration::from_millis(100));
-            let display = term.screen_text();
-            if display.lines().any(|line| line.trim() == response) {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "waiting for {response}: {display}\nScreen: {:?}\nforeground process: {:?}",
-                cleanup.0.command().arg("-ls").output(),
-                Command::new("ps")
-                    .args(["-p", pid.trim(), "-o", "pid=,ppid=,pgid=,stat=,comm="])
-                    .output(),
-            );
-        }
+        // A single request immediately after open must reach the old process.
+        term.text("resumed\n");
+        wait_for_line(&term, &format!("resumed-42-{pid}"));
         term.end_persistent_local().unwrap();
         term.close();
         assert!(app.detached_local_sessions().unwrap().is_empty());

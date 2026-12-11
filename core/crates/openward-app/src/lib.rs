@@ -39,7 +39,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use openward_import::ssh_config::{Paths, SshConfig};
-use openward_pty::Spawn;
+use openward_pty::{Pty, Spawn};
 use openward_vault::Vault;
 use openward_vault::proto::{ItemId, Protocol, SerialLine};
 
@@ -797,6 +797,7 @@ impl App {
                 ..Spawn::default()
             },
             sink,
+            None,
         )
     }
 
@@ -805,8 +806,19 @@ impl App {
         terminal: &Arc<Terminal>,
         spawn: Spawn,
         sink: Arc<dyn EventSink>,
+        screen: Option<&local_sessions::LocalServer>,
     ) -> anyhow::Result<()> {
         let size = terminal.size();
+        let spawn = Spawn {
+            cols: size.cols,
+            rows: size.rows,
+            cwd: Some(self.local.home.clone()),
+            ..spawn
+        };
+        let (pty, reader) = match screen {
+            Some(server) => server.attach(&spawn)?,
+            None => Pty::spawn(&spawn)?,
+        };
         let begin = logs::Begin {
             place: logs::Place::Local,
             label: spawn.program.clone().unwrap_or_default(),
@@ -820,15 +832,7 @@ impl App {
             term: "xterm-256color".into(),
         };
         let sink = logs::LogSink::new(sink, &self.logs, terminal, begin);
-        terminal.attach_pty(
-            Spawn {
-                cols: size.cols,
-                rows: size.rows,
-                cwd: Some(self.local.home.clone()),
-                ..spawn
-            },
-            sink,
-        )
+        terminal.attach_pty(spawn, pty, reader, sink)
     }
 
     /// Answers a [`Prompt`]; false if nothing waits for it any more.
