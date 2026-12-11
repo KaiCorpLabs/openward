@@ -4751,6 +4751,8 @@
   "vaultDeviceUnlock": "Desbloquear con esta cuenta del sistema",
   "vaultDeviceError": "Clave del equipo no disponible. Desbloquea el llavero original del sistema y reinténtalo. La configuración no ha terminado; tus datos no se muestran.",
   "vaultProtectedStatus": "Cifrado · contraseña y kit configurados",
+  "newsScreenTitle": "Reconexión con GNU Screen",
+  "newsScreenBody": "Al reabrir un terminal local persistente, puedes seguir escribiendo en el mismo proceso desde la primera pulsación.",
   "newsDesktopTitle": "Pestañas y menús de escritorio",
   "newsDesktopBody": "La pestaña activa se distingue mejor. En macOS puedes abrir una pestaña desde Archivo y mostrar u ocultar la barra lateral desde Ver.",
   "newsVaultTitle": "Elige cómo guardar tu vault",
