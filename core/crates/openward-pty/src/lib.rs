@@ -134,6 +134,15 @@ impl Pty {
             .map(|s| s.exit_code())
     }
 
+    /// A full-screen client has taken over input on this PTY.
+    #[cfg(unix)]
+    pub fn is_raw_input(&self) -> bool {
+        use nix::libc::{ECHO, ICANON};
+        lock(&self.master)
+            .get_termios()
+            .is_some_and(|mode| mode.local_flags.bits() & (ECHO | ICANON) == 0)
+    }
+
     /// Ends the program without making the caller (the UI) wait: a hang-up
     /// now, as closing a terminal window sends, and from a thread of its
     /// own, a kill if it is still there a moment later. On Unix both go to
