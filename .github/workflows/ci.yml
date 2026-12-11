@@ -195,6 +195,16 @@ jobs:
           flutter-version: ${{ steps.flutter.outputs.version }}
           channel: stable
           cache: true
+      - name: Configure Maven repositories for Android
+        run: install -D -m 644 .github/scripts/android-repositories.init.gradle "$HOME/.gradle/init.d/openward-repositories.init.gradle"
+      - name: Cache Gradle dependencies for Android
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+          key: android-gradle-modules-v1-${{ hashFiles('.fvmrc', 'app/pubspec.lock', 'app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties', 'app/rust_builder/android/*.gradle', '.github/scripts/android-repositories.init.gradle') }}
+          restore-keys: android-gradle-modules-v1-
       - name: Android debug APK
         working-directory: app
         run: |
