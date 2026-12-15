@@ -1,0 +1,2 @@
+"NSFaceIDUsageDescription" = "OpenWard usa Face ID para desbloquear tu vault y firmar con las claves guardadas en Secure Enclave.";
+"NSLocalNetworkUsageDescription" = "OpenWard necesita acceso a tu red local para conectarse a los servidores SSH, SFTP y Telnet que añadas.";
