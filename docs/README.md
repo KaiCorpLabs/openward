@@ -23,9 +23,11 @@
 | [plan/auditoria-0.3.md](plan/auditoria-0.3.md) | Auditoría histórica de la 0.3.1: 128 entradas, seguimiento R0–R6 y mediciones; consultar el detalle de cada hito, no sus totales iniciales como deuda actual |
 | [plan/registros.md](plan/registros.md) | Registros de sesión: lo que se vio en cada sesión, para buscarlo, volver a verlo y exportarlo (maquetas aprobadas, hitos L1–L4) |
 | [plan/seguridad-0.3.3.md](plan/seguridad-0.3.3.md) | 63 fichas históricas y seguimientos S0/S1/S2 con pruebas, PR, CI y límites; los casos pendientes conservan su evidencia solicitada |
-| [plan/community.md](plan/community.md) | Community local y beta de pago: decisiones, etapas e hitos; distingue main, trabajo local, Supabase aplicado y pendientes (2026-11-14) |
-| [plan/v0.4.md](plan/v0.4.md) | v0.4: el vault cifrado (contraseña maestra, kit de recuperación, desbloqueo con biometría, secretos y copia de seguridad), etapa 2 del camino a la Community (en marcha) |
+| [plan/community.md](plan/community.md) | Etapas de la Community y de la beta de pago. Distingue el cliente integrado de las pruebas locales y del servicio alojado. |
+| [plan/v0.4.md](plan/v0.4.md) | Cifrado opcional, recuperación, desbloqueo y copias del vault. |
+| [notas/v0.4.md](notas/v0.4.md) | Cambios de la beta de escritorio 0.4.0-beta.4, build 34. |
+| [plan/prueba-v0.4.md](plan/prueba-v0.4.md) | Pruebas de migración, recuperación y autenticación física. |
 | [plan/movil.md](plan/movil.md) | Android e iOS (#68): la misma app y el mismo núcleo, qué hay, paridad con el escritorio, cómo se prueba, limitaciones y lo que hay que revisar antes de publicar |
-| [plan/lanzamiento.md](plan/lanzamiento.md) | Beta con pago desde salida: dependencias #62/#67 y puertas de seguridad, móvil, cobro, operación, distribución, legal y go/no-go (2026-11-14) |
+| [plan/lanzamiento.md](plan/lanzamiento.md) | Requisitos de seguridad, móvil, cobro, operación y distribución antes de lanzar la beta de pago. |
 
 Pendiente: `PROTOCOL.md` (en [`spec/`](../spec/)).

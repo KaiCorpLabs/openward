@@ -1,6 +1,6 @@
 # Camino a la Community y a la beta de pago
 
-- **Revisión:** 2026-11-14, contra `main 553ab147e0d2c1fb7bc65f0e0ddb9890b40e3b39`. [Estado, evidencia y backlog](estado.md).
+- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`, beta de escritorio `0.4.0-beta.4+34`. [Estado y procedencia de los paquetes](estado.md).
 - **Base:** [ADR-010: decisiones vigentes](../adr/ADR-010-monorepo-go-supabase.md), [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67), [lanzamiento](lanzamiento.md) y [plan móvil](movil.md).
 - **Historia:** plan iniciado el 2026-11-06. Las versiones y estimaciones de las cinco etapas se conservan como mapa del trabajo, no como fechas ni como medida del trabajo restante.
 
@@ -16,12 +16,12 @@ La dirección confirmada es **un monorepo** para Flutter, Rust y **Go mínimo**,
 
 | Nivel | Evidencia y límite |
 |---|---|
-| **Integrado en main** | Cliente local y vault v0.4, Android/iOS de #69 y fixes de [#70](https://github.com/KaiCorpLabs/openward/pull/70). La [CI de 553ab147](https://github.com/KaiCorpLabs/openward/actions/runs/43541166915) pasa; omite integración de app y matriz SSH en macOS/Windows. No contiene el servidor Go ni el motor de sync de las copias de trabajo. |
+| **Integrado en main** | Cliente local, vault con cifrado opcional y base Android/iOS de [#69](https://github.com/KaiCorpLabs/openward/pull/69). La [CI del 13 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/49135295502) pasó 19 trabajos. El motor de sincronización y el servidor Go siguen pendientes de integración. |
 | **Probado localmente, sin publicar** | Motor, Go, lógica de suscripciones y pantallas de cuenta/sync en copias aisladas; recorrido entre dos vaults, ensayos móviles y conexión Go de lectura con TLS verificado. La CI completa de una revisión local anterior no acredita el último árbol ni su integración con main actual. |
 | **Aplicado en Supabase** | Proyecto gestionado de producción, 11 tablas privadas con RLS habilitada y forzada, sin lectura para clientes `anon`/`authenticated`, login de backend limitado y helper privado de sesión. Esto no prueba aislamiento ante un backend comprometido ni un servicio desplegado. |
 | **Pendiente** | Identidad Auth sintética con custodia segura; registro/login, logout y revocación alojados con JWT aún vigente; posesión/enrolamiento, recuperación y exclusión criptográfica. API cerrada (`design_pending`). Tampoco se han acreditado checkout real, operación, firma, auditoría o dispositivos físicos. |
 
-En el último intento, las pruebas Auth se detuvieron por falta de identidad sintética y acceso utilizable al Dashboard, con el Mac bloqueado. Esta revisión documental no repite ni da por pasadas esas pruebas. No hay release pública; los 28 registros de release consultados son borradores.
+El último ensayo documentado de Auth se detuvo por falta de identidad sintética y acceso al entorno de pruebas. Queda por repetir. El [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.4) distribuye la beta 4 para macOS. Las releases de este repositorio siguen en borrador.
 
 ## Puerta de salida
 
@@ -321,9 +321,9 @@ El plan de la [v0.4](v0.4.md) tal cual (D0–D8), con tres ajustes que salen de 
 - **Desbloqueo en los tres sistemas:** Windows Hello y el llavero de Linux (libsecret) entran en la v0.4, no después. La Community sale en los tres.
 - **Claves en el Secure Enclave (Touch ID)** junto al desbloqueo con Touch ID en D4. Si el llavero con biometría exige firmar con Developer ID, la cuenta de desarrollador de Apple hará falta antes del lanzamiento, aunque la notarización siga para entonces.
 
-Las decisiones de la v0.4 (contraseña maestra obligatoria y «Más tarde» durante la beta, entre otras) y las tres de su modelo de amenazas están aceptadas desde el 2026-11-10. La sync de la etapa 3 confirma que la contraseña y el kit hacen falta.
+La [configuración inicial de la beta 4](../../spec/vault-onboarding-v1.md) permite cifrar con contraseña maestra y kit, cifrar con el llavero del dispositivo o continuar sin cifrar. Esta última opción se incorporó en [#87](https://github.com/KaiCorpLabs/openward/pull/87). El paquete de recuperación de cuenta sigue requiriendo contraseña y kit.
 
-D8 prepara `0.4.0-beta.1+31`, onboarding y Ajustes › Seguridad. La [guía](prueba-v0.4.md) mantiene pendientes la semana de uso, migraciones personales y autenticación física; #37/#33 siguen sus puertas. Preparar la candidata no publica una release.
+La [guía de la beta 4](prueba-v0.4.md) recoge las migraciones personales, una semana de uso cifrado y la recuperación independiente de #37. La autenticación física y la revisión de maquetas siguen en #33.
 
 ## Etapa 3 · v0.5, el motor de sync
 

@@ -2,7 +2,7 @@
 
 La app de Flutter de OpenWard, la misma para escritorio (macOS, Linux y Windows) y para teléfonos (Android e iOS: [plan, paridad y límites](../docs/plan/movil.md)). Habla con el núcleo de Rust (`core/crates/openward-ffi`) mediante flutter_rust_bridge, y lo compila y empaqueta cargokit (`rust_builder/`).
 
-> **Estado:** beta de escritorio 0.4.0-beta.1 ([plan](../docs/plan/v0.4.md), [notas](../docs/notas/v0.4.md), [guía de prueba](../docs/plan/prueba-v0.4.md)).
+> La beta de escritorio **0.4.0-beta.4** corresponde a la build 34. [Estado y paquetes](../docs/plan/estado.md) · [Notas](../docs/notas/v0.4.md) · [Guía de prueba](../docs/plan/prueba-v0.4.md)
 
 ## Requisitos
 
@@ -28,7 +28,8 @@ fvm flutter build apk --debug --target-platform android-arm64
 fvm flutter build ios --simulator --debug
 ```
 
-**Pruebas.** Hay cuatro conjuntos:
+## Pruebas
+
 - `test/`: Dart sin Rust. Lo que habla con el núcleo (pestañas, conexiones, la cola de transferencias, los espacios de trabajo, la paleta) usa el `FakeOpenWard` de `test/fakes.dart`.
 - `integration_test/ffi_test.dart`: el núcleo a través de los bindings.
 - `integration_test/ui_test.dart`: la ventana entera. Guarda capturas en `$TMPDIR/openward-shots`.

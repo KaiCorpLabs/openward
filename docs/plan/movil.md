@@ -1,16 +1,16 @@
 # Android e iOS
 
-- **Estado (2026-11-14):** base móvil integrada en `main` por [PR #69](https://github.com/KaiCorpLabs/openward/pull/69), merge `8a05cecd`; revisión actual `553ab147` con los fixes de [#70](https://github.com/KaiCorpLabs/openward/pull/70). No cierra [#68](https://github.com/KaiCorpLabs/openward/issues/68): dispositivos reales, firma, tiendas y cuenta/sync/pago siguen pendientes.
+- **Estado del 15 de diciembre de 2026** · La [PR #69](https://github.com/KaiCorpLabs/openward/pull/69) incorporó la base móvil a `main`. [#68](https://github.com/KaiCorpLabs/openward/issues/68) sigue abierta por las pruebas físicas, firma, distribución y validación de cuenta, sincronización y pago.
 - **Base:** [ADR-001](../adr/ADR-001-rust-core-flutter-go.md), [ADR-010 vigente](../adr/ADR-010-monorepo-go-supabase.md), [ARCHITECTURE §3.7](../ARCHITECTURE.md#37-móvil) y [decisiones](community.md#decisiones-del-2026-11-13). La misma app Flutter y núcleo Rust en las cinco plataformas; Go mínimo en el monorepo y Supabase gestionado para Auth/datos.
 - **Seguimiento:** #68, contrato [#62](https://github.com/KaiCorpLabs/openward/issues/62), motor #38, backend #39, UX #64, pago #63, seguridad #65, distribución #41 y aceptación #42. El [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67) exige móvil validado para la beta con pago desde salida; la antigua secuencia escritorio → móvil → cobro queda como historia.
 
 ## Alcance de la evidencia
 
-**Integrado:** lo descrito abajo es código del cliente en main. Los resultados de simulador/emulador son los registrados en #69 el 2026-11-13, no una validación física ni pruebas repetidas en esta revisión documental. La [CI de main](https://github.com/KaiCorpLabs/openward/actions/runs/43541166915) pasa, con integración de app y matriz SSH omitidas en macOS/Windows.
+**Código integrado.** Los resultados de simulador y emulador proceden de #69. La [CI del 13 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/49135295502) sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) generó un APK de depuración y realizó una comprobación parcial del núcleo para iOS. Ninguno de estos resultados acredita una prueba física.
 
-**Solo local:** hay trabajo posterior de cuenta/sync/pago y ensayos móviles en copias aisladas que aún no está en main. La conexión Go de lectura con TLS y el esquema/helper privados aplicados en Supabase no acreditan login/logout/revocación alojados ni onboarding de cuenta. El último ensayo Auth se detuvo por identidad sintética pendiente y falta de acceso utilizable al Dashboard con el Mac bloqueado. API cerrada `design_pending`; [estado por nivel](estado.md).
+**Servicio alojado.** El [estado del proyecto](estado.md#trabajo-pendiente-de-integración) separa los ensayos locales anteriores del trabajo pendiente de integración. El inicio de sesión, la recuperación y la revocación de dispositivos con el servicio real siguen pendientes.
 
-**Salida pendiente:** S1.2/S2/S3/S5, biometría/firma físicas, posesión/enrolamiento y recuperación, revocación/exclusión criptográfica, checkout real, operación, auditoría, firma y tiendas. Precio confirmado: **4,99 €/mes o 49 €/año, 14 días sin tarjeta**; no hay cobros activos ni release pública. «Más tarde» y el kit que se prueban abajo son flujos del vault local, no el onboarding alojado ni prueba de recuperación remota.
+**Salida pendiente.** S1.2, S2, S3 y S5, biometría y firma en dispositivos reales, cuenta y recuperación, revisión de seguridad, pagos y tiendas. El kit y las opciones de cifrado del vault local se prueban por separado de la recuperación remota.
 
 ## Qué hay
 
@@ -74,7 +74,7 @@
 | Snippets, historial, paleta, workspaces, known hosts, identidades | Sí | Sí | |
 | Registros de sesión y visor | Sí | Sí | Exportar pasa por el selector del sistema |
 | Paneles divididos y broadcast | Sí | Sí | Sin arrastrar paneles: se dividen desde los menús |
-| Vault cifrado, kit, copias, «Más tarde» | Sí | Sí | «Más tarde» probado en ambos |
+| Vault cifrado, kit y copias | Sí | Sí | #69 probó el cifrado con el llavero, antes llamado «Más tarde». La [configuración actual](../../spec/vault-onboarding-v1.md) permite también continuar sin cifrar. |
 | Desbloqueo biométrico | BiometricPrompt | Face ID / Touch ID | Sin probar en dispositivo (el emulador no tiene huella enrolada) |
 | Claves en hardware para SSH | No (Keystore pendiente) | Secure Enclave (sin probar en dispositivo) | ARCHITECTURE §3.5 |
 | Llaves FIDO2 | No | No | Por NFC o USB, en una fase posterior |
@@ -112,7 +112,8 @@ En macOS prueba la estructura de teléfono con `Device.debugMobile`; está en `t
 
 Resultado registrado en #69 el 2026-11-13 (simulador/emulador; no dispositivo físico): 3 de 3 en el iPhone 17 Pro (iOS 26.5, simulador), 3 de 3 en un emulador Android 15 arm64 y 2 de 2 en macOS (el caso del llavero se salta allí). A mano, en el emulador: onboarding con «Más tarde», reinicio y desbloqueo con el Keystore, conexión rápida con confirmación de la clave del host, contraseña, comandos y permiso de notificaciones.
 
-La CI:
+### Cobertura de la CI
+
 - en Actions, el núcleo completo para Android con el NDK del runner y el APK de depuración. iOS, sin Xcode, solo con lo que no compila C;
 - en local, `tool/ci.sh` comprueba el núcleo completo para los cuatro destinos y construye las dos apps en el modo completo.
 
@@ -148,7 +149,7 @@ La CI:
 - [ ] Acciones de las filas visibles sin hover en las listas de hosts, o una pista de «mantén pulsado».
 - [ ] Ajustes de teclado físico en móvil (Option como Alt y perfil de atajos), probados con un iPad y un teclado.
 - [ ] Botones de la barra de teclas configurables, y gestos de dos dedos para el scroll local y de tmux.
-- [ ] Los textos de permiso de iOS (Face ID y red local, en `Info.plist`) están solo en inglés: localizarlos con `InfoPlist.strings`. Los de Android (BiometricPrompt y la notificación) ya están en español e inglés.
+- [x] Los permisos de Face ID y red local de iOS tienen textos en [español](../../app/ios/Runner/es.lproj/InfoPlist.strings) e [inglés](../../app/ios/Runner/en.lproj/InfoPlist.strings). Al probar en un iPhone, comprobar los avisos en ambos idiomas.
 - [ ] Modo agente, `tmux -CC` y avisos push (fase 3, [ARCHITECTURE §3.7](../ARCHITECTURE.md#37-móvil)).
 
 **Distribución y cuentas (con aprobación aparte; sin gasto ni publicación en esta PR):**
