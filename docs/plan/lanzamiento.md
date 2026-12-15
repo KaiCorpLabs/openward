@@ -1,6 +1,6 @@
 # Lanzamiento: Community local y beta de pago
 
-- **Revisión:** 2026-11-28, contra `main 1e435e2` (candidata `0.4.0-beta.1+31`; incluye la reconciliación de #71, las dependencias y `libghostty-vt` ABI 1.0 / Zig 0.17.1 de #77, la migración SwiftPM de `openward_ffi` y smoke tests de CI en macOS/Windows).
+- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`, beta de escritorio `0.4.0-beta.4+34`. [Estado y procedencia de los paquetes](estado.md).
 - **Referencias vigentes:** [estado y evidencia](estado.md), [plan Community](community.md), [ADR-010](../adr/ADR-010-monorepo-go-supabase.md), [móvil](movil.md) y [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67).
 - **Historia:** propuesta del 2026-11-10. Las estimaciones antiguas (~18 semanas, después 3,5 para el motor sin backends propios) no son una fecha ni el trabajo restante. Se conservan las dos semanas de uso y las puertas físicas, de recuperación y auditoría.
 
@@ -10,19 +10,19 @@ La Community es el cliente completo gratuito en local, con vault cifrado y sin c
 
 La secuencia anterior de Community de escritorio, móvil y después cobro queda como historia. El código Android/iOS ya está fusionado; eso no acredita su disponibilidad en tiendas ni permite cobrar antes de las puertas. No se presenta un trial como servicio ya abierto.
 
-La arquitectura acordada es monorepo Flutter/Rust/Go mínimo, Supabase gestionado para Auth/datos y un único proyecto de producción por ahora. Edge Functions es alternativa secundaria. el proveedor de alojamiento está previsto, aún sin desplegar. No se requiere backend en otro repositorio, identidad KaiCorp autoalojada ni producción en el infraestructura propia.
+El cliente Flutter, el núcleo Rust y el servidor Go mínimo comparten el repositorio previsto en el ADR-010. Supabase gestionado proporciona identidad y datos. La integración de Go y el despliegue del servicio siguen pendientes.
 
-## Dónde estamos (2026-11-28)
+## Estado de la beta 4
 
 | Nivel | Estado verificado |
 |---|---|
-| **Integrado en main** | Etapa 1 y vault v0.4: D0–D3 y D5–D7 implementados, sesión/backends D4 y onboarding/Ajustes **locales** D8; candidata `0.4.0-beta.1+31`. Android/iOS por [#69](https://github.com/KaiCorpLabs/openward/pull/69); Escape y fixtures SSH/Telnet por [#70](https://github.com/KaiCorpLabs/openward/pull/70); reconciliación documental (#71); actualizaciones y `libghostty-vt` ABI 1.0 / Zig 0.17.1 (#77); y migración SwiftPM de `openward_ffi` en macOS/iOS. |
-| **CI de main** | Última referencia previa sobre [553ab147](https://github.com/KaiCorpLabs/openward/actions/runs/43541166915): 19 trabajos correctos, borrador de release omitido. Matriz SSH completa solo en Linux; macOS y Windows ejecutan smoke tests de integración (`ffi_test`, `ui_test`/`a11y_test` en macOS) y galería visual, lo que no sustituye pruebas físicas ni de operación. |
+| **Integrado en main** | Cliente local, configuración de seguridad con cifrado opcional desde [#87](https://github.com/KaiCorpLabs/openward/pull/87), copias, recuperación y base móvil de [#69](https://github.com/KaiCorpLabs/openward/pull/69). |
+| **CI de main** | La [CI del 13 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/49135295502) pasó 19 trabajos. La matriz SSH completa se ejecuta en Linux. Las pruebas de hardware y uso real siguen abiertas. [Ejecuciones y alcance](estado.md#qué-se-puede-probar). |
 | **Probado localmente** | Motor de sync, Go, lógica de suscripciones y UX de cuenta/sync en copias aisladas; recorrido entre dos vaults y ensayos de simulador/emulador. Conexión Go real de lectura a Supabase con TLS verificado. No está integrado en main; falta CI completa del último árbol y conciliación con main actual. |
 | **Aplicado en Supabase** | Proyecto de producción, 11 tablas privadas con RLS habilitada/forzada y sin lectura para clientes `anon`/`authenticated`, login backend limitado y helper privado de sesión. No equivale a servicio desplegado ni aislamiento ante backend comprometido. |
 | **Bloqueado en el último ensayo** | Auth real, logout/revocación alojados con JWT vigente: falta identidad sintética con custodia segura y acceso al Dashboard; el Mac estaba bloqueado. API cerrada `design_pending`; no se han repetido esas pruebas durante esta revisión. |
 | **Pendiente de producto/seguridad** | Onboarding alojado, posesión/enrolamiento, recuperación remota, exclusión criptográfica, checkout real, operación, firma/distribución, dispositivos físicos y auditoría. #33/#37 conservan sus puertas personales y físicas. |
-| **Distribución** | Ninguna release pública. Los 28 registros consultados son borradores; el último sigue en `v0.3.4-beta.4`, anterior al vault v0.4 y al móvil de main. Una etiqueta, paquete de CI o borrador no es una candidata pública validada. |
+| **Distribución** | La beta 4 de macOS se ofrece en el [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.4). Las 28 releases de este repositorio siguen en borrador. [Versiones y commits de los paquetes](estado.md#procedencia-de-la-beta-4). |
 
 ## Prioridad 1: sin esto no se lanza
 

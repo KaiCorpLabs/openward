@@ -1,29 +1,37 @@
 # OpenWard
 
-**Cliente SSH local-first y con sincronización cifrada de extremo a extremo, para Windows, macOS, Linux, iOS y Android.**
+**Cliente SSH con SFTP, túneles y terminales persistentes. Funciona en local y sin cuenta.**
 
-> [!IMPORTANT]
-> **Todos los derechos reservados.** El código se puede leer aquí, pero no copiar, modificar, redistribuir ni usar en otros productos: ver [LICENSE](LICENSE). El cliente será open source cuando se lance la Community ([LICENSING.md](LICENSING.md)).
+## Beta de escritorio 0.4.0-beta.4
+
+La [build 34](docs/notas/v0.4.md) corrige la reconexión de terminales persistentes con GNU Screen. Consulta la [guía de prueba](docs/plan/prueba-v0.4.md) antes de migrar un perfil.
+
+| Plataforma | Disponibilidad al 15 de diciembre de 2026 |
+|---|---|
+| macOS | El [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.4) distribuye la beta 4. |
+| Linux y Windows | Hay [paquetes de prueba de la CI](https://github.com/KaiCorpLabs/openward/actions/runs/49135295502#artifacts) con caducidad el 27 de diciembre. |
+| Android e iOS | El [cliente móvil](docs/plan/movil.md) está integrado. Faltan pruebas en dispositivos físicos, firma y distribución en tiendas. |
 
 > [!WARNING]
-> Estado revisado el **2026-11-27** (sobre `main 1e435e2`, PRs [#71](https://github.com/KaiCorpLabs/openward/pull/71) y [#77](https://github.com/KaiCorpLabs/openward/pull/77)): integra el cliente y vault cifrado `0.4.0-beta.1` (+31), la base Android/iOS y la migración de `libghostty-vt` a ABI 1.0 y Zig 0.17.1. No hay release pública; cuenta/sync/pago alojados siguen pendientes de integración y validación. Hardware, firma y auditoría conservan sus puertas en el [estado verificable](docs/plan/estado.md).
+> Si eliges **Continuar sin cifrar**, quien tenga acceso al perfil podrá leer los datos. Puedes activar el cifrado después en **Ajustes → Seguridad**. Los perfiles cifrados conservan su método de desbloqueo.
+
+> [!IMPORTANT]
+> **Todos los derechos reservados.** El código es público para su lectura. Consulta [LICENSE](LICENSE) para conocer los permisos actuales y [LICENSING.md](LICENSING.md) para los planes de la edición Community.
 
 ## Principios
 
-- **Sin cuenta obligatoria.** La app funciona entera en tu equipo sin registrarse ni conectarse a ningún servidor. La cuenta solo hace falta para sincronizar.
-- **Tus datos, en formato abierto.** Hosts, claves, snippets y túneles se exportan completos a un formato documentado en [`spec/`](spec/).
-- **Cifrado de extremo a extremo.** Nuestro servidor no ve hosts, usuarios, claves ni comandos.
-- **Solo se paga por sincronizar.** La sincronización entre equipos es opcional y es el servicio de pago: va con una cuenta gratuita. Precio confirmado: **4,99 €/mes o 49 €/año, 14 días sin tarjeta**; todavía sin cobros activos. Todo lo demás es gratis.
-- **Recuperación primero.** Cambiar o perder la contraseña nunca borra el vault en silencio.
+- **Uso local gratuito.** Puedes gestionar conexiones y trabajar sin registrarte en OpenWard.
+- **Copias y recuperación.** El vault cifrado admite [copias portables](spec/vault-backup-v1.md). Guarda el kit de recuperación y una copia de los datos por separado. Las claves privadas de hardware permanecen en el dispositivo.
+- **Sincronización entre equipos.** El servicio alojado con cifrado de extremo a extremo sigue en desarrollo. El precio acordado es de **4,99 €/mes o 49 €/año**, con **14 días de prueba sin tarjeta**. Los cobros siguen desactivados.
 - **Sin telemetría por defecto.**
 
 ## Estado y hoja de ruta
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 · Spikes | Motor de terminal, SSH en las 5 plataformas, firma con hardware, formato de sync | Escritorio hecho ([S1 terminal](docs/spikes/S1-terminal.md), S2 SSH); móvil y sync, con la fase 2 |
-| 1 · MVP local | Cliente completo en escritorio, sin cuenta | Funcionalidad de la [etapa 1](docs/plan/community.md#etapa-1--lo-básico-completo) implementada; quedan las pruebas manuales de hardware y uso prolongado |
-| 2 · Vault y sync | Cifrado, recuperación, sync alojada de pago y Android/iOS | Vault y base móvil integrados; puertas físicas/personales abiertas. Motor/Go/cuenta/pago en copias locales sin publicar; [plan de beta](docs/plan/lanzamiento.md) |
+| 0 · Prototipos | Terminal, SSH, firma y sincronización | [Terminal](docs/spikes/S1-terminal.md), [SSH](docs/spikes/S2-ssh.md) y [algoritmo de sincronización](docs/spikes/S4-sync.md) probados en escritorio. Quedan pruebas móviles. |
+| 1 · Cliente local | Escritorio sin cuenta | [Funciones implementadas](docs/plan/community.md#etapa-1--lo-básico-completo). Faltan pruebas manuales de hardware y uso prolongado. |
+| 2 · Vault y sync | Cifrado, recuperación, sincronización de pago y móvil | El vault y la base móvil están integrados. Quedan la validación personal y la integración de cuentas, sincronización y pagos. [Plan de lanzamiento](docs/plan/lanzamiento.md) |
 | 3 · Equipos e IA | Vaults compartidos, OIDC, servidor MCP, IA con tu propia clave o modelo local | — |
 | 4 · Enterprise | SAML, SCIM, auditoría, grabación de sesiones, integraciones | — |
 
@@ -33,27 +41,23 @@ Estado actual, PR y criterios de cierre en el [backlog del proyecto](docs/plan/e
 
 ## Siempre gratis (borrador)
 
-Desde el lanzamiento de la Community, lo siguiente será open source y gratuito, y la lista solo podrá crecer:
+Al lanzar la Community está previsto ofrecer gratis y con código abierto el cliente local en todas las plataformas, el cifrado, la recuperación, las copias y la exportación. La lista solo podrá crecer.
 
-- la app completa en todas las plataformas, funcionando en tu equipo y sin cuenta: todo lo que no es sincronizar;
-- el vault cifrado, con su recuperación y sus copias de seguridad;
-- la exportación completa de tus datos.
-
-La sincronización entre equipos no está en la lista: es de pago, con una cuenta en el servicio alojado de OpenWard y un periodo de prueba. No hay sincronización con almacenamiento propio ni servidor autoalojable ([ADR-006](docs/adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)).
+El servicio de pago será la sincronización alojada. No se prevé almacenamiento propio ni un servidor autoalojable ([ADR-006](docs/adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)).
 
 ## Estructura
 
-Hoy, todo el repositorio tiene todos los derechos reservados ([LICENSE](LICENSE)). La última columna es la licencia que tendrá cada parte al lanzar la Community.
+La [licencia actual](LICENSE) rige el repositorio. La última columna recoge las licencias propuestas para el lanzamiento de la Community.
 
-| Ruta | Contenido | Licencia al lanzar |
+| Ruta | Contenido actual | Licencia prevista |
 |---|---|---|
-| [`core/`](core/) | Núcleo Rust: terminal, SSH, vault, sync | GPL-3.0 |
-| [`app/`](app/) | App Flutter de escritorio, Android e iOS | GPL-3.0 |
-| [`spec/`](spec/) | Formato del vault, protocolo de sync y API | CC-BY-4.0 |
-| [`spikes/`](spikes/) | Prototipos de la fase 0; no es código de producto | GPL-3.0 |
-| [`docs/`](docs/) | Arquitectura, ADRs, planes de spikes | CC-BY-4.0 |
+| [`core/`](core/) | Núcleo Rust de terminal, conexiones y vault | GPL-3.0-only |
+| [`app/`](app/) | App Flutter de escritorio, Android e iOS | GPL-3.0-only |
+| [`spec/`](spec/) | Formatos del vault, sesiones, claves, copias y recuperación | CC-BY-4.0 |
+| [`spikes/`](spikes/) | Prototipos de la fase 0; no es código de producto | GPL-3.0-only |
+| [`docs/`](docs/) | Arquitectura, decisiones, planes y pruebas | CC-BY-4.0 |
 
-La dirección vigente es un **monorepo Flutter/Rust/Go mínimo con Supabase gestionado** ([ADR-010](docs/adr/ADR-010-monorepo-go-supabase.md)). El Go de las copias de trabajo aún no está integrado en main; su licencia/publicación requieren conciliación antes de publicar código. La licencia actual no cambia ([LICENSING.md](LICENSING.md)).
+El [ADR-010](docs/adr/ADR-010-monorepo-go-supabase.md) prevé incorporar a este repositorio un servidor mínimo en Go con Supabase gestionado. Su integración y las condiciones de publicación del servidor siguen pendientes.
 
 ## Desarrollo
 
