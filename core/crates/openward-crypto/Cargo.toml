@@ -26,7 +26,7 @@ hpke-rs-libcrux = { version = "=0.8.0", features = ["draft-ietf-hpke-pq"] }
 hpke-rs = { version = "=0.8.0", features = ["hazmat", "draft-ietf-hpke-pq"] }
 serde_json = "1"
 proptest = { version = "1", default-features = false, features = ["std"] }
-hpke = { version = "=0.15.1", features = ["mlkem"] }
+hpke = { version = "=0.15.3", features = ["mlkem"] }
 hpke-rs-crypto = "=0.8.0"
 # The version hpke-rs-libcrux builds on: another would bring all of libcrux twice.
 libcrux-kem = "=0.0.10"
