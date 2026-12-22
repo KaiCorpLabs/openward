@@ -1,6 +1,7 @@
 // An SFTP tab: this machine on the left, the server on the right, the
 // transfer queue below and the connection's state at the bottom.
 
+import 'dart:async';
 import 'dart:io' show File, Platform;
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -431,7 +432,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   void _copyPath(FileEntry? e) {
     final path = e == null ? _pane.path : _pane.pathOf(e.name);
-    Clipboard.setData(ClipboardData(text: path));
+    unawaited(Clipboard.setData(ClipboardData(text: path)));
   }
 
   // --------------------------------------------------------------- keyboard
@@ -453,7 +454,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     if (k == LogicalKeyboardKey.arrowDown) {
       move(1);
     } else if (k == LogicalKeyboardKey.arrowUp && cmd) {
-      _pane.up();
+      unawaited(_pane.up());
     } else if (k == LogicalKeyboardKey.arrowUp) {
       move(-1);
     } else if (k == LogicalKeyboardKey.pageDown) {
@@ -462,12 +463,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       move(-10);
     } else if (k == LogicalKeyboardKey.enter ||
         k == LogicalKeyboardKey.numpadEnter) {
-      if (one != null) _activate(one);
+      if (one != null) unawaited(_activate(one));
     } else if (k == LogicalKeyboardKey.backspace && cmd ||
         k == LogicalKeyboardKey.delete) {
-      _delete();
+      unawaited(_delete());
     } else if (k == LogicalKeyboardKey.backspace) {
-      _pane.up();
+      unawaited(_pane.up());
     } else if (k == LogicalKeyboardKey.tab) {
       _c.focus(_remote ? Side.local : Side.remote);
     } else if (k == LogicalKeyboardKey.keyA && cmd) {
@@ -475,14 +476,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     } else if (k == LogicalKeyboardKey.keyF && cmd) {
       _filterFocus.requestFocus();
     } else if (k == LogicalKeyboardKey.keyN && cmd && shift) {
-      _newFolder();
+      unawaited(_newFolder());
     } else if (k == LogicalKeyboardKey.keyI && cmd) {
-      if (one != null) _permissions(one);
+      if (one != null) unawaited(_permissions(one));
     } else if (k == LogicalKeyboardKey.f2) {
-      if (one != null) _rename(one);
+      if (one != null) unawaited(_rename(one));
     } else if (k == LogicalKeyboardKey.f5 ||
         (k == LogicalKeyboardKey.keyR && cmd)) {
-      _pane.refresh();
+      unawaited(_pane.refresh());
     } else if (k == LogicalKeyboardKey.escape) {
       if (_pane.filter.isNotEmpty) {
         _pane.setFilter('');
@@ -517,7 +518,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     _lastClickAt = now;
     if (again) {
       _lastClick = null;
-      _activate(e);
+      unawaited(_activate(e));
       return;
     }
     _pane.press(
@@ -674,7 +675,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       onLeave: (_) => setState(() => _dropping = false),
       onAcceptWithDetails: (d) {
         setState(() => _dropping = false);
-        _copy(d.data.paths, from: d.data.from);
+        unawaited(_copy(d.data.paths, from: d.data.from));
       },
       builder: (context, _, _) => content,
     );
@@ -686,7 +687,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         onDragExited: (_) => setState(() => _dropping = false),
         onDragDone: (d) {
           setState(() => _dropping = false);
-          _copy([for (final f in d.files) f.path], from: Side.local);
+          unawaited(_copy([for (final f in d.files) f.path], from: Side.local));
         },
         child: body,
       );

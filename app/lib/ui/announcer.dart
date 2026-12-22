@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,10 +15,12 @@ import '../tunnels/tunnels_page.dart';
 /// Says `message` to screen readers, leaving the focus where it is.
 void announce(BuildContext context, String message) {
   if (message.isEmpty) return;
-  SemanticsService.sendAnnouncement(
-    View.of(context),
-    message,
-    Directionality.of(context),
+  unawaited(
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      Directionality.of(context),
+    ),
   );
 }
 

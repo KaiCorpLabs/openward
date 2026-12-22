@@ -53,7 +53,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
 
   @override

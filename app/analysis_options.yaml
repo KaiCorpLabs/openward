@@ -17,3 +17,8 @@ linter:
     # A future in an async function is awaited or marked unawaited: one
     # that fails would otherwise go without a word.
     - unawaited_futures
+    # And in one that is not async, the same.
+    - discarded_futures
+    - cancel_subscriptions
+    - close_sinks
+    - only_throw_errors

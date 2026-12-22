@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -113,7 +115,7 @@ class _StartPageState extends ConsumerState<StartPage> {
       case _Used(:final target) || _Typed(:final target):
         tabs.openAddress(target);
       case _Save(:final target):
-        _save(target);
+        unawaited(_save(target));
     }
   }
 

@@ -576,7 +576,13 @@ class TerminalController extends ConnectionController {
     if (isDisposed) return;
     _quiet?.cancel();
     _quiet = Timer(const Duration(minutes: 1), () {
-      if (!isDisposed) session.compressHistory();
+      if (isDisposed) return;
+      // Only memory is at stake: nothing to tell anyone.
+      unawaited(
+        session.compressHistory().catchError(
+          (Object e) => debugPrint('compress history: $e'),
+        ),
+      );
     });
     if (_shown) {
       wakePane?.call();
@@ -606,7 +612,7 @@ class TerminalController extends ConnectionController {
 
   @override
   void dispose({bool leavingApp = false}) {
-    _wakes?.cancel();
+    unawaited(_wakes?.cancel());
     _quiet?.cancel();
     _background?.cancel();
     grid.dispose();

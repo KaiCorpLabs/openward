@@ -2,6 +2,8 @@
 // filters by environment, favorite, tag and system, and what each one can
 // do. The sidebar keeps only what is used every day.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -1032,13 +1034,13 @@ class _HostItemState extends State<_HostItem> {
         excludeFromSemantics: true,
         onSecondaryTapDown: (d) {
           widget.onSelect();
-          a.menu(d.globalPosition, a.hostMenu(h));
+          unawaited(a.menu(d.globalPosition, a.hostMenu(h)));
         },
         // A touch screen's right click.
         onLongPressStart: touchFirst
             ? ((d) {
                 widget.onSelect();
-                a.menu(d.globalPosition, a.hostMenu(h));
+                unawaited(a.menu(d.globalPosition, a.hostMenu(h)));
               })
             : null,
         child: MouseRegion(

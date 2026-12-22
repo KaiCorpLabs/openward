@@ -701,7 +701,9 @@ Future<void> showConnectionInfo(BuildContext context, ConnectionController c) {
           if (ssh)
             OutlinedButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: k.fingerprint));
+                unawaited(
+                  Clipboard.setData(ClipboardData(text: k.fingerprint)),
+                );
                 Navigator.pop(context);
               },
               child: Text(l.copyFingerprint),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
@@ -93,7 +94,7 @@ Future<void> showReport(BuildContext context, WidgetRef ref) async {
           FilledButton(
             key: const ValueKey('report.copy'),
             onPressed: () {
-              Clipboard.setData(ClipboardData(text: text));
+              unawaited(Clipboard.setData(ClipboardData(text: text)));
               Navigator.pop(context);
               ScaffoldMessenger.maybeOf(context)
                   ?.showSnackBar(SnackBar(content: Text(l.reportCopied)));

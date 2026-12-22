@@ -2,6 +2,8 @@
 // English for the logs; the app says it in its own words and keeps the
 // core's text in «Detalles». Nothing decides by reading that text.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
@@ -141,7 +143,7 @@ void showErrorNotice(
         onPressed: () {
           final dialogs = (navigator ?? appNavigator.currentState)?.overlay;
           if (dialogs != null && dialogs.mounted) {
-            showErrorDetails(dialogs.context, e);
+            unawaited(showErrorDetails(dialogs.context, e));
           }
         },
       ),

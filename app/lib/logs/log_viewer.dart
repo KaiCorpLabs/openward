@@ -1008,7 +1008,7 @@ class _Track extends StatelessWidget {
       builder: (context, box) {
         void seekAt(double x) {
           if (v.duration <= 0) return;
-          v.seek((x / box.maxWidth).clamp(0.0, 1.0) * v.duration);
+          unawaited(v.seek((x / box.maxWidth).clamp(0.0, 1.0) * v.duration));
         }
 
         return Semantics(

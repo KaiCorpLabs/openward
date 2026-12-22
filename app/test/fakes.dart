@@ -157,6 +157,8 @@ class FakeOpenWard extends Fake implements OpenWard {
 
   Stream<SessionEvent> _events(TerminalSession session, String call) {
     calls.add(call);
+    // Closed by the tests that end a session.
+    // ignore: close_sinks
     final c = StreamController<SessionEvent>();
     events[session as FakeSession] = c;
     return c.stream;

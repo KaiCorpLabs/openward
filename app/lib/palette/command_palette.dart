@@ -3,6 +3,8 @@
 // does, the saved hosts and workspaces, the snippets and the commands run
 // before, found by typing a few letters. `>` first: only the actions.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -399,7 +401,7 @@ class _PaletteState extends ConsumerState<_Palette> {
       ],
       if (captureTabs(state).isNotEmpty)
         action('saveTabs', l.saveOpenTabs, Icons.bookmark_add_outlined, () {
-          saveWorkspaceDialog(window, home);
+          unawaited(saveWorkspaceDialog(window, home));
         }),
       if (state.current != null)
         action(
