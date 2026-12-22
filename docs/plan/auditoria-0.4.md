@@ -138,6 +138,22 @@ Los catorce altos y los cinco medios que se arreglan en el mismo sitio.
 - en el simulador de iOS, un Retorno es un Intro;
 - la 0.4.0-beta.5 publicada.
 
+**Qué deja hecho: vault y reconexión** (SG-102, SG-103, SG-108, SG-123, DT-102, DT-122 y CX-101). Los siete se reprodujeron con una prueba antes de tocar el código.
+- **Cuarentena** (`openward-vault::quarantine`, `openward-app::{protected, logs, quarantine}`): si la cabecera y los metadatos privados abren, el vault se desbloquea. Una fila, un documento local o un registro que no autentican se quedan en su sitio, sin usarse, borrarse ni reescribirse. Lo que depende de una fila apartada falla y lo dice, en vez de seguir sin ella: un host no se conecta con otra identidad ni se salta un salto.
+- **El aviso:** al desbloquear, cuántos son, y una lista con cuáles y por qué, también en Ajustes → Seguridad. Desde ahí se reintenta, se enseña la carpeta o se descarta, con confirmación. Lo que se hizo mientras el historial estaba apartado se une a él cuando vuelve a abrirse.
+- **Copias:** se exporta el resto, y el diálogo dice antes y después cuántos registros quedan fuera. Una fila con el cifrado bueno y la firma mala se puede usar, pero no va en la copia y se cuenta.
+- **Confianza en los hosts** (`Verdict::Unconfirmed` en `openward-ssh`): una fila apartada podría ser la clave conocida o revocada de un host. Mientras haya alguna, solo se conecta sin preguntar a los hosts cuya clave está fijada en OpenWard; «Aceptar nuevas» pregunta, y lo que solo avalan `~/.ssh/known_hosts` o una autoridad se confirma una vez con cualquier política. «Estricta» sigue rechazando lo desconocido, y una clave cambiada o revocada se sigue rechazando.
+- **Contraseña o kit incorrectos** (`Error::Credential`, `VaultErrorKind::Credential`): tienen su propio error al desbloquear, al cambiar la contraseña, al exportar en claro y al abrir una copia. La app deja de mandar a revisar el disco.
+- **Borrar un registro:** `<id>.key` va el último, y solo si los demás archivos se borraron.
+- **`vault.security.json` ilegible:** vale el plazo por defecto, 15 minutos.
+- **Claves del vault** (`create_secret`, `update_secret`): cada clave guardada es un elemento propio; renombrar y cambiar la frase actualizan por id. En los vaults que ya tenían dos secretos con el mismo vínculo se conservan los dos.
+- **Reconexión con el vault bloqueado** (`openward-app::reconnect`): terminal y SFTP quedan «a la espera de desbloqueo», sin gastar intentos, y siguen al desbloquear. Si el host se borró con el vault abierto, la conexión se cierra y lo dice.
+
+**Queda dicho, sin arreglar aquí:**
+- Una revocación perdida cuya clave también está fijada en OpenWard no se puede echar en falta. Una fila borrada del todo, en vez de dañada, tampoco: el número de filas no está autenticado.
+- La copia no lleva escrito que le faltan registros: solo lo dice la app al hacerla.
+- Un vault sin cifrar con una fila mal formada se abre, pero no se puede cifrar: la conversión sigue exigiendo leerlas todas.
+
 Todos los hallazgos del hito: CX-101, SG-101, SG-102, SG-103, SG-108, SG-123, DT-101, DT-102, DT-103, DT-104, DT-122, TM-101, UI-101, UI-102, UI-103, UI-104, UI-126, MV-101, MV-102.
 
 ### Q2 · Vault cifrado y móvil (~41 jornadas)
@@ -283,7 +299,7 @@ Cada una bloquea el hito que se indica. La primera opción es la que se propone.
 
 | Decisión | Opciones | Bloquea |
 |---|---|---|
-| Qué hace el desbloqueo ante un archivo derivado o una fila que no autentican ([SG-102](auditoria-0.4-hallazgos.md#sg-102), [DT-122](auditoria-0.4-hallazgos.md#dt-122)) | Cuarentena y aviso, cambiando `spec/protected-local-v1.md` y `spec/vault-sqlite-v2.md` · mantener el cierre total, pero diciendo qué archivo es y con una salida | Q1 |
+| Qué hace el desbloqueo ante un archivo derivado o una fila que no autentican ([SG-102](auditoria-0.4-hallazgos.md#sg-102), [DT-122](auditoria-0.4-hallazgos.md#dt-122)) | **Aprobada el 2026-12-22:** cuarentena y aviso, cambiando [`spec/protected-local-v1.md`](../../spec/protected-local-v1.md#files-set-aside) y [`spec/vault-sqlite-v2.md`](../../spec/vault-sqlite-v2.md#rows-set-aside). Se descartó mantener el cierre total, diciendo qué archivo es y con una salida | Q1 |
 | Carpetas con elementos problemáticos ([DT-104](auditoria-0.4-hallazgos.md#dt-104)) | «Hecho, con N sin copiar», cambiando la decisión SF-5 y sus dos pruebas · mantener el fallo, pero permitiendo saltar el elemento al reanudar | Q1 |
 | Qué lleva la copia `.owvault` ([SG-106](auditoria-0.4-hallazgos.md#sg-106)) | Corregir el ADR-004 y la spec, avisar al exportar y ofrecer una copia «solo kit» · dejar el formato y corregir solo los documentos | Q2 |
 | Normalizar la contraseña maestra ([SG-111](auditoria-0.4-hallazgos.md#sg-111)) | NFC bajo una marca de versión, probando en los vaults actuales las dos formas · solo avisar al crearla si no está en NFC | Q2 |
