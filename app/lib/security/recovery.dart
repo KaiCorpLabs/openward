@@ -5,10 +5,12 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
+import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../ui/tokens.dart';
 import 'unlock.dart';
 
@@ -138,8 +140,16 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l.vaultPasswordChanged)));
       }
-    } on Object {
-      if (mounted) setState(() => error = l.vaultPasswordChangeError);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(
+          () => error = !isVaultError(e, VaultErrorKind.credential)
+              ? l.vaultPasswordChangeError
+              : useKit
+              ? l.vaultWrongKit
+              : l.vaultWrongPassword,
+        );
+      }
     } finally {
       if (mounted) {
         authorization.clear();

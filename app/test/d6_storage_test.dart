@@ -59,23 +59,27 @@ class Core extends FakeOpenWard {
   }
 }
 
-PromptView prompt(PromptKind kind, {List<QuestionView> questions = const []}) =>
-    PromptView(
-      id: BigInt.one,
-      kind: kind,
-      label: 'fixture',
-      host: 'fixture.example',
-      port: 22,
-      user: 'demo',
-      algorithm: '',
-      fingerprint: '',
-      key: '',
-      name: '',
-      instructions: '',
-      questions: questions,
-      retry: false,
-      knownTypes: const [],
-    );
+PromptView prompt(
+  PromptKind kind, {
+  List<QuestionView> questions = const [],
+  bool inDoubt = false,
+}) => PromptView(
+  id: BigInt.one,
+  kind: kind,
+  label: 'fixture',
+  host: 'fixture.example',
+  port: 22,
+  user: 'demo',
+  algorithm: '',
+  fingerprint: '',
+  key: '',
+  name: '',
+  instructions: '',
+  questions: questions,
+  retry: false,
+  knownTypes: const [],
+  inDoubt: inDoubt,
+);
 Widget harness(ConnectionController c, PromptView p) => MaterialApp(
   theme: ThemeData(extensions: [OwThemes.grafito]),
   localizationsDelegates: const [
@@ -130,6 +134,27 @@ void main() {
     c.dispose();
     await core.securityEvents.close();
     dir.deleteSync(recursive: true);
+  });
+  testWidgets('a host key asked with damaged records says why', (tester) async {
+    // The test font is far wider than the app's: the buttons' row.
+    tester.platformDispatcher.textScaleFactorTestValue = 0.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final core = Core()..phase(VaultPhase.unlocked);
+    final controller = TerminalController(app: core, label: 'fixture');
+    await tester.pumpWidget(harness(controller, prompt(PromptKind.hostKey)));
+    expect(find.text('First connection to fixture'), findsOneWidget);
+    expect(find.textContaining('damaged records'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      harness(controller, prompt(PromptKind.hostKey, inDoubt: true)),
+    );
+    // Not «the first time»: it may not be.
+    expect(find.text('First connection to fixture'), findsNothing);
+    expect(find.textContaining('damaged records'), findsOneWidget);
+    expect(find.textContaining('its revocation'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    await core.securityEvents.close();
   });
   testWidgets(
     'password saving is opt in; PIN, OTP, proxy and legacy prompts do not offer it',

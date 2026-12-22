@@ -266,7 +266,8 @@ fn backup_restores_public_reference_but_a_new_device_cannot_sign() {
     let k = generate(&source, &backend, "device-bound", "test").unwrap();
     let json = crate::connect::lock(&source.vault())
         .export_json(PASSWORD, true)
-        .unwrap();
+        .unwrap()
+        .data;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("restored.db");
     let mut target = Vault::create_encrypted(

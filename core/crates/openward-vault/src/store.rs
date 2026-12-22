@@ -92,6 +92,18 @@ pub(crate) fn configure(conn: &Connection) -> Result<()> {
     conn.pragma_update(None, "synchronous", "FULL")?;
     Ok(())
 }
+/// A row as SQLite has it, before anything in it is trusted.
+pub(crate) struct Row {
+    pub row: i64,
+    /// `None` when it is not an id.
+    pub id: Option<ItemId>,
+    /// Under this vault, with a revision that can be one.
+    pub filed: bool,
+    pub rev: u64,
+    /// `None` when it is over the limit: not even read.
+    pub envelope: Option<Vec<u8>>,
+    pub bytes: u64,
+}
 pub struct Store {
     pub(crate) conn: Connection,
     pub vault_id: ItemId,
@@ -203,43 +215,46 @@ impl Store {
         self.keys.take();
         self.clock = 0;
     }
-    pub fn rows(&self) -> Result<Vec<(ItemId, u64, Vec<u8>)>> {
+    /// Every row, whatever state it is in: one that cannot be read is told
+    /// as such, for the caller to set it aside.
+    pub(crate) fn rows(&self) -> Result<Vec<Row>> {
+        self.read_rows(None)
+    }
+    /// One row, by its number; none if it is gone.
+    pub(crate) fn row(&self, number: i64) -> Result<Option<Row>> {
+        Ok(self.read_rows(Some(number))?.pop())
+    }
+    fn read_rows(&self, number: Option<i64>) -> Result<Vec<Row>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT CASE WHEN length(vault_id)=16 THEN vault_id END,CASE WHEN length(item_id)=16 THEN item_id END,head_rev,CASE WHEN length(envelope)<=?1 THEN envelope END FROM items")?;
-        let limit = if self.header.is_some() {
+            .prepare("SELECT rowid,CASE WHEN length(vault_id)=16 THEN vault_id END,CASE WHEN length(item_id)=16 THEN item_id END,head_rev,CASE WHEN length(envelope)<=?1 THEN envelope END,length(envelope) FROM items WHERE ?2 IS NULL OR rowid=?2")?;
+        let encrypted = self.header.is_some();
+        let limit = if encrypted {
             openward_crypto::envelope::MAX_ENVELOPE as i64
         } else {
             i64::MAX
         };
-        let mut cursor = stmt.query([limit])?;
+        let mut cursor = stmt.query(params![limit, number])?;
         let mut rows = Vec::new();
         while let Some(r) = cursor.next()? {
-            let vault: Option<Vec<u8>> = r.get(0)?;
-            let id: Option<Vec<u8>> = r.get(1)?;
-            let rev: i64 = r.get(2)?;
-            if self.header.is_some()
-                && (vault.as_deref() != Some(self.vault_id.as_bytes().as_slice())
-                    || id.is_none()
-                    || rev < 0)
-            {
-                return Err(Error::Invalid("invalid encrypted row routing"));
-            }
-            if vault.as_deref() != Some(self.vault_id.as_bytes().as_slice()) {
+            let vault: Option<Vec<u8>> = r.get(1)?;
+            let id: Option<Vec<u8>> = r.get(2)?;
+            let id = id
+                .and_then(|id| <[u8; 16]>::try_from(id).ok())
+                .map(ItemId::from_bytes);
+            let rev: i64 = r.get(3)?;
+            let ours = vault.as_deref() == Some(self.vault_id.as_bytes().as_slice());
+            if !encrypted && (!ours || id.is_none()) {
                 continue;
             }
-            let Some(id) = id else {
-                continue;
-            };
-            let Ok(id) = <[u8; 16]>::try_from(id) else {
-                continue;
-            };
-            let bytes: Option<Vec<u8>> = r.get(3)?;
-            rows.push((
-                ItemId::from_bytes(id),
-                rev as u64,
-                bytes.ok_or(openward_crypto::Error::Limit)?,
-            ));
+            rows.push(Row {
+                row: r.get(0)?,
+                id,
+                filed: ours && rev >= 0,
+                rev: rev as u64,
+                envelope: r.get(4)?,
+                bytes: r.get::<_, i64>(5)?.max(0) as u64,
+            });
         }
         Ok(rows)
     }
@@ -299,6 +314,16 @@ impl Store {
             .map(Zeroizing::new))
     }
     pub fn write(&mut self, items: &[Item], deleted: &[ItemId]) -> Result<()> {
+        self.write_and_discard(items, deleted, &[])
+    }
+    /// As [`Self::write`], deleting also `rows` by their number: what was
+    /// set aside may have no id to go by.
+    pub(crate) fn write_and_discard(
+        &mut self,
+        items: &[Item],
+        deleted: &[ItemId],
+        rows: &[i64],
+    ) -> Result<()> {
         if self.header.is_some() && self.keys.is_none() {
             return Err(Error::Locked);
         }
@@ -369,6 +394,9 @@ impl Store {
                     "DELETE FROM items WHERE item_id=?1",
                     [id.as_bytes().as_slice()],
                 )?;
+            }
+            for row in rows {
+                tx.execute("DELETE FROM items WHERE rowid=?1", [row])?;
             }
         }
         tx.commit()?;

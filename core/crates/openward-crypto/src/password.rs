@@ -126,7 +126,14 @@ impl PasswordBox {
     }
     pub fn open(&self, password: &[u8], context: &[u8]) -> Result<Zeroizing<Vec<u8>>, Error> {
         let aad = self.aad(context)?;
-        let key = self.params.derive(password, &self.salt)?;
+        // One too long, or none at all, never closed it either.
+        let key = self
+            .params
+            .derive(password, &self.salt)
+            .map_err(|e| match e {
+                Error::Limit => Error::Credential,
+                e => e,
+            })?;
         XChaCha20Poly1305::new((&*key).into())
             .decrypt(
                 &XNonce::from(self.nonce),
@@ -136,7 +143,7 @@ impl PasswordBox {
                 },
             )
             .map(Zeroizing::new)
-            .map_err(|_| Error::Authentication)
+            .map_err(|_| Error::Credential)
     }
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = self.prefix();

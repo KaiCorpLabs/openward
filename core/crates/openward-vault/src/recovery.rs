@@ -91,7 +91,7 @@ impl Vault {
             .ok_or(Error::Locked)?
             .unlock(password)?;
         if checked.vault.secret() != keys.vault.secret() {
-            return Err(Error::Invalid("credential mismatch"));
+            return Err(openward_crypto::Error::Credential.into());
         }
         Ok(())
     }
@@ -149,14 +149,15 @@ impl Vault {
         let old = self.store.header.as_ref().ok_or(Error::Locked)?;
         let kit = if use_kit {
             let kit = RecoveryKit::parse(
-                std::str::from_utf8(authorization).map_err(|_| Error::Invalid("invalid kit"))?,
+                std::str::from_utf8(authorization)
+                    .map_err(|_| openward_crypto::Error::Credential)?,
             )?;
             let record = bounded(&self.store.conn, RECOVERY, 512)?
                 .ok_or(Error::Invalid("missing recovery kit"))?;
             let checked =
                 UnlockBox::from_bytes(&record)?.open(old, kit.secret(), Purpose::Recovery)?;
             if checked.vault.secret() != keys.vault.secret() {
-                return Err(Error::Invalid("credential mismatch"));
+                return Err(openward_crypto::Error::Credential.into());
             }
             kit
         } else {

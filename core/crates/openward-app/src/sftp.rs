@@ -20,7 +20,8 @@ use crate::connect::{self, Ctx, lock};
 use crate::events::{Event, Failure, Stage};
 use crate::live::Live;
 use crate::plan::{Plan, ReuseProfile};
-use crate::{RECONNECT_ATTEMPTS, reconnect_delay};
+use crate::reconnect::{Ended, Reconnect};
+use openward_vault::Vault;
 
 pub use openward_sftp::Error as SftpError;
 
@@ -223,49 +224,37 @@ impl Drop for Sftp {
     }
 }
 
-/// Connects `sftp` by `plan`, again after a drop, until it gives up or the
+/// Connects `sftp` by `plan`, made with that access to the vault, again
+/// after a drop (by what `plan_of` says then), until it gives up or the
 /// browser goes away. Runs on the app's runtime.
 pub(crate) fn start(
     sftp: &Arc<Sftp>,
-    plan_of: impl Fn() -> Result<Plan, Failure> + Send + 'static,
+    (mut plan, mut epoch): (Plan, u64),
+    plan_of: impl Fn(&Vault) -> Result<Plan, Failure> + Send + Sync + 'static,
     link: Arc<Link>,
     ctx: Ctx,
 ) {
     *lock(&sftp.link) = Arc::clone(&link);
     let weak = Arc::downgrade(sftp);
     let task = sftp.runtime.spawn(async move {
-        let sink = Arc::clone(&ctx.sink);
-        let mut attempt = 0;
+        let mut reconnect = Reconnect::new(false);
         loop {
-            let plan = match plan_of() {
-                Ok(plan) => plan,
+            let (failure, connected) = session(&plan, &ctx, &link).await;
+            let ended = Ended {
+                failure,
+                connected,
+                epoch,
+            };
+            let again = reconnect.next(&ctx, ended, || weak.strong_count() > 0, &plan_of);
+            match again.await {
+                Ok(next) => (plan, epoch) = next,
                 Err(failure) => {
-                    return sink.send(Event::Closed {
+                    return ctx.sink.send(Event::Closed {
                         exit_code: None,
-                        failure: Some(failure),
+                        failure,
                     });
                 }
-            };
-            let (failure, connected) = session(&plan, &ctx, &link).await;
-            if connected {
-                attempt = 0;
             }
-            let lost =
-                matches!(failure, Some(Failure::Network { .. })) && (connected || attempt > 0);
-            if !lost || attempt >= RECONNECT_ATTEMPTS || weak.strong_count() == 0 {
-                return sink.send(Event::Closed {
-                    exit_code: None,
-                    failure,
-                });
-            }
-            attempt += 1;
-            let delay = reconnect_delay(attempt);
-            sink.send(Event::Reconnecting {
-                attempt,
-                delay_ms: delay.as_millis() as u64,
-                reason: failure.expect("a lost connection has a reason"),
-            });
-            tokio::time::sleep(delay).await;
         }
     });
     sftp.set_task(task);

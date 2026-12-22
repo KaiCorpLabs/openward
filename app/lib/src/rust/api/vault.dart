@@ -959,6 +959,12 @@ enum VaultErrorKind {
   /// It is gone.
   notFound,
 
+  /// It is there but does not open: it was set aside.
+  damaged,
+
+  /// The password or the recovery kit is not the right one.
+  credential,
+
   /// Other hosts jump through it.
   inUse,
 

@@ -77,6 +77,7 @@ class _PromptCardState extends State<PromptCard> {
 
   String _title(AppLocalizations l) => switch (_p.kind) {
     PromptKind.hostKey when _otherType => l.hostKeyOtherTypeTitle(_p.label),
+    PromptKind.hostKey when _p.inDoubt => l.hostKeyInDoubtTitle(_p.label),
     PromptKind.hostKey => l.firstConnectionTo(_p.label),
     PromptKind.passphrase => l.passphraseTitle,
     PromptKind.securityKeyPin => l.securityKeyPinTitle,
@@ -106,9 +107,18 @@ class _PromptCardState extends State<PromptCard> {
                     _p.knownTypes.join(', '),
                     _p.algorithm,
                   )
+                : _p.inDoubt
+                ? l.hostKeyInDoubtBody(where)
                 : l.hostKeyUnknownBody(where),
             style: const TextStyle(height: 1.45),
           ),
+          if (_otherType && _p.inDoubt) ...[
+            const SizedBox(height: 12),
+            Text(
+              l.hostKeyInDoubtBody(where),
+              style: const TextStyle(height: 1.45),
+            ),
+          ],
           const SizedBox(height: 12),
           Container(
             width: double.infinity,

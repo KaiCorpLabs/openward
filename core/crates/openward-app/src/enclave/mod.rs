@@ -199,7 +199,7 @@ pub fn generate(
         check_name(&vault)?;
         let text = serde_json::to_string(&d).map_err(|_| key_error(Error::Invalid))?;
         let item = vault
-            .save_secret(SecretKind::SecureEnclaveKey, name, &id, &text)
+            .create_secret(SecretKind::SecureEnclaveKey, name, &id, &text)
             .map_err(|_| key_error(Error::Locked))?;
         list(&vault)
             .into_iter()

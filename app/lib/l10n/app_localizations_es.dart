@@ -6842,4 +6842,188 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get importFromFile =>
       'Importar desde un archivo exportado (PuTTY, MobaXterm, SecureCRT, CSV…)';
+
+  @override
+  String get errDamaged => 'está dañado y OpenWard lo ha apartado';
+
+  @override
+  String get errCredential => 'la contraseña o el kit no son correctos';
+
+  @override
+  String get vaultWrongPassword => 'La contraseña no es correcta.';
+
+  @override
+  String get vaultWrongPasswordTryKit =>
+      'Si no la recuerdas, usa el kit de recuperación.';
+
+  @override
+  String get vaultWrongKit =>
+      'El kit de recuperación no es correcto: comprueba que lo has escrito entero y que es el de este vault.';
+
+  @override
+  String quarantineNotice(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other:
+          '$n elementos están dañados y se han apartado. Todo lo demás funciona.',
+      one: 'Un elemento está dañado y se ha apartado. Todo lo demás funciona.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String quarantineTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n elementos dañados',
+      one: '1 elemento dañado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get quarantineBody =>
+      'OpenWard no puede abrirlos con las claves de este vault. Siguen en el disco tal como estaban: no se usan, no se borran y no se cambian. Si tienes una copia sana de los archivos, ponla en su sitio y reintenta.';
+
+  @override
+  String get quarantineHostKeys =>
+      'Un registro dañado podría ser la clave de un host, o su revocación. Mientras haya alguno, OpenWard pregunta antes de confiar en una clave que no hayas aceptado aquí.';
+
+  @override
+  String get quarantineRecord => 'Registro del vault';
+
+  @override
+  String get quarantineHistory => 'Historial de comandos';
+
+  @override
+  String get quarantineRecent => 'Conexiones recientes';
+
+  @override
+  String get quarantineTabs => 'Sesiones por recuperar';
+
+  @override
+  String get quarantineRecording => 'Registro de una sesión';
+
+  @override
+  String get quarantineRecordings => 'Carpeta de registros';
+
+  @override
+  String get damageUnauthenticated => 'El contenido no es el que se guardó';
+
+  @override
+  String get damageMissingKey => 'Falta su clave';
+
+  @override
+  String get damageMalformed => 'No tiene el formato que debería';
+
+  @override
+  String get damageRefused => 'No es un archivo normal o es demasiado grande';
+
+  @override
+  String get damageUnsealed => 'Está sin cifrar y no se ha podido cifrar';
+
+  @override
+  String get damageUnreadable => 'No se puede leer';
+
+  @override
+  String get quarantineRetry => 'Reintentar';
+
+  @override
+  String get quarantineStill => 'Siguen sin abrirse.';
+
+  @override
+  String quarantineFailed(String why) {
+    return 'No se ha podido terminar: $why.';
+  }
+
+  @override
+  String get quarantineDiscard => 'Descartar';
+
+  @override
+  String get quarantineDiscardEllipsis => 'Descartar…';
+
+  @override
+  String get quarantineDiscardAll => 'Descartar todos…';
+
+  @override
+  String quarantineDiscardTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '¿Descartar $n elementos?',
+      one: '¿Descartar este elemento?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get quarantineDiscardBody =>
+      'Se borra del disco y no se puede recuperar.';
+
+  @override
+  String get quarantineDiscardRecords =>
+      'No se sabe qué guardaba un registro dañado. Si era la clave conocida o revocada de un host, OpenWard tratará ese host como nuevo: comprueba su huella la próxima vez que te conectes.';
+
+  @override
+  String get quarantineNone => 'No hay elementos dañados';
+
+  @override
+  String get quarantineNoneBody => 'Todo lo de este vault se abre.';
+
+  @override
+  String backupWithoutDamaged(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n registros están dañados: no irán en la copia.',
+      one: 'Un registro está dañado: no irá en la copia.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String backupExportedPartial(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other:
+          'Copia guardada sin $n registros dañados, que siguen en este vault.',
+      one: 'Copia guardada sin un registro dañado, que sigue en este vault.',
+    );
+    return '$_temp0 Conserva aparte su contraseña o su kit.';
+  }
+
+  @override
+  String get awaitingUnlock => 'A la espera de desbloqueo. Se reconecta sola.';
+
+  @override
+  String announceAwaitingUnlock(String name) {
+    return '$name: se cortó, a la espera de desbloqueo';
+  }
+
+  @override
+  String failureHostDeleted(String label) {
+    return '«$label» ya no está entre tus hosts: no hay adónde volver a conectar.';
+  }
+
+  @override
+  String failureDamaged(String label) {
+    return '«$label» usa un registro dañado del vault. Mira cuáles son en Ajustes → Seguridad.';
+  }
+
+  @override
+  String hostKeyInDoubtTitle(String label) {
+    return '¿Confiar en la clave de $label?';
+  }
+
+  @override
+  String hostKeyInDoubtBody(String where) {
+    return 'El vault tiene registros dañados, y uno de ellos podría ser la clave de $where o su revocación. OpenWard no puede saber si esta clave es la de siempre: compara la huella con la que te dé quien administra el servidor.';
+  }
+
+  @override
+  String get editDamaged =>
+      'No se puede editar: depende de un registro dañado del vault. Mira cuáles son en Ajustes → Seguridad.';
 }

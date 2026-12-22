@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/errors.dart';
 import '../core/platform.dart';
@@ -12,7 +11,7 @@ import '../core/version.dart';
 import '../history/history.dart';
 import '../home/recent.dart';
 import '../hosts/editors.dart' show showGroupEditor, showHostEditor;
-import '../keys/key_actions.dart' show revealLabel;
+import '../keys/key_actions.dart' show revealFolder, revealLabel;
 import '../l10n/l10n.dart';
 import '../logs/logs.dart';
 import '../sftp/format.dart' show formatSize;
@@ -814,7 +813,7 @@ class _Logs extends ConsumerWidget {
             help: app.logsDir(),
             control: OutlinedButton.icon(
               key: const ValueKey('settings.logFolder'),
-              onPressed: () => _revealFolder(app.logsDir()),
+              onPressed: () => revealFolder(app.logsDir()),
               icon: const Icon(Icons.folder_outlined, size: 16),
               label: Text(revealLabel(l)),
             ),
@@ -1040,16 +1039,5 @@ class _SetIn extends ConsumerWidget {
         ],
       ),
     );
-  }
-}
-
-/// A folder in the system's file manager.
-Future<void> _revealFolder(String dir) async {
-  if (Platform.isMacOS) {
-    await Process.run('open', [dir]);
-  } else if (Platform.isWindows) {
-    await Process.run('explorer', [dir]);
-  } else {
-    await launchUrl(Uri.directory(dir));
   }
 }

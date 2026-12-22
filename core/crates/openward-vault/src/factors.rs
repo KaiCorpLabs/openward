@@ -112,7 +112,7 @@ impl Vault {
             let h = self.store.header.as_ref().ok_or(Error::Locked)?;
             self.store.keys = Some(UnlockBox::from_bytes(record)?.open(h, key, purpose)?);
             self.store.private_metadata()?;
-            Self::load_index(&mut self.store)
+            crate::quarantine::Index::load(&mut self.store)
         })();
         self.finish_unlock(loaded)
     }

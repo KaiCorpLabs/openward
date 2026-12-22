@@ -63,12 +63,53 @@ after installation, in particular before a new recording uses its key wrapper.
 Verification/source file handles are closed before replacement for Windows.
 Other platforms retain the file synchronization and replacement semantics used
 by the vault installer. Source files are retained if sealing
-or verification fails. Symlinks and Unix hardlinks are refused. Authentication,
-missing-wrapper, bounds or I/O failures leave the app locked, preserving data;
-retry/restore is explicit. Malformed JSON is preserved as encrypted `.bad`
-quarantine. No reset or plaintext fallback is performed. Active legacy sessions
-must close before enabling vault encryption; existing encrypted sessions can
-continue recording while locked.
+or verification fails. Symlinks and Unix hardlinks are refused. Malformed JSON
+is preserved as encrypted `.bad` quarantine. No reset or plaintext fallback is
+performed. Active legacy sessions must close before enabling vault encryption;
+existing encrypted sessions can continue recording while locked.
+
+## Files set aside
+
+Approved 2026-12-22. It replaces the first rule of this format, by which any
+failure here left the app locked.
+
+Once the vault's keys open its header and private metadata, no derived file
+keeps it locked: these files are not needed to know that the keys are right,
+and losing one of them must not cost all the rest. A file that does not pass is
+**set aside in its place**. It is not decrypted or used, not deleted and not
+rewritten, and its name is not reused. The rest of the app works.
+
+| Damage | What it is |
+|---|---|
+| Unauthenticated | The tag fails: other bytes, another key, another label or a truncated file |
+| Missing key | A recording without its `<id>.key` |
+| Malformed | Authentic, but not the metadata or the 32-byte key that belongs there |
+| Refused | A symlink, a hardlink, something that is not a regular file, or over the bounds. Never followed or read |
+| Unsealed | A cleartext file from before encryption that could not be sealed now. It stays as it was and is never read as if it were protected |
+| Unreadable | An I/O error |
+
+- **Units.** A document alias (`history`, `recent` or `ssh_sessions` with
+  `.json`, `.json.tmp` or `.json.bad`) is set aside by itself; while its
+  `.json` is, reading and writing that document fail, and the app keeps that
+  data in memory for the run. A recording is set aside whole: its metadata,
+  streams and wrapper. It is not listed, searched, exported, pruned by age or
+  size, or removed by “delete all”. A document that stops opening after the
+  unlock is set aside when it is next read. A folder of recordings that cannot be
+  listed is reported as one entry and cannot be discarded.
+- **Telling.** Unlocking succeeds and the app says how many there are, and
+  which: kind, damage and file name or recording id. Never their content, which
+  is not known.
+- **Retry** reads them again, for a file that was restored or whose disk came
+  back. What passes returns to the app; what this run kept in memory of a
+  document is merged into it, not written over it.
+- **Discard** deletes the chosen ones for good, after a confirmation. Each is
+  read again first and one that opens by then is kept. Links are removed, never
+  their targets.
+- Every operation needs the vault unlocked and holds its access lease.
+
+What still leaves the app locked is what says that the keys are the right ones:
+the header and the private metadata, in [vault format2](vault-sqlite-v2.md).
+Items of the vault have [their own rule](vault-sqlite-v2.md#rows-set-aside).
 
 ## OWLD1 documents and key wrappers
 
@@ -105,7 +146,9 @@ An active recorder retains only its recording key, not the vault/local master
 key. Lock clears local-document keys and the visible log index. Existing
 recorders can write ciphertext and finish without repopulating that index;
 new recording, reading/search/export and deletion are gated while locked.
-Session close drops its key. Delete/prune removes metadata, streams and wrapper.
+Session close drops its key. Delete/prune removes metadata and streams first and
+the wrapper last, only if all of them went: a stream that could not be deleted
+keeps the key that opens it, and deleting it can be tried again.
 Deleting live recordings is rejected by the existing session rules.
 
 ## Validation and limits
@@ -113,6 +156,8 @@ Deleting live recordings is rejected by the existing session rules.
 Tests cover wrong vault/device/label, byte tampering, nonce uniqueness, truncated
 and reordered/named streams, locked access, continued recording after lock,
 missing wrappers, malformed JSON quarantine, symlink refusal, migration aliases,
+unlocking with damaged documents and recordings set aside, their unchanged bytes,
+retry, discard and a deletion that fails half way,
 transaction failure preserving a key source and references, phrase changes,
 secret redaction/persistence/deletion and format3 reopening. Real SSH fixtures
 exercise consent, failed answers, password/PAM reuse, forgetting and vault-key

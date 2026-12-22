@@ -21,6 +21,8 @@ pub mod logs;
 pub mod plan;
 pub mod programs;
 pub mod protected;
+pub mod quarantine;
+mod reconnect;
 pub mod security;
 pub mod sftp;
 pub mod snippets;
@@ -92,11 +94,14 @@ impl security::Protected for ProtectedResources {
         self.logs.before_encrypt()?;
         Ok(())
     }
+    /// The keys, and the barrier that keeps older versions from writing
+    /// these files in the clear, are the vault's: without them it does not
+    /// open. A file that is damaged is only set aside.
     fn unlock(&self, vault: &Vault) -> vault::Result<()> {
         vault.require_protected_storage()?;
         self.files.bind(vault.local_data_key()?);
-        self.files.migrate_documents()?;
-        self.logs.unlock_private()?;
+        self.files.migrate_documents();
+        self.logs.unlock_private();
         Ok(())
     }
     fn lock(&self) {
@@ -294,7 +299,7 @@ impl App {
         resume: Option<&str>,
     ) -> Result<(), PlanError> {
         let gate = self.security.gate();
-        let _permission = gate.read()?;
+        let permission = gate.read()?;
 
         if resume.is_none() {
             let serial = target.serial(&self.vault())?;
@@ -318,25 +323,18 @@ impl App {
             _ if hop.port == 22 => format!("{}@{}", hop.user, hop.address),
             _ => format!("{}@{}:{}", hop.user, hop.address, hop.port),
         };
-        let begin = self.log_begin(&target, &hop.label, address, &plan.term);
+        let label = hop.label.clone();
+        let begin = self.log_begin(&target, &label, address, &plan.term);
         let sink: Arc<dyn EventSink> = logs::LogSink::new(sink, &self.logs, terminal, begin);
         let ctx = self.ctx(&sink);
         let term = Arc::downgrade(terminal);
         let tmux = terminal.tmux_name(resume, tmux_session_name);
         let mut restoring = resume.is_some();
+        let (mut plan, mut epoch) = (plan, permission.epoch());
         let task = self.runtime.spawn(async move {
-            let mut attempt = 0;
+            let mut reconnect = reconnect::Reconnect::new(restoring);
+            let mut first = true;
             loop {
-                // Again on every attempt: the host may have been edited.
-                let plan = match target.plan(&lock(&ctx.vault), &ctx.local) {
-                    Ok(plan) => plan,
-                    Err(e) => {
-                        return sink.send(Event::Closed {
-                            exit_code: None,
-                            failure: Some(Failure::Other(e.to_string())),
-                        });
-                    }
-                };
                 if restoring && !plan.persistent {
                     return sink.send(Event::Closed {
                         exit_code: Some(0),
@@ -345,28 +343,31 @@ impl App {
                 }
                 let (exit_code, failure, connected) = match plan.protocol {
                     Protocol::Telnet => telnet_session(&plan, &ctx, &term).await,
-                    _ => session(&plan, &ctx, &term, &tmux, reuse && attempt == 0, restoring).await,
+                    _ => session(&plan, &ctx, &term, &tmux, reuse && first, restoring).await,
                 };
-                if connected {
-                    attempt = 0;
-                    // Reconnect an established tmux pane only to its own shell.
-                    restoring |= plan.persistent && term.upgrade().is_some_and(|t| t.in_tmux());
+                first = false;
+                // Reconnect an established tmux pane only to its own shell.
+                restoring |=
+                    connected && plan.persistent && term.upgrade().is_some_and(|t| t.in_tmux());
+                let ended = reconnect::Ended {
+                    failure,
+                    connected,
+                    epoch,
+                };
+                let again = reconnect.next(
+                    &ctx,
+                    ended,
+                    || term.strong_count() > 0,
+                    |vault| {
+                        target
+                            .plan(vault, &ctx.local)
+                            .map_err(|e| reconnect::unplannable(e, target.host(), &label))
+                    },
+                );
+                match again.await {
+                    Ok(next) => (plan, epoch) = next,
+                    Err(failure) => return sink.send(Event::Closed { exit_code, failure }),
                 }
-                // Previously connected shells (including saved ones) retry
-                // transient network failures.
-                let lost = matches!(failure, Some(Failure::Network { .. }))
-                    && (connected || restoring || attempt > 0);
-                if !lost || attempt >= RECONNECT_ATTEMPTS || term.strong_count() == 0 {
-                    return sink.send(Event::Closed { exit_code, failure });
-                }
-                attempt += 1;
-                let delay = reconnect_delay(attempt);
-                sink.send(Event::Reconnecting {
-                    attempt,
-                    delay_ms: delay.as_millis() as u64,
-                    reason: failure.expect("a lost connection has a reason"),
-                });
-                tokio::time::sleep(delay).await;
             }
         });
         terminal.set_task(task);
@@ -751,19 +752,20 @@ impl App {
         let permission = gate.read()?;
 
         let plan = target.plan(&self.vault(), &self.local)?.ssh()?;
+        let epoch = permission.epoch();
         drop(permission);
         let label = plan.hops.last().map_or("", |h| h.label.as_str());
         let link = self.links.get(&plan, label, |live| {
             connect::reusable_live(&plan, live, &self.vault, &self.security)
         });
-        let (vault, local) = (Arc::clone(&self.vault), self.local.clone());
-        let plan_of = move || {
+        let (label, local) = (label.to_owned(), self.local.clone());
+        let plan_of = move |vault: &Vault| {
             target
-                .plan(&lock(&vault), &local)
+                .plan(vault, &local)
                 .and_then(Plan::ssh)
-                .map_err(|e| events::Failure::Other(e.to_string()))
+                .map_err(|e| reconnect::unplannable(e, target.host(), &label))
         };
-        sftp::start(sftp, plan_of, link, self.ctx(&sink));
+        sftp::start(sftp, (plan, epoch), plan_of, link, self.ctx(&sink));
         Ok(())
     }
 
@@ -1028,6 +1030,14 @@ struct SerialTarget {
 }
 
 impl Target {
+    /// The saved host it is, if it is one.
+    fn host(&self) -> Option<ItemId> {
+        match self {
+            Self::Host(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     fn plan(&self, vault: &Vault, local: &Local) -> Result<Plan, PlanError> {
         match self {
             Self::Host(id) => Plan::for_host(vault, *id, local),

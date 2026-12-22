@@ -11,6 +11,7 @@ import 'package:openward/core/providers.dart';
 import 'package:openward/core/settings.dart';
 import 'package:openward/src/rust/api/app.dart';
 import 'package:openward/src/rust/api/local_data.dart';
+import 'package:openward/src/rust/api/quarantine.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart';
@@ -49,6 +50,9 @@ class FakeSession extends Fake implements TerminalSession {
   void close() => closed = true;
 
   @override
+  void detachOnExit() {}
+
+  @override
   void dispose() {
     _disposed = true;
     unawaited(_wakes.close());
@@ -71,6 +75,11 @@ class FakeOpenWard extends Fake implements OpenWard {
   @override
   void eraseLocalDocument({required LocalDocument kind}) =>
       _localDocuments.remove(kind);
+
+  /// What did not open with the vault.
+  List<QuarantineView> damaged = [];
+  @override
+  Future<List<QuarantineView>> quarantine() async => damaged;
   @override
   bool localPersistenceAvailable() => true;
   @override
@@ -171,6 +180,13 @@ class FakeOpenWard extends Fake implements OpenWard {
     required TerminalSession session,
     required String hostId,
   }) => _events(session, 'connect $hostId');
+
+  @override
+  Stream<SessionEvent> resumeSsh({
+    required TerminalSession session,
+    required String hostId,
+    required String tmux,
+  }) => _events(session, 'resume $hostId $tmux');
 
   @override
   Stream<SessionEvent> connectReusing({

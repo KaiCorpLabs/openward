@@ -25,6 +25,10 @@ pub enum VaultErrorKind {
     Conflict,
     /// It is gone.
     NotFound,
+    /// It is there but does not open: it was set aside.
+    Damaged,
+    /// The password or the recovery kit is not the right one.
+    Credential,
     /// Other hosts jump through it.
     InUse,
     /// A group inside itself.
@@ -57,6 +61,10 @@ impl From<anyhow::Error> for VaultError {
             match v {
                 E::Conflict { .. } => VaultErrorKind::Conflict,
                 E::NotFound(_) | E::WrongType { .. } => VaultErrorKind::NotFound,
+                E::SetAside(_) => VaultErrorKind::Damaged,
+                E::Crypto(openward_app::vault::CryptoError::Credential) => {
+                    VaultErrorKind::Credential
+                }
                 E::InUse(..) => VaultErrorKind::InUse,
                 E::Cycle => VaultErrorKind::Cycle,
                 E::Invalid(_) => VaultErrorKind::Invalid,
@@ -1177,6 +1185,10 @@ mod tests {
             kind(E::InUse(ItemId::new(), vec![]).into()),
             VaultErrorKind::InUse
         );
+        assert_eq!(
+            kind(E::SetAside(ItemId::new()).into()),
+            VaultErrorKind::Damaged
+        );
         assert_eq!(kind(anyhow::anyhow!("other")), VaultErrorKind::Other);
         let locked = VaultError::from(E::Locked);
         assert_eq!(locked.kind, VaultErrorKind::Locked);
@@ -1184,6 +1196,61 @@ mod tests {
         let installed = VaultError::from(E::MigrationInstalled("directory sync failed".into()));
         assert_eq!(installed.kind, VaultErrorKind::Storage);
         assert!(installed.message.contains("was installed; reopen"));
+    }
+
+    /// A wrong password or kit is told apart from data that is damaged:
+    /// the app says so instead of sending the user to repair a disk.
+    #[test]
+    fn a_wrong_credential_is_not_damaged_data() {
+        use openward_app::vault::Error as E;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.db");
+        drop(openward_app::vault::Vault::open(&path).unwrap());
+        drop(
+            openward_app::vault::Vault::migrate_with_recovery(
+                &path,
+                b"public password",
+                openward_crypto::password::KdfParams::new(65536, 1).unwrap(),
+                &openward_crypto::unlock::RecoveryKit::generate().unwrap(),
+            )
+            .unwrap(),
+        );
+        let session = openward_app::security::VaultSession::open(&path).unwrap();
+        let other = openward_crypto::unlock::RecoveryKit::generate().unwrap();
+        for wrong in [
+            session.unlock(b"wrong password").unwrap_err(),
+            session.recover(&other.text()).unwrap_err(),
+            session.recover("not a kit").unwrap_err(),
+        ] {
+            assert_eq!(VaultError::from(wrong).kind, VaultErrorKind::Credential);
+        }
+        session.unlock(b"public password").unwrap();
+        // Also where it is asked again, and for a backup.
+        let vault = session.vault();
+        let mut vault = vault.lock().unwrap();
+        let kind = |e: E| VaultError::from(e).kind;
+        assert_eq!(
+            kind(vault.verify_password(b"wrong password").unwrap_err()),
+            VaultErrorKind::Credential
+        );
+        let copy = vault.export_backup().unwrap().data;
+        let open = |bytes: &[u8], password: &[u8]| {
+            openward_app::vault::backup::Snapshot::open(bytes, password, false)
+                .err()
+                .map(kind)
+        };
+        assert_eq!(open(&copy, b"public password"), None);
+        assert_eq!(
+            open(&copy, b"wrong password"),
+            Some(VaultErrorKind::Credential)
+        );
+        // The right password over a copy that is damaged: the copy's fault.
+        let mut damaged = copy.clone();
+        *damaged.last_mut().unwrap() ^= 1;
+        assert_eq!(
+            open(&damaged, b"public password"),
+            Some(VaultErrorKind::Storage)
+        );
     }
 
     /// Saving from the editor keeps what a newer version wrote inside a

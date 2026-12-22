@@ -282,12 +282,13 @@ fn unknown_body_is_preserved_as_opaque_ciphertext_and_metadata_names_cannot_coll
         v.metadata_value(CRYPTO).unwrap().unwrap().as_slice(),
         MARKER.as_bytes()
     );
-    let (_, _, bytes) = v
+    let bytes = v
         .store
         .rows()
         .unwrap()
         .into_iter()
-        .find(|(i, _, _)| *i == id)
+        .find(|r| r.id == Some(id))
+        .and_then(|r| r.envelope)
         .unwrap();
     let mut s = v.store;
     assert_eq!(s.body(id, &bytes).unwrap().unwrap().as_slice(), unknown);
@@ -296,7 +297,7 @@ fn unknown_body_is_preserved_as_opaque_ciphertext_and_metadata_names_cannot_coll
 }
 
 #[test]
-fn create_never_overwrites_and_encrypted_rows_fail_closed_if_moved_or_changed() {
+fn create_never_overwrites_and_rows_moved_or_changed_never_open() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("vault.db");
     let mut v = Vault::create_encrypted(&path, PASSWORD, params()).unwrap();
@@ -314,7 +315,12 @@ fn create_never_overwrites_and_encrypted_rows_fail_closed_if_moved_or_changed() 
     conn.execute("UPDATE items SET envelope=?1", [corrupt])
         .unwrap();
     drop(conn);
-    assert!(Vault::open_encrypted(&path, PASSWORD).is_err());
+    let set_aside = || {
+        let v = Vault::open_encrypted(&path, PASSWORD).unwrap();
+        assert_eq!(v.items().count(), 0);
+        assert_eq!(v.set_aside().len(), 1);
+    };
+    set_aside();
     let conn = store::connect(&path, false).unwrap();
     conn.execute(
         "UPDATE items SET envelope=?1,item_id=?2",
@@ -322,7 +328,7 @@ fn create_never_overwrites_and_encrypted_rows_fail_closed_if_moved_or_changed() 
     )
     .unwrap();
     drop(conn);
-    assert!(Vault::open_encrypted(&path, PASSWORD).is_err());
+    set_aside();
 }
 
 #[cfg(unix)]

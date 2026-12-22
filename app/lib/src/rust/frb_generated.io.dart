@@ -12,6 +12,7 @@ import 'api/known_hosts.dart';
 import 'api/local_data.dart';
 import 'api/logs.dart';
 import 'api/programs.dart';
+import 'api/quarantine.dart';
 import 'api/security.dart';
 import 'api/session.dart';
 import 'api/sftp.dart';
@@ -400,6 +401,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CursorStyle dco_decode_cursor_style(dynamic raw);
 
   @protected
+  DamageKind dco_decode_damage_kind(dynamic raw);
+
+  @protected
   EnvVar dco_decode_env_var(dynamic raw);
 
   @protected
@@ -614,6 +618,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ProgramWarning> dco_decode_list_program_warning(dynamic raw);
+
+  @protected
+  List<QuarantineView> dco_decode_list_quarantine_view(dynamic raw);
 
   @protected
   List<QuestionView> dco_decode_list_question_view(dynamic raw);
@@ -956,6 +963,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProxyKind dco_decode_proxy_kind(dynamic raw);
+
+  @protected
+  QuarantineKind dco_decode_quarantine_kind(dynamic raw);
+
+  @protected
+  QuarantineView dco_decode_quarantine_view(dynamic raw);
 
   @protected
   QuestionView dco_decode_question_view(dynamic raw);
@@ -1529,6 +1542,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CursorStyle sse_decode_cursor_style(SseDeserializer deserializer);
 
   @protected
+  DamageKind sse_decode_damage_kind(SseDeserializer deserializer);
+
+  @protected
   EnvVar sse_decode_env_var(SseDeserializer deserializer);
 
   @protected
@@ -1763,6 +1779,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ProgramWarning> sse_decode_list_program_warning(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<QuarantineView> sse_decode_list_quarantine_view(
     SseDeserializer deserializer,
   );
 
@@ -2207,6 +2228,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProxyKind sse_decode_proxy_kind(SseDeserializer deserializer);
+
+  @protected
+  QuarantineKind sse_decode_quarantine_kind(SseDeserializer deserializer);
+
+  @protected
+  QuarantineView sse_decode_quarantine_view(SseDeserializer deserializer);
 
   @protected
   QuestionView sse_decode_question_view(SseDeserializer deserializer);
@@ -2929,6 +2956,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_cursor_style(CursorStyle self, SseSerializer serializer);
 
   @protected
+  void sse_encode_damage_kind(DamageKind self, SseSerializer serializer);
+
+  @protected
   void sse_encode_env_var(EnvVar self, SseSerializer serializer);
 
   @protected
@@ -3225,6 +3255,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_program_warning(
     List<ProgramWarning> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_quarantine_view(
+    List<QuarantineView> self,
     SseSerializer serializer,
   );
 
@@ -3783,6 +3819,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_proxy_kind(ProxyKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_quarantine_kind(
+    QuarantineKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_quarantine_view(
+    QuarantineView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_question_view(QuestionView self, SseSerializer serializer);

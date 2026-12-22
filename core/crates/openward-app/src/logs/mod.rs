@@ -33,7 +33,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use flate2::read::MultiGzDecoder;
 use serde::{Deserialize, Serialize};
 
-use crate::protected;
+use crate::protected::{self, Damage};
 use crate::terminal::Waker;
 use cast::{Header, Mark, Recording};
 use openward_crypto::local::LocalKey;
@@ -231,6 +231,11 @@ struct Inner {
     entries: BTreeMap<String, Entry>,
     /// Sessions going on now.
     open: HashSet<String>,
+    /// Sessions whose files do not open, known while unlocked: out of the
+    /// entries, the limits and «delete all».
+    aside: BTreeMap<String, Damage>,
+    /// The folder could not be read whole.
+    folder: Option<Damage>,
 }
 
 impl Logs {
@@ -293,6 +298,8 @@ impl Logs {
                 config,
                 entries,
                 open: HashSet::new(),
+                aside: BTreeMap::new(),
+                folder: None,
             }),
             waker: Mutex::new(None),
         });
@@ -324,99 +331,191 @@ impl Logs {
                 let _ = self.write_entry(&entry, key.as_deref());
             }
         }
-        lock(&self.inner).entries.clear();
+        let mut inner = lock(&self.inner);
+        inner.entries.clear();
+        inner.aside.clear();
+        inner.folder = None;
     }
-    pub(crate) fn unlock_private(&self) -> std::io::Result<()> {
+    /// Loads the entries, encrypting the recordings from before the vault
+    /// was. A recording that does not open is set aside, whole, and the
+    /// rest go on.
+    pub(crate) fn unlock_private(&self) {
+        let files = lock(&self.files);
+        let (ids, damage) = self.managed_ids();
+        {
+            let mut inner = lock(&self.inner);
+            inner.entries.clear();
+            inner.aside.clear();
+            inner.folder = damage;
+        }
+        self.load(ids);
+        drop(files);
+        self.prune();
+    }
+
+    /// Reads again what was set aside.
+    pub(crate) fn retry_set_aside(&self) {
+        let files = lock(&self.files);
+        let folder = lock(&self.inner).folder;
+        let mut ids: BTreeSet<String> = lock(&self.inner).aside.keys().cloned().collect();
+        if folder.is_some() {
+            let (found, damage) = self.managed_ids();
+            let mut inner = lock(&self.inner);
+            inner.folder = damage;
+            ids.extend(
+                found
+                    .into_iter()
+                    .filter(|id| !inner.entries.contains_key(id)),
+            );
+        }
+        self.load(ids);
+        drop(files);
+        self.changed();
+    }
+
+    /// The recordings set aside, by id, and why.
+    pub fn set_aside(&self) -> Vec<(String, Damage)> {
+        let inner = lock(&self.inner);
+        inner.aside.iter().map(|(i, d)| (i.clone(), *d)).collect()
+    }
+
+    /// The folder itself could not be read: there may be recordings that
+    /// are not listed.
+    pub fn folder_damage(&self) -> Option<Damage> {
+        lock(&self.inner).folder
+    }
+
+    /// Deletes for good the files of a recording that is set aside; false
+    /// if it is not.
+    pub(crate) fn discard_set_aside(&self, id: &str) -> std::io::Result<bool> {
         let _files = lock(&self.files);
+        {
+            let inner = lock(&self.inner);
+            if !inner.aside.contains_key(id) || inner.open.contains(id) {
+                return Ok(false);
+            }
+        }
+        self.remove_files(id)?;
+        lock(&self.inner).aside.remove(id);
+        Ok(true)
+    }
+
+    /// Every session with a file here, and why not all, if not all.
+    fn managed_ids(&self) -> (BTreeSet<String>, Option<Damage>) {
         let mut ids = BTreeSet::new();
-        for entry in fs::read_dir(&self.dir)? {
-            let entry = entry?;
-            if let Some(id) = entry.file_name().to_str().and_then(managed_id) {
-                ids.insert(id.to_owned());
-            }
-        }
-        let mut last_times = BTreeMap::new();
-        for id in &ids {
-            let last = fs::metadata(self.cast_path(id))
-                .or_else(|_| fs::metadata(self.dir.join(format!("{id}.json"))))
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|t| t.as_millis() as i64);
-            last_times.insert(id.clone(), last);
-            let key = match self.cipher.recording_key(&self.dir, id) {
-                Ok(k) => k,
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::NotFound
-                        || !self.dir.join(format!("{id}.key")).exists() =>
-                {
-                    for suffix in ["json", "json.tmp", "cast.gz", "txt.gz"] {
-                        if protected::encrypted_prefix(&self.dir.join(format!("{id}.{suffix}")))? {
-                            return Err(std::io::Error::other(
-                                "encrypted recording key is missing",
-                            ));
+        let mut damage = None;
+        match fs::read_dir(&self.dir) {
+            Ok(files) => {
+                for file in files {
+                    match file {
+                        Ok(file) => {
+                            if let Some(id) = file.file_name().to_str().and_then(managed_id) {
+                                ids.insert(id.to_owned());
+                            }
                         }
+                        Err(_) => damage = Some(Damage::Unreadable),
                     }
-                    self.cipher.new_recording(&self.dir, id)?
-                }
-                Err(e) => return Err(e),
-            };
-            let key = key.ok_or_else(|| std::io::Error::other("missing protected key"))?;
-            for suffix in ["json", "json.tmp"] {
-                let path = self.dir.join(format!("{id}.{suffix}"));
-                if let Some(bytes) = protected::read_optional(&path, 1024 * 1024)? {
-                    if bytes.starts_with(b"OWLD") {
-                        key.open(path.file_name().unwrap().as_encoded_bytes(), &bytes)
-                            .map_err(std::io::Error::other)?;
-                        continue;
-                    }
-                    let clear = Zeroizing::new(bytes);
-                    let sealed = key
-                        .seal(path.file_name().unwrap().as_encoded_bytes(), &clear)
-                        .map_err(std::io::Error::other)?;
-                    protected::atomic(&path, &sealed)?;
                 }
             }
-            for suffix in ["cast.gz", "txt.gz"] {
-                let path = self.dir.join(format!("{id}.{suffix}"));
-                if path.exists() {
-                    protected::seal_file(&path, Arc::clone(&key))?;
-                }
-            }
+            Err(_) => damage = Some(Damage::Unreadable),
         }
-        let mut entries = BTreeMap::new();
+        (ids, damage)
+    }
+
+    /// Takes in the recordings `ids`, or sets them aside. The caller holds
+    /// `files`.
+    fn load(&self, ids: BTreeSet<String>) {
         let open = lock(&self.inner).open.clone();
         for id in ids {
-            let path = self.dir.join(format!("{id}.json"));
+            let read = self.admit(&id, open.contains(&id));
+            let mut inner = lock(&self.inner);
+            inner.aside.remove(&id);
+            match read {
+                Ok(Some(entry)) => {
+                    inner.entries.insert(id, entry);
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    inner.aside.insert(id, Damage::of(&e));
+                }
+            }
+        }
+    }
+
+    /// One recording's entry, its files encrypted and with their key at
+    /// hand; none if there is no entry (a leftover file).
+    fn admit(&self, id: &str, open: bool) -> std::io::Result<Option<Entry>> {
+        let file = |suffix: &str| self.dir.join(format!("{id}.{suffix}"));
+        // Before anything is rewritten: when the session was last heard of.
+        let last = fs::metadata(file("cast.gz"))
+            .or_else(|_| fs::metadata(file("json")))
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|t| t.as_millis() as i64);
+        let missing = matches!(
+            fs::symlink_metadata(file("key")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        );
+        let unsealed = |e: std::io::Error| match Damage::of(&e) {
+            Damage::Refused => Damage::Refused,
+            _ => Damage::Unsealed,
+        };
+        let key = if missing {
+            for suffix in ["json", "json.tmp", "cast.gz", "txt.gz"] {
+                if protected::encrypted_prefix(&file(suffix))? {
+                    return Err(Damage::MissingKey.into());
+                }
+            }
+            self.cipher.new_recording(&self.dir, id).map_err(unsealed)?
+        } else {
+            self.cipher.recording_key(&self.dir, id)?
+        };
+        let key = key.ok_or(Damage::MissingKey)?;
+        let mut entry = None;
+        for suffix in ["json.tmp", "json"] {
+            let path = file(suffix);
+            let label = format!("{id}.{suffix}");
             let Some(bytes) = protected::read_optional(&path, 1024 * 1024)? else {
                 continue;
             };
-            let key = self.cipher.recording_key(&self.dir, &id)?.unwrap();
-            let clear = key
-                .open(path.file_name().unwrap().as_encoded_bytes(), &bytes)
-                .map_err(std::io::Error::other)?;
-            let mut entry: Entry = serde_json::from_slice(&clear).map_err(std::io::Error::other)?;
-            if entry.id != id {
-                return Err(std::io::Error::other("invalid recording identity"));
+            let bytes = Zeroizing::new(bytes);
+            let clear = if bytes.starts_with(b"OWLD") {
+                key.open(label.as_bytes(), &bytes)
+                    .map_err(|_| Damage::Unauthenticated)?
+            } else {
+                // From before the vault was encrypted. Whatever it holds,
+                // it does not stay in the clear.
+                key.seal(label.as_bytes(), &bytes)
+                    .map_err(std::io::Error::other)
+                    .and_then(|sealed| protected::atomic(&path, &sealed))
+                    .map_err(unsealed)?;
+                bytes
+            };
+            if suffix == "json" {
+                entry = Some(clear);
             }
-            if entry.end == End::Open && !open.contains(&id) {
-                entry.end = End::AppQuit;
-                entry.ended_ms = Some(
-                    last_times
-                        .get(&id)
-                        .copied()
-                        .flatten()
-                        .unwrap_or(entry.started_ms)
-                        .max(entry.started_ms),
-                );
-                self.write_entry(&entry, Some(&key))?;
-            }
-            entries.insert(id, entry);
         }
-        lock(&self.inner).entries = entries;
-        drop(_files);
-        self.prune();
-        Ok(())
+        for suffix in ["cast.gz", "txt.gz"] {
+            let path = file(suffix);
+            if fs::symlink_metadata(&path).is_ok() {
+                protected::seal_file(&path, Arc::clone(&key)).map_err(unsealed)?;
+            }
+        }
+        let Some(clear) = entry else {
+            return Ok(None);
+        };
+        let mut entry: Entry = serde_json::from_slice(&clear).map_err(|_| Damage::Malformed)?;
+        if entry.id != id {
+            return Err(Damage::Malformed.into());
+        }
+        if entry.end == End::Open && !open {
+            entry.end = End::AppQuit;
+            entry.ended_ms = Some(last.unwrap_or(entry.started_ms).max(entry.started_ms));
+            // If it cannot be written now, the next unlock does it.
+            let _ = self.write_entry(&entry, Some(&key));
+        }
+        Ok(Some(entry))
     }
     fn write_entry(&self, entry: &Entry, key: Option<&LocalKey>) -> std::io::Result<()> {
         match key {
@@ -638,14 +737,20 @@ impl Logs {
     }
 
     /// Deletes closed sessions, saved ones and managed orphans. Active
-    /// sessions, configuration and unrelated names/directories stay.
+    /// sessions, configuration and unrelated names/directories stay, and
+    /// so do the ones set aside, that are discarded on their own.
     /// Returns sessions removed (an orphan's files count as one session).
     pub fn delete_all(&self) -> std::io::Result<u32> {
         let files = lock(&self.files);
-        let (open, mut ids) = {
+        let (keep, mut ids) = {
             let inner = lock(&self.inner);
             (
-                inner.open.clone(),
+                inner
+                    .open
+                    .iter()
+                    .chain(inner.aside.keys())
+                    .cloned()
+                    .collect::<HashSet<_>>(),
                 inner.entries.keys().cloned().collect::<BTreeSet<_>>(),
             )
         };
@@ -673,7 +778,7 @@ impl Logs {
             Err(e) => error = Some(e),
         }
         let mut removed = 0;
-        for id in ids.into_iter().filter(|id| !open.contains(id)) {
+        for id in ids.into_iter().filter(|id| !keep.contains(id)) {
             match self.remove_files(&id) {
                 Ok(()) => {
                     lock(&self.inner).entries.remove(&id);
@@ -694,26 +799,20 @@ impl Logs {
         }
     }
 
+    /// The key goes last, and only once the rest is gone: a file that
+    /// would not go can still be read, and deleted another time.
     fn remove_files(&self, id: &str) -> std::io::Result<()> {
-        let mut error = None;
+        let mut result = Ok(());
         for path in [
             self.cast_path(id),
             self.text_path(id),
             self.dir.join(format!("{id}.json")),
             self.dir.join(format!("{id}.json.tmp")),
-            self.dir.join(format!("{id}.key")),
         ] {
-            match fs::remove_file(&path) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound && error.is_none() => {
-                    error = Some(e)
-                }
-                _ => {}
-            }
+            result = result.and(remove(&path));
         }
-        match error {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
+        result?;
+        remove(&self.dir.join(format!("{id}.key")))
     }
 
     /// Deletes what is past the limits: entries older than the days kept,
@@ -987,15 +1086,26 @@ impl Logs {
     fn finished(&self, entry: Entry, key: Option<Arc<LocalKey>>) {
         {
             let _files = lock(&self.files);
-            let _ = self.write_entry(&entry, key.as_deref());
+            let aside = lock(&self.inner).aside.contains_key(&entry.id);
+            if !aside {
+                let _ = self.write_entry(&entry, key.as_deref());
+            }
             let mut inner = lock(&self.inner);
             inner.open.remove(&entry.id);
-            if self.cipher.available() {
+            if self.cipher.available() && !aside {
                 inner.entries.insert(entry.id.clone(), entry);
             }
         }
         self.prune();
         self.changed();
+    }
+}
+
+/// Deletes a file; one that is not there is deleted already.
+fn remove(path: &Path) -> std::io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
 }
 

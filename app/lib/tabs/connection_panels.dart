@@ -217,7 +217,9 @@ class _ReconnectBannerState extends ConsumerState<ReconnectBanner> {
     final r = s.reconnecting;
     final at = s.reconnectAt;
     final String text;
-    if (at != null && r != null) {
+    if (s.awaitingUnlock) {
+      text = '${l.connectionLost(s.label, '')} ${l.awaitingUnlock}';
+    } else if (at != null && r != null) {
       final left = at.difference(DateTime.now()).inMilliseconds;
       final secs = (left / 1000).ceil().clamp(0, 60);
       final f = r.reason;

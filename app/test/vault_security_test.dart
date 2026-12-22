@@ -15,6 +15,7 @@ import 'package:openward/security/onboarding.dart';
 import 'package:openward/security/credentials.dart';
 import 'package:openward/src/rust/api/credentials.dart';
 import 'package:openward/src/rust/api/security.dart';
+import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/ui/themes.dart';
 import 'package:openward/ui/umbral.dart';
 import 'package:openward/window/chrome.dart';
@@ -22,7 +23,17 @@ import 'package:openward/window/chrome.dart';
 import 'fakes.dart';
 
 class Core extends FakeOpenWard {
-  bool rejectPassword = false;
+  /// What the core says to a password or a kit that is not the right one.
+  static const wrongCredential = VaultError(
+    kind: VaultErrorKind.credential,
+    message: 'the password or recovery kit is wrong',
+  );
+
+  /// Something else that keeps the vault from opening.
+  VaultError? failure;
+  @override
+  Future<void> recoverVault({required String kit}) async =>
+      throw failure ?? wrongCredential;
   bool rejectDevice = false;
   int deferred = 0;
   bool rejectPlaintext = false;
@@ -79,9 +90,8 @@ class Core extends FakeOpenWard {
 
   @override
   Future<void> unlockVault({required String password}) async {
-    if (rejectPassword || password != 'test password') {
-      throw StateError('authentication');
-    }
+    if (failure case final e?) throw e;
+    if (password != 'test password') throw wrongCredential;
     phase(VaultPhase.unlocked);
     if (passwordWait != null) await passwordWait!.future;
   }
@@ -417,7 +427,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('vault.unlock')));
       await tester.pumpAndSettle();
       expect(core.security.phase, VaultPhase.locked);
-      expect(find.textContaining('Your vault is preserved.'), findsOneWidget);
+      // It is the password, not the disk, and there is another way in.
+      expect(
+        find.textContaining('That is not the right password.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('use the recovery kit'), findsOneWidget);
+      expect(find.textContaining('Local data protection'), findsNothing);
       expect(
         tester
             .widget<TextField>(find.byKey(const ValueKey('vault.password')))
@@ -436,6 +452,33 @@ void main() {
       await core.securityEvents.close();
     },
   );
+  testWidgets('a wrong kit and damaged data are told apart', (tester) async {
+    final core = Core();
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use recovery kit'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('vault.password'));
+    await tester.enterText(field, 'not the kit');
+    await tester.tap(find.byKey(const ValueKey('vault.unlock')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('That is not the right recovery kit'),
+      findsOneWidget,
+    );
+    core.failure = const VaultError(
+      kind: VaultErrorKind.storage,
+      message: 'authentication failed',
+    );
+    await tester.enterText(field, 'the kit');
+    await tester.tap(find.byKey(const ValueKey('vault.unlock')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('not the right recovery kit'), findsNothing);
+    expect(find.textContaining('Local data protection'), findsOneWidget);
+    expect(core.security.phase, VaultPhase.locked);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
   testWidgets('manual lock shortcut hides an active view', (tester) async {
     final core = Core();
     core.phase(VaultPhase.unlocked);

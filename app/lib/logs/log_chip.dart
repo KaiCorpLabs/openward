@@ -13,7 +13,7 @@ import '../hosts/editors.dart' show showHostEditor;
 import '../l10n/l10n.dart';
 import '../settings/settings_page.dart' show SettingsSection, openSettings;
 import '../sftp/format.dart' show formatSize;
-import '../src/rust/api/vault.dart' show OriginKind;
+import '../src/rust/api/vault.dart' show HostDetail, OriginKind, VaultError;
 import '../terminal/controller.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -270,10 +270,14 @@ class _LogChipState extends ConsumerState<LogChip> {
     final library = ref.read(libraryProvider);
     final host = library.host(hostId);
     if (host == null) return null;
-    final origin = ref
-        .read(openWardProvider)
-        .host(id: hostId)
-        .origins
+    final HostDetail detail;
+    try {
+      detail = ref.read(openWardProvider).host(id: hostId);
+    } on VaultError {
+      // Its group or identity is damaged: there is nothing to edit.
+      return null;
+    }
+    final origin = detail.origins
         .where((o) => o.field == 'session_log')
         .firstOrNull;
     final everywhere = origin?.origin == OriginKind.default_;

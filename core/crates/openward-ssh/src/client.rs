@@ -272,10 +272,11 @@ impl client::Handler for Handler {
         }
         // A certified subject held for rotation needs the same failure
         // context as a changed plain key. The app still refuses Changed;
-        // trusting it requires the separate explicit rotation flow.
+        // trusting it requires the separate explicit rotation flow. One to
+        // be confirmed is asked about by its key, too.
         let reviewable_key = plain.is_some()
             || matches!(offered, PublicKeyOrCertificate::PublicKey { .. })
-            || own == Verdict::Changed;
+            || matches!(own, Verdict::Changed | Verdict::Unconfirmed);
         if let (false, Some(hook), true) = (own.trusted(), &self.on_untrusted, reviewable_key) {
             let query = HostKeyQuery {
                 host: host.clone(),

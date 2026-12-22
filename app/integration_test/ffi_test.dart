@@ -204,7 +204,7 @@ void main() {
       expect(sftp.closed!.failure!.message, contains('unlock'));
       await expectLater(
         app.unlockVault(password: 'wrong password'),
-        throwsA(isA<VaultError>()),
+        throwsA(isVault(VaultErrorKind.credential)),
       );
       expect(app.securityState().phase, VaultPhase.locked);
       await app.recoverVault(kit: kit);

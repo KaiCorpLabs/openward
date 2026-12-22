@@ -4,13 +4,16 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
 import '../l10n/l10n.dart';
 import '../keys/keys.dart';
 import '../src/rust/api/backups.dart';
 import '../src/rust/api/security.dart';
+import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../ui/tokens.dart';
+import 'quarantine.dart';
 import 'state.dart';
 import 'unlock.dart';
 
@@ -127,6 +130,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
       }
     });
     final app = ref.read(openWardProvider);
+    var leftOut = 0;
     try {
       if (inspect) {
         final result = await app.previewVaultBackup(
@@ -147,7 +151,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
           ref.invalidate(libraryProvider);
           ref.invalidate(keysProvider);
         } else {
-          await app.exportVaultBackup(
+          leftOut = await app.exportVaultBackup(
             path: widget.path,
             format: widget.format!,
             password: credential.text,
@@ -157,14 +161,30 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
         if (mounted) {
           final message = restoring
               ? context.l10n.backupRestored
+              : leftOut > 0
+              ? context.l10n.backupExportedPartial(leftOut)
               : context.l10n.backupExported;
           Navigator.of(context).pop();
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(message)));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(message),
+              // Time to read that it is not whole.
+              duration: Duration(seconds: leftOut > 0 ? 12 : 4),
+            ),
+          );
         }
       }
-    } on Object {
-      if (mounted) setState(() => error = context.l10n.backupFailed);
+    } on Object catch (e) {
+      if (mounted) {
+        final l = context.l10n;
+        setState(
+          () => error = !isVaultError(e, VaultErrorKind.credential)
+              ? l.backupFailed
+              : useKit
+              ? l.vaultWrongKit
+              : l.vaultWrongPassword,
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -174,6 +194,9 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final c = owOf(context).colors;
+    final damaged = restoring
+        ? 0
+        : damagedRecords(ref.watch(quarantineProvider));
     final ready = restoring
         ? preview != null && preview!.destinationEmpty && ack
         : !plaintext || ack && credential.text.isNotEmpty;
@@ -196,6 +219,13 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
             children: [
               Text(l.backupScope),
               const SizedBox(height: 12),
+              if (damaged > 0) ...[
+                Text(
+                  l.backupWithoutDamaged(damaged),
+                  style: TextStyle(color: c.danger),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (plaintext) ...[
                 Text(l.backupPlaintextWarning),
                 const SizedBox(height: 12),

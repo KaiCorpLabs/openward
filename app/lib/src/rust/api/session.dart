@@ -311,6 +311,12 @@ enum FailureKind {
   /// The server has no SFTP.
   noSftp,
 
+  /// The saved host was deleted while it was being connected again.
+  hostDeleted,
+
+  /// A record of the vault it needs is damaged, and set aside.
+  damaged,
+
   /// A serial port: [`FailureView::serial`] says what.
   serial,
   network,
@@ -694,6 +700,10 @@ class PromptView {
   /// offer the key that is known.
   final List<String> knownTypes;
 
+  /// With [`PromptKind::HostKey`]: records of the vault are damaged, and
+  /// one could be this host's key, its change or its revocation.
+  final bool inDoubt;
+
   const PromptView({
     required this.id,
     this.kind,
@@ -709,6 +719,7 @@ class PromptView {
     required this.questions,
     required this.retry,
     required this.knownTypes,
+    required this.inDoubt,
   });
 
   static Future<PromptView> default_() =>
@@ -729,7 +740,8 @@ class PromptView {
       instructions.hashCode ^
       questions.hashCode ^
       retry.hashCode ^
-      knownTypes.hashCode;
+      knownTypes.hashCode ^
+      inDoubt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -749,7 +761,8 @@ class PromptView {
           instructions == other.instructions &&
           questions == other.questions &&
           retry == other.retry &&
-          knownTypes == other.knownTypes;
+          knownTypes == other.knownTypes &&
+          inDoubt == other.inDoubt;
 }
 
 class QuestionView {
@@ -773,6 +786,10 @@ class QuestionView {
 }
 
 class ReconnectingView {
+  /// The vault is locked: the next attempt waits for it to be unlocked,
+  /// and goes then by itself. `attempt` and `delay_ms` are 0.
+  final bool awaitingUnlock;
+
   /// From 1.
   final int attempt;
   final BigInt delayMs;
@@ -781,19 +798,25 @@ class ReconnectingView {
   final FailureView reason;
 
   const ReconnectingView({
+    required this.awaitingUnlock,
     required this.attempt,
     required this.delayMs,
     required this.reason,
   });
 
   @override
-  int get hashCode => attempt.hashCode ^ delayMs.hashCode ^ reason.hashCode;
+  int get hashCode =>
+      awaitingUnlock.hashCode ^
+      attempt.hashCode ^
+      delayMs.hashCode ^
+      reason.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ReconnectingView &&
           runtimeType == other.runtimeType &&
+          awaitingUnlock == other.awaitingUnlock &&
           attempt == other.attempt &&
           delayMs == other.delayMs &&
           reason == other.reason;

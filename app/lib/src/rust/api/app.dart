@@ -15,6 +15,7 @@ import 'logs.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'programs.dart';
+import 'quarantine.dart';
 import 'security.dart';
 import 'session.dart';
 import 'sftp.dart';
@@ -145,6 +146,10 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   Future<void> disableNative();
 
+  /// Deletes for good what `keys` name, unless it opens by now. Returns
+  /// what is still set aside.
+  Future<List<QuarantineView>> discardQuarantine({required List<String> keys});
+
   Future<void> enableNative({required bool linuxAck});
 
   void eraseLocalDocument({required LocalDocument kind});
@@ -157,7 +162,9 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   Future<void> exportPreparedRecovery({required String path});
 
-  Future<void> exportVaultBackup({
+  /// Returns how many records are not in the copy: the ones set aside,
+  /// and any other that does not verify.
+  Future<int> exportVaultBackup({
     required String path,
     required BackupFormat format,
     required String password,
@@ -431,6 +438,9 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// A key's public half, as an `authorized_keys` line.
   Future<String?> publicKeyLine({required String path});
 
+  /// What is set aside now; it fails while the vault is locked.
+  Future<List<QuarantineView>> quarantine();
+
   String? readLocalDocument({required LocalDocument kind});
 
   /// From now on, reads a host's `/etc/os-release` after connecting, and
@@ -487,6 +497,9 @@ abstract class OpenWard implements RustOpaqueInterface {
   });
 
   void resumeTransfer({required BigInt id});
+
+  /// Reads it all again. Returns what is still set aside.
+  Future<List<QuarantineView>> retryQuarantine();
 
   /// Keeps a session for good with a note, or changes its note.
   Future<void> saveLog({required String id, required String note});
