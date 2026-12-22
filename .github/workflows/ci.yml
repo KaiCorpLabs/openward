@@ -35,6 +35,10 @@ jobs:
     outputs:
       os: ${{ steps.pick.outputs.os }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # What decides whether the rest is good has its own tests.
+      - name: Tests of the CI's scripts
+        run: python3 -m unittest discover -s .github/scripts
       - id: pick
         env:
           EVENT: ${{ github.event_name }}
@@ -440,36 +444,16 @@ jobs:
           # One X server for the whole step.
           Xvfb :99 -screen 0 1920x1200x24 >/dev/null 2>&1 &
           export DISPLAY=:99
-          # Flutter's integration tests are flaky on a headless Linux (the
-          # app at times vanishes at start): one retry, with a warning. A
-          # real failure fails both times.
-          # The default reporter in Actions marks tests ✅/❌; with
-          # `-r expanded` the app never got past setUpAll here. On Linux
-          # `flutter test -d linux` ends with "No tests were found" and a
-          # failing exit code even when every test passed, so a run counts
-          # as good when no test failed and every test in the file passed
-          # or was skipped (✅ or ⏭️).
-          once() {
-            local log want got
-            log="$(mktemp)"
-            if flutter test "$1" -d linux --dart-define=OPENWARD_SHOTS="$OPENWARD_SHOTS" \
-              --dart-define=OPENWARD_REQUIRE_SERVERS=true 2>&1 | tee "$log"; then
-              return 0
-            fi
-            want="$(grep -cE '^\s*(testWidgets|test)\(' "$1")"
-            got="$(grep -cE '^(✅|⏭️)' "$log" || true)"
-            echo "$1: $got of $want tests passed or skipped"
-            # At least one per testWidgets in the file: a loop makes more.
-            ! grep -q "❌" "$log" && [ "$got" -gt 0 ] && [ "$got" -ge "$want" ]
-          }
-          itest() {
-            once "$1" && return 0
-            echo "::warning title=Flaky integration test::$1 failed; retrying once"
-            once "$1"
-          }
-          itest integration_test/ffi_test.dart
-          itest integration_test/ui_test.dart
-          itest integration_test/a11y_test.dart
+          # Each file through run_itest.py, which reads Flutter's JSON
+          # report: every test the file declares has to end, passed or
+          # skipped. What `flutter test` prints marks as good even those
+          # that never ran because the app died before them. mobile_test is
+          # the phone's layout, on the desktop.
+          for test in ffi_test ui_test a11y_test mobile_test; do
+            ../.github/scripts/run_itest.py "integration_test/$test.dart" -d linux \
+              --dart-define=OPENWARD_SHOTS="$OPENWARD_SHOTS" \
+              --dart-define=OPENWARD_REQUIRE_SERVERS=true
+          done
           # The gallery through `flutter drive`: its driver saves the
           # screenshots, which `flutter test` on Linux does not always keep.
           ../.github/scripts/run-gallery.sh linux

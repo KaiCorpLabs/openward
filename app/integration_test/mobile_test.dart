@@ -3,6 +3,8 @@
 //   fvm flutter test integration_test/mobile_test.dart -d <simulator or emulator>
 //   fvm flutter test integration_test/mobile_test.dart -d macos   # the layout only
 //
+// The CI runs it on Linux, layout and SSH, with every push that touches code.
+//
 // The SSH case needs the S2 test servers (spikes/s2-ssh/servers/up.sh) and
 // their key where the app can read it: the iOS simulator reads the Mac's
 // files, so `--dart-define=S2_FIXTURES=$HOME/Library/Caches/openward/s2-fixtures`
@@ -69,11 +71,15 @@ const _host = String.fromEnvironment('S2_HOST', defaultValue: '127.0.0.1');
 /// Android emulator): `--dart-define=S2_KEY_B64=$(base64 < id_ed25519)`.
 const _keyB64 = String.fromEnvironment('S2_KEY_B64');
 
+/// The CI and `make ci` pass it: there a skipped SSH case would pass untested.
+const _requireServers = bool.fromEnvironment('OPENWARD_REQUIRE_SERVERS');
+
 /// The S2 fixtures if the servers answer and the key is readable here.
 Future<String?> _servers() async {
+  final cache = Platform.isLinux ? '.cache' : 'Library/Caches';
   var fixtures = _fixturesDefine.isNotEmpty
       ? _fixturesDefine
-      : '${Platform.environment['HOME']}/Library/Caches/openward/s2-fixtures';
+      : '${Platform.environment['HOME']}/$cache/openward/s2-fixtures';
   if (_keyB64.isNotEmpty) {
     final dir = await Directory.systemTemp.createTemp('openward-s2-');
     File('${dir.path}/id_ed25519')
@@ -86,6 +92,9 @@ Future<String?> _servers() async {
     timeout: const Duration(milliseconds: 500),
   ).then((s) => (s..destroy()) == s).catchError((_) => false);
   if (up && File('$fixtures/id_ed25519').existsSync()) return fixtures;
+  if (_requireServers) {
+    fail('S2 servers not running (spikes/s2-ssh/servers/up.sh)');
+  }
   return null;
 }
 
