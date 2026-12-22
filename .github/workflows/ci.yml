@@ -106,10 +106,15 @@ jobs:
           workspaces: core
       - name: Format
         working-directory: core
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all -- --check
+          ../tool/check-toolchain.sh
+      # The reference engine of the spikes, off by default, too.
       - name: Clippy
         working-directory: core
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p openward-term --features alacritty --all-targets -- -D warnings
       # openward-app's connection tests run against the S2 servers; without
       # them (macOS, Windows) they skip. mosh-client for its Mosh cases.
       - name: Start SSH test servers
@@ -127,9 +132,8 @@ jobs:
           # Where the servers run, a test that cannot reach them fails.
           OPENWARD_REQUIRE_SERVERS: ${{ runner.os == 'Linux' && '1' || '' }}
         run: |
-          cargo test --workspace
-          # The reference engine of the spikes, off by default.
-          cargo test -p openward-term --features alacritty
+          cargo test --locked --workspace
+          cargo test --locked -p openward-term --features alacritty
       - name: Encrypted vault index and KDF measurements
         working-directory: core
         run: |
@@ -146,7 +150,8 @@ jobs:
     # iOS: what builds without Xcode (cargo check does not link). Left out
     # there: crates that build C for the target (openward-ssh: aws-lc;
     # openward-vault: SQLite), the prebuilt libghostty-vt and what uses
-    # them; tool/ci.sh checks the whole core for iOS on a Mac.
+    # them. The whole core and the app for iOS are only tried by
+    # tool/ci.sh, on a Mac: run it when a change touches them.
     # Android: the whole core with the runner's NDK, and the app's debug
     # APK (docs/plan/movil.md).
     runs-on: ubuntu-latest
@@ -406,6 +411,9 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           flutter analyze
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            dart format --output=none --set-exit-if-changed lib test integration_test tool
+          fi
           flutter test test/
       - name: Locked Cargokit bootstrap regressions
         run: |
@@ -529,11 +537,23 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         working-directory: core
         run: rustup show
-      - name: Install cargo-deny
-        run: cargo install cargo-deny --version 0.20.2 --locked
+      - name: Install cargo-deny and cargo-about
+        run: |
+          cargo install cargo-deny --version 0.20.2 --locked
+          cargo install cargo-about --version 0.9.2 --locked --features cli
       - name: Check
         working-directory: core
         run: cargo deny check
+      # Those in vendor/, and the exceptions nobody looked at in 90 days.
+      - name: What cargo-deny leaves out
+        if: always()
+        run: python3 .github/scripts/check_advisories.py
+      # The app's list of licenses is what it ships.
+      - name: Licenses the app lists
+        if: always()
+        run: |
+          (cd core && cargo fetch --locked)
+          tool/licenses.sh --check --fetch
 
   release:
     name: Draft release
