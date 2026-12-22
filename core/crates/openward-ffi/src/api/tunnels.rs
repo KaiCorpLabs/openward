@@ -2,7 +2,7 @@
 
 use flutter_rust_bridge::frb;
 use openward_app::vault::proto::{Data, ForwardKind, PortForward};
-use openward_app::{TunnelError, TunnelInfo, TunnelState};
+use openward_app::{ListenScope, TunnelError, TunnelInfo, TunnelState};
 
 use super::app::OpenWard;
 use super::session::{FailureView, SessionEvent, failure_view};
@@ -20,6 +20,18 @@ pub enum TunnelKind {
     Dynamic,
 }
 
+/// Who a tunnel lets in, by the address it listens at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TunnelScope {
+    /// Only the machine that listens: this one, or the server for a remote
+    /// tunnel.
+    Loopback,
+    /// All its addresses: anyone on its networks.
+    Network,
+    /// The one address in `listen_address`: whoever reaches it.
+    Address,
+}
+
 /// What a tunnel is, to create or edit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TunnelSpec {
@@ -28,6 +40,7 @@ pub struct TunnelSpec {
     pub kind: TunnelKind,
     pub listen_port: u16,
     /// `None`: this machine only (loopback). `0.0.0.0`: the local network.
+    /// An edit that does not change who it lets in keeps the one it had.
     pub listen_address: Option<String>,
     /// For local and remote ones.
     pub dest_host: Option<String>,
@@ -70,6 +83,9 @@ pub struct TunnelView {
     pub id: String,
     pub rev: u64,
     pub spec: TunnelSpec,
+    /// Who it lets in: the core's reading of `spec.listen_address`, which
+    /// may well be an explicit `127.0.0.1`.
+    pub scope: TunnelScope,
     pub host_label: String,
     /// It came from `~/.ssh/config`.
     pub imported: bool,
@@ -87,6 +103,14 @@ fn kind_view(k: ForwardKind) -> TunnelKind {
         ForwardKind::Local => TunnelKind::Local,
         ForwardKind::Remote => TunnelKind::Remote,
         ForwardKind::Dynamic => TunnelKind::Dynamic,
+    }
+}
+
+fn scope_view(s: ListenScope) -> TunnelScope {
+    match s {
+        ListenScope::Loopback => TunnelScope::Loopback,
+        ListenScope::Network => TunnelScope::Network,
+        ListenScope::Address => TunnelScope::Address,
     }
 }
 
@@ -190,6 +214,7 @@ fn view(t: TunnelInfo) -> TunnelView {
         id: t.id.to_string(),
         rev: t.rev,
         spec: spec_view(&t.spec),
+        scope: scope_view(t.scope),
         host_label: t.host_label,
         imported: t.spec.source.is_some(),
         state,

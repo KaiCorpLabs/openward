@@ -12321,6 +12321,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelScope dco_decode_tunnel_scope(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TunnelScope.values[raw as int];
+  }
+
+  @protected
   TunnelSpec dco_decode_tunnel_spec(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -12348,19 +12354,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TunnelView dco_decode_tunnel_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return TunnelView(
       id: dco_decode_String(arr[0]),
       rev: dco_decode_u_64(arr[1]),
       spec: dco_decode_tunnel_spec(arr[2]),
-      hostLabel: dco_decode_String(arr[3]),
-      imported: dco_decode_bool(arr[4]),
-      state: dco_decode_tunnel_state_kind(arr[5]),
-      port: dco_decode_u_16(arr[6]),
-      connections: dco_decode_u_32(arr[7]),
-      error: dco_decode_opt_box_autoadd_tunnel_error_view(arr[8]),
-      onConnect: dco_decode_bool(arr[9]),
+      scope: dco_decode_tunnel_scope(arr[3]),
+      hostLabel: dco_decode_String(arr[4]),
+      imported: dco_decode_bool(arr[5]),
+      state: dco_decode_tunnel_state_kind(arr[6]),
+      port: dco_decode_u_16(arr[7]),
+      connections: dco_decode_u_32(arr[8]),
+      error: dco_decode_opt_box_autoadd_tunnel_error_view(arr[9]),
+      onConnect: dco_decode_bool(arr[10]),
     );
   }
 
@@ -16275,6 +16282,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelScope sse_decode_tunnel_scope(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TunnelScope.values[inner];
+  }
+
+  @protected
   TunnelSpec sse_decode_tunnel_spec(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_label = sse_decode_String(deserializer);
@@ -16310,6 +16324,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_rev = sse_decode_u_64(deserializer);
     var var_spec = sse_decode_tunnel_spec(deserializer);
+    var var_scope = sse_decode_tunnel_scope(deserializer);
     var var_hostLabel = sse_decode_String(deserializer);
     var var_imported = sse_decode_bool(deserializer);
     var var_state = sse_decode_tunnel_state_kind(deserializer);
@@ -16321,6 +16336,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       id: var_id,
       rev: var_rev,
       spec: var_spec,
+      scope: var_scope,
       hostLabel: var_hostLabel,
       imported: var_imported,
       state: var_state,
@@ -19853,6 +19869,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_tunnel_scope(TunnelScope self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_tunnel_spec(TunnelSpec self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.label, serializer);
@@ -19880,6 +19902,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_u_64(self.rev, serializer);
     sse_encode_tunnel_spec(self.spec, serializer);
+    sse_encode_tunnel_scope(self.scope, serializer);
     sse_encode_String(self.hostLabel, serializer);
     sse_encode_bool(self.imported, serializer);
     sse_encode_tunnel_state_kind(self.state, serializer);

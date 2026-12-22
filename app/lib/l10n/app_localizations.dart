@@ -5867,7 +5867,7 @@ abstract class AppLocalizations {
   /// No description provided for @onlyThisComputer.
   ///
   /// In es, this message translates to:
-  /// **'Solo este equipo (127.0.0.1)'**
+  /// **'Solo este equipo'**
   String get onlyThisComputer;
 
   /// No description provided for @open.
@@ -9193,6 +9193,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'No se abrió'**
   String get tunnelFailed;
+
+  /// No description provided for @tunnelForWhoReaches.
+  ///
+  /// In es, this message translates to:
+  /// **'Para quien llegue a {address}'**
+  String tunnelForWhoReaches(String address);
 
   /// No description provided for @tunnelLost.
   ///

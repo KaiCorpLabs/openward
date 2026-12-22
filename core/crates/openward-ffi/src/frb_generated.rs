@@ -15501,6 +15501,19 @@ impl SseDecode for crate::api::tunnels::TunnelKind {
     }
 }
 
+impl SseDecode for crate::api::tunnels::TunnelScope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::tunnels::TunnelScope::Loopback,
+            1 => crate::api::tunnels::TunnelScope::Network,
+            2 => crate::api::tunnels::TunnelScope::Address,
+            _ => unreachable!("Invalid variant for TunnelScope: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::tunnels::TunnelSpec {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -15545,6 +15558,7 @@ impl SseDecode for crate::api::tunnels::TunnelView {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_rev = <u64>::sse_decode(deserializer);
         let mut var_spec = <crate::api::tunnels::TunnelSpec>::sse_decode(deserializer);
+        let mut var_scope = <crate::api::tunnels::TunnelScope>::sse_decode(deserializer);
         let mut var_hostLabel = <String>::sse_decode(deserializer);
         let mut var_imported = <bool>::sse_decode(deserializer);
         let mut var_state = <crate::api::tunnels::TunnelStateKind>::sse_decode(deserializer);
@@ -15557,6 +15571,7 @@ impl SseDecode for crate::api::tunnels::TunnelView {
             id: var_id,
             rev: var_rev,
             spec: var_spec,
+            scope: var_scope,
             host_label: var_hostLabel,
             imported: var_imported,
             state: var_state,
@@ -19614,6 +19629,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tunnels::TunnelKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelScope {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Loopback => 0.into_dart(),
+            Self::Network => 1.into_dart(),
+            Self::Address => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tunnels::TunnelScope
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tunnels::TunnelScope>
+    for crate::api::tunnels::TunnelScope
+{
+    fn into_into_dart(self) -> crate::api::tunnels::TunnelScope {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelSpec {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -19670,6 +19707,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelView {
             self.id.into_into_dart().into_dart(),
             self.rev.into_into_dart().into_dart(),
             self.spec.into_into_dart().into_dart(),
+            self.scope.into_into_dart().into_dart(),
             self.host_label.into_into_dart().into_dart(),
             self.imported.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
@@ -23059,6 +23097,23 @@ impl SseEncode for crate::api::tunnels::TunnelKind {
     }
 }
 
+impl SseEncode for crate::api::tunnels::TunnelScope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::tunnels::TunnelScope::Loopback => 0,
+                crate::api::tunnels::TunnelScope::Network => 1,
+                crate::api::tunnels::TunnelScope::Address => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::tunnels::TunnelSpec {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -23097,6 +23152,7 @@ impl SseEncode for crate::api::tunnels::TunnelView {
         <String>::sse_encode(self.id, serializer);
         <u64>::sse_encode(self.rev, serializer);
         <crate::api::tunnels::TunnelSpec>::sse_encode(self.spec, serializer);
+        <crate::api::tunnels::TunnelScope>::sse_encode(self.scope, serializer);
         <String>::sse_encode(self.host_label, serializer);
         <bool>::sse_encode(self.imported, serializer);
         <crate::api::tunnels::TunnelStateKind>::sse_encode(self.state, serializer);

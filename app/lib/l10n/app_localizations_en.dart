@@ -3759,7 +3759,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onlyTheServer => 'Only the server';
 
   @override
-  String get onlyThisComputer => 'Only this computer (127.0.0.1)';
+  String get onlyThisComputer => 'Only this computer';
 
   @override
   String get open => 'Open';
@@ -5852,6 +5852,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tunnelFailed => 'Did not open';
+
+  @override
+  String tunnelForWhoReaches(String address) {
+    return 'For whoever reaches $address';
+  }
 
   @override
   String get tunnelLost => 'Dropped';

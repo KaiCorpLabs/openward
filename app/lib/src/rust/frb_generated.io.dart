@@ -1081,6 +1081,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TunnelKind dco_decode_tunnel_kind(dynamic raw);
 
   @protected
+  TunnelScope dco_decode_tunnel_scope(dynamic raw);
+
+  @protected
   TunnelSpec dco_decode_tunnel_spec(dynamic raw);
 
   @protected
@@ -2332,6 +2335,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TunnelKind sse_decode_tunnel_kind(SseDeserializer deserializer);
+
+  @protected
+  TunnelScope sse_decode_tunnel_scope(SseDeserializer deserializer);
 
   @protected
   TunnelSpec sse_decode_tunnel_spec(SseDeserializer deserializer);
@@ -3945,6 +3951,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tunnel_kind(TunnelKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tunnel_scope(TunnelScope self, SseSerializer serializer);
 
   @protected
   void sse_encode_tunnel_spec(TunnelSpec self, SseSerializer serializer);

@@ -2799,7 +2799,7 @@
   "onSessionRail": "En raíl",
   "onThisComputer": "En este equipo",
   "onlyTheServer": "Solo el servidor",
-  "onlyThisComputer": "Solo este equipo (127.0.0.1)",
+  "onlyThisComputer": "Solo este equipo",
   "open": "Abrir",
   "openATerminalFirst": "Abre un terminal para ejecutarlo",
   "openAction": "Abrir",
@@ -4196,6 +4196,14 @@
   },
   "tunnelEditorHint": "Un puerto de este equipo que lleva a un servicio que solo ve el servidor, o al revés.",
   "tunnelFailed": "No se abrió",
+  "tunnelForWhoReaches": "Para quien llegue a {address}",
+  "@tunnelForWhoReaches": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "tunnelLost": "Se cortó",
   "tunnelLostBody": "Se perdió la conexión con {host}. Vuelve a abrirlo cuando haya conexión.",
   "@tunnelLostBody": {

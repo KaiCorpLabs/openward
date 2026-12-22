@@ -3766,7 +3766,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get onlyTheServer => 'Solo el servidor';
 
   @override
-  String get onlyThisComputer => 'Solo este equipo (127.0.0.1)';
+  String get onlyThisComputer => 'Solo este equipo';
 
   @override
   String get open => 'Abrir';
@@ -5871,6 +5871,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tunnelFailed => 'No se abrió';
+
+  @override
+  String tunnelForWhoReaches(String address) {
+    return 'Para quien llegue a $address';
+  }
 
   @override
   String get tunnelLost => 'Se cortó';

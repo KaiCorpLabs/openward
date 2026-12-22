@@ -8,6 +8,7 @@ import 'package:openward/tunnels/tunnels_page.dart';
 TunnelView tunnel(
   TunnelKind kind, {
   String? listenAddress,
+  TunnelScope scope = TunnelScope.loopback,
   TunnelStateKind state = TunnelStateKind.closed,
   int connections = 0,
   TunnelErrorView? error,
@@ -24,6 +25,7 @@ TunnelView tunnel(
     destPort: kind == TunnelKind.dynamic_ ? null : 5432,
     autostart: false,
   ),
+  scope: scope,
   hostLabel: 'db-primary',
   imported: false,
   state: state,
@@ -47,14 +49,46 @@ void main() {
       forwardText(tunnel(TunnelKind.local)),
       'localhost:5433 → 10.0.4.21:5432',
     );
-    expect(
-      forwardText(tunnel(TunnelKind.local, listenAddress: '0.0.0.0')),
-      '*:5433 → 10.0.4.21:5432',
-    );
+    // SG-101: the address it was saved with, not «*» for any of them.
+    for (final (address, scope, text) in [
+      ('127.0.0.1', TunnelScope.loopback, '127.0.0.1'),
+      ('localhost', TunnelScope.loopback, 'localhost'),
+      ('::1', TunnelScope.loopback, '[::1]'),
+      ('[::1]', TunnelScope.loopback, '[::1]'),
+      ('', TunnelScope.loopback, 'localhost'),
+      ('*', TunnelScope.network, '*'),
+      ('0.0.0.0', TunnelScope.network, '*'),
+      ('192.168.1.20', TunnelScope.address, '192.168.1.20'),
+    ]) {
+      expect(
+        forwardText(
+          tunnel(TunnelKind.local, listenAddress: address, scope: scope),
+        ),
+        '$text:5433 → 10.0.4.21:5432',
+      );
+    }
     expect(forwardText(tunnel(TunnelKind.dynamic_)), 'localhost:5433 (SOCKS5)');
     expect(
       forwardText(tunnel(TunnelKind.remote)),
       'db-primary:8080 → 10.0.4.21:5432',
+    );
+  });
+
+  test('who can use it besides the machine that listens', () {
+    String? who(TunnelKind kind, TunnelScope scope, [String? address]) =>
+        openToText(es, tunnel(kind, scope: scope, listenAddress: address));
+    expect(who(TunnelKind.local, TunnelScope.loopback, '127.0.0.1'), isNull);
+    expect(
+      who(TunnelKind.local, TunnelScope.network, '0.0.0.0'),
+      'Toda la red local',
+    );
+    expect(
+      who(TunnelKind.remote, TunnelScope.network, '*'),
+      'La red del servidor',
+    );
+    expect(
+      who(TunnelKind.remote, TunnelScope.address, '10.0.0.5'),
+      'Para quien llegue a 10.0.0.5',
     );
   });
 
