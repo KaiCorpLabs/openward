@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
+import '../core/recent_errors.dart';
 import '../core/settings.dart';
 import '../core/version.dart';
 import '../l10n/l10n.dart';
@@ -14,8 +15,9 @@ import '../src/rust/api/app.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
-/// What a problem report carries: versions, the system, the look and how
-/// much is saved. Never hosts, addresses, users or keys.
+/// What a problem report carries: versions, the system, the look, how much
+/// is saved and the errors of this run, by type and place in the code.
+/// Never hosts, addresses, users or keys.
 Future<String> reportText(
   WidgetRef ref,
   AppLocalizations l,
@@ -42,6 +44,10 @@ Future<String> reportText(
       (await app.identities()).length,
       app.snippetsForExecution().length,
     ),
+    if (recentErrors.all case final errors when errors.isNotEmpty) ...[
+      l.reportErrors,
+      for (final e in errors) '- $e',
+    ],
   ].join('\n');
 }
 

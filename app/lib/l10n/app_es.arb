@@ -254,6 +254,7 @@
     }
   },
   "bySsh": "por SSH",
+  "brokenPanel": "Esta parte de la ventana ha fallado",
   "cancel": "Cancelar",
   "cancelThese": "{count, plural, =1{No copiar este} other{No copiar estos {count}}}",
   "@cancelThese": {
@@ -3412,6 +3413,7 @@
       }
     }
   },
+  "reportErrors": "Errores de esta sesión, por tipo y lugar del código:",
   "reportHow": "Pégalo en la issue junto con qué hacías, qué esperabas y qué pasó, como pide la guía de prueba.",
   "reportNotEverything": "No todo se ha podido traer:",
   "reportProblem": "Informar de un problema",

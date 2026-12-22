@@ -19,6 +19,7 @@ import '../src/rust/api/tunnels.dart' show TunnelErrorView;
 import '../src/rust/api/vault.dart' show VaultError, VaultErrorKind;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart' show monoStyle;
+import 'recent_errors.dart';
 
 /// Why it failed, short, to follow «No se ha podido guardar: …».
 String errorReason(AppLocalizations l, Object e) => switch (e) {
@@ -49,6 +50,11 @@ String errorDetails(Object e) => switch (e) {
   SshKeyFailure(:final message) => message,
   ReadFailure(:final message) => message,
   AnyhowException(:final message) => message,
+  FlutterErrorDetails(:final exception, :final context, :final stack) => [
+    errorDetails(exception),
+    if (context != null) context.toDescription(),
+    ...'${stack ?? ''}'.trim().split('\n').take(8),
+  ].join('\n'),
   _ => '$e',
 };
 
@@ -194,14 +200,18 @@ Future<bool> runAction(
   }
 }
 
-/// An error nobody caught: said, not lost. Framework errors keep their
-/// own report; this is for the asynchronous ones, which a release build
-/// would otherwise drop without a word.
+/// An asynchronous error nobody caught: said, not lost. The framework's
+/// own come through `reportFrameworkError`.
 bool reportUncaught(Object error, StackTrace stack) {
   debugPrint('uncaught: $error\n$stack');
+  if (recentErrors.add(error, stack)) tellUncaught(error);
+  return true;
+}
+
+/// The notice of an error nobody caught, with «Detalles».
+void tellUncaught(Object error) {
   final m = appMessenger.currentState;
   if (m != null && m.mounted) {
     showErrorNotice(m, m.context.l10n.errInternal, error);
   }
-  return true;
 }
