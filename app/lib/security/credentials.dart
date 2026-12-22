@@ -83,14 +83,19 @@ class StoredCredentials extends ConsumerWidget {
                       icon: const Icon(Icons.delete_outline),
                       tooltip: l.delete,
                       onPressed: () async {
+                        final container = ProviderScope.containerOf(
+                          context,
+                          listen: false,
+                        );
+                        final messenger = ScaffoldMessenger.of(context);
                         try {
                           await ref
                               .read(openWardProvider)
                               .forgetCredential(id: entry.id);
-                          ref.invalidate(savedCredentialsProvider);
+                          container.invalidate(savedCredentialsProvider);
                         } on Object {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                          if (messenger.mounted) {
+                            messenger.showSnackBar(
                               SnackBar(content: Text(l.errStorage)),
                             );
                           }

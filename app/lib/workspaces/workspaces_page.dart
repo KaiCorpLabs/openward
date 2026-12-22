@@ -26,13 +26,14 @@ Future<String?> saveWorkspaceDialog(BuildContext context, WidgetRef ref) async {
     builder: (_) => _SaveWorkspace(tabs: tabs),
   );
   if (name == null || name.trim().isEmpty || !context.mounted) return null;
+  final workspaces = ref.read(workspacesProvider.notifier);
   final saved = await runAction(
     context,
     () => ref
         .read(openWardProvider)
         .createWorkspace(spec: captureWorkspace(state, name)),
   );
-  ref.read(workspacesProvider.notifier).refresh();
+  workspaces.refresh();
   return saved ? name.trim() : null;
 }
 
@@ -196,6 +197,7 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
   Future<void> _update(WorkspaceView w) async {
     final l = context.l10n;
     final state = ref.read(tabsProvider);
+    final workspaces = ref.read(workspacesProvider.notifier);
     try {
       await ref
           .read(openWardProvider)
@@ -204,9 +206,10 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
             rev: w.rev,
             spec: captureWorkspace(state, w.spec.name),
           );
-      ref.read(workspacesProvider.notifier).refresh();
-      _say(l.workspaceUpdated(w.spec.name));
+      workspaces.refresh();
+      if (mounted) _say(l.workspaceUpdated(w.spec.name));
     } catch (e) {
+      if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() => _error = saveErrorText(l, e));
     }
   }
@@ -220,12 +223,15 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     if (name == null || name.trim().isEmpty || name.trim() == w.spec.name) {
       return;
     }
+    if (!mounted) return;
+    final workspaces = ref.read(workspacesProvider.notifier);
     try {
       await ref
           .read(openWardProvider)
           .renameWorkspace(id: w.id, rev: w.rev, name: name);
-      ref.read(workspacesProvider.notifier).refresh();
+      workspaces.refresh();
     } catch (e) {
+      if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() => _error = saveErrorText(l, e));
     }
   }
@@ -240,12 +246,13 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
       actionKey: const ValueKey('workspace.delete.confirm'),
     );
     if (!sure || !mounted) return;
+    final workspaces = ref.read(workspacesProvider.notifier);
     await runAction(
       context,
       () => ref.read(openWardProvider).delete(id: w.id),
       failed: (l, e) => l.deleteFailed(errorReason(l, e)),
     );
-    ref.read(workspacesProvider.notifier).refresh();
+    workspaces.refresh();
   }
 
   @override

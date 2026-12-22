@@ -52,6 +52,8 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
   }
 
   Future<void> _apply() async {
+    final l = context.l10n;
+    final changed = identitiesChanged(ref);
     try {
       await ref
           .read(openWardProvider)
@@ -59,10 +61,11 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
             identityId: widget.identity.id,
             choosers: [..._choosers],
           );
-      identitiesChanged(ref);
+      changed();
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      setState(() => _error = saveErrorText(context.l10n, e));
+      if (!mounted) return showLateError(saveErrorText(l, e), e);
+      setState(() => _error = saveErrorText(l, e));
     }
   }
 

@@ -149,6 +149,13 @@ void showErrorNotice(
   );
 }
 
+/// Something that failed once its dialog or page was gone (the vault locked
+/// itself, Esc): with nowhere left to say it, the window does.
+void showLateError(String text, Object e) {
+  final messenger = appMessenger.currentState;
+  if (messenger != null) showErrorNotice(messenger, text, e);
+}
+
 /// The app's own messenger: notices with nowhere else to go (an error
 /// nobody caught) show there.
 final appMessenger = GlobalKey<ScaffoldMessengerState>();

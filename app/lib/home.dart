@@ -216,9 +216,8 @@ class _HomeState extends ConsumerState<Home> {
   }
 
   Future<void> _newHost() async {
-    if (await showHostEditor(context, ref)) {
-      ref.read(libraryProvider.notifier).refresh();
-    }
+    final library = ref.read(libraryProvider.notifier);
+    if (await showHostEditor(context, ref)) library.refresh();
   }
 
   /// Window shortcuts. Terminal panes let these through (`isAppShortcut`).

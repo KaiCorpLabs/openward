@@ -35,12 +35,16 @@ bool overSsh(HostView h) => h.protocol == ProtocolKind.ssh;
 
 /// The actions, for the widget at `context`.
 class HostActions {
-  HostActions(this.context, this.ref);
+  HostActions(this.context, this.ref)
+    : _library = ref.read(libraryProvider.notifier);
 
   final BuildContext context;
   final WidgetRef ref;
 
-  void refresh() => ref.read(libraryProvider.notifier).refresh();
+  /// Taken now: a change can end after the widget that asked for it is gone.
+  final LibraryNotifier _library;
+
+  void refresh() => _library.refresh();
 
   void connect(HostView h) => ref.read(tabsProvider.notifier).openHost(h);
 
@@ -117,14 +121,13 @@ class HostActions {
       );
     });
     refresh();
+    if (!ok || !context.mounted) return;
     final group = groupId == null
         ? l.hostsNoGroup
         : ref.read(libraryProvider).group(groupId)?.name ?? '';
-    if (ok) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l.movedToGroup(h.label, group))),
-      );
-    }
+    messenger?.showSnackBar(
+      SnackBar(content: Text(l.movedToGroup(h.label, group))),
+    );
   }
 
   Future<void> editGroup({String? id, String? parentId}) async {

@@ -196,6 +196,7 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
   /// Opens a recording in its tab, at `at` seconds, or at its end.
   Future<void> open(LogEntry entry, {double? at}) async {
     final app = ref.read(openWardProvider);
+    final tabs = ref.read(tabsProvider.notifier);
     final viewer = await LogViewer.open(
       app,
       // As it is now: a session going on has grown since the list was read.
@@ -209,7 +210,7 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
       await viewer.seek(at ?? viewer.duration);
     }
     _replace(viewer);
-    ref.read(tabsProvider.notifier).openPage(PageKind.log);
+    tabs.openPage(PageKind.log);
   }
 
   /// The entry changed (a note): the viewer shows it.
@@ -277,15 +278,21 @@ Future<void> editNote(BuildContext context, WidgetRef ref, LogEntry e) async {
   );
   if (note == null || !context.mounted) return;
   final app = ref.read(openWardProvider);
+  final changed = _changed(ref, e.id);
   await runAction(context, () => app.saveLog(id: e.id, note: note));
-  _refresh(ref, e.id);
+  changed();
 }
 
-void _refresh(WidgetRef ref, String id) {
-  ref.read(logsProvider.notifier).refresh();
-  if (ref.read(openWardProvider).log(id: id) case final fresh?) {
-    ref.read(logViewerProvider.notifier).refreshEntry(fresh);
-  }
+/// Asked for before the change and called after it, when the widget that
+/// made it may be gone.
+VoidCallback _changed(WidgetRef ref, String id) {
+  final app = ref.read(openWardProvider);
+  final logs = ref.read(logsProvider.notifier);
+  final viewer = ref.read(logViewerProvider.notifier);
+  return () {
+    logs.refresh();
+    if (app.log(id: id) case final fresh?) viewer.refreshEntry(fresh);
+  };
 }
 
 /// A name for an exported file: the session's and when it began.
@@ -713,9 +720,11 @@ class _MoreMenu extends ConsumerWidget {
       );
       if (!sure || !context.mounted) return;
       final app = ref.read(openWardProvider);
+      final logs = ref.read(logsProvider.notifier);
       final done = await runAction(context, () => app.deleteLog(id: e.id));
       if (!done) return;
-      ref.read(logsProvider.notifier).refresh();
+      logs.refresh();
+      if (!context.mounted) return;
       final tabs = ref.read(tabsProvider);
       final at = tabs.tabs.indexWhere(
         (t) => t is PageTab && t.page == PageKind.log,
@@ -725,8 +734,9 @@ class _MoreMenu extends ConsumerWidget {
 
     Future<void> unsave() async {
       final app = ref.read(openWardProvider);
+      final changed = _changed(ref, e.id);
       await runAction(context, () => app.unsaveLog(id: e.id));
-      _refresh(ref, e.id);
+      changed();
     }
 
     return PopupMenuButton<VoidCallback>(

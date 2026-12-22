@@ -299,6 +299,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<String?> _askProgram(String name) async {
     final l = context.l10n;
     final last = ref.read(settingsProvider).openWith;
+    final settings = ref.read(settingsProvider.notifier);
     final text = TextEditingController(text: last);
     final program = await showDialog<String>(
       context: context,
@@ -332,9 +333,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
     text.dispose();
     if (program != null && program.trim().isNotEmpty) {
-      ref
-          .read(settingsProvider.notifier)
-          .update((s) => s.copyWith(openWith: program.trim()));
+      settings.update((s) => s.copyWith(openWith: program.trim()));
     }
     return program;
   }

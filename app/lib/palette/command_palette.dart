@@ -100,6 +100,7 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
     barrierColor: context.ow.colors.scrim,
     builder: (_) => _Palette(window: context, home: ref),
   );
+  if (!context.mounted) return;
   if (picked == null) {
     ref.read(tabsProvider).currentSession?.focusTerminal?.call();
     return;
