@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -76,12 +78,12 @@ class KeyBar extends StatelessWidget {
     final c = context.ow.colors;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     void key(int hid) {
-      HapticFeedback.selectionClick();
+      unawaited(HapticFeedback.selectionClick());
       controller.keyBar?.barKey(hid, stickyMods.take());
     }
 
     void text(String s) {
-      HapticFeedback.selectionClick();
+      unawaited(HapticFeedback.selectionClick());
       controller.keyBar?.barText(s);
     }
 

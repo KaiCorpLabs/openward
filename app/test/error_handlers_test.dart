@@ -1,0 +1,197 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/error_handlers.dart';
+import 'package:openward/core/errors.dart';
+import 'package:openward/core/recent_errors.dart';
+import 'package:openward/l10n/app_localizations_es.dart';
+import 'package:openward/l10n/l10n.dart';
+import 'package:openward/ui/themes.dart';
+
+class _Broken extends StatelessWidget {
+  const _Broken();
+
+  @override
+  Widget build(BuildContext context) =>
+      throw StateError('no such host: db.example.org');
+}
+
+/// Fails on every frame, as a painter that divides by nothing does.
+class _BrokenPaint extends CustomPainter {
+  _BrokenPaint(this.again) : super(repaint: again);
+  final Listenable again;
+
+  @override
+  void paint(Canvas canvas, Size size) => throw StateError('paint');
+
+  @override
+  bool shouldRepaint(_BrokenPaint old) => true;
+}
+
+void main() {
+  final l = AppLocalizationsEs();
+
+  /// Runs `body` with the app's handlers in place of the test's, which are
+  /// back when it ends: the binding looks at them before any tear-down.
+  Future<void> handled(Future<void> Function() body) async {
+    final onError = FlutterError.onError;
+    final builder = ErrorWidget.builder;
+    final uncaught = PlatformDispatcher.instance.onError;
+    final present = FlutterError.presentError;
+    recentErrors.clear();
+    installErrorHandlers();
+    FlutterError.presentError = (_) {};
+    try {
+      await body();
+    } finally {
+      FlutterError.onError = onError;
+      FlutterError.presentError = present;
+      ErrorWidget.builder = builder;
+      PlatformDispatcher.instance.onError = uncaught;
+      recentErrors.now = DateTime.now;
+    }
+  }
+
+  Widget app(Widget child) => MaterialApp(
+    scaffoldMessengerKey: appMessenger,
+    navigatorKey: appNavigator,
+    theme: materialTheme(OwThemes.grafito),
+    locale: const Locale('es'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(body: child),
+  );
+
+  testWidgets('a throw in a build: a panel and a notice, with «Detalles»', (
+    tester,
+  ) async {
+    await handled(() async {
+      await tester.pumpWidget(
+        app(const Column(children: [Text('el resto'), _Broken()])),
+      );
+      await tester.pumpAndSettle();
+      // The rest of the window stands; the hole says what it is.
+      expect(find.text('el resto'), findsOneWidget);
+      expect(find.byType(ErrorWidget), findsNothing);
+      expect(find.text(l.brokenPanel), findsOneWidget);
+      expect(find.text(l.errInternal), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BrokenPanel),
+          matching: find.text(l.details),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l.errorDetailsTitle), findsOneWidget);
+      final said = tester.widget<SelectableText>(find.byType(SelectableText));
+      expect(said.data, contains('no such host: db.example.org'));
+      expect(said.data, contains('building _Broken'));
+      expect(said.data, contains('error_handlers_test.dart'));
+      await tester.tap(find.text(l.close));
+      await tester.pumpAndSettle();
+
+      // And the notice's own button opens the same.
+      await tester.tap(find.byType(SnackBarAction));
+      await tester.pumpAndSettle();
+      expect(find.text(l.errorDetailsTitle), findsOneWidget);
+    });
+  });
+
+  testWidgets('it stands anywhere: no room, no app above it', (tester) async {
+    await handled(() async {
+      await tester.pumpWidget(
+        app(
+          const Center(child: SizedBox(width: 12, height: 6, child: _Broken())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BrokenPanel), findsOneWidget);
+      // A row and a list give no bounds.
+      await tester.pumpWidget(app(const Row(children: [_Broken()])));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(app(ListView(children: const [_Broken()])));
+      await tester.pumpAndSettle();
+      expect(find.text(l.brokenPanel), findsOneWidget);
+      // Only the throws themselves: the panel added none of its own.
+      expect(recentErrors.all.map((e) => e.kind).toSet(), {'StateError'});
+
+      // In place of the whole app: no theme, texts, direction or navigator.
+      await tester.pumpWidget(const _Broken());
+      await tester.pumpAndSettle();
+      expect(find.byType(BrokenPanel), findsOneWidget);
+      expect(find.byType(TextButton), findsNothing);
+      expect(find.textContaining('no such host'), findsOneWidget);
+      expect(recentErrors.all.map((e) => e.kind).toSet(), {'StateError'});
+    });
+  });
+
+  testWidgets('one that keeps coming is said once', (tester) async {
+    await handled(() async {
+      var now = DateTime(2026);
+      recentErrors.now = () => now;
+      final again = ValueNotifier(0);
+      addTearDown(again.dispose);
+      await tester.pumpWidget(
+        app(CustomPaint(painter: _BrokenPaint(again), size: Size.infinite)),
+      );
+      await tester.pump();
+      for (var i = 0; i < 20; i++) {
+        now = now.add(const Duration(seconds: 1));
+        again.value++;
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text(l.errInternal), findsOneWidget);
+      // One notice, and no other waiting behind it.
+      appMessenger.currentState!.hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.text(l.errInternal), findsNothing);
+      expect(recentErrors.all.single.times, greaterThan(20));
+
+      // Later it is news again.
+      now = now.add(const Duration(minutes: 1));
+      again.value++;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(l.errInternal), findsOneWidget);
+    });
+  });
+
+  testWidgets('silent ones stay so', (tester) async {
+    await handled(() async {
+      await tester.pumpWidget(app(const SizedBox()));
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: StateError('image'), silent: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l.errInternal), findsNothing);
+      expect(recentErrors.all, isEmpty);
+      // Reported by hand (the startup snippet) and outside any frame.
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: StateError('snippet')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l.errInternal), findsOneWidget);
+    });
+  });
+
+  test('what is kept: the type and the place, never the message', () {
+    final errors = RecentErrors();
+    for (var i = 0; i < 12; i++) {
+      errors.add(
+        StateError('user@db.example.org'),
+        StackTrace.fromString(
+          '#0  f (file:///Users/someone/openward/lib/a.dart:1:2)\n'
+          '#1  g (package:flutter/src/b.dart:3:4)\n'
+          '#2  h (package:openward/home.dart:$i:6)\n',
+        ),
+      );
+    }
+    errors.add(StateError('x'), StackTrace.fromString(''));
+    expect(errors.all, hasLength(10));
+    final text = errors.all.join('\n');
+    expect(text, contains('StateError · package:openward/home.dart:11:6'));
+    expect(text, isNot(contains('example')));
+    expect(text, isNot(contains('someone')));
+  });
+}

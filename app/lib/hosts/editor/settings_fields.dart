@@ -1,5 +1,7 @@
 // The connection settings, each set here or inherited.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -505,7 +507,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
       ],
       onChanged: (v) {
         if (v == create) {
-          _newIdentity();
+          unawaited(_newIdentity());
         } else {
           f.update(() {
             f.identity = v == none ? IdentityChoice.none : IdentityChoice.use;

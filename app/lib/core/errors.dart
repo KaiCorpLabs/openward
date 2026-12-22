@@ -2,6 +2,8 @@
 // English for the logs; the app says it in its own words and keeps the
 // core's text in «Detalles». Nothing decides by reading that text.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
@@ -17,6 +19,7 @@ import '../src/rust/api/tunnels.dart' show TunnelErrorView;
 import '../src/rust/api/vault.dart' show VaultError, VaultErrorKind;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart' show monoStyle;
+import 'recent_errors.dart';
 
 /// Why it failed, short, to follow «No se ha podido guardar: …».
 String errorReason(AppLocalizations l, Object e) => switch (e) {
@@ -48,6 +51,11 @@ String errorDetails(Object e) => switch (e) {
   SshKeyFailure(:final message) => message,
   ReadFailure(:final message) => message,
   AnyhowException(:final message) => message,
+  FlutterErrorDetails(:final exception, :final context, :final stack) => [
+    errorDetails(exception),
+    if (context != null) context.toDescription(),
+    ...'${stack ?? ''}'.trim().split('\n').take(8),
+  ].join('\n'),
   _ => '$e',
 };
 
@@ -152,12 +160,19 @@ void showErrorNotice(
         onPressed: () {
           final dialogs = (navigator ?? appNavigator.currentState)?.overlay;
           if (dialogs != null && dialogs.mounted) {
-            showErrorDetails(dialogs.context, e);
+            unawaited(showErrorDetails(dialogs.context, e));
           }
         },
       ),
     ),
   );
+}
+
+/// Something that failed once its dialog or page was gone (the vault locked
+/// itself, Esc): with nowhere left to say it, the window does.
+void showLateError(String text, Object e) {
+  final messenger = appMessenger.currentState;
+  if (messenger != null) showErrorNotice(messenger, text, e);
 }
 
 /// The app's own messenger: notices with nowhere else to go (an error
@@ -196,14 +211,18 @@ Future<bool> runAction(
   }
 }
 
-/// An error nobody caught: said, not lost. Framework errors keep their
-/// own report; this is for the asynchronous ones, which a release build
-/// would otherwise drop without a word.
+/// An asynchronous error nobody caught: said, not lost. The framework's
+/// own come through `reportFrameworkError`.
 bool reportUncaught(Object error, StackTrace stack) {
   debugPrint('uncaught: $error\n$stack');
+  if (recentErrors.add(error, stack)) tellUncaught(error);
+  return true;
+}
+
+/// The notice of an error nobody caught, with «Detalles».
+void tellUncaught(Object error) {
   final m = appMessenger.currentState;
   if (m != null && m.mounted) {
     showErrorNotice(m, m.context.l10n.errInternal, error);
   }
-  return true;
 }

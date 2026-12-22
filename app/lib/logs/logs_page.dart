@@ -52,7 +52,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   @override
   void dispose() {
     _typing?.cancel();
-    _search?.cancel();
+    unawaited(_search?.cancel());
     _query.dispose();
     super.dispose();
   }
@@ -67,7 +67,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   void _runSearch() {
     final q = _query.text.trim();
     if (q == _searched) return;
-    _search?.cancel();
+    unawaited(_search?.cancel());
     _searched = q;
     _hit = null;
     if (q.isEmpty) {
@@ -105,11 +105,13 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   /// the whole line it began is on screen.
   void _open(LogEntry e, {double? at}) {
     if (!e.recorded) return;
-    runAction(
-      context,
-      () => ref
-          .read(logViewerProvider.notifier)
-          .open(e, at: at == null ? null : at + 0.5),
+    unawaited(
+      runAction(
+        context,
+        () => ref
+            .read(logViewerProvider.notifier)
+            .open(e, at: at == null ? null : at + 0.5),
+      ),
     );
   }
 

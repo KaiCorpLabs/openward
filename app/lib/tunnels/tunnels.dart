@@ -97,7 +97,7 @@ class TunnelBoard extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _changes?.cancel();
+    unawaited(_changes?.cancel());
     _pending?.cancel();
     _timer?.cancel();
     super.dispose();
@@ -158,11 +158,13 @@ Future<void> openTunnel(
       if (!done.isCompleted) done.complete();
     } else if (c.prompts.isNotEmpty && !asking && navigator.mounted) {
       asking = true;
-      showDialog<void>(
-        context: navigator.context,
-        barrierDismissible: false,
-        builder: (context) => _AskDialog(controller: c),
-      ).whenComplete(() => asking = false);
+      unawaited(
+        showDialog<void>(
+          context: navigator.context,
+          barrierDismissible: false,
+          builder: (context) => _AskDialog(controller: c),
+        ).whenComplete(() => asking = false),
+      );
     }
   }
 

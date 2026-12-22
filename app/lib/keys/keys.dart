@@ -2,6 +2,8 @@
 // server (what `ssh-copy-id` does): over SFTP, into
 // ~/.ssh/authorized_keys, unless it is there already.
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
@@ -120,7 +122,7 @@ class KeyInstall extends ConnectionController {
     super.onEvent(e);
     if (e.kind == SessionEventKind.connected &&
         step == InstallStep.connecting) {
-      _install();
+      unawaited(_install());
     } else if (e.kind == SessionEventKind.closed &&
         step == InstallStep.connecting) {
       step = InstallStep.failed;

@@ -512,6 +512,7 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
     if (file == null || !mounted) return;
     try {
       final text = _inVault ? '' : await File(file.path).readAsString();
+      if (!mounted) return;
       final taken = (await ref.read(keysProvider.future))
           .map((k) => k.name)
           .toSet();
@@ -534,6 +535,7 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
         _cause = null;
       });
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _error = context.l10n.keyNotReadable;
         _cause = null;

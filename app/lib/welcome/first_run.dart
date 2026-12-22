@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -41,16 +43,20 @@ class _FirstRunState extends ConsumerState<FirstRun> {
   @override
   void initState() {
     super.initState();
-    ref
-        .read(openWardProvider)
-        .installedPrograms()
-        .then((f) => mounted ? setState(() => _found = f) : null)
-        .catchError((_) {});
-    ref
-        .read(openWardProvider)
-        .previewSshConfig(file: ref.read(sshConfigFileProvider))
-        .then((p) => mounted ? setState(() => _previews = p) : null)
-        .catchError((_) => mounted ? setState(() => _previews = []) : null);
+    unawaited(
+      ref
+          .read(openWardProvider)
+          .installedPrograms()
+          .then((f) => mounted ? setState(() => _found = f) : null)
+          .catchError((_) {}),
+    );
+    unawaited(
+      ref
+          .read(openWardProvider)
+          .previewSshConfig(file: ref.read(sshConfigFileProvider))
+          .then((p) => mounted ? setState(() => _previews = p) : null)
+          .catchError((_) => mounted ? setState(() => _previews = []) : null),
+    );
   }
 
   void _done() {

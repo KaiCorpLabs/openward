@@ -50,8 +50,10 @@ class BootstrapTests(unittest.TestCase):
             (root / 'archive').write_bytes(archive)
             fakes = {
                 'uname': 'case "$1" in -m) echo "$TEST_ARCH";; -s) echo Linux;; esac',
-                'curl': 'echo curl >> "$BOOTSTRAP_TRACE"\n'
-                        'case "${!#}" in *rustup-init) cp "$TEST_ROOT/init" "$2";; '
+                # The file goes where -o says, alone or ending other flags.
+                'curl': 'echo curl >> "$BOOTSTRAP_TRACE"\nurl="${!#}"\n'
+                        'while [[ "$1" != -*o ]]; do shift; done\n'
+                        'case "$url" in *rustup-init) cp "$TEST_ROOT/init" "$2";; '
                         '*) cp "$TEST_ROOT/archive" "$2";; esac',
                 'tar': 'echo extracted >> "$BOOTSTRAP_TRACE"\n'
                        'dir="${2%.tar.xz}"\nmkdir -p "$dir"\n'

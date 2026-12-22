@@ -29,7 +29,7 @@ class LogsNotifier extends Notifier<List<LogEntry>> {
       });
     });
     ref.onDispose(() {
-      _changes?.cancel();
+      unawaited(_changes?.cancel());
       _pending?.cancel();
     });
     return app.logs();

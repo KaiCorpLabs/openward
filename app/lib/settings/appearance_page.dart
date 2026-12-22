@@ -683,6 +683,7 @@ class _Layers extends ConsumerWidget {
     final l = context.l10n;
     final id = context.ow.id;
     final messenger = ScaffoldMessenger.of(context);
+    final settings = ref.read(settingsProvider.notifier);
     final file = await openFile();
     if (file == null) return;
     TerminalScheme? scheme;
@@ -699,25 +700,23 @@ class _Layers extends ConsumerWidget {
       return;
     }
     final imported = scheme;
-    ref
-        .read(settingsProvider.notifier)
-        .update(
-          (s) => s
-              .copyWith(
-                schemes: [
-                  for (final x in s.schemes)
-                    if (x.id != imported.id) x,
-                  imported,
-                ],
-              )
-              .withOverrides(
-                id,
-                (o) => o.copyWith(
-                  terminal: TerminalColors.scheme,
-                  scheme: () => imported.id,
-                ),
-              ),
-        );
+    settings.update(
+      (s) => s
+          .copyWith(
+            schemes: [
+              for (final x in s.schemes)
+                if (x.id != imported.id) x,
+              imported,
+            ],
+          )
+          .withOverrides(
+            id,
+            (o) => o.copyWith(
+              terminal: TerminalColors.scheme,
+              scheme: () => imported.id,
+            ),
+          ),
+    );
     messenger.showSnackBar(
       SnackBar(content: Text(l.importSchemeDone(imported.name))),
     );

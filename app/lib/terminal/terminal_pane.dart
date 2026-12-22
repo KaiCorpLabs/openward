@@ -81,17 +81,29 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   int _cols = 0;
   int _rows = 0;
 
-  // Input method state. The editing value is a fixed placeholder so that
-  // there is always something to delete: a shorter value means Backspace,
-  // extra text is input (see [updateEditingValue]).
-  static const _placeholder = '  ';
-  static const _idle = TextEditingValue(
-    text: _placeholder,
-    selection: TextSelection.collapsed(offset: _placeholder.length),
+  // Input method state. The engine is asked to hold just a placeholder, so
+  // that there is always something to delete: a shorter value means
+  // Backspace, extra text is input (see [updateEditingValue]).
+  //
+  // It takes the engine a while to put the placeholder back, and the edits
+  // made until then come on top of what was already sent. The two
+  // placeholders take turns, so each edit says by its first character
+  // whether it was made before or after.
+  static const _placeholders = ['  ', '\u00a0\u00a0'];
+  static TextEditingValue _idle(String placeholder) => TextEditingValue(
+    text: placeholder,
+    selection: TextSelection.collapsed(offset: placeholder.length),
   );
   TextInputConnection? _input;
-  TextEditingValue _value = _idle;
+  TextEditingValue _value = _idle(_placeholders.first);
   String _composing = '';
+
+  /// The engine's text that is already dealt with: the next edit is what
+  /// changes from here.
+  String _held = _placeholders.first;
+
+  /// What the engine was asked to hold and is not known to hold yet.
+  TextEditingValue? _clearing;
 
   /// Keys whose press went to the encoder, so their release does too.
   final Set<int> _encoderKeys = {};
@@ -478,7 +490,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (event is KeyDownEvent &&
         !widget.readOnly &&
         _isPasteShortcut(event, mods)) {
-      _paste();
+      unawaited(_paste());
       return KeyEventResult.handled;
     }
     if (event is KeyDownEvent && _isCopyShortcut(event, mods)) {
@@ -545,7 +557,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   bool _copy() {
     final text = _session.selectionText();
     if (text == null || text.isEmpty) return false;
-    Clipboard.setData(ClipboardData(text: text));
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
     return true;
   }
 
@@ -715,7 +727,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         keyboardAppearance: Brightness.dark,
       ),
     );
-    _value = _idle;
+    _value = _idle(_placeholders.first);
+    _held = _value.text;
+    _clearing = null;
     _input!
       ..setEditingState(_value)
       ..show();
@@ -731,27 +745,34 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @override
   void updateEditingValue(TextEditingValue value) {
     _value = value;
+    final text = value.text;
+    final clearing = _clearing;
+    if (clearing != null && text.startsWith(clearing.text[0])) {
+      _cleared(clearing);
+    }
     final composing = value.composing;
     if (composing.isValid && !composing.isCollapsed) {
-      setState(() => _composing = composing.textInside(value.text));
+      setState(() => _composing = composing.textInside(text));
       SchedulerBinding.instance.addPostFrameCallback((_) => _updateImeRects());
       return;
     }
     if (_composing.isNotEmpty) setState(() => _composing = '');
-    final text = value.text;
-    if (text == _placeholder) return;
-    // Common prefix with the placeholder: what is missing was deleted,
-    // what follows was typed.
+    if (text == _held) return;
+    // Common prefix with what it held: what is missing was deleted, what
+    // follows was typed. By code points, as a shell deletes.
+    final held = _held.runes.toList();
+    final now = text.runes.toList();
     var common = 0;
-    while (common < text.length &&
-        common < _placeholder.length &&
-        text.codeUnitAt(common) == _placeholder.codeUnitAt(common)) {
+    while (common < held.length &&
+        common < now.length &&
+        held[common] == now[common]) {
       common++;
     }
-    for (var i = common; i < _placeholder.length; i++) {
+    _held = text;
+    for (var i = common; i < held.length; i++) {
       _sendKey(Hid.backspace);
     }
-    var typed = text.substring(common);
+    var typed = String.fromCharCodes(now, common);
     // Ctrl or Alt held on the phone's key bar: the first character goes
     // with them, as a key.
     if (typed.isNotEmpty && stickyMods.value != 0) {
@@ -763,8 +784,43 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         c.session.text(text: typed);
       }
     }
-    _value = _idle;
-    _input?.setEditingState(_value);
+    unawaited(_clearInput());
+  }
+
+  /// Asks the engine to go back to a placeholder. One at a time: the one on
+  /// its way takes with it whatever is typed before it gets there.
+  Future<void> _clearInput() async {
+    if (_clearing case final clearing?) {
+      _value = clearing;
+      return;
+    }
+    final next = _idle(_placeholders.lastWhere((p) => !_held.startsWith(p[0])));
+    _value = next;
+    if (!(_input?.attached ?? false)) {
+      _held = next.text;
+      return;
+    }
+    _clearing = next;
+    try {
+      // What `TextInputConnection.setEditingState` does, but it does not
+      // say when it is done.
+      await SystemChannels.textInput.invokeMethod<void>(
+        'TextInput.setEditingState',
+        next.toJSON(),
+      );
+      _cleared(next);
+    } on PlatformException {
+      // Not done: the next edit asks again.
+      if (identical(_clearing, next)) _clearing = null;
+    }
+  }
+
+  /// The engine holds the placeholder [clearing]: its answer says so, or an
+  /// edit made on it, which can come before the answer.
+  void _cleared(TextEditingValue clearing) {
+    if (!identical(_clearing, clearing)) return;
+    _held = clearing.text;
+    _clearing = null;
   }
 
   @override
@@ -886,7 +942,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     } else {
       _input?.close();
       _input = null;
-      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+      unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
     }
   }
 
@@ -948,7 +1004,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     // Held still: select from there (a long press, as text fields do).
     _touchHold = Timer(kLongPressTimeout, () {
       if (_touchMoved || _touches.length != 1) return;
-      HapticFeedback.selectionClick();
+      unawaited(HapticFeedback.selectionClick());
       _touchSelecting = true;
       _selecting = true;
       _session.selectPress(x: _touchStart.dx, y: _touchStart.dy);
@@ -1004,7 +1060,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       _selecting = false;
       _session.selectRelease(x: e.localPosition.dx, y: e.localPosition.dy);
       if (ref.read(settingsProvider).copyOnSelect) _copy();
-      _contextMenu(e.position);
+      unawaited(_contextMenu(e.position));
       return;
     }
     if (_touchMoved) return;
@@ -1012,7 +1068,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     // A tap: a link opens; a selection goes; otherwise the keyboard.
     final link = _session.linkAt(x: e.localPosition.dx, y: e.localPosition.dy);
     if (link != null) {
-      openTerminalLink(context, link.url);
+      unawaited(openTerminalLink(context, link.url));
       return;
     }
     if (_session.selectionText()?.isNotEmpty ?? false) {
@@ -1088,7 +1144,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _buttons = e.buttons;
     final link = _linkUrl;
     if (link != null && pressed & kPrimaryMouseButton != 0 && _linkModifier) {
-      openTerminalLink(context, link);
+      unawaited(openTerminalLink(context, link));
       return;
     }
     if (!_toProgram) {
@@ -1097,9 +1153,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         if (ref.read(settingsProvider).rightClickPaste &&
             !widget.readOnly &&
             !HardwareKeyboard.instance.isControlPressed) {
-          _paste();
+          unawaited(_paste());
         } else {
-          _contextMenu(e.position);
+          unawaited(_contextMenu(e.position));
         }
       } else if (pressed & kPrimaryMouseButton != 0) {
         _selecting = true;

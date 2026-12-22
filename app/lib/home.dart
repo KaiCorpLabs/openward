@@ -135,7 +135,7 @@ class _HomeState extends ConsumerState<Home> {
   @override
   void dispose() {
     _exit.dispose();
-    _vault?.cancel();
+    unawaited(_vault?.cancel());
     _vaultRead?.cancel();
     systemsNotTold.removeListener(_offerOsRelease);
     _search.dispose();
@@ -216,9 +216,8 @@ class _HomeState extends ConsumerState<Home> {
   }
 
   Future<void> _newHost() async {
-    if (await showHostEditor(context, ref)) {
-      ref.read(libraryProvider.notifier).refresh();
-    }
+    final library = ref.read(libraryProvider.notifier);
+    if (await showHostEditor(context, ref)) library.refresh();
   }
 
   /// Window shortcuts. Terminal panes let these through (`isAppShortcut`).
@@ -472,7 +471,7 @@ class _HomeState extends ConsumerState<Home> {
     if (!_newsShown && shouldShowNews(ref.read(settingsProvider))) {
       _newsShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) showWhatsNew(context, ref);
+        if (mounted) unawaited(showWhatsNew(context, ref));
       });
     }
     final current = ref.watch(tabsProvider.select((s) => s.current));
