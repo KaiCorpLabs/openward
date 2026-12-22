@@ -28,6 +28,15 @@ pub(crate) struct LocalRoot {
     authority: Authority,
 }
 
+/// What [`LocalRoot::walk`] found below a folder.
+#[derive(Debug)]
+pub(crate) struct LocalWalk {
+    /// Path relative to the folder, and what is there.
+    pub(crate) found: Vec<(PathBuf, Entry)>,
+    /// What cannot be copied from there, and why.
+    pub(crate) left_out: Vec<Error>,
+}
+
 /// Only a directory this job created. Retain identity, not one descriptor
 /// per directory; reopen through the job's authority before finalization.
 #[derive(Debug)]
@@ -100,10 +109,7 @@ impl LocalRoot {
                     .map_err(|e| Error::local(path, &e))?,
             )
         } else {
-            return Err(Error::Other(format!(
-                "{}: not a regular file",
-                path.display()
-            )));
+            return Err(Error::Special(path.display().to_string()));
         };
         Ok(Self {
             display: path.to_owned(),
@@ -188,10 +194,7 @@ impl LocalRoot {
         .map_err(|e| self.error(rel, e))?;
         let meta = file.metadata().map_err(|e| self.error(rel, e))?;
         if !meta.is_file() {
-            return Err(Error::Other(format!(
-                "{}: not a regular file",
-                self.display(rel).display()
-            )));
+            return Err(Error::Special(self.display(rel).display().to_string()));
         }
         let e = entry(
             rel.file_name()
@@ -203,42 +206,76 @@ impl LocalRoot {
         Ok((file.into_std(), e))
     }
 
-    pub(crate) fn walk(&self) -> Result<Vec<(PathBuf, Entry)>> {
+    /// Everything under the selected directory, directories before what they
+    /// hold. What cannot be copied (a folder that cannot be read, a link to
+    /// nothing or out of the selection, a name that is not text) is left out,
+    /// and said; the selection itself has to be readable.
+    pub(crate) fn walk(&self) -> Result<LocalWalk> {
         let dir = self.directory()?;
-        let mut out = Vec::new();
-        let mut stack = vec![PathBuf::new()];
-        while let Some(rel) = stack.pop() {
+        let mut out: Vec<Option<(PathBuf, Entry)>> = Vec::new();
+        let mut left_out = Vec::new();
+        // Each folder to list, and its place in `out`.
+        let mut stack = vec![(PathBuf::new(), None)];
+        while let Some((rel, place)) = stack.pop() {
             let path = if rel.as_os_str().is_empty() {
                 Path::new(".")
             } else {
                 &rel
             };
-            let mut names = dir
-                .read_dir(path)
-                .map_err(|e| self.error(&rel, e))?
-                .map(|e| e.map(|e| e.file_name()))
-                .collect::<io::Result<Vec<_>>>()
-                .map_err(|e| self.error(&rel, e))?;
+            let names = dir.read_dir(path).and_then(|entries| {
+                entries
+                    .map(|e| e.map(|e| e.file_name()))
+                    .collect::<io::Result<Vec<_>>>()
+            });
+            let mut names = match (names.map_err(|e| self.error(&rel, e)), place) {
+                (Ok(names), _) => names,
+                (Err(e), Some(place)) if e.is_of_one() => {
+                    // Not copied as if it were empty.
+                    out[place] = None;
+                    left_out.push(e);
+                    continue;
+                }
+                (Err(e), _) => return Err(e),
+            };
             names.sort();
             for name in names {
                 let r = rel.join(&name);
-                let meta = dir.symlink_metadata(&r).map_err(|e| self.error(&r, e))?;
+                let shown = || self.display(&r).display().to_string();
+                let Some(text) = name.to_str() else {
+                    left_out.push(Error::BadName(shown()));
+                    continue;
+                };
+                let meta = match dir.symlink_metadata(&r).map_err(|e| self.error(&r, e)) {
+                    Ok(meta) => meta,
+                    Err(e) if e.is_of_one() => {
+                        left_out.push(e);
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
                 if meta.is_symlink() {
                     // Resolve from the selection root, not the containing
                     // directory: ../ links within the selection remain useful.
-                    let to = dir.metadata(&r).map_err(|e| self.error(&r, e))?;
-                    if to.is_file() {
-                        out.push((r, entry(name.to_string_lossy().into_owned(), &to)));
+                    match dir.metadata(&r).map_err(|e| self.error(&r, e)) {
+                        Ok(to) if to.is_file() => out.push(Some((r, entry(text.into(), &to)))),
+                        Ok(to) if to.is_dir() => {}
+                        Ok(_) => left_out.push(Error::Special(shown())),
+                        Err(e @ (Error::Outside(_) | Error::Denied(_))) => left_out.push(e),
+                        // Not there, or going round in circles.
+                        Err(_) => left_out.push(Error::Broken(shown())),
                     }
                 } else if meta.is_dir() {
-                    stack.push(r.clone());
-                    out.push((r, entry(name.to_string_lossy().into_owned(), &meta)));
+                    stack.push((r.clone(), Some(out.len())));
+                    out.push(Some((r, entry(text.into(), &meta))));
                 } else if meta.is_file() {
-                    out.push((r, entry(name.to_string_lossy().into_owned(), &meta)));
+                    out.push(Some((r, entry(text.into(), &meta))));
                 }
             }
         }
-        Ok(out)
+        Ok(LocalWalk {
+            found: out.into_iter().flatten().collect(),
+            left_out,
+        })
     }
 
     pub(crate) fn stat(&self, rel: &Path) -> Result<Option<Entry>> {
@@ -548,7 +585,9 @@ mod tests {
         std::fs::create_dir(selected.path().join("sub")).unwrap();
         symlink("../safe", selected.path().join("sub/internal")).unwrap();
         let root = LocalRoot::source(selected.path()).unwrap();
-        let items = root.walk().unwrap();
+        let walked = root.walk().unwrap();
+        assert!(walked.left_out.is_empty());
+        let items = walked.found;
         assert!(items.iter().any(|(p, _)| p == Path::new("sub/internal")));
         let (mut internal, _) = root.open_source(Path::new("sub/internal")).unwrap();
         let mut text = String::new();
@@ -557,8 +596,21 @@ mod tests {
         // A source replaced after expansion (or while paused) cannot escape.
         std::fs::remove_file(selected.path().join("safe")).unwrap();
         symlink(outside.path().join("secret"), selected.path().join("safe")).unwrap();
-        assert!(root.open_source(Path::new("safe")).is_err());
-        assert!(root.walk().is_err());
+        let safe = selected.path().join("safe").display().to_string();
+        assert_eq!(
+            root.open_source(Path::new("safe")).map(|_| ()),
+            Err(Error::Outside(safe.clone()))
+        );
+        // Neither listed to copy nor a reason to copy nothing: it is named,
+        // and so is what led to it.
+        let walked = root.walk().unwrap();
+        let rels: Vec<_> = walked.found.iter().map(|(p, _)| p.as_path()).collect();
+        assert_eq!(rels, [Path::new("sub")]);
+        let internal = selected.path().join("sub/internal").display().to_string();
+        assert_eq!(
+            walked.left_out,
+            [Error::Outside(safe), Error::Outside(internal)]
+        );
         // Selecting that top-level link explicitly is an authorized action.
         let explicit = LocalRoot::source(&selected.path().join("safe")).unwrap();
         let (mut file, _) = explicit.open_source(Path::new("")).unwrap();

@@ -2246,6 +2246,18 @@ abstract class AppLocalizations {
   /// **'el reenvío de X11'**
   String get featureX11;
 
+  /// No description provided for @fileBadName.
+  ///
+  /// In es, this message translates to:
+  /// **'Nombre no admitido en el destino: {path}'**
+  String fileBadName(String path);
+
+  /// No description provided for @fileBroken.
+  ///
+  /// In es, this message translates to:
+  /// **'Enlace roto: {path}'**
+  String fileBroken(String path);
+
   /// No description provided for @fileChanged.
   ///
   /// In es, this message translates to:
@@ -2287,6 +2299,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Algo ha fallado con el archivo (más en «Detalles»).'**
   String get fileOther;
+
+  /// No description provided for @fileOutside.
+  ///
+  /// In es, this message translates to:
+  /// **'Enlace hacia fuera de la carpeta: {path}'**
+  String fileOutside(String path);
+
+  /// No description provided for @fileSpecial.
+  ///
+  /// In es, this message translates to:
+  /// **'No es un archivo ni una carpeta: {path}'**
+  String fileSpecial(String path);
 
   /// No description provided for @filledInEachPane.
   ///
@@ -3338,6 +3362,12 @@ abstract class AppLocalizations {
   /// **'Hecho · {size}'**
   String jobDone(String size);
 
+  /// No description provided for @jobDoneUncopied.
+  ///
+  /// In es, this message translates to:
+  /// **'Hecho, con {count} sin copiar · {size}'**
+  String jobDoneUncopied(int count, String size);
+
   /// No description provided for @jobFailed.
   ///
   /// In es, this message translates to:
@@ -3349,6 +3379,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{carpeta, 1 fichero} other{carpeta, {count} ficheros}}'**
   String jobFolder(int count);
+
+  /// No description provided for @jobIncomplete.
+  ///
+  /// In es, this message translates to:
+  /// **'A medias en el servidor: {path}'**
+  String jobIncomplete(String path);
 
   /// No description provided for @jobLost.
   ///
@@ -3385,6 +3421,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{1 ya estaba} other{{count} ya estaban}}'**
   String jobSkipped(int count);
+
+  /// No description provided for @jobUncopiedMore.
+  ///
+  /// In es, this message translates to:
+  /// **'{first}, y {count} más'**
+  String jobUncopiedMore(String first, int count);
 
   /// No description provided for @jumpThrough.
   ///
@@ -6764,6 +6806,12 @@ abstract class AppLocalizations {
   /// **'{count} en curso'**
   String queueRunning(int count);
 
+  /// No description provided for @queueUncopied.
+  ///
+  /// In es, this message translates to:
+  /// **'{count} sin copiar'**
+  String queueUncopied(int count);
+
   /// No description provided for @quickConnectHint.
   ///
   /// In es, this message translates to:
@@ -9337,6 +9385,30 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Fuente de la interfaz'**
   String get uiFont;
+
+  /// No description provided for @uncopiedAndMore.
+  ///
+  /// In es, this message translates to:
+  /// **'Y {count} más.'**
+  String uncopiedAndMore(int count);
+
+  /// No description provided for @uncopiedHint.
+  ///
+  /// In es, this message translates to:
+  /// **'El resto está copiado. Cuando los arregles, copia otra vez lo que falte.'**
+  String get uncopiedHint;
+
+  /// No description provided for @uncopiedShow.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver cuáles'**
+  String get uncopiedShow;
+
+  /// No description provided for @uncopiedTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin copiar de «{name}»'**
+  String uncopiedTitle(String name);
 
   /// No description provided for @undo.
   ///

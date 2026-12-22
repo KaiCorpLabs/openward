@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use openward_sftp::transfer::{FILES_AT_ONCE, PART, RESUME_OVERLAP, part_path};
 use openward_sftp::{
-    Direction, Entry, JobState, Kind, Link, OnConflict, Remote, Request, Transfers, join,
+    Direction, Entry, Error, JobState, Kind, Link, OnConflict, Remote, Request, Transfers, join,
 };
 use openward_ssh::client::{self, Auth, Hop, Options, Session, Target};
 use openward_ssh::known_hosts::{KnownHosts, Unknown};
@@ -422,6 +422,24 @@ async fn until(t: &Transfers, id: u64, files: u32) {
     }
 }
 
+/// Waits until job `id` has copied `bytes`; fails if it stops before.
+async fn until_bytes(t: &Transfers, id: u64, bytes: u64) {
+    loop {
+        let v = view(t, id);
+        if v.done >= bytes {
+            return;
+        }
+        assert!(
+            matches!(v.state, JobState::Queued | JobState::Running),
+            "it stopped at {} bytes: {:?} {:?}",
+            v.done,
+            v.state,
+            v.error
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
 /// The `.part` files anywhere below a local folder.
 fn local_parts(root: &Path) -> Vec<PathBuf> {
     openward_sftp::local::walk(root)
@@ -823,7 +841,7 @@ async fn walks_a_folder_several_listings_at_once() {
              && printf z > t/d/z && ln -s a t/dirlink && ln -s a/one t/filelink",
         )
         .await;
-        let walked = s.remote.walk(&join(&s.dir, "t")).await.unwrap();
+        let walked = s.remote.walk(&join(&s.dir, "t")).await.unwrap().found;
         let rels: Vec<&str> = walked.iter().map(|(rel, _)| rel.as_str()).collect();
         // Folders before what they hold, in the order of one listing after
         // another; the link to a folder is not followed.
@@ -854,7 +872,7 @@ async fn walks_a_folder_several_listings_at_once() {
     let w = join(&s.dir, "w");
     sent.take();
     let started = Instant::now();
-    let walked = remote.walk(&w).await.unwrap();
+    let walked = remote.walk(&w).await.unwrap().found;
     let took = started.elapsed();
     assert_eq!(walked.len(), 16 * 3);
     let folders = 1 + 16 * 2;
@@ -863,11 +881,16 @@ async fn walks_a_folder_several_listings_at_once() {
     let one_by_one = rtt * 4 * folders as u32;
     assert!(took < one_by_one / 2, "{took:?}, one by one {one_by_one:?}");
 
-    // One that cannot be read fails the walk, and the session goes on.
+    // One that cannot be read is left out, not listed as if it were empty;
+    // the rest is there. The folder asked for has to be readable.
     s.sh("mkdir w/d17/locked && chmod 000 w/d17/locked").await;
+    let walked = remote.walk(&w).await.unwrap();
+    assert_eq!(walked.found.len(), 16 * 3);
+    let locked = join(&w, "d17/locked");
+    assert_eq!(walked.left_out, [Error::Denied(locked.clone())]);
     assert_eq!(
-        remote.walk(&w).await.map(|walked| walked.len()),
-        Err(openward_sftp::Error::Denied(join(&w, "d17/locked")))
+        remote.walk(&locked).await.map(|walked| walked.found.len()),
+        Err(Error::Denied(locked))
     );
     assert_eq!(remote.list(&join(&w, "d17")).await.unwrap().len(), 2);
     s.sh("chmod 755 w/d17/locked").await;
@@ -1333,19 +1356,33 @@ async fn downloads_refuse_prepared_local_parts_without_touching_their_targets() 
     s.done().await;
 }
 
+/// SF-5: a link never takes a copy out of the folder chosen, neither to read
+/// nor to write. In a folder, what it leads to is left out and named; as the
+/// very destination, nothing can be copied and the job fails.
 #[cfg(unix)]
 #[tokio::test]
 async fn transfers_reject_escaping_links_but_accept_an_explicit_selection() {
     use std::os::unix::fs::symlink;
     let fx = servers!();
     let s = server(&fx, OPENSSH, "local-link-boundary").await;
-    s.sh("mkdir tree; printf remote > tree/child").await;
+    s.sh("mkdir -p tree tree/sub/deep; printf remote > tree/child; \
+          printf remote > tree/sub/child; printf remote > tree/sub/deep/child")
+        .await;
     let (t, l) = (transfers(), link(&s.remote));
     let local = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     let sentinel = outside.path().join("child");
     std::fs::write(&sentinel, b"outside").unwrap();
     let before = std::fs::metadata(&sentinel).unwrap();
+    let untouched = || {
+        assert_eq!(std::fs::read(&sentinel).unwrap(), b"outside");
+        let after = std::fs::metadata(&sentinel).unwrap();
+        assert_eq!(before.permissions(), after.permissions());
+        assert_eq!(before.modified().unwrap(), after.modified().unwrap());
+        let there = std::fs::read_dir(outside.path()).unwrap().count();
+        assert_eq!(there, 1, "nothing written outside");
+    };
+    // The folder it would become is a link out of here: nothing to copy to.
     symlink(outside.path(), local.path().join("tree")).unwrap();
     let down = copy(
         &t,
@@ -1357,14 +1394,44 @@ async fn transfers_reject_escaping_links_but_accept_an_explicit_selection() {
     )
     .await;
     assert_eq!(down.state, JobState::Failed, "{:?}", down.error);
-    assert_eq!(std::fs::read(&sentinel).unwrap(), b"outside");
-    let after = std::fs::metadata(&sentinel).unwrap();
-    assert_eq!(before.permissions(), after.permissions());
-    assert_eq!(before.modified().unwrap(), after.modified().unwrap());
+    assert_eq!(
+        down.error,
+        Some(Error::Outside(path_str(&local.path().join("tree"))))
+    );
+    untouched();
+
+    // One of the folders in it is: that one is left out, with all it holds.
+    let merged = tempfile::tempdir().unwrap();
+    std::fs::create_dir(merged.path().join("tree")).unwrap();
+    symlink(outside.path(), merged.path().join("tree/sub")).unwrap();
+    let down = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "tree"),
+        path_str(merged.path()),
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(down.state, JobState::Done, "{:?}", down.error);
+    assert_eq!((down.files, down.files_done, down.uncopied), (3, 1, 1));
+    assert_eq!(
+        down.uncopied_why,
+        [Error::Outside(path_str(&merged.path().join("tree/sub")))]
+    );
+    assert_eq!(down.done, down.total);
+    assert_eq!(
+        std::fs::read(merged.path().join("tree/child")).unwrap(),
+        b"remote"
+    );
+    untouched();
 
     let selection = local.path().join("selection");
     std::fs::create_dir(&selection).unwrap();
+    std::fs::write(selection.join("mine"), b"mine").unwrap();
     symlink(&sentinel, selection.join("leak")).unwrap();
+    symlink(outside.path(), selection.join("leakdir")).unwrap();
+    symlink("../../../../../../../../etc/hosts", selection.join("up")).unwrap();
     let up = copy(
         &t,
         &l,
@@ -1374,14 +1441,19 @@ async fn transfers_reject_escaping_links_but_accept_an_explicit_selection() {
         OnConflict::Replace,
     )
     .await;
-    assert_eq!(up.state, JobState::Failed, "{:?}", up.error);
-    assert!(
-        s.remote
-            .lstat(&join(&s.dir, "selection"))
-            .await
-            .unwrap()
-            .is_none()
+    assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+    assert_eq!((up.files, up.files_done, up.uncopied), (1, 1, 3));
+    assert_eq!(
+        up.uncopied_why,
+        ["leak", "leakdir", "up"].map(|n| Error::Outside(path_str(&selection.join(n))))
     );
+    let names: Vec<String> = (s.remote.list(&join(&s.dir, "selection")).await)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(names, ["mine"], "nothing of what the links lead to");
+    untouched();
     // Explicitly choosing the link grants that one target; ordinary file
     // selection, whole-file resume and source hashing keep their behavior.
     let up = copy(
@@ -1394,7 +1466,302 @@ async fn transfers_reject_escaping_links_but_accept_an_explicit_selection() {
     )
     .await;
     assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+    assert_eq!(up.uncopied, 0);
     assert_eq!(s.cat("leak").await, b"outside");
+    s.done().await;
+}
+
+/// The reasons of `view` by path relative to `root`, in order.
+fn left_out(view: &openward_sftp::JobView, root: &str) -> Vec<String> {
+    let mut out: Vec<String> = (view.uncopied_why.iter())
+        .map(|e| {
+            let (why, path) = match e {
+                Error::Broken(p) => ("broken", p),
+                Error::Outside(p) => ("outside", p),
+                Error::Special(p) => ("special", p),
+                Error::BadName(p) => ("name", p),
+                Error::Denied(p) => ("denied", p),
+                e => panic!("{e:?}"),
+            };
+            let rel = path.strip_prefix(root).unwrap_or_else(|| panic!("{path}"));
+            // Long enough to tell them.
+            format!("{why} {:.8}", rel.trim_start_matches('/'))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// One thing of a folder that cannot be copied does not stop the rest, up
+/// or down, and resuming does not trip on it again.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
+    use std::os::unix::fs::symlink;
+    let fx = servers!();
+    for port in ALL {
+        let s = server(&fx, port, "left-out").await;
+        let local = tempfile::tempdir().unwrap();
+        let tree = local.path().join("tree");
+        let long = "n".repeat(250);
+        std::fs::create_dir_all(tree.join("sub")).unwrap();
+        std::fs::create_dir(tree.join("shut")).unwrap();
+        std::fs::write(tree.join("shut/in"), b"unreachable").unwrap();
+        std::fs::write(tree.join("sub/ok"), b"ok").unwrap();
+        std::fs::write(tree.join("last"), b"last").unwrap();
+        std::fs::write(tree.join("denied"), b"unreadable").unwrap();
+        // It fits, but not with what a part adds to it.
+        std::fs::write(tree.join(&long), b"long").unwrap();
+        symlink("missing", tree.join("broken")).unwrap();
+        symlink("sub/ok", tree.join("inside")).unwrap();
+        let fifo = std::process::Command::new("mkfifo")
+            .arg(tree.join("pipe"))
+            .status();
+        assert!(fifo.unwrap().success());
+        symlink("pipe", tree.join("topipe")).unwrap();
+        set_mode(&tree.join("shut"), 0o000);
+        set_mode(&tree.join("denied"), 0o000);
+        let (t, l) = (transfers(), link(&s.remote));
+        let limit = Duration::from_secs(30);
+        let up = copy(
+            &t,
+            &l,
+            Direction::Upload,
+            path_str(&tree),
+            &s.dir,
+            OnConflict::Replace,
+        );
+        let up = tokio::time::timeout(limit, up).await.expect("no hang");
+        set_mode(&tree.join("shut"), 0o700);
+        set_mode(&tree.join("denied"), 0o600);
+        assert_eq!(up.state, JobState::Done, "port {port}: {:?}", up.error);
+        assert_eq!(
+            left_out(&up, &path_str(&tree)),
+            [
+                "broken broken",
+                "denied denied",
+                "denied shut",
+                "name nnnnnnnn",
+                "special topipe"
+            ],
+            "port {port}"
+        );
+        assert_eq!((up.uncopied, up.files_done, up.skipped), (5, 3, 0));
+        assert_eq!(up.done, up.total, "port {port}");
+        for (rel, data) in [("sub/ok", "ok"), ("last", "last"), ("inside", "ok")] {
+            assert_eq!(s.cat(&format!("tree/{rel}")).await, data.as_bytes());
+        }
+        assert_eq!(s.files_below("tree").await, 3, "port {port}");
+        assert!(s.parts_below("tree").await.is_empty());
+        assert!(s.entry("tree/shut").await.is_none(), "no empty stand-in");
+
+        // The other way: the server's.
+        s.sh(&format!(
+            "mkdir -p far/sub far/shut && printf ok > far/sub/ok && printf last > far/last \
+             && printf no > far/denied && printf no > far/shut/in && printf long > far/{long} \
+             && ln -s missing far/broken && ln -s sub/ok far/inside && ln -s /dev/null far/dev \
+             && mkfifo far/pipe && ln -s pipe far/topipe && chmod 000 far/shut far/denied"
+        ))
+        .await;
+        let back = tempfile::tempdir().unwrap();
+        let down = copy(
+            &t,
+            &l,
+            Direction::Download,
+            join(&s.dir, "far"),
+            path_str(back.path()),
+            OnConflict::Replace,
+        );
+        let down = tokio::time::timeout(limit, down).await.expect("no hang");
+        assert_eq!(down.state, JobState::Done, "port {port}: {:?}", down.error);
+        assert_eq!(
+            left_out(&down, &join(&s.dir, "far")),
+            [
+                "broken broken",
+                "denied denied",
+                "denied shut",
+                "name nnnnnnnn",
+                "special dev",
+                "special topipe"
+            ],
+            "port {port}"
+        );
+        assert_eq!((down.uncopied, down.files_done), (6, 3));
+        assert_eq!(down.done, down.total, "port {port}");
+        let got = back.path().join("far");
+        assert_eq!(std::fs::read(got.join("sub/ok")).unwrap(), b"ok");
+        assert_eq!(std::fs::read(got.join("inside")).unwrap(), b"ok");
+        assert_eq!(std::fs::read(got.join("last")).unwrap(), b"last");
+        assert_eq!(std::fs::read_dir(&got).unwrap().count(), 3, "port {port}");
+        s.sh("chmod 700 far/shut").await;
+        s.done().await;
+    }
+}
+
+/// What was left out stays so when the job goes on after a stop, once.
+/// What is not one thing's fault still fails the job: the connection, the
+/// folder chosen to copy into.
+#[cfg(unix)]
+#[tokio::test]
+async fn resuming_does_not_trip_on_what_was_left_out() {
+    use std::os::unix::fs::symlink;
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "left-out-resume").await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    symlink("missing", tree.join("a-broken")).unwrap();
+    std::fs::write(tree.join("b-denied"), b"unreadable").unwrap();
+    set_mode(&tree.join("b-denied"), 0o000);
+    std::fs::write(tree.join("c-big"), pattern(48 << 20, 3)).unwrap();
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let (t, l) = (transfers(), link(&remote));
+    let id = t.add(
+        Arc::clone(&l),
+        Request {
+            direction: Direction::Upload,
+            source: path_str(&tree),
+            dest_dir: s.dir.clone(),
+            on_conflict: OnConflict::Newer,
+        },
+    );
+    until_bytes(&t, id, 4 << 20).await;
+    far.cut();
+    let failed = t.wait(id).await.unwrap();
+    assert_eq!(
+        (failed.state, failed.error),
+        (JobState::Failed, Some(Error::Lost))
+    );
+    l.set(Some(Arc::clone(&s.remote)));
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    assert_eq!((done.files_done, done.uncopied), (1, 2));
+    assert_eq!(
+        done.uncopied_why,
+        [
+            Error::Broken(path_str(&tree.join("a-broken"))),
+            Error::Denied(path_str(&tree.join("b-denied")))
+        ]
+    );
+
+    s.sh("mkdir readonly && chmod 555 readonly").await;
+    let refused = copy(
+        &t,
+        &link(&s.remote),
+        Direction::Upload,
+        path_str(&tree),
+        join(&s.dir, "readonly"),
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(refused.state, JobState::Failed);
+    s.sh("chmod 755 readonly").await;
+    // Chosen by itself, what cannot be copied is the job's failure.
+    for name in ["a-broken", "b-denied"] {
+        let alone = copy(
+            &t,
+            &link(&s.remote),
+            Direction::Upload,
+            path_str(&tree.join(name)),
+            &s.dir,
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!((alone.state, alone.uncopied), (JobState::Failed, 0));
+    }
+    s.done().await;
+}
+
+/// A file of another owner is written over where it is. Cut half way, the
+/// server's is short and newer than ours: "only if newer" must not take it
+/// for done, and the job says which file it left so.
+#[tokio::test]
+async fn an_upload_cut_while_writing_in_place_is_finished_not_skipped() {
+    let fx = servers!();
+    // Not the server where the other test writes the same file.
+    const PORT: u16 = 22092;
+    let s = server(&fx, PORT, "in-place-cut").await;
+    let shared = "/srv/shared/notes.txt";
+    let theirs = s.remote.owner_ids(shared).await.unwrap();
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("notes.txt");
+    let data = pattern(48 << 20, 7);
+    std::fs::write(&file, &data).unwrap();
+    // Newer than the server's by a second, and older than anything written
+    // from now on.
+    let was = s.remote.stat(shared).await.unwrap().unwrap().modified;
+    let newer = std::time::UNIX_EPOCH + Duration::from_secs(was.unwrap() as u64 + 1);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(newer)
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let far = Far::new(PORT, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let (t, l) = (transfers(), link(&remote));
+    let request = |on_conflict| Request {
+        direction: Direction::Upload,
+        source: path_str(&file),
+        dest_dir: "/srv/shared".into(),
+        on_conflict,
+    };
+    let id = t.add(Arc::clone(&l), request(OnConflict::Newer));
+    until_bytes(&t, id, 4 << 20).await;
+    far.cut();
+    let cut = Instant::now();
+    let failed = t.wait(id).await.unwrap();
+    assert!(
+        cut.elapsed() < Duration::from_secs(20),
+        "it does not wait for answers that cannot come: {:?}",
+        cut.elapsed()
+    );
+    assert_eq!(
+        (failed.state, failed.error),
+        (JobState::Failed, Some(Error::Lost))
+    );
+    let there = s.remote.stat(shared).await.unwrap().unwrap();
+    assert!(there.size < data.len() as u64, "cut half way");
+    assert!(there.modified > was.map(|t| t + 1), "and newer than ours");
+    assert_eq!(failed.incomplete, [shared]);
+
+    // Paused half way too: the same.
+    l.set(Some(Arc::clone(&s.remote)));
+    t.resume(id);
+    until_bytes(&t, id, 4 << 20).await;
+    t.pause(id);
+    assert_eq!(view(&t, id).incomplete, [shared]);
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    assert_eq!((done.files_done, done.skipped), (1, 0));
+    assert!(done.incomplete.is_empty());
+    let out = s.ssh.exec(&format!("cat {shared}")).await.unwrap();
+    assert!(out.stdout == data, "the whole file is there");
+    assert_eq!(s.remote.owner_ids(shared).await.unwrap(), theirs);
+
+    // Cancelled: nothing will finish it, and it says so.
+    let id = t.add(Arc::clone(&l), request(OnConflict::Replace));
+    until_bytes(&t, id, 4 << 20).await;
+    t.cancel(id);
+    let cancelled = view(&t, id);
+    assert_eq!(cancelled.state, JobState::Cancelled);
+    assert_eq!(cancelled.incomplete, [shared]);
+    // As it was for the next run.
+    std::fs::write(&file, b"short again").unwrap();
+    let last = copy(
+        &t,
+        &l,
+        Direction::Upload,
+        path_str(&file),
+        "/srv/shared",
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(last.state, JobState::Done, "{:?}", last.error);
     s.done().await;
 }
 
@@ -1503,7 +1870,7 @@ async fn a_link_without_a_session_fails_and_resumes_later() {
     );
     let failed = t.wait(id).await.unwrap();
     assert_eq!(failed.state, JobState::Failed);
-    assert_eq!(failed.error, Some(openward_sftp::Error::Lost));
+    assert_eq!(failed.error, Some(Error::Lost));
     assert_eq!(failed.host, "web-1");
     // The connection comes back: the same job goes on.
     l.set(Some(Arc::clone(&s.remote)));
@@ -1887,7 +2254,7 @@ async fn a_folder_goes_on_after_the_connection_drops() {
         let failed = t.wait(id).await.unwrap();
         assert_eq!(
             (failed.state, failed.error),
-            (JobState::Failed, Some(openward_sftp::Error::Lost))
+            (JobState::Failed, Some(Error::Lost))
         );
         assert!(failed.files_done < 300);
         let (ssh, remote) = far.remote(&fx, &sent).await;
@@ -2030,7 +2397,7 @@ async fn measure_many_small_files_far_away() {
 
     // What a download does first, alone: walk the folder.
     let started = Instant::now();
-    let walked = remote.walk(&join(&s.dir, "tree")).await.unwrap();
+    let walked = remote.walk(&join(&s.dir, "tree")).await.unwrap().found;
     let (walk_time, walk_sent) = (started.elapsed(), sent.take());
     assert_eq!(
         walked.iter().filter(|(_, e)| e.kind == Kind::File).count(),

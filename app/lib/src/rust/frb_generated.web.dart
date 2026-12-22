@@ -543,6 +543,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FileEntry> dco_decode_list_file_entry(dynamic raw);
 
   @protected
+  List<FileError> dco_decode_list_file_error(dynamic raw);
+
+  @protected
   List<FoundProgram> dco_decode_list_found_program(dynamic raw);
 
   @protected
@@ -1674,6 +1677,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FileEntry> sse_decode_list_file_entry(SseDeserializer deserializer);
+
+  @protected
+  List<FileError> sse_decode_list_file_error(SseDeserializer deserializer);
 
   @protected
   List<FoundProgram> sse_decode_list_found_program(
@@ -3098,6 +3104,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_file_entry(
     List<FileEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_error(
+    List<FileError> self,
     SseSerializer serializer,
   );
 

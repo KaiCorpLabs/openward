@@ -1411,6 +1411,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get featureX11 => 'el reenvío de X11';
 
   @override
+  String fileBadName(String path) {
+    return 'Nombre no admitido en el destino: $path';
+  }
+
+  @override
+  String fileBroken(String path) {
+    return 'Enlace roto: $path';
+  }
+
+  @override
   String fileChanged(String path) {
     return '$path cambió mientras se copiaba.';
   }
@@ -1438,6 +1448,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get fileOther => 'Algo ha fallado con el archivo (más en «Detalles»).';
+
+  @override
+  String fileOutside(String path) {
+    return 'Enlace hacia fuera de la carpeta: $path';
+  }
+
+  @override
+  String fileSpecial(String path) {
+    return 'No es un archivo ni una carpeta: $path';
+  }
 
   @override
   String get filledInEachPane => 'También se rellenan solas, en cada panel:';
@@ -2132,6 +2152,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String jobDoneUncopied(int count, String size) {
+    return 'Hecho, con $count sin copiar · $size';
+  }
+
+  @override
   String get jobFailed => 'Ha fallado';
 
   @override
@@ -2143,6 +2168,11 @@ class AppLocalizationsEs extends AppLocalizations {
       one: 'carpeta, 1 fichero',
     );
     return '$_temp0';
+  }
+
+  @override
+  String jobIncomplete(String path) {
+    return 'A medias en el servidor: $path';
   }
 
   @override
@@ -2177,6 +2207,11 @@ class AppLocalizationsEs extends AppLocalizations {
       one: '1 ya estaba',
     );
     return '$_temp0';
+  }
+
+  @override
+  String jobUncopiedMore(String first, int count) {
+    return '$first, y $count más';
   }
 
   @override
@@ -4378,6 +4413,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String queueUncopied(int count) {
+    return '$count sin copiar';
+  }
+
+  @override
   String get quickConnectHint =>
       'usuario@servidor:puerto o el nombre de un host';
 
@@ -5988,6 +6028,23 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get uiFont => 'Fuente de la interfaz';
+
+  @override
+  String uncopiedAndMore(int count) {
+    return 'Y $count más.';
+  }
+
+  @override
+  String get uncopiedHint =>
+      'El resto está copiado. Cuando los arregles, copia otra vez lo que falte.';
+
+  @override
+  String get uncopiedShow => 'Ver cuáles';
+
+  @override
+  String uncopiedTitle(String name) {
+    return 'Sin copiar de «$name»';
+  }
 
   @override
   String get undo => 'Deshacer';

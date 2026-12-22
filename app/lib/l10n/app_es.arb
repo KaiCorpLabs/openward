@@ -1180,6 +1180,22 @@
   "featureTabbyVault": "una clave del almacén de Tabby",
   "featureTelnetProxy": "un proxy Telnet",
   "featureX11": "el reenvío de X11",
+  "fileBadName": "Nombre no admitido en el destino: {path}",
+  "@fileBadName": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "fileBroken": "Enlace roto: {path}",
+  "@fileBroken": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "fileChanged": "{path} cambió mientras se copiaba.",
   "@fileChanged": {
     "placeholders": {
@@ -1215,6 +1231,22 @@
     }
   },
   "fileOther": "Algo ha fallado con el archivo (más en «Detalles»).",
+  "fileOutside": "Enlace hacia fuera de la carpeta: {path}",
+  "@fileOutside": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSpecial": "No es un archivo ni una carpeta: {path}",
+  "@fileSpecial": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "filledInEachPane": "También se rellenan solas, en cada panel:",
   "filterFolder": "Filtrar en esta carpeta",
   "filterHostsAndGroups": "Filtrar hosts y grupos",
@@ -1684,12 +1716,31 @@
       }
     }
   },
+  "jobDoneUncopied": "Hecho, con {count} sin copiar · {size}",
+  "@jobDoneUncopied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "jobFailed": "Ha fallado",
   "jobFolder": "{count, plural, =1{carpeta, 1 fichero} other{carpeta, {count} ficheros}}",
   "@jobFolder": {
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "jobIncomplete": "A medias en el servidor: {path}",
+  "@jobIncomplete": {
+    "placeholders": {
+      "path": {
+        "type": "String"
       }
     }
   },
@@ -1738,6 +1789,17 @@
   "jobSkipped": "{count, plural, =1{1 ya estaba} other{{count} ya estaban}}",
   "@jobSkipped": {
     "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "jobUncopiedMore": "{first}, y {count} más",
+  "@jobUncopiedMore": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
       "count": {
         "type": "int"
       }
@@ -3214,6 +3276,14 @@
       }
     }
   },
+  "queueUncopied": "{count} sin copiar",
+  "@queueUncopied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "quickConnectHint": "usuario@servidor:puerto o el nombre de un host",
   "quickConnectInvalid": "Escribe una dirección como usuario@servidor:puerto.",
   "quit": "Salir",
@@ -4292,6 +4362,24 @@
   "typeOnly": "Solo escribe",
   "uiColors": "Colores de la interfaz",
   "uiFont": "Fuente de la interfaz",
+  "uncopiedAndMore": "Y {count} más.",
+  "@uncopiedAndMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "uncopiedHint": "El resto está copiado. Cuando los arregles, copia otra vez lo que falte.",
+  "uncopiedShow": "Ver cuáles",
+  "uncopiedTitle": "Sin copiar de «{name}»",
+  "@uncopiedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "undo": "Deshacer",
   "unknownKeyType": "Tipo desconocido",
   "unreadableItems": "{count, plural, =1{Un elemento lo guardó una versión más nueva de OpenWard: no se ve aquí, pero sigue en tus datos tal cual.} other{{count} elementos los guardó una versión más nueva de OpenWard: no se ven aquí, pero siguen en tus datos tal cual.}}",

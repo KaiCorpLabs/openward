@@ -1410,6 +1410,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get featureX11 => 'X11 forwarding';
 
   @override
+  String fileBadName(String path) {
+    return 'Name not allowed at the destination: $path';
+  }
+
+  @override
+  String fileBroken(String path) {
+    return 'Broken link: $path';
+  }
+
+  @override
   String fileChanged(String path) {
     return '$path changed while it was being copied.';
   }
@@ -1438,6 +1448,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get fileOther =>
       'Something went wrong with the file (more in Details).';
+
+  @override
+  String fileOutside(String path) {
+    return 'Link out of the folder: $path';
+  }
+
+  @override
+  String fileSpecial(String path) {
+    return 'Neither a file nor a folder: $path';
+  }
 
   @override
   String get filledInEachPane => 'Also filled in on their own, in each pane:';
@@ -2130,6 +2150,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String jobDoneUncopied(int count, String size) {
+    return 'Done, $count not copied · $size';
+  }
+
+  @override
   String get jobFailed => 'Failed';
 
   @override
@@ -2141,6 +2166,11 @@ class AppLocalizationsEn extends AppLocalizations {
       one: 'folder, 1 file',
     );
     return '$_temp0';
+  }
+
+  @override
+  String jobIncomplete(String path) {
+    return 'Half written on the server: $path';
   }
 
   @override
@@ -2175,6 +2205,11 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '1 was already there',
     );
     return '$_temp0';
+  }
+
+  @override
+  String jobUncopiedMore(String first, int count) {
+    return '$first, and $count more';
   }
 
   @override
@@ -4363,6 +4398,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String queueUncopied(int count) {
+    return '$count not copied';
+  }
+
+  @override
   String get quickConnectHint => 'user@server:port or a host\'s name';
 
   @override
@@ -5963,6 +6003,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uiFont => 'Interface font';
+
+  @override
+  String uncopiedAndMore(int count) {
+    return 'And $count more.';
+  }
+
+  @override
+  String get uncopiedHint =>
+      'Everything else was copied. Once you fix them, copy what is missing again.';
+
+  @override
+  String get uncopiedShow => 'See which';
+
+  @override
+  String uncopiedTitle(String name) {
+    return 'Not copied from “$name”';
+  }
 
   @override
   String get undo => 'Undo';

@@ -221,6 +221,18 @@ enum FileErrorKind {
   /// The connection is gone; it may come back.
   lost,
   changed,
+
+  /// A link to nothing.
+  broken,
+
+  /// A link out of the chosen folder, which is not followed.
+  outside,
+
+  /// Neither a file nor a folder: a device, a pipe.
+  special,
+
+  /// A name the system it goes to, or the server, does not take.
+  badName,
   other,
 }
 
@@ -246,6 +258,17 @@ class TransferView {
   final int filesDone;
   final int skipped;
 
+  /// What of the folder could not be copied and was left out; a folder
+  /// counts once, with all it holds.
+  final int uncopied;
+
+  /// Which, and why: the first ones, if they are many.
+  final List<FileError> uncopiedWhy;
+
+  /// Files on the server written over where they are and not whole yet: of
+  /// a job that stopped, they hold only part of the copy.
+  final List<String> incomplete;
+
   /// Bytes; 0 until counted.
   final PlatformInt64 total;
   final PlatformInt64 done;
@@ -269,6 +292,9 @@ class TransferView {
     required this.files,
     required this.filesDone,
     required this.skipped,
+    required this.uncopied,
+    required this.uncopiedWhy,
+    required this.incomplete,
     required this.total,
     required this.done,
     required this.rate,
@@ -289,6 +315,9 @@ class TransferView {
       files.hashCode ^
       filesDone.hashCode ^
       skipped.hashCode ^
+      uncopied.hashCode ^
+      uncopiedWhy.hashCode ^
+      incomplete.hashCode ^
       total.hashCode ^
       done.hashCode ^
       rate.hashCode ^
@@ -311,6 +340,9 @@ class TransferView {
           files == other.files &&
           filesDone == other.filesDone &&
           skipped == other.skipped &&
+          uncopied == other.uncopied &&
+          uncopiedWhy == other.uncopiedWhy &&
+          incomplete == other.incomplete &&
           total == other.total &&
           done == other.done &&
           rate == other.rate &&
