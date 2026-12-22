@@ -423,6 +423,34 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   // --------------------------------------------------------------- keyboard
 
+  /// Keys of the pane's that mean something else to a text field.
+  static bool _writes(LogicalKeyboardKey k, {required bool cmd}) =>
+      k == LogicalKeyboardKey.enter ||
+      k == LogicalKeyboardKey.numpadEnter ||
+      k == LogicalKeyboardKey.backspace ||
+      k == LogicalKeyboardKey.delete ||
+      cmd && (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+
+  /// The side was the one with the keyboard at the last build.
+  bool _wasActive = false;
+
+  /// Gives this side the keyboard when it becomes the active one, or when
+  /// nothing has it. Never takes it from elsewhere: the pane is built again
+  /// at each piece of news from the connection, and the user may be typing
+  /// in a dialog over it or in a field beside it.
+  void _followActive() {
+    final active = _c.active == widget.side;
+    final became = active && !_wasActive;
+    _wasActive = active;
+    if (!active) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _c.active != widget.side || _focus.hasFocus) return;
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      final at = FocusManager.instance.primaryFocus;
+      if (became || at == null || at is FocusScopeNode) _focus.requestFocus();
+    });
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -430,6 +458,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final k = event.logicalKey;
     final keys = HardwareKeyboard.instance;
     final cmd = isApple ? keys.isMetaPressed : keys.isControlPressed;
+    // The keys come here on their way up from whatever in the pane has the
+    // focus. A card's field or a button keeps its own; the filter keeps
+    // those that write, and leaves the rest: the arrows move among the
+    // files it leaves.
+    if (_filterFocus.hasPrimaryFocus) {
+      if (_writes(k, cmd: cmd)) return KeyEventResult.ignored;
+    } else if (!_focus.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
     final shift = keys.isShiftPressed;
     final one = _pane.selection.length == 1 ? _pane.selection.first : null;
     void move(int d) {
@@ -608,14 +645,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final pane = _pane;
     final focused = _c.active == widget.side;
-    if (focused && !_focus.hasFocus && !_filterFocus.hasFocus) {
-      // Tab between sides moves the keyboard here.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _c.active == widget.side && !_filterFocus.hasFocus) {
-          _focus.requestFocus();
-        }
-      });
-    }
+    _followActive();
     final card = _remote ? _connectionCard() : null;
     Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
