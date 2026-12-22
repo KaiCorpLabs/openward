@@ -25,7 +25,7 @@ esac
 dir="${RUNNER_TEMP:-/tmp}/zig"
 mkdir -p "$dir"
 cd "$dir"
-curl -fsSLo "$name.$ext" "https://ziglang.org/download/$version/$name.$ext"
+curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$name.$ext" "https://ziglang.org/download/$version/$name.$ext"
 if command -v sha256sum >/dev/null; then
   echo "$sha  $name.$ext" | sha256sum -c -
 else

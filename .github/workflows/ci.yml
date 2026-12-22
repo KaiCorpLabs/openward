@@ -1,7 +1,8 @@
 name: CI
 
-# The `systems` job decides where the matrix runs. While the repository is
-# public, Actions minutes are free: the three systems on every push and PR.
+# The `systems` job decides where the matrix runs (pick-systems.sh). While
+# the repository is public, Actions minutes are free: the three systems on
+# every push and PR, and Linux alone for a PR that only touches documents.
 # If it goes private again, minutes are billed (macOS counts 10x, Windows
 # 2x), and it falls back by itself to:
 # - pushes to main and PRs: Linux only (with the iOS/Android compile check);
@@ -10,10 +11,14 @@ name: CI
 # - the weekly run: the three systems.
 # «Run workflow» runs on the systems chosen (the three by default); on a tag
 # with the three, it also leaves a draft release with the three packages.
+# The spikes have their own workflow (spikes.yml).
 on:
   push:
     branches: [main]
     tags: ["v*"]
+    # Not looked at for tags. A PR with documents alone does run, on Linux:
+    # the checks that main requires have to report.
+    paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
   schedule:
     - cron: "0 5 * * 1"
@@ -25,6 +30,14 @@ on:
         options: [all, linux-windows, linux]
         default: all
 
+# A new push to a PR stops the run of the one before: macOS runners are few,
+# and a queue of old runs leaves the new ones without. Pushes to main are
+# never stopped, except by a version tag on the same commit, whose run does
+# the same and more.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.sha || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref_type == 'tag' }}
+
 permissions:
   contents: read
 
@@ -32,6 +45,10 @@ jobs:
   systems:
     name: Which systems
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       os: ${{ steps.pick.outputs.os }}
     steps:
@@ -39,6 +56,18 @@ jobs:
       # What decides whether the rest is good has its own tests.
       - name: Tests of the CI's scripts
         run: python3 -m unittest discover -s .github/scripts
+      - name: Whether only documents change
+        id: docs
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.number }}/files
+        run: |
+          # On its own line: if the question fails, so does the step.
+          files="$(gh api --paginate "$FILES" --jq '.[] | .filename, .previous_filename // empty')"
+          code="$(grep -cvE '^docs/|\.md$' <<< "$files" || true)"
+          echo "$code files that are not documents"
+          echo "only=$([[ "$code" == 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - id: pick
         env:
           EVENT: ${{ github.event_name }}
@@ -46,19 +75,8 @@ jobs:
           ASKED: ${{ inputs.systems }}
           # Empty in the weekly run's event: it runs the three anyway.
           PRIVATE: ${{ github.event.repository.private }}
-        run: |
-          all='["ubuntu-latest","macos-latest","windows-latest"]'
-          some='["ubuntu-latest","windows-latest"]'
-          linux='["ubuntu-latest"]'
-          [[ "$PRIVATE" == false && "$EVENT" != workflow_dispatch ]] && EVENT=public
-          case "$EVENT:$ASKED" in
-            public:*) os="$all" ;;
-            schedule:* | workflow_dispatch:all | workflow_dispatch:) os="$all" ;;
-            workflow_dispatch:linux-windows) os="$some" ;;
-            push:*) if [[ "$REF" == refs/tags/v* ]]; then os="$some"; else os="$linux"; fi ;;
-            *) os="$linux" ;;
-          esac
-          echo "os=$os" | tee -a "$GITHUB_OUTPUT"
+          DOCS_ONLY: ${{ steps.docs.outputs.only }}
+        run: .github/scripts/pick-systems.sh
 
   core:
     name: Rust core (${{ matrix.os }})
@@ -68,6 +86,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.systems.outputs.os) }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     # Bash on Windows too: PowerShell does not stop when a command in a
     # step fails, and the step takes the last one's exit code, so a test
     # that failed on Windows went by green.
@@ -81,17 +100,21 @@ jobs:
       # script checks before reusing a build (its .build-key): the commit,
       # the script and the Zig it installs. A key with the commit alone
       # kept a stale build that was rebuilt on every run and never saved.
+      # With the library there, neither Zig nor the script are needed.
       - name: Cache location
         shell: bash
         run: echo "OPENWARD_CACHE=$RUNNER_TEMP/openward" >> "$GITHUB_ENV"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ghostty
         with:
           path: ${{ runner.temp }}/openward/ghostty/build
           key: libghostty-vt-${{ runner.os }}-${{ hashFiles('core/crates/openward-ghostty/GHOSTTY_COMMIT', 'core/crates/openward-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
       - name: Install Zig
+        if: steps.ghostty.outputs.cache-hit != 'true'
         shell: bash
         run: .github/scripts/install-zig.sh
       - name: Build libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
         shell: bash
         run: core/crates/openward-ghostty/build-libghostty.sh
       - name: Install toolchain from rust-toolchain.toml
@@ -101,9 +124,13 @@ jobs:
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: .github/scripts/apt-install.sh --no-install-recommends libudev-dev
+      # In every job: main saves, the rest only read. A PR's cache is of use
+      # to nobody else, and GitHub keeps 10 GB in all: past that it drops
+      # the oldest, libghostty-vt's among them.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: core
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format
         working-directory: core
         run: |
@@ -161,12 +188,15 @@ jobs:
       - name: Cache location
         run: echo "OPENWARD_CACHE=$RUNNER_TEMP/openward" >> "$GITHUB_ENV"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ghostty
         with:
           path: ${{ runner.temp }}/openward/ghostty/build
           key: libghostty-vt-android-${{ hashFiles('core/crates/openward-ghostty/GHOSTTY_COMMIT', 'core/crates/openward-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
       - name: Install Zig
+        if: steps.ghostty.outputs.cache-hit != 'true'
         run: .github/scripts/install-zig.sh
       - name: Build libghostty-vt for Android
+        if: steps.ghostty.outputs.cache-hit != 'true'
         run: |
           core/crates/openward-ghostty/build-libghostty.sh aarch64-linux-android
           core/crates/openward-ghostty/build-libghostty.sh x86_64-linux-android
@@ -178,6 +208,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: core
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Check iOS
         working-directory: core
         run: |
@@ -203,11 +234,14 @@ jobs:
         with:
           flutter-version: ${{ steps.flutter.outputs.version }}
           channel: stable
-          cache: true
+          # Not the SDK: 2 GB per system to save under 40 seconds.
+          cache: false
+          pub-cache: true
       - name: Configure Maven repositories for Android
         run: install -D -m 644 .github/scripts/android-repositories.init.gradle "$HOME/.gradle/init.d/openward-repositories.init.gradle"
       - name: Cache Gradle dependencies for Android
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches/modules-2/files-2.1
@@ -219,135 +253,14 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           flutter build apk --debug --target-platform android-arm64
-
-  termbench:
-    name: Spike S1 benchmark smoke test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install toolchain from rust-toolchain.toml
-        working-directory: spikes/s1-terminal/termbench
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Save the Gradle dependencies
+        if: github.ref == 'refs/heads/main' && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          workspaces: spikes/s1-terminal/termbench
-      - name: Lint
-        working-directory: spikes/s1-terminal/termbench
-        run: |
-          cargo fmt -- --check
-          cargo clippy --all-targets -- -D warnings
-      - name: Smoke run
-        run: make bench
-
-  ssh:
-    name: Spike S2 SSH (${{ matrix.os }})
-    needs: systems
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.systems.outputs.os) }}
-    runs-on: ${{ matrix.os }}
-    # Bash on Windows too, as in the core's job.
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install toolchain from rust-toolchain.toml
-        working-directory: spikes/s2-ssh/sshprobe
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: spikes/s2-ssh/sshprobe
-      - name: Lint and unit tests
-        working-directory: spikes/s2-ssh/sshprobe
-        run: |
-          cargo fmt -- --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
-      # Real servers (OpenSSH 8.9, 9.2, 10.0 and Dropbear) in containers.
-      - name: Interoperability matrix
-        if: runner.os == 'Linux'
-        env:
-          S2_RUNTIME: docker
-        run: |
-          spikes/s2-ssh/servers/up.sh
-          cd spikes/s2-ssh/sshprobe && cargo run --release -- matrix
-      - name: Stop servers
-        if: always() && runner.os == 'Linux'
-        env:
-          S2_RUNTIME: docker
-        run: spikes/s2-ssh/servers/down.sh
-
-  hpke:
-    name: Spike S6 HPKE (${{ matrix.os }})
-    needs: systems
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.systems.outputs.os) }}
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: spikes/s6-hpke/hpkebench
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install toolchain from rust-toolchain.toml
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: spikes/s6-hpke/hpkebench
-      - name: Lint
-        run: |
-          cargo fmt -- --check
-          cargo clippy --all-targets -- -D warnings
-      # A vector or an interop check that fails, fails the job; the timings
-      # are for the results (docs/spikes/S6-hpke.md).
-      - name: Vectors, interop and timings
-        run: cargo run --release -- --json "$RUNNER_TEMP/s6-${{ runner.os }}-${{ runner.arch }}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: s6-hpke-${{ runner.os }}-${{ runner.arch }}
-          path: ${{ runner.temp }}/s6-${{ runner.os }}-${{ runner.arch }}.json
-          retention-days: 14
-
-  sync:
-    name: Spike S4 sync (${{ matrix.os }})
-    needs: systems
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.systems.outputs.os) }}
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: spikes/s4-sync/syncsim
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install toolchain from rust-toolchain.toml
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: spikes/s4-sync/syncsim
-      - name: Lint
-        run: |
-          cargo fmt -- --check
-          cargo clippy --all-targets -- -D warnings
-      # The envelope, the clock, and convergence with proptest (2,000 random
-      # runs of three devices, with pruned logs and skewed clocks).
-      - name: Tests
-        run: cargo test
-      # A field-clock run that diverges or loses a write fails the job; the
-      # rest is for the results (docs/spikes/S4-sync.md).
-      - name: Sizes, unlock and 10,000 writes
-        run: cargo run --release -- --json "$RUNNER_TEMP/s4-${{ runner.os }}-${{ runner.arch }}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: s4-sync-${{ runner.os }}-${{ runner.arch }}
-          path: ${{ runner.temp }}/s4-${{ runner.os }}-${{ runner.arch }}.json
-          retention-days: 14
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
 
   app:
     name: App (${{ matrix.os }})
@@ -373,12 +286,15 @@ jobs:
           echo "OPENWARD_SHOTS=$RUNNER_TEMP/openward-shots" >> "$GITHUB_ENV"
       # Its own key: on macOS it also holds the Intel build of the library.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ghostty
         with:
           path: ${{ runner.temp }}/openward/ghostty/build
           key: libghostty-vt-app-${{ runner.os }}-${{ hashFiles('core/crates/openward-ghostty/GHOSTTY_COMMIT', 'core/crates/openward-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
       - name: Install Zig
+        if: steps.ghostty.outputs.cache-hit != 'true'
         run: .github/scripts/install-zig.sh
       - name: Build libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
         run: |
           core/crates/openward-ghostty/build-libghostty.sh
           if [[ "$RUNNER_OS" == macOS ]]; then
@@ -387,6 +303,18 @@ jobs:
       - name: Install Rust from rust-toolchain.toml
         working-directory: core
         run: rustup show
+      # cargokit builds the core in folders of its own, inside the app's
+      # build: without them this job compiled it from nothing, in debug for
+      # the tests and in release for the package.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core -> ../app/build/linux/x64/debug/plugins/openward_ffi/cargokit_build
+            core -> ../app/build/linux/x64/release/plugins/openward_ffi/cargokit_build
+            core -> ../app/build/windows/x64/plugins/openward_ffi/cargokit_build
+            core -> ../app/build/macos/Build/Intermediates.noindex/Runner.build/Debug/Runner.build
+            core -> ../app/build/macos/Build/Intermediates.noindex/Runner.build/Release/Runner.build
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Ensure unzip is available for the Flutter SDK
         if: runner.os == 'Windows'
         run: |
@@ -400,7 +328,9 @@ jobs:
         with:
           flutter-version: ${{ steps.flutter.outputs.version }}
           channel: stable
-          cache: true
+          # Not the SDK: 2 GB per system to save under 40 seconds.
+          cache: false
+          pub-cache: true
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -532,6 +462,7 @@ jobs:
   deny:
     name: Dependency licenses and advisories
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install toolchain from rust-toolchain.toml

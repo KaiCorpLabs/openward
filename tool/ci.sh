@@ -82,6 +82,9 @@ restore_locks() {
 }
 trap restore_locks EXIT
 
+step "the CI's scripts"
+python3 -m unittest discover -s .github/scripts
+
 step "libghostty-vt"
 core/crates/openward-ghostty/build-libghostty.sh
 
