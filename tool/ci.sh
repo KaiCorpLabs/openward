@@ -6,6 +6,10 @@
 #   tool/ci.sh --quick   # without the window tests, for each commit
 #   tool/ci.sh --check   # exit 0 if HEAD has a full passing run
 #
+# Everything it checks, GitHub Actions does too, except what needs a Mac
+# with Xcode: the core and the app for iOS, and the window tests on macOS,
+# of which Actions runs only some. A change to either, try it here.
+#
 # A full run on a clean tree leaves a note on HEAD (git notes --ref=ci),
 # which --check looks for. The S2 test servers are started and stopped
 # here, and the SSH tests fail instead of skipping without them.
@@ -78,19 +82,17 @@ restore_locks() {
 }
 trap restore_locks EXIT
 
+step "the CI's scripts"
+python3 -m unittest discover -s .github/scripts
+
 step "libghostty-vt"
 core/crates/openward-ghostty/build-libghostty.sh
 
 step "Rust: format and lints"
-# The Flutter builds (cargokit) use the toolchain the core pins.
-toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' core/rust-toolchain.toml)"
-if grep -n 'toolchain:' core/crates/openward-ffi/cargokit.yaml | grep -v "\"$toolchain\""; then
-  echo "error: cargokit.yaml does not use Rust $toolchain (core/rust-toolchain.toml)" >&2
-  exit 1
-fi
+tool/check-toolchain.sh
 (cd core && cargo fmt --all -- --check)
-(cd core && cargo clippy --workspace --all-targets -- -D warnings)
-(cd core && cargo clippy -p openward-term --features alacritty --all-targets -- -D warnings)
+(cd core && cargo clippy --locked --workspace --all-targets -- -D warnings)
+(cd core && cargo clippy --locked -p openward-term --features alacritty --all-targets -- -D warnings)
 
 step "Rust: mobile targets compile"
 # The whole core, as the Android and iOS apps build it (docs/plan/movil.md):
@@ -123,6 +125,7 @@ done
 
 step "Rust: dependencies"
 (cd core && cargo deny check)
+python3 .github/scripts/check_advisories.py
 # What the app lists as the core's licenses is what it ships.
 tool/licenses.sh --check
 
@@ -150,8 +153,8 @@ spikes/s2-ssh/servers/up.sh
 export OPENWARD_REQUIRE_SERVERS=1
 
 step "Rust: tests"
-(cd core && cargo test --workspace)
-(cd core && cargo test -p openward-term --features alacritty)
+(cd core && cargo test --locked --workspace)
+(cd core && cargo test --locked -p openward-term --features alacritty)
 (cd spikes/s2-ssh/sshprobe && cargo run --release -- matrix)
 
 step "App: analysis and unit tests"

@@ -478,7 +478,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (event is KeyDownEvent &&
         !widget.readOnly &&
         _isPasteShortcut(event, mods)) {
-      _paste();
+      unawaited(_paste());
       return KeyEventResult.handled;
     }
     if (event is KeyDownEvent && _isCopyShortcut(event, mods)) {
@@ -545,7 +545,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   bool _copy() {
     final text = _session.selectionText();
     if (text == null || text.isEmpty) return false;
-    Clipboard.setData(ClipboardData(text: text));
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
     return true;
   }
 
@@ -885,7 +885,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     } else {
       _input?.close();
       _input = null;
-      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+      unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
     }
   }
 
@@ -947,7 +947,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     // Held still: select from there (a long press, as text fields do).
     _touchHold = Timer(kLongPressTimeout, () {
       if (_touchMoved || _touches.length != 1) return;
-      HapticFeedback.selectionClick();
+      unawaited(HapticFeedback.selectionClick());
       _touchSelecting = true;
       _selecting = true;
       _session.selectPress(x: _touchStart.dx, y: _touchStart.dy);
@@ -1003,7 +1003,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       _selecting = false;
       _session.selectRelease(x: e.localPosition.dx, y: e.localPosition.dy);
       if (ref.read(settingsProvider).copyOnSelect) _copy();
-      _contextMenu(e.position);
+      unawaited(_contextMenu(e.position));
       return;
     }
     if (_touchMoved) return;
@@ -1011,7 +1011,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     // A tap: a link opens; a selection goes; otherwise the keyboard.
     final link = _session.linkAt(x: e.localPosition.dx, y: e.localPosition.dy);
     if (link != null) {
-      openTerminalLink(context, link.url);
+      unawaited(openTerminalLink(context, link.url));
       return;
     }
     if (_session.selectionText()?.isNotEmpty ?? false) {
@@ -1087,7 +1087,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _buttons = e.buttons;
     final link = _linkUrl;
     if (link != null && pressed & kPrimaryMouseButton != 0 && _linkModifier) {
-      openTerminalLink(context, link);
+      unawaited(openTerminalLink(context, link));
       return;
     }
     if (!_toProgram) {
@@ -1096,9 +1096,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         if (ref.read(settingsProvider).rightClickPaste &&
             !widget.readOnly &&
             !HardwareKeyboard.instance.isControlPressed) {
-          _paste();
+          unawaited(_paste());
         } else {
-          _contextMenu(e.position);
+          unawaited(_contextMenu(e.position));
         }
       } else if (pressed & kPrimaryMouseButton != 0) {
         _selecting = true;

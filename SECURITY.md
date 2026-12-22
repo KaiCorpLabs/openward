@@ -1,6 +1,6 @@
 # Política de seguridad
 
-OpenWard gestionará credenciales SSH, así que nos tomamos en serio cualquier vulnerabilidad, incluso en esta fase temprana.
+OpenWard gestiona credenciales SSH, así que nos tomamos en serio cualquier vulnerabilidad, incluso en esta fase temprana.
 
 ## Cómo reportar
 
@@ -18,6 +18,40 @@ Incluye, si puedes:
 - Coordinación de la divulgación: publicamos el aviso cuando hay una corrección disponible, o a los 90 días si no la hay, salvo acuerdo distinto.
 - Te mencionamos en el aviso si quieres.
 
+## Versiones con soporte
+
+| Versión | Correcciones de seguridad |
+|---|---|
+| La última beta publicada (hoy, 0.4.0-beta.4) | Sí, en la beta siguiente |
+| Las anteriores, incluida la serie 0.3 | No: actualiza |
+
+No hay versiones estables todavía, y las correcciones no se llevan a betas anteriores.
+
 ## Estado actual
 
-OpenWard está en **beta** (0.3, solo escritorio) y **no tiene auditoría externa**. La beta publicada 0.3 conserva el vault sin cifrar. El desarrollo D4 añade [cifrado optativo y bloqueo](spec/vault-session-v1.md), con alta y kit mínimo explícitos; actualizar no convierte los datos. Los archivos SSH, historial, recientes y registros siguen fuera de esa protección hasta D6. Las claves privadas se usan desde su archivo y las contraseñas SSH se piden al conectar; el vault contiene hosts, direcciones y claves de host de confianza. La arquitectura prevé una auditoría externa del núcleo criptográfico antes de lanzar la sincronización. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege OpenWard, de quién y qué queda fuera.
+OpenWard está en **beta** (0.4.0-beta.4) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de OpenWard. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege OpenWard, de quién y con qué condiciones.
+
+**El cifrado lo eliges tú.** Al crear un perfil, o al abrir uno de la 0.3, hay tres opciones ([contrato](spec/vault-onboarding-v1.md)):
+
+| Opción | Qué protege |
+|---|---|
+| Contraseña maestra y kit de recuperación | Una copia del disco no basta para leer el vault. Lo abren la contraseña o el kit |
+| Clave en el llavero del sistema | Una copia del disco tampoco basta, pero sí tu sesión del sistema abierta. Sin kit, perder el llavero es perder el vault |
+| **Continuar sin cifrar** | Nada: quien pueda leer el perfil lo lee entero. Se puede cifrar después en **Ajustes → Seguridad** |
+
+**Qué se cifra**, si eliges una de las dos primeras:
+
+- El vault: hosts, grupos, identidades, claves de host de confianza, túneles, snippets y espacios de trabajo, además de los secretos ([formato](spec/vault-sqlite-v2.md), [claves](spec/keys-v1.md)).
+- El historial de órdenes, las conexiones recientes y los registros y grabaciones de sesión ([formato](spec/protected-local-v1.md)).
+
+**Qué secretos guarda.** Claves privadas SSH, contraseñas y frases de paso, solo cuando lo pides y solo en un vault cifrado: uno sin cifrar los rechaza. Por defecto las claves se usan desde su archivo y las contraseñas se preguntan. Los PIN y los códigos de un solo uso no se guardan nunca. De una clave de Secure Enclave o de una llave FIDO2 solo hay una referencia ([Secure Enclave](spec/secure-enclave-ssh-v1.md)).
+
+**Qué queda fuera:**
+
+- Los archivos de `~/.ssh`, que siguen con la protección que tengan, y `settings.json`, que no nombra hosts.
+- Las copias temporales de los archivos remotos que abres, las descargas y lo que exportes en claro (JSON, claves, `.txt` y `.cast`). Las copias portables `.owvault` sí van cifradas ([formato](spec/vault-backup-v1.md)).
+- Las copias en claro que ya existieran del perfil: activar el cifrado no las alcanza.
+- Las sesiones abiertas: bloquear oculta la app y olvida las claves del vault, pero las conexiones, transferencias y grabaciones en marcha continúan ([bloqueo](spec/vault-session-v1.md)).
+- Un equipo comprometido, u otro programa con tus permisos mientras el vault está abierto.
+
+**Sin validar en equipos reales.** Touch ID, Windows Hello y la firma con Secure Enclave están implementados y pendientes de su prueba física. La base para Android e iOS está en el repositorio y se prueba en emulador y simulador, no en teléfonos: no hay versión móvil publicada.

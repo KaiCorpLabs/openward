@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
 import '../l10n/l10n.dart';
@@ -127,6 +128,8 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
       }
     });
     final app = ref.read(openWardProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final l = context.l10n;
     try {
       if (inspect) {
         final result = await app.previewVaultBackup(
@@ -144,8 +147,8 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
             expectedDigest: preview!.digest,
             confirmed: ack,
           );
-          ref.invalidate(libraryProvider);
-          ref.invalidate(keysProvider);
+          container.invalidate(libraryProvider);
+          container.invalidate(keysProvider);
         } else {
           await app.exportVaultBackup(
             path: widget.path,
@@ -163,8 +166,9 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
               .showSnackBar(SnackBar(content: Text(message)));
         }
       }
-    } on Object {
-      if (mounted) setState(() => error = context.l10n.backupFailed);
+    } on Object catch (e) {
+      if (!mounted) return showLateError(l.backupFailed, e);
+      setState(() => error = l.backupFailed);
     } finally {
       if (mounted) setState(() => busy = false);
     }

@@ -221,6 +221,7 @@ class _OpenCounter extends ConsumerWidget {
         selected: inFront,
         onPressed: () async {
           final library = ref.read(libraryProvider);
+          final tabs = ref.read(tabsProvider.notifier);
           final picked = await _menuBeside<int>(context, [
             PopupMenuItem<int>(
               enabled: false,
@@ -239,7 +240,7 @@ class _OpenCounter extends ConsumerWidget {
                 ),
               ),
           ]);
-          if (picked != null) ref.read(tabsProvider.notifier).select(picked);
+          if (picked != null) tabs.select(picked);
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -344,6 +345,7 @@ class _LibraryButton extends ConsumerWidget {
                   : l.library,
               selected: here,
               onPressed: () async {
+                final tabs = ref.read(tabsProvider.notifier);
                 final page = await _menuBeside<PageKind>(context, [
                   for (final e in entries)
                     PopupMenuItem<PageKind>(
@@ -367,9 +369,7 @@ class _LibraryButton extends ConsumerWidget {
                       ),
                     ),
                 ]);
-                if (page != null) {
-                  ref.read(tabsProvider.notifier).openPage(page);
-                }
+                if (page != null) tabs.openPage(page);
               },
               child: Stack(
                 clipBehavior: Clip.none,

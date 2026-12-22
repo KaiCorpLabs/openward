@@ -79,6 +79,8 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
 Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
+  final app = ref.read(openWardProvider);
+  final keys = ref.read(keysProvider.notifier);
   final sure = await confirmDestructive(
     context,
     title: l.deleteKeyTitle(k.name),
@@ -90,8 +92,8 @@ Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
     actionKey: const ValueKey('key.delete.confirm'),
   );
   if (!sure) return;
-  final failure = await ref.read(openWardProvider).deleteKey(path: k.path);
-  ref.read(keysProvider.notifier).refresh();
+  final failure = await app.deleteKey(path: k.path);
+  keys.refresh();
   if (failure != null) {
     return showErrorNotice(
       messenger,
@@ -326,6 +328,9 @@ Future<void> storeKeyInVault(
   SshKey key,
 ) async {
   final l = context.l10n;
+  final messenger = ScaffoldMessenger.of(context);
+  final app = ref.read(openWardProvider);
+  final keys = ref.read(keysProvider.notifier);
   final phrase = TextEditingController();
   bool remove = false;
   try {
@@ -367,20 +372,14 @@ Future<void> storeKeyInVault(
       ),
     );
     if (sure != true) return;
-    final result = await ref
-        .read(openWardProvider)
-        .storeKeyFile(
-          path: key.path,
-          removeSource: remove,
-          passphrase: phrase.text.isEmpty ? null : phrase.text,
-        );
-    ref.read(keysProvider.notifier).refresh();
-    if (context.mounted && result.failure != null) {
-      showErrorNotice(
-        ScaffoldMessenger.of(context),
-        l.keyFailed,
-        result.failure!,
-      );
+    final result = await app.storeKeyFile(
+      path: key.path,
+      removeSource: remove,
+      passphrase: phrase.text.isEmpty ? null : phrase.text,
+    );
+    keys.refresh();
+    if (result.failure case final failure? when messenger.mounted) {
+      showErrorNotice(messenger, l.keyFailed, failure);
     }
   } finally {
     phrase.clear();
