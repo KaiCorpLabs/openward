@@ -1,6 +1,6 @@
 # Auditoría de la 0.4.0-beta.4 y plan de remediación
 
-- **Estado:** propuesta. No se ha implementado nada: este documento no cambia código.
+- **Estado:** en curso. Cada hito empezado dice en su sección qué deja hecho y en qué se aparta del plan; los demás siguen siendo una propuesta.
 - **Fecha:** 2026-12-22.
 - **Base:** 0.4.0-beta.4+34 (`83ddb2d` de `main`), con la [CI programada del 21 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/50800563070) en verde sobre ese commit. Los hitos se llaman Q0–Q7 para no confundirlos con los de otros planes (A, B, C, D, F, L, P, R, S). Los hallazgos se numeran desde 101 (`DT-101`) para no chocar con los de la [auditoría de la 0.3](auditoria-0.3.md).
 - **Tamaño:** 378 hallazgos: ningún crítico, 14 altos, 198 medios y 166 bajos. Arreglar altos y medios suma unas 290 jornadas nominales; el reparto está en [Hitos](#hitos).
@@ -118,6 +118,32 @@ Antes de arreglar nada, que la CI diga la verdad y que lo arreglado se pueda pub
 - un `throw` dentro de un `build`, en una build de release, enseña el aviso con «Detalles».
 
 Todos los hallazgos del hito: BR-102, BR-103, BR-104, BR-105, BR-106, BR-107, BR-108, BR-113, BR-117, BR-118, BR-119, BR-120, UI-129, UI-132, UI-139, PR-103, PR-117, PR-120, DC-101, DC-107, AR-111.
+
+**Qué deja hecho:**
+- **Las pruebas de ventana** (PR-103, PR-117): `.github/scripts/run_itest.py` lee el informe JSON de `flutter test` y exige que termine cada prueba que declara el archivo. Lo que se imprime marca con ✅ también las que no llegaron a correr, y el paso contaba esas marcas: con una app de ocho pruebas que muere en la quinta, quedaba en verde. En `ui_test.dart`, con la app muerta en la prueba 14 de 42, sale ahora «13 of 42» y el paso en rojo. `mobile_test.dart` corre en el mismo paso de Linux, y con `OPENWARD_REQUIRE_SERVERS` falla si no encuentra los servidores.
+- **Las puertas de `tool/ci.sh`** (BR-108) corren en Actions: formato de Dart, licencias (`tool/licenses.sh --check --fetch`, que se baja las fuentes que lee), toolchain de cargokit (`tool/check-toolchain.sh`), clippy con `--features alacritty`, y clippy y pruebas con `--locked`. Al encender la de licencias ya había un fallo: faltaban las de `jni-macros` y `simd_cesu8` desde JNI 0.22, y sobraba la de `cesu8`.
+- **Dependencias** (BR-103, BR-117): `check_advisories.py` hace fallar la CI con una excepción de `deny.toml` sin revisar en 90 días, y busca en RustSec los crates de `vendor/`, que `cargo deny` no mira. Los duplicados de hoy están escritos con quién los trae, y uno nuevo falla. El lock pierde trece paquetes que traía una segunda copia de libcrux, solo de pruebas.
+- **Dependabot** (BR-107): una PR por ecosistema y semana con lo compatible; Gradle y la imagen de los paquetes de Linux, vigilados; lo fijado con `=` solo recibe parches, y una prueba exige que esté en la lista.
+- **Runners y caché** (BR-105, BR-106, BR-113, BR-118, BR-119): los spikes tienen su workflow (`spikes.yml`), con filtro por rutas y solo en Linux salvo una vez por semana; un push nuevo a una PR para el run anterior; una PR que solo toca documentos corre en Linux; todos los trabajos tienen límite de tiempo; la caché ya no guarda el SDK de Flutter, la de Rust y Gradle la escribe solo `main`, y guarda lo que cargokit compila del núcleo; Zig se instala solo si falta libghostty, con reintentos. Con todo guardado, el trabajo de la app en Linux pasa de 23 a 18 minutos, ya con `mobile_test.dart`: empaquetar, de 298 a 88 segundos.
+- **Depuración** (BR-120): los crates de criptografía, compresión y SQLite van optimizados también en `dev`: las pruebas de `openward-app` y `openward-vault` pasan de 403 a 67 segundos de CPU, y compilar de cero cuesta 124 más.
+- **La release** (BR-102): empujar un tag `v*` deja el borrador, cuando ha pasado todo lo demás, con los paquetes de macOS, de Windows y de Linux (x86_64 y arm64, los del contenedor) y `SHA256SUMS`. `draft-release.sh … --dry-run` lo prueba sin tag.
+- **Una red bajo la interfaz** (UI-129, UI-132, UI-139): un error del framework se dice en un aviso con «Detalles», y el panel que no se pudo construir lo explica en su sitio (`app/lib/core/error_handlers.dart`). Los errores de la sesión salen en el informe de problema, sin datos. Cuatro lints nuevos cazan los `Future` descartados, y una prueba (`after_await_test.dart`) lee `lib/` y falla si `setState` o `ref` se usan tras un `await` sin comprobar `mounted`: eran unos 60 sitios en 24 archivos.
+- **Las pruebas con márgenes fijos** (PR-120), en `openward-pty`, `openward-app` y `openward-sftp`, esperan a lo que tiene que pasar.
+- **Documentos** (DC-101, DC-107): `SECURITY.md` describe la 0.4, y `version_test.dart` falla si se sube la versión sin repasarlo. El README y el estado ya no enlazan paquetes que caducan.
+
+**Pendiente del propietario:** las alertas y actualizaciones de seguridad de Dependabot (BR-103), el ruleset de `main` (BR-104) y empujar un tag de verdad. La propuesta exacta va en la PR.
+
+**Diferencias con el plan:**
+- **alacritty sigue en la compilación** (AR-111). La ficha cuenta un solo consumidor, `termbench`, y hay dos: el banco de pruebas de render (`spikes/s1-terminal/render_harness/rust`) lo usa en la app con la que se compararon los motores, y ninguna CI lo compila. Sacarlo pide un crate nuevo que compartan los dos spikes, o retirar el banco: queda para decidirlo aparte.
+- **`sha_pinning_required` no se propone todavía** (BR-104): el ajuste mira también las acciones que usa otra acción, y `subosito/flutter-action` llama por dentro a `actions/cache@v5`, también en la 2.24.0. Activarlo dejaría sin CI a la app.
+- **BR-120** optimiza una lista de crates y no todas las dependencias (`"*"`): con todas, compilar costaba 1249 segundos de CPU en lugar de 401, y las pruebas ganaban 21 más.
+- **PR-120** se reprodujo solo en parte: la prueba de `openward-pty` falló en 8 de 80 copias con el equipo saturado; las de registros y SFTP no fallaron, y cambian por ser el mismo patrón.
+- **BR-103** decía «quizá» de russh: comprobado, `cargo deny` calla un aviso si el crate llega por ruta. La consulta nueva encontró uno, RUSTSEC-2026-0495, en el servidor de agente de russh, que OpenWard solo usa en una prueba. Está anotado en `deny.toml`; subir russh es de [BR-101](auditoria-0.4-hallazgos.md#br-101).
+- **UI-132** guarda los errores recientes en memoria y no en un archivo: son para el informe de la sesión, y así no queda nada más en el disco.
+- **Cargokit queda fuera de Dependabot** (BR-107): su herramienta se ejecuta con un lock revisado a mano que Dependabot no tocaría, y cada PR nacería rota. Los spikes salen de la lista en vez de completarse.
+- **BR-113** se ha medido en Linux; en macOS y Windows se ha comprobado dónde compila cargokit, no cuánto ahorra. En total, la caché quedará en unos 6 GB (estimado). No se ha tocado el perfil de release para compilar más deprisa en la CI, porque esos paquetes son los que se prueban.
+- **iOS sigue solo en `tool/ci.sh`** (BR-108), que necesita un Mac con Xcode; tampoco se comprueba en Actions que el código generado por flutter_rust_bridge esté al día.
+- **Las seis PR de Dependabot abiertas** (#91–#96) no se han relanzado: con la configuración nueva en `main`, Dependabot las cierra o las rehace agrupadas.
 
 ### Q1 · Los altos (0.4.0-beta.5, ~23 jornadas)
 

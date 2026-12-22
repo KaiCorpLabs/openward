@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -229,10 +231,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         final at = box.localToGlobal(
                           Offset(0, box.size.height + 4),
                         );
-                        actions.menu(at, [
-                          actions.item(l.newGroup, () => actions.editGroup()),
-                          actions.item(l.importEllipsis, actions.import),
-                        ]);
+                        unawaited(
+                          actions.menu(at, [
+                            actions.item(l.newGroup, () => actions.editGroup()),
+                            actions.item(l.importEllipsis, actions.import),
+                          ]),
+                        );
                       },
                     ),
                   ),
@@ -549,13 +553,13 @@ class _SidebarState extends ConsumerState<Sidebar> {
         excludeFromSemantics: true,
         onSecondaryTapDown: (d) {
           setState(() => _selected = h.id);
-          actions.menu(d.globalPosition, actions.hostMenu(h));
+          unawaited(actions.menu(d.globalPosition, actions.hostMenu(h)));
         },
         // A touch screen's right click.
         onLongPressStart: touchFirst
             ? ((d) {
                 setState(() => _selected = h.id);
-                actions.menu(d.globalPosition, actions.hostMenu(h));
+                unawaited(actions.menu(d.globalPosition, actions.hostMenu(h)));
               })
             : null,
         child: Padding(

@@ -94,9 +94,8 @@ class OwMenuBar extends ConsumerWidget {
     }
 
     Future<void> newHost() async {
-      if (await showHostEditor(context, ref)) {
-        ref.read(libraryProvider.notifier).refresh();
-      }
+      final library = ref.read(libraryProvider.notifier);
+      if (await showHostEditor(context, ref)) library.refresh();
     }
 
     final commandPalette =

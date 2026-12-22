@@ -23,4 +23,12 @@ void main() {
     ).firstMatch(cargo)!.group(1);
     expect(core, appVersion);
   });
+
+  /// It stayed on 0.3 for four betas: it said the vault was not encrypted.
+  /// Read it whole before writing the new version in it.
+  test('SECURITY.md is about this version', () {
+    final security = File('../SECURITY.md').readAsStringSync();
+    expect(security, contains('(hoy, $appVersion)'));
+    expect(security, contains('**beta** ($appVersion)'));
+  });
 }

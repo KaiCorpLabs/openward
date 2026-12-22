@@ -322,6 +322,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get bySsh => 'por SSH';
 
   @override
+  String get brokenPanel => 'Esta parte de la ventana ha fallado';
+
+  @override
   String get cancel => 'Cancelar';
 
   @override
@@ -4702,6 +4705,10 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get reportErrors =>
+      'Errores de esta sesión, por tipo y lugar del código:';
 
   @override
   String get reportHow =>

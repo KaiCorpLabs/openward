@@ -484,20 +484,19 @@ Future<void> showHostKeyChanged(
   final f = c.closed?.failure;
   if (f == null || f.kind != FailureKind.hostKeyChanged) return;
   final l = context.l10n;
+  final app = ref.read(openWardProvider);
   final trusted = await showDialog<bool>(
     context: context,
     builder: (context) => _HostKeyChangedDialog(failure: f),
   );
   if (trusted != true) return;
   try {
-    await ref
-        .read(openWardProvider)
-        .trustHostKey(
-          host: f.host,
-          port: f.port,
-          key: f.key,
-          previousKeys: f.previous.map((p) => p.key).toList(),
-        );
+    await app.trustHostKey(
+      host: f.host,
+      port: f.port,
+      key: f.key,
+      previousKeys: f.previous.map((p) => p.key).toList(),
+    );
   } catch (e) {
     if (context.mounted) {
       showErrorNotice(
@@ -702,7 +701,9 @@ Future<void> showConnectionInfo(BuildContext context, ConnectionController c) {
           if (ssh)
             OutlinedButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: k.fingerprint));
+                unawaited(
+                  Clipboard.setData(ClipboardData(text: k.fingerprint)),
+                );
                 Navigator.pop(context);
               },
               child: Text(l.copyFingerprint),

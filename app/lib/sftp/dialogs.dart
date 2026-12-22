@@ -384,6 +384,8 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       final effective = await widget.fs.stat(widget.path);
       if (!mounted) return;
       if (effective == null) {
+        // The core's own error type (generated), as `stat` throws it.
+        // ignore: only_throw_errors
         throw FileError(
           kind: FileErrorKind.notFound,
           path: widget.path,

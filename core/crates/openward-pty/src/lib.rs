@@ -379,6 +379,10 @@ mod kill_tests {
     use super::*;
     use std::time::Instant;
 
+    /// How long to wait for what has to come. Only a hang spends it: a
+    /// loaded runner takes seconds to start a shell.
+    const PATIENCE: Duration = Duration::from_secs(30);
+
     fn spawn(program: &str, args: &[&str]) -> Pty {
         Pty::spawn(&Spawn {
             program: Some(program.into()),
@@ -395,17 +399,16 @@ mod kill_tests {
     /// goes, a moment later.
     #[test]
     fn closing_does_not_wait_and_ignoring_the_hangup_does_not_help() {
-        let pty = spawn("sh", &["-c", "trap '' HUP; sleep 30"]);
-        // Time for the trap to be set.
-        std::thread::sleep(Duration::from_millis(300));
+        let pid_file = tempfile_dir().join("trapped");
+        // Written once the trap is set.
+        let script = format!("trap '' HUP; echo $$ > {}; sleep 30", pid_file.display());
+        let pty = spawn("sh", &["-c", &script]);
+        pid_in(&pid_file);
         let started = Instant::now();
         pty.kill();
-        assert!(
-            started.elapsed() < Duration::from_millis(50),
-            "{:?}",
-            started.elapsed()
-        );
-        let deadline = Instant::now() + GRACE + Duration::from_secs(5);
+        // It takes GRACE or more when it waits for the kill.
+        assert!(started.elapsed() < GRACE, "{:?}", started.elapsed());
+        let deadline = Instant::now() + PATIENCE;
         while pty.exit_code().is_none() && lock(&pty.child).try_wait().ok().flatten().is_none() {
             assert!(Instant::now() < deadline, "still running");
             std::thread::sleep(Duration::from_millis(50));
@@ -419,7 +422,7 @@ mod kill_tests {
 
     /// What `pid_file` says, once something has written it.
     fn pid_in(pid_file: &std::path::Path) -> i32 {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + PATIENCE;
         loop {
             if let Ok(text) = std::fs::read_to_string(pid_file)
                 && let Ok(pid) = text.trim().parse()

@@ -6,10 +6,10 @@
 
 La [build 34](docs/notas/v0.4.md) corrige la reconexión de terminales persistentes con GNU Screen. Consulta la [guía de prueba](docs/plan/prueba-v0.4.md) antes de migrar un perfil.
 
-| Plataforma | Disponibilidad al 15 de diciembre de 2026 |
+| Plataforma | Disponibilidad al 22 de diciembre de 2026 |
 |---|---|
 | macOS | El [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.4) distribuye la beta 4. |
-| Linux y Windows | Hay [paquetes de prueba de la CI](https://github.com/KaiCorpLabs/openward/actions/runs/49135295502#artifacts) con caducidad el 27 de diciembre. |
+| Linux y Windows | Aún no hay descarga pública. Con una sesión de GitHub se pueden bajar los paquetes de prueba (`OpenWard-Linux`, `OpenWard-Windows`) de la [última CI correcta de `main`](https://github.com/KaiCorpLabs/openward/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess); cada ejecución los guarda 14 días. En Linux también se pueden compilar con `make package-linux`. |
 | Android e iOS | El [cliente móvil](docs/plan/movil.md) está integrado. Faltan pruebas en dispositivos físicos, firma y distribución en tiendas. |
 
 > [!WARNING]

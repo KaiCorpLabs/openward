@@ -270,6 +270,8 @@ class RemoteEdits extends ChangeNotifier {
         case TransferState.done:
           return;
         case TransferState.failed || TransferState.cancelled || null:
+          // The core's own error type (generated), as the queue shows it.
+          // ignore: only_throw_errors
           throw job?.error ?? StateError('the copy stopped');
         default:
           await Future<void>.delayed(const Duration(milliseconds: 200));

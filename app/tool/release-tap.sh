@@ -5,10 +5,10 @@
 #   app/tool/package-macos.sh
 #   app/tool/release-tap.sh
 #
-# While this repository is private, Homebrew cannot download its releases,
-# so the .dmg goes up as a release of the tap (openward-v<version>) and the
-# cask points there. A package already published is never replaced: a
-# different build needs a new version.
+# The releases of this repository stay as drafts (see ci.yml), which Homebrew
+# cannot download, so the .dmg goes up as a release of the tap
+# (openward-v<version>) and the cask points there. A package already
+# published is never replaced: a different build needs a new version.
 # Needs the tap (brew tap kaicorplabs/tap) and gh with push access to it.
 set -euo pipefail
 

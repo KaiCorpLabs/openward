@@ -217,6 +217,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
       systemCode: _systemCode,
     );
     final app = ref.read(openWardProvider);
+    final library = ref.read(libraryProvider.notifier);
     try {
       final d = _detail;
       final String id;
@@ -228,13 +229,15 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
         await app.updateHost(id: d.id, rev: d.rev, spec: spec, base: _spec);
         id = d.id;
       }
+      library.refresh();
+      if (!mounted) return;
       if (connect) {
-        ref.read(libraryProvider.notifier).refresh();
         final host = ref.read(libraryProvider).host(id);
         if (host != null) ref.read(tabsProvider.notifier).openHost(host);
       }
-      if (mounted) Navigator.pop(context, true);
+      Navigator.pop(context, true);
     } catch (e) {
+      if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() {
         _error = saveErrorText(l, e);
         _cause = e;
@@ -426,6 +429,7 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
       settings: _settings.toSpec(),
     );
     final app = ref.read(openWardProvider);
+    final library = ref.read(libraryProvider.notifier);
     try {
       final d = _detail;
       if (d == null) {
@@ -433,12 +437,15 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
       } else {
         await app.updateGroup(id: d.id, rev: d.rev, spec: spec);
       }
+      library.refresh();
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
+      final text = isVaultError(e, VaultErrorKind.cycle)
+          ? l.groupInsideItself
+          : saveErrorText(l, e);
+      if (!mounted) return showLateError(text, e);
       setState(() {
-        _error = isVaultError(e, VaultErrorKind.cycle)
-            ? l.groupInsideItself
-            : saveErrorText(l, e);
+        _error = text;
         _cause = e;
       });
     }

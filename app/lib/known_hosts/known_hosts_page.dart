@@ -53,7 +53,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
 
   @override
@@ -145,18 +145,20 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
         ),
       ),
     );
-    if (!sure) return;
+    if (!sure || !mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await ref.read(openWardProvider).forgetKnownHost(row: r);
-      ref.invalidate(knownHostCountProvider);
+      container.invalidate(knownHostCountProvider);
+      if (!mounted) return;
       await _load();
       if (mounted) setState(() => _error = null);
     } catch (e) {
-      setState(
-        () => _error = isVaultError(e, VaultErrorKind.fileChanged)
-            ? l.knownHostsFileChanged
-            : saveErrorText(l, e),
-      );
+      final text = isVaultError(e, VaultErrorKind.fileChanged)
+          ? l.knownHostsFileChanged
+          : saveErrorText(l, e);
+      if (!mounted) return showLateError(text, e);
+      setState(() => _error = text);
     }
   }
 

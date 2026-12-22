@@ -4,6 +4,8 @@
 #
 #   tool/licenses.sh           write it
 #   tool/licenses.sh --check   fail if it is not what it would write
+#   … --fetch                  download the sources it reads that are not
+#                              here, where nothing built libghostty-vt (CI)
 #
 # The Rust crates come from cargo-about (core/about.toml), each license
 # text once with the crates under it. libghostty-vt is built by Zig, which
@@ -17,7 +19,14 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$root/app/assets/licenses/core.json"
 check=false
-[[ "${1:-}" == "--check" ]] && check=true
+fetch=false
+for arg in "$@"; do
+  case "$arg" in
+    --check) check=true ;;
+    --fetch) fetch=true ;;
+    *) echo "usage: tool/licenses.sh [--check] [--fetch]" >&2; exit 2 ;;
+  esac
+done
 
 command -v cargo-about >/dev/null || {
   echo "cargo-about is missing: cargo install cargo-about --locked --features cli" >&2
@@ -33,6 +42,11 @@ fi
 src="$cache/ghostty/src"
 zig_cache="${ZIG_GLOBAL_CACHE_DIR:-$HOME/.cache/zig}/p"
 commit="$(cat "$root/core/crates/openward-ghostty/GHOSTTY_COMMIT")"
+if $fetch && [[ ! -d "$src" ]]; then
+  git init --quiet "$src"
+  git -C "$src" fetch --quiet --depth 1 https://github.com/ghostty-org/ghostty.git "$commit"
+  git -C "$src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+fi
 [[ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" == "$commit" ]] || {
   echo "Ghostty's sources are not at $commit: run core/crates/openward-ghostty/build-libghostty.sh" >&2
   exit 1
@@ -42,19 +56,29 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # A Zig package's file, by the hash its build.zig.zon gives.
-zig_file() {
-  local zon="$1" name="$2" file="$3" hash
-  hash="$(awk -v name="$name" '
+zig_field() {
+  awk -v name="$2" -v field="$3" '
     $0 ~ ("\\." name " = \\.\\{") { in_blk = 1; next }
-    in_blk && /\.hash = "/ {
-      sub(/.*\.hash = "/, ""); sub(/".*/, ""); print; exit
+    in_blk && $0 ~ ("\\." field " = \"") {
+      sub(".*\\." field " = \"", ""); sub(/".*/, ""); print; exit
     }
     in_blk && /^[[:space:]]*\},/ { in_blk = 0 }
-  ' "$zon")"
+  ' "$1"
+}
+zig_file() {
+  local zon="$1" name="$2" file="$3" hash url archive
+  hash="$(zig_field "$zon" "$name" hash)"
   if [[ -n "$hash" && -f "$zig_cache/$hash/$file" ]]; then
     cat "$zig_cache/$hash/$file"
   elif [[ -n "$hash" && -f "$zig_cache/$hash.tar.gz" ]]; then
     tar -xzOf "$zig_cache/$hash.tar.gz" "$hash/$file"
+  elif $fetch; then
+    # Zig checks its hash and this does not: a text that is not the one in
+    # core.json fails --check all the same.
+    url="$(zig_field "$zon" "$name" url)"
+    archive="$tmp/${url##*/}"
+    curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$archive" "$url"
+    tar -xzOf "$archive" "$(tar -tzf "$archive" | sed -nE "s#^([^/]+/$file)\$#\\1#p")"
   else
     echo "$name is not in Zig's cache ($zig_cache): build libghostty-vt first" >&2
     exit 1

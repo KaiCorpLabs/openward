@@ -134,6 +134,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
         await openTunnel(context, ref, saved);
       }
     } catch (e) {
+      if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() {
         _error = saveErrorText(l, e);
         _cause = e;
@@ -153,8 +154,10 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     try {
       await app.delete(id: t.id);
     } catch (e) {
+      final text = l.deleteFailed(errorReason(l, e));
+      if (!mounted) return showLateError(text, e);
       return setState(() {
-        _error = l.deleteFailed(errorReason(l, e));
+        _error = text;
         _cause = e;
       });
     }

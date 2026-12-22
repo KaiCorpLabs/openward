@@ -1,11 +1,14 @@
 // Opening a serial port by hand: the port, its settings, and a tab.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
+import '../src/rust/api/app.dart' show SerialPortView;
 import '../tabs/tabs.dart';
 import '../ui/tokens.dart';
 import 'editor/serial_fields.dart';
@@ -30,10 +33,17 @@ class _SerialOpenState extends ConsumerState<_SerialOpen> {
   @override
   void initState() {
     super.initState();
-    ref.read(openWardProvider).serialPorts().then((ports) {
-      if (!mounted || _port.text.isNotEmpty || ports.isEmpty) return;
-      setState(() => _port.text = ports.first.path);
-    });
+    unawaited(
+      ref
+          .read(openWardProvider)
+          .serialPorts()
+          // Without permission to list them, the port is typed.
+          .catchError((_) => const <SerialPortView>[])
+          .then((ports) {
+            if (!mounted || _port.text.isNotEmpty || ports.isEmpty) return;
+            setState(() => _port.text = ports.first.path);
+          }),
+    );
   }
 
   @override

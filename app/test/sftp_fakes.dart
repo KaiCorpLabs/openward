@@ -72,6 +72,8 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<List<FileEntry>> list({required String path}) async {
+    // The core's own error type, which is neither.
+    // ignore: only_throw_errors
     if (down case final e?) throw e;
     return [
       for (final f in files.keys)
@@ -81,6 +83,8 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<FileEntry?> stat({required String path}) async {
+    // The core's own error type, which is neither.
+    // ignore: only_throw_errors
     if (down case final e?) throw e;
     return files.containsKey(path) ? _entry(path) : null;
   }
@@ -104,6 +108,8 @@ class FakeServer extends Fake implements SftpBrowser {
 
 class SftpOpenWard extends FakeOpenWard {
   final server = FakeServer();
+  // Ends with the test.
+  // ignore: close_sinks
   final sftpEvents = StreamController<SessionEvent>();
 
   @override

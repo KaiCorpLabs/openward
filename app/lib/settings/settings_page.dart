@@ -860,10 +860,11 @@ class _Logs extends ConsumerWidget {
                 actionKey: const ValueKey('settings.logDeleteAll.confirm'),
               );
               if (!sure || !context.mounted) return;
+              final logs = ref.read(logsProvider.notifier);
               await runAction(context, () async {
                 await app.deleteAllLogs();
               });
-              ref.read(logsProvider.notifier).refresh();
+              logs.refresh();
             },
             icon: const Icon(Icons.delete_outline, size: 16),
             label: Text(l.logsDeleteAllEllipsis),
@@ -882,6 +883,7 @@ class _Logs extends ConsumerWidget {
                 onPressed: history.isEmpty
                     ? null
                     : () async {
+                        final history = ref.read(historyProvider.notifier);
                         final sure = await confirmAction(
                           context,
                           title: l.clearHistoryTitle,
@@ -889,7 +891,7 @@ class _Logs extends ConsumerWidget {
                           action: l.clearAction,
                           danger: true,
                         );
-                        if (sure) ref.read(historyProvider.notifier).clear();
+                        if (sure) history.clear();
                       },
                 child: Text(l.clearHistory(history.length)),
               ),
@@ -914,6 +916,7 @@ class _Logs extends ConsumerWidget {
                 onPressed: recent.isEmpty
                     ? null
                     : () async {
+                        final recent = ref.read(recentProvider.notifier);
                         final sure = await confirmAction(
                           context,
                           title: l.clearRecentTitle,
@@ -921,7 +924,7 @@ class _Logs extends ConsumerWidget {
                           action: l.clearAction,
                           danger: true,
                         );
-                        if (sure) ref.read(recentProvider.notifier).clear();
+                        if (sure) recent.clear();
                       },
                 child: Text(l.clearRecent(recent.length)),
               ),
