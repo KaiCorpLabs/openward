@@ -1472,6 +1472,7 @@ async fn transfers_reject_escaping_links_but_accept_an_explicit_selection() {
 }
 
 /// The reasons of `view` by path relative to `root`, in order.
+#[cfg(unix)]
 fn left_out(view: &openward_sftp::JobView, root: &str) -> Vec<String> {
     let mut out: Vec<String> = (view.uncopied_why.iter())
         .map(|e| {
