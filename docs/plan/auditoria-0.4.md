@@ -1,0 +1,762 @@
+# Auditoría de la 0.4.0-beta.4 y plan de remediación
+
+- **Estado:** propuesta. No se ha implementado nada: este documento no cambia código.
+- **Fecha:** 2026-12-22.
+- **Base:** 0.4.0-beta.4+34 (`83ddb2d` de `main`), con la [CI programada del 21 de diciembre](https://github.com/KaiCorpLabs/openward/actions/runs/50800563070) en verde sobre ese commit. Los hitos se llaman Q0–Q7 para no confundirlos con los de otros planes (A, B, C, D, F, L, P, R, S). Los hallazgos se numeran desde 101 (`DT-101`) para no chocar con los de la [auditoría de la 0.3](auditoria-0.3.md).
+- **Tamaño:** 378 hallazgos: ningún crítico, 14 altos, 198 medios y 166 bajos. Arreglar altos y medios suma unas 290 jornadas nominales; el reparto está en [Hitos](#hitos).
+- **Fichas:** cada hallazgo tiene la suya (qué pasa, dónde, arreglo y notas) en [auditoria-0.4-hallazgos.md](auditoria-0.4-hallazgos.md). Las tablas del final de este documento son el índice.
+
+## Objetivo
+
+La v0.4 cambió el formato del vault y añadió el cifrado, la recuperación, las copias, los registros cifrados y la base de Android e iOS. Antes de construir la sincronización encima (#38) y de abrir la beta de pago, conviene saber qué hay debajo. Esta auditoría recorre el producto (unas 75.000 líneas de Rust en 14 crates y 56.000 de Dart) buscando fallos, pérdidas de datos y problemas de seguridad, de rendimiento, de diseño, de accesibilidad, de pruebas y de arquitectura, y propone en qué orden arreglarlos.
+
+Queda fuera lo que no está en `main`: el motor de sincronización, el servidor, las cuentas y el cobro.
+
+**Cómo se hizo:**
+- **Primera ronda, por áreas.** Quince revisiones de solo lectura, cada una dedicada a una zona del código: conexión, núcleo de la app, sesión del vault, almacén del vault, criptografía, SSH, SFTP, importadores, motor del terminal y registros; y en Flutter, seguridad y claves, SFTP con túneles y snippets, pestañas y paneles, terminal y hosts. 288 hallazgos en bruto.
+- **Segunda ronda, por lentes.** Nueve revisiones transversales y más cortas (14 hallazgos como máximo cada una): flujos de uso, sistema de diseño, accesibilidad e idiomas, arquitectura de Flutter, rendimiento, plataformas (los cinco runners nativos y el empaquetado), build y dependencias, pruebas y documentación, y arquitectura. Las de diseño miraron unas 40 de las 656 capturas que deja la CI: la galería de temas en macOS, Linux y Windows y el recorrido de pantallas en Linux. 111 hallazgos en bruto.
+- **Segunda lectura de los graves.** Los 23 hallazgos que llegaron como altos pasaron a otro revisor con el encargo de refutarlos: 19 confirmados, 3 confirmados en parte, 1 que no se puede decidir sin ejecutar y ninguno refutado; 8 bajaron a medio. De los 14 altos que quedan, 10 se han releído además a mano en el código.
+- **Consolidación.** De 399 hallazgos en bruto quedan 378 al unir duplicados. 83 enlazan con una entrada de la auditoría de la 0.3 o del [informe de seguridad de la 0.3.3](seguridad-0.3.3.md): misma zona, con un problema nuevo o con un resto del anterior.
+- **Herramientas.** No se compiló ni se ejecutó la app. Se consultó la CI con `gh` y se ejecutaron `cargo deny check`, `cargo tree -d`, `cargo update --dry-run` y `flutter pub outdated`; lo que dieron está en los hallazgos BR.
+
+**Límites, para leer los números con cuidado:**
+- **Solo los altos tienen segunda lectura.** Medios y bajos llevan la confianza del revisor que los encontró. 130 (un tercio) van marcados «(a comprobar)»: dependen de algo que no se ve leyendo, como un tiempo o el comportamiento de un sistema, de Flutter o de un servidor.
+- **La primera ronda se interrumpió** con 15 de las 33 revisiones previstas terminadas. El resto del alcance lo cubrieron las lentes, que leen por muestreo. Lo que no entraba en esas quince zonas (entre otras, ajustes y apariencia y la paleta de comandos) no está leído línea a línea.
+- **Sin ronda de cobertura ni de regresión.** No hubo un repaso final de «qué falta», ni se comprobó una a una que las 128 entradas de la 0.3 y las 63 fichas de seguridad siguen cerradas.
+- **Sin medir.** Los hallazgos de rendimiento dicen dónde hay trabajo de más, no cuánto cuesta. Por eso Q5 empieza midiendo.
+- **Sin capturas de móvil.** La CI solo deja capturas del escritorio; lo de Android e iOS sale de leer el código.
+
+**Puerta de salida de la auditoría:**
+- Q0 y Q1 publicados como 0.4.0-beta.5 antes de seguir con otra cosa;
+- la parte de vault de Q2 cerrada antes de dar por validada la v0.4 (#37), y la de móvil antes de las pruebas en dispositivos reales (#68);
+- las dos decisiones de formato ([SG-106](auditoria-0.4-hallazgos.md#sg-106) y [SG-111](auditoria-0.4-hallazgos.md#sg-111)) tomadas antes de que la sincronización (#38) lleve el formato a más de un equipo;
+- ningún hallazgo alto abierto, y Q2 a Q4 cerrados, cuando se abra la beta de pago ([plan de lanzamiento](lanzamiento.md)).
+
+## Resumen
+
+**Lo que está bien hecho**, y conviene no romper:
+- **El vault cifrado se instala y se abre con cuidado.** La migración de claro a cifrado prepara y verifica la base nueva en un temporal y confirma con un único `rename`, con pruebas que matan el proceso a mitad; hay un candado entre procesos que no sigue enlaces; y la puerta por épocas hace que un resultado que llega después de un bloqueo no reabra nada.
+- **La criptografía está atada a su contexto.** El sobre es CBOR canónico de esquema fijo con la cabecera entera como dato autenticado; cada registro lleva suite, cuenta, vault y generación; y los formatos están congelados con fixtures y vectores.
+- **La confianza en el host sigue en el núcleo.** La firma del intercambio de claves queda atada al algoritmo negociado también al renegociar, `known_hosts` compara las claves ECDSA por su punto y revoca por clave, sujeto y CA, y todo lo que acaba en un shell se valida o se entrecomilla.
+- **El SFTP no se sale de su carpeta.** La carpeta local se abre una vez y todo lo demás se resuelve dentro de ese descriptor; los `.part` llevan la identidad del origen y nunca se reanuda ni se borra el de otro archivo.
+- **El terminal no trabaja de más.** Pide frames solo cuando el núcleo avisa, el análisis de la salida va en su hilo con cola acotada, la grabación nunca hace esperar al terminal, y un pegado o un snippet confirmado tarde nunca cae en otra shell.
+- **La interfaz cuida los secretos y lo que se edita.** Los formularios vacían la contraseña en cada intento, el bloqueo oculta la app de verdad, el cierre de pestañas solo pregunta cuando hay algo que perder y los editores avisan antes de tirar cambios. No se encontró ningún controlador, temporizador ni suscripción sin liberar.
+- **El diseño tiene red.** `theme_test` comprueba unos 45 pares de texto a 4,5:1 en los 18 temas, `design_tokens_test` mantiene a cero los tamaños, sombras, radios y colores sueltos, `a11y_test` recorre unas 60 pantallas en tres aspectos, y los dos ARB tienen las mismas 1761 claves.
+- **Las plataformas no dejan salir el vault.** Android lo excluye de copias y traspasos, y la portada de privacidad se pone en nativo antes de que Dart sepa que la app se suspende, igual en las cinco plataformas.
+- **La cadena de suministro y las capas.** Acciones fijadas por SHA con permisos mínimos, `flutter_rust_bridge` fijado igual en los dos lados, crates sin ciclos, errores tipados en toda la frontera con Dart, y pruebas contra servidores que fallan si los servidores no están.
+
+**Lo que más pesa:**
+- **Editar un túnel puede abrirlo a toda la red.** El editor trata cualquier dirección de escucha como «toda la red»: basta cambiar el nombre de un `LocalForward 127.0.0.1:…` importado para que pase a escuchar en `0.0.0.0` ([SG-101](auditoria-0.4-hallazgos.md#sg-101)).
+- **Una pieza dañada tumba el todo.** Un archivo local derivado que no se lee, o una sola fila dañada, impiden desbloquear el vault sin decir cuál ni ofrecer salida ([SG-102](auditoria-0.4-hallazgos.md#sg-102), [DT-122](auditoria-0.4-hallazgos.md#dt-122), [SG-123](auditoria-0.4-hallazgos.md#sg-123)); una sesión sin dirección entre cuarenta hace que no se importe ninguna ([DT-101](auditoria-0.4-hallazgos.md#dt-101)); y un enlace roto hace fallar la carpeta entera, también al reanudar ([DT-104](auditoria-0.4-hallazgos.md#dt-104)).
+- **Se pierde o se pisa trabajo sin avisar en el SFTP.** Tras cancelar un conflicto, el siguiente guardado pisa el cambio del servidor ([UI-101](auditoria-0.4-hallazgos.md#ui-101)); cerrar la pestaña borra una copia editada que no se llegó a subir ([UI-102](auditoria-0.4-hallazgos.md#ui-102)); una subida «en sitio» que se corta deja el archivo remoto a medias y el reintento lo da por bueno ([DT-103](auditoria-0.4-hallazgos.md#dt-103)); y renombrar una clave del vault puede escribir encima de otra ([DT-102](auditoria-0.4-hallazgos.md#dt-102)).
+- **La red vuelve y la app no.** Con el vault bloqueado la reconexión se rinde y cierra las sesiones ([CX-101](auditoria-0.4-hallazgos.md#cx-101)), se agota en dos minutos sin enterarse de que la red ha vuelto ([CX-103](auditoria-0.4-hallazgos.md#cx-103)), los túneles abiertos a mano se quedan en «Perdido» ([CX-104](auditoria-0.4-hallazgos.md#cx-104)) y las transferencias no se reanudan solas ([DT-105](auditoria-0.4-hallazgos.md#dt-105)). En tabletas, y en un teléfono en horizontal, no hay servicio en primer plano y las sesiones caen al cambiar de app ([MV-101](auditoria-0.4-hallazgos.md#mv-101)).
+- **El teclado, en el SFTP y en iOS.** Las teclas del panel se comen las de sus propios campos de texto y el panel roba el foco a los diálogos ([UI-103](auditoria-0.4-hallazgos.md#ui-103), [UI-104](auditoria-0.4-hallazgos.md#ui-104)), los paneles no se manejan enteros con teclado ([UI-138](auditoria-0.4-hallazgos.md#ui-138)), y en iOS el Retorno del teclado en pantalla puede mandar dos Intros ([MV-102](auditoria-0.4-hallazgos.md#mv-102)).
+- **Otra vez, trabajo síncrono en el hilo de la interfaz.** Pegar en un terminal local escribe en el PTY con una llamada que bloquea la ventana entera si el programa no lee ([TM-101](auditoria-0.4-hallazgos.md#tm-101)); cerrar una sesión termina su registro en ese hilo ([RG-113](auditoria-0.4-hallazgos.md#rg-113)); una regla de resaltado del usuario puede congelar la app ([TM-102](auditoria-0.4-hallazgos.md#tm-102)); y el arranque no pinta nada hasta que el núcleo abre ([UI-133](auditoria-0.4-hallazgos.md#ui-133)).
+- **El cifrado tiene decisiones sin cerrar.** La copia `.owvault` lleva el envoltorio que solo depende de la contraseña, contra lo que dicen el ADR-004 y la spec ([SG-106](auditoria-0.4-hallazgos.md#sg-106)); cambiar la contraseña no rota claves y la app no lo dice ([SG-110](auditoria-0.4-hallazgos.md#sg-110)); y la contraseña se usa byte a byte, sin normalizar, lo que puede dejar fuera a quien la teclee en otro sistema ([SG-111](auditoria-0.4-hallazgos.md#sg-111)).
+- **La CI puede dar por bueno lo que no corrió, y el release no sale solo.** El envoltorio de las pruebas de ventana en Linux acepta un run en el que la app se cayó a mitad ([PR-103](auditoria-0.4-hallazgos.md#pr-103)); en Windows no corre ninguna prueba de SSH, SFTP ni túneles ([PR-106](auditoria-0.4-hallazgos.md#pr-106)); las PR de Dependabot quedan en rojo por falta de runners de macOS ([BR-105](auditoria-0.4-hallazgos.md#br-105)); el borrador de release no se crea al empujar un tag ([BR-102](auditoria-0.4-hallazgos.md#br-102)); `main` no tiene protección ([BR-104](auditoria-0.4-hallazgos.md#br-104)); y la única descarga de Linux y Windows que da el README caduca el 27 de diciembre ([DC-107](auditoria-0.4-hallazgos.md#dc-107)).
+- **Accesibilidad con huecos que se pueden medir.** El contorno de campos, casillas y botones no llega a 3:1 en 16 de los 18 temas y la prueba lo acepta ([DS-113](auditoria-0.4-hallazgos.md#ds-113)); varias acciones solo existen en el menú del botón secundario ([DS-112](auditoria-0.4-hallazgos.md#ds-112)); y la salida nueva del terminal no se anuncia al lector de pantalla ([TM-112](auditoria-0.4-hallazgos.md#tm-112)).
+- **La documentación de seguridad va por detrás del producto.** `SECURITY.md` sigue describiendo la 0.3 y dice que el vault va sin cifrar ([DC-101](auditoria-0.4-hallazgos.md#dc-101)), y las specs no bastan para auditar el sobre sin leer el código ([DC-102](auditoria-0.4-hallazgos.md#dc-102)).
+- **La estructura empieza a costar.** La interfaz se entera de los cambios del vault con 66 `refresh()` a mano ([AR-101](auditoria-0.4-hallazgos.md#ar-101)), las reglas de alta y edición viven en el crate de enlace con Dart ([AR-103](auditoria-0.4-hallazgos.md#ar-103)) y cuatro widgets pasan de mil líneas con estado, entrada y pintado juntos ([AR-108](auditoria-0.4-hallazgos.md#ar-108)).
+
+**Hallazgos por área y gravedad:**
+
+| Área | Crítico | Alto | Medio | Bajo | Total |
+|---|---|---|---|---|---|
+| BR · Build, CI, release y dependencias |  |  | 15 | 5 | 20 |
+| CX · Conexión: SSH, Mosh, saltos y túneles |  | 1 | 14 | 17 | 32 |
+| SG · Seguridad: vault cifrado, cripto y secretos |  | 2 | 9 | 13 | 24 |
+| DT · Datos: vault, claves, SFTP e importadores |  | 4 | 31 | 25 | 60 |
+| TM · Terminal: motor, render y entrada |  | 1 | 12 | 14 | 27 |
+| RG · Registros de sesión e historial |  |  | 17 | 6 | 23 |
+| UI · App Flutter: estado, flujos y ciclo de vida |  | 4 | 35 | 27 | 66 |
+| DS · Diseño, UX, accesibilidad e idiomas |  |  | 27 | 39 | 66 |
+| MV · Móvil: Android e iOS |  | 2 | 11 | 6 | 19 |
+| PR · Pruebas |  |  | 17 | 3 | 20 |
+| DC · Documentación y specs |  |  | 2 | 7 | 9 |
+| AR · Arquitectura y mantenibilidad |  |  | 8 | 4 | 12 |
+| **Total** | **0** | **14** | **198** | **166** | **378** |
+
+Por tipo: 106 de fallos, 57 de experiencia de uso, 44 de rendimiento, 42 de diseño, 29 de seguridad, 20 de datos, 20 de pruebas, 16 de build y CI, 15 de accesibilidad, 11 de arquitectura, 9 de idiomas, 9 de documentación.
+
+## Hitos
+
+**Reglas para todos los hitos:**
+- **Primero la prueba.** Cada arreglo empieza con una prueba que reproduce el hallazgo. Si no se consigue reproducir, el hallazgo se cierra como «no reproducible» y la prueba se queda como guardia. Vale sobre todo para los 130 «(a comprobar)».
+- **Los bajos no bloquean.** Se arreglan al tocar el archivo por un alto o un medio. Los que queden al cerrar un hito se repasan juntos: arreglar, aplazar con motivo o cerrar.
+- **Las jornadas son nominales.** Salen de sumar el esfuerzo de cada ficha (S, media jornada; M, dos; L, cinco) como si cada arreglo fuera aparte. Sirven para comparar hitos, no para poner fechas: muchos arreglos comparten archivo y prueba, y parte de los «(a comprobar)» caerá.
+- **La CI la corre Actions.** En local solo las pruebas de ventana de macOS y los simuladores móviles.
+
+| Hito | Alto | Medio | Bajo | Total | A comprobar | Jornadas, altos y medios | Jornadas, con los bajos |
+|---|---|---|---|---|---|---|---|
+| Q0 · La puerta |  | 14 | 7 | 21 | 12 | 13 | 17 |
+| Q1 · Los altos | 14 | 4 | 1 | 19 | 5 | 23 | 23 |
+| Q2 · Vault cifrado y móvil |  | 37 | 29 | 66 | 27 | 41 | 57 |
+| Q3 · SFTP e importadores |  | 37 | 22 | 59 | 18 | 52 | 66 |
+| Q4 · Conexión, terminal y registros |  | 34 | 38 | 72 | 20 | 43 | 65 |
+| Q5 · Rendimiento, medido |  | 17 | 17 | 34 | 24 | 30 | 41 |
+| Q6 · Interfaz, diseño y accesibilidad |  | 37 | 44 | 81 | 17 | 43 | 71 |
+| Q7 · Pruebas, arquitectura, distribución y documentación |  | 18 | 8 | 26 | 7 | 45 | 49 |
+| **Total** | **14** | **198** | **166** | **378** | **130** | **288** | **387** |
+
+Q0 y Q1 van seguidos y antes que nada. Q2 depende de dos decisiones de formato. Q3, Q4 y Q6 no dependen entre sí y se pueden intercalar. Q5 necesita mediciones, así que conviene empezarlo cuando la app esté quieta. Q7 se reparte: la arquitectura antes de la sincronización (#38), la distribución con #41 y la documentación antes de abrir la beta de pago.
+
+### Q0 · La puerta (0.4.0-beta.5, ~13 jornadas)
+
+Antes de arreglar nada, que la CI diga la verdad y que lo arreglado se pueda publicar.
+- **Una CI que no dé por bueno lo que no corrió:** el envoltorio de las pruebas de ventana en Linux pasa a leer el resultado en un formato de máquina y a exigir que todas las pruebas terminaron ([PR-103](auditoria-0.4-hallazgos.md#pr-103)); `mobile_test.dart` corre en Actions ([PR-117](auditoria-0.4-hallazgos.md#pr-117)); las pruebas con márgenes de tiempo fijos dejan de depender de la carga del runner ([PR-120](auditoria-0.4-hallazgos.md#pr-120)); y las puertas que hoy solo existen en `tool/ci.sh` (formato de Dart, licencias, toolchain) pasan a `ci.yml` ([BR-108](auditoria-0.4-hallazgos.md#br-108)).
+- **Una CI que quepa en los runners:** las PR de Dependabot agrupadas y con todos los ecosistemas vigilados ([BR-107](auditoria-0.4-hallazgos.md#br-107)), los spikes fuera de la matriz de macOS en las PR y con filtro por rutas ([BR-105](auditoria-0.4-hallazgos.md#br-105), [BR-106](auditoria-0.4-hallazgos.md#br-106)), `timeout-minutes` en los siete trabajos que no lo tienen ([BR-118](auditoria-0.4-hallazgos.md#br-118)), la caché por debajo del límite para que el trabajo de la app no compile el núcleo desde cero ([BR-113](auditoria-0.4-hallazgos.md#br-113)), y el motor alacritty, ya descartado, fuera de la compilación ([AR-111](auditoria-0.4-hallazgos.md#ar-111)).
+- **Un release que salga del tag:** el borrador se crea al empujar un tag `v*`, con los paquetes de las tres plataformas y `SHA256SUMS` ([BR-102](auditoria-0.4-hallazgos.md#br-102)); el README deja de apuntar a un artefacto que caduca el 27 de diciembre ([DC-107](auditoria-0.4-hallazgos.md#dc-107)).
+- **El repositorio:** alertas de Dependabot activadas ([BR-103](auditoria-0.4-hallazgos.md#br-103)) y `main` con comprobaciones obligatorias y sin force-push ([BR-104](auditoria-0.4-hallazgos.md#br-104)). Son ajustes del repositorio: los cambia el propietario.
+- **Una red bajo la interfaz:** manejador de los errores del framework, con un aviso con «Detalles» en lugar del hueco gris ([UI-132](auditoria-0.4-hallazgos.md#ui-132)); los lints que cazan un `Future` descartado ([UI-139](auditoria-0.4-hallazgos.md#ui-139)); y `mounted` comprobado tras cada `await` en los editores que hoy no lo hacen ([UI-129](auditoria-0.4-hallazgos.md#ui-129)).
+- **`SECURITY.md`** describe la 0.4: qué se cifra, qué secretos guarda el vault y qué queda fuera ([DC-101](auditoria-0.4-hallazgos.md#dc-101)).
+
+**Puerta:**
+- una prueba que mata la app a mitad de `ui_test.dart` deja en rojo el paso de Linux;
+- las seis PR de Dependabot abiertas (#91–#96) terminan con todos sus trabajos ejecutados: en verde, o en rojo por una prueba y no por una cancelación;
+- un tag de prueba crea el borrador con los paquetes y sus sumas;
+- `main` rechaza un push directo;
+- un `throw` dentro de un `build`, en una build de release, enseña el aviso con «Detalles».
+
+Todos los hallazgos del hito: BR-102, BR-103, BR-104, BR-105, BR-106, BR-107, BR-108, BR-113, BR-117, BR-118, BR-119, BR-120, UI-129, UI-132, UI-139, PR-103, PR-117, PR-120, DC-101, DC-107, AR-111.
+
+### Q1 · Los altos (0.4.0-beta.5, ~23 jornadas)
+
+Los catorce altos y los cinco medios que se arreglan en el mismo sitio.
+- **Túneles:** el núcleo dice el alcance de cada túnel (este equipo, toda la red o una dirección concreta), el editor conserva la dirección si no se toca el selector y la lista enseña la dirección real ([SG-101](auditoria-0.4-hallazgos.md#sg-101)).
+- **Un desbloqueo que no deja fuera:** si las claves abren, el vault se desbloquea siempre. El archivo derivado o la fila que no autentican se apartan en cuarentena, sin descifrarlos ni borrarlos, y la app dice cuáles y ofrece reintentar, ver la carpeta o descartar ([SG-102](auditoria-0.4-hallazgos.md#sg-102), [DT-122](auditoria-0.4-hallazgos.md#dt-122)). Un `vault.security.json` ilegible no impide arrancar ([SG-123](auditoria-0.4-hallazgos.md#sg-123)); una contraseña o un kit incorrectos dejan de llamarse «datos locales dañados» ([SG-103](auditoria-0.4-hallazgos.md#sg-103)); y borrar un registro no tira la clave si el archivo cifrado sigue ahí ([SG-108](auditoria-0.4-hallazgos.md#sg-108)). Cambia lo que dice `spec/protected-local-v1.md`: es una [decisión](#decisiones-que-hacen-falta).
+- **Reconexión con el vault bloqueado:** no gasta intentos ni cierra; queda «a la espera de desbloqueo» y sigue cuando se abre ([CX-101](auditoria-0.4-hallazgos.md#cx-101)).
+- **Claves del vault:** renombrar y cambiar la frase actualizan por id, y cada clave guardada desde un archivo tiene su propio vínculo ([DT-102](auditoria-0.4-hallazgos.md#dt-102)).
+- **Importación:** un paso común marca como no importables los hosts sin dirección y descarta con aviso los túneles sin destino; el error nombra el elemento y la vista previa no se cierra al fallar ([DT-101](auditoria-0.4-hallazgos.md#dt-101)).
+- **Transferencias:** una subida «en sitio» empezada se recuerda, y el reintento no la da por omitida ([DT-103](auditoria-0.4-hallazgos.md#dt-103)); una carpeta termina «Hecho, con N sin copiar» en lugar de fallar entera por un enlace roto, sin copiar nunca un enlace que sale de la carpeta ([DT-104](auditoria-0.4-hallazgos.md#dt-104)). Esto cambia la decisión SF-5: es otra [decisión](#decisiones-que-hacen-falta).
+- **Edición remota:** cancelar un conflicto no mueve la referencia, así que el siguiente guardado vuelve a preguntar ([UI-101](auditoria-0.4-hallazgos.md#ui-101)); cerrar la pestaña o salir con una subida fallida o en conflicto pregunta antes de borrar la copia ([UI-102](auditoria-0.4-hallazgos.md#ui-102)); y la pregunta de conflicto deja de estar atada a una vista ya desmontada ([UI-126](auditoria-0.4-hallazgos.md#ui-126)).
+- **Teclado del SFTP:** el panel no trata las teclas cuando el foco está en uno de sus campos ([UI-103](auditoria-0.4-hallazgos.md#ui-103)) y solo pide el foco cuando cambia el lado activo y su ruta es la actual ([UI-104](auditoria-0.4-hallazgos.md#ui-104)). Los dos empiezan por la prueba: están deducidos del modelo de foco de Flutter, sin ejecutar.
+- **Terminal local:** un hilo escritor por PTY con cola acotada, como ya tienen SSH y serie; antes, medir a partir de cuánto texto se congela ([TM-101](auditoria-0.4-hallazgos.md#tm-101)).
+- **Móvil:** `SessionKeeper` por encima de la bifurcación entre teléfono y escritorio, y enviando siempre el primer recuento ([MV-101](auditoria-0.4-hallazgos.md#mv-101)); y probar en el simulador si el Retorno de iOS manda dos Intros, para dejar una sola vía ([MV-102](auditoria-0.4-hallazgos.md#mv-102)).
+
+**Puerta:**
+- pruebas nuevas: un túnel importado con `127.0.0.1` sigue en este equipo tras editarle el nombre; un vault con un registro mal formado y otro con una fila dañada desbloquean, avisan y dejan exportar el resto; una reconexión con el vault bloqueado vuelve al desbloquear; con dos claves del mismo origen, renombrar una no toca la otra; 40 sesiones de PuTTY con una sin dirección importan 39 y nombran la otra; una subida en sitio cortada y reintentada con «solo si es más nuevo» no termina «Hecho»; una carpeta con un enlace roto termina con uno sin copiar; cancelar un conflicto y volver a guardar pregunta otra vez; Retroceso en el filtro del SFTP borra una letra; un diálogo conserva el foco tras un aviso del controlador; un pegado de 1 MiB en un terminal local con `sleep 600` vuelve en milisegundos; con 800×360 el canal `openward/sessions` recibe el recuento;
+- en el simulador de iOS, un Retorno es un Intro;
+- la 0.4.0-beta.5 publicada.
+
+Todos los hallazgos del hito: CX-101, SG-101, SG-102, SG-103, SG-108, SG-123, DT-101, DT-102, DT-103, DT-104, DT-122, TM-101, UI-101, UI-102, UI-103, UI-104, UI-126, MV-101, MV-102.
+
+### Q2 · Vault cifrado y móvil (~41 jornadas)
+
+Lo que tiene que estar cerrado antes de validar la v0.4 con uso real (#37) y de probar en teléfonos de verdad (#68).
+- **Decisiones de formato, lo primero:** qué lleva la copia `.owvault` y qué dicen el ADR-004 y la spec ([SG-106](auditoria-0.4-hallazgos.md#sg-106)); normalizar la contraseña a NFC bajo una marca de versión ([SG-111](auditoria-0.4-hallazgos.md#sg-111)); decir en la app que cambiar la contraseña no rota claves, y decidir si la rotación se construye ([SG-110](auditoria-0.4-hallazgos.md#sg-110)); y revisar el orden y la vigencia de la calibración de Argon2id ([SG-107](auditoria-0.4-hallazgos.md#sg-107)).
+- **Bloqueo:** el orden de los candados y el temporizador de inactividad, que hoy pide escritura cada segundo ([SG-104](auditoria-0.4-hallazgos.md#sg-104)); un reloj que cuente el tiempo en suspensión ([SG-105](auditoria-0.4-hallazgos.md#sg-105)); el bloqueo de pantalla en Linux con logind ([BR-111](auditoria-0.4-hallazgos.md#br-111)); que bloquear no cierre lo que se estaba editando ([UI-107](auditoria-0.4-hallazgos.md#ui-107)); y lo que hoy queda desfasado o a la vista al bloquear y desbloquear: Registros, la cola de transferencias, la confirmación de salida y el diálogo de importación ([RG-104](auditoria-0.4-hallazgos.md#rg-104), [DT-112](auditoria-0.4-hallazgos.md#dt-112), [UI-127](auditoria-0.4-hallazgos.md#ui-127), [UI-106](auditoria-0.4-hallazgos.md#ui-106)).
+- **Alta, kit y copias:** un fallo al confirmar el kit no obliga a repetirlo todo ([SG-109](auditoria-0.4-hallazgos.md#sg-109)); exportar sobre un archivo que ya existe funciona ([DS-102](auditoria-0.4-hallazgos.md#ds-102)); restaurar una copia dice antes, y no al final, que necesita un vault nuevo ([DS-101](auditoria-0.4-hallazgos.md#ds-101)), y no falla entera por una ficha antigua ([DT-124](auditoria-0.4-hallazgos.md#dt-124)) ni se rechaza siempre tras «Continuar sin cifrado» ([DT-125](auditoria-0.4-hallazgos.md#dt-125)); los mensajes de alta, contraseña y copias dicen qué falta ([DS-108](auditoria-0.4-hallazgos.md#ds-108)); y el error de la pantalla de bloqueo se anuncia y deja el foco en el campo ([DS-111](auditoria-0.4-hallazgos.md#ds-111)).
+- **Durabilidad:** `fullfsync` en macOS e iOS para las escrituras del vault ([DT-123](auditoria-0.4-hallazgos.md#dt-123)).
+- **Claves del vault:** la lista de identidades deja de marcar como «falta» las que están en el vault ([DT-106](auditoria-0.4-hallazgos.md#dt-106)); «Importar» no se queda desactivado tras elegir un archivo ([UI-105](auditoria-0.4-hallazgos.md#ui-105)).
+- **Pruebas del formato:** vaults de las versiones publicadas después de la 0.3.1 ([PR-102](auditoria-0.4-hallazgos.md#pr-102)), fixtures congeladas de los datos locales protegidos ([PR-107](auditoria-0.4-hallazgos.md#pr-107)) y las rutas de fallo de los diálogos de seguridad ([PR-114](auditoria-0.4-hallazgos.md#pr-114)).
+- **Móvil:** el vault se bloquea aunque el dispositivo se bloquee con la app ya suspendida ([MV-103](auditoria-0.4-hallazgos.md#mv-103)); R8 no renombra `VaultKeystore`, al que solo se llama por JNI ([MV-105](auditoria-0.4-hallazgos.md#mv-105)); el servicio en primer plano cuenta trabajo vivo, con SFTP y túneles, y no pestañas ([MV-106](auditoria-0.4-hallazgos.md#mv-106)); Atrás no cierra las sesiones en Android 9 a 11 ([MV-107](auditoria-0.4-hallazgos.md#mv-107)); un teléfono en horizontal sigue siendo un teléfono, con su barra de teclas ([MV-108](auditoria-0.4-hallazgos.md#mv-108)); el Ctrl fijo y la repetición de las flechas en la barra ([MV-109](auditoria-0.4-hallazgos.md#mv-109), [MV-110](auditoria-0.4-hallazgos.md#mv-110)); un toque no abre un enlace sin enseñar antes adónde lleva ([MV-104](auditoria-0.4-hallazgos.md#mv-104)); «Guardar en…» no copia en el hilo principal ([MV-111](auditoria-0.4-hallazgos.md#mv-111)); y los controles tienen medidas táctiles ([DS-126](auditoria-0.4-hallazgos.md#ds-126)).
+
+**Puerta:**
+- las decisiones de formato escritas en el ADR-004 y en `spec/`, con vectores no ASCII para la contraseña;
+- un vault creado con una contraseña con tilde descompuesta se abre tecleando la precompuesta;
+- un editor de host abierto sobrevive a un bloqueo por inactividad con lo tecleado;
+- exportar una copia dos veces con el mismo nombre funciona;
+- `released_vaults` abre vaults de la 0.3.4 y de las betas de la 0.4;
+- en el emulador, una build de release de Android desbloquea con el Keystore; `mobile_test.dart` pasa con 800×360;
+- la semana de uso cifrado y la recuperación independiente de #37 se hacen sobre la versión que sale de este hito.
+
+Todos los hallazgos del hito: BR-111, SG-104, SG-105, SG-106, SG-107, SG-109, SG-110, SG-111, SG-117, SG-118, SG-119, SG-120, SG-121, SG-122, DT-106, DT-112, DT-123, DT-124, DT-125, DT-136, DT-137, DT-141, DT-142, DT-146, DT-148, DT-155, DT-157, RG-104, RG-119, UI-105, UI-106, UI-107, UI-127, UI-140, UI-150, DS-101, DS-102, DS-108, DS-111, DS-126, DS-128, DS-131, DS-132, DS-133, DS-134, DS-161, MV-103, MV-104, MV-105, MV-106, MV-107, MV-108, MV-109, MV-110, MV-111, MV-112, MV-113, MV-114, MV-115, MV-116, MV-117, MV-118, MV-119, PR-102, PR-107, PR-114.
+
+### Q3 · SFTP e importadores (~52 jornadas)
+
+Que una copia termine bien o diga por qué, y que importar no dependa de que el inventario sea perfecto.
+- **Transferencias que se explican:** reanudar solas tras recuperar la conexión ([DT-105](auditoria-0.4-hallazgos.md#dt-105)); medir primero, y relajar después, las comprobaciones de permisos contra servidores que ignoran SETSTAT y discos que no aplican permisos Unix ([DT-126](auditoria-0.4-hallazgos.md#dt-126), [DT-127](auditoria-0.4-hallazgos.md#dt-127)); una carpeta cancelada a medias no se queda en 0700 ni se da por buena ([DT-128](auditoria-0.4-hallazgos.md#dt-128)); lo que se omite se dice ([DT-129](auditoria-0.4-hallazgos.md#dt-129)); y los errores nombran el archivo que falló de verdad ([DT-140](auditoria-0.4-hallazgos.md#dt-140)).
+- **Carpetas grandes:** el listado remoto llega por partes y se puede cancelar ([DT-119](auditoria-0.4-hallazgos.md#dt-119), [DT-118](auditoria-0.4-hallazgos.md#dt-118)); borrar y cambiar permisos tienen progreso y cancelación ([DT-135](auditoria-0.4-hallazgos.md#dt-135)); seleccionar muchos archivos no es más lento que copiar su carpeta ([DT-132](auditoria-0.4-hallazgos.md#dt-132)); la comprobación previa se ve y no deja lanzar la copia dos veces ([UI-130](auditoria-0.4-hallazgos.md#ui-130)); y las filas no recorren toda la selección en cada tecla ([UI-137](auditoria-0.4-hallazgos.md#ui-137)).
+- **La cola:** un límite por servidor y una clase aparte para la edición remota, para que un host lento no bloquee a los demás ([DT-134](auditoria-0.4-hallazgos.md#dt-134)), y la navegación fuera del canal de las transferencias ([DT-115](auditoria-0.4-hallazgos.md#dt-115)).
+- **Navegar y manejar con teclado:** escribir una ruta ([UI-118](auditoria-0.4-hallazgos.md#ui-118)), manejar los paneles enteros con teclado ([UI-138](auditoria-0.4-hallazgos.md#ui-138)) y calcular la ruta antes del diálogo, no después ([UI-122](auditoria-0.4-hallazgos.md#ui-122)).
+- **Edición remota:** los fallos al abrir y al subir dicen el motivo y ofrecen «Detalles» ([UI-131](auditoria-0.4-hallazgos.md#ui-131), [DS-125](auditoria-0.4-hallazgos.md#ds-125)).
+- **Importadores:** BOM y bytes que no son UTF-8 en `ssh_config` ([DT-108](auditoria-0.4-hallazgos.md#dt-108)); una carpeta con un `.ini` cualquiera no es SecureCRT ([DT-109](auditoria-0.4-hallazgos.md#dt-109)); dos sesiones con el mismo nombre no tumban la importación ([DT-110](auditoria-0.4-hallazgos.md#dt-110)); los túneles nuevos de hosts ya importados entran al reimportar ([DT-107](auditoria-0.4-hallazgos.md#dt-107)); la unión de identidades de inventarios grandes cabe en su presupuesto ([DT-117](auditoria-0.4-hallazgos.md#dt-117)); y lo que se salta se dice, también en el texto que promete «nada a medias» ([DT-111](auditoria-0.4-hallazgos.md#dt-111)).
+- **La vista previa de importar:** enseña los avisos antes de importar ([UI-136](auditoria-0.4-hallazgos.md#ui-136)), no recalcula el árbol entero en cada clic ([UI-120](auditoria-0.4-hallazgos.md#ui-120)), y lo que trae un host importado (reenvío del agente, `SetEnv`, `TERM`, certificados) se ve y se puede cambiar en el editor ([UI-108](auditoria-0.4-hallazgos.md#ui-108)).
+- **Pruebas:** la matriz de SFTP cubre justo los casos donde hoy falla ([PR-109](auditoria-0.4-hallazgos.md#pr-109), [PR-111](auditoria-0.4-hallazgos.md#pr-111)).
+
+**Puerta:**
+- la matriz de SFTP contra los servidores de prueba incluye un servidor que ignora SETSTAT, un destino sin permisos Unix, un enlace roto, un corte a mitad de una subida y una carpeta cancelada;
+- una carpeta remota de 50.000 entradas empieza a verse antes de terminar de listarse y se puede cancelar; borrar una de 5.000 enseña el progreso;
+- cada importador pasa con BOM, con nombres repetidos, con un `.ini` ajeno y al reimportar con túneles nuevos;
+- una prueba de ventana copia, renombra y borra en el SFTP sin tocar el ratón.
+
+Todos los hallazgos del hito: SG-113, SG-114, DT-105, DT-107, DT-108, DT-109, DT-110, DT-111, DT-115, DT-116, DT-117, DT-118, DT-119, DT-120, DT-121, DT-126, DT-127, DT-128, DT-129, DT-130, DT-131, DT-132, DT-134, DT-135, DT-138, DT-139, DT-140, DT-143, DT-144, DT-145, DT-149, DT-150, DT-151, DT-152, DT-153, DT-154, DT-156, DT-158, UI-108, UI-112, UI-118, UI-120, UI-122, UI-130, UI-131, UI-136, UI-137, UI-138, UI-142, UI-147, UI-159, UI-162, DS-116, DS-125, DS-151, PR-101, PR-109, PR-111, DC-106.
+
+### Q4 · Conexión, terminal y registros (~43 jornadas)
+
+Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar registro.
+- **Volver solo:** la reconexión sigue mientras no haya red y se entera de cuándo vuelve, con una señal del sistema al despertar o al cambiar de red ([CX-103](auditoria-0.4-hallazgos.md#cx-103)); los túneles recuerdan que deben estar abiertos y se suman a la reconexión del host ([CX-104](auditoria-0.4-hallazgos.md#cx-104)); un corte entre la autenticación y el shell se reintenta ([CX-107](auditoria-0.4-hallazgos.md#cx-107)); y cerrar una pestaña persistente sin conexión no deja la sesión tmux huérfana ([CX-102](auditoria-0.4-hallazgos.md#cx-102)).
+- **Una conexión por host o una por panel:** hoy cada panel abre la suya, con N preguntas a la vez tras un corte. Es una decisión escrita y lo que se informa es su coste ([CX-108](auditoria-0.4-hallazgos.md#cx-108)); va en [decisiones](#decisiones-que-hacen-falta).
+- **Autenticación:** los certificados que ofrece el agente ([CX-105](auditoria-0.4-hallazgos.md#cx-105)), las claves cifradas en PEM antiguo, PKCS#8 y PPK ([CX-112](auditoria-0.4-hallazgos.md#cx-112)) y el PIN de las claves FIDO `verify-required` ([CX-106](auditoria-0.4-hallazgos.md#cx-106)).
+- **Red:** Mosh usa la dirección que usó SSH ([CX-109](auditoria-0.4-hallazgos.md#cx-109)); un plazo por dirección, para que una IPv6 sin salida no impida probar IPv4 ([CX-114](auditoria-0.4-hallazgos.md#cx-114)); y cancelar la apertura de un túnel cancela su conexión ([CX-110](auditoria-0.4-hallazgos.md#cx-110)).
+- **Túneles y órdenes:** cerrar un túnel remoto corta lo que pasa por él ([CX-113](auditoria-0.4-hallazgos.md#cx-113)), y «Ejecutar en hosts» no escribe el comando en el inicio de sesión de un host Telnet ([CX-111](auditoria-0.4-hallazgos.md#cx-111)).
+- **Terminal:** la shell nueva no hereda los modos del programa que se cortó ([TM-103](auditoria-0.4-hallazgos.md#tm-103)); en Windows se detecta que el programa local terminó ([TM-104](auditoria-0.4-hallazgos.md#tm-104)); las reglas de resaltado con `.*`, `\S+` o `$` colorean ([TM-105](auditoria-0.4-hallazgos.md#tm-105)); el teclado numérico con Bloq Num apagado mueve el cursor ([TM-106](auditoria-0.4-hallazgos.md#tm-106)); el historial se desplaza con el teclado ([TM-107](auditoria-0.4-hallazgos.md#tm-107)); la rejilla se ajusta a píxeles de dispositivo ([TM-108](auditoria-0.4-hallazgos.md#tm-108)); y el desplazamiento con el dedo y el trackpad tiene inercia ([TM-113](auditoria-0.4-hallazgos.md#tm-113)).
+- **Registros:** borrar un registro que sigue grabando lo borra de verdad o lo dice ([RG-101](auditoria-0.4-hallazgos.md#rg-101)); una grabación cuyo escritor falla a mitad se puede leer hasta ahí ([RG-102](auditoria-0.4-hallazgos.md#rg-102)); el chip avisa cuando la grabación se para sola ([RG-103](auditoria-0.4-hallazgos.md#rg-103)); pausar y reanudar no descoloca la reproducción ([RG-106](auditoria-0.4-hallazgos.md#rg-106)); cambiar la retención dice cuánto va a borrar y pide confirmación ([RG-108](auditoria-0.4-hallazgos.md#rg-108)); y las sesiones tmux, que hoy no dejan texto buscable, lo dicen en la fila y en el visor ([RG-105](auditoria-0.4-hallazgos.md#rg-105)).
+- **Lo que se ve al perder la conexión:** la tarjeta se puede apartar para leer y copiar la salida ([DS-117](auditoria-0.4-hallazgos.md#ds-117)) y no se destruye en cada redibujado ([UI-125](auditoria-0.4-hallazgos.md#ui-125)).
+- **Pruebas:** restaurar tras reiniciar, reconectar con el vault bloqueado y los casos de túnel ([PR-108](auditoria-0.4-hallazgos.md#pr-108)), y el camino de entrada del terminal ([PR-112](auditoria-0.4-hallazgos.md#pr-112)).
+
+**Puerta:**
+- contra los servidores de prueba: tras un corte de tres minutos la sesión vuelve sola; un túnel abierto a mano vuelve con la reconexión; un corte entre la autenticación y el shell se reintenta; el certificado del agente se ofrece; una clave PKCS#8 cifrada pide la frase;
+- reconectar tras cortar `vim` no deja el ratón ni la pantalla alterna activos;
+- en la CI de Windows, salir de la shell local cierra la pestaña;
+- borrar desde el visor un registro en grabación deja la lista sin él, o un aviso.
+
+Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX-108, CX-109, CX-110, CX-111, CX-112, CX-113, CX-114, CX-115, CX-116, CX-117, CX-118, CX-119, CX-121, CX-122, CX-123, CX-124, CX-125, CX-126, CX-127, CX-128, CX-129, CX-130, CX-131, SG-112, SG-115, SG-116, TM-103, TM-104, TM-105, TM-106, TM-107, TM-108, TM-113, TM-114, TM-116, TM-117, TM-118, TM-119, TM-120, TM-121, TM-122, TM-123, RG-101, RG-102, RG-103, RG-105, RG-106, RG-107, RG-108, RG-109, RG-110, RG-118, RG-122, RG-123, UI-125, UI-141, UI-161, UI-164, DS-117, DS-137, DS-148, DS-149, DS-150, DS-153, PR-108, PR-112.
+
+### Q5 · Rendimiento, medido (~30 jornadas)
+
+24 de los 34 hallazgos van «(a comprobar)»: aquí se mide antes de tocar.
+- **Fuera del hilo de la interfaz:** terminar un registro al cerrar la sesión ([RG-113](auditoria-0.4-hallazgos.md#rg-113)), los saltos del visor ([RG-114](auditoria-0.4-hallazgos.md#rg-114)), el índice de registros que se relee entero con cada comando ([RG-116](auditoria-0.4-hallazgos.md#rg-116)), el borrado por retención ([RG-117](auditoria-0.4-hallazgos.md#rg-117)), el cifrado y la escritura de historial, recientes y sesiones ([DT-114](auditoria-0.4-hallazgos.md#dt-114)), la cola de transferencias copiada entera cuatro veces por segundo ([DT-133](auditoria-0.4-hallazgos.md#dt-133)) y el arranque, que no pinta nada hasta que el núcleo abre ([UI-133](auditoria-0.4-hallazgos.md#ui-133)).
+- **Lo que puede congelar:** una expresión de resaltado sin tope de coste ([TM-102](auditoria-0.4-hallazgos.md#tm-102)) y el mutex del terminal, que no es justo y puede dejar esperando a la interfaz ([TM-110](auditoria-0.4-hallazgos.md#tm-110)).
+- **Registros a escala:** abrir, exportar y copiar sin cargar la grabación entera, que puede llegar a 1 GiB ([RG-111](auditoria-0.4-hallazgos.md#rg-111)); un desbloqueo que no recorra todos los registros dos veces ([RG-112](auditoria-0.4-hallazgos.md#rg-112)); y una búsqueda que se cancela cuando llega otra ([RG-115](auditoria-0.4-hallazgos.md#rg-115)).
+- **Render:** el troceo en grafemas dos veces por frame ([TM-109](auditoria-0.4-hallazgos.md#tm-109)) y la semántica de todas las filas rehecha en cada frame con la accesibilidad activa ([TM-111](auditoria-0.4-hallazgos.md#tm-111)).
+- **Vault y listas:** el mutex del vault retenido mientras se genera una clave RSA o se deriva con bcrypt ([DT-113](auditoria-0.4-hallazgos.md#dt-113)) y la vista de tarjetas de Hosts, que monta todas las tarjetas a la vez ([UI-119](auditoria-0.4-hallazgos.md#ui-119)).
+- **En reposo y en disco:** el núcleo deja de sondear cuatro veces por segundo por cada grabación ([CX-132](auditoria-0.4-hallazgos.md#cx-132)) y el tamaño del binario pasa a tener presupuesto en la CI ([BR-115](auditoria-0.4-hallazgos.md#br-115)).
+
+**Puerta (medida, no estimada):**
+- cada hallazgo lleva su medición de antes y de después, o se cierra con la medición que demuestra que no hacía falta;
+- cerrar una sesión con una grabación de 500 MB no retiene la interfaz más de un frame;
+- abrir un registro de 1 GiB no sube la memoria en proporción a su tamaño;
+- una regla de resaltado como `(a+)+$` sobre una línea larga no congela la ventana;
+- con 1000 hosts, la vista de tarjetas construye solo las visibles;
+- la ventana pinta su primer frame antes de que el núcleo termine de abrir;
+- con una grabación y un túnel abiertos y sin actividad, el núcleo no despierta;
+- la CI falla si el paquete crece más de lo fijado.
+
+Todos los hallazgos del hito: BR-115, CX-120, CX-132, SG-124, DT-113, DT-114, DT-133, DT-147, DT-159, DT-160, TM-102, TM-109, TM-110, TM-111, TM-115, TM-124, TM-125, TM-126, TM-127, RG-111, RG-112, RG-113, RG-114, RG-115, RG-116, RG-117, RG-120, RG-121, UI-119, UI-133, UI-148, UI-149, UI-165, UI-166.
+
+### Q6 · Interfaz, diseño y accesibilidad (~43 jornadas)
+
+Lo que se ve y se toca, con las pruebas del sistema de diseño subidas al nivel de lo que ya prometen.
+- **Contraste que se mide:** `control` separado de `border` y a 3:1 sobre los cuatro fondos en cada tema, exigido en `theme_test` ([DS-113](auditoria-0.4-hallazgos.md#ds-113)); el texto sobre el acento a 4,5:1 en los tres temas que no llegan ([DS-118](auditoria-0.4-hallazgos.md#ds-118)); y un estado deshabilitado definido en el tema ([DS-119](auditoria-0.4-hallazgos.md#ds-119)).
+- **Todo con teclado:** los menús contextuales se abren sin ratón ([DS-112](auditoria-0.4-hallazgos.md#ds-112)); Intro sobre la estrella o «Editar» pulsa ese botón y no conecta ([DS-105](auditoria-0.4-hallazgos.md#ds-105)); los atajos del pie de Hosts actúan sobre la fila elegida ([DS-106](auditoria-0.4-hallazgos.md#ds-106)); las listas llevan a la vista la fila seleccionada ([UI-134](auditoria-0.4-hallazgos.md#ui-134)); y la barra de pestañas lleva a la vista la activa ([UI-135](auditoria-0.4-hallazgos.md#ui-135)).
+- **Atajos en una sola tabla:** hoy son cuatro y ya no coinciden ([AR-105](auditoria-0.4-hallazgos.md#ar-105)); de ahí salen Ctrl+Mayús+flechas fuera de macOS ([UI-116](auditoria-0.4-hallazgos.md#ui-116)), Ctrl+Alt+L, que choca con AltGr+L ([UI-117](auditoria-0.4-hallazgos.md#ui-117)), y reabrir pestaña en Windows y Linux ([UI-128](auditoria-0.4-hallazgos.md#ui-128)).
+- **Lector de pantalla:** la salida nueva del terminal se anuncia ([TM-112](auditoria-0.4-hallazgos.md#tm-112)); el estado de la sesión está en el nombre accesible de pestañas y filas ([DS-115](auditoria-0.4-hallazgos.md#ds-115)); los avisos con «Detalles» no desaparecen a los cuatro segundos ([DS-114](auditoria-0.4-hallazgos.md#ds-114)); y `Announcer` sigue también el SFTP, las transferencias y el bloqueo ([DS-127](auditoria-0.4-hallazgos.md#ds-127)).
+- **Direcciones:** una sola forma de entender `usuario@host:puerto`, compartida por Dart y Rust ([AR-110](auditoria-0.4-hallazgos.md#ar-110)), que acepta IPv6 sin corchetes y `ssh://` ([UI-113](auditoria-0.4-hallazgos.md#ui-113)), valida en el editor y no al conectar ([UI-114](auditoria-0.4-hallazgos.md#ui-114)) y no conecta a un host guardado que solo se parece ([UI-109](auditoria-0.4-hallazgos.md#ui-109)).
+- **Formularios:** lo tecleado sin confirmar no se descarta al guardar ([UI-110](auditoria-0.4-hallazgos.md#ui-110)), «Guardar como host» conserva el protocolo ([UI-111](auditoria-0.4-hallazgos.md#ui-111)) y el host de salto y el grupo se eligen con búsqueda ([DS-110](auditoria-0.4-hallazgos.md#ds-110)).
+- **Borrar con red:** eliminar un host o un grupo dice lo que arrastra y se puede deshacer ([DS-103](auditoria-0.4-hallazgos.md#ds-103)), y sustituir un espacio de trabajo pide confirmación ([DS-104](auditoria-0.4-hallazgos.md#ds-104)).
+- **Sistema de diseño:** `design_tokens_test` cubre separaciones, tamaños de icono y pesos ([DS-123](auditoria-0.4-hallazgos.md#ds-123)); añadir un tema deja de costar treinta colores a mano en cinco sitios ([DS-124](auditoria-0.4-hallazgos.md#ds-124)); los temas de esquinas rectas no llevan píldoras ([DS-122](auditoria-0.4-hallazgos.md#ds-122)); y la auditoría de accesibilidad recorre también el bloqueo, el alta, el SFTP y las tarjetas de conexión ([PR-105](auditoria-0.4-hallazgos.md#pr-105)).
+- **Con muchos datos:** los filtros de Hosts dejan de ser una píldora por etiqueta sin tope ([UI-121](auditoria-0.4-hallazgos.md#ui-121)), «Ejecutar en hosts» tiene sitio para la lista y la revisión ([DS-109](auditoria-0.4-hallazgos.md#ds-109)), y la paleta ordena por puntuación y no por tipo ([DS-107](auditoria-0.4-hallazgos.md#ds-107)).
+- **Estado que no engaña:** con un panel maximizado, el teclado no deja activo uno que no se ve ([UI-123](auditoria-0.4-hallazgos.md#ui-123)); los menús y editores abiertos desde la barra «a la vista» no usan un widget ya desmontado ([UI-115](auditoria-0.4-hallazgos.md#ui-115)); y «Ejecutar en varios hosts» respeta los valores por defecto del snippet ([UI-124](auditoria-0.4-hallazgos.md#ui-124)).
+- **Apariencia:** se ve qué ranura cambia al elegir un tema ([DS-121](auditoria-0.4-hallazgos.md#ds-121)).
+- **Pruebas:** las operaciones de pestañas y paneles con más estado ([PR-113](auditoria-0.4-hallazgos.md#pr-113)).
+
+**Puerta:**
+- `theme_test` exige 3:1 para `control` y 4,5:1 para los pares añadidos, en los 18 temas;
+- `a11y_test` recorre el bloqueo, el alta del vault, el SFTP y las tarjetas de conexión, y prueba el teclado;
+- cada acción de un menú contextual se alcanza sin ratón;
+- los atajos de la ayuda, del menú de macOS y de la paleta salen de la misma tabla;
+- `design_tokens_test` cubre separaciones, iconos y pesos.
+
+Todos los hallazgos del hito: TM-112, UI-109, UI-110, UI-111, UI-113, UI-114, UI-115, UI-116, UI-117, UI-121, UI-123, UI-124, UI-128, UI-134, UI-135, UI-143, UI-144, UI-145, UI-146, UI-151, UI-152, UI-153, UI-154, UI-155, UI-156, UI-157, UI-158, UI-160, UI-163, DS-103, DS-104, DS-105, DS-106, DS-107, DS-109, DS-110, DS-112, DS-113, DS-114, DS-115, DS-118, DS-119, DS-120, DS-121, DS-122, DS-123, DS-124, DS-127, DS-129, DS-130, DS-135, DS-136, DS-138, DS-139, DS-140, DS-141, DS-142, DS-143, DS-144, DS-145, DS-146, DS-147, DS-152, DS-154, DS-155, DS-156, DS-157, DS-158, DS-159, DS-160, DS-162, DS-163, DS-164, DS-165, DS-166, PR-105, PR-113, PR-119, AR-105, AR-109, AR-110.
+
+### Q7 · Pruebas, arquitectura, distribución y documentación (~45 jornadas)
+
+Lo que no arregla un fallo de hoy pero decide cuánto cuesta el siguiente. Va en cuatro bloques, cada uno con su momento.
+- **Arquitectura, antes de la sincronización (#38):** un único aviso de cambios del vault al que se suscribe cada proveedor, en lugar de 66 `refresh()` a mano ([AR-101](auditoria-0.4-hallazgos.md#ar-101)); las reglas de alta y edición en `openward-app`, con la FFI solo convirtiendo tipos ([AR-103](auditoria-0.4-hallazgos.md#ar-103)); errores de `openward-ssh` con tipo, sin `downcast` ([AR-104](auditoria-0.4-hallazgos.md#ar-104)); y `openward-app` partido por responsabilidades ([AR-106](auditoria-0.4-hallazgos.md#ar-106)). La sincronización va a escribir en el vault desde fuera de la interfaz, y son justo estas costuras las que toca.
+- **Arquitectura de Flutter, por tandas:** una capa entre la interfaz y los tipos generados del puente ([AR-102](auditoria-0.4-hallazgos.md#ar-102)), las dependencias circulares entre carpetas ([AR-107](auditoria-0.4-hallazgos.md#ar-107)) y los cuatro widgets de más de mil líneas ([AR-108](auditoria-0.4-hallazgos.md#ar-108)). Cada tanda, con sus pruebas escritas antes.
+- **Pruebas:** un humo de SSH, SFTP y túneles en el runner de Windows ([PR-106](auditoria-0.4-hallazgos.md#pr-106)); pruebas de widget para los módulos que hoy solo cubre `ui_test.dart` ([PR-110](auditoria-0.4-hallazgos.md#pr-110)); pruebas de propiedades en Telnet, la copia `.owvault` y el lector de claves ([PR-115](auditoria-0.4-hallazgos.md#pr-115)); la conformidad del terminal en la CI ([PR-116](auditoria-0.4-hallazgos.md#pr-116)); y las del almacén cifrado de registros y su visor ([PR-104](auditoria-0.4-hallazgos.md#pr-104)).
+- **Distribución, con #41:** el paquete de Linux compilado sobre la base más antigua que se quiera soportar, tras medir qué glibc pide hoy ([BR-109](auditoria-0.4-hallazgos.md#br-109)), con su `.desktop` y su icono ([BR-112](auditoria-0.4-hallazgos.md#br-112)); instancia única en Linux y Windows ([BR-110](auditoria-0.4-hallazgos.md#br-110)); el russh vendorizado con su parche como archivo, comprobado en la CI y con criterio de salida ([BR-101](auditoria-0.4-hallazgos.md#br-101)); y una rutina mensual para las dependencias, con tarea propia para `windows` 0.101 ([BR-114](auditoria-0.4-hallazgos.md#br-114)).
+- **Documentación, antes de abrir la beta de pago:** la spec del sobre v1 y las constantes que hoy solo están en el código ([DC-102](auditoria-0.4-hallazgos.md#dc-102)), `ARCHITECTURE.md` y las specs al día ([DC-103](auditoria-0.4-hallazgos.md#dc-103), [DC-104](auditoria-0.4-hallazgos.md#dc-104), [DC-105](auditoria-0.4-hallazgos.md#dc-105)) y el índice de `docs/` ([DC-109](auditoria-0.4-hallazgos.md#dc-109)).
+
+**Puerta:**
+- ningún `refresh()` manual de datos del vault fuera del proveedor de cambios; las pruebas de alta y edición corren en `openward-app`;
+- la CI de Windows conecta, sube y baja por SFTP y abre un túnel contra el sshd del propio sistema;
+- el paquete de Linux arranca en un contenedor de la distribución mínima declarada;
+- un paso de la CI reproduce `vendor/russh` desde crates.io más el parche;
+- `spec/envelope-v1.md` existe y una prueba busca en el código cada cadena que citan las specs.
+
+Todos los hallazgos del hito: BR-101, BR-109, BR-110, BR-112, BR-114, BR-116, PR-104, PR-106, PR-110, PR-115, PR-116, PR-118, DC-102, DC-103, DC-104, DC-105, DC-108, DC-109, AR-101, AR-102, AR-103, AR-104, AR-106, AR-107, AR-108, AR-112.
+
+## Qué no entra
+
+- **Implementar.** Esto es la propuesta; cada hito tendrá su rama, sus PR y su «Qué deja hecho» cuando se haga.
+- **Lo que no está en `main`:** sincronización, servidor, cuentas y cobro. Tendrán su propia revisión cuando se integren.
+- **Firma, notarización y tiendas** (#41, #68): están declaradas pendientes y no se informan como hallazgos.
+- **Pruebas en dispositivos reales y con hardware** (#33, #68). Lo de móvil de aquí sale de leer el código.
+- **Una revisión criptográfica externa.** Los hallazgos SG son de lectura del uso de las primitivas, no de las primitivas.
+- **Funciones nuevas.** Donde un arreglo pide diseño nuevo (rotación de claves, una conexión por host, texto buscable en sesiones tmux) se propone el paso corto y lo demás queda como decisión.
+
+## Decisiones que hacen falta
+
+Cada una bloquea el hito que se indica. La primera opción es la que se propone.
+
+| Decisión | Opciones | Bloquea |
+|---|---|---|
+| Qué hace el desbloqueo ante un archivo derivado o una fila que no autentican ([SG-102](auditoria-0.4-hallazgos.md#sg-102), [DT-122](auditoria-0.4-hallazgos.md#dt-122)) | Cuarentena y aviso, cambiando `spec/protected-local-v1.md` y `spec/vault-sqlite-v2.md` · mantener el cierre total, pero diciendo qué archivo es y con una salida | Q1 |
+| Carpetas con elementos problemáticos ([DT-104](auditoria-0.4-hallazgos.md#dt-104)) | «Hecho, con N sin copiar», cambiando la decisión SF-5 y sus dos pruebas · mantener el fallo, pero permitiendo saltar el elemento al reanudar | Q1 |
+| Qué lleva la copia `.owvault` ([SG-106](auditoria-0.4-hallazgos.md#sg-106)) | Corregir el ADR-004 y la spec, avisar al exportar y ofrecer una copia «solo kit» · dejar el formato y corregir solo los documentos | Q2 |
+| Normalizar la contraseña maestra ([SG-111](auditoria-0.4-hallazgos.md#sg-111)) | NFC bajo una marca de versión, probando en los vaults actuales las dos formas · solo avisar al crearla si no está en NFC | Q2 |
+| Rotación de claves ([SG-110](auditoria-0.4-hallazgos.md#sg-110)) | Decirlo ya en la app y en el modelo de amenazas, con un flujo guiado «vault nuevo y restaurar»; la operación «Rotar claves» se decide con la sincronización · construirla ahora | Q2 |
+| Qué pasa con lo que se edita al bloquear ([UI-107](auditoria-0.4-hallazgos.md#ui-107)) | Mantener las rutas ocultas, como dice la spec, y cerrar solo las sensibles · guardar un borrador y reabrirlo | Q2 |
+| Teléfono en horizontal ([MV-108](auditoria-0.4-hallazgos.md#mv-108)) | Decidir la estructura por el lado corto y mantener la barra de teclas · bloquear la orientación | Q2 |
+| Una conexión SSH por host o por panel ([CX-108](auditoria-0.4-hallazgos.md#cx-108)) | Mantener una por panel, dispersando los reintentos y encadenando las preguntas del mismo host · abrir canales sobre la conexión viva, con un ajuste por host para aislar | Q4 |
+| Texto buscable en sesiones tmux ([RG-105](auditoria-0.4-hallazgos.md#rg-105)) | Avisar ahora en la ayuda, en la fila y en el visor; sacar el texto del motor queda para después · hacerlo ahora | Q4 |
+| Protección de `main` y alertas ([BR-104](auditoria-0.4-hallazgos.md#br-104), [BR-103](auditoria-0.4-hallazgos.md#br-103)) | Exigir las comprobaciones de Linux y dejar macOS y Windows como informativas hasta arreglar la cola · exigir PR con todo | Q0 |
+| Base del paquete de Linux ([BR-109](auditoria-0.4-hallazgos.md#br-109)) | Medir y compilar sobre la LTS anterior · declarar el mínimo actual | Q7 |
+| Qué se hace con el russh vendorizado ([BR-101](auditoria-0.4-hallazgos.md#br-101)) | Parche como archivo, comprobado en la CI, y proponerlo upstream con criterio de salida escrito · mantenerlo como está | Q7 |
+| El motor alacritty y `spikes/` ([AR-111](auditoria-0.4-hallazgos.md#ar-111), [AR-112](auditoria-0.4-hallazgos.md#ar-112)) | Sacar alacritty de la compilación y mover a `core/` lo que las pruebas del producto usan de `spikes/` · dejarlo | Q0 y Q7 |
+| Vocabulario visible ([DS-145](auditoria-0.4-hallazgos.md#ds-145)) | Un glosario corto que fije «vault», «broadcast» y compañía, o sus traducciones, y aplicarlo · dejarlo | Q6 |
+
+## Riesgos
+
+- **Un tercio de los hallazgos puede caer.** 130 van «(a comprobar)» y los medios y bajos no tienen segunda lectura. La regla de «primero la prueba» lo absorbe: un hallazgo que no se reproduce cuesta una prueba, no un arreglo a ciegas.
+- **El plan es más grande que una versión.** Unas 290 jornadas nominales de altos y medios no caben antes de la sincronización. Solo Q0, Q1 y la parte de vault de Q2 bloquean; lo demás se intercala. Si hay que recortar, se recorta por el final de cada hito, no saltándose la puerta.
+- **Dos arreglos cambian decisiones con pruebas vigentes** (el cierre total del desbloqueo y SF-5). Cambiarlas sin escribir la decisión dejaría specs y pruebas contradiciendo al código.
+- **Los cambios de formato solo se hacen una vez barato.** La normalización de la contraseña y el contenido de `.owvault` cuestan poco hoy y mucho cuando haya vaults sincronizados entre equipos.
+- **Los refactors de arquitectura pueden traer regresiones** justo donde hay menos pruebas ([PR-110](auditoria-0.4-hallazgos.md#pr-110)). Por eso van por tandas y con las pruebas antes.
+- **La cobertura fue desigual.** Lo leído por muestreo puede esconder hallazgos del mismo tipo que los de las zonas leídas enteras. Una segunda pasada corta sobre ajustes, apariencia y la paleta, al cerrar Q6, lo acotaría.
+- **Arreglar la CI puede destapar fallos que hoy pasan** ([PR-103](auditoria-0.4-hallazgos.md#pr-103)). Es el efecto que se busca, pero Q0 puede crecer por ahí.
+
+## Seguimiento
+
+- Cada hito se abre como una issue con la lista de sus hallazgos; al cerrarlo, este documento gana un «Qué deja hecho» y un «Diferencias con el plan», como en la [auditoría de la 0.3](auditoria-0.3.md).
+- Un hallazgo se cierra de tres maneras: arreglado (con su prueba), no reproducible (con la prueba que lo demuestra) o aplazado (con el motivo y a qué hito).
+- Las fichas no se editan al arreglar: el estado vive en la issue del hito y en el «Qué deja hecho».
+
+## Hallazgos
+
+Las tablas son el índice: el título de cada hallazgo, el primer sitio donde se ve, el esfuerzo y el hito. La ficha completa, con todos los sitios y el arreglo propuesto, está enlazada en el ID.
+
+- **Gravedad:** A, alto: pierde o expone datos, o rompe un camino principal · M, medio: falla en un caso concreto o cuesta trabajo a quien lo sufre · B, bajo: borde, pulido o deuda menor.
+- **Esfuerzo:** S, horas · M, de uno a tres días · L, una semana o más.
+- **Rutas:** sin el prefijo `core/crates/` ni `app/lib/`. «captura …» es una captura de la CI de ese commit, no un archivo del repositorio.
+- **«(a comprobar)»:** hay que ejecutar o medir antes de arreglar.
+
+### BR · Build, CI, release y dependencias
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [BR-101](auditoria-0.4-hallazgos.md#br-101) | M | russh vendorizado con parche propio: sin diff verificable, fuera de Dependabot, sin criterio de salida y atado a versiones candidatas de ssh-key, rsa y pkcs1 (a comprobar) | `vendor/russh-0.64.1/OPENWARD_PATCH.md:1-34` | M | Q7 |
+| [BR-102](auditoria-0.4-hallazgos.md#br-102) | M | El borrador de release no se crea al empujar un tag: las betas 0.4.0 no tienen release y sus paquetes caducan a los 14 días | `.github/workflows/ci.yml:554-560` | M | Q0 |
+| [BR-103](auditoria-0.4-hallazgos.md#br-103) | M | Sin alertas de Dependabot: no hay avisos de seguridad para pub, Gradle, CocoaPods ni Actions, y quizá tampoco para russh (a comprobar) | `.github/workflows/ci.yml:540-552` | S | Q0 |
+| [BR-104](auditoria-0.4-hallazgos.md#br-104) | M | main no tiene protección de rama ni comprobaciones obligatorias (a comprobar) | `.github/workflows/ci.yml:13-18` | S | Q0 |
+| [BR-105](auditoria-0.4-hallazgos.md#br-105) | M | Los trabajos de macOS se quedan sin runner: cada run lanza 5 y una ráfaga de PR de Dependabot los deja todos en rojo (a comprobar) | `.github/workflows/ci.yml:13-26` | S | Q0 |
+| [BR-106](auditoria-0.4-hallazgos.md#br-106) | M | Los spikes S1, S2, S4 y S6 corren en cada push y PR en las tres plataformas, sin filtro por rutas (a comprobar) | `.github/workflows/ci.yml:214-231` | S | Q0 |
+| [BR-107](auditoria-0.4-hallazgos.md#br-107) | M | dependabot.yml genera PR sueltas y condenadas y deja ecosistemas sin vigilar | `.github/dependabot.yml:3-33` | S | Q0 |
+| [BR-108](auditoria-0.4-hallazgos.md#br-108) | M | Puertas que solo existen en tool/ci.sh: formato Dart, licencias distribuidas, clippy con alacritty, toolchain de cargokit y pruebas móviles (a comprobar) | `tool/ci.sh:86-93` | S | Q0 |
+| [BR-109](auditoria-0.4-hallazgos.md#br-109) | M | El paquete de Linux se compila sobre Ubuntu 24.04 y puede exigir glibc 2.39: no arrancaría en LTS anteriores (a comprobar) | `app/tool/linux/Containerfile:4` | M | Q7 |
+| [BR-110](auditoria-0.4-hallazgos.md#br-110) | M | Sin instancia única en Linux ni Windows: dos procesos comparten el mismo directorio de datos (a comprobar) | `app/linux/runner/my_application.cc:223-225` | M | Q7 |
+| [BR-111](auditoria-0.4-hallazgos.md#br-111) | M | Linux: el bloqueo de pantalla solo se detecta por ScreenSaver.ActiveChanged; con logind (sway, Hyprland, loginctl lock-session) el vault no se bloquea (a comprobar) | `app/linux/runner/my_application.cc:132-140` | S | Q2 |
+| [BR-112](auditoria-0.4-hallazgos.md#br-112) | M | El paquete de Linux no trae .desktop ni instala el icono: sin lanzador y con icono genérico en el dock | `app/tool/package-linux.sh:67-69` | S | Q7 |
+| [BR-113](auditoria-0.4-hallazgos.md#br-113) | M | La caché de Actions supera los 10 GB y el trabajo App compila el núcleo Rust desde cero en cada run (a comprobar) | `.github/workflows/ci.yml:343-394` | M | Q0 |
+| [BR-114](auditoria-0.4-hallazgos.md#br-114) | M | Saltos de dependencias pendientes: windows 0.101 rompe la compilación y hay 95 paquetes de Cargo y 28 de pub atrasados, sin rutina de refresco del lock (a comprobar) | `openward-app/Cargo.toml:58` | M | Q7 |
+| [BR-115](auditoria-0.4-hallazgos.md#br-115) | M | Sin presupuesto de tamaño del binario: varias pilas criptográficas enlazadas y nada en la CI vigila el tamaño (a comprobar) | `core/Cargo.toml:41-44` | M | Q5 |
+| [BR-116](auditoria-0.4-hallazgos.md#br-116) | B | Windows: la ventana nace en (10,10) con 1280x720 escalados, se sale de la pantalla al 150 % y no recuerda tamaño ni posición (tampoco en Linux) | `app/windows/runner/main.cpp:28-30` | S | Q7 |
+| [BR-117](auditoria-0.4-hallazgos.md#br-117) | B | Excepciones de deny.toml sin caducidad que obligue a revisarlas y 43 duplicados solo como aviso | `core/deny.toml:9-26` | S | Q0 |
+| [BR-118](auditoria-0.4-hallazgos.md#br-118) | B | Siete trabajos de la CI sin timeout-minutes: un cuelgue o una cola ocupa el run hasta 6 horas | `.github/workflows/ci.yml:59-66` | S | Q0 |
+| [BR-119](auditoria-0.4-hallazgos.md#br-119) | B | Zig se descarga sin reintentos en cada trabajo, aunque libghostty ya esté en caché (a comprobar) | `.github/scripts/install-zig.sh:28` | S | Q0 |
+| [BR-120](auditoria-0.4-hallazgos.md#br-120) | B | Las compilaciones de depuración llevan el núcleo sin optimizar: Argon2, bcrypt y el camino de frames van mucho más lentos al desarrollar y en las pruebas (a comprobar) | `core/Cargo.toml:41-44` | S | Q0 |
+
+### CX · Conexión: SSH, Mosh, saltos y túneles
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [CX-101](auditoria-0.4-hallazgos.md#cx-101) | A | La reconexión se rinde si el vault está bloqueado: tras suspender el equipo, las sesiones se cierran en vez de volver | `openward-app/src/lib.rs:331-338` | M | Q1 |
+| [CX-102](auditoria-0.4-hallazgos.md#cx-102) | M | Cerrar una pestaña persistente sin conexión borra el marcador y deja la sesión tmux huérfana en el servidor (a comprobar) | `tabs/tabs.dart:485-493` | M | Q4 |
+| [CX-103](auditoria-0.4-hallazgos.md#cx-103) | M | La reconexión se agota en unos dos minutos y no se entera de cuándo vuelve la red | `openward-app/src/lib.rs:1112` | M | Q4 |
+| [CX-104](auditoria-0.4-hallazgos.md#cx-104) | M | Los túneles no vuelven tras un corte: quedan en «Perdido» salvo los de autoarranque con un terminal o SFTP abierto | `openward-app/src/tunnels.rs:320-350` | M | Q4 |
+| [CX-105](auditoria-0.4-hallazgos.md#cx-105) | M | Con la clave en el agente, su certificado no se ofrece nunca y los certificados del agente se descartan | `openward-app/src/connect.rs:697-700` | M | Q4 |
+| [CX-106](auditoria-0.4-hallazgos.md#cx-106) | M | Claves FIDO `verify-required`: la exigencia de PIN solo está en el archivo, no en la credencial (a comprobar) | `openward-fido/src/hid.rs:119-131` | S | Q4 |
+| [CX-107](auditoria-0.4-hallazgos.md#cx-107) | M | Un corte entre la autenticación y el shell se clasifica mal: la sesión se cierra sin reintentar o queda sin tmux | `openward-app/src/lib.rs:1126-1138` | S | Q4 |
+| [CX-108](auditoria-0.4-hallazgos.md#cx-108) | M | Cada pestaña o panel abre su propia conexión SSH al mismo host: N inicios de sesión y N preguntas a la vez tras un corte | `tabs/tabs.dart:234-256` | M | Q4 |
+| [CX-109](auditoria-0.4-hallazgos.md#cx-109) | M | Mosh envía los paquetes a la primera dirección que resuelve el nombre, no a la que usó SSH (a comprobar) | `openward-app/src/lib.rs:1276` | S | Q4 |
+| [CX-110](auditoria-0.4-hallazgos.md#cx-110) | M | Cancelar la apertura de un túnel no cancela la conexión que estaba en marcha | `openward-app/src/lib.rs:537-579` | S | Q4 |
+| [CX-111](auditoria-0.4-hallazgos.md#cx-111) | M | «Ejecutar en hosts» admite hosts Telnet y escribe el comando en el inicio de sesión | `snippets/run_on_hosts.dart:107-113` | S | Q4 |
+| [CX-112](auditoria-0.4-hallazgos.md#cx-112) | M | Claves cifradas en PEM antiguo, PKCS#8 o PPK: no se pide la frase o se rechaza la correcta | `openward-ssh/src/client.rs:926-937` | M | Q4 |
+| [CX-113](auditoria-0.4-hallazgos.md#cx-113) | M | Cerrar un túnel remoto no corta las conexiones que ya pasan por él | `openward-ssh/src/client.rs:323-354` | S | Q4 |
+| [CX-114](auditoria-0.4-hallazgos.md#cx-114) | M | Un único límite para todas las direcciones: con IPv6 sin salida no se llega a probar IPv4 (a comprobar) | `openward-ssh/src/client.rs:625` | M | Q4 |
+| [CX-115](auditoria-0.4-hallazgos.md#cx-115) | M | Los trabajos SFTP terminados o fallidos mantienen abierta la conexión SSH tras cerrar la pestaña (a comprobar) | `openward-sftp/src/transfer.rs:670-675` | S | Q4 |
+| [CX-116](auditoria-0.4-hallazgos.md#cx-116) | B | Una sesión SSH que muere por una señal se trata como salida limpia y su pestaña se cierra sola (a comprobar) | `tabs/tabs.dart:212-220` | S | Q4 |
+| [CX-117](auditoria-0.4-hallazgos.md#cx-117) | B | El autoarranque de túneles corre dentro de la tarea de la sesión: retrasa el shell, no tiene límite y un aborto lo deja en «Abriendo» | `openward-app/src/lib.rs:1227` | S | Q4 |
+| [CX-118](auditoria-0.4-hallazgos.md#cx-118) | B | Firma sk-ed25519 tomada por DER cuando empieza por 0x30 (una de cada 256) | `openward-fido/src/hid.rs:99-103` | S | Q4 |
+| [CX-119](auditoria-0.4-hallazgos.md#cx-119) | B | Un túnel cuyo destino falla no deja rastro: sigue «Abierto» y el cliente solo ve un cierre | `openward-app/src/tunnels.rs:537-554` | S | Q4 |
+| [CX-120](auditoria-0.4-hallazgos.md#cx-120) | B | El descifrado de la clave privada (bcrypt-pbkdf) se hace en un worker del runtime de red, que solo tiene dos (a comprobar) | `openward-app/src/connect.rs:910-931` | S | Q5 |
+| [CX-121](auditoria-0.4-hallazgos.md#cx-121) | B | El canal del agente se acepta en cualquier momento si el host tiene reenvío, lo pida o no una sesión | `openward-ssh/src/client.rs:356-373` | S | Q4 |
+| [CX-122](auditoria-0.4-hallazgos.md#cx-122) | B | Los canales que abre el servidor sin pedirlos (session, x11, direct-tcpip, streamlocal) se aceptan | `openward-ssh/src/client.rs:231-374` | S | Q4 |
+| [CX-123](auditoria-0.4-hallazgos.md#cx-123) | B | Certificados de host: no se miran las opciones críticas ni los comodines en los principals | `openward-ssh/src/known_hosts.rs:361-414` | S | Q4 |
+| [CX-124](auditoria-0.4-hallazgos.md#cx-124) | B | CONNECT del proxy HTTP: el host se interpola sin validar y quedan copias de la contraseña sin borrar | `openward-ssh/src/proxy.rs:91-99` | S | Q4 |
+| [CX-125](auditoria-0.4-hallazgos.md#cx-125) | B | El núcleo deja que el hook convierta en aprendida una clave de host revocada o cambiada | `openward-ssh/src/client.rs:276-299` | S | Q4 |
+| [CX-126](auditoria-0.4-hallazgos.md#cx-126) | B | Claves RSA: firma SHA-1 sin avisar si el servidor no anuncia `server-sig-algs`, y un segundo de espera por clave | `openward-ssh/src/client.rs:1224-1228` | S | Q4 |
+| [CX-127](auditoria-0.4-hallazgos.md#cx-127) | B | Sin límite de tiempo después de autenticar: abrir canales y listar el agente pueden esperar para siempre | `openward-ssh/src/client.rs:1510-1522` | S | Q4 |
+| [CX-128](auditoria-0.4-hallazgos.md#cx-128) | B | El PATH del shell de login se queda en «no hay» si la primera consulta tarda más de 3 s | `openward-ssh/src/client.rs:415-441` | S | Q4 |
+| [CX-129](auditoria-0.4-hallazgos.md#cx-129) | B | ProxyCommand en Windows: las comillas del comando se rompen al pasar por `cmd /C` (a comprobar) | `openward-ssh/src/client.rs:392-402` | S | Q4 |
+| [CX-130](auditoria-0.4-hallazgos.md#cx-130) | B | El aviso del servidor antes de autenticar (USERAUTH_BANNER) se descarta | `openward-ssh/src/client.rs:231-374` | M | Q4 |
+| [CX-131](auditoria-0.4-hallazgos.md#cx-131) | B | Si el límite vence durante el intercambio de claves, la tarea de russh y su socket quedan huérfanos (a comprobar) | `openward-ssh/src/client.rs:664` | M | Q4 |
+| [CX-132](auditoria-0.4-hallazgos.md#cx-132) | B | El núcleo sondea en reposo: cada grabación despierta cuatro veces por segundo y cada túnel y SFTP, una (a comprobar) | `openward-app/src/logs/recorder.rs:249-252` | M | Q5 |
+
+### SG · Seguridad: vault cifrado, cripto y secretos
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [SG-101](auditoria-0.4-hallazgos.md#sg-101) | A | El editor de túneles abre a toda la red los túneles con dirección de escucha explícita | `tunnels/tunnel_editor.dart:59` | M | Q1 |
+| [SG-102](auditoria-0.4-hallazgos.md#sg-102) | A | Un archivo local derivado ilegible impide desbloquear el vault y la app no dice cuál ni ofrece salida | `openward-app/src/security.rs:350` | M | Q1 |
+| [SG-103](auditoria-0.4-hallazgos.md#sg-103) | M | Una contraseña o un kit incorrectos se muestran como «datos locales dañados» | `openward-ffi/src/api/vault.rs:65` | S | Q1 |
+| [SG-104](auditoria-0.4-hallazgos.md#sg-104) | M | Orden de bloqueos invertido y temporizador de inactividad que pide escritura cada segundo: posible cuelgue o tirones de la interfaz (a comprobar) | `openward-app/src/security.rs:748` | M | Q2 |
+| [SG-105](auditoria-0.4-hallazgos.md#sg-105) | M | El bloqueo por inactividad usa un reloj monotónico que no cuenta el tiempo en suspensión (a comprobar) | `openward-app/src/security.rs:306` | S | Q2 |
+| [SG-106](auditoria-0.4-hallazgos.md#sg-106) | M | La copia .owvault lleva el envoltorio que solo depende de la contraseña, contra lo que dicen ADR-004 y keys-v1 | `openward-crypto/src/backup.rs:34` | M | Q2 |
+| [SG-107](auditoria-0.4-hallazgos.md#sg-107) | M | La calibración de Argon2id sube pasadas antes que memoria y los parámetros no se revisan nunca (a comprobar) | `openward-crypto/src/password/calibration.rs:47` | M | Q2 |
+| [SG-108](auditoria-0.4-hallazgos.md#sg-108) | M | Borrar un registro elimina la clave de la grabación aunque el archivo cifrado no se haya podido borrar, y eso bloquea el vault (a comprobar) | `openward-app/src/logs/mod.rs:697` | S | Q1 |
+| [SG-109](auditoria-0.4-hallazgos.md#sg-109) | M | Un fallo al confirmar el kit consume la preparación: hay que repetirlo todo y queda un PDF de un kit que nunca valió | `openward-app/src/security.rs:524` | M | Q2 |
+| [SG-110](auditoria-0.4-hallazgos.md#sg-110) | M | Cambiar la contraseña o regenerar el kit no rota claves, la rotación no existe y la app no lo dice | `openward-vault/src/recovery.rs:123` | L | Q2 |
+| [SG-111](auditoria-0.4-hallazgos.md#sg-111) | M | La contraseña maestra se usa byte a byte, sin normalización Unicode (a comprobar) | `spec/keys-v1.md:68` | M | Q2 |
+| [SG-112](auditoria-0.4-hallazgos.md#sg-112) | B | Las imágenes del protocolo gráfico siguen con los valores por defecto de la biblioteca, sin límite propio (a comprobar) | `openward-ghostty/src/engine.rs:376` | S | Q4 |
+| [SG-113](auditoria-0.4-hallazgos.md#sg-113) | B | El aviso de Termius se salta al arrastrar la carpeta y promete un permiso del sistema que en Windows y Linux no existe | `import/programs.dart:38` | M | Q3 |
+| [SG-114](auditoria-0.4-hallazgos.md#sg-114) | B | Nombres que pone el servidor se enseñan sin marcar caracteres invisibles en varios diálogos de SFTP | `sftp/sftp_view.dart:393` | S | Q3 |
+| [SG-115](auditoria-0.4-hallazgos.md#sg-115) | B | Pegado con caracteres ocultos: el botón por defecto sigue siendo «Pegar» | `terminal/paste.dart:29` | S | Q4 |
+| [SG-116](auditoria-0.4-hallazgos.md#sg-116) | B | Caracteres invisibles que la revisión de pegado no marca | `terminal/visible_text.dart:8` | S | Q4 |
+| [SG-117](auditoria-0.4-hallazgos.md#sg-117) | B | Clave guardada en `~/.ssh` al importar: en Windows no se fija ningún permiso y no se avisa si queda sin cifrar (a comprobar) | `openward-app/src/programs.rs:957` | S | Q2 |
+| [SG-118](auditoria-0.4-hallazgos.md#sg-118) | B | Exportar una clave sigue aplicando `chmod 600` después de copiar y sin mirar si funcionó | `keys/key_actions.dart:60` | S | Q2 |
+| [SG-119](auditoria-0.4-hallazgos.md#sg-119) | B | El campo de clave privada pegada no desactiva sugerencias ni aprendizaje del teclado, y el archivo elegido se lee sin límite | `keys/key_dialogs.dart:514` | S | Q2 |
+| [SG-120](auditoria-0.4-hallazgos.md#sg-120) | B | Kit de recuperación: copias parciales sin borrar, texto no canónico aceptado y propósito sin comprobar en la copia | `openward-crypto/src/unlock.rs:155` | S | Q2 |
+| [SG-121](auditoria-0.4-hallazgos.md#sg-121) | B | La calibración de Argon2id falla ante un error de reserva aunque ya tenga una configuración medida válida (a comprobar) | `openward-crypto/src/password/calibration.rs:32` | S | Q2 |
+| [SG-122](auditoria-0.4-hallazgos.md#sg-122) | B | Un error después de `phase(Changing)` en `install_legacy` deja la sesión en «cambiando» hasta reiniciar | `openward-app/src/security.rs:662` | S | Q2 |
+| [SG-123](auditoria-0.4-hallazgos.md#sg-123) | B | Un vault.security.json ilegible impide arrancar la app | `openward-app/src/security.rs:158` | S | Q1 |
+| [SG-124](auditoria-0.4-hallazgos.md#sg-124) | B | El cambio de contraseña hace cuatro derivaciones Argon2id con el vault retenido, además de la calibración (a comprobar) | `openward-app/src/security.rs:747` | S | Q5 |
+
+### DT · Datos: vault, claves, SFTP e importadores
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [DT-101](auditoria-0.4-hallazgos.md#dt-101) | A | Un solo elemento inválido hace fallar toda la importación de otro programa, con un mensaje genérico | `openward-import/src/putty.rs:215` | M | Q1 |
+| [DT-102](auditoria-0.4-hallazgos.md#dt-102) | A | Renombrar o cambiar la frase de una clave del vault puede sobrescribir otra clave distinta | `openward-vault/src/secrets.rs:80-87` | S | Q1 |
+| [DT-103](auditoria-0.4-hallazgos.md#dt-103) | A | Una subida «en sitio» interrumpida deja el archivo remoto truncado y el reintento con «solo si es más nuevo» lo da por omitido | `openward-sftp/src/transfer.rs:1283-1292` | M | Q1 |
+| [DT-104](auditoria-0.4-hallazgos.md#dt-104) | A | Un solo elemento problemático hace fallar la carpeta entera y «Reanudar» tropieza siempre en el mismo | `openward-sftp/src/transfer_local.rs:229` | M | Q1 |
+| [DT-105](auditoria-0.4-hallazgos.md#dt-105) | M | Tras recuperar la conexión las transferencias SFTP no se reanudan solas, y con la pestaña cerrada no pueden reanudarse | `openward-app/src/sftp.rs:228-272` | M | Q3 |
+| [DT-106](auditoria-0.4-hallazgos.md#dt-106) | M | La lista de identidades marca como «falta» las claves guardadas en el vault | `openward-ffi/src/api/identities.rs:235-251` | S | Q2 |
+| [DT-107](auditoria-0.4-hallazgos.md#dt-107) | M | Al reimportar, los túneles nuevos de hosts ya importados se anuncian pero nunca entran | `openward-app/src/programs.rs:772-780` | S | Q3 |
+| [DT-108](auditoria-0.4-hallazgos.md#dt-108) | M | ssh_config con BOM o con un byte que no es UTF-8 se importa mal o no se importa | `openward-import/src/ssh_config.rs:382-391` | S | Q3 |
+| [DT-109](auditoria-0.4-hallazgos.md#dt-109) | M | Cualquier carpeta con un `.ini` se toma por SecureCRT y cada `.ini` se convierte en un host | `openward-import/src/detect.rs:188-209` | S | Q3 |
+| [DT-110](auditoria-0.4-hallazgos.md#dt-110) | M | Dos sesiones de PuTTY o KiTTY con el mismo nombre dan «duplicate item id» y no se importa nada | `openward-import/src/putty.rs:92-97` | S | Q3 |
+| [DT-111](auditoria-0.4-hallazgos.md#dt-111) | M | Termius: se promete «nada a medias», pero los registros que no se entienden se saltan y el resto se importa | `openward-import/src/termius/idb.rs:153-156` | M | Q3 |
+| [DT-112](auditoria-0.4-hallazgos.md#dt-112) | M | Con el vault bloqueado la cola de transferencias se ve vacía y deja de actualizarse; la edición remota en curso falla (a comprobar) | `openward-ffi/src/api/app.rs:899-911` | S | Q2 |
+| [DT-113](auditoria-0.4-hallazgos.md#dt-113) | M | Generar, importar o cambiar la frase de una clave del vault retiene el mutex del vault durante RSA y bcrypt | `openward-ffi/src/api/keychain.rs:247-259` | S | Q5 |
+| [DT-114](auditoria-0.4-hallazgos.md#dt-114) | M | Historial, recientes y sesiones se cifran y se sincronizan a disco en el hilo de la interfaz (a comprobar) | `openward-ffi/src/api/local_data.rs:19-47` | S | Q5 |
+| [DT-115](auditoria-0.4-hallazgos.md#dt-115) | M | La navegación SFTP comparte canal con las transferencias y cada petición espera detrás de unos 2 s de datos en vuelo (a comprobar) | `openward-sftp/src/pipe.rs:25-36` | M | Q3 |
+| [DT-116](auditoria-0.4-hallazgos.md#dt-116) | M | Las carpetas copiadas pierden el setgid heredado del padre y su contenido cambia de grupo (a comprobar) | `openward-sftp/src/remote.rs:257-266` | S | Q3 |
+| [DT-117](auditoria-0.4-hallazgos.md#dt-117) | M | Termius: la unión de identidades es cuadrática y agota el presupuesto, así que los inventarios grandes se rechazan (a comprobar) | `openward-import/src/termius/budget.rs:21-25` | M | Q3 |
+| [DT-118](auditoria-0.4-hallazgos.md#dt-118) | M | Un listado remoto con muchos enlaces no se muestra hasta resolverlos todos, a dos idas y vueltas por enlace | `openward-sftp/src/remote.rs:112-116` | S | Q3 |
+| [DT-119](auditoria-0.4-hallazgos.md#dt-119) | M | Carpetas remotas enormes: el listado se acumula entero, no se entrega por partes ni se puede cancelar (a comprobar) | `openward-sftp/src/remote.rs:120-146` | M | Q3 |
+| [DT-120](auditoria-0.4-hallazgos.md#dt-120) | M | Linux: si falta `secret-tool`, importar de Termius dice «elige Permitir» y no ofrece detalles (a comprobar) | `openward-import/src/termius/keychain.rs:87-97` | S | Q3 |
+| [DT-121](auditoria-0.4-hallazgos.md#dt-121) | M | SecureCRT (XML): una clave autocerrada `<key .../>` se apila y nunca se retira (a comprobar) | `openward-import/src/securecrt.rs:44` | S | Q3 |
+| [DT-122](auditoria-0.4-hallazgos.md#dt-122) | M | En un vault cifrado, una sola fila dañada impide desbloquear y exportar todo | `openward-vault/src/lib.rs:234` | M | Q1 |
+| [DT-123](auditoria-0.4-hallazgos.md#dt-123) | M | En macOS e iOS las escrituras del vault no fuerzan el volcado a disco (falta `fullfsync`) (a comprobar) | `openward-vault/src/store.rs:90` | S | Q2 |
+| [DT-124](auditoria-0.4-hallazgos.md#dt-124) | M | La restauración de una copia falla entera si una sola ficha antigua no cumple las reglas de hoy (a comprobar) | `openward-vault/src/backup.rs:286` | S | Q2 |
+| [DT-125](auditoria-0.4-hallazgos.md#dt-125) | M | Tras «Continuar sin cifrado» y activar después el cifrado, restaurar una copia se rechaza siempre aunque el vault esté vacío | `openward-vault/src/migration.rs:193` | S | Q2 |
+| [DT-126](auditoria-0.4-hallazgos.md#dt-126) | M | Las comprobaciones estrictas de permisos harían fallar las subidas en servidores que rechazan o ignoran SETSTAT (a comprobar) | `openward-sftp/src/transfer.rs:1312` | M | Q3 |
+| [DT-127](auditoria-0.4-hallazgos.md#dt-127) | M | Bajar a un disco que no aplica permisos Unix (FAT, exFAT, algunos recursos de red) falla o no reanuda (a comprobar) | `openward-sftp/src/transfer_local.rs:293` | M | Q3 |
+| [DT-128](auditoria-0.4-hallazgos.md#dt-128) | M | Una carpeta subida a medias y cancelada queda en 0700 para siempre y volver a subirla la da por buena | `openward-sftp/src/transfer.rs:941-980` | M | Q3 |
+| [DT-129](auditoria-0.4-hallazgos.md#dt-129) | M | Los enlaces a carpetas y los archivos especiales se omiten sin decirlo y el trabajo termina «Hecho» | `openward-sftp/src/remote.rs:539-540` | S | Q3 |
+| [DT-130](auditoria-0.4-hallazgos.md#dt-130) | M | Cada trabajo fallido o en pausa retiene un descriptor local y «Limpiar terminados» no quita los fallidos (a comprobar) | `openward-sftp/src/transfer.rs:676-679` | S | Q3 |
+| [DT-131](auditoria-0.4-hallazgos.md#dt-131) | M | El solape fijo de 16 MiB al reanudar subidas reenvía de más y es menor que la ventana máxima en vuelo (32 MiB) (a comprobar) | `openward-sftp/src/transfer.rs:49` | M | Q3 |
+| [DT-132](auditoria-0.4-hallazgos.md#dt-132) | M | Seleccionar muchos archivos es varias veces más lento que copiar la carpeta que los contiene | `openward-sftp/src/transfer.rs:169-196` | M | Q3 |
+| [DT-133](auditoria-0.4-hallazgos.md#dt-133) | M | La cola de transferencias copia todos los trabajos por la FFI síncrona y reconstruye la vista cuatro veces por segundo, cambie algo o no (a comprobar) | `sftp/transfers.dart:32-50` | M | Q5 |
+| [DT-134](auditoria-0.4-hallazgos.md#dt-134) | M | Cola global de dos trabajos sin reparto por servidor ni prioridad: un host lento bloquea a los demás y a la edición remota | `openward-sftp/src/transfer.rs:637-659` | M | Q3 |
+| [DT-135](auditoria-0.4-hallazgos.md#dt-135) | M | Borrar y cambiar permisos en carpetas remotas grandes va elemento a elemento, sin progreso ni cancelación | `openward-sftp/src/remote.rs:350-365` | M | Q3 |
+| [DT-136](auditoria-0.4-hallazgos.md#dt-136) | B | Instalar una clave reescribe authorized_keys pasando por UTF-8 con pérdida | `openward-app/src/keychain.rs:628` | S | Q2 |
+| [DT-137](auditoria-0.4-hallazgos.md#dt-137) | B | Las claves de ~/.ssh se crean y se sustituyen sin fsync | `openward-app/src/keychain.rs:375-406` | S | Q2 |
+| [DT-138](auditoria-0.4-hallazgos.md#dt-138) | B | Si no se puede colocar una clave guardada, la importación da error con el vault ya escrito | `openward-app/src/programs.rs:841-847` | S | Q3 |
+| [DT-139](auditoria-0.4-hallazgos.md#dt-139) | B | Pequeñas pérdidas de fidelidad sin aviso en los importadores de PuTTY, MobaXterm, SecureCRT y CSV | `openward-import/src/putty.rs:216-222` | S | Q3 |
+| [DT-140](auditoria-0.4-hallazgos.md#dt-140) | B | Errores de transferencia atribuidos al archivo equivocado: fallo local como «cambió» el .part remoto y disco lleno como error genérico en inglés | `openward-sftp/src/pipe.rs:48-59` | S | Q3 |
+| [DT-141](auditoria-0.4-hallazgos.md#dt-141) | B | Renombrar una clave del vault acepta nombres vacíos o repetidos, y borrar por vault:<id> no mira el tipo de secreto | `openward-ffi/src/api/keychain.rs:385-397` | S | Q2 |
+| [DT-142](auditoria-0.4-hallazgos.md#dt-142) | B | Importar una clave en archivo acepta cualquier texto que contenga «ENCRYPTED» | `openward-app/src/keychain.rs:495-504` | S | Q2 |
+| [DT-143](auditoria-0.4-hallazgos.md#dt-143) | B | La ventana de transferencia usa la media desde el inicio: una caída fuerte de velocidad acaba en un falso «se cortó la conexión» (a comprobar) | `openward-sftp/src/pipe.rs:30-36` | S | Q3 |
+| [DT-144](auditoria-0.4-hallazgos.md#dt-144) | B | Renombrar cambiando solo mayúsculas falla en sistemas de archivos que no las distinguen | `openward-sftp/src/local.rs:56-61` | S | Q3 |
+| [DT-145](auditoria-0.4-hallazgos.md#dt-145) | B | Termius abierto: una tabla recién volcada puede quedar fuera de la lectura sin aviso | `openward-import/src/termius/leveldb.rs:89-107` | S | Q3 |
+| [DT-146](auditoria-0.4-hallazgos.md#dt-146) | B | Las claves del vault muestran el tipo y el comentario de otra forma que las de archivo | `openward-app/src/vault_keys.rs:52-54` | S | Q2 |
+| [DT-147](auditoria-0.4-hallazgos.md#dt-147) | B | key_comment sigue siendo síncrona y lanza el programa hostname desde el hilo de la interfaz (a comprobar) | `openward-ffi/src/api/keychain.rs:477-503` | S | Q5 |
+| [DT-148](auditoria-0.4-hallazgos.md#dt-148) | B | Borrar una clave guardada en el vault o en Secure Enclave deja su referencia en hosts, grupos e identidades (a comprobar) | `openward-vault/src/secrets.rs:132` | S | Q2 |
+| [DT-149](auditoria-0.4-hallazgos.md#dt-149) | B | Sin posix-rename, «Reemplazar» un archivo sobre una carpeta del mismo nombre la aparta como .ow-….old y termina bien (a comprobar) | `openward-sftp/src/remote.rs:321-337` | S | Q3 |
+| [DT-150](auditoria-0.4-hallazgos.md#dt-150) | B | En Windows, colocar una descarga borra primero el destino y después renombra (a comprobar) | `openward-sftp/src/transfer_local.rs:398-404` | S | Q3 |
+| [DT-151](auditoria-0.4-hallazgos.md#dt-151) | B | Si el origen cambia entre intentos, el .part anterior del propio trabajo queda huérfano | `openward-sftp/src/transfer.rs:1399` | S | Q3 |
+| [DT-152](auditoria-0.4-hallazgos.md#dt-152) | B | Los archivos cuyo tamaño declarado es 0 (p. ej. /proc, /sys) se descargan vacíos y se dan por copiados | `openward-sftp/src/transfer.rs:1397` | S | Q3 |
+| [DT-153](auditoria-0.4-hallazgos.md#dt-153) | B | La subida no cierra el identificador remoto cuando se pausa, se cancela o falla un paso intermedio | `openward-sftp/src/transfer.rs:1280-1307` | S | Q3 |
+| [DT-154](auditoria-0.4-hallazgos.md#dt-154) | B | Nombres locales que no son UTF-8 se convierten con pérdida y después no se encuentran | `openward-sftp/src/transfer.rs:1116-1120` | M | Q3 |
+| [DT-155](auditoria-0.4-hallazgos.md#dt-155) | B | Los temporales de una instalación de cifrado interrumpida no se limpian nunca | `openward-vault/src/migration.rs:361` | S | Q2 |
+| [DT-156](auditoria-0.4-hallazgos.md#dt-156) | B | Los nombres cercanos al máximo del sistema de archivos no caben con el sufijo .ow-xxxxxxxx.part | `openward-sftp/src/transfer.rs:69` | S | Q3 |
+| [DT-157](auditoria-0.4-hallazgos.md#dt-157) | B | `update_all` valida cada cambio contra el estado anterior al lote | `openward-vault/src/lib.rs:560` | S | Q2 |
+| [DT-158](auditoria-0.4-hallazgos.md#dt-158) | B | «Conservar ambos» parte el nombre por el último punto también en carpetas y en extensiones dobles | `openward-sftp/src/transfer.rs:1163-1168` | S | Q3 |
+| [DT-159](auditoria-0.4-hallazgos.md#dt-159) | B | Cada archivo remoto abierto para editar deja un sondeo de disco síncrono cada segundo en el hilo de la interfaz | `sftp/remote_edit.dart:117` | S | Q5 |
+| [DT-160](auditoria-0.4-hallazgos.md#dt-160) | B | Trabajo de más en `delete` y `use_identity` del vault | `openward-vault/src/lib.rs:614` | S | Q5 |
+
+### TM · Terminal: motor, render y entrada
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [TM-101](auditoria-0.4-hallazgos.md#tm-101) | A | Pegar o teclear en un terminal local escribe en el PTY con una llamada bloqueante desde el hilo de la interfaz (a comprobar) | `openward-app/src/terminal.rs:685-688` | M | Q1 |
+| [TM-102](auditoria-0.4-hallazgos.md#tm-102) | M | Una expresión de resaltado del usuario puede congelar la app: sin tope de coste y en el hilo de la UI | `terminal/highlight.dart:95-102` | M | Q5 |
+| [TM-103](auditoria-0.4-hallazgos.md#tm-103) | M | Al reconectar o reiniciar la shell, la nueva hereda los modos del programa que se cortó | `terminal/controller.dart:312` | S | Q4 |
+| [TM-104](auditoria-0.4-hallazgos.md#tm-104) | M | En Windows nada detecta que el programa local terminó: la pestaña no se cierra y quedan el hilo lector y el proceso de consola (a comprobar) | `openward-pty/src/lib.rs:104` | M | Q4 |
+| [TM-105](auditoria-0.4-hallazgos.md#tm-105) | M | Las reglas de resaltado con `.*`, `\S+` o `$` no colorean nunca | `terminal/highlight.dart:184-186` | S | Q4 |
+| [TM-106](auditoria-0.4-hallazgos.md#tm-106) | M | Teclado numérico con Bloq Num apagado: las teclas de movimiento no llegan | `terminal/terminal_pane.dart:517-525` | S | Q4 |
+| [TM-107](auditoria-0.4-hallazgos.md#tm-107) | M | El historial no se puede desplazar con el teclado | `terminal/terminal_pane.dart:449-525` | S | Q4 |
+| [TM-108](auditoria-0.4-hallazgos.md#tm-108) | M | La rejilla no se ajusta a píxeles de dispositivo: el texto se remuestrea según dónde caiga el panel | `tabs/session_view.dart:186-187` | S | Q4 |
+| [TM-109](auditoria-0.4-hallazgos.md#tm-109) | M | El renderer de Dart trocea en grafemas cada tramo dos veces por frame y crea una cadena por celda en cada pasada (a comprobar) | `terminal/renderer.dart:178-190` | S | Q5 |
+| [TM-110](auditoria-0.4-hallazgos.md#tm-110) | M | El mutex `state` del terminal no es justo: el análisis de la salida y la compresión del historial pueden dejar esperando a la interfaz (a comprobar) | `openward-app/src/terminal.rs:286-299` | M | Q5 |
+| [TM-111](auditoria-0.4-hallazgos.md#tm-111) | M | Con la accesibilidad activa, cada frame con texto nuevo rehace la semántica de todas las filas (a comprobar) | `terminal/renderer.dart:91-100` | S | Q5 |
+| [TM-112](auditoria-0.4-hallazgos.md#tm-112) | M | La salida nueva no se anuncia al lector de pantalla (a comprobar) | `terminal/renderer.dart:634-660` | M | Q6 |
+| [TM-113](auditoria-0.4-hallazgos.md#tm-113) | M | El desplazamiento con el dedo y con el trackpad no tiene inercia (a comprobar) | `terminal/terminal_pane.dart:993-1027` | M | Q4 |
+| [TM-114](auditoria-0.4-hallazgos.md#tm-114) | B | Una salida sincronizada (modo 2026) que no se cierra deja la pantalla vieja hasta el siguiente evento | `openward-ghostty/src/engine.rs:1208` | S | Q4 |
+| [TM-115](auditoria-0.4-hallazgos.md#tm-115) | B | Para saber si hay selección se formatea y se copia toda la selección, dos veces y en el hilo de la interfaz (a comprobar) | `terminal/terminal_pane.dart:553` | S | Q5 |
+| [TM-116](auditoria-0.4-hallazgos.md#tm-116) | B | El camino de Paragraph no coloca por celda: un símbolo de una fuente de reserva desplaza el resto del tramo (a comprobar) | `terminal/renderer.dart:247-250` | S | Q4 |
+| [TM-117](auditoria-0.4-hallazgos.md#tm-117) | B | Algunos emoji pasan al atlas y salen teñidos con el color del texto (a comprobar) | `terminal/renderer.dart:353-363` | S | Q4 |
+| [TM-118](auditoria-0.4-hallazgos.md#tm-118) | B | Subrayado doble, ondulado, punteado y discontinuo se pintan todos como uno simple | `terminal/renderer.dart:261-266` | S | Q4 |
+| [TM-119](auditoria-0.4-hallazgos.md#tm-119) | B | ⌘/Ctrl+clic sobre un enlace no hace nada si el ratón no se ha movido con la tecla pulsada | `terminal/terminal_pane.dart:1072-1080` | S | Q4 |
+| [TM-120](auditoria-0.4-hallazgos.md#tm-120) | B | El núcleo marca `file://` como enlace, pero la interfaz nunca lo abre | `openward-ghostty/src/engine/find.rs:374` | S | Q4 |
+| [TM-121](auditoria-0.4-hallazgos.md#tm-121) | B | El texto en composición (IME, teclas muertas) crece con el tamaño de texto de la app y no con la rejilla | `terminal/terminal_pane.dart:1308-1321` | S | Q4 |
+| [TM-122](auditoria-0.4-hallazgos.md#tm-122) | B | El zoom tiene pulsaciones muertas con fuentes grandes o pequeñas | `terminal/controller.dart:461-464` | S | Q4 |
+| [TM-123](auditoria-0.4-hallazgos.md#tm-123) | B | Esquemas importados: nombres no latinos comparten identificador y se pisan; «Importado» sin traducir | `terminal/scheme_import.dart:19-21` | S | Q4 |
+| [TM-124](auditoria-0.4-hallazgos.md#tm-124) | B | El temporizador de parpadeo corre siempre en cada panel, y cuando parpadea repinta la rejilla entera | `terminal/terminal_pane.dart:135-140` | S | Q5 |
+| [TM-125](auditoria-0.4-hallazgos.md#tm-125) | B | La vista previa del pegado maqueta todo el texto en un solo párrafo (a comprobar) | `terminal/paste.dart:29` | S | Q5 |
+| [TM-126](auditoria-0.4-hallazgos.md#tm-126) | B | Un color de cursor o de fondo puesto por el programa rehace renderer, atlas y métricas (a comprobar) | `terminal/controller.dart:175-195` | S | Q5 |
+| [TM-127](auditoria-0.4-hallazgos.md#tm-127) | B | Cada frame cruza la FFI con tres copias del búfer y el título entero, haya cambiado o no (a comprobar) | `openward-app/src/terminal.rs:709-726` | S | Q5 |
+
+### RG · Registros de sesión e historial
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [RG-101](auditoria-0.4-hallazgos.md#rg-101) | M | Borrar desde el visor un registro que sigue grabando no borra nada y la app lo da por borrado | `logs/log_viewer.dart:716` | S | Q4 |
+| [RG-102](auditoria-0.4-hallazgos.md#rg-102) | M | Con datos cifrados, una grabación cuyo escritor falló a mitad queda ilegible entera (a comprobar) | `openward-app/src/logs/recorder.rs:294-322` | S | Q4 |
+| [RG-103](auditoria-0.4-hallazgos.md#rg-103) | M | El chip no avisa cuando la grabación se detiene sola: fallo de disco, tope de 1 GiB o salida omitida | `terminal/controller.dart:410` | M | Q4 |
+| [RG-104](auditoria-0.4-hallazgos.md#rg-104) | M | Tras desbloquear, Registros aparece vacío o desfasado hasta que otra sesión lo refresca (a comprobar) | `openward-app/src/logs/mod.rs:311` | S | Q2 |
+| [RG-105](auditoria-0.4-hallazgos.md#rg-105) | M | Las sesiones persistentes (tmux) no dejan texto buscable, marcas de comando, historial ni sugerencias, y nada lo avisa (a comprobar) | `openward-app/src/lib.rs:1142-1146` | L | Q4 |
+| [RG-106](auditoria-0.4-hallazgos.md#rg-106) | M | Pausar y reanudar no resincroniza el estado del terminal: texto buscable perdido y reproducción descolocada (a comprobar) | `openward-app/src/logs/recorder.rs:140` | M | Q4 |
+| [RG-107](auditoria-0.4-hallazgos.md#rg-107) | M | En envío a varios paneles, solo la grabación del panel con foco recibe las marcas de comando | `terminal/terminal_pane.dart:396` | S | Q4 |
+| [RG-108](auditoria-0.4-hallazgos.md#rg-108) | M | Cambiar «Borrar los registros pasados» o «Espacio máximo» borra al instante, sin decir cuánto ni pedir confirmación | `settings/settings_page.dart:770` | S | Q4 |
+| [RG-109](auditoria-0.4-hallazgos.md#rg-109) | M | En el visor, Espacio y las flechas arriba/abajo siguen atados a la reproducción mientras se escribe en la barra de búsqueda (a comprobar) | `logs/log_viewer.dart:339` | S | Q4 |
+| [RG-110](auditoria-0.4-hallazgos.md#rg-110) | M | Las entradas sin grabación no se pueden borrar una a una y la lista no tiene acciones por fila | `logs/logs_page.dart:107` | S | Q4 |
+| [RG-111](auditoria-0.4-hallazgos.md#rg-111) | M | Abrir, exportar y copiar cargan la grabación entera en memoria (hasta 1 GiB de salida por registro) | `openward-app/src/logs/mod.rs:829` | L | Q5 |
+| [RG-112](auditoria-0.4-hallazgos.md#rg-112) | M | Cada desbloqueo recorre todos los registros (clave y metadatos dos veces), y la primera vez los recifra enteros sin progreso (a comprobar) | `openward-app/src/logs/mod.rs:329-420` | M | Q5 |
+| [RG-113](auditoria-0.4-hallazgos.md#rg-113) | M | Cerrar una sesión termina el registro (join del escritor, fsync y poda) en el hilo de la interfaz; empezar y acabar registros bloquea los workers de red (a comprobar) | `openward-ffi/src/api/session.rs:1269-1273` | M | Q5 |
+| [RG-114](auditoria-0.4-hallazgos.md#rg-114) | M | Visor: los saltos no se agrupan, bloquean el hilo de la interfaz y dejan el botón de reproducción en un estado falso (a comprobar) | `logs/log_viewer.dart:1016` | M | Q5 |
+| [RG-115](auditoria-0.4-hallazgos.md#rg-115) | M | Una búsqueda sustituida sigue recorriendo todos los registros, y cada archivo cifrado se descifra dos veces (a comprobar) | `openward-app/src/logs/mod.rs:806` | M | Q5 |
+| [RG-116](auditoria-0.4-hallazgos.md#rg-116) | M | Cada comando relee y reenvía el índice entero por el hilo de la interfaz, y el índice crece sin tope ni paginación (a comprobar) | `openward-app/src/logs/mod.rs:980` | M | Q5 |
+| [RG-117](auditoria-0.4-hallazgos.md#rg-117) | M | Cambiar la retención de los registros borra archivos en el hilo de la interfaz | `openward-ffi/src/api/logs.rs:297-309` | S | Q5 |
+| [RG-118](auditoria-0.4-hallazgos.md#rg-118) | B | Exportar texto vacía el archivo de destino antes de saber si puede leer el registro; exportar .cast ignora los errores de lectura | `openward-app/src/logs/mod.rs:843` | S | Q4 |
+| [RG-119](auditoria-0.4-hallazgos.md#rg-119) | B | Al bloquear, el visor abierto y los resultados de búsqueda de registros siguen en memoria | `security/boundary.dart:131` | S | Q2 |
+| [RG-120](auditoria-0.4-hallazgos.md#rg-120) | B | La lista de comandos del visor no sigue al comando actual y se reconstruye entera diez veces por segundo | `logs/log_viewer.dart:347` | S | Q5 |
+| [RG-121](auditoria-0.4-hallazgos.md#rg-121) | B | Vista previa: cada selección lee el texto y la grabación enteros, y cada clic en una coincidencia los vuelve a pedir para no usarlos | `logs/logs_page.dart:173` | S | Q5 |
+| [RG-122](auditoria-0.4-hallazgos.md#rg-122) | B | La insignia de las sesiones locales es siempre la de macOS, también en Linux y Windows | `logs/logs_page.dart:508` | S | Q4 |
+| [RG-123](auditoria-0.4-hallazgos.md#rg-123) | B | El nombre del archivo exportado pierde las letras no ASCII del nombre del host | `logs/log_viewer.dart:294` | S | Q4 |
+
+### UI · App Flutter: estado, flujos y ciclo de vida
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [UI-101](auditoria-0.4-hallazgos.md#ui-101) | A | Edición remota: tras cancelar por conflicto, el siguiente guardado pisa el cambio del servidor sin preguntar | `sftp/remote_edit.dart:155-160` | S | Q1 |
+| [UI-102](auditoria-0.4-hallazgos.md#ui-102) | A | Cerrar la pestaña SFTP o salir con un guardado sin subir borra la copia local sin avisar | `sftp/remote_edit.dart:207-223` | M | Q1 |
+| [UI-103](auditoria-0.4-hallazgos.md#ui-103) | A | Las teclas del panel SFTP se comen las de los campos de texto que contiene (filtro, tarjeta de contraseña) (a comprobar) | `sftp/sftp_view.dart:440-498` | S | Q1 |
+| [UI-104](auditoria-0.4-hallazgos.md#ui-104) | A | El panel SFTP activo vuelve a pedir el foco en cada repintado, también con un diálogo abierto encima (a comprobar) | `sftp/sftp_view.dart:624-632` | S | Q1 |
+| [UI-105](auditoria-0.4-hallazgos.md#ui-105) | M | Importar una clave al vault desde un archivo deja «Importar» desactivado para siempre | `keys/key_dialogs.dart:514-520` | S | Q2 |
+| [UI-106](auditoria-0.4-hallazgos.md#ui-106) | M | El diálogo de progreso de importar puede cerrar la ruta principal si el vault se bloquea mientras lee (a comprobar) | `import/programs.dart:95-121` | S | Q2 |
+| [UI-107](auditoria-0.4-hallazgos.md#ui-107) | M | Al bloquearse el vault se cierran todos los paneles y diálogos: lo que se estaba editando se pierde sin aviso | `security/boundary.dart:131-137` | M | Q2 |
+| [UI-108](auditoria-0.4-hallazgos.md#ui-108) | M | El reenvío del agente, SetEnv, TERM y los certificados de un host importado no se ven ni se pueden cambiar en el editor | `hosts/editor/form.dart:446-467` | M | Q3 |
+| [UI-109](auditoria-0.4-hallazgos.md#ui-109) | M | Intro conecta a un host guardado que solo se parece antes que a la dirección escrita | `hosts/sidebar.dart:92-99` | S | Q6 |
+| [UI-110](auditoria-0.4-hallazgos.md#ui-110) | M | Lo tecleado sin confirmar (etiqueta, salto, ruta de clave) se descarta al guardar, sin aviso | `hosts/editor/rows.dart:561-570` | S | Q6 |
+| [UI-111](auditoria-0.4-hallazgos.md#ui-111) | M | «Guardar como host» desde `telnet://` o `serial://` pierde el protocolo y la línea serie | `home/start_page.dart:94-105` | S | Q6 |
+| [UI-112](auditoria-0.4-hallazgos.md#ui-112) | M | La cola abierta desde el indicador de la barra de pestañas no se actualiza | `sftp/queue_view.dart:456-461` | S | Q3 |
+| [UI-113](auditoria-0.4-hallazgos.md#ui-113) | M | Direcciones rápidas: IPv6 sin corchetes se rechaza, `ssh://` se toma como parte del usuario y un nombre sin punto no se ofrece | `core/address.dart:73-120` | S | Q6 |
+| [UI-114](auditoria-0.4-hallazgos.md#ui-114) | M | El editor guarda `usuario@host:puerto` o `[::1]` tal cual en «Dirección»; el fallo sale al conectar | `hosts/editors.dart:185-196` | S | Q6 |
+| [UI-115](auditoria-0.4-hallazgos.md#ui-115) | M | Barra «a la vista» (peek): los menús y editores abiertos desde ella siguen usando un widget ya desmontado (a comprobar) | `home.dart:727-732` | M | Q6 |
+| [UI-116](auditoria-0.4-hallazgos.md#ui-116) | M | Fuera de macOS, Ctrl+Mayús+flechas se lo queda siempre la ventana | `home.dart:436-437` | S | Q6 |
+| [UI-117](auditoria-0.4-hallazgos.md#ui-117) | M | Ctrl+Alt+L (bloquear el vault) se dispara con AltGr+L en Windows y choca con el bloqueo de pantalla de varios escritorios Linux (a comprobar) | `security/boundary.dart:148-158` | S | Q6 |
+| [UI-118](auditoria-0.4-hallazgos.md#ui-118) | M | No se puede escribir una ruta en el SFTP, y el rastro oculta lo que hay por encima de la carpeta personal | `sftp/files.dart:399-413` | M | Q3 |
+| [UI-119](auditoria-0.4-hallazgos.md#ui-119) | M | La vista de tarjetas de Hosts monta todas las tarjetas de cada grupo a la vez (a comprobar) | `hosts/hosts_page.dart:491-492` | M | Q5 |
+| [UI-120](auditoria-0.4-hallazgos.md#ui-120) | M | La vista previa de importación recalcula el árbol entero por fila en cada clic y no virtualiza (a comprobar) | `import/program_preview.dart:81` | M | Q3 |
+| [UI-121](auditoria-0.4-hallazgos.md#ui-121) | M | Filtros de Hosts: una píldora por etiqueta, sin tope y fuera del scroll (a comprobar) | `hosts/hosts_page.dart:379` | M | Q6 |
+| [UI-122](auditoria-0.4-hallazgos.md#ui-122) | M | SFTP: renombrar, crear carpeta, eliminar y abrir calculan la ruta después del diálogo | `sftp/sftp_view.dart:380-403` | S | Q3 |
+| [UI-123](auditoria-0.4-hallazgos.md#ui-123) | M | Con un panel maximizado, moverse a otro panel con el teclado deja activo uno que no se ve | `tabs/tabs.dart:740-748` | S | Q6 |
+| [UI-124](auditoria-0.4-hallazgos.md#ui-124) | M | «Ejecutar en varios hosts» ignora los valores por defecto del snippet y sustituye las variables vacías por nada | `snippets/run_on_hosts.dart:92-95` | S | Q6 |
+| [UI-125](auditoria-0.4-hallazgos.md#ui-125) | M | Las tarjetas de conexión (pregunta, «Conectando», reconexión) se destruyen y se recrean en cada redibujado del panel | `tabs/session_view.dart:602-606` | S | Q4 |
+| [UI-126](auditoria-0.4-hallazgos.md#ui-126) | M | Edición remota: la pregunta de conflicto queda atada a una vista ya desmontada y la subida falla en cada guardado | `sftp/sftp_view.dart:291` | S | Q1 |
+| [UI-127](auditoria-0.4-hallazgos.md#ui-127) | M | Con el vault bloqueado y sesiones vivas, pedir la salida no hace nada visible: la confirmación se abre en el árbol oculto (a comprobar) | `home.dart:105-112` | S | Q2 |
+| [UI-128](auditoria-0.4-hallazgos.md#ui-128) | M | Reabrir la pestaña cerrada (Ctrl+Mayús+Alt+T) no funciona en Windows y Linux con el foco en un terminal | `terminal/keys.dart:196-199` | S | Q6 |
+| [UI-129](auditoria-0.4-hallazgos.md#ui-129) | M | Varios editores usan `setState` o `ref` tras un `await` sin comprobar `mounted`: el resultado real se cambia por «Error interno» | `snippets/snippet_editor.dart:112-118` | S | Q0 |
+| [UI-130](auditoria-0.4-hallazgos.md#ui-130) | M | SFTP: copiar muchos elementos no muestra nada durante la comprobación previa y deja lanzar la copia dos veces (a comprobar) | `sftp/sftp_view.dart:242-262` | M | Q3 |
+| [UI-131](auditoria-0.4-hallazgos.md#ui-131) | M | Edición remota: los fallos al abrir salen como «error interno» o no salen | `sftp/sftp_view.dart:210-222` | M | Q3 |
+| [UI-132](auditoria-0.4-hallazgos.md#ui-132) | M | Los errores del framework no tienen manejador: en release un fallo de build deja un hueco gris sin aviso ni registro | `main.dart:37` | M | Q0 |
+| [UI-133](auditoria-0.4-hallazgos.md#ui-133) | M | Arranque: nada se pinta hasta que el núcleo termina de abrir, y un fallo al buscar la carpeta de datos queda fuera del try (a comprobar) | `main.dart:26-36` | M | Q5 |
+| [UI-134](auditoria-0.4-hallazgos.md#ui-134) | M | Listas con selección por teclado que no desplazan a la fila elegida: selector de panel nuevo y paleta de snippets | `tabs/pane_header.dart:329-353` | S | Q6 |
+| [UI-135](auditoria-0.4-hallazgos.md#ui-135) | M | Con muchas pestañas, la barra no lleva a la vista la pestaña activa ni se desplaza con la rueda | `tabs/tab_strip.dart:255-288` | M | Q6 |
+| [UI-136](auditoria-0.4-hallazgos.md#ui-136) | M | Importar: la vista previa no enseña los avisos; lo retirado o no entendido solo se sabe después de importar | `import/program_preview.dart:305-315` | M | Q3 |
+| [UI-137](auditoria-0.4-hallazgos.md#ui-137) | M | SFTP con carpetas grandes: cada fila y cada tecla recorren toda la selección o todo el listado (a comprobar) | `sftp/sftp_view.dart:1132-1134` | M | Q3 |
+| [UI-138](auditoria-0.4-hallazgos.md#ui-138) | M | Los paneles SFTP no se manejan enteros con teclado | `sftp/sftp_view.dart:464-473` | M | Q3 |
+| [UI-139](auditoria-0.4-hallazgos.md#ui-139) | M | analysis_options solo añade unawaited_futures: los Future descartados en funciones no async no los caza nadie | `app/analysis_options.yaml:16-19` | S | Q0 |
+| [UI-140](auditoria-0.4-hallazgos.md#ui-140) | B | «Subir a un servidor» no se puede cancelar mientras escribe la clave (a comprobar) | `keys/key_dialogs.dart:696` | S | Q2 |
+| [UI-141](auditoria-0.4-hallazgos.md#ui-141) | B | Un host con la sesión «sin respuesta» sale como inactivo en la barra, el raíl y la página de Hosts | `hosts/sidebar.dart:1194-1212` | S | Q4 |
+| [UI-142](auditoria-0.4-hallazgos.md#ui-142) | B | Tras importar con claves, la lista de claves no se refresca: contador y selector desfasados | `import/programs.dart:82` | S | Q3 |
+| [UI-143](auditoria-0.4-hallazgos.md#ui-143) | B | `validate()` no mira el protocolo en vigor: un campo que ya no se ve puede bloquear el guardado | `hosts/editor/form.dart:393-428` | S | Q6 |
+| [UI-144](auditoria-0.4-hallazgos.md#ui-144) | B | Recientes: con dos sesiones al mismo destino, cerrar la primera lo da por terminado | `home/recent.dart:141-158` | S | Q6 |
+| [UI-145](auditoria-0.4-hallazgos.md#ui-145) | B | El buscador de Hosts compara el sistema con la consulta entera, y solo esa página busca por sistema | `hosts/hosts_page.dart:127-135` | S | Q6 |
+| [UI-146](auditoria-0.4-hallazgos.md#ui-146) | B | Agrandar el texto (Ctrl+=) no se puede teclear con un teclado español fuera de macOS (a comprobar) | `home.dart:412-415` | S | Q6 |
+| [UI-147](auditoria-0.4-hallazgos.md#ui-147) | B | Importar no da señal de actividad mientras detecta programas ni mientras guarda la selección (a comprobar) | `import/import_dialog.dart:26-28` | S | Q3 |
+| [UI-148](auditoria-0.4-hallazgos.md#ui-148) | B | Cada cambio del vault relee toda la biblioteca en el hilo de la interfaz y reconstruye a todos sus consumidores (a comprobar) | `home.dart:147-156` | M | Q5 |
+| [UI-149](auditoria-0.4-hallazgos.md#ui-149) | B | El formulario del editor resuelve la herencia por FFI unas veinte veces en cada reconstrucción (a comprobar) | `hosts/editor/settings_fields.dart:150-153` | S | Q5 |
+| [UI-150](auditoria-0.4-hallazgos.md#ui-150) | B | La sección Registros de Ajustes lanza una excepción en `build` al bloquearse el vault (a comprobar) | `settings/settings_page.dart:716-721` | S | Q2 |
+| [UI-151](auditoria-0.4-hallazgos.md#ui-151) | B | Si los ajustes no se pueden guardar, la app no lo dice | `core/settings.dart:561` | S | Q6 |
+| [UI-152](auditoria-0.4-hallazgos.md#ui-152) | B | El menú contextual de una pestaña actúa sobre el índice de antes de abrirse, y cerrar un panel ya desaparecido cierra la pestaña entera | `tabs/tab_strip.dart:318-371` | S | Q6 |
+| [UI-153](auditoria-0.4-hallazgos.md#ui-153) | B | El comando pendiente de «ejecutar en varios hosts» no caduca ni se ve en el panel | `snippets/run_on_hosts.dart:50-53` | S | Q6 |
+| [UI-154](auditoria-0.4-hallazgos.md#ui-154) | B | Borrar un snippet que algún host usa al conectar no avisa, y «Deshacer» no recupera el vínculo | `snippets/snippet_editor.dart:123-156` | M | Q6 |
+| [UI-155](auditoria-0.4-hallazgos.md#ui-155) | B | Los paneles no tienen un mínimo en píxeles: divisiones anidadas pueden dar anchos nulos o negativos (a comprobar) | `tabs/panes.dart:250-253` | S | Q6 |
+| [UI-156](auditoria-0.4-hallazgos.md#ui-156) | B | La x de una pestaña en segundo plano primero la trae al frente, tarda unos 300 ms y con doble clic abre «Renombrar» (a comprobar) | `tabs/tab_strip.dart:757-766` | S | Q6 |
+| [UI-157](auditoria-0.4-hallazgos.md#ui-157) | B | La cabecera de un panel y el aviso de difusión enseñan nombres desfasados o sin numerar | `tabs/pane_header.dart:63` | S | Q6 |
+| [UI-158](auditoria-0.4-hallazgos.md#ui-158) | B | El menú de macOS no actualiza «Maximizar panel / Restaurar paneles», y el maximizado sobrevive con un solo panel | `tabs/tabs.dart:764-768` | S | Q6 |
+| [UI-159](auditoria-0.4-hallazgos.md#ui-159) | B | Importar: hosts de grupos con padres en ciclo no se ven en la vista previa pero van marcados y se importan | `openward-app/src/programs.rs:468-472` | S | Q3 |
+| [UI-160](auditoria-0.4-hallazgos.md#ui-160) | B | Espacios de trabajo: se admiten nombres repetidos, que no se distinguen y comparten clave de widget | `workspaces/workspaces_page.dart:20-37` | S | Q6 |
+| [UI-161](auditoria-0.4-hallazgos.md#ui-161) | B | Túneles: un puerto privilegiado se anuncia como «ocupado» y la comprobación se hace en `build()` | `tunnels/tunnel_editor.dart:191-198` | S | Q4 |
+| [UI-162](auditoria-0.4-hallazgos.md#ui-162) | B | SFTP: el menú anuncia ⌥⌘C para «Copiar la ruta» y ese atajo no existe | `sftp/sftp_view.dart:581` | S | Q3 |
+| [UI-163](auditoria-0.4-hallazgos.md#ui-163) | B | Un snippet que no llega a algún panel no lo dice | `snippets/snippets.dart:185-191` | S | Q6 |
+| [UI-164](auditoria-0.4-hallazgos.md#ui-164) | B | Al salir no hay cierre ordenado en Dart: el historial pendiente no se escribe y el código de `leavingApp` no corre en una salida real (a comprobar) | `home.dart:105-112` | S | Q4 |
+| [UI-165](auditoria-0.4-hallazgos.md#ui-165) | B | Con el vault bloqueado, toda la interfaz sigue montada y trabajando tras el Offstage (a comprobar) | `security/boundary.dart:171-178` | S | Q5 |
+| [UI-166](auditoria-0.4-hallazgos.md#ui-166) | B | `OpenWardApp` observa los ajustes enteros: cualquier cambio reconstruye `MaterialApp` | `app.dart:37-40` | S | Q5 |
+
+### DS · Diseño, UX, accesibilidad e idiomas
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [DS-101](auditoria-0.4-hallazgos.md#ds-101) | M | Restaurar una copia solo funciona en un vault recién creado y la app lo dice al final, sin camino para lograrlo | `security/backups.dart:86` | M | Q2 |
+| [DS-102](auditoria-0.4-hallazgos.md#ds-102) | M | Exportar una copia o el PDF del kit sobre un archivo existente falla siempre, tras aceptar «Reemplazar» | `security/backups.dart:24` | S | Q2 |
+| [DS-103](auditoria-0.4-hallazgos.md#ds-103) | M | Eliminar un host o un grupo no dice lo que arrastra (túneles, ajustes heredados) y no se puede deshacer | `hosts/host_actions.dart:142-164` | M | Q6 |
+| [DS-104](auditoria-0.4-hallazgos.md#ds-104) | M | Espacios de trabajo: «Cambiar por las pestañas abiertas» sobrescribe al primer clic, sin confirmar ni deshacer | `workspaces/workspaces_page.dart:196-212` | S | Q6 |
+| [DS-105](auditoria-0.4-hallazgos.md#ds-105) | M | Intro sobre la estrella o «Editar» de una fila conecta al host en vez de pulsar el botón (a comprobar) | `hosts/hosts_page.dart:1047-1057` | S | Q6 |
+| [DS-106](auditoria-0.4-hallazgos.md#ds-106) | M | Página de Hosts: los atajos del pie (↩, E, F) no actúan sobre la fila seleccionada con el ratón y desde el buscador no se llega a la lista con el teclado (a comprobar) | `hosts/hosts_page.dart:1009-1026` | M | Q6 |
+| [DS-107](auditoria-0.4-hallazgos.md#ds-107) | M | Paleta: el tipo de resultado manda sobre la puntuación y una coincidencia floja queda por delante de una exacta | `palette/command_palette.dart:645-654` | S | Q6 |
+| [DS-108](auditoria-0.4-hallazgos.md#ds-108) | M | Alta, cambio de contraseña y copias dan un único mensaje genérico y el medidor de robustez no dice el mínimo que exige el núcleo | `security/settings.dart:323` | M | Q2 |
+| [DS-109](auditoria-0.4-hallazgos.md#ds-109) | M | «Ejecutar en hosts»: diálogo de tamaño fijo que deja sin sitio la lista y la revisión | `snippets/run_on_hosts.dart:170-174` | M | Q6 |
+| [DS-110](auditoria-0.4-hallazgos.md#ds-110) | M | El host de salto y el grupo se eligen en desplegables con toda la biblioteca, sin búsqueda (a comprobar) | `hosts/editor/rows.dart:510-523` | M | Q6 |
+| [DS-111](auditoria-0.4-hallazgos.md#ds-111) | M | Pantalla de bloqueo: tras una contraseña errónea el error no se anuncia y el campo se queda sin foco (a comprobar) | `security/unlock.dart:244` | S | Q2 |
+| [DS-112](auditoria-0.4-hallazgos.md#ds-112) | M | Los menús contextuales solo se abren con el botón secundario: varias acciones no tienen camino de teclado | `tabs/tab_strip.dart:757-767` | M | Q6 |
+| [DS-113](auditoria-0.4-hallazgos.md#ds-113) | M | El contorno de campos, casillas y botones (token control) no llega a 3:1 en 16 de 18 temas, y la prueba lo acepta con 1.3:1 | `ui/themes.dart:1047` | M | Q6 |
+| [DS-114](auditoria-0.4-hallazgos.md#ds-114) | M | Los avisos de error con «Detalles» desaparecen a los 4 segundos y no se pueden recuperar | `core/errors.dart:136` | S | Q6 |
+| [DS-115](auditoria-0.4-hallazgos.md#ds-115) | M | El estado de la sesión no está en el nombre accesible de pestañas y filas, y el punto de estado no tiene texto | `ui/widgets.dart:19-44` | S | Q6 |
+| [DS-116](auditoria-0.4-hallazgos.md#ds-116) | M | Conflictos de SFTP: con la opción sugerida «Saltar», el botón principal «Seguir» y «No copiar este» hacen lo mismo | `sftp/dialogs.dart:41-49` | S | Q3 |
+| [DS-117](auditoria-0.4-hallazgos.md#ds-117) | M | La tarjeta de «conexión perdida» tapa el centro del terminal y no se puede apartar para leer o copiar la salida (a comprobar) | `tabs/connection_motion.dart:584-597` | M | Q4 |
+| [DS-118](auditoria-0.4-hallazgos.md#ds-118) | M | Texto onPrimary sobre el acento por debajo de 4.5:1 en Papel, Nativo oscuro y Berenjena | `welcome/first_run.dart:456` | S | Q6 |
+| [DS-119](auditoria-0.4-hallazgos.md#ds-119) | M | El tema no define el estado deshabilitado: casillas e interruptores apagados se pintan como activos y los botones quedan a 1.8-3.4:1 (a comprobar) | `ui/themes.dart:1173` | S | Q6 |
+| [DS-120](auditoria-0.4-hallazgos.md#ds-120) | M | «Guardar y conectar» es un texto suelto en la esquina opuesta al botón principal del editor | `hosts/editor/frame.dart:239-258` | S | Q6 |
+| [DS-121](auditoria-0.4-hallazgos.md#ds-121) | M | Apariencia: tres controles para elegir tema y no se ve qué ranura cambia al pulsar una tarjeta (a comprobar) | `settings/appearance_page.dart:263-296` | M | Q6 |
+| [DS-122](auditoria-0.4-hallazgos.md#ds-122) | M | Los temas de esquinas rectas (Fósforo, Búnker, Monitor) salen con chips en píldora y fichas redondeadas | `hosts/hosts_page.dart:682` | S | Q6 |
+| [DS-123](auditoria-0.4-hallazgos.md#ds-123) | M | design_tokens_test deja fuera lo más numeroso: 571 separaciones con SizedBox, 309 tamaños de icono, 86 pesos de letra y todo lib/ui | `app/test/design_tokens_test.dart:12` | M | Q6 |
+| [DS-124](auditoria-0.4-hallazgos.md#ds-124) | M | Añadir o cambiar un tema cuesta 30 colores a mano y cinco sitios sin red: registro duplicado y combinaciones de capas sin probar | `ui/themes.dart:802` | M | Q6 |
+| [DS-125](auditoria-0.4-hallazgos.md#ds-125) | M | Edición remota: si la subida falla, el aviso no dice por qué ni ofrece «Detalles» | `sftp/remote_edit.dart:173-174` | S | Q3 |
+| [DS-126](auditoria-0.4-hallazgos.md#ds-126) | M | En el teléfono los controles conservan las medidas de escritorio (28–36 px) y nada lo mide (a comprobar) | `ui/themes.dart:985` | M | Q2 |
+| [DS-127](auditoria-0.4-hallazgos.md#ds-127) | M | Announcer solo sigue terminales y túneles: SFTP, las transferencias y el bloqueo del vault cambian de estado en silencio (a comprobar) | `ui/announcer.dart:63-75` | S | Q6 |
+| [DS-128](auditoria-0.4-hallazgos.md#ds-128) | B | Una credencial guardada se borra con un clic, sin confirmar ni deshacer | `security/credentials.dart:79` | S | Q2 |
+| [DS-129](auditoria-0.4-hallazgos.md#ds-129) | B | Un clic conecta en Inicio; en Hosts y en la barra un clic selecciona y hace falta doble clic | `home/start_page.dart:477-478` | S | Q6 |
+| [DS-130](auditoria-0.4-hallazgos.md#ds-130) | B | Soltar un host en otro grupo cambia lo que hereda y el aviso no ofrece «Deshacer» | `hosts/host_actions.dart:96-128` | S | Q6 |
+| [DS-131](auditoria-0.4-hallazgos.md#ds-131) | B | Textos que dejaron de ser ciertos con el vault cifrado de la 0.4 | `keys/keys_page.dart:111` | S | Q2 |
+| [DS-132](auditoria-0.4-hallazgos.md#ds-132) | B | La pantalla de alta del vault no presenta sus tres opciones como alternativas del mismo nivel | `security/onboarding.dart:95` | S | Q2 |
+| [DS-133](auditoria-0.4-hallazgos.md#ds-133) | B | Ajustes › Seguridad no usa las primitivas del resto de Ajustes | `security/settings.dart:76` | M | Q2 |
+| [DS-134](auditoria-0.4-hallazgos.md#ds-134) | B | El aviso de clave ausente enseña la referencia interna y da un consejo imposible para claves del vault o de Secure Enclave | `identities/identities_page.dart:254` | S | Q2 |
+| [DS-135](auditoria-0.4-hallazgos.md#ds-135) | B | «Novedades» acumula 36 entradas y marca como nueva solo la primera, a mano | `welcome/whats_new.dart:50` | S | Q6 |
+| [DS-136](auditoria-0.4-hallazgos.md#ds-136) | B | En la revisión de un snippet con broadcast, dos paneles del mismo host no se distinguen | `snippets/snippets.dart:80-85` | S | Q6 |
+| [DS-137](auditoria-0.4-hallazgos.md#ds-137) | B | En la tarjeta de reconexión, la nota del nodo se corta en español («sin respue…») | `tabs/connection_motion.dart:98-99` | S | Q4 |
+| [DS-138](auditoria-0.4-hallazgos.md#ds-138) | B | Editor de hosts: el origen de un valor heredado se corta («Sin valor: lo decide la con…») y no se puede leer entero | `hosts/editor/rows.dart:197-208` | S | Q6 |
+| [DS-139](auditoria-0.4-hallazgos.md#ds-139) | B | Barra lateral: el resumen de «Hosts» sale cortado en Linux y Windows porque el atajo tiene preferencia | `hosts/sidebar.dart:1090-1101` | S | Q6 |
+| [DS-140](auditoria-0.4-hallazgos.md#ds-140) | B | La barra de búsqueda mide 380 px fijos y se corta en paneles estrechos | `tabs/find_bar.dart:83` | S | Q6 |
+| [DS-141](auditoria-0.4-hallazgos.md#ds-141) | B | Inicio: tarjetas de favoritos de distinta altura y pie de atajos fijo que en ventana pequeña deja «Recientes» sin sitio | `home/start_page.dart:864` | S | Q6 |
+| [DS-142](auditoria-0.4-hallazgos.md#ds-142) | B | Las marcas de entorno propias no se pueden reutilizar: hay que reescribirlas en cada host o grupo | `hosts/editor/environment_fields.dart:27-37` | S | Q6 |
+| [DS-143](auditoria-0.4-hallazgos.md#ds-143) | B | Al arrastrar un divisor se iluminan todos los divisores de la pestaña | `tabs/session_view.dart:243` | S | Q6 |
+| [DS-144](auditoria-0.4-hallazgos.md#ds-144) | B | La pista del socket del agente en Identidades es la ruta de macOS en todos los sistemas | `identities/identity_editor.dart:362` | S | Q6 |
+| [DS-145](auditoria-0.4-hallazgos.md#ds-145) | B | Mezcla de inglés y jerga en textos visibles: «vault», «Broadcast», «banner», «host chaining», «poscuántico» | `l10n/app_es.arb:4065` | M | Q6 |
+| [DS-146](auditoria-0.4-hallazgos.md#ds-146) | B | La misma acción se llama «Nuevo host», «Guardar un host nuevo» y «host nuevo» según la pantalla | `palette/command_palette.dart:305` | S | Q6 |
+| [DS-147](auditoria-0.4-hallazgos.md#ds-147) | B | Recién importados, la lista de Hosts son tres columnas de «—» y las tarjetas muestran «sin marca» y una raya sin etiqueta | `hosts/hosts_page.dart:1189-1192` | S | Q6 |
+| [DS-148](auditoria-0.4-hallazgos.md#ds-148) | B | Información de la conexión: falta el usuario, «Tiempo» no dice de qué y el título repite el destino | `tabs/connection_panels.dart:619-623` | S | Q4 |
+| [DS-149](auditoria-0.4-hallazgos.md#ds-149) | B | Clave de host cambiada: el mismo aviso aparece a la vez en tres sitios y el de la barra de estado se corta | `tabs/connection_panels.dart:383` | S | Q4 |
+| [DS-150](auditoria-0.4-hallazgos.md#ds-150) | B | El aviso «no responde» tapa la primera línea del terminal y repite lo que ya dice la barra de estado | `tabs/connection_motion.dart:371-410` | S | Q4 |
+| [DS-151](auditoria-0.4-hallazgos.md#ds-151) | B | SFTP: la ruta del panel se corta por el principio sin ninguna señal («mp / openward-ui-… / work») | `sftp/sftp_view.dart:786-808` | S | Q3 |
+| [DS-152](auditoria-0.4-hallazgos.md#ds-152) | B | Hosts conocidos: el tercer segmento del filtro lleva la ruta entera del archivo y se parte en dos líneas | `known_hosts/known_hosts_page.dart:195-209` | S | Q6 |
+| [DS-153](auditoria-0.4-hallazgos.md#ds-153) | B | Registros: «Guardado» parece la acción principal del visor, y la cabecera de la lista queda descuadrada (a comprobar) | `logs/log_viewer.dart:539-545` | S | Q4 |
+| [DS-154](auditoria-0.4-hallazgos.md#ds-154) | B | Los diálogos no comparten cabecera: unos con icono y título centrados, otros con título a la izquierda | `tabs/connection_panels.dart:652` | S | Q6 |
+| [DS-155](auditoria-0.4-hallazgos.md#ds-155) | B | Pares de color que theme_test no cubre y que fallan en varios temas: danger y warn sobre fila elegida, sutil sobre accentSoft, acento sobre selected (a comprobar) | `app/test/theme_test.dart:28` | S | Q6 |
+| [DS-156](auditoria-0.4-hallazgos.md#ds-156) | B | En Búnker la tecla ↩ de las ayudas sale como un emoji azul: los temas con letra propia no tienen letra de respaldo (a comprobar) | `ui/widgets.dart:208` | S | Q6 |
+| [DS-157](auditoria-0.4-hallazgos.md#ds-157) | B | El botón compacto existe en lib/ui pero se rehace a mano en al menos ocho sitios, con tres alturas y dos tamaños de letra | `ui/page.dart:356` | S | Q6 |
+| [DS-158](auditoria-0.4-hallazgos.md#ds-158) | B | Diálogos de una línea, buscadores y estados vacíos duplicados fuera de lib/ui, cada uno con su ancho y su borde | `ui/confirm.dart:90` | M | Q6 |
+| [DS-159](auditoria-0.4-hallazgos.md#ds-159) | B | No hay componente de «ocupado»: 23 indicadores de progreso montados a mano y ningún botón con estado de carga | `keys/key_dialogs.dart:451` | S | Q6 |
+| [DS-160](auditoria-0.4-hallazgos.md#ds-160) | B | Huecos y contradicciones en los propios tokens: tamaños de texto sin nombre, dos esperas de tooltip y colores sueltos que duplican a los del tema | `ui/tokens.dart:314` | S | Q6 |
+| [DS-161](auditoria-0.4-hallazgos.md#ds-161) | B | El PDF del kit de recuperación trae el español sin tildes ni eñes | `openward-app/src/security/recovery_document.rs:36` | S | Q2 |
+| [DS-162](auditoria-0.4-hallazgos.md#ds-162) | B | El ajuste de «aumentar contraste» del sistema no activa los temas de alto contraste que la app ya tiene (a comprobar) | `app.dart:41-48` | S | Q6 |
+| [DS-163](auditoria-0.4-hallazgos.md#ds-163) | B | Los divisores de paneles y el borde de la barra lateral solo se mueven arrastrando | `tabs/session_view.dart:254-264` | S | Q6 |
+| [DS-164](auditoria-0.4-hallazgos.md#ds-164) | B | macOS: el aviso de permiso de red local solo existe en inglés (a comprobar) | `app/macos/Runner/Info.plist:25-26` | S | Q6 |
+| [DS-165](auditoria-0.4-hallazgos.md#ds-165) | B | Fechas y horas con patrón fijo y sin región: el inglés sale con orden español y siempre en 24 h | `sftp/format.dart:37-41` | S | Q6 |
+| [DS-166](auditoria-0.4-hallazgos.md#ds-166) | B | Algunas frases se montan pegando trozos traducidos y pasando a minúsculas a mano | `terminal/paste.dart:39` | S | Q6 |
+
+### MV · Móvil: Android e iOS
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [MV-101](auditoria-0.4-hallazgos.md#mv-101) | A | SessionKeeper solo existe en la estructura de teléfono: tabletas y teléfono en horizontal se quedan sin servicio en primer plano, y el aviso puede quedarse colgado | `home.dart:605` | S | Q1 |
+| [MV-102](auditoria-0.4-hallazgos.md#mv-102) | A | iOS: el Retorno del teclado en pantalla puede enviar dos Intros (pendiente de probar en simulador) (a comprobar) | `terminal/terminal_pane.dart:703-708` | S | Q1 |
+| [MV-103](auditoria-0.4-hallazgos.md#mv-103) | M | iOS: si el dispositivo se bloquea con la app ya suspendida, el vault puede seguir abierto al volver (a comprobar) | `app/ios/Runner/AppDelegate.swift:25-28` | S | Q2 |
+| [MV-104](auditoria-0.4-hallazgos.md#mv-104) | M | En táctil, un toque abre el enlace sin enseñar antes adónde lleva | `terminal/terminal_pane.dart:1011-1016` | S | Q2 |
+| [MV-105](auditoria-0.4-hallazgos.md#mv-105) | M | Android en release: R8 puede renombrar VaultKeystore y quitar sus métodos, a los que solo se llama por JNI, y no hay reglas keep (a comprobar) | `app/android/app/build.gradle.kts:37-43` | S | Q2 |
+| [MV-106](auditoria-0.4-hallazgos.md#mv-106) | M | El servicio en primer plano cuenta pestañas de terminal, no trabajo vivo: ignora SFTP y túneles y sigue contando sesiones ya terminadas (a comprobar) | `window/mobile_shell.dart:277-281` | M | Q2 |
+| [MV-107](auditoria-0.4-hallazgos.md#mv-107) | M | Android 9 a 11: Atrás en la pantalla principal cierra la actividad y las sesiones sin aviso (a comprobar) | `app/android/app/src/main/kotlin/dev/openward/openward/MainActivity.kt:111-115` | S | Q2 |
+| [MV-108](auditoria-0.4-hallazgos.md#mv-108) | M | Un teléfono en horizontal pasa a la ventana de escritorio: sin barra de teclas, en unos 360 dp de alto | `core/platform.dart:80-81` | S | Q2 |
+| [MV-109](auditoria-0.4-hallazgos.md#mv-109) | M | El Ctrl fijo de la barra de teclas se pierde con cualquier tecla que no sea una letra | `terminal/terminal_pane.dart:896-916` | S | Q2 |
+| [MV-110](auditoria-0.4-hallazgos.md#mv-110) | M | Barra de teclas: la repetición de las flechas puede quedarse pegada y tarda unos 850 ms en arrancar (a comprobar) | `terminal/key_bar.dart:222-229` | S | Q2 |
+| [MV-111](auditoria-0.4-hallazgos.md#mv-111) | M | Android: «Guardar en…» copia el archivo en el hilo principal y puede dar ANR con archivos grandes | `app/android/app/src/main/kotlin/dev/openward/openward/MainActivity.kt:29-42` | S | Q2 |
+| [MV-112](auditoria-0.4-hallazgos.md#mv-112) | M | La carpeta local del SFTP en el teléfono no se ve donde el plan dice: no sale en Archivos de iOS ni es accesible en Android 11+ (a comprobar) | `app/ios/Runner/Info.plist:29-32` | S | Q2 |
+| [MV-113](auditoria-0.4-hallazgos.md#mv-113) | M | La tira de transferencias no cabe en un teléfono (a comprobar) | `sftp/queue_view.dart:150-221` | S | Q2 |
+| [MV-114](auditoria-0.4-hallazgos.md#mv-114) | B | «Importar archivos del teléfono…» pisa sin preguntar un archivo con el mismo nombre | `sftp/sftp_view.dart:369-378` | S | Q2 |
+| [MV-115](auditoria-0.4-hallazgos.md#mv-115) | B | En el teléfono, la copia y el PDF del kit se dan por guardados aunque se cancele la hoja del sistema (a comprobar) | `security/backups.dart:45` | S | Q2 |
+| [MV-116](auditoria-0.4-hallazgos.md#mv-116) | B | En el teléfono, el selector de panel ofrece «Terminal local», que el plan móvil declara inexistente (a comprobar) | `tabs/pane_header.dart:329-335` | S | Q2 |
+| [MV-117](auditoria-0.4-hallazgos.md#mv-117) | B | En el teléfono, cerrar una pestaña desde «Inicio» trae al frente la primera pestaña | `tabs/tabs.dart:594-599` | S | Q2 |
+| [MV-118](auditoria-0.4-hallazgos.md#mv-118) | B | Barra de teclas: objetivos táctiles de 36 px y teclado del sistema siempre oscuro | `terminal/key_bar.dart:95-96` | S | Q2 |
+| [MV-119](auditoria-0.4-hallazgos.md#mv-119) | B | Android: la notificación del servicio usa el icono adaptativo como icono pequeño y el manifiesto pide WAKE_LOCK sin usarlo | `app/android/app/src/main/kotlin/dev/openward/openward/SessionService.kt:74` | S | Q2 |
+
+### PR · Pruebas
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [PR-101](auditoria-0.4-hallazgos.md#pr-101) | M | Tabby: la prueba de anidamiento profundo en bloque no anida y ese caso queda sin límite antes de cargar el YAML (a comprobar) | `openward-import/tests/hostile.rs:100-114` | S | Q3 |
+| [PR-102](auditoria-0.4-hallazgos.md#pr-102) | M | Los vaults de prueba de versiones publicadas se quedan en la 0.3.1 | `openward-vault/tests/released_vaults.rs:142` | M | Q2 |
+| [PR-103](auditoria-0.4-hallazgos.md#pr-103) | M | El envoltorio de las pruebas de integración en Linux puede dar por bueno un run con pruebas que no corrieron (a comprobar) | `.github/workflows/ci.yml:452-469` | M | Q0 |
+| [PR-104](auditoria-0.4-hallazgos.md#pr-104) | M | Los fallos de esta área caen en lógica sin pruebas: visor y página en Dart, y almacén cifrado en Rust | `openward-app/src/logs/tests.rs:1` | M | Q7 |
+| [PR-105](auditoria-0.4-hallazgos.md#pr-105) | M | a11y_test no audita el bloqueo, el alta del vault, SFTP ni las tarjetas de conexión, y no prueba teclado ni móvil | `app/integration_test/a11y_test.dart:84` | M | Q6 |
+| [PR-106](auditoria-0.4-hallazgos.md#pr-106) | M | En Windows no se ejecuta ninguna prueba de SSH, SFTP ni túneles, ni en el núcleo ni en la app | `.github/workflows/ci.yml:124` | M | Q7 |
+| [PR-107](auditoria-0.4-hallazgos.md#pr-107) | M | Sin fixture congelada para los datos locales protegidos (OWLD1, OWLF1 y la clave derivada) | `openward-crypto/tests/local.rs:1-30` | S | Q2 |
+| [PR-108](auditoria-0.4-hallazgos.md#pr-108) | M | Sin pruebas del núcleo para restaurar tras reiniciar, reconectar con el vault bloqueado ni los casos de túnel que fallan | `openward-app/src/lib.rs:216-231` | M | Q4 |
+| [PR-109](auditoria-0.4-hallazgos.md#pr-109) | M | La matriz de pruebas de SFTP no cubre los casos donde hoy falla: metadatos no aplicables, enlaces rotos, corte en sitio, setgid, vault bloqueado | `openward-sftp/tests/servers.rs:454` | M | Q3 |
+| [PR-110](auditoria-0.4-hallazgos.md#pr-110) | M | Unas 14.000 líneas de interfaz solo las cubre ui_test.dart, que entero solo corre en Linux con Xvfb y un reintento | `.github/workflows/ci.yml:470-472` | L | Q7 |
+| [PR-111](auditoria-0.4-hallazgos.md#pr-111) | M | Faltan pruebas de SFTP, túneles y snippets justo donde están los fallos de la zona | `app/test/sftp_test.dart` | M | Q3 |
+| [PR-112](auditoria-0.4-hallazgos.md#pr-112) | M | El camino de entrada del terminal (teclas, IME, modificadores fijos, toques) no tiene pruebas | `terminal/terminal_pane.dart:449-536` | M | Q4 |
+| [PR-113](auditoria-0.4-hallazgos.md#pr-113) | M | Las operaciones de pestañas y paneles con más estado no tienen pruebas propias | `app/test/tabs_test.dart:29-109` | M | Q6 |
+| [PR-114](auditoria-0.4-hallazgos.md#pr-114) | M | Las rutas de fallo de los diálogos de seguridad y claves no tienen pruebas, y el doble del núcleo no se comporta como el núcleo | `app/test/vault_recovery_test.dart:43` | M | Q2 |
+| [PR-115](auditoria-0.4-hallazgos.md#pr-115) | M | Sin pruebas de propiedades en tres parsers de entrada ajena: Telnet, la copia .owvault y el lector de claves | `openward-telnet/src/lib.rs:122` | M | Q7 |
+| [PR-116](auditoria-0.4-hallazgos.md#pr-116) | M | La conformidad del terminal (vttest, anchos Unicode, programas reales) no corre en la CI ni en make ci (a comprobar) | `Makefile:60-67` | S | Q7 |
+| [PR-117](auditoria-0.4-hallazgos.md#pr-117) | M | mobile_test.dart no se ejecuta en Actions: la disposición de teléfono solo se prueba si alguien lanza make ci en un Mac (a comprobar) | `tool/ci.sh:173` | S | Q0 |
+| [PR-118](auditoria-0.4-hallazgos.md#pr-118) | B | El terminal local de Windows no tiene ninguna prueba automática | `openward-pty/src/lib.rs:326` | S | Q7 |
+| [PR-119](auditoria-0.4-hallazgos.md#pr-119) | B | Sin pruebas unitarias ni de widget para la página de Hosts, el Intro de la barra, las sugerencias del inicio y el estado de un host | `app/test/jump_address_test.dart:6-31` | M | Q6 |
+| [PR-120](auditoria-0.4-hallazgos.md#pr-120) | B | Algunas pruebas dependen de un margen de tiempo fijo y pueden fallar en runners cargados (a comprobar) | `openward-app/src/logs/tests.rs:342` | S | Q0 |
+
+### DC · Documentación y specs
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [DC-101](auditoria-0.4-hallazgos.md#dc-101) | M | SECURITY.md describe la 0.3: dice que el vault va sin cifrar y que no guarda claves ni contraseñas | `SECURITY.md:23` | S | Q0 |
+| [DC-102](auditoria-0.4-hallazgos.md#dc-102) | M | Las specs no bastan para reimplementar ni auditar: falta la del sobre v1 y varias constantes solo están en el código | `spec/README.md:3` | M | Q7 |
+| [DC-103](auditoria-0.4-hallazgos.md#dc-103) | B | Documentación de spec/, del crate de criptografía y del modelo de amenazas desfasada o contradictoria | `spec/README.md:3-13` | S | Q7 |
+| [DC-104](auditoria-0.4-hallazgos.md#dc-104) | B | ARCHITECTURE.md se declara «documento vivo» pero su tabla de crates y varias secciones contradicen al código | `docs/ARCHITECTURE.md:120-126` | S | Q7 |
+| [DC-105](auditoria-0.4-hallazgos.md#dc-105) | B | La especificación del almacén no describe el formato 4 y quedan dos textos obsoletos en el crate del vault | `spec/vault-sqlite-v2.md:101` | S | Q7 |
+| [DC-106](auditoria-0.4-hallazgos.md#dc-106) | B | El aviso de importación de Termius y las cabeceras de tres importadores contradicen al código | `l10n/app_es.arb:4102` | S | Q3 |
+| [DC-107](auditoria-0.4-hallazgos.md#dc-107) | B | La única descarga de Linux y Windows que da el README es un artefacto de CI que caduca el 27 de diciembre (a comprobar) | `README.md:10` | S | Q0 |
+| [DC-108](auditoria-0.4-hallazgos.md#dc-108) | B | Planes históricos cuya cabecera «Estado» sigue hablando en presente de trabajo ya cerrado | `docs/plan/auditoria-0.3.md:3` | S | Q7 |
+| [DC-109](auditoria-0.4-hallazgos.md#dc-109) | B | El índice docs/README.md omite documentos existentes y anuncia un PROTOCOL.md que no cuadra con spec/ | `docs/README.md:33` | S | Q7 |
+
+### AR · Arquitectura y mantenibilidad
+
+| ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
+|---|---|---|---|---|---|
+| [AR-101](auditoria-0.4-hallazgos.md#ar-101) | M | La interfaz se entera de los cambios del vault con 66 `refresh()` a mano y una lista de proveedores escrita en home.dart (a comprobar) | `home.dart:114` | M | Q7 |
+| [AR-102](auditoria-0.4-hallazgos.md#ar-102) | M | 48 archivos de interfaz llaman al núcleo directamente y 21 carpetas importan los tipos generados del puente (a comprobar) | `core/providers.dart:11` | L | Q7 |
+| [AR-103](auditoria-0.4-hallazgos.md#ar-103) | M | El alta y la edición de todo el vault (hosts, grupos, identidades, snippets, túneles, workspaces) viven en la capa FFI, no en openward-app | `openward-ffi/src/api/app.rs:65` | L | Q7 |
+| [AR-104](auditoria-0.4-hallazgos.md#ar-104) | M | El núcleo recupera el tipo de error de openward-ssh a base de downcast sobre anyhow en nueve sitios | `openward-app/src/connect.rs:411` | M | Q7 |
+| [AR-105](auditoria-0.4-hallazgos.md#ar-105) | M | Los atajos se definen en cuatro tablas que se mantienen a mano y ya se han desincronizado | `home.dart:225-441` | M | Q6 |
+| [AR-106](auditoria-0.4-hallazgos.md#ar-106) | M | openward-app hace de cajón: App tiene unas 60 funciones públicas y lib.rs y connect.rs mezclan orquestación, tmux, carpetas privadas, confianza de claves y autenticación | `openward-app/src/lib.rs:108` | M | Q7 |
+| [AR-107](auditoria-0.4-hallazgos.md#ar-107) | M | 40 pares de carpetas de app/lib se importan mutuamente; core y ui dependen de features y hay utilidades varadas en archivos de página | `core/errors.dart:11` | M | Q7 |
+| [AR-108](auditoria-0.4-hallazgos.md#ar-108) | M | Cuatro widgets de Flutter concentran estado, entrada y pintado en clases de más de mil líneas | `terminal/terminal_pane.dart:66` | L | Q7 |
+| [AR-109](auditoria-0.4-hallazgos.md#ar-109) | B | Los fallos de validación al guardar ajustes o un workspace salen como «error interno» en vez de «no válido» | `openward-ffi/src/api/vault.rs:633` | S | Q6 |
+| [AR-110](auditoria-0.4-hallazgos.md#ar-110) | B | La notación `usuario@host:puerto` se interpreta dos veces, en Dart y en Rust, con reglas distintas | `core/address.dart:98` | S | Q6 |
+| [AR-111](auditoria-0.4-hallazgos.md#ar-111) | B | El motor alacritty descartado sigue dentro de openward-term y se compila y prueba en cada CI | `openward-term/Cargo.toml:16` | S | Q0 |
+| [AR-112](auditoria-0.4-hallazgos.md#ar-112) | B | La carpeta spikes/ se declara desechable pero las pruebas del producto dependen de ella y la CI la compila en cada cambio | `spikes/README.md:3` | S | Q7 |
