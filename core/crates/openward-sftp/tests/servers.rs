@@ -422,6 +422,21 @@ async fn until(t: &Transfers, id: u64, files: u32) {
     }
 }
 
+/// What `look` says once it has said the same five times running: what was on
+/// its way when a job stopped has landed, however slow the machine is.
+async fn at_rest<T: PartialEq + std::fmt::Debug>(mut look: impl AsyncFnMut() -> T) -> T {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (mut last, mut same) = (look().await, 1);
+    while same < 5 {
+        assert!(Instant::now() < deadline, "still changing: {last:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let now = look().await;
+        same = if now == last { same + 1 } else { 1 };
+        last = now;
+    }
+    last
+}
+
 /// The `.part` files anywhere below a local folder.
 fn local_parts(root: &Path) -> Vec<PathBuf> {
     openward_sftp::local::walk(root)
@@ -1754,7 +1769,6 @@ async fn pause_and_cancel_in_the_middle_of_many_files() {
         dest_dir: dest_dir.to_owned(),
         on_conflict: OnConflict::Replace,
     };
-    let settle = || tokio::time::sleep(Duration::from_millis(100));
 
     let id = t.add(Arc::clone(&l), upload(&s.dir));
     until(&t, id, 60).await;
@@ -1764,17 +1778,15 @@ async fn pause_and_cancel_in_the_middle_of_many_files() {
     assert!(paused.files_done < 300);
     // What was on its way lands; then nothing moves. Whole files are those
     // counted, and perhaps some whose answer the pause did not wait for.
-    settle().await;
-    let (whole, parts) = (s.files_below("tree").await, s.parts_below("tree").await);
+    let (whole, parts) =
+        at_rest(async || (s.files_below("tree").await, s.parts_below("tree").await)).await;
     let counted = paused.files_done as usize;
     assert!(
         (counted..=counted + FILES_AT_ONCE).contains(&whole),
         "{whole}"
     );
     assert!(parts.len() <= FILES_AT_ONCE, "{parts:?}");
-    settle().await;
     assert_eq!(view(&t, id).files_done, paused.files_done);
-    assert_eq!(s.files_below("tree").await, whole);
     t.resume(id);
     let done = t.wait(id).await.unwrap();
     assert_eq!(
@@ -1806,16 +1818,15 @@ async fn pause_and_cancel_in_the_middle_of_many_files() {
     t.cancel(id);
     assert_eq!(view(&t, id).state, JobState::Cancelled);
     let counted = view(&t, id).files_done;
-    for _ in 0..100 {
-        if s.parts_below("again").await.is_empty() {
-            break;
-        }
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !s.parts_below("again").await.is_empty() {
+        assert!(Instant::now() < deadline, "parts left behind");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    settle().await;
-    assert!(s.parts_below("again").await.is_empty());
+    let (whole, parts) =
+        at_rest(async || (s.files_below("again").await, s.parts_below("again").await)).await;
+    assert!(parts.is_empty(), "{parts:?}");
     assert_eq!(view(&t, id).files_done, counted);
-    let whole = s.files_below("again").await;
     let counted = counted as usize;
     assert!(
         (counted..=counted + FILES_AT_ONCE).contains(&whole),
@@ -1836,14 +1847,13 @@ async fn pause_and_cancel_in_the_middle_of_many_files() {
     until(&t, id, 60).await;
     t.cancel(id);
     let counted = view(&t, id).files_done;
-    for _ in 0..100 {
-        if local_parts(down.path()).is_empty() {
-            break;
-        }
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !local_parts(down.path()).is_empty() {
+        assert!(Instant::now() < deadline, "parts left behind");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    settle().await;
-    assert!(local_parts(down.path()).is_empty());
+    let parts = at_rest(async || local_parts(down.path())).await;
+    assert!(parts.is_empty(), "{parts:?}");
     assert!(counted < 300);
     assert_eq!(view(&t, id).files_done, counted);
     assert_eq!(t.active(), 0);
@@ -1941,13 +1951,18 @@ async fn a_part_in_a_folder_the_job_made_resumes() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     t.pause(id);
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    // The writes under way when it paused still land in the part.
+    let (rel, size) = at_rest(async || {
+        let parts = s.parts("tree/d00").await;
+        let part = parts.iter().find(|p| p.starts_with("big.bin")).unwrap();
+        let rel = format!("tree/d00/{part}");
+        let size = s.entry(&rel).await.unwrap().size;
+        (rel, size)
+    })
+    .await;
+    assert!(size > RESUME_OVERLAP + 1024, "{size}");
     assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o700));
     assert_eq!(s.entry("tree/d00").await.unwrap().mode, Some(0o700));
-    let parts = s.parts("tree/d00").await;
-    let part = parts.iter().find(|p| p.starts_with("big.bin")).unwrap();
-    let rel = format!("tree/d00/{part}");
-    assert!(s.entry(&rel).await.unwrap().size > RESUME_OVERLAP + 1024);
     // A marker the overlap does not reach: only a part that is gone on
     // from keeps it.
     s.sh(&format!(
