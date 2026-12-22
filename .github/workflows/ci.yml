@@ -9,9 +9,13 @@ name: CI
 # - a version tag (v…): Linux and Windows, so every version is tried on
 #   Windows; macOS has gone through `make ci` on the Mac before the tag;
 # - the weekly run: the three systems.
-# «Run workflow» runs on the systems chosen (the three by default); on a tag
-# with the three, it also leaves a draft release with the three packages.
-# The spikes have their own workflow (spikes.yml).
+# «Run workflow» runs on the systems chosen (the three by default).
+#
+# A version tag with the three systems leaves a draft release with their
+# packages: pushing the tag is enough while the repository is public.
+#
+# The spikes have their own workflow (spikes.yml), and so do the packages
+# for Linux (linux-packages.yml), which a tag also builds.
 on:
   push:
     branches: [main]
@@ -486,36 +490,32 @@ jobs:
           (cd core && cargo fetch --locked)
           tool/licenses.sh --check --fetch
 
+  # The packages for Linux that a release carries: built in a container with
+  # an older glibc than the runner's, for x86_64 and for arm64.
+  linux-packages:
+    name: Linux packages
+    needs: systems
+    if: startsWith(github.ref, 'refs/tags/v') && contains(needs.systems.outputs.os, 'macos')
+    uses: ./.github/workflows/linux-packages.yml
+
   release:
     name: Draft release
-    # Only when run by hand on a version tag with the three systems, once
-    # the three packages are built. It stays a draft: publishing it is a
-    # person's decision.
-    if: github.event_name == 'workflow_dispatch' && inputs.systems == 'all' && startsWith(github.ref, 'refs/tags/v')
-    needs: app
+    # On a version tag with the three systems, pushed or run by hand, once
+    # everything else is good. It stays a draft: publishing it is a person's
+    # decision. .github/scripts/draft-release.sh <tag> <folder> --dry-run
+    # tries it without a tag.
+    if: startsWith(github.ref, 'refs/tags/v') && contains(needs.systems.outputs.os, 'macos')
+    needs: [systems, core, mobile-check, deny, app, linux-packages]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Draft
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --dir dist \
-            --pattern 'OpenWard-Linux' --pattern 'OpenWard-macOS' --pattern 'OpenWard-Windows'
-          version="${TAG#v}"
-          # v0.2.0-beta.1 → docs/notas/v0.2.md
-          notes="docs/notas/v$(echo "$version" | cut -d. -f1-2).md"
-          [[ -f "$notes" ]] || { echo "::error::no release notes at $notes"; exit 1; }
-          # The notes link to docs/ with relative paths, which break on the
-          # release page: point them at the tagged files.
-          sed "s#](\.\./#](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/#g" "$notes" > "$RUNNER_TEMP/notes.md"
-          pre=()
-          [[ "$version" == *-* ]] && pre=(--prerelease)
-          # The packages alone: the .dmg.commit beside the .dmg is for
-          # release-tap.sh. One missing stays unexpanded and stops the draft.
-          gh release create "$TAG" --draft "${pre[@]}" --verify-tag \
-            --title "OpenWard $version" --notes-file "$RUNNER_TEMP/notes.md" \
-            dist/*/OpenWard-*.{dmg,zip,tar.gz}
+          gh run download "$GITHUB_RUN_ID" --dir "$RUNNER_TEMP/dist" --pattern 'OpenWard-*'
+          .github/scripts/draft-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/dist"
