@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -149,7 +151,7 @@ class _Report extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () {
-            Clipboard.setData(ClipboardData(text: _text(l)));
+            unawaited(Clipboard.setData(ClipboardData(text: _text(l))));
             ScaffoldMessenger.maybeOf(context)
                 ?.showSnackBar(SnackBar(content: Text(l.importReportCopied)));
           },

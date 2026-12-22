@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -92,6 +94,7 @@ class _StartPageState extends ConsumerState<StartPage> {
   }
 
   Future<void> _save(QuickTarget t) async {
+    final library = ref.read(libraryProvider.notifier);
     final saved = await showHostEditor(
       context,
       ref,
@@ -101,7 +104,7 @@ class _StartPageState extends ConsumerState<StartPage> {
         settings: SettingsSpec(user: t.user, port: t.port),
       ),
     );
-    if (saved) ref.read(libraryProvider.notifier).refresh();
+    if (saved) library.refresh();
   }
 
   void _run(_Suggestion s) {
@@ -112,7 +115,7 @@ class _StartPageState extends ConsumerState<StartPage> {
       case _Used(:final target) || _Typed(:final target):
         tabs.openAddress(target);
       case _Save(:final target):
-        _save(target);
+        unawaited(_save(target));
     }
   }
 
@@ -288,9 +291,8 @@ class _StartPageState extends ConsumerState<StartPage> {
               const SizedBox(width: 8),
             ],
             button('start.newHost', Icons.add, l.newHost, () async {
-              if (await showHostEditor(context, ref)) {
-                ref.read(libraryProvider.notifier).refresh();
-              }
+              final library = ref.read(libraryProvider.notifier);
+              if (await showHostEditor(context, ref)) library.refresh();
             }),
           ],
         );
@@ -586,17 +588,17 @@ class _StartPageState extends ConsumerState<StartPage> {
           ref.read(tabsProvider.notifier).openLocal,
         ),
       action(Icons.add, l.saveNewHost, '${key}N', () async {
-        if (await showHostEditor(context, ref)) {
-          ref.read(libraryProvider.notifier).refresh();
-        }
+        final library = ref.read(libraryProvider.notifier);
+        if (await showHostEditor(context, ref)) library.refresh();
       }),
       action(
         Icons.download_outlined,
         Device.installedPrograms ? l.importAnything : l.importFromFile,
         null,
         () async {
+          final library = ref.read(libraryProvider.notifier);
           await showImport(context, ref);
-          ref.read(libraryProvider.notifier).refresh();
+          library.refresh();
         },
       ),
       action(
@@ -812,11 +814,12 @@ class _Favorites extends ConsumerWidget {
       final from = ids.indexOf(id);
       if (from < 0 || to < 0 || to >= ids.length || from == to) return;
       ids.insert(to, ids.removeAt(from));
+      final library = ref.read(libraryProvider.notifier);
       await runAction(
         context,
         () => ref.read(openWardProvider).orderFavorites(ids: ids),
       );
-      ref.read(libraryProvider.notifier).refresh();
+      library.refresh();
     }
 
     return Column(

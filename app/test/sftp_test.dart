@@ -48,6 +48,8 @@ class FakeFiles implements FileSystem {
   Future<List<FileEntry>> list(String dir) async {
     final found = tree[dir];
     if (found == null) {
+      // The core's own error type, which is neither.
+      // ignore: only_throw_errors
       throw FileError(kind: FileErrorKind.denied, path: dir, message: '');
     }
     return found;
@@ -528,6 +530,7 @@ void main() {
       for (final missing in [true, false]) {
         fs.statResult = (_) async {
           if (missing) return null;
+          // ignore: only_throw_errors
           throw const FileError(
             kind: FileErrorKind.denied,
             path: '/srv/run.sh',

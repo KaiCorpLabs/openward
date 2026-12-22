@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
-import 'core/errors.dart';
+import 'core/error_handlers.dart';
 import 'core/fonts.dart';
 import 'core/providers.dart';
 import 'core/rust_init.dart';
@@ -19,6 +18,7 @@ import 'ui/focus_ring.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  installErrorHandlers();
   KeyboardMode.watch();
   registerLicenses();
   // OPENWARD_DATA: another data directory, to try things without touching
@@ -34,7 +34,6 @@ Future<void> main() async {
     // Rather than an empty window: what happened, and where the data is.
     return runApp(StartupErrorApp(error: e, dataDir: dir));
   }
-  PlatformDispatcher.instance.onError = reportUncaught;
   // The copies of remote files an earlier run left open.
   unawaited(cleanStaleOpenCopies());
   runApp(

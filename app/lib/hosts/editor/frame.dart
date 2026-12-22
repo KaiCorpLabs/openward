@@ -1,6 +1,8 @@
 // The side panel every editor sits in, and the host's own blocks: the
 // favorite and the system.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -116,7 +118,7 @@ class _EditorFrameState extends State<EditorFrame> {
     return PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _leave();
+        if (!didPop) unawaited(_leave());
       },
       // A focused field that goes away (a setting back to inheriting)
       // would leave Esc and ⌘↩ hearing nothing.

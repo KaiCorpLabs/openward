@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../history/history.dart';
@@ -142,7 +143,13 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
             FilledButton(
               onPressed: () {
                 ref.read(historyProvider.notifier).flush();
-                app.lockVault();
+                unawaited(
+                  runAction(
+                    context,
+                    app.lockVault,
+                    failed: (l, _) => l.keyFailed,
+                  ),
+                );
               },
               child: Text(l.vaultLock),
             ),

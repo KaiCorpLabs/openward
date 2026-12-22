@@ -42,3 +42,20 @@ all = "warn"
 strip = "symbols"
 lto = "thin"
 codegen-units = 1
+
+# What is slow without optimizing and nobody steps through, also in debug:
+# Argon2 and bcrypt (each unlock, each key), the vault's ciphers, gzip and
+# SQLite. The core's tests take 67 s of CPU instead of 403, and `flutter run`
+# unlocks as the app does; a clean build, 401 s instead of 277. The rest of
+# the dependencies add 850 s more to that build and save 20 s of tests.
+[profile.dev.package]
+argon2.opt-level = 2
+bcrypt-pbkdf.opt-level = 2
+blake2.opt-level = 2
+blowfish.opt-level = 2
+chacha20.opt-level = 2
+libsqlite3-sys.opt-level = 2
+miniz_oxide.opt-level = 2
+pbkdf2.opt-level = 2
+poly1305.opt-level = 2
+sha2.opt-level = 2

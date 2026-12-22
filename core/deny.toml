@@ -6,6 +6,10 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# Each one says when it was last reviewed: 90 days later the CI fails until
+# someone looks again (.github/scripts/check_advisories.py). That script
+# also looks up the crates in vendor/, which cargo-deny skips: it only
+# knows those that come from a registry.
 ignore = [
     # Accepted in ADR-004 / S6 §7: proc-macro-error2 runs only as part of
     # hax's compile-time macros in libcrux, not in the vault at runtime.
@@ -23,7 +27,14 @@ ignore = [
     # 2026-11-28: russh-sftp 4.0.0 also depends on chrono); marked unmaintained
     # with no security vulnerability or chrono-free upstream replacement yet.
     { id = "RUSTSEC-2026-0543", reason = "unmaintained transitive chrono via russh-sftp; no vulnerability or safe upgrade upstream; revisit on dependency updates" },
+    # russh, from vendor/: its agent *server* signs without asking for keys
+    # that want a confirmation. OpenWard is only a client of agents; the
+    # server is in one test (reviewed 2026-12-22: fixed in 0.65.0, which
+    # needs the patch of vendor/russh-0.64.1 carried over).
+    { id = "RUSTSEC-2026-0495", reason = "russh's agent server, which OpenWard does not ship; reviewed until the vendored russh moves to 0.65" },
 ]
+# The one above is not in cargo-deny's sight.
+unused-ignored-advisory = "allow"
 
 [licenses]
 version = 2
@@ -49,7 +60,41 @@ allow = [
 ignore = true
 
 [bans]
-multiple-versions = "warn"
+# A second version of a crate is one more to ship and to watch: a new one
+# fails here until it is gone or written down below, under who brings it.
+# Only the older of each pair; a line that matches nothing gives a warning.
+multiple-versions = "deny"
+skip = [
+    # crypto_secretbox (other programs' files, in the importers) and
+    # flutter_rust_bridge's md-5, on the previous generation of RustCrypto.
+    "aead@^0.5", "block-buffer@^0.10", "cipher@^0.4", "cpufeatures@^0.2",
+    "crypto-common@^0.1", "digest@^0.10", "generic-array@^0.14",
+    "getrandom@^0.2", "inout@^0.1", "poly1305@^0.8", "rand_core@^0.6",
+    "salsa20@^0.10", "universal-hash@^0.5",
+    # portable-pty and serialport.
+    "bitflags@^1", "cfg_aliases@^0.1", "nix@^0.26", "nix@^0.28",
+    "thiserror@^1", "thiserror-impl@^1", "windows-sys@^0.52",
+    # russh-cryptovec.
+    "nix@^0.31",
+    # libcrux (its hax macros and models), X.509's DER parsers and most
+    # derive macros.
+    "hax-lib@^0.3", "hax-lib-macros@^0.3", "hax-lib-macros-types@^0.3",
+    "num-bigint@^0.4", "syn@^2",
+    # ml-kem, only in the tests that compare two HPKEs.
+    "sha3@^0.11",
+    # bindgen, which libcrux-secrets' build brings (crabgrind).
+    "itertools@^0.13", "shlex@^1",
+    # flutter_rust_bridge: oslog, and backtrace.
+    "dashmap@^5", "hashbrown@^0.14", "miniz_oxide@^0.8",
+    # cap-std's (fs-set-times, winx, io-extras) and keyring.
+    "io-lifetimes@^2", "windows-sys@^0.59", "windows-sys@^0.60",
+    # alacritty_terminal, only for the spikes.
+    "base64@^0.22",
+    # ctap-hid-fido2 (pad).
+    "unicode-width@^0.1",
+]
+# The import libraries of that older windows-sys, one crate per target.
+skip-tree = ["windows-targets@^0.52"]
 wildcards = "deny"
 # Path dependencies between our own unpublished crates carry no version.
 allow-wildcard-paths = true

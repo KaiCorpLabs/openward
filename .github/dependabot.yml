@@ -1,12 +1,26 @@
+# One pull request a week for what moves without breaking (minor and patch
+# versions; for Cargo, 0.x to 0.x+1 counts as major), and one for each
+# major, a few at a time: each one takes a turn of the CI on three systems.
+#
+# Security updates do not go through this file: they come when there is one,
+# if the repository has them on, for every lock file in it. What is ignored
+# here is ignored by kind of version (update-types), which leaves them be;
+# a plain ignore would hide them too.
+#
+# Left out:
+# - The spikes: closed, and nothing of theirs ships. What they share with
+#   the core comes from the core.
+# - Cargokit's build tool (app/rust_builder/cargokit): it runs with a lock
+#   file of its own, reviewed by hand, that Dependabot would not update.
 version: 2
 updates:
   - package-ecosystem: cargo
-    directories:
-      - "/core"
-      - "/spikes/s1-terminal/termbench"
-      - "/spikes/s2-ssh/sshprobe"
+    directory: "/core"
     schedule:
       interval: weekly
+      # Not on Monday, when the whole CI runs by itself.
+      day: wednesday
+    open-pull-requests-limit: 3
     groups:
       # Hmac<Sha1> needs both on the same digest: one without the other
       # does not build.
@@ -14,20 +28,104 @@ updates:
         patterns: ["hmac", "sha1", "sha2", "digest"]
       tokio:
         patterns: ["tokio", "tokio-*"]
+      minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
     ignore:
       # Engines are pinned on purpose (ADR-002): bump them by hand after
       # re-running the spike benchmarks.
       - dependency-name: alacritty_terminal
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
       # The bridge's Rust crate, its Dart package and the generated code
       # move together, by hand (see app/README.md).
       - dependency-name: flutter_rust_bridge
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # The versions that others ask for: russh (vendor/) this ssh-key, and
+      # hpke-rs-libcrux this libcrux-kem.
+      - dependency-name: ssh-key
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: libcrux-kem
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # Pinned with "=" in the crates' Cargo.toml: patches only. The rest,
+      # by hand, with the change that each one needs.
+      - dependency-name: argon2
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: cap-fs-ext
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: cap-std
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: chacha20poly1305
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: ctap-hid-fido2
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: ed25519-dalek
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: hpke
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: hpke-rs
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: hpke-rs-crypto
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: hpke-rs-libcrux
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: jni
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: portable-pty
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: qrcodegen
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: russh-sftp
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: secret-service
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: security-framework
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: serialport
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: windows
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: zxcvbn
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: pub
     directory: "/app"
     schedule:
       interval: weekly
+      day: wednesday
+    open-pull-requests-limit: 2
+    groups:
+      minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
     ignore:
       - dependency-name: flutter_rust_bridge
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+  - package-ecosystem: gradle
+    directory: "/app/android"
+    schedule:
+      interval: weekly
+      day: wednesday
+    open-pull-requests-limit: 2
+    groups:
+      minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+      day: wednesday
+    open-pull-requests-limit: 2
+    groups:
+      minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  # The image the Linux packages are built in, pinned by digest.
+  - package-ecosystem: docker
+    directory: "/app/tool/linux"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    ignore:
+      # A newer Ubuntu brings a newer glibc, which the package would ask for.
+      - dependency-name: library/ubuntu
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

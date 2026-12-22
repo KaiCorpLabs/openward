@@ -2,6 +2,8 @@
 // count in a terminal's status bar with its popover, and the notice of one
 // that did not open on connect.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -548,7 +550,9 @@ class _TunnelPopover extends ConsumerWidget {
                     TextButton(
                       onPressed: () {
                         Navigator.pop(context);
-                        showTunnelEditor(context, ref, hostId: hostId);
+                        unawaited(
+                          showTunnelEditor(context, ref, hostId: hostId),
+                        );
                       },
                       child: Text(l.newEllipsis),
                     ),

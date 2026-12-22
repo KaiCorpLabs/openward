@@ -548,6 +548,12 @@ abstract class AppLocalizations {
   /// **'por SSH'**
   String get bySsh;
 
+  /// No description provided for @brokenPanel.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta parte de la ventana ha fallado'**
+  String get brokenPanel;
+
   /// No description provided for @cancel.
   ///
   /// In es, this message translates to:
@@ -7159,6 +7165,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{1 host nuevo} other{{count} hosts nuevos}}'**
   String reportCreated(int count);
+
+  /// No description provided for @reportErrors.
+  ///
+  /// In es, this message translates to:
+  /// **'Errores de esta sesión, por tipo y lugar del código:'**
+  String get reportErrors;
 
   /// No description provided for @reportHow.
   ///
