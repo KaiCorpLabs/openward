@@ -197,7 +197,7 @@ class _PreviewState extends State<_Preview> {
       );
     } catch (e) {
       final text = importErrorText(l, e);
-      if (!open()) return showErrorNotice(messenger, text, e);
+      if (!mounted || !open()) return showErrorNotice(messenger, text, e);
       setState(() {
         _importing = false;
         _error = text;

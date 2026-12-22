@@ -226,10 +226,12 @@ class _InputLostNoticeState extends State<InputLostNotice> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (_showing || messenger == null) return;
     _showing = true;
-    messenger
-        .showSnackBar(SnackBar(content: Text(context.l10n.inputLost)))
-        .closed
-        .whenComplete(() => _showing = false);
+    unawaited(
+      messenger
+          .showSnackBar(SnackBar(content: Text(context.l10n.inputLost)))
+          .closed
+          .whenComplete(() => _showing = false),
+    );
   }
 
   @override
