@@ -3379,7 +3379,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_program_report,
-          decodeErrorData: sse_decode_vault_error,
+          decodeErrorData: sse_decode_program_import_error,
         ),
         constMeta: kCrateApiAppOpenWardImportProgramSelectionConstMeta,
         argValues: [that, data, choice],
@@ -11620,6 +11620,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ProgramImportError dco_decode_program_import_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ProgramImportError(
+      kind: dco_decode_vault_error_kind(arr[0]),
+      item: dco_decode_opt_String(arr[1]),
+      message: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
   ProgramItem dco_decode_program_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -15454,6 +15467,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ProgramImportError sse_decode_program_import_error(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_vault_error_kind(deserializer);
+    var var_item = sse_decode_opt_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return ProgramImportError(
+      kind: var_kind,
+      item: var_item,
+      message: var_message,
+    );
+  }
+
+  @protected
   ProgramItem sse_decode_program_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -19280,6 +19308,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.groupName, serializer);
     sse_encode_list_String(self.saveKeys, serializer);
     sse_encode_list_String(self.knownHosts, serializer);
+  }
+
+  @protected
+  void sse_encode_program_import_error(
+    ProgramImportError self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_vault_error_kind(self.kind, serializer);
+    sse_encode_opt_String(self.item, serializer);
+    sse_encode_String(self.message, serializer);
   }
 
   @protected

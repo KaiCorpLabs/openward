@@ -404,6 +404,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.';
 
   @override
+  String checkNoAddress(String label) {
+    return '$label no tiene dirección y no se ha importado.';
+  }
+
+  @override
   String checkNotImported(String label, String protocol) {
     return '$label usa $protocol y no se ha importado.';
   }
@@ -1380,6 +1385,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get featureIncompleteProxy => 'un proxy sin dirección o sin puerto';
 
   @override
+  String get featureJumpItself => 'un salto a través de sí mismo';
+
+  @override
   String get featureJumpNotSsh => 'un salto por un perfil que no es SSH';
 
   @override
@@ -1942,6 +1950,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String importFailed(String error) {
     return 'No se ha podido importar: $error';
+  }
+
+  @override
+  String importFailedItem(String item, String error) {
+    return 'No se ha podido importar «$item»: $error. No se ha traído nada.';
   }
 
   @override
@@ -4200,6 +4213,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get previewIntoGroup => 'Dentro del grupo';
 
   @override
+  String get previewNoAddress => 'Sin dirección: no se puede importar';
+
+  @override
   String get previewTrustTitle => 'Claves de host: revisar antes de confiar';
 
   @override
@@ -6124,6 +6140,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String warnBrokenTunnel(String tunnel) {
+    return 'El túnel $tunnel no tiene destino o puerto y no se ha traído.';
+  }
+
+  @override
   String warnDenied(String file) {
     return 'No hay permiso para leer $file.';
   }
@@ -6145,6 +6166,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String warnIncludeTooDeep(String at) {
     return 'Include anidado demasiado hondo$at.';
+  }
+
+  @override
+  String warnJumpItself(String alias) {
+    return '$alias salta a través de sí mismo: se guarda sin ese salto.';
   }
 
   @override

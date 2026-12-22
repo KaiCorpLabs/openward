@@ -116,6 +116,11 @@ pub enum Warning {
         alias: String,
         jump: String,
     },
+    /// A jump of an alias through itself (`ProxyJump bastion` under
+    /// `Host *` reaches `bastion` too): it comes without that jump.
+    JumpItself {
+        alias: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -573,17 +578,18 @@ fn parse_listen(spec: &str) -> Option<(Option<String>, u16)> {
     }
 }
 
-/// `host:port`, with `[…]` around IPv6 addresses.
+/// `host:port`, with `[…]` around IPv6 addresses. Without a host, or with
+/// port 0, it leads nowhere: not a destination.
 fn parse_dest(spec: &str) -> Option<(String, u16)> {
     if spec.contains('/') {
         return None;
     }
-    if let Some(bracketed) = spec.strip_prefix('[') {
-        let (host, port) = bracketed.split_once("]:")?;
-        return Some((host.to_owned(), port.parse().ok()?));
-    }
-    let (host, port) = spec.rsplit_once(':')?;
-    Some((host.to_owned(), port.parse().ok()?))
+    let (host, port) = match spec.strip_prefix('[') {
+        Some(bracketed) => bracketed.split_once("]:")?,
+        None => spec.rsplit_once(':')?,
+    };
+    let port = port.parse().ok().filter(|p| *p > 0)?;
+    (!host.trim().is_empty()).then(|| (host.to_owned(), port))
 }
 
 /// The arguments of a forward line. A remote dynamic forward (a
@@ -787,10 +793,10 @@ pub fn import(config: &SshConfig) -> Import {
         let route = r.route.as_ref().map(|route| match route {
             RouteSpec::Direct => Route::Direct,
             RouteSpec::Command(c) => Route::Command(c.clone()),
-            RouteSpec::Jump(specs) => Route::Jump(
-                specs
+            RouteSpec::Jump(specs) => {
+                let jumps: Vec<Jump> = specs
                     .iter()
-                    .map(|spec| {
+                    .filter_map(|spec| {
                         let target = by_alias
                             .get(&spec.host.to_lowercase())
                             .map(|&i| &aliases[i]);
@@ -798,7 +804,13 @@ pub fn import(config: &SshConfig) -> Import {
                             && (spec.user.is_none() || spec.user == tr.user)
                             && (spec.port.is_none() || spec.port == Some(tr.port.unwrap_or(22)))
                         {
-                            return Jump::Host(*target);
+                            if target == id {
+                                warnings.push(Warning::JumpItself {
+                                    alias: alias.clone(),
+                                });
+                                return None;
+                            }
+                            return Some(Jump::Host(*target));
                         }
                         let jr = config.resolve(&spec.host);
                         let lossy = !jr.identity_files.is_empty()
@@ -810,15 +822,20 @@ pub fn import(config: &SshConfig) -> Import {
                                 jump: spec.host.clone(),
                             });
                         }
-                        Jump::Address {
+                        Some(Jump::Address {
                             host: jr.hostname.unwrap_or_else(|| spec.host.clone()),
                             user: spec.user.clone().or(jr.user),
                             port: spec.port.or(jr.port),
                             extra: Default::default(),
-                        }
+                        })
                     })
-                    .collect(),
-            ),
+                    .collect();
+                if jumps.is_empty() {
+                    Route::Direct
+                } else {
+                    Route::Jump(jumps)
+                }
+            }
         });
         let settings = Settings {
             user: r.user.clone(),

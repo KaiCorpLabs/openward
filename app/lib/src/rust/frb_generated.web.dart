@@ -918,6 +918,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProgramChoice dco_decode_program_choice(dynamic raw);
 
   @protected
+  ProgramImportError dco_decode_program_import_error(dynamic raw);
+
+  @protected
   ProgramItem dco_decode_program_item(dynamic raw);
 
   @protected
@@ -2168,6 +2171,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProgramChoice sse_decode_program_choice(SseDeserializer deserializer);
+
+  @protected
+  ProgramImportError sse_decode_program_import_error(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ProgramItem sse_decode_program_item(SseDeserializer deserializer);
@@ -3737,6 +3745,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_program_choice(ProgramChoice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_program_import_error(
+    ProgramImportError self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_program_item(ProgramItem self, SseSerializer serializer);

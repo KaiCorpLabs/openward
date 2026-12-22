@@ -308,6 +308,14 @@
   "certificateTitle": "Certificado",
   "change": "Cambiar",
   "changedMeanwhile": "Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.",
+  "checkNoAddress": "{label} no tiene dirección y no se ha importado.",
+  "@checkNoAddress": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "checkNotImported": "{label} usa {protocol} y no se ha importado.",
   "@checkNotImported": {
     "placeholders": {
@@ -1157,6 +1165,7 @@
   },
   "featureHardwareKey": "una llave de seguridad",
   "featureIncompleteProxy": "un proxy sin dirección o sin puerto",
+  "featureJumpItself": "un salto a través de sí mismo",
   "featureJumpNotSsh": "un salto por un perfil que no es SSH",
   "featureJumpThrough": "un salto por {target}, que no está",
   "@featureJumpThrough": {
@@ -1531,6 +1540,17 @@
   "importFailed": "No se ha podido importar: {error}",
   "@importFailed": {
     "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "importFailedItem": "No se ha podido importar «{item}»: {error}. No se ha traído nada.",
+  "@importFailedItem": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
       "error": {
         "type": "String"
       }
@@ -3073,6 +3093,7 @@
     }
   },
   "previewIntoGroup": "Dentro del grupo",
+  "previewNoAddress": "Sin dirección: no se puede importar",
   "previewTrustTitle": "Claves de host: revisar antes de confiar",
   "previewTrustHelp": "Selecciona solo las claves que hayas verificado. Esta confianza se aplica a todo el vault, incluso a hosts que no importes. Una autoridad o un patrón con comodines puede dar confianza a muchos servidores.",
   "previewKeyFound": "→ {path} · la misma clave pública",
@@ -4408,6 +4429,14 @@
       }
     }
   },
+  "warnBrokenTunnel": "El túnel {tunnel} no tiene destino o puerto y no se ha traído.",
+  "@warnBrokenTunnel": {
+    "placeholders": {
+      "tunnel": {
+        "type": "String"
+      }
+    }
+  },
   "warnDenied": "No hay permiso para leer {file}.",
   "@warnDenied": {
     "placeholders": {
@@ -4440,6 +4469,14 @@
   "@warnIncludeTooDeep": {
     "placeholders": {
       "at": {
+        "type": "String"
+      }
+    }
+  },
+  "warnJumpItself": "{alias} salta a través de sí mismo: se guarda sin ese salto.",
+  "@warnJumpItself": {
+    "placeholders": {
+      "alias": {
         "type": "String"
       }
     }

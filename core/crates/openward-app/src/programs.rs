@@ -22,8 +22,8 @@ use openward_ssh::russh::keys::HashAlg;
 use openward_ssh::russh::keys::ssh_key::PublicKey;
 use openward_vault::Vault;
 use openward_vault::proto::{
-    Data, Group, Host, Identity, Imported, ItemId, Jump, KnownHost, PortForward, Route, Settings,
-    Snippet, UseIdentity,
+    Data, ForwardKind, Group, Host, Identity, Imported, ItemId, Jump, KnownHost, PortForward,
+    Route, Settings, Snippet, UseIdentity,
 };
 use zeroize::Zeroizing;
 
@@ -510,8 +510,47 @@ pub struct Report {
 pub enum Error {
     #[error(transparent)]
     Vault(#[from] openward_vault::Error),
+    /// One of the items is not one the vault takes: nothing came in.
+    #[error("«{item}»: {error}")]
+    Item {
+        item: String,
+        error: openward_vault::Error,
+    },
     #[error("saving a key to {path}: {error}")]
     Key { path: String, error: std::io::Error },
+}
+
+/// Why the vault would refuse `data` by itself, in its own words: it says
+/// what is wrong with a batch, not in which item. [`Bundle::normalize`]
+/// leaves none of these; this names one that got past it.
+fn refusal(id: ItemId, data: &Data) -> Option<(&str, &'static str)> {
+    let blank = |s: &str| s.trim().is_empty();
+    let jumps_itself = |s: &Settings| matches!(&s.route, Some(Route::Jump(jumps)) if jumps.contains(&Jump::Host(id)));
+    match data {
+        Data::Host(h) if blank(&h.label) || blank(&h.address) => {
+            Some((&h.label, "a host needs a label and an address"))
+        }
+        Data::Host(h) if jumps_itself(&h.settings) => {
+            Some((&h.label, "a host cannot jump through itself"))
+        }
+        Data::Group(g) if blank(&g.name) => Some((&g.name, "a group needs a name")),
+        Data::Identity(i) if blank(&i.label) => Some((&i.label, "an identity needs a name")),
+        Data::Snippet(s) if blank(&s.label) || blank(&s.script) => {
+            Some((&s.label, "a snippet needs a name and a command"))
+        }
+        Data::PortForward(f) if blank(&f.label) => Some((&f.label, "a tunnel needs a name")),
+        Data::PortForward(f) if f.listen_port == 0 => {
+            Some((&f.label, "a tunnel needs a port to listen on"))
+        }
+        Data::PortForward(f)
+            if f.kind != ForwardKind::Dynamic
+                && (f.dest_host.as_deref().is_none_or(blank)
+                    || f.dest_port.is_none_or(|p| p == 0)) =>
+        {
+            Some((&f.label, "a tunnel needs a destination"))
+        }
+        _ => None,
+    }
 }
 
 pub fn apply(
@@ -788,7 +827,7 @@ pub fn apply(
                 report.warnings.push(warning);
             }
         }
-        let label = if t.label.is_empty() {
+        let label = if t.label.trim().is_empty() {
             format!("{:?} {}", t.kind, t.listen_port)
         } else {
             t.label.clone()
@@ -838,6 +877,12 @@ pub fn apply(
     }
     report.without_key.sort();
     report.without_key.dedup();
+    if let Some((item, why)) = items.iter().find_map(|(id, d)| refusal(*id, d)) {
+        return Err(Error::Item {
+            item: item.to_owned(),
+            error: openward_vault::Error::Invalid(why),
+        });
+    }
     if !items.is_empty() {
         vault.create_all(items)?;
     }
@@ -1458,6 +1503,144 @@ mod tests {
         let rev = vault.get(id).unwrap().rev;
         vault.update(id, rev, Data::PortForward(enabled)).unwrap();
         assert!(vault.port_forward(id).unwrap().autostarts());
+    }
+
+    /// The vault's own words, for each thing it refuses in an item by
+    /// itself: `refusal` says the same, and of which.
+    #[test]
+    fn a_refused_item_is_named_in_the_vaults_words() {
+        let id = ItemId::new();
+        let host = |label: &str, address: &str| Host {
+            label: label.into(),
+            address: address.into(),
+            ..Host::default()
+        };
+        let mut itself = host("eco", "10.0.0.1");
+        itself.settings.route = Some(Route::Jump(vec![Jump::Host(id)]));
+        let tunnel = |label: &str, port: u16, dest: Option<&str>, dest_port: Option<u16>| {
+            Data::PortForward(PortForward {
+                label: label.into(),
+                host: ItemId::new(),
+                kind: ForwardKind::Local,
+                listen_port: port,
+                listen_address: None,
+                dest_host: dest.map(Into::into),
+                dest_port,
+                autostart: false,
+                source: None,
+                imported: None,
+                extra: Default::default(),
+            })
+        };
+        let snippet = |label: &str, script: &str| {
+            Data::Snippet(Snippet {
+                label: label.into(),
+                script: script.into(),
+                ..Snippet::default()
+            })
+        };
+        for (name, data) in [
+            ("web", Data::Host(host("web", " "))),
+            ("", Data::Host(host("", "10.0.0.1"))),
+            ("eco", Data::Host(itself)),
+            (
+                " ",
+                Data::Group(Group {
+                    name: " ".into(),
+                    ..Group::default()
+                }),
+            ),
+            ("", Data::Identity(Identity::default())),
+            ("nada", snippet("nada", " ")),
+            ("", snippet("", "uptime")),
+            ("", tunnel("", 1, Some("db"), Some(1))),
+            ("t0", tunnel("t0", 0, Some("db"), Some(1))),
+            ("t1", tunnel("t1", 1, None, Some(1))),
+            ("t2", tunnel("t2", 1, Some(" "), Some(1))),
+            ("t3", tunnel("t3", 1, Some("db"), None)),
+            ("t4", tunnel("t4", 1, Some("db"), Some(0))),
+        ] {
+            let mut vault = Vault::open_in_memory().unwrap();
+            let refused = refusal(id, &data).map(|(n, why)| (n.to_owned(), why));
+            let Err(openward_vault::Error::Invalid(why)) = vault.create_all(vec![(id, data)])
+            else {
+                panic!("the vault takes {name:?}");
+            };
+            assert_eq!(refused, Some((name.to_owned(), why)));
+        }
+        assert_eq!(refusal(id, &Data::Host(host("web", "10.0.0.1"))), None);
+    }
+
+    /// An item that got past the common step: the error says which, and
+    /// nothing came in.
+    #[test]
+    fn an_import_that_fails_names_the_item_and_leaves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut b = bundle();
+        b.hosts[1].address = String::new();
+        let read = read(Program::Termius, b, &local);
+        let mut vault = Vault::open_in_memory().unwrap();
+        let choice = Choice {
+            hosts: vec!["h2".into()],
+            save_keys: vec!["k2".into()],
+            ..Choice::default()
+        };
+        let failed = apply(&mut vault, &local, &read, &choice).unwrap_err();
+        assert_eq!(
+            failed.to_string(),
+            "«web-1»: a host needs a label and an address"
+        );
+        assert!(vault.hosts().is_empty() && vault.groups().is_empty());
+        assert!(!local.ssh_dir.join("termius-ci-runner").exists());
+    }
+
+    /// DT-101: one session without «Host Name» stays out; the rest come.
+    #[test]
+    fn one_putty_session_without_an_address_does_not_stop_the_other_39() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut reg = String::from("Windows Registry Editor Version 5.00\n");
+        for n in 1..=40 {
+            let address = if n == 17 {
+                String::new()
+            } else {
+                format!("10.0.0.{n}")
+            };
+            reg.push_str(&format!(
+                "\n[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\web-{n}]\n\
+                 \"HostName\"=\"{address}\"\n\"Protocol\"=\"ssh\"\n"
+            ));
+        }
+        let file = dir.path().join("putty.reg");
+        fs::write(&file, reg).unwrap();
+        let (program, b) = openward_import::detect::read(&file, None).unwrap();
+        let read = read(program, b, &local);
+        let mut vault = Vault::open_in_memory().unwrap();
+
+        let seen = preview(&vault, &read);
+        let left_out: Vec<_> = seen
+            .items
+            .iter()
+            .filter(|i| i.unsupported.is_some())
+            .map(|i| i.label.as_str())
+            .collect();
+        assert_eq!(left_out, ["web-17"]);
+        // As the preview opens: all that can come, picked.
+        let hosts = seen
+            .items
+            .iter()
+            .filter(|i| !i.is_group && i.unsupported.is_none())
+            .map(|i| i.id.clone())
+            .collect();
+        let choice = Choice {
+            hosts,
+            ..Choice::default()
+        };
+        let report = apply(&mut vault, &local, &read, &choice).unwrap();
+        assert_eq!(report.hosts, 39);
+        assert_eq!(vault.hosts().len(), 39);
+        assert!(vault.hosts().iter().all(|(_, h)| h.label != "web-17"));
     }
 
     /// A key that `ssh-key` alone refuses (ECDSA P-256 with a 31-byte

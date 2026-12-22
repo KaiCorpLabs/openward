@@ -55,35 +55,41 @@ Future<void> importFromProgram(
     return;
   }
   final ProgramPreview preview;
-  final ProgramChoice choice;
-  final ProgramReport report;
+  ProgramReport? report;
+  var groupName = '';
   // What it read (keys and passphrases too) goes once this is done,
   // imported or not, instead of waiting for the collector.
   try {
     preview = app.previewProgram(data: data);
-    final chosen = await showProgramPreview(context, preview);
-    if (chosen == null || !context.mounted) return;
-    choice = chosen;
-    try {
+    Future<void>? running;
+    Future<void> bring(ProgramChoice choice) async {
       report = await app.importProgramSelection(data: data, choice: choice);
-    } catch (e) {
-      if (context.mounted) {
-        showErrorNotice(
-          ScaffoldMessenger.of(context),
-          l.importFailed(errorReason(l, e)),
-          e,
-        );
-      }
-      return;
+      groupName = choice.groupName;
+    }
+
+    // The preview stays open until something comes in: one that fails can
+    // be tried again without that item, and without reading it all again.
+    await showProgramPreview(
+      context,
+      preview,
+      onImport: (choice) => running = bring(choice),
+    );
+    // Closed halfway, the import still ends.
+    try {
+      await running;
+    } catch (_) {
+      // The preview said it.
     }
   } finally {
     data.dispose();
   }
+  final done = report;
+  if (done == null) return;
   container.read(libraryProvider.notifier).refresh();
   container.read(snippetsProvider.notifier).refresh();
   container.read(tunnelBoardProvider).refresh();
   if (!context.mounted) return;
-  await showProgramReport(context, preview, report, choice.groupName);
+  await showProgramReport(context, preview, done, groupName);
 }
 
 /// Runs `future` behind a dialog that says what is going on.
@@ -156,6 +162,10 @@ Future<void> showReadFailure(BuildContext context, ReadFailure f) {
   );
 }
 
+/// [ProgramItem.unsupported] of a host without an address, which is not
+/// about its protocol (`NO_ADDRESS` in the core).
+const noAddress = 'no-address';
+
 /// What a host that cannot come uses, as people call it.
 String protocolName(String p) => switch (p) {
   'telnet' => 'Telnet',
@@ -186,6 +196,7 @@ String featureName(AppLocalizations l, ProgramWarning w) => switch (w.missing) {
   MissingKind.mobaCredential => l.featureMobaCredential,
   MissingKind.jumpNotSsh => l.featureJumpNotSsh,
   MissingKind.jumpThrough => l.featureJumpThrough(w.detail),
+  MissingKind.jumpItself => l.featureJumpItself,
   MissingKind.firewall => l.featureFirewall(w.detail),
   null => w.detail,
 };
@@ -199,6 +210,7 @@ String warningText(AppLocalizations l, ProgramWarning w) {
     ProgramWarningKind.agentForward => l.warnAgentForward(who),
     ProgramWarningKind.openTunnel => l.warnOpenTunnel(who, w.detail),
     ProgramWarningKind.tunnelAutostart => l.warnTunnelAutostart(who),
+    ProgramWarningKind.brokenTunnel => l.warnBrokenTunnel(who),
     ProgramWarningKind.unsupported =>
       who.isEmpty
           ? l.warnFeatureGeneral(featureName(l, w))

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/errors.dart';
 import '../hosts/editors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/programs.dart';
@@ -10,14 +11,24 @@ import 'programs.dart';
 
 /// What importing would bring, as a tree to pick from, with the keys and
 /// where everything goes. The choice, or null if the user left.
+///
+/// `onImport` brings it in with the preview still open: if it fails, the
+/// preview says why and keeps what was picked, to try again.
 Future<ProgramChoice?> showProgramPreview(
   BuildContext context,
-  ProgramPreview preview,
-) async {
+  ProgramPreview preview, {
+  Future<void> Function(ProgramChoice)? onImport,
+}) async {
   ProgramChoice? choice;
   await showSidePanel(
     context,
-    (_) => _Preview(preview: preview, onImport: (c) => choice = c),
+    (_) => _Preview(
+      preview: preview,
+      onImport: (c) async {
+        await onImport?.call(c);
+        choice = c;
+      },
+    ),
     width: 680,
   );
   return choice;
@@ -27,7 +38,7 @@ class _Preview extends StatefulWidget {
   const _Preview({required this.preview, required this.onImport});
 
   final ProgramPreview preview;
-  final ValueChanged<ProgramChoice> onImport;
+  final Future<void> Function(ProgramChoice) onImport;
 
   @override
   State<_Preview> createState() => _PreviewState();
@@ -41,6 +52,9 @@ class _PreviewState extends State<_Preview> {
   final Set<String> _saveKeys = {};
   final Set<String> _knownHosts = {};
   final Set<String> _closed = {};
+  bool _importing = false;
+  String? _error;
+  Object? _cause;
 
   ProgramPreview get _p => widget.preview;
 
@@ -158,18 +172,40 @@ class _PreviewState extends State<_Preview> {
     return false;
   }
 
-  void _import() {
-    widget.onImport(
-      ProgramChoice(
-        hosts: _picked.toList(),
-        groupName: _group.text.trim().isEmpty
-            ? programName(_p.program)
-            : _group.text.trim(),
-        saveKeys: _saveKeys.toList(),
-        knownHosts: _knownHosts.toList(),
-      ),
-    );
-    Navigator.pop(context, true);
+  Future<void> _import() async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    // Still here, and not on its way out: closed while it was coming in.
+    bool open() => mounted && (route?.isActive ?? true);
+    setState(() {
+      _importing = true;
+      _error = null;
+      _cause = null;
+    });
+    try {
+      await widget.onImport(
+        ProgramChoice(
+          hosts: _picked.toList(),
+          groupName: _group.text.trim().isEmpty
+              ? programName(_p.program)
+              : _group.text.trim(),
+          saveKeys: _saveKeys.toList(),
+          knownHosts: _knownHosts.toList(),
+        ),
+      );
+    } catch (e) {
+      final text = importErrorText(l, e);
+      if (!open()) return showErrorNotice(messenger, text, e);
+      setState(() {
+        _importing = false;
+        _error = text;
+        _cause = e;
+      });
+      return;
+    }
+    if (open()) navigator.pop(true);
   }
 
   @override
@@ -185,10 +221,11 @@ class _PreviewState extends State<_Preview> {
     return EditorFrame(
       title: l.previewTitle(programName(_p.program)),
       subtitle: l.previewSubtitle(hosts, groups),
-      error: null,
+      error: _error,
+      errorCause: _cause,
       onSave: _import,
       saveLabel: l.importN(_picked.length),
-      saveEnabled: canImport,
+      saveEnabled: canImport && !_importing,
       children: [
         Row(
           children: [
@@ -362,9 +399,11 @@ class _PreviewState extends State<_Preview> {
       value: open && _picked.contains(i.id),
       onChanged: open ? (v) => _pick(i, v ?? false) : null,
       title: i.label,
-      subtitle: i.unsupported != null
-          ? l.previewCannotImport(protocolName(i.unsupported!))
-          : i.address,
+      subtitle: i.unsupported == null
+          ? i.address
+          : i.unsupported == noAddress
+          ? l.previewNoAddress
+          : l.previewCannotImport(protocolName(i.unsupported!)),
       mono: i.unsupported == null,
       badges: [
         if (i.existing) l.alreadyImported,

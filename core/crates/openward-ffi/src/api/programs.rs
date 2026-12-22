@@ -14,7 +14,7 @@ use openward_import::detect;
 use openward_import::termius;
 
 use super::app::OpenWard;
-use super::vault::VaultError;
+use super::vault::{VaultError, VaultErrorKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProgramKind {
@@ -101,7 +101,7 @@ pub struct ProgramItem {
     pub parent: Option<String>,
     /// Imported before: it stays as it is.
     pub existing: bool,
-    /// Why it cannot come (`telnet`, `rdp`…).
+    /// Why it cannot come: a protocol (`rdp`, `aws s3`…), or `no-address`.
     pub unsupported: Option<String>,
     pub jumps: Vec<String>,
     pub tunnels: u32,
@@ -138,6 +138,8 @@ pub enum ProgramWarningKind {
     OpenTunnel,
     /// An imported tunnel's automatic startup was disabled.
     TunnelAutostart,
+    /// A tunnel without a destination or a port, left out.
+    BrokenTunnel,
     /// Something OpenWard does not have: `missing`; `detail` is its
     /// name, when it has one.
     Unsupported,
@@ -167,6 +169,8 @@ pub enum MissingKind {
     JumpNotSsh,
     /// Through the session in `detail`.
     JumpThrough,
+    /// Of a host through itself.
+    JumpItself,
     /// The firewall in `detail`.
     Firewall,
 }
@@ -188,6 +192,7 @@ fn warning(w: &Warning) -> ProgramWarning {
         WarningKind::AgentForward => (ProgramWarningKind::AgentForward, String::new()),
         WarningKind::OpenTunnel(address) => (ProgramWarningKind::OpenTunnel, address.clone()),
         WarningKind::TunnelAutostart => (ProgramWarningKind::TunnelAutostart, String::new()),
+        WarningKind::BrokenTunnel => (ProgramWarningKind::BrokenTunnel, String::new()),
         WarningKind::Unsupported(what) => {
             let (kind, name) = match what {
                 Missing::X11 => (MissingKind::X11, None),
@@ -201,6 +206,7 @@ fn warning(w: &Warning) -> ProgramWarning {
                 Missing::MobaCredential => (MissingKind::MobaCredential, None),
                 Missing::JumpNotSsh => (MissingKind::JumpNotSsh, None),
                 Missing::JumpThrough(to) => (MissingKind::JumpThrough, Some(to)),
+                Missing::JumpItself => (MissingKind::JumpItself, None),
                 Missing::Firewall(name) => (MissingKind::Firewall, Some(name)),
             };
             missing = Some(kind);
@@ -358,6 +364,48 @@ impl From<Report> for ProgramReport {
     }
 }
 
+/// An import that did not come in; thrown in Dart. All or nothing:
+/// nothing was written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProgramImportError {
+    pub kind: VaultErrorKind,
+    /// What it stopped at, by its name, when it was one item.
+    pub item: Option<String>,
+    /// In English, for «Detalles» and for the logs.
+    pub message: String,
+}
+
+impl From<openward_app::vault::Error> for ProgramImportError {
+    fn from(e: openward_app::vault::Error) -> Self {
+        let VaultError { kind, message } = e.into();
+        Self {
+            kind,
+            item: None,
+            message,
+        }
+    }
+}
+
+impl From<openward_app::programs::Error> for ProgramImportError {
+    fn from(e: openward_app::programs::Error) -> Self {
+        use openward_app::programs::Error as E;
+        let message = e.to_string();
+        match e {
+            E::Vault(v) => v.into(),
+            E::Item { item, error } => Self {
+                item: Some(item).filter(|i| !i.trim().is_empty()),
+                message,
+                ..error.into()
+            },
+            E::Key { .. } => Self {
+                kind: VaultErrorKind::Storage,
+                item: None,
+                message,
+            },
+        }
+    }
+}
+
 fn failure(e: detect::Error) -> ReadFailure {
     let message = e.to_string();
     let (kind, program) = match e {
@@ -454,7 +502,7 @@ impl OpenWard {
         &self,
         data: &ProgramData,
         choice: ProgramChoice,
-    ) -> Result<ProgramReport, VaultError> {
+    ) -> Result<ProgramReport, ProgramImportError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let choice = Choice {

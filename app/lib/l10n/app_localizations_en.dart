@@ -403,6 +403,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Another change got there first: close and reopen the editor.';
 
   @override
+  String checkNoAddress(String label) {
+    return '$label has no address and was not imported.';
+  }
+
+  @override
   String checkNotImported(String label, String protocol) {
     return '$label uses $protocol and was not imported.';
   }
@@ -1379,6 +1384,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get featureIncompleteProxy => 'a proxy without its address or port';
 
   @override
+  String get featureJumpItself => 'a jump through itself';
+
+  @override
   String get featureJumpNotSsh => 'a jump through a profile that is not SSH';
 
   @override
@@ -1940,6 +1948,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String importFailed(String error) {
     return 'Could not import: $error';
+  }
+
+  @override
+  String importFailedItem(String item, String error) {
+    return 'Could not import “$item”: $error. Nothing was brought in.';
   }
 
   @override
@@ -4184,6 +4197,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get previewIntoGroup => 'In the group';
 
   @override
+  String get previewNoAddress => 'No address: it cannot be imported';
+
+  @override
   String get previewTrustTitle => 'Host keys: review before trusting';
 
   @override
@@ -6099,6 +6115,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String warnBrokenTunnel(String tunnel) {
+    return 'The tunnel $tunnel has no destination or port and did not come along.';
+  }
+
+  @override
   String warnDenied(String file) {
     return 'There is no permission to read $file.';
   }
@@ -6120,6 +6141,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String warnIncludeTooDeep(String at) {
     return 'Include nested too deep$at.';
+  }
+
+  @override
+  String warnJumpItself(String alias) {
+    return '$alias jumps through itself: it is kept without that jump.';
   }
 
   @override
