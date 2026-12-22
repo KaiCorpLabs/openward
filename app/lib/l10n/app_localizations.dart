@@ -7058,11 +7058,23 @@ abstract class AppLocalizations {
   /// **'Subir el mío encima'**
   String get remoteChangedUpload;
 
+  /// No description provided for @remoteEditConflict.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: cambió en el servidor y el tuyo no se ha subido'**
+  String remoteEditConflict(String name);
+
   /// No description provided for @remoteEditFailed.
   ///
   /// In es, this message translates to:
-  /// **'{name}: no se pudo subir (más en la cola)'**
-  String remoteEditFailed(String name);
+  /// **'{name}: no se pudo subir. {reason}'**
+  String remoteEditFailed(String name, String reason);
+
+  /// No description provided for @remoteEditNotUploaded.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: sin subir'**
+  String remoteEditNotUploaded(String name);
 
   /// No description provided for @remoteEditStop.
   ///
@@ -7075,6 +7087,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{name}: subido a las {time}'**
   String remoteEditUploaded(String name, String time);
+
+  /// No description provided for @remoteEditUploading.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: subiendo…'**
+  String remoteEditUploading(String name);
 
   /// No description provided for @remoteEditWatching.
   ///
@@ -9427,6 +9445,36 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{Un elemento lo guardó una versión más nueva de OpenWard: no se ve aquí, pero sigue en tus datos tal cual.} other{{count} elementos los guardó una versión más nueva de OpenWard: no se ven aquí, pero siguen en tus datos tal cual.}}'**
   String unreadableItems(int count);
+
+  /// No description provided for @unsavedEditsBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Al cerrar se borra la copia de este ordenador, y con ella los cambios que el servidor no tiene.'**
+  String get unsavedEditsBody;
+
+  /// No description provided for @unsavedEditsKeep.
+  ///
+  /// In es, this message translates to:
+  /// **'Guardar en otra carpeta…'**
+  String get unsavedEditsKeep;
+
+  /// No description provided for @unsavedEditsKeepFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se han podido guardar: {reason}'**
+  String unsavedEditsKeepFailed(String reason);
+
+  /// No description provided for @unsavedEditsTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 archivo tiene cambios sin subir} other{{count} archivos tienen cambios sin subir}}'**
+  String unsavedEditsTitle(int count);
+
+  /// No description provided for @unsavedEditsUpload.
+  ///
+  /// In es, this message translates to:
+  /// **'Subir ahora'**
+  String get unsavedEditsUpload;
 
   /// No description provided for @upOneLevel.
   ///

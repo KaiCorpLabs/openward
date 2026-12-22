@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../sftp/transfers.dart';
+import '../sftp/unsaved_edits.dart';
 import '../src/rust/api/sftp.dart' show TransferState;
 import '../terminal/controller.dart';
 import '../tunnels/tunnels.dart';
@@ -12,8 +13,9 @@ import '../ui/environment.dart' show shownEnv;
 import 'tabs.dart';
 
 /// Closing asks first only when it would cut off a session that is up on
-/// a host of a marked environment (production, say). The rest closes at
-/// once and comes back with ⌘⇧T; a browser's transfers go on in the app.
+/// a host of a marked environment (production, say), or lose changes to a
+/// remote file opened here that never went up. The rest closes at once and
+/// comes back with ⌘⇧T; a browser's transfers go on in the app.
 
 ProviderContainer _app(BuildContext context) =>
     ProviderScope.containerOf(context, listen: false);
@@ -35,6 +37,11 @@ List<(TerminalController, String)> _marked(
 
 Iterable<TerminalController> _sessionsOf(Iterable<OpenTab> tabs) =>
     tabs.whereType<SessionTab>().expand((t) => t.panes.controllers);
+
+/// Whether the remote files opened here from `tabs` can go with them.
+Future<bool> _settleEdits(Iterable<OpenTab> tabs) => settleEdits([
+  for (final t in tabs.whereType<SftpTab>()) t.controller.edits,
+]);
 
 /// Whether to go ahead and close what holds `sessions`.
 Future<bool> _confirm(
@@ -60,7 +67,7 @@ Future<bool> _confirm(
 }
 
 /// Closes the tabs at `indices`, asking first if that cuts off a marked
-/// session.
+/// session or loses changes to a remote file.
 Future<void> closeTabs(BuildContext context, List<int> indices) async {
   final app = _app(context);
   final tabs = app.read(tabsProvider).tabs;
@@ -68,6 +75,7 @@ Future<void> closeTabs(BuildContext context, List<int> indices) async {
   if (!await _confirm(context, _marked(context, _sessionsOf(closing)))) {
     return;
   }
+  if (!await _settleEdits(closing)) return;
   final notifier = app.read(tabsProvider.notifier);
   // By identity: the indices move as tabs go.
   for (final tab in closing) {
@@ -109,8 +117,9 @@ Future<void> closeCurrent(BuildContext context) {
 }
 
 /// Quitting (⌘Q, or closing the window) asks first when it cuts off open
-/// sessions, transfers under way or open tunnels. True to quit.
-Future<bool> confirmQuit(BuildContext context) {
+/// sessions, transfers under way or open tunnels, and then if it loses
+/// changes to a remote file opened here. True to quit.
+Future<bool> confirmQuit(BuildContext context) async {
   final app = _app(context);
   final l = context.l10n;
   final sessions = app
@@ -125,11 +134,17 @@ Future<bool> confirmQuit(BuildContext context) {
                 c.phase == Phase.reconnecting),
       )
       .length;
-  // Paused ones too: the queue does not outlive the app.
+  // Paused ones too: the queue does not outlive the app. Nor does what a
+  // failed one knows: which file it left half written on the server.
   final transfers = app
       .read(transferQueueProvider)
       .jobs
-      .where((j) => j.moving || j.state == TransferState.paused)
+      .where(
+        (j) =>
+            j.moving ||
+            j.state == TransferState.paused ||
+            j.state == TransferState.failed && j.incomplete.isNotEmpty,
+      )
       .length;
   final tunnels = app.read(tunnelBoardProvider).open;
   final what = [
@@ -137,12 +152,15 @@ Future<bool> confirmQuit(BuildContext context) {
     if (transfers > 0) l.quitTransfers(transfers),
     if (tunnels > 0) l.quitTunnels(tunnels),
   ];
-  if (what.isEmpty) return Future.value(true);
-  return confirmAction(
-    context,
-    title: l.quitTitle,
-    body: l.quitBody(what.join(', ')),
-    action: l.quit,
-    danger: true,
-  );
+  if (what.isNotEmpty &&
+      !await confirmAction(
+        context,
+        title: l.quitTitle,
+        body: l.quitBody(what.join(', ')),
+        action: l.quit,
+        danger: true,
+      )) {
+    return false;
+  }
+  return _settleEdits(app.read(tabsProvider).tabs);
 }

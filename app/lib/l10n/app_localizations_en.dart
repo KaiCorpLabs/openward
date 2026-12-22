@@ -4571,8 +4571,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteChangedUpload => 'Upload mine over it';
 
   @override
-  String remoteEditFailed(String name) {
-    return '$name: could not upload (more in the queue)';
+  String remoteEditConflict(String name) {
+    return '$name: changed on the server, and yours was not uploaded';
+  }
+
+  @override
+  String remoteEditFailed(String name, String reason) {
+    return '$name: could not upload. $reason';
+  }
+
+  @override
+  String remoteEditNotUploaded(String name) {
+    return '$name: not uploaded';
   }
 
   @override
@@ -4581,6 +4591,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String remoteEditUploaded(String name, String time) {
     return '$name: uploaded at $time';
+  }
+
+  @override
+  String remoteEditUploading(String name) {
+    return '$name: uploading…';
   }
 
   @override
@@ -6038,6 +6053,32 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get unsavedEditsBody =>
+      'Closing deletes the copy on this computer, and with it the changes the server does not have.';
+
+  @override
+  String get unsavedEditsKeep => 'Keep in another folder…';
+
+  @override
+  String unsavedEditsKeepFailed(String reason) {
+    return 'Could not keep them: $reason';
+  }
+
+  @override
+  String unsavedEditsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files have changes not uploaded',
+      one: '1 file has changes not uploaded',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get unsavedEditsUpload => 'Upload now';
 
   @override
   String get upOneLevel => 'Up one level';

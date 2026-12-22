@@ -6,10 +6,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../src/rust/api/app.dart';
 import '../src/rust/api/sftp.dart';
+import 'dialogs.dart' show askChangedThere;
 import 'open_safety.dart';
 import 'transfers.dart';
 
@@ -22,14 +24,29 @@ const _lockName = '.openward-lock';
 /// The folders this run made: its own lock does not keep them from it.
 final _ours = <String>{};
 
+/// A file here at a moment: when it was written and its size.
+typedef _Look = (DateTime, int);
+
+/// How the file at `path` is now; null if it is not there (deleted, or a
+/// program that is putting another in its place).
+_Look? _look(String path) {
+  final file = File(path);
+  try {
+    return (file.lastModifiedSync(), file.lengthSync());
+  } on FileSystemException {
+    return null;
+  }
+}
+
 /// One remote file with its copy here.
 class RemoteEdit {
   RemoteEdit({
     required this.remote,
     required this.local,
     required this.remoteModified,
-    required this.seen,
-  });
+    required (DateTime, int) now,
+  }) : _seen = now,
+       _same = now;
 
   /// Its path on the server.
   final String remote;
@@ -37,21 +54,35 @@ class RemoteEdit {
   /// Its copy on this computer.
   final String local;
 
-  /// The server's modification time when it was last read or written
-  /// (seconds since the epoch).
+  /// The server's modification time when this copy and its file were last
+  /// the same (seconds since the epoch): brought, or uploaded.
   int? remoteModified;
 
-  /// The copy as last seen: its time and size. A save changes them.
-  (DateTime, int) seen;
+  /// The copy as last seen. A save changes it.
+  _Look _seen;
+
+  /// The copy when it was last the same as the server's.
+  _Look _same;
 
   /// When it last went up; null if not yet.
   DateTime? uploaded;
 
   /// Why the last upload failed; null if it did not.
-  String? failure;
+  Object? failure;
+
+  /// The server's changed too, and it was not uploaded over it.
+  bool conflict = false;
+
+  /// On its way up, or being asked about.
   bool busy = false;
 
   String get name => remote.split('/').last;
+
+  /// The copy has changes that the server does not.
+  bool get unsaved {
+    final now = _look(local);
+    return now != null && now != _same;
+  }
 }
 
 /// What to do when the server's file changed since it was opened: true
@@ -66,10 +97,23 @@ class RemoteEdits extends ChangeNotifier {
   final SftpBrowser browser;
   final TransferQueue queue;
 
-  /// Asked when the server's copy changed: set by the view.
-  ChangedThere? onChangedThere;
+  /// Asked when the server's copy changed. It belongs to no view: the save
+  /// may come with another tab in front, or after the view that opened the
+  /// file is gone.
+  ChangedThere onChangedThere = askChangedThere;
 
   final List<RemoteEdit> edits = [];
+
+  /// Those no longer followed: their copies stay until the tab closes.
+  final List<RemoteEdit> _stopped = [];
+
+  /// The copies with changes the server does not have, which go when the
+  /// tab closes; also those no longer followed.
+  List<RemoteEdit> get unsaved => [
+    for (final e in [...edits, ..._stopped])
+      if (e.unsaved) e,
+  ];
+
   Timer? _watch;
   bool _disposed = false;
 
@@ -105,22 +149,21 @@ class RemoteEdits extends ChangeNotifier {
     await _transfer(TransferDirection.download, remote, dir.path);
     final local = '${dir.path}/${entry.name}';
     await markFromOutside(local);
-    final file = File(local);
     final edit = RemoteEdit(
       remote: remote,
       local: local,
       remoteModified: entry.modified,
-      seen: (file.lastModifiedSync(), file.lengthSync()),
+      now: (File(local).lastModifiedSync(), File(local).lengthSync()),
     );
     edits.add(edit);
     notifyListeners();
-    _watch ??= Timer.periodic(const Duration(seconds: 1), (_) => _check());
+    _watch ??= Timer.periodic(const Duration(seconds: 1), (_) => check());
     await opener(local);
   }
 
   /// Stops following `edit`: its saves stay here.
   void stop(RemoteEdit edit) {
-    edits.remove(edit);
+    if (edits.remove(edit)) _stopped.add(edit);
     if (edits.isEmpty) {
       _watch?.cancel();
       _watch = null;
@@ -129,51 +172,81 @@ class RemoteEdits extends ChangeNotifier {
   }
 
   /// Uploads the copies saved since they were last seen.
-  Future<void> _check() async {
+  Future<void> check() async {
     for (final e in [...edits]) {
-      if (e.busy || _disposed) continue;
-      final file = File(e.local);
-      if (!file.existsSync()) continue;
-      final now = (file.lastModifiedSync(), file.lengthSync());
-      if (now == e.seen) continue;
-      e.busy = true;
-      try {
-        await _upload(e, now);
-      } finally {
-        e.busy = false;
+      final now = _look(e.local);
+      if (now != null && now != e._seen) await upload(e);
+    }
+  }
+
+  /// Uploads what was saved a moment ago, or waits for it if it is on its
+  /// way, without asking anything: if the server's changed too, or it
+  /// cannot be, it stays here and says so.
+  Future<void> flush() async {
+    for (final e in [...edits]) {
+      while (e.busy && !_disposed) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      if (e.unsaved && !e.conflict && e.failure == null) {
+        await _upload(e, (_) async => false);
       }
     }
   }
 
-  Future<void> _upload(RemoteEdit e, (DateTime, int) now) async {
+  /// Uploads `e`'s copy as it is now. If the server's changed since they
+  /// were the same, only `over` it, or if the user says so.
+  Future<void> upload(RemoteEdit e, {bool over = false}) =>
+      _upload(e, over ? (_) async => true : (e) => onChangedThere(e));
+
+  Future<void> _upload(RemoteEdit e, ChangedThere ask) async {
+    var now = _look(e.local);
+    if (e.busy || _disposed || now == null) return;
+    e.busy = true;
+    _tell();
     try {
       final there = await browser.stat(path: e.remote);
       final changed =
           there != null &&
           e.remoteModified != null &&
           there.modified != e.remoteModified;
-      if (changed && !(await onChangedThere?.call(e) ?? false)) {
-        // Kept here; asked again at the next save.
-        e.seen = now;
-        e.remoteModified = there.modified;
+      if (changed && !await ask(e)) {
+        // Kept here. The server's time stays the one this copy comes from,
+        // so the next save finds it changed still, and asks again.
+        e
+          .._seen = now
+          ..conflict = true
+          ..failure = null;
         return;
       }
+      if (_disposed) return;
       final dir = e.remote.contains('/')
           ? e.remote.substring(0, e.remote.lastIndexOf('/'))
           : '.';
+      // Saved again while it was asked: that is what goes up.
+      now = _look(e.local) ?? now;
       await _transfer(
         TransferDirection.upload,
         e.local,
         dir.isEmpty ? '/' : dir,
       );
-      e.seen = now;
-      e.remoteModified = (await browser.stat(path: e.remote))?.modified;
-      e.uploaded = DateTime.now();
-      e.failure = null;
+      e
+        ..remoteModified = (await browser.stat(path: e.remote))?.modified
+        .._seen = now
+        .._same = now
+        ..uploaded = DateTime.now()
+        ..conflict = false
+        ..failure = null;
     } on Object catch (error) {
-      e.failure = '$error';
-      e.seen = now;
+      e
+        .._seen = now!
+        ..failure = error;
+    } finally {
+      e.busy = false;
+      _tell();
     }
+  }
+
+  void _tell() {
     if (!_disposed) notifyListeners();
   }
 
@@ -197,7 +270,7 @@ class RemoteEdits extends ChangeNotifier {
         case TransferState.done:
           return;
         case TransferState.failed || TransferState.cancelled || null:
-          throw StateError(job?.error?.message ?? 'the copy stopped');
+          throw job?.error ?? StateError('the copy stopped');
         default:
           await Future<void>.delayed(const Duration(milliseconds: 200));
       }
@@ -220,6 +293,23 @@ class RemoteEdits extends ChangeNotifier {
       }
     }
     super.dispose();
+  }
+}
+
+/// Copies `e`'s copy, as it is now, into `dir`, under its own name or, if
+/// that is taken, a free one: nothing there is written over. The mark of
+/// having come from outside ([markFromOutside]) goes with it.
+Future<String> keepCopy(RemoteEdit e, String dir) async {
+  final name = p.basename(e.local);
+  final stem = p.basenameWithoutExtension(name), ext = p.extension(name);
+  for (var n = 0; ; n++) {
+    final to = p.join(dir, n == 0 ? name : '$stem ($n)$ext');
+    if (await FileSystemEntity.type(to, followLinks: false) !=
+        FileSystemEntityType.notFound) {
+      continue;
+    }
+    await File(e.local).copy(to);
+    return to;
   }
 }
 
@@ -288,17 +378,19 @@ Future<void> openWithSystem(String path, {String? os}) async {
 /// (`TextEdit`, `/Applications/Visual Studio Code.app`), a command
 /// elsewhere (`code`, `gedit`).
 Future<void> openWithProgram(String path, String program) async {
-  final p = program.trim();
-  if (Platform.isMacOS && !p.startsWith('/usr') && !p.contains('/bin/')) {
+  final asked = program.trim();
+  if (Platform.isMacOS &&
+      !asked.startsWith('/usr') &&
+      !asked.contains('/bin/')) {
     await Process.start('open', [
       '-a',
-      p,
+      asked,
       path,
     ], mode: ProcessStartMode.detached);
     return;
   }
   // `code --wait`: the command's own words, then the file.
-  final words = p.split(RegExp(r'\s+'));
+  final words = asked.split(RegExp(r'\s+'));
   await Process.start(words.first, [
     ...words.skip(1),
     path,

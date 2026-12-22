@@ -4589,8 +4589,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get remoteChangedUpload => 'Subir el mío encima';
 
   @override
-  String remoteEditFailed(String name) {
-    return '$name: no se pudo subir (más en la cola)';
+  String remoteEditConflict(String name) {
+    return '$name: cambió en el servidor y el tuyo no se ha subido';
+  }
+
+  @override
+  String remoteEditFailed(String name, String reason) {
+    return '$name: no se pudo subir. $reason';
+  }
+
+  @override
+  String remoteEditNotUploaded(String name) {
+    return '$name: sin subir';
   }
 
   @override
@@ -4599,6 +4609,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String remoteEditUploaded(String name, String time) {
     return '$name: subido a las $time';
+  }
+
+  @override
+  String remoteEditUploading(String name) {
+    return '$name: subiendo…';
   }
 
   @override
@@ -6063,6 +6078,32 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get unsavedEditsBody =>
+      'Al cerrar se borra la copia de este ordenador, y con ella los cambios que el servidor no tiene.';
+
+  @override
+  String get unsavedEditsKeep => 'Guardar en otra carpeta…';
+
+  @override
+  String unsavedEditsKeepFailed(String reason) {
+    return 'No se han podido guardar: $reason';
+  }
+
+  @override
+  String unsavedEditsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count archivos tienen cambios sin subir',
+      one: '1 archivo tiene cambios sin subir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get unsavedEditsUpload => 'Subir ahora';
 
   @override
   String get upOneLevel => 'Subir un nivel';

@@ -3381,8 +3381,27 @@
     }
   },
   "remoteChangedUpload": "Subir el mío encima",
-  "remoteEditFailed": "{name}: no se pudo subir (más en la cola)",
+  "remoteEditConflict": "{name}: cambió en el servidor y el tuyo no se ha subido",
+  "@remoteEditConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteEditFailed": "{name}: no se pudo subir. {reason}",
   "@remoteEditFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteEditNotUploaded": "{name}: sin subir",
+  "@remoteEditNotUploaded": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -3397,6 +3416,14 @@
         "type": "String"
       },
       "time": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteEditUploading": "{name}: subiendo…",
+  "@remoteEditUploading": {
+    "placeholders": {
+      "name": {
         "type": "String"
       }
     }
@@ -4390,6 +4417,25 @@
       }
     }
   },
+  "unsavedEditsBody": "Al cerrar se borra la copia de este ordenador, y con ella los cambios que el servidor no tiene.",
+  "unsavedEditsKeep": "Guardar en otra carpeta…",
+  "unsavedEditsKeepFailed": "No se han podido guardar: {reason}",
+  "@unsavedEditsKeepFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "unsavedEditsTitle": "{count, plural, =1{1 archivo tiene cambios sin subir} other{{count} archivos tienen cambios sin subir}}",
+  "@unsavedEditsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unsavedEditsUpload": "Subir ahora",
   "upOneLevel": "Subir un nivel",
   "updateWithOpenTabs": "Cambiar por las pestañas abiertas",
   "upload": "Subida",

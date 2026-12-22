@@ -34,6 +34,7 @@ import 'open_safety.dart';
 import 'queue_view.dart';
 import 'remote_edit.dart';
 import 'sftp_controller.dart';
+import 'unsaved_edits.dart' show editStatus;
 
 /// Rows of the listings, in logical pixels: more as the text grows.
 double _rowHeightIn(BuildContext context) => heightForText(context, 30);
@@ -288,7 +289,6 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       if (!run || !mounted) return;
     }
     final edits = _c.edits;
-    edits.onChangedThere ??= _askChangedThere;
     await _run(() async {
       await edits.open(_pane.pathOf(e.name), e, opener!);
       if (mounted) announce(context, l.openRemoteFollowing(e.name));
@@ -337,20 +337,6 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           .update((s) => s.copyWith(openWith: program.trim()));
     }
     return program;
-  }
-
-  /// The server's copy changed since it was opened: upload over it?
-  Future<bool> _askChangedThere(RemoteEdit e) async {
-    final l = context.l10n;
-    if (!mounted) return false;
-    // Cancel keeps the server's: nothing is lost by pressing Enter.
-    return confirmAction(
-      context,
-      title: l.remoteChangedTitle(e.name),
-      body: l.remoteChangedBody,
-      action: l.remoteChangedUpload,
-      danger: true,
-    );
   }
 
   Future<void> _copySelection() =>
@@ -1383,9 +1369,6 @@ class _EditsBar extends StatelessWidget {
       if (edits.edits.isEmpty) return const SizedBox.shrink();
       final l = context.l10n;
       final c = context.ow.colors;
-      String time(DateTime t) =>
-          '${t.hour.toString().padLeft(2, '0')}:'
-          '${t.minute.toString().padLeft(2, '0')}';
       return Container(
         key: const ValueKey('sftp.edits'),
         padding: const EdgeInsets.symmetric(
@@ -1405,17 +1388,34 @@ class _EditsBar extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    e.failure != null
-                        ? l.remoteEditFailed(e.name)
-                        : e.uploaded != null
-                        ? l.remoteEditUploaded(e.name, time(e.uploaded!))
-                        : l.remoteEditWatching(e.name),
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: e.failure != null ? c.danger : c.textMuted,
+                  Flexible(
+                    child: Text(
+                      editStatus(l, e),
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: e.failure != null
+                            ? c.danger
+                            : e.conflict
+                            ? c.warn
+                            : c.textMuted,
+                      ),
                     ),
                   ),
+                  if (!e.busy && (e.failure != null || e.conflict))
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 28),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: OwSpace.s4,
+                        ),
+                        textStyle: smallButtonText(context),
+                      ),
+                      // A failure may hide a conflict: that asks again.
+                      onPressed: () => edits.upload(e, over: e.failure == null),
+                      child: Text(
+                        e.failure != null ? l.retry : l.remoteChangedUpload,
+                      ),
+                    ),
                   IconButton(
                     tooltip: l.remoteEditStop,
                     iconSize: 14,
