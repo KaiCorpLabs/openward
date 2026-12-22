@@ -136,6 +136,10 @@ class TerminalController extends ConnectionController {
   int bells = 0;
   bool bellUnseen = false;
 
+  /// Something typed or pasted went nowhere, and nobody has said so yet
+  /// (`InputLostNotice` does, when the pane is on view).
+  bool inputLost = false;
+
   /// The program (or the default) wants a blinking cursor.
   bool cursorBlinks = false;
 
@@ -524,6 +528,10 @@ class TerminalController extends ConnectionController {
       if (!_shown) bellUnseen = true;
       changed = true;
     }
+    if (f.inputLost) {
+      _inputLost();
+      changed = true;
+    }
     altScreen = f.altScreen;
     if (f.cursorBlinks != cursorBlinks) {
       cursorBlinks = f.cursorBlinks;
@@ -599,7 +607,17 @@ class TerminalController extends ConnectionController {
       bellUnseen = true;
       changed = true;
     }
+    if (m.inputLost) {
+      _inputLost();
+      changed = true;
+    }
     if (changed) _notify();
+  }
+
+  void _inputLost() {
+    inputLost = true;
+    // The command line is no longer what was typed.
+    line.untrackedInput();
   }
 
   void _notify() => notify();

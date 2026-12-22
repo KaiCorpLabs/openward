@@ -15359,6 +15359,7 @@ impl SseDecode for crate::api::session::TermFrame {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_selection = <Vec<crate::api::session::SelectedRange>>::sse_decode(deserializer);
         let mut var_bell = <bool>::sse_decode(deserializer);
+        let mut var_inputLost = <bool>::sse_decode(deserializer);
         let mut var_cursorBlinks = <bool>::sse_decode(deserializer);
         let mut var_search = <Option<crate::api::session::SearchView>>::sse_decode(deserializer);
         return crate::api::session::TermFrame {
@@ -15374,6 +15375,7 @@ impl SseDecode for crate::api::session::TermFrame {
             title: var_title,
             selection: var_selection,
             bell: var_bell,
+            input_lost: var_inputLost,
             cursor_blinks: var_cursorBlinks,
             search: var_search,
         };
@@ -15385,9 +15387,11 @@ impl SseDecode for crate::api::session::TermMeta {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_bell = <bool>::sse_decode(deserializer);
+        let mut var_inputLost = <bool>::sse_decode(deserializer);
         return crate::api::session::TermMeta {
             title: var_title,
             bell: var_bell,
+            input_lost: var_inputLost,
         };
     }
 }
@@ -19463,6 +19467,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::TermFrame {
             self.title.into_into_dart().into_dart(),
             self.selection.into_into_dart().into_dart(),
             self.bell.into_into_dart().into_dart(),
+            self.input_lost.into_into_dart().into_dart(),
             self.cursor_blinks.into_into_dart().into_dart(),
             self.search.into_into_dart().into_dart(),
         ]
@@ -19486,6 +19491,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::TermMeta {
         [
             self.title.into_into_dart().into_dart(),
             self.bell.into_into_dart().into_dart(),
+            self.input_lost.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -23017,6 +23023,7 @@ impl SseEncode for crate::api::session::TermFrame {
         <String>::sse_encode(self.title, serializer);
         <Vec<crate::api::session::SelectedRange>>::sse_encode(self.selection, serializer);
         <bool>::sse_encode(self.bell, serializer);
+        <bool>::sse_encode(self.input_lost, serializer);
         <bool>::sse_encode(self.cursor_blinks, serializer);
         <Option<crate::api::session::SearchView>>::sse_encode(self.search, serializer);
     }
@@ -23027,6 +23034,7 @@ impl SseEncode for crate::api::session::TermMeta {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.title, serializer);
         <bool>::sse_encode(self.bell, serializer);
+        <bool>::sse_encode(self.input_lost, serializer);
     }
 }
 

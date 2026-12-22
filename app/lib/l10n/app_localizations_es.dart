@@ -2061,6 +2061,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get inputLost =>
+      'No se ha enviado lo último que has escrito o pegado: ya hay demasiado texto esperando a que el programa lo lea.';
+
+  @override
   String get inputNotSent => 'Lo que escribas ahora no se envía.';
 
   @override

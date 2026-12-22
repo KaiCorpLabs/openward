@@ -12230,8 +12230,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TermFrame dco_decode_term_frame(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return TermFrame(
       frame: dco_decode_list_prim_u_8_strict(arr[0]),
       mouseTracking: dco_decode_bool(arr[1]),
@@ -12245,8 +12245,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: dco_decode_String(arr[9]),
       selection: dco_decode_list_selected_range(arr[10]),
       bell: dco_decode_bool(arr[11]),
-      cursorBlinks: dco_decode_bool(arr[12]),
-      search: dco_decode_opt_box_autoadd_search_view(arr[13]),
+      inputLost: dco_decode_bool(arr[12]),
+      cursorBlinks: dco_decode_bool(arr[13]),
+      search: dco_decode_opt_box_autoadd_search_view(arr[14]),
     );
   }
 
@@ -12254,11 +12255,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TermMeta dco_decode_term_meta(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return TermMeta(
       title: dco_decode_String(arr[0]),
       bell: dco_decode_bool(arr[1]),
+      inputLost: dco_decode_bool(arr[2]),
     );
   }
 
@@ -16188,6 +16190,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_selection = sse_decode_list_selected_range(deserializer);
     var var_bell = sse_decode_bool(deserializer);
+    var var_inputLost = sse_decode_bool(deserializer);
     var var_cursorBlinks = sse_decode_bool(deserializer);
     var var_search = sse_decode_opt_box_autoadd_search_view(deserializer);
     return TermFrame(
@@ -16203,6 +16206,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: var_title,
       selection: var_selection,
       bell: var_bell,
+      inputLost: var_inputLost,
       cursorBlinks: var_cursorBlinks,
       search: var_search,
     );
@@ -16213,7 +16217,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_title = sse_decode_String(deserializer);
     var var_bell = sse_decode_bool(deserializer);
-    return TermMeta(title: var_title, bell: var_bell);
+    var var_inputLost = sse_decode_bool(deserializer);
+    return TermMeta(title: var_title, bell: var_bell, inputLost: var_inputLost);
   }
 
   @protected
@@ -19826,6 +19831,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_list_selected_range(self.selection, serializer);
     sse_encode_bool(self.bell, serializer);
+    sse_encode_bool(self.inputLost, serializer);
     sse_encode_bool(self.cursorBlinks, serializer);
     sse_encode_opt_box_autoadd_search_view(self.search, serializer);
   }
@@ -19835,6 +19841,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.title, serializer);
     sse_encode_bool(self.bell, serializer);
+    sse_encode_bool(self.inputLost, serializer);
   }
 
   @protected

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -201,5 +202,41 @@ class _BellFlashState extends ConsumerState<BellFlash> {
         ),
       ),
     );
+  }
+}
+
+/// Says that something typed or pasted went nowhere: the program is not
+/// reading, and too much waits for it already. Once while it can be read,
+/// however many keys follow.
+class InputLostNotice extends StatefulWidget {
+  const InputLostNotice({super.key, required this.controller});
+
+  final TerminalController controller;
+
+  @override
+  State<InputLostNotice> createState() => _InputLostNoticeState();
+}
+
+class _InputLostNoticeState extends State<InputLostNotice> {
+  bool _showing = false;
+
+  void _tell() {
+    if (!mounted || !widget.controller.inputLost) return;
+    widget.controller.inputLost = false;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (_showing || messenger == null) return;
+    _showing = true;
+    messenger
+        .showSnackBar(SnackBar(content: Text(context.l10n.inputLost)))
+        .closed
+        .whenComplete(() => _showing = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.controller.inputLost) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _tell());
+    }
+    return const SizedBox.shrink();
   }
 }

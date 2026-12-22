@@ -3242,6 +3242,12 @@ abstract class AppLocalizations {
   /// **'La hereda de {group}'**
   String inheritsFrom(String group);
 
+  /// No description provided for @inputLost.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha enviado lo último que has escrito o pegado: ya hay demasiado texto esperando a que el programa lo lea.'**
+  String get inputLost;
+
   /// No description provided for @inputNotSent.
   ///
   /// In es, this message translates to:

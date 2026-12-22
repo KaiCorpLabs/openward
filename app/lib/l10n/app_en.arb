@@ -600,6 +600,7 @@
   "inWhere": "in {where}",
   "inheritAgain": "Inherit again",
   "inheritsFrom": "Inherits it from {group}",
+  "inputLost": "What you last typed or pasted was not sent: too much text is already waiting for the program to read it.",
   "inputNotSent": "What you type now is not sent.",
   "inside": "Inside",
   "installKeyAction": "Put on a server…",
