@@ -1,6 +1,6 @@
-# Guía de pruebas · 0.4.0-beta.4
+# Guía de pruebas · 0.4.0-beta.5
 
-Candidata build 34. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build 35. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -11,15 +11,35 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 1. Instalar el artefacto de la CI del commit de la PR, comprobando su procedencia
    en el trabajo App de cada sistema. En macOS el snapshot incluye el commit
    en su nombre y `.commit`; Linux/Windows quedan ligados al artefacto y run.
-   Para actualizar desde la beta.3 instalada con el tap en macOS, ejecutar
+   Para actualizar desde la beta.4 instalada con el tap en macOS, ejecutar
    `brew update` y `brew upgrade --cask kaicorplabs/tap/openward`. Comprobar
-   con `brew list --cask --versions openward` que figura `0.4.0-beta.4`.
+   con `brew list --cask --versions openward` que figura `0.4.0-beta.5`.
 2. Crear una copia externa privada del perfil 0.3 y un perfil de prueba separado.
    `OPENWARD_DATA` permite elegir este último al arrancar la app. Usar solo una
    instancia por perfil. No compartir un perfil entre versiones.
 3. Preparar un host de pruebas. Anotar recuentos y contenido de hosts, grupos,
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
 
+## Lo nuevo de la beta 5
+
+Con el perfil de prueba, nunca con el único perfil real.
+
+- **Túneles.** Importar desde `~/.ssh/config` un `LocalForward 127.0.0.1:8080 …`,
+  cambiarle solo el nombre y comprobar que sigue en `127.0.0.1`. Un túnel abierto
+  a la red aparece en ámbar en la lista.
+- **Vault con algo dañado.** Cerrar la app y, en una copia del perfil cifrado,
+  guardar aparte `history.json` y cambiarle unos bytes. Debe desbloquear, decir
+  que ha apartado el historial y volver a abrirlo al reponer el archivo y
+  reintentar. Exportar una copia del vault.
+- **Reconexión.** Bloquear el vault con un terminal y un SFTP conectados, cortar
+  la red y recuperarla. Al desbloquear, los dos siguen solos.
+- **SFTP.** Subir una carpeta con un enlace roto: termina «Hecho, con 1 sin
+  copiar». Editar un archivo remoto sin red y cerrar la pestaña: pregunta qué
+  hacer con los cambios.
+- **Terminal local.** Con `sleep 600` en marcha, pegar 1 MiB. La ventana sigue
+  respondiendo y el panel se puede cerrar.
+- **Importación.** Un archivo con una sesión sin dirección importa las demás y
+  nombra esa.
 
 ## Onboarding y migración
 

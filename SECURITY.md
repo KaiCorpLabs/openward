@@ -22,14 +22,14 @@ Incluye, si puedes:
 
 | Versión | Correcciones de seguridad |
 |---|---|
-| La última beta publicada (hoy, 0.4.0-beta.4) | Sí, en la beta siguiente |
+| La última beta publicada (hoy, 0.4.0-beta.5) | Sí, en la beta siguiente |
 | Las anteriores, incluida la serie 0.3 | No: actualiza |
 
 No hay versiones estables todavía, y las correcciones no se llevan a betas anteriores.
 
 ## Estado actual
 
-OpenWard está en **beta** (0.4.0-beta.4) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de OpenWard. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege OpenWard, de quién y con qué condiciones.
+OpenWard está en **beta** (0.4.0-beta.5) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de OpenWard. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege OpenWard, de quién y con qué condiciones.
 
 **El cifrado lo eliges tú.** Al crear un perfil, o al abrir uno de la 0.3, hay tres opciones ([contrato](spec/vault-onboarding-v1.md)):
 
@@ -43,6 +43,8 @@ OpenWard está en **beta** (0.4.0-beta.4) y **no tiene auditoría externa**. La 
 
 - El vault: hosts, grupos, identidades, claves de host de confianza, túneles, snippets y espacios de trabajo, además de los secretos ([formato](spec/vault-sqlite-v2.md), [claves](spec/keys-v1.md)).
 - El historial de órdenes, las conexiones recientes y los registros y grabaciones de sesión ([formato](spec/protected-local-v1.md)).
+
+**Si algo está dañado.** Un registro del vault o un archivo local cifrado que no supera la comprobación se aparta: no se usa, no se borra y no se cambia, y lo demás se abre. Mientras haya registros apartados, OpenWard pregunta antes de confiar en una clave de host que no esté aceptada en la app, y las copias se hacen sin ellos y lo dicen. Una cabecera dañada sigue cerrando el vault ([registros](spec/vault-sqlite-v2.md#rows-set-aside), [archivos](spec/protected-local-v1.md#files-set-aside)).
 
 **Qué secretos guarda.** Claves privadas SSH, contraseñas y frases de paso, solo cuando lo pides y solo en un vault cifrado: uno sin cifrar los rechaza. Por defecto las claves se usan desde su archivo y las contraseñas se preguntan. Los PIN y los códigos de un solo uso no se guardan nunca. De una clave de Secure Enclave o de una llave FIDO2 solo hay una referencia ([Secure Enclave](spec/secure-enclave-ssh-v1.md)).
 

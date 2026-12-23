@@ -202,6 +202,24 @@ Los catorce altos y los cinco medios que se arreglan en el mismo sitio.
 
 Todos los hallazgos del hito: CX-101, SG-101, SG-102, SG-103, SG-108, SG-123, DT-101, DT-102, DT-103, DT-104, DT-122, TM-101, UI-101, UI-102, UI-103, UI-104, UI-126, MV-101, MV-102.
 
+### Lo que dejó la revisión de Q0 y Q1
+
+Las seis PR se revisaron juntas antes de fusionarlas. Lo que sigue es menor, no frena la 0.4.0-beta.5 y no cuenta en los 378 hallazgos. Está comprobado leyendo el código de `main` (`56ea837`), sin una prueba que lo reproduzca, salvo la última fila, que sale de ejecutarla.
+
+| Área | Qué pasa | Dónde | Hito |
+|---|---|---|---|
+| Vault | Una clave SSH del vault dañada se salta sin decirlo: la conexión prueba la siguiente o falla como si no hubiera clave. | `openward-app/src/connect.rs` (`load_key`), `vault_keys.rs` | Q2 |
+| Vault | Descartar una fila de la que no se lee ni el id trata como perdidos también los elementos auténticos de una versión más nueva: borra los túneles y quita los grupos e identidades que apuntan a ellos. | `openward-vault/src/quarantine.rs` (`discard_set_aside`) | Q2 |
+| Vault | Un elemento auténtico de una versión más nueva hace dudar de las claves de host como si estuviera dañado, y la pregunta habla de «registros dañados». | `openward-vault/src/quarantine.rs` (`host_keys_in_doubt`) | Q2 |
+| SFTP | «El resto está copiado» no es cierto si la carpeta que se sube tiene enlaces a carpetas o archivos especiales: se omiten sin contarlos. | `openward-sftp/src/transfer_local.rs`, `app/lib/sftp/queue_view.dart` | Q3 |
+| SFTP | El tamaño de «Hecho, con N sin copiar» incluye lo que no se ha copiado. | `openward-sftp/src/transfer.rs` (`settle`), `app/lib/sftp/queue_view.dart` | Q3 |
+| SFTP | «A medias en el servidor», y la pregunta al salir, siguen ahí aunque otra copia haya terminado ese archivo. | `openward-sftp/src/transfer.rs`, `app/lib/tabs/close_guard.dart` | Q3 |
+| Importadores | Con dos perfiles de Tabby con el mismo id, los túneles del segundo acaban en el primero. | `openward-import/src/bundle.rs` (`normalize`), `tabby.rs` | Q3 |
+| Terminal | En iOS, una letra coreana escrita con un vaciado del campo aún en camino no compone la sílaba. | `app/lib/terminal/terminal_pane.dart` | Q4 |
+| Avisos | Un error de la interfaz que se repite antes de 5 segundos no vuelve a avisar, aunque venga de otra acción. Sí se cuenta en el informe. | `app/lib/core/recent_errors.dart` | Q6 |
+| Release | Si la consulta a GitHub falla, el guion cree que no hay borrador y crea otro para el mismo tag. | `.github/scripts/draft-release.sh` | Q7 |
+| Pruebas | `a_socks_tunnel_takes_a_browser_s_load` falla en macOS cerca de una de cada diez veces (4 de 40 en `main`), con «Connection reset by peer». Sin confirmar si es el túnel o el límite de 128 conexiones en espera del sistema. En Actions solo corre en Linux. | `openward-app/tests/servers.rs` | Q7 |
+
 ### Q2 · Vault cifrado y móvil (~41 jornadas)
 
 Lo que tiene que estar cerrado antes de validar la v0.4 con uso real (#37) y de probar en teléfonos de verdad (#68).

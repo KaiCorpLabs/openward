@@ -10586,6 +10586,54 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsTunnelScopeTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Mira en qué red escuchan tus túneles'**
+  String get newsTunnelScopeTitle;
+
+  /// No description provided for @newsTunnelScopeBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Editar un túnel ya no cambia la dirección en la que escucha. Antes, uno importado solo para este equipo podía quedar abierto a la red al editarlo. Si en Túneles alguno dice «Toda la red local» y no lo querías así, edítalo y elige «Solo este equipo».'**
+  String get newsTunnelScopeBody;
+
+  /// No description provided for @newsDamagedTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Un registro dañado ya no cierra el vault'**
+  String get newsDamagedTitle;
+
+  /// No description provided for @newsDamagedBody.
+  ///
+  /// In es, this message translates to:
+  /// **'OpenWard aparta lo que está dañado, dice qué es y abre lo demás. Lo encontrarás en Ajustes › Seguridad.'**
+  String get newsDamagedBody;
+
+  /// No description provided for @newsCopiesTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Copias y ediciones por SFTP'**
+  String get newsCopiesTitle;
+
+  /// No description provided for @newsCopiesBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Una carpeta con un enlace roto se copia y dice qué ha quedado fuera. Si cierras con cambios sin subir en un archivo remoto, OpenWard pregunta antes de descartarlos.'**
+  String get newsCopiesBody;
+
+  /// No description provided for @newsAwaitTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Reconexión y terminal local'**
+  String get newsAwaitTitle;
+
+  /// No description provided for @newsAwaitBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Una conexión que se corta con el vault bloqueado espera a que lo abras y sigue sola. Pegar un texto largo en un terminal local ya no congela la ventana.'**
+  String get newsAwaitBody;
+
   /// No description provided for @newsScreenTitle.
   ///
   /// In es, this message translates to:
