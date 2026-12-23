@@ -9,8 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply`, `error_view`, `forward_of`, `kind_view`, `spec_view`, `view`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `apply`, `error_view`, `forward_of`, `kind_view`, `scope_view`, `spec_view`, `view`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 enum TunnelErrorKind {
   /// The port is taken (or, on the server, not allowed).
@@ -73,6 +73,19 @@ enum TunnelKind {
   dynamic_,
 }
 
+/// Who a tunnel lets in, by the address it listens at.
+enum TunnelScope {
+  /// Only the machine that listens: this one, or the server for a remote
+  /// tunnel.
+  loopback,
+
+  /// All its addresses: anyone on its networks.
+  network,
+
+  /// The one address in `listen_address`: whoever reaches it.
+  address,
+}
+
 /// What a tunnel is, to create or edit.
 class TunnelSpec {
   final String label;
@@ -81,6 +94,7 @@ class TunnelSpec {
   final int listenPort;
 
   /// `None`: this machine only (loopback). `0.0.0.0`: the local network.
+  /// An edit that does not change who it lets in keeps the one it had.
   final String? listenAddress;
 
   /// For local and remote ones.
@@ -131,6 +145,10 @@ class TunnelView {
   final String id;
   final BigInt rev;
   final TunnelSpec spec;
+
+  /// Who it lets in: the core's reading of `spec.listen_address`, which
+  /// may well be an explicit `127.0.0.1`.
+  final TunnelScope scope;
   final String hostLabel;
 
   /// It came from `~/.ssh/config`.
@@ -149,6 +167,7 @@ class TunnelView {
     required this.id,
     required this.rev,
     required this.spec,
+    required this.scope,
     required this.hostLabel,
     required this.imported,
     required this.state,
@@ -163,6 +182,7 @@ class TunnelView {
       id.hashCode ^
       rev.hashCode ^
       spec.hashCode ^
+      scope.hashCode ^
       hostLabel.hashCode ^
       imported.hashCode ^
       state.hashCode ^
@@ -179,6 +199,7 @@ class TunnelView {
           id == other.id &&
           rev == other.rev &&
           spec == other.spec &&
+          scope == other.scope &&
           hostLabel == other.hostLabel &&
           imported == other.imported &&
           state == other.state &&

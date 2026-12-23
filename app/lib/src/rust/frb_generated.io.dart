@@ -919,6 +919,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProgramChoice dco_decode_program_choice(dynamic raw);
 
   @protected
+  ProgramImportError dco_decode_program_import_error(dynamic raw);
+
+  @protected
   ProgramItem dco_decode_program_item(dynamic raw);
 
   @protected
@@ -1082,6 +1085,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TunnelKind dco_decode_tunnel_kind(dynamic raw);
+
+  @protected
+  TunnelScope dco_decode_tunnel_scope(dynamic raw);
 
   @protected
   TunnelSpec dco_decode_tunnel_spec(dynamic raw);
@@ -2171,6 +2177,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProgramChoice sse_decode_program_choice(SseDeserializer deserializer);
 
   @protected
+  ProgramImportError sse_decode_program_import_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProgramItem sse_decode_program_item(SseDeserializer deserializer);
 
   @protected
@@ -2338,6 +2349,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TunnelKind sse_decode_tunnel_kind(SseDeserializer deserializer);
+
+  @protected
+  TunnelScope sse_decode_tunnel_scope(SseDeserializer deserializer);
 
   @protected
   TunnelSpec sse_decode_tunnel_spec(SseDeserializer deserializer);
@@ -3743,6 +3757,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_program_choice(ProgramChoice self, SseSerializer serializer);
 
   @protected
+  void sse_encode_program_import_error(
+    ProgramImportError self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_program_item(ProgramItem self, SseSerializer serializer);
 
   @protected
@@ -3957,6 +3977,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tunnel_kind(TunnelKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tunnel_scope(TunnelScope self, SseSerializer serializer);
 
   @protected
   void sse_encode_tunnel_spec(TunnelSpec self, SseSerializer serializer);

@@ -258,6 +258,7 @@ class _TabSwitcher extends ConsumerWidget {
 /// Tells the system how many sessions are open: Android keeps them alive
 /// in the background with a notification, iOS gives them the time it gives
 /// (ARCHITECTURE §3.7). `MainActivity.kt` and `AppDelegate.swift` answer.
+/// Around every layout, so that turning the phone does not start it again.
 class SessionKeeper extends ConsumerStatefulWidget {
   const SessionKeeper({required this.child, super.key});
 
@@ -269,7 +270,10 @@ class SessionKeeper extends ConsumerStatefulWidget {
 
 class _SessionKeeperState extends ConsumerState<SessionKeeper> {
   static const channel = MethodChannel('openward/sessions');
-  int _told = 0;
+
+  /// Nothing yet: the first count goes whatever it is. With none, it stops
+  /// a notification left from before.
+  int? _told;
 
   @override
   void initState() {

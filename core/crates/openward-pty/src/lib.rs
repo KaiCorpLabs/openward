@@ -103,6 +103,9 @@ impl Pty {
         #[cfg(not(unix))]
         let reader = pair.master.try_clone_reader()?;
         let writer = pair.master.take_writer()?;
+        #[cfg(unix)]
+        let writer: Box<dyn Write + Send> =
+            Box::new(unix::Input::new(writer, &*pair.master, &child)?);
         Ok((
             Self {
                 master: Mutex::new(pair.master),
@@ -114,6 +117,10 @@ impl Pty {
         ))
     }
 
+    /// Writes all of `bytes`, waiting for the program to read when the
+    /// terminal can hold no more: 1 KiB on macOS, some 8 KiB on Linux, and
+    /// a program may never read. Not for the UI's thread. It fails once
+    /// the program has gone.
     pub fn write(&self, bytes: &[u8]) -> std::io::Result<()> {
         let mut w = lock(&self.writer);
         w.write_all(bytes)?;
@@ -237,10 +244,11 @@ fn system_locale() -> String {
 
 #[cfg(unix)]
 mod unix {
-    use std::io::{self, Read};
-    use std::os::fd::{AsFd, BorrowedFd};
+    use std::io::{self, Read, Write};
+    use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
     use std::sync::{Arc, Mutex};
 
+    use nix::fcntl::{FcntlArg, OFlag, fcntl};
     use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
     use nix::sys::signal::{Signal, killpg};
     use nix::unistd::Pid;
@@ -248,8 +256,21 @@ mod unix {
 
     use super::lock;
 
-    /// How often a quiet terminal checks that its shell is still there.
+    /// How often a quiet terminal, or one whose program reads nothing,
+    /// checks that its shell is still there.
     const CHECK_MS: u16 = 250;
+
+    /// A descriptor of our own for the terminal.
+    fn duplicate(master: &dyn MasterPty) -> io::Result<OwnedFd> {
+        let fd = master
+            .as_raw_fd()
+            .ok_or_else(|| io::Error::other("no descriptor for the terminal"))?;
+        // SAFETY: `master` owns `fd` and outlives this borrow, which only
+        // lasts for the `dup` that gives us a descriptor of our own.
+        #[allow(unsafe_code)]
+        let borrowed = unsafe { BorrowedFd::borrow_raw(fd) };
+        borrowed.try_clone_to_owned()
+    }
 
     /// The terminal's output. It ends when the program has exited, even if
     /// something it left behind (`nohup job &`) still holds the terminal
@@ -264,16 +285,8 @@ mod unix {
             master: &dyn MasterPty,
             child: &Arc<Mutex<Box<dyn Child + Send + Sync>>>,
         ) -> io::Result<Self> {
-            let fd = master
-                .as_raw_fd()
-                .ok_or_else(|| io::Error::other("no descriptor for the terminal"))?;
-            // SAFETY: `master` owns `fd` and outlives this borrow, which
-            // only lasts for the `dup` that gives us a descriptor of our own.
-            #[allow(unsafe_code)]
-            let borrowed = unsafe { BorrowedFd::borrow_raw(fd) };
-            let own = borrowed.try_clone_to_owned()?;
             Ok(Self {
-                file: std::fs::File::from(own),
+                file: std::fs::File::from(duplicate(master)?),
                 child: Arc::clone(child),
             })
         }
@@ -285,7 +298,11 @@ mod unix {
                 let mut fds = [PollFd::new(self.file.as_fd(), PollFlags::POLLIN)];
                 match poll(&mut fds, PollTimeout::from(CHECK_MS)) {
                     // Output, or the terminal hung up: the read says which.
-                    Ok(n) if n > 0 => return self.file.read(buf),
+                    Ok(n) if n > 0 => match self.file.read(buf) {
+                        // Never waits (see `Input`): nothing there after all.
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                        read => return read,
+                    },
                     Ok(_) => {
                         if !matches!(lock(&self.child).try_wait(), Ok(None)) {
                             return Ok(0);
@@ -295,6 +312,58 @@ mod unix {
                     Err(e) => return Err(e.into()),
                 }
             }
+        }
+    }
+
+    /// The program's input. A plain write waits for as long as the program
+    /// does not read, on Linux even after it has gone: this one waits a
+    /// moment at a time, and gives up when the program is no longer there.
+    pub(super) struct Input {
+        writer: Box<dyn Write + Send>,
+        fd: OwnedFd,
+        child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
+    }
+
+    impl Input {
+        /// The terminal stops waiting for every descriptor of this side,
+        /// the reader's too: they share its flags. That includes the end
+        /// of file `writer` sends when it is dropped.
+        pub(super) fn new(
+            writer: Box<dyn Write + Send>,
+            master: &dyn MasterPty,
+            child: &Arc<Mutex<Box<dyn Child + Send + Sync>>>,
+        ) -> io::Result<Self> {
+            let fd = duplicate(master)?;
+            let flags = OFlag::from_bits_retain(fcntl(&fd, FcntlArg::F_GETFL)?);
+            fcntl(&fd, FcntlArg::F_SETFL(flags | OFlag::O_NONBLOCK))?;
+            Ok(Self {
+                writer,
+                fd,
+                child: Arc::clone(child),
+            })
+        }
+    }
+
+    impl Write for Input {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            loop {
+                match self.writer.write(buf) {
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                    done => return done,
+                }
+                let mut fds = [PollFd::new(self.fd.as_fd(), PollFlags::POLLOUT)];
+                match poll(&mut fds, PollTimeout::from(CHECK_MS)) {
+                    Ok(_) | Err(nix::errno::Errno::EINTR) => {}
+                    Err(e) => return Err(e.into()),
+                }
+                if !matches!(lock(&self.child).try_wait(), Ok(None)) {
+                    return Err(io::ErrorKind::BrokenPipe.into());
+                }
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.writer.flush()
         }
     }
 
@@ -371,6 +440,40 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(pty.exit_code(), Some(3));
+    }
+
+    /// A write nobody reads ends with the program, even if something it
+    /// left behind still holds the terminal: a plain one would wait for
+    /// ever on Linux, and keep its thread and the terminal with it.
+    #[test]
+    fn a_write_nobody_reads_ends_with_the_program() {
+        for script in [
+            "echo ready; exec sleep 60",
+            "set -m; (trap '' HUP; exec sleep 5) & echo ready; exec sleep 60",
+        ] {
+            let (pty, mut reader) = Pty::spawn(&Spawn {
+                program: Some("/bin/sh".into()),
+                args: vec!["-c".into(), script.into()],
+                cols: 80,
+                rows: 24,
+                ..Spawn::default()
+            })
+            .unwrap();
+            read_until(&mut *reader, "ready");
+            let pty = Arc::new(pty);
+            let (writing, (done, wrote)) = (Arc::clone(&pty), std::sync::mpsc::channel());
+            std::thread::spawn(move || {
+                let _ = done.send(writing.write("0123456789\n".repeat(100_000).as_bytes()));
+            });
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                while reader.read(&mut buf).is_ok_and(|n| n > 0) {}
+            });
+            assert!(wrote.recv_timeout(Duration::from_millis(500)).is_err());
+            pty.kill();
+            let ended = wrote.recv_timeout(Duration::from_secs(3));
+            assert!(ended.expect("still waiting").is_err(), "{script}");
+        }
     }
 }
 

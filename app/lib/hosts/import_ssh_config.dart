@@ -74,6 +74,7 @@ String _warning(AppLocalizations l, ImportWarning w) {
     ImportWarningKind.unreadable => l.warnUnreadable(_short(w.file)),
     ImportWarningKind.denied => l.warnDenied(_short(w.file)),
     ImportWarningKind.jumpLossy => l.warnJumpLossy(w.subject, w.detail),
+    ImportWarningKind.jumpItself => l.warnJumpItself(w.subject),
   };
 }
 

@@ -31,7 +31,9 @@ List<String> reportChecks(
   for (final label in report.withoutKey) l.checkWithoutKey(label),
   for (final i in preview.items)
     if (!i.isGroup && i.unsupported != null)
-      l.checkNotImported(i.label, protocolName(i.unsupported!)),
+      i.unsupported == noAddress
+          ? l.checkNoAddress(i.label)
+          : l.checkNotImported(i.label, protocolName(i.unsupported!)),
   for (final w in report.warnings) warningText(l, w),
 ];
 

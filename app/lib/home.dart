@@ -449,7 +449,7 @@ class _HomeState extends ConsumerState<Home> {
     );
     final firstRun = !welcomed && (empty || _guide);
     if (firstRun) _guide = true;
-    return OwMenuBar(
+    final window = OwMenuBar(
       enabled: !firstRun,
       child: firstRun
           // On a phone, clear of the status bar and the home indicator.
@@ -461,6 +461,9 @@ class _HomeState extends ConsumerState<Home> {
                 : const FirstRun())
           : _home(context),
     );
+    // Over both layouts: a phone on its side and a tablet have the window's,
+    // and its sessions need keeping just the same.
+    return Device.mobile ? SessionKeeper(child: window) : window;
   }
 
   Widget _home(BuildContext context) {
@@ -601,32 +604,30 @@ class _HomeState extends ConsumerState<Home> {
         debugLabel: 'window',
         autofocus: true,
         child: Announcer(
-          child: SessionKeeper(
-            child: Scaffold(
-              key: _scaffold,
+          child: Scaffold(
+            key: _scaffold,
+            backgroundColor: ow.colors.window,
+            drawer: Drawer(
+              key: const ValueKey('mobile.drawer'),
               backgroundColor: ow.colors.window,
-              drawer: Drawer(
-                key: const ValueKey('mobile.drawer'),
-                backgroundColor: ow.colors.window,
-                width: math.min(340, MediaQuery.sizeOf(context).width * 0.88),
-                child: SafeArea(
-                  right: false,
-                  child: Sidebar(searchFocus: _search, inDrawer: true),
-                ),
+              width: math.min(340, MediaQuery.sizeOf(context).width * 0.88),
+              child: SafeArea(
+                right: false,
+                child: Sidebar(searchFocus: _search, inDrawer: true),
               ),
-              body: SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    MobileTopBar(
-                      onMenu: () => _scaffold.currentState?.openDrawer(),
-                      onSearch: _palette,
-                    ),
-                    Expanded(child: _content(current)),
-                    if (current is SessionTab && session != null)
-                      KeyBar(controller: session),
-                  ],
-                ),
+            ),
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MobileTopBar(
+                    onMenu: () => _scaffold.currentState?.openDrawer(),
+                    onSearch: _palette,
+                  ),
+                  Expanded(child: _content(current)),
+                  if (current is SessionTab && session != null)
+                    KeyBar(controller: session),
+                ],
               ),
             ),
           ),

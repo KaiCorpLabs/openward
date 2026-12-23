@@ -1093,6 +1093,10 @@ class TermFrame {
 
   /// A BEL arrived since the last frame.
   final bool bell;
+
+  /// Something typed or pasted since the last frame went nowhere: the
+  /// program is not reading, and too much waits for it already.
+  final bool inputLost;
   final bool cursorBlinks;
 
   /// While the find bar is open.
@@ -1111,6 +1115,7 @@ class TermFrame {
     required this.title,
     required this.selection,
     required this.bell,
+    required this.inputLost,
     required this.cursorBlinks,
     this.search,
   });
@@ -1129,6 +1134,7 @@ class TermFrame {
       title.hashCode ^
       selection.hashCode ^
       bell.hashCode ^
+      inputLost.hashCode ^
       cursorBlinks.hashCode ^
       search.hashCode;
 
@@ -1149,6 +1155,7 @@ class TermFrame {
           title == other.title &&
           selection == other.selection &&
           bell == other.bell &&
+          inputLost == other.inputLost &&
           cursorBlinks == other.cursorBlinks &&
           search == other.search;
 }
@@ -1160,10 +1167,17 @@ class TermMeta {
   /// A BEL arrived since the last look.
   final bool bell;
 
-  const TermMeta({required this.title, required this.bell});
+  /// As in [`TermFrame`].
+  final bool inputLost;
+
+  const TermMeta({
+    required this.title,
+    required this.bell,
+    required this.inputLost,
+  });
 
   @override
-  int get hashCode => title.hashCode ^ bell.hashCode;
+  int get hashCode => title.hashCode ^ bell.hashCode ^ inputLost.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1171,7 +1185,8 @@ class TermMeta {
       other is TermMeta &&
           runtimeType == other.runtimeType &&
           title == other.title &&
-          bell == other.bell;
+          bell == other.bell &&
+          inputLost == other.inputLost;
 }
 
 enum TrustKind { known, certified, new_ }

@@ -668,6 +668,12 @@ abstract class AppLocalizations {
   /// **'Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.'**
   String get changedMeanwhile;
 
+  /// No description provided for @checkNoAddress.
+  ///
+  /// In es, this message translates to:
+  /// **'{label} no tiene dirección y no se ha importado.'**
+  String checkNoAddress(String label);
+
   /// No description provided for @checkNotImported.
   ///
   /// In es, this message translates to:
@@ -2198,6 +2204,12 @@ abstract class AppLocalizations {
   /// **'un proxy sin dirección o sin puerto'**
   String get featureIncompleteProxy;
 
+  /// No description provided for @featureJumpItself.
+  ///
+  /// In es, this message translates to:
+  /// **'un salto a través de sí mismo'**
+  String get featureJumpItself;
+
   /// No description provided for @featureJumpNotSsh.
   ///
   /// In es, this message translates to:
@@ -3110,6 +3122,12 @@ abstract class AppLocalizations {
   /// **'No se ha podido importar: {error}'**
   String importFailed(String error);
 
+  /// No description provided for @importFailedItem.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido importar «{item}»: {error}. No se ha traído nada.'**
+  String importFailedItem(String item, String error);
+
   /// No description provided for @importFound.
   ///
   /// In es, this message translates to:
@@ -3253,6 +3271,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'La hereda de {group}'**
   String inheritsFrom(String group);
+
+  /// No description provided for @inputLost.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha enviado lo último que has escrito o pegado: ya hay demasiado texto esperando a que el programa lo lea.'**
+  String get inputLost;
 
   /// No description provided for @inputNotSent.
   ///
@@ -5915,7 +5939,7 @@ abstract class AppLocalizations {
   /// No description provided for @onlyThisComputer.
   ///
   /// In es, this message translates to:
-  /// **'Solo este equipo (127.0.0.1)'**
+  /// **'Solo este equipo'**
   String get onlyThisComputer;
 
   /// No description provided for @open.
@@ -6613,6 +6637,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Dentro del grupo'**
   String get previewIntoGroup;
+
+  /// No description provided for @previewNoAddress.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin dirección: no se puede importar'**
+  String get previewNoAddress;
 
   /// No description provided for @previewTrustTitle.
   ///
@@ -9272,6 +9302,12 @@ abstract class AppLocalizations {
   /// **'No se abrió'**
   String get tunnelFailed;
 
+  /// No description provided for @tunnelForWhoReaches.
+  ///
+  /// In es, this message translates to:
+  /// **'Para quien llegue a {address}'**
+  String tunnelForWhoReaches(String address);
+
   /// No description provided for @tunnelLost.
   ///
   /// In es, this message translates to:
@@ -9644,6 +9680,12 @@ abstract class AppLocalizations {
   /// **'Valor no válido en {subject}{at}: {detail}.'**
   String warnBadValue(String subject, String at, String detail);
 
+  /// No description provided for @warnBrokenTunnel.
+  ///
+  /// In es, this message translates to:
+  /// **'El túnel {tunnel} no tiene destino o puerto y no se ha traído.'**
+  String warnBrokenTunnel(String tunnel);
+
   /// No description provided for @warnDenied.
   ///
   /// In es, this message translates to:
@@ -9673,6 +9715,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Include anidado demasiado hondo{at}.'**
   String warnIncludeTooDeep(String at);
+
+  /// No description provided for @warnJumpItself.
+  ///
+  /// In es, this message translates to:
+  /// **'{alias} salta a través de sí mismo: se guarda sin ese salto.'**
+  String warnJumpItself(String alias);
 
   /// No description provided for @warnJumpLossy.
   ///

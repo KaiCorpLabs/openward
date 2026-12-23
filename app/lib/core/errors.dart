@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
 import '../l10n/l10n.dart';
 import '../sftp/dialogs.dart' show fileErrorText;
 import '../src/rust/api/keychain.dart' show SshKeyFailure;
-import '../src/rust/api/programs.dart' show ReadFailure;
+import '../src/rust/api/programs.dart' show ProgramImportError, ReadFailure;
 import '../src/rust/api/session.dart' show FailureView;
 import '../src/rust/api/sftp.dart' show FileError;
 import '../src/rust/api/tunnels.dart' show TunnelErrorView;
@@ -23,7 +23,7 @@ import 'recent_errors.dart';
 
 /// Why it failed, short, to follow «No se ha podido guardar: …».
 String errorReason(AppLocalizations l, Object e) => switch (e) {
-  VaultError(:final kind) => switch (kind) {
+  VaultError(:final kind) || ProgramImportError(:final kind) => switch (kind) {
     VaultErrorKind.locked => l.vaultLocked,
     VaultErrorKind.conflict => l.errConflict,
     VaultErrorKind.notFound => l.errNotFound,
@@ -43,6 +43,7 @@ String errorReason(AppLocalizations l, Object e) => switch (e) {
 /// The core's own words, in English, for «Detalles».
 String errorDetails(Object e) => switch (e) {
   VaultError(:final message) => message,
+  ProgramImportError(:final message) => message,
   FileError(:final message) => message,
   FailureView(:final message) => message,
   TunnelErrorView(:final failure?) => failure.message,
@@ -69,6 +70,16 @@ bool isVaultError(Object e, VaultErrorKind kind) =>
 /// A save that failed, in words: a conflict says what to do.
 String saveErrorText(AppLocalizations l, Object e) =>
     isConflict(e) ? l.changedMeanwhile : l.saveFailed(errorReason(l, e));
+
+/// An import that did not come in, in words: at which item it stopped, if
+/// it was one.
+String importErrorText(AppLocalizations l, Object e) => switch (e) {
+  ProgramImportError(:final item?) => l.importFailedItem(
+    item,
+    errorReason(l, e),
+  ),
+  _ => l.importFailed(errorReason(l, e)),
+};
 
 /// The core's text, to read or copy.
 Future<void> showErrorDetails(BuildContext context, Object e) {
