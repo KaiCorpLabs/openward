@@ -31,7 +31,10 @@ lexical name order: u32 name length, name, u32 value length, value. Integers are
 big endian. The packet is at most 64 MiB, with at most 65,536 entries and 4,096
 bytes per name. No duplicate/trailing entries are accepted. Every old metadata
 entry except the public UUIDs is preserved here, even if its name collides with
-a new internal key.
+a new internal key. One more is dropped: `plaintext_opt_in_v1`, that the user once
+chose to keep the vault in the clear, which says nothing about an encrypted one.
+Vaults converted by 0.4.0-beta.5 or earlier may carry it, and it does not make them
+non-empty for a [restore](vault-backup-v1.md).
 
 Item plaintext is S4 canonical CBOR `{hlc, base, body, unset, clocks}`. `body` is
 the original inner CBOR **byte string**, including unknown types/fields. A D3

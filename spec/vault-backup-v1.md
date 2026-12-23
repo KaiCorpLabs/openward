@@ -22,7 +22,10 @@ never archive contents, saved credentials or private key text. Entered credentia
 move into zeroizing Rust buffers; Dart strings cannot be promised a forensic wipe.
 
 Restore requires an unlocked, **new empty encrypted destination vault**, including
-an empty private-metadata record. It never overwrites or merges existing items.
+a private-metadata record with nothing of the user's: that they once chose to keep
+the vault in the clear is not, and is no longer carried over when encrypting. The
+app asks the core before opening the file picker, and offers a new vault instead of
+a restore that would fail. It never overwrites or merges existing items.
 Create the destination password and mandatory kit first. Source credentials open
 the copy only; destination password, kit, account/device identity and vault key
 remain unchanged. Data is re-encrypted and signed under that destination identity.
@@ -60,28 +63,44 @@ A wrong password or kit is reported as such, for the master password asked befor
 a JSON export and for the factors of a copy. A right one over a damaged file
 is reported as damage.
 
-## Encrypted `.owvault`: OWVA1
+## What opens a copy
+
+| Copy | Version | Opens with | If somebody gets the file |
+|---|---|---|---|
+| Password or kit (default) | `OWVA` 1 | The password or the kit the vault had | They can try passwords offline: it is as strong as the password |
+| Kit only | `OWVA` 2 | That kit alone | There is no password to try: 256 random bits |
+
+The app says so when exporting, and recommends the second for a copy that will be
+uploaded or sent. When restoring it reads the first five bytes, before asking for
+anything, and asks only for what opens that file. A password given to a kit-only
+copy is a wrong credential. 0.4.0-beta.5 and earlier reject version 2 as unknown;
+they also reject a version 1 whose password box is version 2
+([keys-v1](keys-v1.md)), which is every vault protected or whose password was
+changed by a later version.
+
+## Encrypted `.owvault`: OWVA1 and OWVA2
 
 All integers are unsigned big endian. No filename/path participates in the format,
 so a copy may be renamed or moved between operating systems.
 
 | Field | Encoding |
 |---|---|
-| magic/version | ASCII `OWVA`, byte `01` |
-| source header | u16 length, OWVH1 bytes; maximum 16 KiB |
+| magic/version | ASCII `OWVA`, byte `01` or `02` |
+| source header | u16 length, maximum 16 KiB. Version 1: OWVH bytes. Version 2: OWVI bytes, the same without the password box |
 | source recovery wrapper | u16 length, Recovery-purpose OWLU1 bytes; maximum 512 bytes |
 | nonce | 24 fresh random bytes |
 | payload | XChaCha20-Poly1305 ciphertext followed by its 16-byte tag |
 
 The 32-byte encryption key is HKDF-Expand-SHA256 from the uniform random source
-vault key as PRK, info exactly `openward vault backup v1\0`. AAD is the entire
+vault key as PRK, info exactly `openward vault backup v1\0` or, in version 2,
+`openward vault backup v2\0`. AAD is the entire
 prefix from magic through nonce inclusive. The authenticated cleartext is the
 JSON snapshot below. There is one authenticated message for the whole copy,
 protecting item removal, reordering, metadata, header/wrapper substitutions,
 truncation and trailing bytes. A new random nonce is generated for every export.
 
-Opening by password uses OWVH1's bounded Argon2id path; opening by kit uses the
-Recovery-purpose wrapper. Both yield the same source vault key and then verify
+Opening by password uses OWVH's bounded Argon2id path; opening by kit uses the
+Recovery-purpose wrapper, whose purpose is checked in both versions. Both yield the same source vault key and then verify
 the whole archive tag. Export verifies the current recovery wrapper using its
 encrypted local kit cache before making a copy; older vaults missing that cache
 must regenerate their kit first. No OS-specific native unlock record is exported.
@@ -126,7 +145,12 @@ show the exact version1 encodings and are restored by Linux/macOS/Windows CI.
 Files are bounded before reading; symlink/nonregular leaves and Unix hardlinks
 are rejected. Export uses a create-new 0600 temporary file in the chosen parent,
 flushes/syncs it, closes its writer for Windows, and installs without clobbering
-any existing destination (including a symlink). Unix additionally syncs the
+any existing destination (including a symlink), with one exception: a whole copy
+takes the place of another copy of the same kind (its first bytes say so), in one
+atomic rename. The system's panel has already asked. A copy that lacks records
+never replaces one, and neither a vault, a link, anybody else's file nor the PDF of
+a kit is ever replaced: that is reported as a name already taken. The suggested
+name carries the date and time. Unix additionally syncs the
 parent directory. Windows uses tempfile's same-volume replacement semantics.
 A failed write removes the staging file through RAII; no final destination is
 published before staging completes and the export's access epoch is rechecked.
@@ -144,16 +168,41 @@ an existing file has been replaced. Retry to a new filename after inspection.
 
 1. In Settings → Security, create and save a `.owvault` copy. Keep its password or
    recovery kit separately. Preserve any external SSH files/certificates needed.
-2. On another computer, start with a new empty data folder, enable encryption,
-   and save/confirm that destination's new kit. Existing vaults are rejected by
-   restore; do not delete or rename your working data to make room.
-3. Select Restore backup, choose the copy, enter its source password or choose
-   its recovery kit, and Check backup. JSON needs no source credential.
+2. On another computer, choose Restore an OpenWard backup on the first screen or
+   in the first-run guide. It sets that vault's password and kit first. Where there
+   is a vault with data already, start with a new one, as below; do not delete or
+   rename your working data to make room.
+3. Choose the copy, enter its source password or its recovery kit, and Check
+   backup. JSON needs no source credential.
 4. Verify item/secret/opaque counts and explicitly confirm. Check hosts, stored
    keys and fingerprints before connecting. Lock/reopen with the **destination**
    password/kit. The copy's original factors do not unlock this destination.
 5. Keep the original copy until recovery has been checked. History, recents,
    recordings, device settings and external file paths are not reconstructed.
+
+## Starting with a new vault
+
+It is the way to restore where there is data, and the way to get new keys when
+somebody may have read the vault (changing the password or the kit does not rotate
+them). Settings → Security guides it: save a copy, confirm what opens it, prepare,
+and open OpenWard again.
+
+Preparing only writes `start-over` in the data folder, with the name of a folder to
+come: `previous-<seconds since 1970>`. It can be withdrawn until the app closes. The
+next start, before opening anything and with the vault's process lock held, moves
+`vault.db` and its journals, the history, recents and open-session documents and the
+`logs` folder into that new 0700 folder. The app's settings stay. Nothing is opened,
+decrypted, copied or deleted, and a file in both places stops the move.
+
+- An interruption goes on at the next start, since the request is removed last.
+- A failure puts everything back and withdraws the request: the vault opens as it was.
+- A request that is not exactly such a name is removed and moves nothing.
+
+What was set aside is a data folder like any other and opens with `OPENWARD_DATA`.
+The app lists it with its date and deletes it only when asked and confirmed; it is
+the only way on a phone, where that folder cannot be reached. Old copies keep opening
+with their own factors, so the guide also says to replace the SSH keys and passwords
+that the vault held.
 
 For an isolated recovery on the same computer, close OpenWard and launch its
 executable with `OPENWARD_DATA` set to a new private folder. POSIX shells:
