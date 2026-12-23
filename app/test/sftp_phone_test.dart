@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/platform.dart';
 import 'package:openward/sftp/sftp_view.dart';
 import 'package:openward/src/rust/frb_generated.dart';
+import 'package:path/path.dart' as p;
 
 import 'phone.dart';
 import 'sftp_fakes.dart';
@@ -22,17 +23,15 @@ void main() {
 
   group('saving a file somewhere else', () {
     late Completer<bool> answer;
+    late List<MethodCall> calls;
 
     Future<void> save(WidgetTester tester) async {
       answer = Completer();
+      calls = [];
       final messenger = tester.binding.defaultBinaryMessenger
         ..setMockMethodCallHandler(_paths, (_) async => '/home/me')
         ..setMockMethodCallHandler(_files, (call) {
-          expectSync(call.method, 'export');
-          expectSync(call.arguments, {
-            'path': '/home/me/here.txt',
-            'name': 'here.txt',
-          });
+          calls.add(call);
           return answer.future;
         });
       addTearDown(() {
@@ -55,6 +54,13 @@ void main() {
       await tester.tap(find.text('Guardar en…'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      // Here and not in the channel: what that throws, the app shows.
+      expect(calls.single.method, 'export');
+      expect(calls.single.arguments, {
+        // This side's paths go by the system the test runs on.
+        'path': p.join('/home/me', 'here.txt'),
+        'name': 'here.txt',
+      });
     }
 
     final bar = find.byKey(const ValueKey('sftp.working'));

@@ -31,12 +31,14 @@ void main() {
   late Directory here;
   setUp(() {
     tmp = Directory.systemTemp.createTempSync('ow-import');
-    here = Directory('${tmp.path}/here')..createSync();
+    here = Directory(p.join(tmp.path, 'here'))..createSync();
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
+  // With the system's own separator: an XFile takes its name from after the
+  // last one, and this runs on Windows too.
   XFile picked(String name, String text, [String from = 'picked']) {
-    final f = File('${tmp.path}/$from/$name')
+    final f = File(p.join(tmp.path, from, name))
       ..createSync(recursive: true)
       ..writeAsStringSync(text);
     return XFile(f.path);
@@ -56,8 +58,8 @@ void main() {
   });
 
   test('one of the same name stays, and the new one goes next to it', () async {
-    File('${here.path}/notas.txt').writeAsStringSync('from the server');
-    File('${here.path}/notas (1).txt').writeAsStringSync('from before');
+    File(p.join(here.path, 'notas.txt')).writeAsStringSync('from the server');
+    File(p.join(here.path, 'notas (1).txt')).writeAsStringSync('from before');
     expect(await import([picked('notas.txt', 'mine')]), ['notas (2).txt']);
     expect(found(), {
       'notas.txt': 'from the server',
@@ -75,7 +77,7 @@ void main() {
   });
 
   test('a copy that fails says why, and leaves nothing half-written', () async {
-    final gone = XFile('${tmp.path}/nowhere/b.txt');
+    final gone = XFile(p.join(tmp.path, 'b.txt'));
     await expectLater(
       import([picked('a.txt', 'one'), gone]),
       throwsA(
