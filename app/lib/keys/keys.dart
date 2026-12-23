@@ -23,7 +23,9 @@ class KeysNotifier extends AsyncNotifier<List<SshKey>> {
   @override
   Future<List<SshKey>> build() => ref.read(openWardProvider).keys();
 
-  void refresh() => ref.invalidateSelf();
+  void refresh() {
+    if (vaultOpen(ref.read(openWardProvider))) ref.invalidateSelf();
+  }
 }
 
 final keysProvider = AsyncNotifierProvider<KeysNotifier, List<SshKey>>(

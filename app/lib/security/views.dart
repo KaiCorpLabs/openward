@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
 import '../identities/identities.dart';
+import '../keys/keys.dart';
 import '../known_hosts/known_hosts_page.dart';
 import '../logs/log_viewer.dart';
 import '../logs/logs.dart';
@@ -24,6 +25,9 @@ void refreshVaultViews(WidgetRef ref) {
   }
   if (ref.read(identitiesProvider.exists)) {
     ref.read(identitiesProvider.notifier).refresh();
+  }
+  if (ref.read(keysProvider.exists)) {
+    ref.read(keysProvider.notifier).refresh();
   }
   if (ref.read(workspacesProvider.exists)) {
     ref.read(workspacesProvider.notifier).refresh();

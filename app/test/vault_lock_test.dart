@@ -14,6 +14,7 @@ import 'package:openward/home.dart';
 import 'package:openward/hosts/editors.dart';
 import 'package:openward/import/programs.dart';
 import 'package:openward/keys/key_dialogs.dart';
+import 'package:openward/keys/keys.dart';
 import 'package:openward/l10n/app_localizations_es.dart';
 import 'package:openward/logs/log_viewer.dart';
 import 'package:openward/logs/logs.dart';
@@ -22,6 +23,7 @@ import 'package:openward/security/backups.dart';
 import 'package:openward/security/recovery.dart';
 import 'package:openward/security/settings.dart';
 import 'package:openward/settings/settings_page.dart';
+import 'package:openward/src/rust/api/keychain.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/frb_generated.dart';
@@ -50,6 +52,17 @@ PromptView question() => PromptView(
   retry: false,
   knownTypes: const [],
   inDoubt: false,
+);
+
+SshKey sshKey(String name) => SshKey(
+  path: '~/.ssh/$name',
+  name: name,
+  encrypted: false,
+  securityKey: false,
+  hasPublic: true,
+  certificate: false,
+  usedBy: const [],
+  damaged: false,
 );
 
 void main() {
@@ -132,6 +145,28 @@ void main() {
         container.read(libraryProvider).host('web')!.label,
         'web-1 (nuevo)',
       );
+    });
+
+    testWidgets('has the list of keys as it was, read again once open', (
+      tester,
+    ) async {
+      window(tester);
+      final core = LockCore()..keyList = [sshKey('deploy')];
+      final container = await pumpApp(tester, core);
+      container.read(tabsProvider.notifier).openPage(PageKind.keys);
+      await tester.pumpAndSettle();
+      List<String> names() => [
+        for (final k in container.read(keysProvider).value!) k.name,
+      ];
+      expect(names(), ['deploy']);
+      await lock(tester, core);
+      // As a key that was being made when it locked does once it ends.
+      container.read(keysProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      expect(names(), ['deploy']);
+      core.keyList = [sshKey('deploy'), sshKey('staging')];
+      await unlock(tester);
+      expect(names(), ['deploy', 'staging']);
     });
 
     testWidgets('still asks before it is thrown away', (tester) async {

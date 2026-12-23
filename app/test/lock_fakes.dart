@@ -121,6 +121,7 @@ class LockCore extends FakeOpenWard {
   final logEvents = StreamController<bool>.broadcast();
 
   List<LogEntry> logList = [];
+  List<SshKey> keyList = [];
   final players = <FakePlayer>[];
 
   /// What reading another program's file comes to.
@@ -159,7 +160,7 @@ class LockCore extends FakeOpenWard {
   @override
   List<TunnelView> tunnels() => const [];
   @override
-  Future<List<SshKey>> keys() async => const [];
+  Future<List<SshKey>> keys() async => locked ? const [] : keyList;
   @override
   String keyComment() => 'test@openward';
   @override
