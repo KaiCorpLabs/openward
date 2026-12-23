@@ -24,8 +24,11 @@ that all previously allocated application strings have been overwritten.
 
 Terminal/SFTP handles retain their owning gate. Cross-instance connection and
 transfer calls reject foreign handles before touching a connection or queue.
-Short FFI frame/metadata reads and input enqueues hold a read lease; lock takes
-the write lease. Blocking native, file and network work keeps an epoch ticket
+Short FFI frame/metadata reads and input enqueues hold a read lease. Closing
+refuses new leases from the moment it begins and waits only for those already
+held: a reader is told that the vault is locked, it never waits for a lock or an
+unlock in progress. The check for inactivity takes no write lease unless the
+time is up. Blocking native, file and network work keeps an epoch ticket
 and rejects results after revocation. Native prompts hold neither the vault
 mutex nor a read lease. An old authentication completion cannot reopen a newer
 lock epoch. Initial and subsequent security events are serialized so an old
@@ -41,8 +44,32 @@ Rust state is an explicit exception to “no plaintext while locked”: terminat
 connections is not the lock operation. UI terminal frame, selection, search and
 input APIs return empty/denied results while locked; trusted network output
 continues. Flutter hides the entire navigator, including dialogs, from painting,
-focus, input and semantics; it drops cached terminal pictures/text and refreshes
-vault views after unlock. Home is not mounted on an initial locked startup.
+focus, input and semantics, and drops cached terminal pictures/text. Home is not
+mounted on an initial locked startup.
+
+Hidden is not closed: tabs, pages, editors and dialogs stay as they were, and
+what was being typed is there after unlocking, with the keyboard focus where it
+was. Closed at the lock, and answered as cancelled:
+
+- the recovery kit, setting up or changing the password and exporting a copy;
+- whatever asks for a credential: a dialog with an obscured field, a session's
+  or an SFTP connection's question, a pasted private key;
+- the question about quitting, which is asked again in front of the lock screen;
+- everything opened on top of one of them.
+
+One that opens once locked closes too. `lock_routes.dart` finds them by what
+they hold; a dialog with a secret of another shape wraps it in `ClosesOnLock`.
+
+Names, addresses and labels already read (the host list, snippets, identities,
+workspaces, tunnels) stay in memory, unseen, and are read again on unlock: an
+editor cannot outlive the lock without the lists it is drawn from. Session logs
+do not: the list, its search and the open recording are dropped at the lock and
+read again after it. Nothing asked of a locked vault is taken for an empty one:
+the transfer queue answers that it is locked, and Transfers, Session logs and
+remote editing go on when it opens.
+
+Quitting while locked says how much is running (sessions, transfers, tunnels)
+and how many remote files have changes that the server lacks, never which.
 
 A connection that drops while the vault is locked cannot be planned again: its
 host, keys and credentials are in it. A terminal or an SFTP browser then waits
@@ -54,7 +81,10 @@ host that is no longer in an open vault is something else: the connection closes
 and says that the host was deleted; one that depends on a damaged record closes
 and says that.
 
-The Rust timer checks monotonic inactivity every second. Only keyboard/pointer
+The Rust timer checks inactivity every second, by two clocks: the monotonic one
+and the system's. The longer time counts: the monotonic one stops while macOS,
+Linux or a phone sleeps, and the system's can be set back. Setting the clock
+forward can only lock early. Only keyboard/pointer
 activity reported by the app resets it, not network output. Default: 900 seconds;
 0 disables idle locking, maximum 86400. `vault.security.json` holds only the
 bounded timeout, written by private temporary-file replacement. One that cannot
@@ -67,10 +97,21 @@ old surface immediately on suspend/session-lock signals, then request Rust
 locking; they uncover it only after Flutter paints the privacy screen. Ordinary
 focus loss is not a lock event: native authentication itself can change focus.
 macOS observes NSWorkspace sleep/session changes and screen-lock notification;
-Windows observes power and WTS session changes; Linux observes login1 sleep and
-GNOME/Cinnamon/freedesktop ScreenSaver signals. Delivery depends on desktop
-services and OS scheduling; no claim is made that a sleeping process executes
-before the OS freezes it. Manual/idle locking remains available everywhere.
+Windows observes power and WTS session changes; Linux observes login1 sleep,
+GNOME/Cinnamon/freedesktop ScreenSaver signals and, of its own login1 session,
+`Lock` and `LockedHint`. The session is looked up (`GetSession("auto")`, else
+`GetSessionByPID`) because login1 signals from its real path, not from
+`session/auto`. A screen locker started directly, without `loginctl
+lock-session` or `LockedHint`, tells nobody: there the time without use is what
+locks. iOS tells of its lock only to an app that is running; one that was
+suspended keeps its cover on the way back until the time without use has been
+checked and the result is on the screen, also when the timer locked first. It
+asks once the scene is active, since Flutter has no surface to draw on before,
+and the answer waits for the GPU: a frame that was built is not yet seen. The
+keyboard, which is over any cover and suggests from what was typed, is put away
+when the app leaves. Delivery depends on desktop services and OS scheduling; no
+claim is made that a sleeping process executes before the OS freezes it.
+Manual/idle locking remains available everywhere.
 
 ## Setup and alternate factors
 
