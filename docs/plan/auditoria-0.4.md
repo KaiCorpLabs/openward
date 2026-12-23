@@ -240,7 +240,7 @@ Lo que tiene que estar cerrado antes de validar la v0.4 con uso real (#37) y de 
 - en el emulador, una build de release de Android desbloquea con el Keystore; `mobile_test.dart` pasa con 800×360;
 - la semana de uso cifrado y la recuperación independiente de #37 se hacen sobre la versión que sale de este hito.
 
-**Qué deja hecho, parte de formato, contraseñas y copias** (la mitad de SG-104 que es el orden de los candados, SG-106, SG-107, SG-110, SG-111, SG-120, SG-121, DT-125, DS-101, DS-102 y PR-102):
+**Qué deja hecho, parte de formato, contraseñas y copias** (la mitad de SG-104 que es el orden de los candados, SG-106, SG-107, SG-110, SG-111, SG-120, SG-121, DT-125, DS-101, DS-102, MV-115 y PR-102):
 - **La copia dice lo fuerte que es** ([SG-106](auditoria-0.4-hallazgos.md#sg-106)). Una `.owvault` normal lleva la caja que depende de la contraseña, y el ADR-004 decía lo contrario: están corregidos el ADR, las specs y el modelo de amenazas. Al exportar, la app lo avisa y ofrece la copia «solo kit» (`OWVA` 2), que no lleva esa caja. Al restaurar pide solo lo que abre ese archivo.
 - **La misma contraseña abre con cualquier teclado** ([SG-111](auditoria-0.4-hallazgos.md#sg-111)): NFC desde la versión 2 de `OWKB` y `OWRP`. En los vaults de antes se prueba lo tecleado, su NFC y su NFD; una contraseña ASCII sigue costando una sola derivación. Los vectores salen de cajas cerradas por la 0.4.0-beta.5 y de OpenSSL.
 - **Argon2id sube la memoria antes que las pasadas, y se revisa** ([SG-107](auditoria-0.4-hallazgos.md#sg-107)): este Mac pasa de 128 a 256 MiB con la misma espera. Tras desbloquear con contraseña, si el equipo da para más, se vuelve a cerrar la misma caja en segundo plano. Al medirlo salió que un solo pico de carga dejaba una calibración a medias; ya no ([evidencia](../evidence/kdf-calibration-v0.4.md)). Sin memoria para probar más, vale lo ya medido ([SG-121](auditoria-0.4-hallazgos.md#sg-121)).
@@ -248,6 +248,7 @@ Lo que tiene que estar cerrado antes de validar la v0.4 con uso real (#37) y de 
 - **Vault nuevo y restaurar** ([SG-110](auditoria-0.4-hallazgos.md#sg-110), [DS-101](auditoria-0.4-hallazgos.md#ds-101)). Los diálogos de contraseña y de kit dicen que las claves no cambian. Ajustes › Seguridad guía el camino: copia, qué la abre, preparar y volver a abrir. El vault anterior se aparta entero, sin borrar nada, y se elimina solo si se pide. Restaurar está también en la primera pantalla y en la guía inicial, y no se ofrece donde iba a fallar.
 - **«Continuar sin cifrar» ya no impide restaurar** ([DT-125](auditoria-0.4-hallazgos.md#dt-125)): la marca de esa elección contaba como datos del usuario.
 - **Exportar dos veces con el mismo nombre funciona** ([DS-102](auditoria-0.4-hallazgos.md#ds-102)): una copia entera sustituye a otra copia del mismo tipo. Una a la que le faltan registros no sustituye a ninguna, y ni un vault, ni un enlace, ni un archivo ajeno, ni el PDF de un kit se reemplazan nunca. El nombre propuesto lleva fecha y hora.
+- **Lo que no se guardó no se da por guardado** ([MV-115](auditoria-0.4-hallazgos.md#mv-115)): en el teléfono, cerrar la hoja «Guardar en…» se dice, tanto con la copia como con el PDF del kit.
 - **Vaults de versiones publicadas** ([PR-102](auditoria-0.4-hallazgos.md#pr-102)): `released_vaults` abre uno de la 0.3.4-beta.4 y dos de la 0.4.0-beta.5, uno con contraseña y otro protegido por el equipo, escritos con el código de cada tag.
 
 **Diferencias con el plan:**
@@ -255,7 +256,7 @@ Lo que tiene que estar cerrado antes de validar la v0.4 con uso real (#37) y de 
 - Un vault protegido por esta versión, o al que se le cambie aquí la contraseña, no se abre con la 0.4.0-beta.5 ni con ninguna anterior: lo rechazan como formato más nuevo.
 - No hay «volver al vault anterior» dentro de la app: se puede ver su carpeta y eliminarla.
 
-**Sin probar:** el camino «vault nuevo y restaurar» en la app de verdad, en ninguna plataforma; sus piezas están probadas en el núcleo y con widgets. La calibración, en un teléfono.
+**Sin probar:** el camino «vault nuevo y restaurar» en la app de verdad, en ninguna plataforma; sus piezas están probadas en el núcleo y con widgets. La calibración y la hoja «Guardar en…», en un teléfono.
 
 Todos los hallazgos del hito: BR-111, SG-104, SG-105, SG-106, SG-107, SG-109, SG-110, SG-111, SG-117, SG-118, SG-119, SG-120, SG-121, SG-122, DT-106, DT-112, DT-123, DT-124, DT-125, DT-136, DT-137, DT-141, DT-142, DT-146, DT-148, DT-155, DT-157, RG-104, RG-119, UI-105, UI-106, UI-107, UI-127, UI-140, UI-150, DS-101, DS-102, DS-108, DS-111, DS-126, DS-128, DS-131, DS-132, DS-133, DS-134, DS-161, MV-103, MV-104, MV-105, MV-106, MV-107, MV-108, MV-109, MV-110, MV-111, MV-112, MV-113, MV-114, MV-115, MV-116, MV-117, MV-118, MV-119, PR-102, PR-107, PR-114.
 
