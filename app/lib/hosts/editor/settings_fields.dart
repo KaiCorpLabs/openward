@@ -195,12 +195,17 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
 
   /// What the item inherits before its own identity choice (for the
   /// identity row), and with it (for the rest).
-  late InheritedView _base;
-  late InheritedView _inherited;
+  InheritedView _base = const InheritedView(
+    effective: SettingsSpec(),
+    origins: [],
+  );
+  late InheritedView _inherited = _base;
   SettingsSpec get _from => _inherited.effective;
 
   void _resolve() {
     final app = ref.read(openWardProvider);
+    // Drawn behind the lock (a new size, another theme): as it was.
+    if (!vaultOpen(app)) return;
     _base = app.inherited(
       groupId: widget.groupId,
       identity: null,

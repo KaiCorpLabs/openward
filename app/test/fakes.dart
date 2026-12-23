@@ -57,6 +57,9 @@ class FakeSession extends Fake implements TerminalSession {
   void close() => closed = true;
 
   @override
+  void redraw() {}
+
+  @override
   void detachOnExit() {}
 
   @override
@@ -68,6 +71,15 @@ class FakeSession extends Fake implements TerminalSession {
   @override
   bool get isDisposed => _disposed;
 }
+
+/// A vault with a password, in `phase`.
+SecurityView securityView(VaultPhase phase) => SecurityView(
+  phase: phase,
+  onboardingRequired: false,
+  autoLockSeconds: BigInt.from(900),
+  nativeEnabled: false,
+  recoveryAvailable: true,
+);
 
 class FakeOpenWard extends Fake implements OpenWard {
   final _localDocuments = <LocalDocument, String>{};
@@ -138,6 +150,12 @@ class FakeOpenWard extends Fake implements OpenWard {
   List<WorkspaceView> workspaceList = [];
   List<SnippetView> snippetList = [];
 
+  /// As the core: while it is locked nothing of the vault comes out.
+  bool get locked =>
+      security.phase != VaultPhase.legacy &&
+      security.phase != VaultPhase.unlocked;
+  List<T> _open<T>(List<T> all) => locked ? const [] : all;
+
   /// Each session started, and where its events come from.
   final sessions = <FakeSession>[];
   final events = <FakeSession, StreamController<SessionEvent>>{};
@@ -149,16 +167,16 @@ class FakeOpenWard extends Fake implements OpenWard {
   StreamController<SessionEvent> get lastEvents => events[sessions.last]!;
 
   @override
-  List<HostView> hosts() => hostList;
+  List<HostView> hosts() => _open(hostList);
 
   @override
-  List<GroupView> groups() => groupList;
+  List<GroupView> groups() => _open(groupList);
 
   @override
-  List<WorkspaceView> workspaces() => workspaceList;
+  List<WorkspaceView> workspaces() => _open(workspaceList);
 
   @override
-  List<SnippetView> snippetsForExecution() => snippetList;
+  List<SnippetView> snippetsForExecution() => _open(snippetList);
 
   @override
   TerminalSession terminal({
@@ -237,7 +255,27 @@ class FakeOpenWard extends Fake implements OpenWard {
   }
 
   @override
-  List<TransferView> transfers() => transferList;
+  List<TransferView>? transfers() => locked ? null : transferList;
+
+  /// Tunnels open, for [liveWork].
+  int openTunnels = 0;
+
+  /// Counted locked or not, as the core does (`Transfers::at_stake`).
+  @override
+  LiveWork liveWork() => LiveWork(
+    transfers: transferList
+        .where(
+          (j) => switch (j.state) {
+            TransferState.queued ||
+            TransferState.running ||
+            TransferState.paused => true,
+            TransferState.failed => j.incomplete.isNotEmpty,
+            _ => false,
+          },
+        )
+        .length,
+    tunnels: openTunnels,
+  );
 
   @override
   void pauseTransfer({required BigInt id}) => calls.add('pause $id');

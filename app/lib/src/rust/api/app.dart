@@ -25,7 +25,7 @@ import 'vault.dart';
 import 'workspaces.dart';
 
 // These functions are ignored because they are not marked as `pub`: `apply_group`, `apply_host`, `for_tests`, `host_spec`, `next_favorite`, `warning`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 /// The core's version, for «Acerca de» and problem reports.
 String coreVersion() => RustLib.instance.api.crateApiAppCoreVersion();
@@ -302,8 +302,17 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// The `known_hosts` file OpenWard reads, as the UI names it.
   String knownHostsFile();
 
+  /// What ending the app would cut short. Only how many: it answers with
+  /// the vault locked too, when quitting asks from the lock screen.
+  LiveWork liveWork();
+
   /// A local multiplexer is available for new persistent terminals.
   bool localPersistenceAvailable();
+
+  /// Locks if it has gone unused for as long as was chosen, without
+  /// waiting for the next look at it: a phone coming back to the front
+  /// asks before showing anything. Whether it did.
+  Future<bool> lockIfIdle();
 
   Future<void> lockVault();
 
@@ -331,6 +340,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Every session, the newest first.
   List<LogEntry> logs();
 
+  /// This device's choices: not the vault's, so they are told while it is
+  /// locked too.
   LogsConfig logsConfig();
 
   /// The folder the logs are in, to show it.
@@ -340,6 +351,7 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// (by name): what Ajustes lists beside «on every host».
   List<LogSetIn> logsSetIn();
 
+  /// What they take; nothing while the vault is locked.
   LogsUsage logsUsage();
 
   NativeProtection nativeProtection();
@@ -572,8 +584,9 @@ abstract class OpenWard implements RustOpaqueInterface {
     required ConflictChoice onConflict,
   });
 
-  /// Every transfer, oldest first, with its progress now.
-  List<TransferView> transfers();
+  /// Every transfer, oldest first, with its progress now. `None` while
+  /// the vault is locked: they go on, and this is not an empty queue.
+  List<TransferView>? transfers();
 
   /// Trusts a key the user checked, replacing the old one of its type
   /// (after a changed host key).
@@ -679,6 +692,29 @@ abstract class OpenWard implements RustOpaqueInterface {
   List<WorkspaceView> workspaces();
 
   void writeLocalDocument({required LocalDocument kind, required String json});
+}
+
+/// How much of what goes on would end with the app.
+class LiveWork {
+  /// Copies moving, waiting or paused, and those that failed leaving a
+  /// file half written on the server.
+  final int transfers;
+
+  /// Tunnels open.
+  final int tunnels;
+
+  const LiveWork({required this.transfers, required this.tunnels});
+
+  @override
+  int get hashCode => transfers.hashCode ^ tunnels.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LiveWork &&
+          runtimeType == other.runtimeType &&
+          transfers == other.transfers &&
+          tunnels == other.tunnels;
 }
 
 /// A serial port of this computer.

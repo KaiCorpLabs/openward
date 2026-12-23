@@ -564,6 +564,20 @@ impl Transfers {
             .collect()
     }
 
+    /// Jobs that would lose something if the app ended: those moving,
+    /// waiting or paused, as the queue goes with it, and those that failed
+    /// knowing which file they left half written on the server.
+    pub fn at_stake(&self) -> usize {
+        lock(&self.inner.jobs)
+            .iter()
+            .filter(|j| match j.view.state {
+                JobState::Queued | JobState::Running | JobState::Paused => true,
+                JobState::Failed => !j.over.is_empty(),
+                JobState::Done | JobState::Cancelled => false,
+            })
+            .count()
+    }
+
     /// Jobs not finished (running, waiting, paused or failed).
     pub fn active(&self) -> usize {
         lock(&self.inner.jobs)
@@ -1768,6 +1782,47 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// UI-127: what quitting asks about, counted without its names.
+    #[tokio::test]
+    async fn what_the_app_ending_would_lose_is_counted() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("file");
+        std::fs::write(&source, b"file").unwrap();
+        let t = Transfers::new(Handle::current());
+        let link = Link::new("not connected yet");
+        let ids: Vec<u64> = (0..6)
+            .map(|_| {
+                t.add(
+                    Arc::clone(&link),
+                    Request {
+                        direction: Direction::Upload,
+                        source: source.to_string_lossy().into_owned(),
+                        dest_dir: "/tmp".into(),
+                        on_conflict: OnConflict::Replace,
+                    },
+                )
+            })
+            .collect();
+        for (id, state) in ids.iter().zip([
+            JobState::Queued,
+            JobState::Running,
+            JobState::Paused,
+            JobState::Failed,
+            JobState::Done,
+            JobState::Cancelled,
+        ]) {
+            let mut jobs = lock(&t.inner.jobs);
+            jobs.iter_mut()
+                .find(|j| j.view.id == *id)
+                .unwrap()
+                .view
+                .state = state;
+        }
+        assert_eq!(t.at_stake(), 3);
+        lock(&t.inner.jobs)[3].over.insert(0, "/tmp/file".into());
+        assert_eq!(t.at_stake(), 4);
     }
 
     #[tokio::test]

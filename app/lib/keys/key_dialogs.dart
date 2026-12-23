@@ -16,6 +16,7 @@ import '../hosts/host_actions.dart' show overSsh;
 import '../l10n/l10n.dart';
 import '../src/rust/api/keychain.dart';
 import '../src/rust/api/security.dart';
+import '../security/lock_routes.dart';
 import '../security/state.dart';
 import '../src/rust/api/vault.dart';
 import '../tabs/connection_panels.dart';
@@ -464,8 +465,11 @@ class _NewKeyState extends ConsumerState<_NewKey> {
 }
 
 /// "Importar clave": the key saved, or null.
-Future<SshKey?> showImportKeyDialog(BuildContext context) =>
-    showDialog<SshKey>(context: context, builder: (_) => const _ImportKey());
+Future<SshKey?> showImportKeyDialog(BuildContext context) => showDialog<SshKey>(
+  context: context,
+  // The key is there in plain sight, pasted.
+  builder: (_) => const ClosesOnLock(child: _ImportKey()),
+);
 
 class _ImportKey extends ConsumerStatefulWidget {
   const _ImportKey();

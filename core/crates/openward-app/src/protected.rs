@@ -729,6 +729,26 @@ mod tests {
             term: "xterm".into(),
         }
     }
+    /// RG-104: who shows the logs reads them again when they go and when
+    /// they are back, not at the next session's beginning or end.
+    #[test]
+    fn locking_and_unlocking_tell_that_the_logs_changed() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (_d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        app.logs().begin(begin()).unwrap().finish(End::Closed);
+        let told = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&told);
+        app.logs().watch(Arc::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+        }));
+        app.lock_vault().unwrap();
+        assert_eq!(told.swap(0, Ordering::Relaxed), 1);
+        assert!(app.logs().list().is_empty());
+        app.security().unlock(b"public password").unwrap();
+        assert!(told.load(Ordering::Relaxed) >= 1);
+        assert_eq!(app.logs().list().len(), 1);
+    }
     #[test]
     fn per_recording_key_continues_after_lock_while_documents_and_index_are_unavailable() {
         let (d, app) = fixture();

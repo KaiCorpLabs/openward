@@ -182,12 +182,20 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
   /// notifier is disposed.
   LogViewer? _shown;
 
+  /// The recording that locking took away, and where it was.
+  (LogEntry, double)? _away;
+
+  /// How many times it locked: what was being read then is not shown.
+  int _locks = 0;
+
   @override
   LogViewer? build() {
     // Closing its tab lets it go.
     ref.listen(tabsProvider, (_, tabs) {
       final open = tabs.tabs.any((t) => t is PageTab && t.page == PageKind.log);
-      if (!open && _shown != null) _replace(null);
+      if (open) return;
+      _away = null;
+      if (_shown != null) _replace(null);
     });
     ref.onDispose(() => _shown?.dispose());
     return null;
@@ -195,22 +203,62 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
 
   /// Opens a recording in its tab, at `at` seconds, or at its end.
   Future<void> open(LogEntry entry, {double? at}) async {
-    final app = ref.read(openWardProvider);
     final tabs = ref.read(tabsProvider.notifier);
+    if (await _show(entry, at: at)) tabs.openPage(PageKind.log);
+  }
+
+  /// The vault locked: nothing decrypted stays, player included.
+  void lock() {
+    _locks++;
+    final v = _shown;
+    if (v == null) return;
+    _away = (v.entry, v.position);
+    v.terminal.redact();
+    _replace(null);
+  }
+
+  /// It is open again: the recording is back where it was, paused. One
+  /// that is not there any more leaves its tab empty, which says so.
+  void unlock() {
+    final away = _away;
+    _away = null;
+    if (away case (final entry, final at)) {
+      unawaited(
+        _show(
+          entry,
+          at: at,
+        ).then((_) {}, onError: (Object e) => debugPrint('log reopen: $e')),
+      );
+    }
+  }
+
+  /// Reads a recording and shows it. False if the vault locked meanwhile.
+  Future<bool> _show(LogEntry entry, {double? at}) async {
+    final app = ref.read(openWardProvider);
+    final locks = _locks;
     final viewer = await LogViewer.open(
       app,
       // As it is now: a session going on has grown since the list was read.
       app.log(id: entry.id) ?? entry,
       scrollback: ref.read(settingsProvider).scrollback,
     );
-    final command = at == null ? viewer.commands.length - 1 : null;
-    if (command != null && command >= 0) {
-      await viewer.jumpTo(command);
-    } else {
-      await viewer.seek(at ?? viewer.duration);
+    try {
+      final command = at == null ? viewer.commands.length - 1 : null;
+      if (command != null && command >= 0) {
+        await viewer.jumpTo(command);
+      } else {
+        await viewer.seek(at ?? viewer.duration);
+      }
+    } catch (_) {
+      viewer.dispose();
+      rethrow;
+    }
+    if (locks != _locks) {
+      viewer.dispose();
+      return false;
     }
     _replace(viewer);
-    tabs.openPage(PageKind.log);
+    return true;
   }
 
   /// The entry changed (a note): the viewer shows it.

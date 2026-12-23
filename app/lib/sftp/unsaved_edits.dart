@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../core/errors.dart';
 import '../l10n/l10n.dart';
+import '../security/lock_routes.dart' show ClosesOnLock;
 import '../terminal/visible_text.dart' show visibleName;
 import '../ui/tokens.dart';
 import 'remote_edit.dart';
@@ -23,7 +24,12 @@ const _grace = Duration(seconds: 2);
 /// Whether the copies of `tabs` can go: nothing in them is missing from the
 /// server, or the user has uploaded it, kept it elsewhere or let it go.
 /// Asked over the whole app: what asked to close may be gone by then.
-Future<bool> settleEdits(List<RemoteEdits> tabs) async {
+/// `quitting`, the question goes if the vault locks, and the quitting with
+/// it; closing a tab waits behind the lock.
+Future<bool> settleEdits(
+  List<RemoteEdits> tabs, {
+  bool quitting = false,
+}) async {
   bool settled() => tabs.every((t) => t.unsaved.isEmpty);
   if (settled()) return true;
   // Saved and closed at once: it goes up, and there is nothing to ask.
@@ -34,7 +40,9 @@ Future<bool> settleEdits(List<RemoteEdits> tabs) async {
   if (context == null || !context.mounted) return false;
   return await showDialog<bool>(
         context: context,
-        builder: (_) => _UnsavedEdits(tabs),
+        builder: (_) => quitting
+            ? ClosesOnLock(child: _UnsavedEdits(tabs))
+            : _UnsavedEdits(tabs),
       ) ??
       false;
 }

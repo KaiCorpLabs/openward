@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
+import '../security/state.dart';
 import '../snippets/snippets.dart';
 import '../src/rust/api/programs.dart';
 import '../tunnels/tunnels.dart';
@@ -41,14 +42,23 @@ Future<void> importFromProgram(
   if (!context.mounted) return;
   final app = container.read(openWardProvider);
   final key = container.read(termiusKeyProvider);
-  final read = await withProgress(
-    context,
-    program == null ? l.readingFile : l.readingProgram(programName(program)),
-    key == null
-        ? app.readProgram(path: path)
-        : app.readProgramWithKey(path: path, termiusKey: key),
-  );
-  if (!context.mounted) return;
+  final ProgramRead read;
+  try {
+    read = await withProgress(
+      context,
+      program == null ? l.readingFile : l.readingProgram(programName(program)),
+      key == null
+          ? app.readProgram(path: path)
+          : app.readProgramWithKey(path: path, termiusKey: key),
+    );
+  } catch (e) {
+    // The vault locked while it read, say: told where it is seen.
+    await vaultInView(container);
+    return showLateError(importErrorText(l, e), e);
+  }
+  // Locked meanwhile, what it read waits for it to open.
+  await vaultInView(container);
+  if (!context.mounted) return read.data?.dispose();
   final data = read.data;
   if (data == null) {
     await showReadFailure(context, read.failure!);
@@ -99,32 +109,38 @@ Future<T> withProgress<T>(
   Future<T> future,
 ) async {
   final nav = Navigator.of(context, rootNavigator: true);
-  // Open while the work runs; closed below, not awaited.
-  unawaited(
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          content: Row(
-            children: [
-              const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              const SizedBox(width: 16),
-              Flexible(child: Text(text)),
-            ],
-          ),
+  final dialog = DialogRoute<void>(
+    context: context,
+    themes: InheritedTheme.capture(from: context, to: nav.context),
+    barrierDismissible: false,
+    builder: (context) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 16),
+            Flexible(child: Text(text)),
+          ],
         ),
       ),
     ),
   );
+  // Open while the work runs; closed below, not awaited.
+  unawaited(nav.push(dialog));
   try {
     return await future;
   } finally {
-    nav.pop();
+    // This one, wherever it is by now: another may be over it, or it may be
+    // gone already.
+    if (dialog.isCurrent) {
+      nav.pop();
+    } else if (dialog.isActive) {
+      nav.removeRoute(dialog);
+    }
   }
 }
 

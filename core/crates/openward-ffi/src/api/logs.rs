@@ -140,7 +140,7 @@ pub struct LogPreview {
     pub markers: Vec<LogMarker>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LogsUsage {
     pub bytes: u64,
     pub entries: u32,
@@ -263,8 +263,9 @@ impl OpenWard {
         }));
     }
 
+    /// What they take; nothing while the vault is locked.
     #[frb(sync)]
-    pub fn logs_usage(&self) -> Result<LogsUsage, VaultError> {
+    pub fn logs_usage(&self) -> LogsUsage {
         let gate = self.app.security().gate();
         super::security::access(&gate, true, || {
             let u = self.app.logs().usage();
@@ -275,21 +276,19 @@ impl OpenWard {
                 saved: u.saved,
             }
         })
-        .map_err(Into::into)
+        .unwrap_or_default()
     }
 
+    /// This device's choices: not the vault's, so they are told while it is
+    /// locked too.
     #[frb(sync)]
-    pub fn logs_config(&self) -> Result<LogsConfig, VaultError> {
-        let gate = self.app.security().gate();
-        super::security::access(&gate, true, || {
-            let c = self.app.logs().config();
-            LogsConfig {
-                record_local: c.record_local,
-                keep_days: c.keep_days,
-                max_bytes: c.max_bytes,
-            }
-        })
-        .map_err(Into::into)
+    pub fn logs_config(&self) -> LogsConfig {
+        let c = self.app.logs().config();
+        LogsConfig {
+            record_local: c.record_local,
+            keep_days: c.keep_days,
+            max_bytes: c.max_bytes,
+        }
     }
 
     /// From Ajustes; the limits apply at once and are kept for the next

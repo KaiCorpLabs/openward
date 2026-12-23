@@ -1,0 +1,326 @@
+// The whole app over a core that locks: what locking hides, closes and
+// brings back, without Rust.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/app.dart';
+import 'package:openward/core/providers.dart';
+import 'package:openward/core/settings.dart';
+import 'package:openward/src/rust/api/identities.dart';
+import 'package:openward/src/rust/api/keychain.dart';
+import 'package:openward/src/rust/api/logs.dart';
+import 'package:openward/src/rust/api/programs.dart';
+import 'package:openward/src/rust/api/security.dart';
+import 'package:openward/src/rust/api/session.dart';
+import 'package:openward/src/rust/api/tunnels.dart';
+import 'package:openward/src/rust/api/vault.dart';
+import 'package:openward/src/rust/frb_generated.dart';
+
+import 'fakes.dart';
+
+const lockedError = VaultError(kind: VaultErrorKind.locked, message: 'locked');
+
+class LockApi extends Fake implements RustLibApi {
+  @override
+  String crateApiAppCoreVersion() => '0.4.0-test';
+}
+
+/// A session with a pane that draws it: an empty screen.
+class QuietSession extends FakeSession {
+  @override
+  TermFrame? poll() => null;
+
+  /// The rest (the size, the theme, the focus) is nothing to these tests.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class FakePlayer extends Fake implements LogPlayer {
+  final terminal = QuietSession();
+  double at = 0;
+  bool disposed = false;
+
+  @override
+  List<LogMarker> markers() => const [];
+  @override
+  double duration() => 100;
+  @override
+  bool complete() => true;
+  @override
+  TerminalSession session() => terminal;
+  @override
+  double position() => at;
+  @override
+  bool playing() => false;
+  @override
+  void pause() {}
+  @override
+  Future<void> seek({required double at}) async => this.at = at;
+  @override
+  void dispose() => disposed = true;
+  @override
+  bool get isDisposed => disposed;
+}
+
+LogEntry logEntry(String id, {String label = 'web-1'}) => LogEntry(
+  id: id,
+  place: LogPlace.host,
+  hostId: 'web',
+  label: label,
+  address: '$label.example.com',
+  startedMs: DateTime.now().millisecondsSinceEpoch - 60000,
+  endedMs: DateTime.now().millisecondsSinceEpoch,
+  end: LogEnd.closed,
+  tmux: false,
+  recorded: true,
+  bytes: BigInt.from(2048),
+  commands: 1,
+  saved: false,
+  note: '',
+);
+
+HostView hostView(String id, {String? groupId, int? favorite}) => HostView(
+  id: id,
+  label: '$id-1',
+  address: '$id.example.com',
+  groupId: groupId,
+  tags: const [],
+  user: 'deploy',
+  port: 22,
+  protocol: ProtocolKind.ssh,
+  terminalScheme: '',
+  startupSnippet: '',
+  favorite: favorite,
+);
+
+/// Answers as the core does with the gate closed: nothing, or an error.
+class LockCore extends FakeOpenWard {
+  LockCore() {
+    security = securityView(VaultPhase.unlocked);
+    groupList = [const GroupView(id: 'prod', name: 'Producción')];
+    hostList = [hostView('web', groupId: 'prod'), hostView('db', favorite: 0)];
+  }
+
+  void phase(VaultPhase phase) {
+    security = securityView(phase);
+    securityEvents.add(security);
+  }
+
+  void _gate() {
+    if (locked) throw lockedError;
+  }
+
+  // Closed with the test.
+  // ignore: close_sinks
+  final vaultEvents = StreamController<bool>.broadcast();
+  // ignore: close_sinks
+  final logEvents = StreamController<bool>.broadcast();
+
+  List<LogEntry> logList = [];
+  final players = <FakePlayer>[];
+
+  /// What reading another program's file comes to.
+  Completer<ProgramRead>? reading;
+
+  int saved = 0;
+  bool idle = false;
+
+  @override
+  TerminalSession terminal({
+    required int cols,
+    required int rows,
+    required int scrollback,
+  }) {
+    final s = QuietSession();
+    sessions.add(s);
+    return s;
+  }
+
+  @override
+  Future<bool> lockIfIdle() async {
+    calls.add('idle?');
+    if (idle) phase(VaultPhase.locked);
+    return idle;
+  }
+
+  @override
+  Future<void> unlockVault({required String password}) async =>
+      phase(VaultPhase.unlocked);
+  @override
+  Stream<bool> watchVault() => vaultEvents.stream;
+  @override
+  Stream<bool> watchLogs() => logEvents.stream;
+  @override
+  Stream<bool> watchTunnels() => const Stream.empty();
+  @override
+  List<TunnelView> tunnels() => const [];
+  @override
+  Future<List<SshKey>> keys() async => const [];
+  @override
+  String keyComment() => 'test@openward';
+  @override
+  Future<List<IdentityView>> identities() async {
+    _gate();
+    return const [];
+  }
+
+  @override
+  Future<List<FoundProgram>> installedPrograms() async => const [];
+  @override
+  Future<int> knownHostCount() async => 0;
+  @override
+  List<LogEntry> logs() => locked ? const [] : logList;
+  @override
+  LogEntry? log({required String id}) =>
+      locked ? null : logList.where((e) => e.id == id).firstOrNull;
+  @override
+  Future<LogPreview> logPreview({
+    required String id,
+    required int lines,
+  }) async {
+    _gate();
+    return const LogPreview(lines: [], markers: []);
+  }
+
+  @override
+  Stream<LogFound> searchLogs({required String query}) => Stream.fromIterable([
+    for (final e in logs())
+      LogFound(
+        entry: e,
+        hits: [LogHit(at: 1, line: 'found $query here')],
+        total: 1,
+      ),
+  ]);
+  @override
+  Future<LogPlayer> openLog({
+    required String id,
+    required int scrollback,
+  }) async {
+    _gate();
+    final p = FakePlayer();
+    players.add(p);
+    return p;
+  }
+
+  @override
+  LogsConfig logsConfig() => LogsConfig(
+    recordLocal: false,
+    keepDays: 30,
+    maxBytes: BigInt.from(1024 * 1024 * 1024),
+  );
+  @override
+  LogsUsage logsUsage() => LogsUsage(
+    entries: logs().length,
+    recorded: logs().length,
+    saved: 0,
+    bytes: BigInt.from(logs().length * 2048),
+  );
+
+  @override
+  List<LogSetIn> logsSetIn() => const [];
+  @override
+  String logsDir() => '/tmp/openward-logs';
+  @override
+  int unreadableItems() => 0;
+  @override
+  List<String> charsets() => const [];
+  @override
+  List<TagCount> tags() => const [];
+  @override
+  int reconnectAttempts() => 5;
+  @override
+  HostDetail host({required String id}) {
+    _gate();
+    final h = hostList.firstWhere((h) => h.id == id);
+    return HostDetail(
+      id: id,
+      rev: BigInt.one,
+      spec: HostSpec(label: h.label, address: h.address, groupId: h.groupId),
+      effective: const SettingsSpec(),
+      origins: const [],
+    );
+  }
+
+  @override
+  InheritedView inherited({
+    String? groupId,
+    IdentityChoice? identity,
+    required String identityId,
+  }) {
+    _gate();
+    return const InheritedView(effective: SettingsSpec(), origins: []);
+  }
+
+  @override
+  Future<BigInt> updateHost({
+    required String id,
+    required BigInt rev,
+    required HostSpec spec,
+    HostSpec? base,
+  }) async {
+    _gate();
+    saved++;
+    hostList = [
+      for (final h in hostList)
+        if (h.id != id)
+          h
+        else
+          HostView(
+            id: id,
+            label: spec.label,
+            address: spec.address,
+            groupId: spec.groupId,
+            tags: const [],
+            user: 'deploy',
+            port: 22,
+            protocol: ProtocolKind.ssh,
+            terminalScheme: '',
+            startupSnippet: '',
+          ),
+    ];
+    return BigInt.two;
+  }
+
+  @override
+  Future<ProgramRead> readProgram({required String path}) =>
+      (reading = Completer()).future;
+}
+
+/// The app itself, unlocked, with its settings in a folder of the test's.
+/// Its container.
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester,
+  LockCore core, {
+  bool welcomed = true,
+}) async {
+  final dir = Directory.systemTemp.createTempSync('openward-lock-');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  final file = File('${dir.path}/settings.json')
+    ..writeAsStringSync('{"welcomed": $welcomed, "language": "es"}');
+  final container = ProviderContainer(
+    overrides: [
+      openWardProvider.overrideWithValue(core),
+      settingsFileProvider.overrideWithValue(file),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const OpenWardApp()),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+/// Its password typed, the vault opens.
+Future<void> unlock(WidgetTester tester) async {
+  await tester.enterText(
+    find.byKey(const ValueKey('vault.password')),
+    'test password',
+  );
+  await tester.tap(find.byKey(const ValueKey('vault.unlock')));
+  await tester.pumpAndSettle();
+}

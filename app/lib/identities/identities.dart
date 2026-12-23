@@ -18,7 +18,9 @@ class IdentitiesNotifier extends AsyncNotifier<List<IdentityView>> {
     return ref.read(openWardProvider).identities();
   }
 
-  void refresh() => ref.invalidateSelf();
+  void refresh() {
+    if (vaultOpen(ref.read(openWardProvider))) ref.invalidateSelf();
+  }
 }
 
 final identitiesProvider =

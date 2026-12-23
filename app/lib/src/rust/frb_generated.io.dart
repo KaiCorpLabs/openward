@@ -668,6 +668,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WorkspaceView> dco_decode_list_workspace_view(dynamic raw);
 
   @protected
+  LiveWork dco_decode_live_work(dynamic raw);
+
+  @protected
   LocalDocument dco_decode_local_document(dynamic raw);
 
   @protected
@@ -897,6 +900,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<EnvVar>? dco_decode_opt_list_env_var(dynamic raw);
+
+  @protected
+  List<TransferView>? dco_decode_opt_list_transfer_view(dynamic raw);
 
   @protected
   OptionAlt dco_decode_option_alt(dynamic raw);
@@ -1862,6 +1868,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LiveWork sse_decode_live_work(SseDeserializer deserializer);
+
+  @protected
   LocalDocument sse_decode_local_document(SseDeserializer deserializer);
 
   @protected
@@ -2169,6 +2178,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<EnvVar>? sse_decode_opt_list_env_var(SseDeserializer deserializer);
+
+  @protected
+  List<TransferView>? sse_decode_opt_list_transfer_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   OptionAlt sse_decode_option_alt(SseDeserializer deserializer);
@@ -3369,6 +3383,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_live_work(LiveWork self, SseSerializer serializer);
+
+  @protected
   void sse_encode_local_document(LocalDocument self, SseSerializer serializer);
 
   @protected
@@ -3753,6 +3770,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_env_var(
     List<EnvVar>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_transfer_view(
+    List<TransferView>? self,
     SseSerializer serializer,
   );
 

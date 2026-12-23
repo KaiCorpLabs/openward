@@ -6,10 +6,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/security/state.dart';
 import 'package:openward/sftp/remote_edit.dart';
 import 'package:openward/sftp/sftp_controller.dart';
 import 'package:openward/sftp/sftp_view.dart';
 import 'package:openward/sftp/transfers.dart';
+import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/src/rust/frb_generated.dart';
@@ -90,6 +92,66 @@ void main() {
       await edits.check();
       expect(asked, 3);
       expect(app.server.text(_remote), 'and one more');
+    });
+
+    group('with the vault locked', () {
+      void lock() {
+        app
+          ..security = securityView(VaultPhase.locked)
+          ..server.down = _lost;
+      }
+
+      void unlock() {
+        app
+          ..security = securityView(VaultPhase.unlocked)
+          ..server.down = null;
+      }
+
+      setUp(() => app.security = securityView(VaultPhase.unlocked));
+
+      test('waits for it to open', () async {
+        final e = await open();
+        lock();
+        File(e.local).writeAsStringSync('mine, longer');
+        await edits.check();
+        await edits.flush();
+        expect(e.failure, isNull);
+        expect(e.busy, isFalse);
+        expect(app.server.text(_remote), 'one');
+        unlock();
+        await edits.check();
+        expect(app.server.text(_remote), 'mine, longer');
+      });
+
+      for (final (name, cut) in [
+        ('before it is on its way', false),
+        ('halfway', true),
+      ]) {
+        test('$name, it goes on once it opens', () async {
+          var asked = 0;
+          edits.onChangedThere = (_) async {
+            asked++;
+            return false;
+          };
+          final e = await open();
+          cut ? app.onTransfer = lock : app.server.onStat = lock;
+          File(e.local).writeAsStringSync('mine, longer');
+          var done = false;
+          final going = edits.check().whenComplete(() => done = true);
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          expect(done, isFalse, reason: 'not failed: it waits');
+          unlock();
+          await going;
+          expect(e.failure, isNull);
+          expect(e.unsaved, isFalse);
+          expect(app.server.text(_remote), 'mine, longer');
+          // Known to be the same as the server's: the next one just goes.
+          File(e.local).writeAsStringSync('and one more');
+          await edits.check();
+          expect(asked, 0);
+          expect(app.server.text(_remote), 'and one more');
+        });
+      }
     });
 
     test('that failed keeps why, and goes up when tried again', () async {
@@ -358,6 +420,24 @@ void main() {
       await settle(tester);
       expect(app.server.text(_remote), 'mine, longer');
       expect(find.textContaining('notes.txt: subido a las'), findsOneWidget);
+    });
+
+    testWidgets('quitting with the vault locked says how many, and names '
+        'none', (tester) async {
+      await open(tester);
+      await failed(tester);
+      app.security = securityView(VaultPhase.locked);
+      container.read(securityProvider.notifier).sync();
+      for (final (button, quits) in [('Cancelar', false), ('Salir', true)]) {
+        final quit = confirmQuit(here(tester));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('1 archivo remoto tiene'), findsOneWidget);
+        expect(find.textContaining('notes.txt'), findsNothing);
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+        expect(await quit, quits);
+        expect(dialog, findsNothing);
+      }
     });
 
     testWidgets('quitting asks too', (tester) async {
