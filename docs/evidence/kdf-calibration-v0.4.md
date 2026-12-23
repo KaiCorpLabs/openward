@@ -16,23 +16,25 @@ release (`cost_of_each_memory`):
 
 | Pasadas | 64 MiB | 128 MiB | 256 MiB |
 |---|---|---|---|
-| 1 | 31 ms | 94 ms | 375 ms |
-| 2 | 79 ms | 256 ms | 408 ms |
-| 4 | 422 ms | 368 ms | 644 ms |
-| 8 | 623 ms | 678 ms | 1262 ms |
-| 16 | 854 ms | 1573 ms | sin medir: pasa de 2 GiB de trabajo |
+| 1 | 24 ms | 46 ms | 99 ms |
+| 2 | 44 ms | 91 ms | 188 ms |
+| 4 | 87 ms | 180 ms | 376 ms |
+| 8 | 174 ms | 359 ms | 752 ms |
+| 16 | 346 ms | 878 ms | sin medir: pasa de 2 GiB de trabajo |
 
-**Límite de esta tabla:** el Mac estaba en uso, con un 66–69 % de CPU libre y otras
-compilaciones y un emulador en marcha. El ruido se ve (64 MiB × 4 sale más caro que
-128 MiB × 4), así que sirve para el orden de magnitud, no para comparar celdas vecinas.
+Medido con el equipo casi en reposo (82 % de CPU libre, carga media 4). El tiempo es
+proporcional a memoria × pasadas, salvo 128 MiB × 16, que salió más caro de lo que
+le toca. En esas condiciones, **5 de 5 calibraciones** dieron 256 MiB y 7 pasadas, entre
+654 y 671 ms.
 
-**Lo que enseñó el ruido.** Ese día, una de cinco calibraciones se quedó en 256 MiB × 1,
-373 ms, fuera del objetivo: una medida lenta descartaba para siempre todo lo que había
-por encima. La carga solo puede alargar una medida, así que la que descarta algo por
-lenta se hace ahora dos veces y vale la menor
-(`one_slow_moment_does_not_rule_out_what_the_machine_can_do`). Después, **10 de 10
-calibraciones** en el mismo Mac en uso (60–75 % libre) dieron 256 MiB, entre 3 y 7
-pasadas y entre 500 y 979 ms.
+**Lo que enseñó el ruido.** Unas horas antes, con el mismo Mac en uso, los tiempos
+llegaban a multiplicarse por casi cinco y una de cinco calibraciones se quedó en
+256 MiB × 1, 373 ms, fuera del objetivo: una medida lenta descartaba para siempre todo
+lo que había por encima. La carga solo puede alargar una medida, así que la que descarta
+algo por lenta se hace ahora dos veces y vale la menor
+(`one_slow_moment_does_not_rule_out_what_the_machine_can_do`). Con ese arreglo y el Mac
+todavía en uso (60–75 % libre), 10 de 10 dieron 256 MiB, entre 3 y 7 pasadas y entre 500
+y 979 ms.
 
 **Vigencia.** Los parámetros ya no se quedan para siempre: tras desbloquear con
 contraseña, y como mucho una vez por ejecución, si lo que ha tardado dice que el equipo
