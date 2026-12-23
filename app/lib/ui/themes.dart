@@ -4,6 +4,7 @@ import '../core/settings.dart';
 import '../terminal/palette.dart';
 import '../terminal/schemes.dart';
 import 'focus_ring.dart';
+import '../core/platform.dart' show touchFirst;
 import 'tokens.dart';
 
 /// The themes, by id. Grafito, Fósforo, Monitor, Búnker and Marino are
@@ -982,7 +983,9 @@ ThemeData materialTheme(OwTheme ow) {
   final base = ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
-    visualDensity: VisualDensity.compact,
+    visualDensity: OwSize.density,
+    // On a desktop, what Material picks for it.
+    materialTapTargetSize: touchFirst ? MaterialTapTargetSize.padded : null,
     fontFamily: ow.fonts.ui,
     scaffoldBackgroundColor: c.surface,
     canvasColor: c.raised,
@@ -1040,7 +1043,7 @@ ThemeData materialTheme(OwTheme ow) {
     textTheme: text,
     iconTheme: IconThemeData(color: c.textMuted, size: 18),
     inputDecorationTheme: InputDecorationTheme(
-      isDense: true,
+      isDense: OwSize.dense,
       filled: true,
       fillColor: c.raised,
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -1061,8 +1064,8 @@ ThemeData materialTheme(OwTheme ow) {
       style: FilledButton.styleFrom(
         backgroundColor: c.primary,
         foregroundColor: c.onPrimary,
-        // 28 once the compact density takes its 8 off.
-        minimumSize: const Size(0, 36),
+        // On a desktop, 28 once the compact density takes its 8 off.
+        minimumSize: Size(0, OwSize.control(36)),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: control,
         textStyle: TextStyle(
@@ -1076,8 +1079,8 @@ ThemeData materialTheme(OwTheme ow) {
       style:
           OutlinedButton.styleFrom(
             foregroundColor: c.text,
-            // 28 once the compact density takes its 8 off.
-            minimumSize: const Size(0, 36),
+            // On a desktop, 28 once the compact density takes its 8 off.
+            minimumSize: Size(0, OwSize.control(36)),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             shape: control,
             textStyle: TextStyle(
@@ -1095,7 +1098,7 @@ ThemeData materialTheme(OwTheme ow) {
       style:
           TextButton.styleFrom(
             foregroundColor: c.text,
-            minimumSize: const Size(0, 36),
+            minimumSize: Size(0, OwSize.control(36)),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             shape: control,
           ).copyWith(
@@ -1115,7 +1118,7 @@ ThemeData materialTheme(OwTheme ow) {
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         foregroundColor: c.textMuted,
-        minimumSize: const Size(36, 36),
+        minimumSize: Size.square(OwSize.control(36)),
         shape: RoundedRectangleBorder(borderRadius: radius),
       ).copyWith(side: ringedSide(c)),
     ),
@@ -1197,7 +1200,7 @@ ThemeData materialTheme(OwTheme ow) {
         ),
         side: WidgetStatePropertyAll(BorderSide(color: c.control)),
         shape: WidgetStatePropertyAll(control),
-        visualDensity: VisualDensity.compact,
+        visualDensity: OwSize.density,
       ),
     ),
     snackBarTheme: SnackBarThemeData(

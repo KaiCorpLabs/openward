@@ -546,7 +546,7 @@ class _StartPageState extends ConsumerState<StartPage> {
                     : IconButton(
                         key: ValueKey('recent.log.${r.where}'),
                         tooltip: l.logSeeIt,
-                        visualDensity: VisualDensity.compact,
+                        visualDensity: OwSize.density,
                         onPressed: () => openLogById(context, ref, log.id),
                         icon: Icon(Icons.subject, size: 16, color: c.textMuted),
                       ),
@@ -730,7 +730,7 @@ class _StartPageState extends ConsumerState<StartPage> {
               borderRadius: BorderRadius.circular(context.ow.shape.radius),
               onTap: () => showShortcuts(context),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 28),
+                constraints: BoxConstraints(minHeight: OwSize.control(28)),
                 padding: const EdgeInsets.symmetric(
                   horizontal: OwSpace.s1,
                   vertical: OwSpace.s1,
@@ -1281,7 +1281,7 @@ class _OpenTunnels extends ConsumerWidget {
                     key: ValueKey('start.tunnel.stop.${t.spec.label}'),
                     onPressed: () => board.close(t.id),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 30),
+                      minimumSize: Size(0, OwSize.control(30)),
                       foregroundColor: c.text,
                     ),
                     child: Text(l.stopAction),

@@ -125,9 +125,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final l = context.l10n;
     final actions = _actions;
     final empty = library.hosts.isEmpty && library.groups.isEmpty;
+    // A phone on its side: the library scrolls with the rest.
+    final short = widget.inDrawer && shortLayout(context);
     final Widget body;
     if (empty) {
-      body = _Empty(onNew: () => actions.editHost(), onImport: actions.import);
+      final none = _Empty(
+        onNew: () => actions.editHost(),
+        onImport: actions.import,
+      );
+      body = short ? ListView(children: [none, const _Library()]) : none;
     } else if (results != null && results.isEmpty) {
       final target = _typed(_search.text);
       body = Padding(
@@ -188,6 +194,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                 ),
                 ..._favorites(library, sessions, start),
                 ..._recent(library, sessions, start),
+                if (short) ...const [_HostsEntry(), _Library()],
               ],
             );
     }
@@ -212,8 +219,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
             ),
           ),
           Expanded(child: body),
-          if (!empty) const _HostsEntry(),
-          const _Library(),
+          if (!short) ...[if (!empty) const _HostsEntry(), const _Library()],
           Container(
             padding: const EdgeInsets.all(OwSpace.s6),
             decoration: BoxDecoration(
@@ -686,7 +692,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               // when it was last used.
               if (hovered)
                 SizedBox.square(
-                  dimension: 28,
+                  dimension: OwSize.control(28),
                   child: IconButton(
                     key: ValueKey('host.favorite.${h.label}'),
                     tooltip: h.favorite == null
@@ -751,7 +757,8 @@ class _SectionHeader extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(ow.shape.radius),
           onTap: onToggle,
-          child: Padding(
+          child: Container(
+            constraints: BoxConstraints(minHeight: OwSize.control(0)),
             padding: const EdgeInsets.fromLTRB(
               OwSpace.s4,
               OwSpace.s6,
@@ -886,7 +893,11 @@ class _OpenRow extends ConsumerWidget {
             d.globalPosition.dy,
           ),
           items: [
-            PopupMenuItem(value: close, height: 36, child: Text(closeText)),
+            PopupMenuItem(
+              value: close,
+              height: OwSize.control(36),
+              child: Text(closeText),
+            ),
           ],
         );
         action?.call();
@@ -905,7 +916,7 @@ class _OpenRow extends ConsumerWidget {
                 items: [
                   PopupMenuItem(
                     value: close,
-                    height: 36,
+                    height: OwSize.control(36),
                     child: Text(closeText),
                   ),
                 ],
@@ -937,7 +948,7 @@ class _OpenRow extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(ow.shape.radius + 2),
                 onTap: open,
                 child: SizedBox(
-                  height: 32,
+                  height: OwSize.control(32),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: OwSpace.s4),
                     child: Row(
@@ -1082,7 +1093,8 @@ class _HostsEntry extends ConsumerWidget {
                 borderRadius: radius,
                 onTap: () =>
                     ref.read(tabsProvider.notifier).openPage(PageKind.hosts),
-                child: Padding(
+                child: Container(
+                  constraints: BoxConstraints(minHeight: OwSize.control(0)),
                   padding: const EdgeInsets.symmetric(
                     horizontal: OwSpace.s5,
                     vertical: OwSpace.s4,
@@ -1546,7 +1558,7 @@ class _LibraryButton extends StatelessWidget {
               onTap: onPressed,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: heightForText(context, 30),
+                  minHeight: heightForText(context, OwSize.control(30)),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(

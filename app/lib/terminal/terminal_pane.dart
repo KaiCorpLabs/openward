@@ -235,6 +235,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
           return;
         }
         r.setFocused(focusNode.hasFocus);
+        if (_input?.attached ?? false) {
+          _input!.updateConfig(_inputConfiguration());
+        }
         _wake();
       });
     }
@@ -374,7 +377,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   void _layout(BoxConstraints c, TerminalRenderer r) {
     final m = r.metrics;
     final cols = math.max(10, (c.maxWidth / m.width).floor());
-    final rows = math.max(4, (c.maxHeight / m.height).floor());
+    // On a phone never more lines than fit: over its keyboard, the last
+    // one, where one types, would be out of sight.
+    final rows = math.max(touchFirst ? 2 : 4, (c.maxHeight / m.height).floor());
     if (cols == _cols && rows == _rows) return;
     final first = _cols == 0;
     _cols = cols;
@@ -596,25 +601,25 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         PopupMenuItem(
           enabled: hasSelection,
           value: _copy,
-          height: 34,
+          height: OwSize.control(34),
           child: _MenuRow(l.copy, '${key}C'),
         ),
         if (!widget.readOnly)
           PopupMenuItem(
             value: _paste,
-            height: 34,
+            height: OwSize.control(34),
             child: _MenuRow(l.paste, '${key}V'),
           ),
         const PopupMenuDivider(),
         PopupMenuItem(
           value: _c.openFind,
-          height: 34,
+          height: OwSize.control(34),
           child: _MenuRow(l.findEllipsis, '${key}F'),
         ),
         if (!widget.readOnly) ...[
           PopupMenuItem(
             value: () => showSnippetPalette(context),
-            height: 34,
+            height: OwSize.control(34),
             child: _MenuRow(
               l.snippetsEllipsis,
               macShortcuts ? '⌘⇧S' : '${key}S',
@@ -624,20 +629,20 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
           PopupMenuItem(
             key: const ValueKey('terminal.clearScrollback'),
             value: _session.clearHistory,
-            height: 34,
+            height: OwSize.control(34),
             child: _MenuRow(l.clearScrollback, ''),
           ),
         ],
         const PopupMenuDivider(),
         PopupMenuItem(
           value: _session.selectAll,
-          height: 34,
+          height: OwSize.control(34),
           child: _MenuRow(l.selectAllText, macShortcuts ? '⌘A' : ''),
         ),
         PopupMenuItem(
           enabled: hasSelection,
           value: _session.clearSelection,
-          height: 34,
+          height: OwSize.control(34),
           child: _MenuRow(l.clearSelection, ''),
         ),
         ...?widget.paneMenu?.call(context),
@@ -730,29 +735,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       _input!.show();
       return;
     }
-    _input = TextInput.attach(
-      this,
-      TextInputConfiguration(
-        viewId: View.of(context).viewId,
-        // Android's keyboards compose whole words before handing them
-        // over, which a shell needs at once (Tab, a single key for less):
-        // as a visible password nothing composes, as Termux does. CJK
-        // input methods then type Latin; docs/plan/movil.md.
-        inputType: Platform.isAndroid
-            ? TextInputType.visiblePassword
-            : TextInputType.multiline,
-        // Not `newline`: with it iOS and macOS say that Return was pressed
-        // and insert the line break too, two Enters for the program. With
-        // this one, [performAction] is all there is.
-        inputAction: TextInputAction.done,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableIMEPersonalizedLearning: false,
-        smartDashesType: SmartDashesType.disabled,
-        smartQuotesType: SmartQuotesType.disabled,
-        keyboardAppearance: Brightness.dark,
-      ),
-    );
+    _input = TextInput.attach(this, _inputConfiguration());
     _value = _idle(_placeholders.first);
     _held = _value.text;
     _left = null;
@@ -762,6 +745,30 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       ..show();
     _updateImeRects();
   }
+
+  TextInputConfiguration _inputConfiguration() => TextInputConfiguration(
+    viewId: View.of(context).viewId,
+    // Android's keyboards compose whole words before handing them
+    // over, which a shell needs at once (Tab, a single key for less):
+    // as a visible password nothing composes, as Termux does. CJK
+    // input methods then type Latin; docs/plan/movil.md.
+    inputType: Platform.isAndroid
+        ? TextInputType.visiblePassword
+        : TextInputType.multiline,
+    // Not `newline`: with it iOS and macOS say that Return was pressed
+    // and insert the line break too, two Enters for the program. With
+    // this one, [performAction] is all there is.
+    inputAction: TextInputAction.done,
+    autocorrect: false,
+    enableSuggestions: false,
+    enableIMEPersonalizedLearning: false,
+    smartDashesType: SmartDashesType.disabled,
+    smartQuotesType: SmartQuotesType.disabled,
+    // iOS: a light keyboard under a light terminal.
+    keyboardAppearance: ThemeData.estimateBrightnessForColor(
+      _renderer?.palette.background ?? context.ow.terminal.background,
+    ),
+  );
 
   @override
   TextEditingValue? get currentTextEditingValue => _value;
@@ -1016,29 +1023,16 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   }
 
   /// Sends the first character of [typed] with the key bar's Ctrl or Alt
-  /// and returns the rest. A letter goes as its key, so the encoder makes
-  /// what the program asked for (Ctrl+C, Alt+B); anything else with Alt
-  /// is Esc and the character, as `meta sends escape`.
+  /// and returns the rest ([applySticky]). When they can do nothing with it
+  /// it is typed as it is, and they stay held.
   String _withSticky(String typed) {
-    final mods = stickyMods.take();
-    final first = String.fromCharCode(typed.runes.first);
-    final rest = typed.substring(first.length);
-    final hid = hidForChar(first);
-    final upper = first != first.toLowerCase();
-    if (hid != 0) {
-      _sendKey(
-        hid,
-        mods: mods | (upper ? Mods.shift : 0),
-        text: first,
-        unshifted: first.toLowerCase().codeUnitAt(0),
-      );
-      return rest;
+    final out = applySticky(typed, stickyMods.value);
+    if (out == null) return typed;
+    stickyMods.take();
+    for (final k in out.keys) {
+      _sendKey(k.hid, mods: k.mods, text: k.text, unshifted: k.unshifted);
     }
-    if (mods & Mods.alt != 0) {
-      _sendKey(Hid.escape);
-      return typed;
-    }
-    return typed;
+    return out.text;
   }
 
   // ---------------------------------------------------------------- touch
@@ -1134,10 +1128,11 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     }
     if (_touchMoved) return;
     if (DateTime.now().difference(_touchAt) > kLongPressTimeout) return;
-    // A tap: a link opens; a selection goes; otherwise the keyboard.
+    // A tap: a link says where it leads; a selection goes; otherwise the
+    // keyboard.
     final link = _session.linkAt(x: e.localPosition.dx, y: e.localPosition.dy);
     if (link != null) {
-      unawaited(openTerminalLink(context, link.url));
+      unawaited(showLinkSheet(context, link));
       return;
     }
     if (_session.selectionText()?.isNotEmpty ?? false) {

@@ -66,26 +66,32 @@ final stickyMods = StickyMods();
 /// The keys a phone's keyboard lacks, over it (ARCHITECTURE §3.4): Esc,
 /// Tab, Ctrl and Alt (sticky), the arrows, the symbols shells use most,
 /// paging, paste and the keyboard itself. It scrolls sideways when the
-/// screen is narrow.
+/// screen is narrow, and its keys are as big as a finger needs.
 class KeyBar extends StatelessWidget {
-  const KeyBar({required this.controller, super.key});
+  const KeyBar({required this.controller, this.keyboard = false, super.key});
 
   final TerminalController controller;
+
+  /// The system's keyboard is up: the last key closes it. Told from over
+  /// the Scaffold, which keeps its height from what it holds.
+  final bool keyboard;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final c = context.ow.colors;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-    void key(int hid) {
-      unawaited(HapticFeedback.selectionClick());
-      controller.keyBar?.barKey(hid, stickyMods.take());
-    }
-
-    void text(String s) {
-      unawaited(HapticFeedback.selectionClick());
-      controller.keyBar?.barText(s);
-    }
+    void key(int hid, int mods) => controller.keyBar?.barKey(hid, mods);
+    void text(String s) => controller.keyBar?.barText(s);
+    // A key of the keyboard: it takes Ctrl and Alt with it.
+    _Key press(int hid, String semantics, {String? label, IconData? icon}) =>
+        _Key(
+          label: label,
+          icon: icon,
+          semantics: semantics,
+          mods: stickyMods.take,
+          onPress: (mods) => key(hid, mods),
+          repeat: icon != null,
+        );
 
     return Material(
       key: const ValueKey('keyBar'),
@@ -95,83 +101,56 @@ class KeyBar extends StatelessWidget {
           border: Border(top: BorderSide(color: c.border)),
         ),
         child: SizedBox(
-          height: 44,
+          // The keys, and a little air over and under them.
+          height: OwSize.touch + 2 * OwSpace.s2,
           child: ListenableBuilder(
             listenable: stickyMods,
             builder: (context, _) => ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: OwSpace.s2),
               children: [
-                _Key(
-                  label: 'Esc',
-                  semantics: 'Escape',
-                  onTap: () => key(Hid.escape),
-                ),
-                _Key(label: 'Tab', semantics: 'Tab', onTap: () => key(Hid.tab)),
+                press(Hid.escape, 'Escape', label: 'Esc'),
+                press(Hid.tab, 'Tab', label: 'Tab'),
                 _Key(
                   label: 'Ctrl',
                   semantics: l.keyBarCtrl,
                   held: stickyMods.held(Mods.ctrl),
                   locked: stickyMods.locked(Mods.ctrl),
-                  onTap: () => stickyMods.tap(Mods.ctrl),
+                  onPress: (_) => stickyMods.tap(Mods.ctrl),
                 ),
                 _Key(
                   label: 'Alt',
                   semantics: l.keyBarAlt,
                   held: stickyMods.held(Mods.alt),
                   locked: stickyMods.locked(Mods.alt),
-                  onTap: () => stickyMods.tap(Mods.alt),
+                  onPress: (_) => stickyMods.tap(Mods.alt),
                 ),
-                _Key(
+                press(
+                  Hid.arrowLeft,
+                  l.keyBarLeft,
                   icon: Icons.keyboard_arrow_left,
-                  semantics: l.keyBarLeft,
-                  onTap: () => key(Hid.arrowLeft),
-                  repeat: true,
                 ),
-                _Key(
-                  icon: Icons.keyboard_arrow_up,
-                  semantics: l.keyBarUp,
-                  onTap: () => key(Hid.arrowUp),
-                  repeat: true,
-                ),
-                _Key(
+                press(Hid.arrowUp, l.keyBarUp, icon: Icons.keyboard_arrow_up),
+                press(
+                  Hid.arrowDown,
+                  l.keyBarDown,
                   icon: Icons.keyboard_arrow_down,
-                  semantics: l.keyBarDown,
-                  onTap: () => key(Hid.arrowDown),
-                  repeat: true,
                 ),
-                _Key(
+                press(
+                  Hid.arrowRight,
+                  l.keyBarRight,
                   icon: Icons.keyboard_arrow_right,
-                  semantics: l.keyBarRight,
-                  onTap: () => key(Hid.arrowRight),
-                  repeat: true,
                 ),
                 for (final s in const ['|', '~', '/', '-', '_', r'$', '*', ':'])
-                  _Key(label: s, semantics: s, onTap: () => text(s)),
-                _Key(
-                  label: l.keyBarHome,
-                  semantics: l.keyBarHome,
-                  onTap: () => key(Hid.home),
-                ),
-                _Key(
-                  label: l.keyBarEnd,
-                  semantics: l.keyBarEnd,
-                  onTap: () => key(Hid.end),
-                ),
-                _Key(
-                  label: l.keyBarPageUp,
-                  semantics: l.keyBarPageUp,
-                  onTap: () => key(Hid.pageUp),
-                ),
-                _Key(
-                  label: l.keyBarPageDown,
-                  semantics: l.keyBarPageDown,
-                  onTap: () => key(Hid.pageDown),
-                ),
+                  _Key(label: s, semantics: s, onPress: (_) => text(s)),
+                press(Hid.home, l.keyBarHome, label: l.keyBarHome),
+                press(Hid.end, l.keyBarEnd, label: l.keyBarEnd),
+                press(Hid.pageUp, l.keyBarPageUp, label: l.keyBarPageUp),
+                press(Hid.pageDown, l.keyBarPageDown, label: l.keyBarPageDown),
                 _Key(
                   icon: Icons.content_paste,
                   semantics: l.paste,
-                  onTap: () => controller.keyBar?.barPaste(),
+                  onPress: (_) => controller.keyBar?.barPaste(),
                 ),
                 _Key(
                   key: const ValueKey('keyBar.keyboard'),
@@ -181,7 +160,8 @@ class KeyBar extends StatelessWidget {
                   semantics: keyboard
                       ? l.keyBarHideKeyboard
                       : l.keyBarShowKeyboard,
-                  onTap: () => controller.keyBar?.barKeyboard(show: !keyboard),
+                  onPress: (_) =>
+                      controller.keyBar?.barKeyboard(show: !keyboard),
                 ),
               ],
             ),
@@ -195,7 +175,8 @@ class KeyBar extends StatelessWidget {
 class _Key extends StatefulWidget {
   const _Key({
     required this.semantics,
-    required this.onTap,
+    required this.onPress,
+    this.mods,
     this.label,
     this.icon,
     this.held = false,
@@ -207,7 +188,13 @@ class _Key extends StatefulWidget {
   final String? label;
   final IconData? icon;
   final String semantics;
-  final VoidCallback onTap;
+
+  /// Pressed, with the [Mods] that [mods] gave it.
+  final void Function(int mods) onPress;
+
+  /// Ctrl and Alt for this press, asked for once: held down, the key goes
+  /// on with the same.
+  final int Function()? mods;
   final bool held;
   final bool locked;
 
@@ -219,20 +206,38 @@ class _Key extends StatefulWidget {
 }
 
 class _KeyState extends State<_Key> {
-  bool _repeating = false;
+  static const _repeatAfter = Duration(milliseconds: 350);
+  static const _repeatEvery = Duration(milliseconds: 60);
 
-  Future<void> _repeat() async {
-    _repeating = true;
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    while (_repeating && mounted) {
-      widget.onTap();
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-    }
+  Timer? _repeating;
+
+  void _press() {
+    unawaited(HapticFeedback.selectionClick());
+    final mods = widget.mods?.call() ?? 0;
+    widget.onPress(mods);
+    if (!widget.repeat) return;
+    _repeating?.cancel();
+    _repeating = Timer(_repeatAfter, () {
+      _again(mods);
+      _repeating = Timer.periodic(_repeatEvery, (_) => _again(mods));
+    });
+  }
+
+  void _again(int mods) {
+    // A call or the app switcher can take the finger without a word.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return _stop();
+    widget.onPress(mods);
+  }
+
+  void _stop() {
+    _repeating?.cancel();
+    _repeating = null;
   }
 
   @override
   void dispose() {
-    _repeating = false;
+    _stop();
     super.dispose();
   }
 
@@ -253,39 +258,41 @@ class _KeyState extends State<_Key> {
         child: Material(
           color: on ? c.primary : c.control,
           borderRadius: BorderRadius.circular(ow.shape.radius),
+          // An arrow goes as the finger lands, not as it leaves. Through
+          // the tap's gesture and not the bare pointer: it waits a moment
+          // while the finger may be scrolling the bar, and scrolling, or
+          // the system taking the touch away, cancels it.
           child: InkWell(
             borderRadius: BorderRadius.circular(ow.shape.radius),
-            onTap: widget.onTap,
-            child: GestureDetector(
-              onLongPressStart: widget.repeat ? (_) => _repeat() : null,
-              onLongPressEnd: widget.repeat ? (_) => _repeating = false : null,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 40),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
-                  child: Center(
-                    child: ExcludeSemantics(
-                      child: widget.icon != null
-                          ? Icon(
-                              widget.icon,
-                              size: 20,
+            onTap: widget.repeat ? _stop : _press,
+            onTapDown: widget.repeat ? (_) => _press() : null,
+            onTapCancel: widget.repeat ? _stop : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: OwSize.touch),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
+                child: Center(
+                  child: ExcludeSemantics(
+                    child: widget.icon != null
+                        ? Icon(
+                            widget.icon,
+                            size: 20,
+                            color: on ? c.onPrimary : c.text,
+                          )
+                        : Text(
+                            widget.label!,
+                            style: TextStyle(
+                              fontFamily: ow.fonts.mono,
+                              fontSize: OwText.title,
+                              fontWeight: widget.locked
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              decoration: widget.locked
+                                  ? TextDecoration.underline
+                                  : null,
                               color: on ? c.onPrimary : c.text,
-                            )
-                          : Text(
-                              widget.label!,
-                              style: TextStyle(
-                                fontFamily: ow.fonts.mono,
-                                fontSize: OwText.title,
-                                fontWeight: widget.locked
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                decoration: widget.locked
-                                    ? TextDecoration.underline
-                                    : null,
-                                color: on ? c.onPrimary : c.text,
-                              ),
                             ),
-                    ),
+                          ),
                   ),
                 ),
               ),

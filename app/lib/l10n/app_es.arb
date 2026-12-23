@@ -2154,6 +2154,19 @@
       }
     }
   },
+  "linkSheetTitle": "¿Abrir este enlace?",
+  "@linkSheetTitle": {
+    "description": "Hoja que sale al tocar un enlace del terminal en el teléfono. Debajo va la dirección real."
+  },
+  "linkSheetMisleads": "Cuidado: el texto dice «{text}», pero lleva a otro sitio.",
+  "@linkSheetMisleads": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "linkOpen": "Abrir",
   "linkNotOpened": "Los enlaces «{scheme}:» no se abren desde el terminal.",
   "@linkNotOpened": {
     "placeholders": {
@@ -5142,6 +5155,22 @@
   "mobileSmallerText": "Letra más pequeña",
   "vaultFaceId": "Face ID o Touch ID",
   "vaultBiometricAndroid": "Huella o rostro",
+  "mobileSaveFailed": "No se ha podido guardar {name} ahí.",
+  "@mobileSaveFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mobileSavedTo": "Guardado: {name}.",
+  "@mobileSavedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "mobileSaveTo": "Guardar en…",
   "mobileImportFiles": "Importar archivos del teléfono…",
   "vaultDeviceWarningMobile": "Protección temporal: cifrado con una clave guardada en el llavero de este teléfono (Keychain en iOS, Keystore en Android). Quien pueda desbloquear el teléfono podrá abrirlo. Si borras la app o cambias de teléfono sin contraseña ni kit, no podrás recuperar el vault. Crea una contraseña y guarda el kit para recuperarlo en otro equipo y hacer copias.",

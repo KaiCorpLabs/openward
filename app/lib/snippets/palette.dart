@@ -210,7 +210,7 @@ class _PaletteState extends ConsumerState<_Palette> {
                         },
                         style: TextButton.styleFrom(
                           textStyle: smallButtonText(context),
-                          visualDensity: VisualDensity.compact,
+                          visualDensity: OwSize.density,
                         ),
                         child: Text(l.manageSnippets),
                       ),

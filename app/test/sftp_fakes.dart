@@ -12,6 +12,7 @@ import 'package:openward/sftp/sftp_controller.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
+import 'package:openward/src/rust/api/vault.dart' show ProtocolKind;
 import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
 import 'package:flutter_test/flutter_test.dart' show Fake;
@@ -182,6 +183,26 @@ class SftpOpenWard extends FakeOpenWard {
     return id;
   }
 }
+
+/// The server answers.
+final sftpConnected = event(
+  SessionEventKind.connected,
+  connected: const ConnectedView(
+    protocol: ProtocolKind.ssh,
+    mosh: false,
+    host: '10.0.0.1',
+    port: 22,
+    kex: 'mlkem768x25519-sha256',
+    postQuantum: true,
+    cipher: 'aes256-gcm@openssh.com',
+    hostKeyAlgorithm: 'ssh-ed25519',
+    fingerprint: 'SHA256:x',
+    trust: TrustKind.known,
+    ca: '',
+    hops: 0,
+    connectMs: 1,
+  ),
+);
 
 /// Opens an SFTP tab on `app`'s server, in front.
 SftpController openSftpTab(ProviderContainer container) {

@@ -3,10 +3,7 @@
     <string name="unlock_title">Unlock OpenWard</string>
     <string name="unlock_subtitle">Your vault\'s key is kept in this phone\'s Keystore.</string>
     <string name="unlock_password">Use the password</string>
-    <string name="sessions_channel">Open sessions</string>
-    <plurals name="sessions_open">
-        <item quantity="one">%d session open</item>
-        <item quantity="other">%d sessions open</item>
-    </plurals>
-    <string name="sessions_text">OpenWard keeps them connected in the background.</string>
+    <string name="sessions_channel">Background activity</string>
+    <string name="sessions_text">OpenWard keeps it going in the background.</string>
+    <string name="files_summary">SFTP files on this phone</string>
 </resources>

@@ -27,25 +27,27 @@
 - **Android:** `HOME` y `TMPDIR` apuntan a las carpetas de la app antes de cargar el núcleo; sin ellas, `~/.ssh`, `known_hosts` y los temporales no tenían dónde ir.
 
 **Interfaz.**
-- **Teléfono** (menos de 720 de ancho en Android o iOS):
+- **Teléfono** (lado corto de menos de 600 en Android o iOS, también girado):
   - una barra superior: menú, el título de la pestaña (un toque lista todas, con «Inicio»), buscar, número de pestañas y un menú de acciones;
   - la barra lateral entera en un cajón;
-  - debajo de una sesión, la **barra de teclas** (`terminal/key_bar.dart`): Esc, Tab, Ctrl y Alt fijos (un toque, la siguiente tecla; dos, hasta soltarlos), flechas que se repiten, `| ~ / - _ $ * :`, Inicio, Fin, RePág, AvPág, pegar y el teclado.
-- Las tabletas anchas conservan la ventana de escritorio con los mismos cambios táctiles.
+  - debajo de una sesión, la **barra de teclas** (`terminal/key_bar.dart`): Esc, Tab, Ctrl y Alt fijos (un toque, la siguiente tecla; dos, hasta soltarlos), flechas que se repiten, `| ~ / - _ $ * :`, Inicio, Fin, RePág, AvPág, pegar y el teclado. Las teclas miden 44 y la fila se desplaza;
+  - **girado**, lo que no es imprescindible deja su sitio: al escribir en una sesión se van la barra superior y la de estado, el SFTP esconde el filtro, los títulos y su barra, la cola se abre encima, y en Hosts y Registros la cabecera se desplaza con la lista.
+- Las tabletas (lado corto de 600 o más) conservan la ventana de escritorio con los mismos cambios táctiles y la barra de teclas.
 - **Táctil, en todas partes:**
+  - lo que se toca mide 44 por lo menos (`OwSize.touch`), y `test/touch_size_test.dart` lo mide pantalla a pantalla;
   - un toque conecta un host (en escritorio, doble clic) y abre una carpeta del SFTP;
   - mantener pulsado es el clic derecho (menús de hosts, archivos y terminal);
   - arrastrar desplaza la lista: se desactivan los arrastres de filas y pestañas, que competían con el desplazamiento.
 - **Terminal:**
-  - un toque abre el teclado, o un enlace;
+  - un toque abre el teclado; sobre un enlace, una hoja con la dirección entera antes de abrirla;
   - mantener pulsado empieza una selección, que el dedo extiende, y al soltar sale el menú de copiar y pegar;
   - pellizcar cambia el tamaño de letra;
   - en Android el teclado del sistema va como «contraseña visible», para que no componga palabras enteras antes de entregarlas (ver limitaciones);
   - en iOS el campo de texto del motor conserva el coreano mientras se escribe, porque su teclado forma las sílabas borrando y reescribiendo la última letra. Se vacía con cualquier otra cosa: un espacio, un símbolo, Intro o una tecla de la barra.
 - **SFTP:**
   - un lado cada vez, con un selector;
-  - el lado local es la carpeta de la app: «En mi iPhone › OpenWard» en Archivos (iOS) y la carpeta externa de la app en Android;
-  - «Importar archivos del teléfono…» y «Guardar en…» pasan por los selectores del sistema;
+  - el lado local es la carpeta de la app: «En mi iPhone › OpenWard» en Archivos (iOS) y «OpenWard» en el selector y en la app Archivos de Android (`FilesProvider.kt`, que solo enseña esa carpeta);
+  - «Importar archivos del teléfono…» y «Guardar en…» pasan por los selectores del sistema; importar un nombre que ya está guarda los dos;
   - no hay «Abrir» ni «Abrir con», porque no hay programas a los que pasar el archivo.
 - **«Guardar como»:** el kit de recuperación, las copias del vault, exportar un registro y exportar una clave escriben en una carpeta temporal de la app y la entregan al selector del sistema (`core/save_file.dart` y el canal `openward/files`). La copia temporal se borra se guarde o no.
 - **Claves:** elegir un archivo de clave en un teléfono la importa al vault, porque el sistema solo da una copia temporal. Ocultos en móvil:
@@ -58,7 +60,7 @@
 
 **Nativo.**
 - `openward/security`: el vault se bloquea al apagarse la pantalla (Android) o al bloquearse el dispositivo (iOS, si tiene código), igual que con el bloqueo del sistema en escritorio. En iOS, la captura del selector de apps muestra una portada negra. iOS no avisa del bloqueo a una app ya suspendida: al volver, la portada sigue puesta hasta que el núcleo comprueba si se cumplió el tiempo sin uso («resume») y el resultado está en la pantalla; si se cumplió, lo primero que se ve es ya la pantalla de bloqueo. Se pregunta al activarse la app, no al entrar en primer plano, porque hasta entonces Flutter no tiene dónde dibujar. Con el bloqueo automático en «Nunca», o si vuelve antes de ese tiempo, el vault sigue abierto.
-- `openward/sessions`: con sesiones abiertas, Android mantiene un servicio en primer plano con una notificación («N sesiones abiertas»), de tipo `specialUse`; en iOS se pide el tiempo que el sistema da en segundo plano. Después, la reconexión automática y tmux reanudan.
+- `openward/sessions`: mientras haya algo en marcha (sesiones, copias del SFTP o túneles), Android mantiene un servicio en primer plano con una notificación que lo dice, de tipo `specialUse`, y Atrás en la ventana principal deja la app en segundo plano en vez de cerrarla; en iOS se pide el tiempo que el sistema da en segundo plano. Después, la reconexión automática y tmux reanudan.
 - `openward/files`: el selector de documentos de cada sistema.
 - Android no hace copia de seguridad ni migración a otro teléfono de los datos de la app (`allowBackup=false` y `data_extraction_rules.xml`), porque el vault viajaría sin la clave del Keystore que lo abre con «Más tarde».
 
@@ -94,6 +96,9 @@
 cd app
 # Compila el núcleo para el destino y lo empaqueta
 fvm flutter build apk --debug --target-platform android-arm64
+# La de release pasa por R8, que quita lo que solo llama el núcleo si no se le dice
+fvm flutter build apk --release --target-platform android-arm64
+../.github/scripts/check-android-release.sh build/app/outputs/flutter-apk/app-release.apk
 fvm flutter build ios --simulator --debug
 
 # Con los servidores S2 (spikes/s2-ssh/servers/up.sh)
@@ -104,18 +109,21 @@ fvm flutter test integration_test/mobile_test.dart -d emulator-5554 \
   --dart-define=S2_HOST=10.0.2.2 --dart-define=S2_KEY_B64=$(base64 < $S2/id_ed25519 | tr -d '\n')
 ```
 
-`mobile_test.dart` prueba tres cosas:
+`mobile_test.dart` prueba cuatro cosas:
 - la estructura de teléfono: cajón, un toque conecta, lista de pestañas, «Inicio», barra de teclas y menú al mantener pulsado;
-- una sesión SSH real tecleada con la barra, con Ctrl fijo + C que interrumpe un `sleep`;
+- la misma estructura a 800×360, con la barra de teclas entera a la vista;
+- una sesión SSH real tecleada con la barra, con Ctrl fijo + C que interrumpe un `sleep` y Ctrl + ] que llega como `^]`;
 - el vault protegido con el llavero del teléfono: bloquearlo y volver a abrirlo, que solo se prueba en iOS y Android.
 
 En macOS prueba la estructura de teléfono con `Device.debugMobile`; está en `tool/ci.sh` junto a las builds de Android e iOS.
 
 Resultado registrado en #69 el 2026-11-13 (simulador/emulador; no dispositivo físico): 3 de 3 en el iPhone 17 Pro (iOS 26.5, simulador), 3 de 3 en un emulador Android 15 arm64 y 2 de 2 en macOS (el caso del llavero se salta allí). A mano, en el emulador: onboarding con «Más tarde», reinicio y desbloqueo con el Keystore, conexión rápida con confirmación de la clave del host, contraseña, comandos y permiso de notificaciones.
 
+Con los cambios del hito Q2, el 2026-12-23: 4 de 4 en el simulador de iPhone (iOS 26.5) y en un emulador Android 15.
+
 ### Cobertura de la CI
 
-- en Actions, el núcleo completo para Android con el NDK del runner y el APK de depuración. iOS, sin Xcode, solo con lo que no compila C;
+- en Actions, el núcleo completo para Android con el NDK del runner y el APK de release, y que `VaultKeystore` sigue en él después de R8. iOS, sin Xcode, solo con lo que no compila C;
 - en local, `tool/ci.sh` comprueba el núcleo completo para los cuatro destinos y construye las dos apps en el modo completo.
 
 ## Limitaciones conocidas

@@ -7,16 +7,17 @@ import UIKit
 ///   snapshot is taken of a plain cover, never of a terminal. Back in front,
 ///   the cover stays until the vault has looked at the time ("resume"):
 ///   nothing ran while iOS had the app suspended, its timer neither.
-/// - `openward/sessions`: with sessions open, the app asks iOS for the time
-///   it gives to finish in the background. iOS suspends the sockets after
-///   that; the sessions then reconnect, and tmux resumes them
-///   (ARCHITECTURE §3.7).
+/// - `openward/sessions`: with something going on (sessions, transfers,
+///   tunnels), the app asks iOS for the time it gives to finish in the
+///   background. iOS suspends the sockets after that; the sessions then
+///   reconnect, and tmux resumes them (ARCHITECTURE §3.7).
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var security: FlutterMethodChannel?
   private var securityReady = false
   private var suspendPending = false
-  private var sessions = 0
+  /// Sessions, transfers and tunnels going on (`SessionKeeper`).
+  private var live = 0
   private var background: UIBackgroundTaskIdentifier = .invalid
   private var covers: [ObjectIdentifier: UIView] = [:]
   /// Counts the times it comes and goes: an answer to an earlier one
@@ -74,8 +75,8 @@ import UIKit
       guard let self else { return result(nil) }
       switch call.method {
       case "count":
-        self.sessions = (call.arguments as? Int) ?? 0
-        if self.sessions == 0 { self.endBackground() }
+        self.live = ((call.arguments as? [String: Any])?["count"] as? Int) ?? 0
+        if self.live == 0 { self.endBackground() }
         result(nil)
       default: result(FlutterMethodNotImplemented)
       }
@@ -100,7 +101,7 @@ import UIKit
     }
     // The keyboard is not the app's window: Flutter puts it away.
     if securityReady { security?.invokeMethod("background", arguments: nil) }
-    if sessions > 0 && background == .invalid {
+    if live > 0 && background == .invalid {
       background = UIApplication.shared.beginBackgroundTask(withName: "OpenWard sessions") {
         [weak self] in self?.endBackground()
       }

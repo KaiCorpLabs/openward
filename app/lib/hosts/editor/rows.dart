@@ -604,10 +604,10 @@ class _TagsFieldState extends State<TagsField> {
                   ),
                   IconButton(
                     tooltip: l.removeTag(t),
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 28,
-                      minHeight: 28,
+                    visualDensity: OwSize.density,
+                    constraints: BoxConstraints(
+                      minWidth: OwSize.control(28),
+                      minHeight: OwSize.control(28),
                     ),
                     padding: EdgeInsets.zero,
                     iconSize: 12,

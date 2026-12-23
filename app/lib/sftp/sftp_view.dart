@@ -2,7 +2,7 @@
 // transfer queue below and the connection's state at the bottom.
 
 import 'dart:async';
-import 'dart:io' show File, Platform;
+import 'dart:io' show Platform;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart' show openFiles;
@@ -31,6 +31,7 @@ import '../ui/widgets.dart';
 import '../window/shortcuts.dart';
 import 'dialogs.dart';
 import 'format.dart';
+import 'import_files.dart';
 import 'open_safety.dart';
 import 'queue_view.dart';
 import 'remote_edit.dart';
@@ -38,7 +39,8 @@ import 'sftp_controller.dart';
 import 'unsaved_edits.dart' show editStatus;
 
 /// Rows of the listings, in logical pixels: more as the text grows.
-double _rowHeightIn(BuildContext context) => heightForText(context, 30);
+double _rowHeightIn(BuildContext context) =>
+    heightForText(context, OwSize.control(30));
 
 /// What is dragged from one side to the other.
 class FileDrag {
@@ -133,7 +135,8 @@ class _SftpViewState extends State<SftpView> {
             open: _queueOpen,
             onToggle: () => setState(() => _queueOpen = !_queueOpen),
           ),
-          _SftpStatusBar(controller: c),
+          // A phone on its side leaves its height for the files.
+          if (!shortLayout(context)) _SftpStatusBar(controller: c),
         ],
       ),
     );
@@ -157,6 +160,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   final TextEditingController _filter = TextEditingController();
   final ScrollController _scroll = ScrollController();
   bool _dropping = false;
+
+  /// Files being brought in or saved elsewhere, on a phone.
+  int _working = 0;
 
   // A second press on the same row soon after opens it.
   String? _lastClick;
@@ -355,12 +361,42 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<void> _importFiles() async {
     final picked = await openFiles();
     if (picked.isEmpty) return;
-    await _run(() async {
-      for (final f in picked) {
-        await File(f.path).copy(_pane.pathOf(f.name));
-      }
-    });
+    var names = const <String>[];
+    final ok = await _busy(
+      () => _run(
+        () async =>
+            names = await importFiles(picked, dir: _pane.path, fs: _pane.fs),
+      ),
+    );
     await _pane.refresh();
+    if (ok && mounted) _pane.click(names.last);
+  }
+
+  /// Hands a file of this side to the system's "save to" sheet. Its copy
+  /// may take a while: a dump, or a place in the cloud.
+  Future<void> _saveTo(FileEntry e) => _busy(() async {
+    try {
+      if (await exportFile(_pane.pathOf(e.name)) && mounted) {
+        _show(context.l10n.mobileSavedTo(visibleName(e.name)));
+      }
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      showErrorNotice(
+        ScaffoldMessenger.of(context),
+        context.l10n.mobileSaveFailed(visibleName(e.name)),
+        error,
+      );
+    }
+  });
+
+  /// Shows a bar over the listing while `work` goes on.
+  Future<T> _busy<T>(Future<T> Function() work) async {
+    setState(() => _working++);
+    try {
+      return await work();
+    } finally {
+      if (mounted) setState(() => _working--);
+    }
   }
 
   Future<void> _newFolder() async {
@@ -566,7 +602,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     }) => PopupMenuItem(
       value: action,
       enabled: action != null,
-      height: 34,
+      height: OwSize.control(34),
       child: Row(
         children: [
           Expanded(
@@ -592,7 +628,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           ),
           // Into the phone's own files, through the system's sheet.
           if (!_remote && !Device.userFiles && one != null && !one.isDir)
-            item(l.mobileSaveTo, '', () => exportFile(_pane.pathOf(one.name))),
+            item(l.mobileSaveTo, '', () => _saveTo(one)),
           if (_remote && one != null && !one.isDir && Device.runsPrograms) ...[
             item(l.openRemote, '', connected ? () => _openHere(one) : null),
             item(
@@ -645,16 +681,22 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final pane = _pane;
     final focused = _c.active == widget.side;
+    final short = shortLayout(context);
     _followActive();
     final card = _remote ? _connectionCard() : null;
     Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(),
-        _filterField(),
+        if (!short) _filterField(),
         if (_remote && _c.phase == Phase.reconnecting && _c.prompts.isEmpty)
           ReconnectBanner(controller: _c),
-        _columns(),
+        if (!short) _columns(),
+        if (_working > 0)
+          const LinearProgressIndicator(
+            key: ValueKey('sftp.working'),
+            minHeight: 2,
+          ),
         Expanded(child: _list()),
         _footer(),
       ],
@@ -755,7 +797,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       tooltip: tooltip,
       onPressed: onPressed,
       iconSize: 17,
-      visualDensity: VisualDensity.compact,
+      visualDensity: OwSize.density,
       color: on ? c.accentText : c.textMuted,
       icon: Icon(icon),
     );
@@ -769,23 +811,26 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final crumbs = pane.crumbs();
     final side = _remote ? Side.remote.name : Side.local.name;
     return Container(
-      height: 42,
+      height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s2),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.border)),
       ),
       child: Row(
         children: [
-          Icon(
-            _remote ? Icons.dns_outlined : Icons.laptop_mac,
-            size: 16,
-            color: c.textMuted,
-          ),
-          const SizedBox(width: 7),
-          Text(
-            _remote ? _c.label : l.thisComputer,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
+          // A phone says it above, in the choice of side.
+          if (!compactLayout(context)) ...[
+            Icon(
+              _remote ? Icons.dns_outlined : Icons.laptop_mac,
+              size: 16,
+              color: c.textMuted,
+            ),
+            const SizedBox(width: 7),
+            Text(
+              _remote ? _c.label : l.thisComputer,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
           if (_remote) ...[
             const SizedBox(width: 6),
             StatusDot(switch (_c.phase) {
@@ -871,7 +916,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         OwSpace.s1,
       ),
       child: SizedBox(
-        height: heightForText(context, 30),
+        height: heightForText(context, OwSize.control(30)),
         child: TextField(
           key: ValueKey('${widget.side.name}.filter'),
           controller: _filter,
@@ -880,17 +925,19 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           onSubmitted: (_) => _focus.requestFocus(),
           style: const TextStyle(fontSize: OwText.small),
           decoration: InputDecoration(
-            isDense: true,
+            isDense: OwSize.dense,
             hintText: l.filterFolder,
             prefixIcon: Icon(Icons.search, size: 15, color: c.textSubtle),
             prefixIconConstraints: const BoxConstraints(minWidth: 32),
-            suffixIcon: Padding(
-              padding: const EdgeInsets.only(right: OwSpace.s4),
-              child: Text(
-                isApple ? '⌘F' : 'Ctrl+F',
-                style: monoStyle(context, size: 12, color: c.textSubtle),
-              ),
-            ),
+            suffixIcon: touchFirst
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(right: OwSpace.s4),
+                    child: Text(
+                      isApple ? '⌘F' : 'Ctrl+F',
+                      style: monoStyle(context, size: 12, color: c.textSubtle),
+                    ),
+                  ),
             suffixIconConstraints: const BoxConstraints(minHeight: 0),
             contentPadding: const EdgeInsets.symmetric(vertical: OwSpace.s3),
           ),
@@ -899,13 +946,18 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
   }
 
+  /// A phone has no width for every column: the name would have none.
+  bool get _narrow => compactLayout(context);
+
   List<(String, SortBy?, double?)> get _cols {
     final l = context.l10n;
     return [
       (l.colName, SortBy.name, null),
       (l.colSize, SortBy.size, 76),
-      (l.colModified, SortBy.modified, 100),
-      if (_remote) (l.colPermissions, null, 86),
+      if (!_narrow) ...[
+        (l.colModified, SortBy.modified, 100),
+        if (_remote) (l.colPermissions, null, 86),
+      ],
     ];
   }
 
@@ -932,27 +984,30 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               width,
               InkWell(
                 onTap: by == null ? null : () => pane.sort(by),
-                child: Row(
-                  mainAxisAlignment: width != null && by == SortBy.size
-                      ? MainAxisAlignment.end
-                      : MainAxisAlignment.start,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        name.toUpperCase(),
-                        overflow: TextOverflow.ellipsis,
-                        style: style,
+                child: SizedBox(
+                  height: touchFirst ? OwSize.touch : null,
+                  child: Row(
+                    mainAxisAlignment: width != null && by == SortBy.size
+                        ? MainAxisAlignment.end
+                        : MainAxisAlignment.start,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          name.toUpperCase(),
+                          overflow: TextOverflow.ellipsis,
+                          style: style,
+                        ),
                       ),
-                    ),
-                    if (by != null && pane.sortBy == by)
-                      Icon(
-                        pane.ascending
-                            ? Icons.arrow_drop_up
-                            : Icons.arrow_drop_down,
-                        size: 16,
-                        color: c.textSubtle,
-                      ),
-                  ],
+                      if (by != null && pane.sortBy == by)
+                        Icon(
+                          pane.ascending
+                              ? Icons.arrow_drop_up
+                              : Icons.arrow_drop_down,
+                          size: 16,
+                          color: c.textSubtle,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1125,23 +1180,25 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               style: monoStyle(context, color: c.textMuted),
             ),
           ),
-          _cell(
-            100,
-            Text(
-              formatDate(l, e.modified),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: muted,
-            ),
-          ),
-          if (_remote)
+          if (!_narrow) ...[
             _cell(
-              86,
+              100,
               Text(
-                e.mode == null ? '' : formatMode(e.mode!),
-                style: monoStyle(context, size: 12, color: c.textSubtle),
+                formatDate(l, e.modified),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: muted,
               ),
             ),
+            if (_remote)
+              _cell(
+                86,
+                Text(
+                  e.mode == null ? '' : formatMode(e.mode!),
+                  style: monoStyle(context, size: 12, color: c.textSubtle),
+                ),
+              ),
+          ],
         ],
       ),
     );
@@ -1183,7 +1240,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final connected = _c.connected != null && _other.path.isNotEmpty;
     final count = l.itemCount(pane.visible.length);
     return Container(
-      height: 42,
+      height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s4),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: c.border)),
@@ -1218,7 +1275,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             key: ValueKey('${widget.side.name}.copy'),
             onPressed: n > 0 && connected ? _copySelection : null,
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 30),
+              minimumSize: Size(0, OwSize.control(30)),
               foregroundColor: c.accentText,
               backgroundColor: n > 0 && connected ? c.accentSoft : null,
             ),
@@ -1374,7 +1431,9 @@ class _SftpStatusBar extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(isApple ? l.sftpKeysApple : l.sftpKeysOther, style: hint),
+              // Keys a phone does not have.
+              if (!compactLayout(context))
+                Text(isApple ? l.sftpKeysApple : l.sftpKeysOther, style: hint),
             ],
           ),
         );
@@ -1434,7 +1493,7 @@ class _EditsBar extends StatelessWidget {
                   if (!e.busy && (e.failure != null || e.conflict))
                     TextButton(
                       style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 28),
+                        minimumSize: Size(0, OwSize.control(28)),
                         padding: const EdgeInsets.symmetric(
                           horizontal: OwSpace.s4,
                         ),
@@ -1449,7 +1508,7 @@ class _EditsBar extends StatelessWidget {
                   IconButton(
                     tooltip: l.remoteEditStop,
                     iconSize: 14,
-                    visualDensity: VisualDensity.compact,
+                    visualDensity: OwSize.density,
                     icon: const Icon(Icons.close),
                     onPressed: () => edits.stop(e),
                   ),

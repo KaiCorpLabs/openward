@@ -48,7 +48,7 @@ class EnvPicker extends StatelessWidget {
             borderRadius: BorderRadius.circular(ow.shape.radius),
             onTap: () => onChanged(env),
             child: Container(
-              height: 38,
+              height: OwSize.control(38),
               padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
               decoration: BoxDecoration(
                 color: on ? c.accentSoft : null,
@@ -113,7 +113,7 @@ class EnvPicker extends StatelessWidget {
                   child: OutlinedButton.icon(
                     key: const ValueKey('env.other'),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(38),
+                      minimumSize: Size.fromHeight(OwSize.control(38)),
                       alignment: Alignment.centerLeft,
                     ),
                     onPressed: () async {
@@ -334,8 +334,8 @@ class _EnvDialogState extends State<_EnvDialog> {
                           ),
                           onTap: () => setState(() => _color = name),
                           child: Container(
-                            width: 30,
-                            height: 30,
+                            width: OwSize.control(30),
+                            height: OwSize.control(30),
                             padding: const EdgeInsets.all(OwSpace.s1),
                             decoration: BoxDecoration(
                               border: Border.all(

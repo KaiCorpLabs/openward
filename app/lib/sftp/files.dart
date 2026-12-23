@@ -43,9 +43,9 @@ class LocalFileSystem implements FileSystem {
   @override
   p.Context get paths => p.context;
 
-  /// On a phone, the app's own folder: Files shows it on iOS (On My
-  /// iPhone › OpenWard); on Android, the app's external one, which USB and
-  /// file managers reach. Elsewhere, the user's home.
+  /// On a phone, the app's own folder, that the system's Files shows: on
+  /// iOS, On My iPhone › OpenWard; on Android, the app's external one,
+  /// through FilesProvider.kt. Elsewhere, the user's home.
   @override
   Future<String> home() async {
     if (Device.userFiles) return localHome();

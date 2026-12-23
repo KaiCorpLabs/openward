@@ -15,6 +15,7 @@ import '../ui/confirm.dart';
 import '../ui/environment.dart';
 import 'editor/serial_fields.dart';
 import 'editors.dart';
+import '../ui/tokens.dart' show OwSize;
 
 /// How a host is reached, written out: `user@address` with the port when
 /// it is not 22, `telnet://address` with it when not 23, or a serial
@@ -205,7 +206,11 @@ class HostActions {
   }
 
   PopupMenuItem<VoidCallback> item(String text, VoidCallback action) =>
-      PopupMenuItem(value: action, height: 36, child: Text(text));
+      PopupMenuItem(
+        value: action,
+        height: OwSize.control(36),
+        child: Text(text),
+      );
 
   /// A host's menu: connect, its files, the star, finding out its system
   /// while it is not known, edit and delete.

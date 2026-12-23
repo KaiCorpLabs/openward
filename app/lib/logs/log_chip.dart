@@ -24,12 +24,20 @@ import 'logs.dart';
 /// m:ss» while paused, grey once the connection is over. Nothing if the
 /// tab kept no recording.
 class LogChip extends ConsumerStatefulWidget {
-  const LogChip({super.key, required this.controller, this.onDone});
+  const LogChip({
+    super.key,
+    required this.controller,
+    this.onDone,
+    this.narrow = false,
+  });
 
   final TerminalController controller;
 
   /// After its menu: the keyboard back to the terminal.
   final VoidCallback? onDone;
+
+  /// Its icon alone, except paused: how long has to be seen.
+  final bool narrow;
 
   @override
   ConsumerState<LogChip> createState() => _LogChipState();
@@ -94,7 +102,8 @@ class _LogChipState extends ConsumerState<LogChip> {
       itemBuilder: (context) => _items(context, id, live: live, paused: paused),
       // 28: the least a control in a line of text takes.
       child: Container(
-        height: 28,
+        height: OwSize.control(28),
+        constraints: BoxConstraints(minWidth: OwSize.control(0)),
         padding: const EdgeInsets.symmetric(horizontal: OwSpace.s4),
         decoration: BoxDecoration(
           color: paused ? c.warnSoft : c.surface,
@@ -103,21 +112,24 @@ class _LogChipState extends ConsumerState<LogChip> {
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               paused ? Icons.pause : Icons.subject,
               size: 13,
               color: paused ? c.warn : c.textMuted,
             ),
-            const SizedBox(width: OwSpace.s2),
-            Text(
-              text,
-              style: TextStyle(
-                fontSize: OwText.small,
-                color: paused ? c.warn : c.textMuted,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            if (paused || !widget.narrow) ...[
+              const SizedBox(width: OwSpace.s2),
+              Text(
+                text,
+                style: TextStyle(
+                  fontSize: OwText.small,
+                  color: paused ? c.warn : c.textMuted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
+            ],
             if (!paused) ...[
               const SizedBox(width: OwSpace.s3),
               StatusDot(

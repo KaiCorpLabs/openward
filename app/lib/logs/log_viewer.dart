@@ -1073,7 +1073,7 @@ class _Track extends StatelessWidget {
             onTapDown: (d) => seekAt(d.localPosition.dx),
             onHorizontalDragUpdate: (d) => seekAt(d.localPosition.dx),
             child: SizedBox(
-              height: 28,
+              height: OwSize.control(28),
               child: CustomPaint(
                 painter: _TrackPainter(
                   duration: v.duration,

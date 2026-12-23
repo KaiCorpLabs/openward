@@ -92,6 +92,20 @@ void main() {
     expect(app.calls.last, 'local');
   });
 
+  testWidgets('a tab closed from the start page leaves it in front', (
+    tester,
+  ) async {
+    tabs
+      ..openPage(PageKind.settings)
+      ..openPage(PageKind.keys)
+      ..showStart();
+    tabs.close(0);
+    expect(kinds(), ['keys']);
+    expect(state().active, -1);
+    tabs.close(0);
+    expect(state().active, -1);
+  });
+
   testWidgets('a split tab closes a pane at a time', (tester) async {
     tabs.openLocal();
     final tab = state().current! as SessionTab;

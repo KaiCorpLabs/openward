@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart';
 import '../core/errors.dart';
 
 import '../l10n/l10n.dart';
@@ -50,7 +51,14 @@ class StatusBar extends ConsumerWidget {
       // connection's details: here, how it is doing.
       final via = viaText(l, s);
       final ssh = k.protocol == ProtocolKind.ssh;
-      line = Row(
+      final latency = [
+        const SizedBox(width: 6),
+        // Only SSH asks the server how long it takes (Mosh's own bar
+        // says when the server is late).
+        if (ssh && !k.mosh) LatencyChip(controller: s),
+      ];
+      final row = Row(
+        mainAxisSize: touchFirst ? MainAxisSize.min : MainAxisSize.max,
         children: [
           Icon(
             switch (k.protocol) {
@@ -75,6 +83,7 @@ class StatusBar extends ConsumerWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
+          if (touchFirst) ...latency,
           if (pq) ...[const SizedBox(width: 8), Pill(l.postQuantum)],
           // Over Mosh: the session roams, and SSH only started it.
           if (k.mosh) ...[
@@ -95,10 +104,7 @@ class StatusBar extends ConsumerWidget {
             Text(k.host, style: monoStyle(context, size: OwText.small)),
           ],
           if (s.persistent case final p?) tmuxPill(context, p),
-          const SizedBox(width: 6),
-          // Only SSH asks the server how long it takes (Mosh's own bar
-          // says when the server is late).
-          if (ssh && !k.mosh) LatencyChip(controller: s),
+          if (!touchFirst) ...latency,
           if (via != null)
             Flexible(
               child: Padding(
@@ -113,6 +119,11 @@ class StatusBar extends ConsumerWidget {
             ),
         ],
       );
+      // A finger moves along what does not fit; the shield and how it is
+      // doing come first.
+      line = touchFirst
+          ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: row)
+          : row;
     } else {
       line = Row(
         children: [
@@ -148,8 +159,12 @@ class StatusBar extends ConsumerWidget {
       // their names stay in the tooltips, nothing is cut without a word.
       builder: (context, box) {
         final narrow = box.maxWidth < 640;
+        // And on a phone the chips too: with their words there would be no
+        // room for the line itself.
+        final phone = narrow && touchFirst;
         return Container(
-          height: heightForText(context, 30),
+          // For a finger, its buttons' height and the border.
+          height: heightForText(context, OwSize.control(29) + 1),
           padding: EdgeInsets.symmetric(
             horizontal: inset ? OwSpace.s8 : OwSpace.s6,
           ),
@@ -176,7 +191,9 @@ class StatusBar extends ConsumerWidget {
                 child: k != null
                     ? InkWell(
                         onTap: () => showConnectionInfo(context, s),
-                        child: line,
+                        child: touchFirst
+                            ? SizedBox(height: double.infinity, child: line)
+                            : line,
                       )
                     : line,
               ),
@@ -188,13 +205,18 @@ class StatusBar extends ConsumerWidget {
               else if ((failed ? failure ?? s.errorCause : null) case final e?)
                 DetailsButton(e),
               if (k != null && s.hostId != null)
-                TunnelChip(hostId: s.hostId!, hostLabel: s.label),
+                TunnelChip(
+                  hostId: s.hostId!,
+                  hostLabel: s.label,
+                  narrow: phone,
+                ),
               // Split, each pane says it in its header.
               if (!(panes?.isSplit ?? false) && s.logId != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: OwSpace.s3),
                   child: LogChip(
                     controller: s,
+                    narrow: phone,
                     onDone: () => s.focusTerminal?.call(),
                   ),
                 ),
@@ -258,12 +280,17 @@ class _StatusAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
+    // A phone has no such keys.
+    final keys = touchFirst ? null : this.keys;
     if (narrow) {
       return IconButton(
         tooltip: keys == null ? label : '$label  $keys',
         onPressed: onPressed,
         iconSize: 14,
-        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        constraints: BoxConstraints(
+          minWidth: OwSize.control(28),
+          minHeight: OwSize.control(28),
+        ),
         padding: EdgeInsets.zero,
         icon: Icon(icon, color: c.textMuted),
       );
@@ -272,7 +299,7 @@ class _StatusAction extends StatelessWidget {
       style: TextButton.styleFrom(foregroundColor: c.textMuted),
       onPressed: onPressed,
       icon: Icon(icon, size: 14),
-      label: keys == null ? Text(label) : _Keyed(label, keys!),
+      label: keys == null ? Text(label) : _Keyed(label, keys),
     );
   }
 }

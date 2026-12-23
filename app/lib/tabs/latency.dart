@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../core/connection.dart';
+import '../core/platform.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart' show TrustKind;
 import '../ui/tokens.dart';
@@ -29,6 +30,39 @@ class LatencyChip extends StatelessWidget {
     final ow = context.ow;
     final l = context.l10n;
     final color = c.rttHigh ? ow.colors.warn : ow.colors.textMuted;
+    final text = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // High: more than its color says it.
+        if (c.rttHigh)
+          Padding(
+            padding: const EdgeInsets.only(right: OwSpace.s1),
+            child: Icon(Icons.arrow_drop_up, size: 16, color: color),
+          ),
+        Text(
+          l.milliseconds(rtt),
+          style: monoStyle(
+            context,
+            size: 12,
+            color: color,
+          ).copyWith(fontWeight: FontWeight.w600),
+        ),
+        // A line needs two points, and more room than a phone has.
+        if (c.rttHistory.length > 1 && !touchFirst) ...[
+          const SizedBox(width: 6),
+          Sparkline(values: c.rttHistory, color: color),
+        ],
+      ],
+    );
+    // For a finger, part of the line around it, which opens the same.
+    if (touchFirst) {
+      return Semantics(
+        key: const ValueKey('status.latency'),
+        label: c.rttHigh ? l.latencyHighLabel(rtt) : l.latencyLabel(rtt),
+        excludeSemantics: true,
+        child: text,
+      );
+    }
     return Tooltip(
       key: const ValueKey('status.latency'),
       richMessage: WidgetSpan(child: LatencyCard(controller: c)),
@@ -54,30 +88,7 @@ class LatencyChip extends StatelessWidget {
               horizontal: OwSpace.s3,
               vertical: OwSpace.s1,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // High: more than its color says it.
-                if (c.rttHigh)
-                  Padding(
-                    padding: const EdgeInsets.only(right: OwSpace.s1),
-                    child: Icon(Icons.arrow_drop_up, size: 16, color: color),
-                  ),
-                Text(
-                  l.milliseconds(rtt),
-                  style: monoStyle(
-                    context,
-                    size: 12,
-                    color: color,
-                  ).copyWith(fontWeight: FontWeight.w600),
-                ),
-                // A line needs two points.
-                if (c.rttHistory.length > 1) ...[
-                  const SizedBox(width: 6),
-                  Sparkline(values: c.rttHistory, color: color),
-                ],
-              ],
-            ),
+            child: text,
           ),
         ),
       ),

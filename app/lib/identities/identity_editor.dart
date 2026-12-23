@@ -315,7 +315,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
                   style: mono,
                   onSubmitted: (_) => _addTyped(),
                   decoration: InputDecoration(
-                    isDense: true,
+                    isDense: OwSize.dense,
                     hintText: l.orTypeAPath,
                     hintStyle: TextStyle(
                       fontFamily: Theme.of(context)
@@ -540,7 +540,7 @@ class _KeyItem extends StatelessWidget {
               ),
               IconButton(
                 tooltip: l.removeKey,
-                visualDensity: VisualDensity.compact,
+                visualDensity: OwSize.density,
                 iconSize: 16,
                 icon: const Icon(Icons.close),
                 onPressed: onRemove,
@@ -618,7 +618,7 @@ class _KeyItem extends StatelessWidget {
                   else
                     IconButton(
                       tooltip: l.removeCertificate,
-                      visualDensity: VisualDensity.compact,
+                      visualDensity: OwSize.density,
                       iconSize: 14,
                       icon: const Icon(Icons.close),
                       onPressed: () => onRemoveCert(cert.path),
@@ -634,7 +634,7 @@ class _KeyItem extends StatelessWidget {
                 onPressed: onAddCert,
                 style: TextButton.styleFrom(
                   textStyle: smallButtonText(context),
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: OwSize.density,
                 ),
                 child: Text(l.addCertificate),
               ),

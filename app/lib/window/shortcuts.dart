@@ -250,7 +250,7 @@ class _ShortcutsSheetState extends State<ShortcutsSheet> {
                   onChanged: (_) => setState(() {}),
                   style: fieldTextStyle(context),
                   decoration: InputDecoration(
-                    isDense: true,
+                    isDense: OwSize.dense,
                     hintText: l.shortcutsSearch,
                     prefixIcon: Icon(
                       Icons.search,

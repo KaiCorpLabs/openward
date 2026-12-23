@@ -245,7 +245,7 @@ class _PreviewState extends State<_Preview> {
                   controller: _group,
                   style: fieldTextStyle(context),
                   decoration: InputDecoration(
-                    isDense: true,
+                    isDense: OwSize.dense,
                     labelText: l.previewIntoGroup,
                     floatingLabelBehavior: FloatingLabelBehavior.never,
                   ),
@@ -439,13 +439,13 @@ class _PreviewState extends State<_Preview> {
         border: header ? null : Border(top: BorderSide(color: c.border)),
       ),
       padding: EdgeInsets.only(left: 4.0 + depth * 22, right: OwSpace.s6),
-      constraints: const BoxConstraints(minHeight: 36),
+      constraints: BoxConstraints(minHeight: OwSize.control(36)),
       child: Row(
         children: [
           if (group)
             IconButton(
               tooltip: open ? l.collapse : l.expand,
-              visualDensity: VisualDensity.compact,
+              visualDensity: OwSize.density,
               iconSize: 16,
               icon: Icon(open ? Icons.expand_more : Icons.chevron_right),
               onPressed: onToggle,

@@ -181,6 +181,8 @@ class _NavItem extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
+          constraints: BoxConstraints(minHeight: OwSize.control(0)),
+          alignment: touchFirst ? Alignment.center : null,
           padding: const EdgeInsets.symmetric(
             horizontal: OwSpace.s5,
             vertical: OwSpace.s4,
@@ -445,46 +447,55 @@ class _General extends ConsumerWidget {
             border: Border.all(color: c.border),
             borderRadius: BorderRadius.circular(context.ow.shape.radiusLarge),
           ),
-          child: Row(
-            children: [
-              const UmbralMark(size: 36),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'OpenWard $appVersion',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      '${formatOperatingSystem()} · ${l.reportCore} ${coreVersion()}',
-                      style: TextStyle(
-                        fontSize: OwText.small,
-                        color: c.textSubtle,
-                      ),
-                    ),
-                  ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final narrow = box.maxWidth < 420;
+              final buttons = [
+                TextButton(
+                  key: const ValueKey('about.news'),
+                  onPressed: () => showWhatsNew(context, ref),
+                  child: Text(l.whatsNew),
                 ),
-              ),
-              TextButton(
-                key: const ValueKey('about.news'),
-                onPressed: () => showWhatsNew(context, ref),
-                child: Text(l.whatsNew),
-              ),
-              TextButton(
-                onPressed: () => showLicensePage(
-                  context: context,
-                  applicationName: 'OpenWard',
-                  applicationVersion: appVersion,
-                  applicationIcon: const Padding(
-                    padding: EdgeInsets.all(OwSpace.s4),
-                    child: UmbralMark(size: 48),
+                TextButton(
+                  onPressed: () => showLicensePage(
+                    context: context,
+                    applicationName: 'OpenWard',
+                    applicationVersion: appVersion,
+                    applicationIcon: const Padding(
+                      padding: EdgeInsets.all(OwSpace.s4),
+                      child: UmbralMark(size: 48),
+                    ),
                   ),
+                  child: Text(l.licenses),
                 ),
-                child: Text(l.licenses),
-              ),
-            ],
+              ];
+              return Row(
+                children: [
+                  const UmbralMark(size: 36),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'OpenWard $appVersion',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          '${formatOperatingSystem()} · ${l.reportCore} ${coreVersion()}',
+                          style: TextStyle(
+                            fontSize: OwText.small,
+                            color: c.textSubtle,
+                          ),
+                        ),
+                        if (narrow) Wrap(children: buttons),
+                      ],
+                    ),
+                  ),
+                  if (!narrow) ...buttons,
+                ],
+              );
+            },
           ),
         ),
         if (ref.read(openWardProvider).unreadableItems() case final n

@@ -4028,6 +4028,24 @@ abstract class AppLocalizations {
   /// **'Cuidado: el texto dice otra cosa, pero lleva a {url}'**
   String linkLeadsElsewhere(String url);
 
+  /// Hoja que sale al tocar un enlace del terminal en el teléfono. Debajo va la dirección real.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Abrir este enlace?'**
+  String get linkSheetTitle;
+
+  /// No description provided for @linkSheetMisleads.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuidado: el texto dice «{text}», pero lleva a otro sitio.'**
+  String linkSheetMisleads(String text);
+
+  /// No description provided for @linkOpen.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir'**
+  String get linkOpen;
+
   /// No description provided for @linkNotOpened.
   ///
   /// In es, this message translates to:
@@ -11149,6 +11167,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Huella o rostro'**
   String get vaultBiometricAndroid;
+
+  /// No description provided for @mobileSaveFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido guardar {name} ahí.'**
+  String mobileSaveFailed(String name);
+
+  /// No description provided for @mobileSavedTo.
+  ///
+  /// In es, this message translates to:
+  /// **'Guardado: {name}.'**
+  String mobileSavedTo(String name);
 
   /// No description provided for @mobileSaveTo.
   ///

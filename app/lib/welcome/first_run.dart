@@ -106,7 +106,7 @@ class _FirstRunState extends ConsumerState<FirstRun> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: topBarHeight,
+            height: OwSize.control(topBarHeight),
             child: Row(
               children: [
                 const Expanded(child: WindowDragArea()),

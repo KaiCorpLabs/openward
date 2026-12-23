@@ -186,14 +186,14 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
               OwPageHeader(
                 title: l.tunnels,
                 intro: l.tunnelsIntro,
-                action: Row(
-                  mainAxisSize: MainAxisSize.min,
+                action: Wrap(
+                  spacing: OwSpace.s4,
+                  runSpacing: OwSpace.s4,
                   children: [
                     OutlinedButton(
                       onPressed: _import,
                       child: Text(l.importFromSshConfig),
                     ),
-                    const SizedBox(width: 8),
                     FilledButton.icon(
                       key: const ValueKey('tunnels.new'),
                       onPressed: () => showTunnelEditor(context, ref),
@@ -359,25 +359,35 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                     ),
                   ),
                 ),
-                Row(
-                  children: [
-                    StatusDot(switch (t.state) {
-                      TunnelStateKind.open => Status.connected,
-                      TunnelStateKind.failed => Status.failed,
-                      TunnelStateKind.opening => Status.connecting,
-                      TunnelStateKind.closed => Status.idle,
-                    }, size: 8),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        stateText(l, t),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: tone),
-                      ),
-                    ),
-                    action,
-                  ],
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final state = Row(
+                      children: [
+                        StatusDot(switch (t.state) {
+                          TunnelStateKind.open => Status.connected,
+                          TunnelStateKind.failed => Status.failed,
+                          TunnelStateKind.opening => Status.connecting,
+                          TunnelStateKind.closed => Status.idle,
+                        }, size: 8),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            stateText(l, t),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: tone),
+                          ),
+                        ),
+                        if (box.maxWidth >= 140) action,
+                      ],
+                    );
+                    if (box.maxWidth >= 140) return state;
+                    // A phone's width: one over the other.
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [state, const SizedBox(height: 4), action],
+                    );
+                  },
                 ),
               ]),
               if (failed) ...[
@@ -449,10 +459,18 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
 /// In a terminal's status bar: the host's tunnels, and how many are open.
 /// Opens a popover to turn them on and off.
 class TunnelChip extends ConsumerStatefulWidget {
-  const TunnelChip({super.key, required this.hostId, required this.hostLabel});
+  const TunnelChip({
+    super.key,
+    required this.hostId,
+    required this.hostLabel,
+    this.narrow = false,
+  });
 
   final String hostId;
   final String hostLabel;
+
+  /// How many, without the words.
+  final bool narrow;
 
   @override
   ConsumerState<TunnelChip> createState() => _TunnelChipState();
@@ -499,6 +517,7 @@ class _TunnelChipState extends ConsumerState<TunnelChip> {
         final mine = _board.ofHost(widget.hostId);
         if (mine.isEmpty) return const SizedBox.shrink();
         final open = mine.where((t) => t.state == TunnelStateKind.open).length;
+        final text = open > 0 ? l.tunnelsOpenCount(open) : l.tunnels;
         return Padding(
           padding: const EdgeInsets.only(left: OwSpace.s4),
           child: OutlinedButton.icon(
@@ -512,12 +531,17 @@ class _TunnelChipState extends ConsumerState<TunnelChip> {
                   background: open > 0 ? c.accentSoft : null,
                   line: open > 0 ? c.accent : c.border,
                 ).copyWith(
+                  minimumSize: WidgetStatePropertyAll(
+                    Size(OwSize.control(0), OwSize.control(28)),
+                  ),
                   padding: const WidgetStatePropertyAll(
                     EdgeInsets.symmetric(horizontal: OwSpace.s4),
                   ),
                 ),
             icon: const Icon(Icons.swap_horiz, size: 14),
-            label: Text(open > 0 ? l.tunnelsOpenCount(open) : l.tunnels),
+            label: widget.narrow
+                ? Text('$open', semanticsLabel: text)
+                : Text(text),
           ),
         );
       },

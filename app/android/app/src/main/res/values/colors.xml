@@ -2,4 +2,6 @@
 <resources>
     <!-- Graphite, the default Umbral background (assets/brand/umbral/README.md). -->
     <color name="ic_launcher_background">#12161B</color>
+    <!-- Teal, Umbral's own color, behind the notification's icon. -->
+    <color name="notification">#3CC8B0</color>
 </resources>

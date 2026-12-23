@@ -84,9 +84,14 @@ abstract final class Device {
 }
 
 /// The phone's layout: one thing on the screen at a time, the hosts in a
-/// drawer and the tabs in a list. Tablets wide enough keep the desktop's.
+/// drawer and the tabs in a list. By the short side, so that a phone keeps
+/// it when turned; tablets have the desktop's.
 bool compactLayout(BuildContext context) =>
-    Device.mobile && MediaQuery.sizeOf(context).width < 720;
+    Device.mobile && MediaQuery.sizeOf(context).shortestSide < 600;
+
+/// A phone on its side: little height, so what is not essential goes.
+bool shortLayout(BuildContext context) =>
+    compactLayout(context) && MediaQuery.sizeOf(context).height < 480;
 
 /// Taps for what the desktop does with a double click (connect, open a
 /// folder), and long presses for its right click.

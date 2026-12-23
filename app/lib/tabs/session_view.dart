@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart';
 import '../core/providers.dart';
 import '../terminal/keys.dart';
 import '../terminal/palette.dart';
@@ -43,28 +44,35 @@ class TabView extends ConsumerWidget {
           color: ow.shape.insetTerminal || panes.isSplit
               ? ow.colors.window
               : ow.colors.surface,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (panes.broadcast) _BroadcastBanner(tab: tab),
-              if (active?.hostId case final host?) TunnelNotices(hostId: host),
-              Expanded(
-                child: alone is Pane && !panes.isSplit
-                    ? _Single(tab: tab, pane: alone)
-                    : Padding(
-                        padding: const EdgeInsets.all(OwSpace.s3),
-                        child: alone is Pane
-                            ? _PaneFrame(tab: tab, pane: alone)
-                            : _Layout(tab: tab, node: panes.root),
-                      ),
-              ),
-              if (active != null)
-                ListenableBuilder(
-                  listenable: active,
-                  builder: (context, _) =>
-                      StatusBar(controller: active, panes: panes),
-                ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, room) {
+              // Typing on a phone on its side: the terminal needs it all.
+              final tight = shortLayout(context) && room.maxHeight < 160;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (panes.broadcast) _BroadcastBanner(tab: tab),
+                  if (active?.hostId case final host?)
+                    TunnelNotices(hostId: host),
+                  Expanded(
+                    child: alone is Pane && !panes.isSplit
+                        ? _Single(tab: tab, pane: alone, tight: tight)
+                        : Padding(
+                            padding: const EdgeInsets.all(OwSpace.s3),
+                            child: alone is Pane
+                                ? _PaneFrame(tab: tab, pane: alone)
+                                : _Layout(tab: tab, node: panes.root),
+                          ),
+                  ),
+                  if (active != null && !tight)
+                    ListenableBuilder(
+                      listenable: active,
+                      builder: (context, _) =>
+                          StatusBar(controller: active, panes: panes),
+                    ),
+                ],
+              );
+            },
           ),
         );
       },
@@ -74,10 +82,13 @@ class TabView extends ConsumerWidget {
 
 /// A tab with one pane: the terminal fills it, as before panes existed.
 class _Single extends StatelessWidget {
-  const _Single({required this.tab, required this.pane});
+  const _Single({required this.tab, required this.pane, required this.tight});
 
   final SessionTab tab;
   final Pane pane;
+
+  /// No room to spare: see [PaneContent.tight].
+  final bool tight;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +102,7 @@ class _Single extends StatelessWidget {
               controller: c,
               active: true,
               inset: true,
+              tight: tight,
               menu: (context) => paneMenu(context, tab, pane),
             ),
     );
@@ -492,6 +504,7 @@ class PaneContent extends ConsumerWidget {
     required this.controller,
     required this.active,
     this.inset = false,
+    this.tight = false,
     this.mirrors,
     this.menu,
   });
@@ -506,6 +519,9 @@ class PaneContent extends ConsumerWidget {
 
   /// The theme's terminal card, when it has one (a tab with one pane).
   final bool inset;
+
+  /// A few lines of height: the card gives them its margins.
+  final bool tight;
 
   /// Other panes that get what is typed here (broadcast).
   final List<TerminalController> Function()? mirrors;
@@ -621,24 +637,32 @@ class PaneContent extends ConsumerWidget {
         if (inset && ow.shape.insetTerminal) {
           // A card on the page, with room around the text.
           terminal = Container(
-            margin: const EdgeInsets.fromLTRB(
-              OwSpace.s2,
-              OwSpace.s3,
-              OwSpace.s6,
-              0,
-            ),
-            padding: const EdgeInsets.fromLTRB(
-              OwSpace.s6,
-              OwSpace.s5,
-              OwSpace.s3,
-              OwSpace.s3,
-            ),
+            // Zero, not null: without them the terminal would be another
+            // one, and the keyboard would go.
+            margin: tight
+                ? EdgeInsets.zero
+                : const EdgeInsets.fromLTRB(
+                    OwSpace.s2,
+                    OwSpace.s3,
+                    OwSpace.s6,
+                    0,
+                  ),
+            padding: tight
+                ? EdgeInsets.zero
+                : const EdgeInsets.fromLTRB(
+                    OwSpace.s6,
+                    OwSpace.s5,
+                    OwSpace.s3,
+                    OwSpace.s3,
+                  ),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: ow.terminal.background,
-              borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-              border: Border.all(color: ow.colors.border),
-              boxShadow: OwElevation.card,
+              borderRadius: tight
+                  ? null
+                  : BorderRadius.circular(ow.shape.radiusLarge),
+              border: tight ? null : Border.all(color: ow.colors.border),
+              boxShadow: tight ? null : OwElevation.card,
             ),
             child: terminal,
           );
