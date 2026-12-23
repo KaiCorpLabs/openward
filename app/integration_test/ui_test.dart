@@ -1275,7 +1275,7 @@ done
     }
     expect(find.textContaining('aún no se puede usar'), findsNothing);
     // Neither stored key is in this home's ~/.ssh: save the ci one.
-    await tester.tap(find.textContaining('~/.ssh/termius-ci,'));
+    await tester.tap(find.text('Guardarla en ~/.ssh/termius-ci'));
     await tester.pump();
     await _shot(tester, '52-import-preview');
     await tester.tap(find.text('Importar 5 hosts'));

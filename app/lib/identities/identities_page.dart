@@ -183,9 +183,7 @@ class _IdentitiesPageState extends ConsumerState<IdentitiesPage> {
                                   path: k.path,
                                   style: monoStyle(
                                     context,
-                                    color: k.state == KeyStateKind.missing
-                                        ? c.warn
-                                        : c.text,
+                                    color: isUnusable(k) ? c.warn : c.text,
                                   ),
                                 ),
                                 if (k.certificate case final cert?)
@@ -251,7 +249,7 @@ class _IdentitiesPageState extends ConsumerState<IdentitiesPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            l.keyMissingWarning(k.path, i.hostCount),
+                            keyWarning(l, k, i.hostCount),
                             style: TextStyle(
                               fontSize: OwText.small,
                               color: c.warn,

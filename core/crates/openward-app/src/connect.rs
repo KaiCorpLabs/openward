@@ -772,8 +772,18 @@ async fn public_keys(
         if let Some(id) = crate::enclave::reference(path) {
             let gate = ctx.security.gate();
             let epoch = gate.ticket().map_err(|_| Failure::Cancelled)?;
-            let d = crate::enclave::descriptor(&lock(&ctx.vault), path)
-                .map_err(|e| Failure::Other(e.to_string()))?;
+            let found = crate::enclave::descriptor(&lock(&ctx.vault), path);
+            let d = match found {
+                Ok(d) => d,
+                // Deleted, as a key whose file is gone: there is nothing
+                // to turn into a success.
+                Err(crate::enclave::Error::Deleted) => continue,
+                Err(crate::enclave::Error::Damaged) => return Err(damaged(hop)),
+                // Not while this ran: it is a vault without secrets.
+                Err(crate::enclave::Error::Locked) if gate.check(epoch).is_ok() => continue,
+                Err(crate::enclave::Error::Locked) => return Err(Failure::Cancelled),
+                Err(e) => return Err(Failure::Other(e.to_string())),
+            };
             let public = d.public().map_err(|e| Failure::Other(e.to_string()))?;
             let label = lock(&ctx.vault)
                 .secret(&id)
@@ -810,7 +820,7 @@ async fn public_keys(
         {
             continue;
         }
-        let Some(key) = load_key(path, ctx).await? else {
+        let Some(key) = load_key(path, hop, ctx).await? else {
             continue;
         };
         if openward_fido::is_security_key(&key) {
@@ -931,27 +941,50 @@ async fn security_key(
     Ok(Err(SecurityKeyProblem::WrongPin))
 }
 
-fn load_material(path: &Path, ctx: &Ctx, phrase: Option<&str>) -> Result<PrivateKey, KeyError> {
-    if crate::vault_keys::reference(path).is_some() {
-        let gate = ctx.security.gate();
-        let ticket = gate
-            .ticket()
-            .map_err(|_| KeyError::Unreadable("vault locked".into()))?;
-        let text = crate::vault_keys::text(&lock(&ctx.vault), path)
-            .map_err(|_| KeyError::Unreadable("vault key unavailable".into()))?;
-        let result = openward_ssh::keyfile::decode_secret_key(&text, phrase).map_err(|_| {
-            if phrase.is_some() {
-                KeyError::WrongPassphrase
-            } else {
-                KeyError::Encrypted
-            }
-        });
-        gate.check(ticket)
-            .map_err(|_| KeyError::Unreadable("vault locked".into()))?;
-        result
-    } else {
-        ssh::load_key(path, phrase)
+/// A key the vault has and cannot give: said, instead of trying the next
+/// one as if it had never been chosen.
+fn damaged(hop: &Hop) -> Failure {
+    Failure::Damaged {
+        label: hop.label.clone(),
     }
+}
+
+/// Why a key was not read, and what that means for the login.
+enum NotLoaded {
+    Encrypted,
+    WrongPassphrase,
+    /// As ssh does with one it cannot read: the next one.
+    Skip,
+    Stop(Failure),
+}
+
+fn load_material(
+    path: &Path,
+    hop: &Hop,
+    ctx: &Ctx,
+    phrase: Option<&str>,
+) -> Result<PrivateKey, NotLoaded> {
+    use crate::vault_keys::{DecodeError, Unavailable, decode};
+    if crate::vault_keys::reference(path).is_none() {
+        return ssh::load_key(path, phrase).map_err(|e| match e {
+            KeyError::Encrypted => NotLoaded::Encrypted,
+            KeyError::WrongPassphrase => NotLoaded::WrongPassphrase,
+            KeyError::Unreadable(_) => NotLoaded::Skip,
+        });
+    }
+    let gate = ctx.security.gate();
+    let cancelled = |_| NotLoaded::Stop(Failure::Cancelled);
+    let ticket = gate.ticket().map_err(cancelled)?;
+    let key = decode(&lock(&ctx.vault), path, phrase);
+    gate.check(ticket).map_err(cancelled)?;
+    key.map_err(|e| match e {
+        DecodeError::Encrypted => NotLoaded::Encrypted,
+        DecodeError::WrongPassphrase => NotLoaded::WrongPassphrase,
+        DecodeError::Unavailable(Unavailable::Damaged) => NotLoaded::Stop(damaged(hop)),
+        // Deleted. Or locked, and yet the gate is open: a vault without
+        // encryption keeps no keys.
+        DecodeError::Unavailable(Unavailable::Missing | Unavailable::Locked) => NotLoaded::Skip,
+    })
 }
 fn phrase_binding(path: &Path, ctx: &Ctx) -> Option<String> {
     let public = if crate::vault_keys::reference(path).is_some() {
@@ -962,17 +995,18 @@ fn phrase_binding(path: &Path, ctx: &Ctx) -> Option<String> {
     };
     Some(format!("key:{}", public.trim()))
 }
-async fn load_key(path: &Path, ctx: &Ctx) -> Result<Option<PrivateKey>, Failure> {
+async fn load_key(path: &Path, hop: &Hop, ctx: &Ctx) -> Result<Option<PrivateKey>, Failure> {
     let consent_epoch = ctx.security.gate().ticket().ok();
-    match load_material(path, ctx, None) {
+    match load_material(path, hop, ctx, None) {
         Ok(key) => return Ok(Some(key)),
-        Err(KeyError::Encrypted) => {}
+        Err(NotLoaded::Encrypted) => {}
+        Err(NotLoaded::Stop(failure)) => return Err(failure),
         Err(_) => return Ok(None),
     }
     let binding = phrase_binding(path, ctx);
     if let Some(binding) = &binding
         && let Some(secret) = ctx.saved(openward_vault::SecretKind::Passphrase, binding)
-        && let Ok(key) = load_material(path, ctx, Some(&secret))
+        && let Ok(key) = load_material(path, hop, ctx, Some(&secret))
     {
         return Ok(Some(key));
     }
@@ -990,7 +1024,7 @@ async fn load_key(path: &Path, ctx: &Ctx) -> Result<Option<PrivateKey>, Failure>
         let Some(phrase) = texts.first().filter(|p| !p.is_empty()) else {
             return Ok(None);
         };
-        match load_material(path, ctx, Some(phrase)) {
+        match load_material(path, hop, ctx, Some(phrase)) {
             Ok(key) => {
                 if remember && let Some(binding) = &binding {
                     ctx.remember(
@@ -1003,7 +1037,8 @@ async fn load_key(path: &Path, ctx: &Ctx) -> Result<Option<PrivateKey>, Failure>
                 }
                 return Ok(Some(key));
             }
-            Err(KeyError::WrongPassphrase) => continue,
+            Err(NotLoaded::WrongPassphrase) => continue,
+            Err(NotLoaded::Stop(failure)) => return Err(failure),
             Err(_) => return Ok(None),
         }
     }
@@ -1661,6 +1696,174 @@ mod trust_tests {
                 let _ = task.await;
             });
         }
+    }
+
+    /// A server that takes `good` and nothing else, and what logging in to
+    /// it with `files` ends in: the failure, the questions asked (but for
+    /// its host key, in doubt while a row does not open) and the keys it was
+    /// shown.
+    fn log_in(
+        app: &Arc<App>,
+        good: &PublicKey,
+        files: &[&str],
+    ) -> (Option<Failure>, Vec<Prompt>, usize) {
+        use openward_ssh::russh::{self, server};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Server(PublicKey, Arc<AtomicUsize>);
+        impl server::Handler for Server {
+            type Error = russh::Error;
+            async fn auth_publickey_offered(
+                &mut self,
+                _: &str,
+                key: &PublicKey,
+            ) -> Result<server::Auth, Self::Error> {
+                self.1.fetch_add(1, Ordering::SeqCst);
+                Ok(if key.key_data() == self.0.key_data() {
+                    server::Auth::Accept
+                } else {
+                    server::Auth::reject()
+                })
+            }
+            async fn auth_publickey(
+                &mut self,
+                _: &str,
+                key: &PublicKey,
+            ) -> Result<server::Auth, Self::Error> {
+                assert_eq!(key.key_data(), self.0.key_data());
+                Ok(server::Auth::Accept)
+            }
+        }
+        let asked = Arc::new(Asked {
+            app: Arc::downgrade(app),
+            accept: true,
+            seen: Mutex::default(),
+        });
+        let sink: Arc<dyn EventSink> = Arc::clone(&asked) as _;
+        let ctx = app.ctx(&sink);
+        let shown = Arc::new(AtomicUsize::new(0));
+        let server = Server(good.clone(), Arc::clone(&shown));
+        let failure = app.runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut plan = Plan::for_address(
+                "127.0.0.1",
+                Some("demo".into()),
+                Some(listener.local_addr().unwrap().port()),
+                openward_vault::proto::Protocol::Ssh,
+                app.local(),
+            );
+            let hop = &mut plan.hops[0];
+            hop.host_key_policy = HostKeyPolicy::AcceptNew;
+            hop.known_hosts.clear();
+            hop.agent = None;
+            hop.identity_files = files.iter().map(PathBuf::from).collect();
+            let mut config = server::Config {
+                auth_rejection_time: std::time::Duration::ZERO,
+                ..server::Config::default()
+            };
+            config
+                .keys
+                .push(PrivateKey::from(Ed25519Keypair::from_seed(&[55; 32])));
+            let task = tokio::spawn(async move {
+                let (socket, _) = listener.accept().await.unwrap();
+                if let Ok(session) = server::run_stream(Arc::new(config), socket, server).await {
+                    let _ = session.await;
+                }
+            });
+            let result =
+                tokio::time::timeout(std::time::Duration::from_secs(20), ssh_hops(&plan, &ctx, 1))
+                    .await
+                    .unwrap();
+            task.abort();
+            let _ = task.await;
+            result.err()
+        });
+        let mut seen = std::mem::take(&mut *lock(&asked.seen));
+        seen.retain(|p| !matches!(p, Prompt::HostKey { .. }));
+        (failure, seen, shown.load(Ordering::SeqCst))
+    }
+
+    /// A key of the vault that is damaged is said to be, not passed over in
+    /// silence nor asked a passphrase; one that was deleted is as a file
+    /// that is gone: the next one is tried (DT-148).
+    #[test]
+    fn a_damaged_key_of_the_vault_stops_the_login_and_a_deleted_one_does_not() {
+        use crate::keys::{KeyState, StoredKeys, key_info};
+        use openward_vault::SecretKind;
+        let temp = tempfile::tempdir().unwrap();
+        let password = b"public test password";
+        drop(
+            Vault::create_encrypted(
+                &temp.path().join("vault.db"),
+                password,
+                openward_crypto::password::KdfParams::new(65536, 1).unwrap(),
+            )
+            .unwrap(),
+        );
+        let open = || {
+            let local = Local {
+                home: temp.path().into(),
+                user: "fixture".into(),
+                ssh_dir: temp.path().join("ssh"),
+                system_ssh_dir: temp.path().join("system"),
+                agent: None,
+            };
+            let app = Arc::new(App::open_as(temp.path(), local).unwrap());
+            app.security().unlock(password).unwrap();
+            app
+        };
+        let app = open();
+        let make = |name: &str| {
+            let kind = crate::keychain::NewKey::Ed25519;
+            crate::vault_keys::generate(&mut app.vault(), name, kind, "", None).unwrap()
+        };
+        let (good, bad) = (make("good").path, make("bad").path);
+        // Of a newer version, or of a bug: the row opens, its text is no key.
+        let broken = app
+            .vault()
+            .create_secret(SecretKind::PrivateKey, "broken", "x", "not a key")
+            .unwrap();
+        let broken = format!("vault:{broken}");
+        let public = crate::vault_keys::public(&app.vault(), Path::new(&good)).unwrap();
+        let public = PublicKey::from_openssh(&public).unwrap();
+        drop(app);
+        let db = rusqlite::Connection::open(temp.path().join("vault.db")).unwrap();
+        let id: openward_vault::proto::ItemId = bad["vault:".len()..].parse().unwrap();
+        let changed = db
+            .execute(
+                "UPDATE items SET envelope = x'00' WHERE item_id = ?1",
+                [id.as_bytes().as_slice()],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        let app = open();
+
+        let gone = openward_vault::proto::ItemId::new();
+        let gone = [format!("vault:{gone}"), format!("enclave:{gone}")];
+        let (failure, asked, shown) = log_in(&app, &public, &[&gone[0], &gone[1], &good]);
+        assert!(failure.is_none(), "{failure:?}");
+        assert_eq!((asked, shown), (vec![], 1));
+        // The one that would do is not tried in its place.
+        let enclave = bad.replace("vault:", "enclave:");
+        for lost in [&bad, &broken, &enclave] {
+            let (failure, asked, shown) = log_in(&app, &public, &[lost, &good]);
+            assert!(
+                matches!(&failure, Some(Failure::Damaged { label }) if label == "127.0.0.1"),
+                "{lost}: {failure:?}"
+            );
+            assert_eq!((asked, shown), (vec![], 0));
+        }
+
+        let stored = StoredKeys::of(&app.vault());
+        let state = |path: &str| key_info(app.local(), &stored, path, &[]).state;
+        assert_eq!(state(&good), KeyState::Found);
+        assert_eq!(state(&bad), KeyState::Damaged);
+        assert_eq!(state(&broken), KeyState::Damaged);
+        assert_eq!(state(&gone[0]), KeyState::Missing);
+        assert_eq!(state(&gone[1]), KeyState::Missing);
+        // It is listed, to be deleted.
+        let listed = crate::vault_keys::list(&app.vault());
+        assert!(listed.iter().any(|k| k.path == broken && k.damaged));
+        crate::vault_keys::delete(&mut app.vault(), Path::new(&broken)).unwrap();
     }
 
     #[test]

@@ -9,9 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/errors.dart';
-import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/save_file.dart';
+import '../identities/identities.dart' show baseName, identitiesChanged;
 import '../l10n/l10n.dart';
 import '../src/rust/api/keychain.dart';
 import '../ui/confirm.dart';
@@ -48,10 +48,14 @@ Future<void> revealKey(WidgetRef ref, SshKey k) async {
   }
 }
 
-/// A copy of the private key where the user says, readable only by them.
+/// A copy of the private key where the user says, readable only by them; if
+/// that disk cannot keep it so, it is said.
 Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
+  // The dialogs of macOS and Windows ask before replacing a file; the one
+  // of Linux does not.
+  final asks = Theme.of(context).platform != TargetPlatform.linux;
   final to = await chooseSave(k.name);
   if (to == null) return;
   if (!context.mounted) return to.cancel();
@@ -64,21 +68,33 @@ Future<void> exportKey(BuildContext context, WidgetRef ref, SshKey k) async {
         body: l.vaultExportKeyWarning,
         action: l.exportEllipsis,
       );
-      if (!sure) {
-        await to.cancel();
-        return;
-      }
-      await app.exportVaultKey(path: k.path, to: to.path);
-    } else {
-      final from = app.keyFilePath(path: k.path);
-      await File(from).copy(to.path);
-      if (Device.runsPrograms && !Platform.isWindows) {
-        await Process.run('chmod', ['600', to.path]);
-      }
+      if (!sure) return await to.cancel();
     }
+    final replace = await File(to.path).exists();
+    if (replace && !asks) {
+      if (!context.mounted) return await to.cancel();
+      final sure = await confirmDestructive(
+        context,
+        title: l.replaceFileTitle(baseName(to.path)),
+        body: l.replaceFileBody(to.path),
+        action: l.choiceReplace,
+      );
+      if (!sure) return await to.cancel();
+    }
+    final private = await app.exportKey(
+      path: k.path,
+      to: to.path,
+      replace: replace,
+    );
     if (!await to.finish()) return;
     messenger.showSnackBar(
-      SnackBar(content: Text(l.keyExported(k.name, to.shown))),
+      SnackBar(
+        content: Text(
+          private
+              ? l.keyExported(k.name, to.shown)
+              : l.keyExportedExposed(k.name, to.shown),
+        ),
+      ),
     );
   } catch (e) {
     await to.cancel();
@@ -92,12 +108,20 @@ Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
   final messenger = ScaffoldMessenger.of(context);
   final app = ref.read(openWardProvider);
   final keys = ref.read(keysProvider.notifier);
+  final settings = identitiesChanged(ref);
+  final stored = isStoredKey(k.path);
+  final who = k.usedBy.join(', ');
   final sure = await confirmDestructive(
     context,
     title: l.deleteKeyTitle(k.name),
     body: [
-      k.path.startsWith('enclave:') ? l.enclaveDelete : l.deleteKeyBody(k.path),
-      if (k.usedBy.isNotEmpty) l.deleteKeyUsed(k.usedBy.join(', ')),
+      k.path.startsWith('enclave:')
+          ? l.enclaveDelete
+          : stored
+          ? l.deleteStoredKeyBody
+          : l.deleteKeyBody(k.path),
+      if (k.usedBy.isNotEmpty)
+        stored ? l.deleteStoredKeyUsed(who) : l.deleteKeyUsed(who),
     ].join('\n\n'),
     action: l.delete,
     actionKey: const ValueKey('key.delete.confirm'),
@@ -105,10 +129,12 @@ Future<void> deleteKey(BuildContext context, WidgetRef ref, SshKey k) async {
   if (!sure) return;
   final failure = await app.deleteKey(path: k.path);
   keys.refresh();
+  // Whoever had it among their keys has changed too.
+  if (stored) settings();
   if (failure != null) {
     return showErrorNotice(
       messenger,
-      keyFailureText(l, failure, k.name),
+      keyFailureText(l, failure, k.name, stored: stored),
       failure,
     );
   }
@@ -155,7 +181,7 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
     if (r.failure case final f?) {
       return setState(() {
         _busy = false;
-        _error = keyFailureText(l, f, name);
+        _error = keyFailureText(l, f, name, stored: isStoredKey(widget.k.path));
       });
     }
     ref.read(keysProvider.notifier).refresh();
@@ -181,11 +207,7 @@ class _RenameKeyState extends ConsumerState<_RenameKey> {
               autofocus: true,
               onSubmitted: (_) => _save(),
               decoration: InputDecoration(
-                prefixText:
-                    widget.k.path.startsWith('enclave:') ||
-                        widget.k.path.startsWith('vault:')
-                    ? null
-                    : '~/.ssh/',
+                prefixText: isStoredKey(widget.k.path) ? null : '~/.ssh/',
                 errorText: _error,
               ),
             ),

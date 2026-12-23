@@ -1,6 +1,6 @@
-//! What the UI says about a key file: its type, fingerprint and
-//! certificate. Only public halves are read (`<key>.pub`, certificates);
-//! private keys are never opened here.
+//! What the UI says about a key that settings name: its type, fingerprint
+//! and certificate. Of a file only the public halves are read (`<key>.pub`,
+//! certificates); private keys are never opened here.
 
 use std::fs::File;
 use std::io::{self, Read};
@@ -10,6 +10,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use openward_ssh::russh::keys::ssh_key::public::KeyData;
 use openward_ssh::russh::keys::{Algorithm, Certificate, EcdsaCurve, HashAlg, PublicKey};
 
+use openward_vault::Vault;
+
+use crate::keychain::KeyFile;
 use crate::local::{Local, Tokens};
 
 /// Public keys and certificates can carry many principals or a comment;
@@ -61,6 +64,8 @@ pub enum KeyState {
     NoPublicHalf,
     /// The path names `%h`, `%r`…: a different file for each host.
     PerHost,
+    /// It is in the vault, and cannot be read.
+    Damaged,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,6 +82,8 @@ pub struct CertInfo {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyInfo {
     pub state: KeyState,
+    /// What a key kept in the vault is called; a file goes by its path.
+    pub name: Option<String>,
     /// `Ed25519`, `RSA 3072`, `ECDSA P-256`…
     pub algorithm: Option<String>,
     /// `SHA256:…`
@@ -85,16 +92,80 @@ pub struct KeyInfo {
     pub certificate: Option<CertInfo>,
 }
 
-/// What `path` (as written in settings, with `~`) holds on this machine,
-/// and which of `certificates` (or `<key>-cert.pub`) goes with it.
-pub fn key_info(local: &Local, path: &str, certificates: &[String]) -> KeyInfo {
-    let mut info = KeyInfo {
-        state: KeyState::Missing,
-        algorithm: None,
-        fingerprint: None,
-        comment: None,
-        certificate: None,
-    };
+impl KeyInfo {
+    fn of(state: KeyState) -> Self {
+        Self {
+            state,
+            name: None,
+            algorithm: None,
+            fingerprint: None,
+            comment: None,
+            certificate: None,
+        }
+    }
+}
+
+/// The keys that settings name by a reference (`vault:<id>`,
+/// `enclave:<id>`) and not by a path. Listed once, however many are asked
+/// for.
+#[derive(Debug, Default)]
+pub struct StoredKeys {
+    keys: Vec<KeyFile>,
+    /// References to rows of the vault that do not open.
+    damaged: Vec<String>,
+}
+
+impl StoredKeys {
+    pub fn of(vault: &Vault) -> Self {
+        let mut keys = crate::vault_keys::list(vault);
+        keys.extend(crate::enclave::list(vault));
+        let damaged = vault
+            .set_aside()
+            .iter()
+            .filter_map(|row| row.id)
+            .flat_map(|id| [format!("vault:{id}"), format!("enclave:{id}")])
+            .collect();
+        Self { keys, damaged }
+    }
+
+    fn info(&self, reference: &str) -> KeyInfo {
+        let Some(k) = self.keys.iter().find(|k| k.path == reference) else {
+            return KeyInfo::of(if self.damaged.iter().any(|d| d == reference) {
+                KeyState::Damaged
+            } else {
+                KeyState::Missing
+            });
+        };
+        KeyInfo {
+            name: Some(k.name.clone()),
+            algorithm: k.algorithm.clone(),
+            fingerprint: k.fingerprint.clone(),
+            comment: k.comment.clone(),
+            ..KeyInfo::of(if k.damaged {
+                KeyState::Damaged
+            } else {
+                KeyState::Found
+            })
+        }
+    }
+}
+
+/// What `path` (as written in settings: a file, with `~`, or one of
+/// `stored`) holds on this machine, and which of `certificates` (or
+/// `<key>-cert.pub`) goes with it.
+pub fn key_info(
+    local: &Local,
+    stored: &StoredKeys,
+    path: &str,
+    certificates: &[String],
+) -> KeyInfo {
+    let as_path = Path::new(path);
+    if crate::vault_keys::reference(as_path).is_some()
+        || crate::enclave::reference(as_path).is_some()
+    {
+        return stored.info(path);
+    }
+    let mut info = KeyInfo::of(KeyState::Missing);
     if path.contains('%') {
         info.state = KeyState::PerHost;
         return info;
@@ -217,7 +288,12 @@ mod tests {
             format!("{public} {}", "x".repeat(2 << 20)),
         )
         .unwrap();
-        let info = key_info(&local(dir.path()), file.to_str().unwrap(), &[]);
+        let info = key_info(
+            &local(dir.path()),
+            &StoredKeys::default(),
+            file.to_str().unwrap(),
+            &[],
+        );
         assert_eq!(info.state, KeyState::NoPublicHalf);
         assert!(info.comment.is_none());
     }
@@ -318,7 +394,7 @@ mod tests {
         }
         let l = local(home.path());
 
-        let info = key_info(&l, "~/.ssh/deploy", &[]);
+        let info = key_info(&l, &StoredKeys::default(), "~/.ssh/deploy", &[]);
         assert_eq!(info.state, KeyState::Found);
         assert_eq!(info.algorithm.as_deref(), Some("Ed25519"));
         assert!(info.fingerprint.unwrap().starts_with("SHA256:"));
@@ -334,6 +410,7 @@ mod tests {
         std::fs::rename(ssh.join("deploy-cert.pub"), ssh.join("deploy.cert")).unwrap();
         let info = key_info(
             &l,
+            &StoredKeys::default(),
             "deploy",
             &["~/.ssh/old.pub".into(), "~/.ssh/deploy.cert".into()],
         );
@@ -344,17 +421,34 @@ mod tests {
         );
         // Not this key's.
         assert_eq!(
-            key_info(&l, "old", &["~/.ssh/deploy.cert".into()]).certificate,
+            key_info(
+                &l,
+                &StoredKeys::default(),
+                "old",
+                &["~/.ssh/deploy.cert".into()]
+            )
+            .certificate,
             None
         );
 
         assert_eq!(
-            key_info(&l, "old", &[]).algorithm.as_deref(),
+            key_info(&l, &StoredKeys::default(), "old", &[])
+                .algorithm
+                .as_deref(),
             Some("RSA 3072")
         );
         std::fs::remove_file(ssh.join("old.pub")).unwrap();
-        assert_eq!(key_info(&l, "old", &[]).state, KeyState::NoPublicHalf);
-        assert_eq!(key_info(&l, "~/.ssh/gone", &[]).state, KeyState::Missing);
-        assert_eq!(key_info(&l, "~/.ssh/%h", &[]).state, KeyState::PerHost);
+        assert_eq!(
+            key_info(&l, &StoredKeys::default(), "old", &[]).state,
+            KeyState::NoPublicHalf
+        );
+        assert_eq!(
+            key_info(&l, &StoredKeys::default(), "~/.ssh/gone", &[]).state,
+            KeyState::Missing
+        );
+        assert_eq!(
+            key_info(&l, &StoredKeys::default(), "~/.ssh/%h", &[]).state,
+            KeyState::PerHost
+        );
     }
 }
