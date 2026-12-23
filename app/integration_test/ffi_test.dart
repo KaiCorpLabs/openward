@@ -326,9 +326,9 @@ void main() {
           isEmpty,
         ); // metadata API excludes private keys
         final exported = '${dir.path}/exported';
-        await app.exportVaultKey(path: key.path, to: exported);
+        await app.exportKey(path: key.path, to: exported, replace: false);
         await expectLater(
-          app.exportVaultKey(path: key.path, to: exported),
+          app.exportKey(path: key.path, to: exported, replace: false),
           throwsA(isA<VaultError>()),
         );
         final imported = await app.importVaultKeyFile(
@@ -375,7 +375,11 @@ void main() {
           throwsA(isVault(VaultErrorKind.locked)),
         );
         await expectLater(
-          app.exportVaultKey(path: key.path, to: '${dir.path}/blocked'),
+          app.exportKey(
+            path: key.path,
+            to: '${dir.path}/blocked',
+            replace: false,
+          ),
           throwsA(isVault(VaultErrorKind.locked)),
         );
         expect(File('${dir.path}/blocked').existsSync(), isFalse);

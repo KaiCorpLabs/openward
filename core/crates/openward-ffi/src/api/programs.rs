@@ -119,6 +119,8 @@ pub struct ProgramKey {
     /// Where saving it would write it.
     pub save_as: String,
     pub used_by: u32,
+    /// Behind a passphrase; if not, the file saved is the key.
+    pub encrypted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -285,6 +287,7 @@ fn key(k: KeyMatch) -> ProgramKey {
         found: k.found,
         save_as: k.save_as,
         used_by: k.used_by as u32,
+        encrypted: k.encrypted,
     }
 }
 
@@ -342,6 +345,8 @@ pub struct ProgramReport {
     pub known_hosts: u32,
     pub skipped: u32,
     pub saved_keys: Vec<String>,
+    /// Those of them that others can read here.
+    pub exposed_keys: Vec<String>,
     pub without_key: Vec<String>,
     pub warnings: Vec<ProgramWarning>,
 }
@@ -358,6 +363,7 @@ impl From<Report> for ProgramReport {
             known_hosts: r.known_hosts as u32,
             skipped: r.skipped as u32,
             saved_keys: r.saved_keys,
+            exposed_keys: r.exposed_keys,
             without_key: r.without_key,
             warnings: r.warnings.iter().map(warning).collect(),
         }

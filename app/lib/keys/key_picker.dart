@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/platform.dart';
-import '../identities/identities.dart' show tildePath;
+import '../identities/identities.dart' show storedKeyKind, tildePath;
 import '../l10n/l10n.dart';
 import 'key_dialogs.dart' show showImportKeyDialog;
 import 'keys.dart';
@@ -32,6 +32,7 @@ class _Picker extends ConsumerWidget {
                 ListTile(
                   key: ValueKey('sshKey.pick.${key.path}'),
                   isThreeLine: true,
+                  enabled: !key.damaged,
                   leading: Icon(
                     key.path.startsWith('enclave:')
                         ? Icons.fingerprint
@@ -40,6 +41,7 @@ class _Picker extends ConsumerWidget {
                   title: Text(key.name),
                   subtitle: Text(
                     [
+                      if (key.damaged) l.keyDamaged,
                       if (key.algorithm != null) key.algorithm!,
                       if (key.fingerprint != null) key.fingerprint!,
                       if (key.path.startsWith('enclave:'))
@@ -103,10 +105,8 @@ class SshKeyLabel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     var label = path;
-    if (path.startsWith('enclave:') || path.startsWith('vault:')) {
-      label = path.startsWith('enclave:')
-          ? context.l10n.enclaveStored
-          : context.l10n.vaultStoredKey;
+    if (isStoredKey(path)) {
+      label = storedKeyKind(context.l10n, path);
       final state = ref.watch(keysProvider);
       if (state case AsyncData(:final value)) {
         for (final key in value) {

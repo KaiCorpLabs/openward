@@ -3,6 +3,8 @@
 // ~/.ssh/authorized_keys, unless it is there already.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,20 +30,47 @@ final keysProvider = AsyncNotifierProvider<KeysNotifier, List<SshKey>>(
   KeysNotifier.new,
 );
 
-/// Why a key could not be made or brought in, in words.
-String keyFailureText(AppLocalizations l, SshKeyFailure f, String name) =>
-    switch (f.kind) {
-      SshKeyFailureKind.exists => l.keyNameTaken(name),
-      SshKeyFailureKind.badName => l.keyNameInvalid,
-      SshKeyFailureKind.notAKey => l.keyNotReadable,
-      // The core's words are in «Detalles».
-      SshKeyFailureKind.io || SshKeyFailureKind.make => l.keyFailed,
-      SshKeyFailureKind.wrongPassphrase => l.wrongPassphrase,
-      SshKeyFailureKind.notOpenSsh => l.keyNotOpenSsh,
-      SshKeyFailureKind.securityKey => _capital(
-        securityKeyReason(l, f.securityKey ?? SecurityKeyKind.other),
-      ),
-    };
+/// Kept in the vault or in the Secure Enclave: `path` is a reference to it,
+/// which says nothing to anyone, and not a file.
+bool isStoredKey(String path) =>
+    path.startsWith('vault:') || path.startsWith('enclave:');
+
+/// More than any key, and little enough to read at once.
+const _maxKeyFile = 1 << 20;
+
+/// The text of the file at `path`, or null if it is too big to be a key
+/// (nothing of it is kept then).
+Future<String?> readKeyFile(String path) async {
+  final file = await File(path).open();
+  try {
+    final bytes = await file.read(_maxKeyFile + 1);
+    return bytes.length > _maxKeyFile ? null : utf8.decode(bytes);
+  } finally {
+    await file.close();
+  }
+}
+
+/// Why a key could not be made or brought in, in words. `stored`: in the
+/// vault, where a name is not a file's.
+String keyFailureText(
+  AppLocalizations l,
+  SshKeyFailure f,
+  String name, {
+  bool stored = false,
+}) => switch (f.kind) {
+  SshKeyFailureKind.exists =>
+    stored ? l.storedKeyNameTaken(name) : l.keyNameTaken(name),
+  SshKeyFailureKind.badName =>
+    stored ? l.storedKeyNameInvalid : l.keyNameInvalid,
+  SshKeyFailureKind.notAKey => l.keyNotReadable,
+  // The core's words are in «Detalles».
+  SshKeyFailureKind.io || SshKeyFailureKind.make => l.keyFailed,
+  SshKeyFailureKind.wrongPassphrase => l.wrongPassphrase,
+  SshKeyFailureKind.notOpenSsh => l.keyNotOpenSsh,
+  SshKeyFailureKind.securityKey => _capital(
+    securityKeyReason(l, f.securityKey ?? SecurityKeyKind.other),
+  ),
+};
 
 String _capital(String s) =>
     s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}.';
@@ -134,9 +163,12 @@ class KeyInstall extends ConnectionController {
     step = InstallStep.installing;
     notify();
     try {
-      added = await browser.installPublicKey(line: line);
+      final added = await browser.installPublicKey(line: line);
+      if (cancelled) return;
+      this.added = added;
       step = InstallStep.done;
     } catch (e) {
+      if (cancelled) return;
       writeError = e;
       step = InstallStep.failed;
     }
@@ -144,10 +176,14 @@ class KeyInstall extends ConnectionController {
     notify();
   }
 
+  /// Cancelled while the server was writing: it may have done it.
+  bool cancelledWriting = false;
+
   @override
   void cancel() {
     super.cancel();
-    if (step == InstallStep.connecting) step = InstallStep.failed;
+    if (step == InstallStep.installing) cancelledWriting = true;
+    if (step != InstallStep.done) step = InstallStep.failed;
     notify();
   }
 }

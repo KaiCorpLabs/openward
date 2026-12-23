@@ -344,6 +344,14 @@
       }
     }
   },
+  "checkKeyExposed": "{path}: otros usuarios de este equipo pueden leer esta clave. Cambia los permisos del archivo.",
+  "@checkKeyExposed": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "checkedFingerprint": "He comprobado la huella nueva",
   "checking": "comprobando…",
   "choiceKeepBoth": "Mantener los dos",
@@ -711,6 +719,15 @@
   },
   "deleteKeyUsed": "La usan {who}: seguirán nombrándola y no podrán entrar con ella.",
   "@deleteKeyUsed": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteStoredKeyBody": "Se borra del vault. No se puede deshacer: si no tienes otra copia, no podrás volver a entrar con ella.",
+  "deleteStoredKeyUsed": "La usan {who}: dejará de estar entre sus claves.",
+  "@deleteStoredKeyUsed": {
     "placeholders": {
       "who": {
         "type": "String"
@@ -1230,6 +1247,15 @@
       }
     }
   },
+  "forgetCredentialBody": "Se borra del vault y no se puede deshacer. La próxima vez que haga falta, tendrás que escribirla.",
+  "forgetCredentialTitle": "¿Eliminar «{label}»?",
+  "@forgetCredentialTitle": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "fileLost": "Se perdió la conexión.",
   "fileName": "Archivo",
   "fileNotFound": "No existe: {path}",
@@ -1546,6 +1572,14 @@
       }
     }
   },
+  "identityKeyUnusable": "{user} · su clave no se puede usar",
+  "@identityKeyUnusable": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      }
+    }
+  },
   "identityNeedsName": "Ponle un nombre.",
   "identityNewNote": "Úsala desde el editor de un host o de un grupo, o con «Usar en…» en la lista de identidades.",
   "identityNone": "Ninguna",
@@ -1606,6 +1640,7 @@
   "importKey": "Importar una clave",
   "importKeyAction": "Importar…",
   "importKeyIntro": "Pega una clave privada o elige su archivo. Se guarda como un archivo nuevo en ~/.ssh; el original no cambia.",
+  "importKeyVaultIntro": "Pega una clave privada o elige su archivo. Se guarda cifrada en el vault; el original no cambia.",
   "importLater": "Puedes importar más tarde desde la barra lateral.",
   "importN": "{count, plural, =0{Importar} =1{Importar 1 host} other{Importar {count} hosts}}",
   "@importN": {
@@ -1667,6 +1702,7 @@
       }
     }
   },
+  "installKeyCancelled": "Cancelado. Si el servidor llegó a guardarla, la clave ya está puesta.",
   "installKeyFailed": "No se ha podido subir a {host}",
   "@installKeyFailed": {
     "placeholders": {
@@ -1865,6 +1901,7 @@
       }
     }
   },
+  "keyDamaged": "Dañada: no se puede leer",
   "keyBackspace": "Retroceso",
   "keyBefore": "Antes",
   "keyChangedBody": "Puede ser una reinstalación del servidor o alguien interceptando la conexión. No se ha enviado ninguna contraseña ni clave.",
@@ -1907,7 +1944,19 @@
       }
     }
   },
+  "keyExportedExposed": "{name} copiada a {path}, pero otros usuarios de este equipo pueden leerla: ese disco no guarda los permisos.",
+  "@keyExportedExposed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "keyFailed": "No se ha podido (más en «Detalles»).",
+  "keyFileTooBig": "Ese archivo es demasiado grande para ser una clave.",
   "keyInKnownHosts": "en ~/.ssh/known_hosts",
   "keyInOpenWard": "guardada en OpenWard",
   "keyMissing": "No está en este equipo",
@@ -3194,7 +3243,7 @@
       }
     }
   },
-  "previewSaveKey": "Guardarla en {path}, que solo podrás leer tú",
+  "previewSaveKey": "Guardarla en {path}",
   "@previewSaveKey": {
     "placeholders": {
       "path": {
@@ -3202,6 +3251,7 @@
       }
     }
   },
+  "previewKeyUnencrypted": "No tiene frase de paso: el archivo quedará sin cifrar.",
   "previewSnippets": "{count, plural, =1{1 snippet} other{{count} snippets}}",
   "@previewSnippets": {
     "placeholders": {
@@ -3477,6 +3527,22 @@
   "removeCertificate": "Quitar el certificado",
   "removeFavorite": "Quitar de favoritos",
   "removeKey": "Quitar la clave",
+  "replaceFileBody": "Ya hay un archivo en {path}: se perderá lo que tiene.",
+  "@replaceFileBody": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "replaceFileTitle": "¿Reemplazar {name}?",
+  "@replaceFileTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "removeTag": "Quitar {tag}",
   "@removeTag": {
     "placeholders": {
@@ -4875,9 +4941,42 @@
   "vaultConfirmReplacement": "Activar el nuevo kit",
   "vaultStoreKey": "Guardar en el vault",
   "vaultStoredKey": "Clave privada en el vault",
+  "storedKeyAdded": "«{name}» guardada.",
+  "@storedKeyAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storedKeyDamagedWarning": "Una clave de esta identidad está dañada en el vault. {count, plural, =0{Quítala o elige una distinta antes de usarla.} =1{El host que la usa no podrá entrar hasta que la quites o elijas una distinta.} other{Los {count} hosts que la usan no podrán entrar hasta que la quites o elijas una distinta.}}",
+  "@storedKeyDamagedWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storedKeyMissing": "Ya no está en el vault",
+  "storedKeyMissingWarning": "Una clave de esta identidad ya no está en el vault. {count, plural, =0{Crea otra o elige una distinta antes de usarla.} =1{El host que la usa no podrá entrar con ella: crea otra o elige una distinta.} other{Los {count} hosts que la usan no podrán entrar con ella: crea otra o elige una distinta.}}",
+  "@storedKeyMissingWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storedKeyNameInvalid": "Ese nombre no vale: no puede estar vacío ni ser tan largo.",
+  "storedKeyNameTaken": "Ya hay una clave guardada que se llama {name}. Elige otro nombre.",
+  "@storedKeyNameTaken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "vaultRememberCredential": "Guardar en el vault después de verificar",
   "vaultImportPassphrase": "Frase de paso del archivo, si hace falta para importarlo",
-  "vaultSelectedKeyFile": "Archivo seleccionado. El núcleo leerá la clave; su contenido no se carga en este campo.",
   "vaultMoveKeyExplain": "Se guardará una copia cifrada y se actualizarán las referencias directas de hosts, grupos e identidades. El archivo original se conserva salvo que elijas eliminarlo.",
   "vaultRemoveSource": "Eliminar el archivo privado original después de verificar la copia",
   "vaultExportKeyWarning": "Se creará un archivo de clave privada fuera del vault. Protégelo; ya no dependerá del bloqueo de OpenWard.",

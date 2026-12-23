@@ -85,7 +85,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1499762721;
+  int get rustContentHash => -599901826;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -288,6 +288,13 @@ abstract class RustLibApi extends BaseApi {
     required LocalDocument kind,
   });
 
+  Future<bool> crateApiAppOpenWardExportKey({
+    required OpenWard that,
+    required String path,
+    required String to,
+    required bool replace,
+  });
+
   Future<void> crateApiAppOpenWardExportLog({
     required OpenWard that,
     required String id,
@@ -306,12 +313,6 @@ abstract class RustLibApi extends BaseApi {
     required BackupFormat format,
     required String password,
     required bool acknowledgePlaintext,
-  });
-
-  Future<void> crateApiAppOpenWardExportVaultKey({
-    required OpenWard that,
-    required String path,
-    required String to,
   });
 
   Future<void> crateApiAppOpenWardForgetCredential({
@@ -2785,6 +2786,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<bool> crateApiAppOpenWardExportKey({
+    required OpenWard that,
+    required String path,
+    required String to,
+    required bool replace,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_String(to, serializer);
+          sse_encode_bool(replace, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 44,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_vault_error,
+        ),
+        constMeta: kCrateApiAppOpenWardExportKeyConstMeta,
+        argValues: [that, path, to, replace],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppOpenWardExportKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "OpenWard_export_key",
+        argNames: ["that", "path", "to", "replace"],
+      );
+
+  @override
   Future<void> crateApiAppOpenWardExportLog({
     required OpenWard that,
     required String id,
@@ -2805,7 +2848,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 44,
+            funcId: 45,
             port: port_,
           );
         },
@@ -2843,7 +2886,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 46,
             port: port_,
           );
         },
@@ -2887,7 +2930,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 47,
             port: port_,
           );
         },
@@ -2912,46 +2955,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "password",
           "acknowledgePlaintext",
         ],
-      );
-
-  @override
-  Future<void> crateApiAppOpenWardExportVaultKey({
-    required OpenWard that,
-    required String path,
-    required String to,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-            that,
-            serializer,
-          );
-          sse_encode_String(path, serializer);
-          sse_encode_String(to, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 47,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_vault_error,
-        ),
-        constMeta: kCrateApiAppOpenWardExportVaultKeyConstMeta,
-        argValues: [that, path, to],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiAppOpenWardExportVaultKeyConstMeta =>
-      const TaskConstMeta(
-        debugName: "OpenWard_export_vault_key",
-        argNames: ["that", "path", "to"],
       );
 
   @override
@@ -11059,15 +11062,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   KeyView dco_decode_key_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return KeyView(
       path: dco_decode_String(arr[0]),
-      state: dco_decode_key_state_kind(arr[1]),
-      algorithm: dco_decode_opt_String(arr[2]),
-      fingerprint: dco_decode_opt_String(arr[3]),
-      comment: dco_decode_opt_String(arr[4]),
-      certificate: dco_decode_opt_box_autoadd_cert_view(arr[5]),
+      name: dco_decode_opt_String(arr[1]),
+      state: dco_decode_key_state_kind(arr[2]),
+      algorithm: dco_decode_opt_String(arr[3]),
+      fingerprint: dco_decode_opt_String(arr[4]),
+      comment: dco_decode_opt_String(arr[5]),
+      certificate: dco_decode_opt_box_autoadd_cert_view(arr[6]),
     );
   }
 
@@ -12082,8 +12086,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProgramKey dco_decode_program_key(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return ProgramKey(
       id: dco_decode_String(arr[0]),
       label: dco_decode_String(arr[1]),
@@ -12092,6 +12096,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       found: dco_decode_opt_String(arr[4]),
       saveAs: dco_decode_String(arr[5]),
       usedBy: dco_decode_u_32(arr[6]),
+      encrypted: dco_decode_bool(arr[7]),
     );
   }
 
@@ -12156,8 +12161,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProgramReport dco_decode_program_report(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return ProgramReport(
       groupId: dco_decode_opt_String(arr[0]),
       hosts: dco_decode_u_32(arr[1]),
@@ -12168,8 +12173,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       knownHosts: dco_decode_u_32(arr[6]),
       skipped: dco_decode_u_32(arr[7]),
       savedKeys: dco_decode_list_String(arr[8]),
-      withoutKey: dco_decode_list_String(arr[9]),
-      warnings: dco_decode_list_program_warning(arr[10]),
+      exposedKeys: dco_decode_list_String(arr[9]),
+      withoutKey: dco_decode_list_String(arr[10]),
+      warnings: dco_decode_list_program_warning(arr[11]),
     );
   }
 
@@ -12568,8 +12574,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SshKey dco_decode_ssh_key(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return SshKey(
       path: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -12582,6 +12588,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       certificate: dco_decode_bool(arr[8]),
       certificateUntilMs: dco_decode_opt_box_autoadd_i_64(arr[9]),
       usedBy: dco_decode_list_String(arr[10]),
+      damaged: dco_decode_bool(arr[11]),
     );
   }
 
@@ -14320,6 +14327,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   KeyView sse_decode_key_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_path = sse_decode_String(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
     var var_state = sse_decode_key_state_kind(deserializer);
     var var_algorithm = sse_decode_opt_String(deserializer);
     var var_fingerprint = sse_decode_opt_String(deserializer);
@@ -14327,6 +14335,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_certificate = sse_decode_opt_box_autoadd_cert_view(deserializer);
     return KeyView(
       path: var_path,
+      name: var_name,
       state: var_state,
       algorithm: var_algorithm,
       fingerprint: var_fingerprint,
@@ -16029,6 +16038,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_found = sse_decode_opt_String(deserializer);
     var var_saveAs = sse_decode_String(deserializer);
     var var_usedBy = sse_decode_u_32(deserializer);
+    var var_encrypted = sse_decode_bool(deserializer);
     return ProgramKey(
       id: var_id,
       label: var_label,
@@ -16037,6 +16047,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       found: var_found,
       saveAs: var_saveAs,
       usedBy: var_usedBy,
+      encrypted: var_encrypted,
     );
   }
 
@@ -16116,6 +16127,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_knownHosts = sse_decode_u_32(deserializer);
     var var_skipped = sse_decode_u_32(deserializer);
     var var_savedKeys = sse_decode_list_String(deserializer);
+    var var_exposedKeys = sse_decode_list_String(deserializer);
     var var_withoutKey = sse_decode_list_String(deserializer);
     var var_warnings = sse_decode_list_program_warning(deserializer);
     return ProgramReport(
@@ -16128,6 +16140,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       knownHosts: var_knownHosts,
       skipped: var_skipped,
       savedKeys: var_savedKeys,
+      exposedKeys: var_exposedKeys,
       withoutKey: var_withoutKey,
       warnings: var_warnings,
     );
@@ -16604,6 +16617,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_certificate = sse_decode_bool(deserializer);
     var var_certificateUntilMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_usedBy = sse_decode_list_String(deserializer);
+    var var_damaged = sse_decode_bool(deserializer);
     return SshKey(
       path: var_path,
       name: var_name,
@@ -16616,6 +16630,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       certificate: var_certificate,
       certificateUntilMs: var_certificateUntilMs,
       usedBy: var_usedBy,
+      damaged: var_damaged,
     );
   }
 
@@ -18355,6 +18370,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_key_view(KeyView self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.path, serializer);
+    sse_encode_opt_String(self.name, serializer);
     sse_encode_key_state_kind(self.state, serializer);
     sse_encode_opt_String(self.algorithm, serializer);
     sse_encode_opt_String(self.fingerprint, serializer);
@@ -19945,6 +19961,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.found, serializer);
     sse_encode_String(self.saveAs, serializer);
     sse_encode_u_32(self.usedBy, serializer);
+    sse_encode_bool(self.encrypted, serializer);
   }
 
   @protected
@@ -20007,6 +20024,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.knownHosts, serializer);
     sse_encode_u_32(self.skipped, serializer);
     sse_encode_list_String(self.savedKeys, serializer);
+    sse_encode_list_String(self.exposedKeys, serializer);
     sse_encode_list_String(self.withoutKey, serializer);
     sse_encode_list_program_warning(self.warnings, serializer);
   }
@@ -20361,6 +20379,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.certificate, serializer);
     sse_encode_opt_box_autoadd_i_64(self.certificateUntilMs, serializer);
     sse_encode_list_String(self.usedBy, serializer);
+    sse_encode_bool(self.damaged, serializer);
   }
 
   @protected
@@ -20951,8 +20970,8 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<int> deleteAllLogs() =>
       RustLib.instance.api.crateApiAppOpenWardDeleteAllLogs(that: this);
 
-  /// Deletes a key of `~/.ssh` and its `.pub` and certificate; None if
-  /// it went.
+  /// Deletes a key of `~/.ssh` with its `.pub` and certificate, or one
+  /// of the vault with what named it; None if it went.
   Future<SshKeyFailure?> deleteKey({required String path}) =>
       RustLib.instance.api.crateApiAppOpenWardDeleteKey(that: this, path: path);
 
@@ -20987,6 +21006,20 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   void eraseLocalDocument({required LocalDocument kind}) => RustLib.instance.api
       .crateApiAppOpenWardEraseLocalDocument(that: this, kind: kind);
 
+  /// Writes a copy of a private key in `to`, over what is there only if
+  /// `replace`. False if others can read it: the volume keeps no
+  /// permissions.
+  Future<bool> exportKey({
+    required String path,
+    required String to,
+    required bool replace,
+  }) => RustLib.instance.api.crateApiAppOpenWardExportKey(
+    that: this,
+    path: path,
+    to: to,
+    replace: replace,
+  );
+
   Future<void> exportLog({
     required String id,
     required String path,
@@ -21017,13 +21050,6 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     password: password,
     acknowledgePlaintext: acknowledgePlaintext,
   );
-
-  Future<void> exportVaultKey({required String path, required String to}) =>
-      RustLib.instance.api.crateApiAppOpenWardExportVaultKey(
-        that: this,
-        path: path,
-        to: to,
-      );
 
   Future<void> forgetCredential({required String id}) => RustLib.instance.api
       .crateApiAppOpenWardForgetCredential(that: this, id: id);

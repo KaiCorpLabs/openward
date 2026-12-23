@@ -137,8 +137,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Every session but those going on, saved ones too; how many went.
   Future<int> deleteAllLogs();
 
-  /// Deletes a key of `~/.ssh` and its `.pub` and certificate; None if
-  /// it went.
+  /// Deletes a key of `~/.ssh` with its `.pub` and certificate, or one
+  /// of the vault with what named it; None if it went.
   Future<SshKeyFailure?> deleteKey({required String path});
 
   /// False for a session still going on.
@@ -159,6 +159,15 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   void eraseLocalDocument({required LocalDocument kind});
 
+  /// Writes a copy of a private key in `to`, over what is there only if
+  /// `replace`. False if others can read it: the volume keeps no
+  /// permissions.
+  Future<bool> exportKey({
+    required String path,
+    required String to,
+    required bool replace,
+  });
+
   Future<void> exportLog({
     required String id,
     required String path,
@@ -175,8 +184,6 @@ abstract class OpenWard implements RustOpaqueInterface {
     required String password,
     required bool acknowledgePlaintext,
   });
-
-  Future<void> exportVaultKey({required String path, required String to});
 
   Future<void> forgetCredential({required String id});
 

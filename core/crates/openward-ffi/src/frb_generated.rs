@@ -44,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1499762721;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -599901826;
 
 // Section: executor
 
@@ -2328,6 +2328,63 @@ fn wire__crate__api__app__OpenWard_erase_local_document_impl(
         },
     )
 }
+fn wire__crate__api__app__OpenWard_export_key_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "OpenWard_export_key",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<OpenWard>,
+            >>::sse_decode(&mut deserializer);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_to = <String>::sse_decode(&mut deserializer);
+            let api_replace = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::app::OpenWard::export_key(
+                        &*api_that_guard,
+                        api_path,
+                        api_to,
+                        api_replace,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__app__OpenWard_export_log_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2490,61 +2547,6 @@ fn wire__crate__api__app__OpenWard_export_vault_backup_impl(
                         api_format,
                         api_password,
                         api_acknowledge_plaintext,
-                    )?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
-fn wire__crate__api__app__OpenWard_export_vault_key_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "OpenWard_export_vault_key",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<OpenWard>,
-            >>::sse_decode(&mut deserializer);
-            let api_path = <String>::sse_decode(&mut deserializer);
-            let api_to = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::app::OpenWard::export_vault_key(
-                        &*api_that_guard,
-                        api_path,
-                        api_to,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -13230,6 +13232,7 @@ impl SseDecode for crate::api::identities::KeyStateKind {
             1 => crate::api::identities::KeyStateKind::Missing,
             2 => crate::api::identities::KeyStateKind::NoPublicHalf,
             3 => crate::api::identities::KeyStateKind::PerHost,
+            4 => crate::api::identities::KeyStateKind::Damaged,
             _ => unreachable!("Invalid variant for KeyStateKind: {}", inner),
         };
     }
@@ -13239,6 +13242,7 @@ impl SseDecode for crate::api::identities::KeyView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
         let mut var_state = <crate::api::identities::KeyStateKind>::sse_decode(deserializer);
         let mut var_algorithm = <Option<String>>::sse_decode(deserializer);
         let mut var_fingerprint = <Option<String>>::sse_decode(deserializer);
@@ -13247,6 +13251,7 @@ impl SseDecode for crate::api::identities::KeyView {
             <Option<crate::api::identities::CertView>>::sse_decode(deserializer);
         return crate::api::identities::KeyView {
             path: var_path,
+            name: var_name,
             state: var_state,
             algorithm: var_algorithm,
             fingerprint: var_fingerprint,
@@ -15069,6 +15074,7 @@ impl SseDecode for crate::api::programs::ProgramKey {
         let mut var_found = <Option<String>>::sse_decode(deserializer);
         let mut var_saveAs = <String>::sse_decode(deserializer);
         let mut var_usedBy = <u32>::sse_decode(deserializer);
+        let mut var_encrypted = <bool>::sse_decode(deserializer);
         return crate::api::programs::ProgramKey {
             id: var_id,
             label: var_label,
@@ -15077,6 +15083,7 @@ impl SseDecode for crate::api::programs::ProgramKey {
             found: var_found,
             save_as: var_saveAs,
             used_by: var_usedBy,
+            encrypted: var_encrypted,
         };
     }
 }
@@ -15172,6 +15179,7 @@ impl SseDecode for crate::api::programs::ProgramReport {
         let mut var_knownHosts = <u32>::sse_decode(deserializer);
         let mut var_skipped = <u32>::sse_decode(deserializer);
         let mut var_savedKeys = <Vec<String>>::sse_decode(deserializer);
+        let mut var_exposedKeys = <Vec<String>>::sse_decode(deserializer);
         let mut var_withoutKey = <Vec<String>>::sse_decode(deserializer);
         let mut var_warnings =
             <Vec<crate::api::programs::ProgramWarning>>::sse_decode(deserializer);
@@ -15185,6 +15193,7 @@ impl SseDecode for crate::api::programs::ProgramReport {
             known_hosts: var_knownHosts,
             skipped: var_skipped,
             saved_keys: var_savedKeys,
+            exposed_keys: var_exposedKeys,
             without_key: var_withoutKey,
             warnings: var_warnings,
         };
@@ -15802,6 +15811,7 @@ impl SseDecode for crate::api::keychain::SshKey {
         let mut var_certificate = <bool>::sse_decode(deserializer);
         let mut var_certificateUntilMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_usedBy = <Vec<String>>::sse_decode(deserializer);
+        let mut var_damaged = <bool>::sse_decode(deserializer);
         return crate::api::keychain::SshKey {
             path: var_path,
             name: var_name,
@@ -15814,6 +15824,7 @@ impl SseDecode for crate::api::keychain::SshKey {
             certificate: var_certificate,
             certificate_until_ms: var_certificateUntilMs,
             used_by: var_usedBy,
+            damaged: var_damaged,
         };
     }
 }
@@ -16516,22 +16527,20 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         42 => wire__crate__api__app__OpenWard_enable_native_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__app__OpenWard_export_log_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__app__OpenWard_export_prepared_recovery_impl(
+        44 => wire__crate__api__app__OpenWard_export_key_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__app__OpenWard_export_log_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__app__OpenWard_export_prepared_recovery_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        46 => wire__crate__api__app__OpenWard_export_vault_backup_impl(
+        47 => wire__crate__api__app__OpenWard_export_vault_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => {
-            wire__crate__api__app__OpenWard_export_vault_key_impl(port, ptr, rust_vec_len, data_len)
-        }
         48 => wire__crate__api__app__OpenWard_forget_credential_impl(
             port,
             ptr,
@@ -18206,6 +18215,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::identities::KeyStateKind {
             Self::Missing => 1.into_dart(),
             Self::NoPublicHalf => 2.into_dart(),
             Self::PerHost => 3.into_dart(),
+            Self::Damaged => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -18226,6 +18236,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::identities::KeyView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.path.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
             self.algorithm.into_into_dart().into_dart(),
             self.fingerprint.into_into_dart().into_dart(),
@@ -19059,6 +19070,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramKey {
             self.found.into_into_dart().into_dart(),
             self.save_as.into_into_dart().into_dart(),
             self.used_by.into_into_dart().into_dart(),
+            self.encrypted.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19188,6 +19200,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramReport {
             self.known_hosts.into_into_dart().into_dart(),
             self.skipped.into_into_dart().into_dart(),
             self.saved_keys.into_into_dart().into_dart(),
+            self.exposed_keys.into_into_dart().into_dart(),
             self.without_key.into_into_dart().into_dart(),
             self.warnings.into_into_dart().into_dart(),
         ]
@@ -19997,6 +20010,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::keychain::SshKey {
             self.certificate.into_into_dart().into_dart(),
             self.certificate_until_ms.into_into_dart().into_dart(),
             self.used_by.into_into_dart().into_dart(),
+            self.damaged.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -21631,6 +21645,7 @@ impl SseEncode for crate::api::identities::KeyStateKind {
                 crate::api::identities::KeyStateKind::Missing => 1,
                 crate::api::identities::KeyStateKind::NoPublicHalf => 2,
                 crate::api::identities::KeyStateKind::PerHost => 3,
+                crate::api::identities::KeyStateKind::Damaged => 4,
                 _ => {
                     unimplemented!("");
                 }
@@ -21644,6 +21659,7 @@ impl SseEncode for crate::api::identities::KeyView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.path, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
         <crate::api::identities::KeyStateKind>::sse_encode(self.state, serializer);
         <Option<String>>::sse_encode(self.algorithm, serializer);
         <Option<String>>::sse_encode(self.fingerprint, serializer);
@@ -23184,6 +23200,7 @@ impl SseEncode for crate::api::programs::ProgramKey {
         <Option<String>>::sse_encode(self.found, serializer);
         <String>::sse_encode(self.save_as, serializer);
         <u32>::sse_encode(self.used_by, serializer);
+        <bool>::sse_encode(self.encrypted, serializer);
     }
 }
 
@@ -23256,6 +23273,7 @@ impl SseEncode for crate::api::programs::ProgramReport {
         <u32>::sse_encode(self.known_hosts, serializer);
         <u32>::sse_encode(self.skipped, serializer);
         <Vec<String>>::sse_encode(self.saved_keys, serializer);
+        <Vec<String>>::sse_encode(self.exposed_keys, serializer);
         <Vec<String>>::sse_encode(self.without_key, serializer);
         <Vec<crate::api::programs::ProgramWarning>>::sse_encode(self.warnings, serializer);
     }
@@ -23743,6 +23761,7 @@ impl SseEncode for crate::api::keychain::SshKey {
         <bool>::sse_encode(self.certificate, serializer);
         <Option<i64>>::sse_encode(self.certificate_until_ms, serializer);
         <Vec<String>>::sse_encode(self.used_by, serializer);
+        <bool>::sse_encode(self.damaged, serializer);
     }
 }
 

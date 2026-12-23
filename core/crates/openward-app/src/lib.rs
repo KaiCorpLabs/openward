@@ -35,6 +35,7 @@ mod connect;
 mod live;
 mod local_sessions;
 mod mosh;
+mod private_file;
 mod system;
 
 use std::path::{Path, PathBuf};

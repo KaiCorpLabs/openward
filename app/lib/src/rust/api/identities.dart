@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply`, `enclave_key_info`, `hosts_per_group`, `identity_view`, `inspect_identity`, `key_view`, `label_of`, `spec_of`
+// These functions are ignored because they are not marked as `pub`: `apply`, `hosts_per_group`, `identity_view`, `inspect_identity`, `key_view`, `label_of`, `spec_of`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class CertView {
@@ -255,10 +255,16 @@ enum KeyStateKind {
 
   /// The path names `%h`, `%r`…: one file per host.
   perHost,
+
+  /// In the vault, and cannot be read.
+  damaged,
 }
 
 class KeyView {
   final String path;
+
+  /// What a key kept in the vault or in the Secure Enclave is called.
+  final String? name;
   final KeyStateKind state;
   final String? algorithm;
   final String? fingerprint;
@@ -267,6 +273,7 @@ class KeyView {
 
   const KeyView({
     required this.path,
+    this.name,
     required this.state,
     this.algorithm,
     this.fingerprint,
@@ -277,6 +284,7 @@ class KeyView {
   @override
   int get hashCode =>
       path.hashCode ^
+      name.hashCode ^
       state.hashCode ^
       algorithm.hashCode ^
       fingerprint.hashCode ^
@@ -289,6 +297,7 @@ class KeyView {
       other is KeyView &&
           runtimeType == other.runtimeType &&
           path == other.path &&
+          name == other.name &&
           state == other.state &&
           algorithm == other.algorithm &&
           fingerprint == other.fingerprint &&

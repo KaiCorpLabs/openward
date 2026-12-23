@@ -6,7 +6,6 @@
 //! one), its `.pub` next to it. Hosts and identities point at the file.
 
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use openward_ssh::keyfile::{self, decode_secret_key};
@@ -16,9 +15,11 @@ use openward_ssh::russh::keys::ssh_key::{
 };
 use openward_vault::Vault;
 use openward_vault::proto::{Data, Settings};
+use zeroize::Zeroizing;
 
 use crate::keys::{MAX_METADATA, MAX_PRIVATE, algorithm, read_text};
 use crate::local::{Local, Tokens};
+use crate::private_file::{self, For};
 
 /// A private key in `~/.ssh`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +45,8 @@ pub struct KeyFile {
     pub certificate_until: Option<std::time::SystemTime>,
     /// Hosts, groups and identities whose keys include it, by name.
     pub used_by: Vec<String>,
+    /// Kept in the vault, and cannot be read: only good to be deleted.
+    pub damaged: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,13 +112,17 @@ pub fn list(local: &Local, users: &Users) -> Vec<KeyFile> {
         .collect()
 }
 
-/// A private key file: not a known OpenSSH file, not a `.pub`, small, and
-/// starting like a key does.
+/// A private key file: not a known OpenSSH file, not a `.pub` nor what a
+/// change cut short left, small, and starting like a key does.
 fn looks_like_key(f: &Path) -> bool {
     let Some(name) = f.file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    if name.starts_with('.') || name.ends_with(".pub") || NOT_KEYS.contains(&name) {
+    if name.starts_with('.')
+        || name.ends_with(".pub")
+        || name.ends_with(private_file::HALF)
+        || NOT_KEYS.contains(&name)
+    {
         return false;
     }
     let small = fs::metadata(f).is_ok_and(|m| m.is_file() && m.len() < 64 * 1024);
@@ -184,10 +191,7 @@ fn describe(local: &Local, file: &Path, users: &[(PathBuf, String)]) -> KeyFile 
         });
     let encrypted = match keyfile::from_openssh(&text) {
         Ok(k) => k.is_encrypted(),
-        Err(_) => {
-            text.contains("ENCRYPTED")
-                || (text.starts_with("PuTTY-User-Key-File-") && !text.contains("Encryption: none"))
-        }
+        Err(_) => says_encrypted(&text),
     };
     let mut used_by: Vec<String> = users
         .iter()
@@ -227,7 +231,67 @@ fn describe(local: &Local, file: &Path, users: &[(PathBuf, String)]) -> KeyFile 
             })
             .and_then(|c| c.valid_before_time()),
         used_by,
+        damaged: false,
     }
+}
+
+/// Behind a passphrase, by what a PEM or PuTTY key says of itself.
+fn says_encrypted(text: &str) -> bool {
+    text.contains("ENCRYPTED") || (text.starts_with(PUTTY) && !text.contains("Encryption: none"))
+}
+
+/// The same of a key in any format.
+pub(crate) fn is_encrypted(text: &str) -> bool {
+    match keyfile::from_openssh(text) {
+        Ok(k) => k.is_encrypted(),
+        Err(_) => says_encrypted(text),
+    }
+}
+
+const PUTTY: &str = "PuTTY-User-Key-File-";
+
+/// The private key in `text`, whole, with nothing around it: `openssl`
+/// writes attributes and certificates before it. A key that is encrypted
+/// cannot be read here, so its shape has to do; what is cut, or only talks
+/// of keys, is none.
+pub(crate) fn whole_key(text: &str) -> Option<Zeroizing<String>> {
+    if text.len() as u64 > MAX_PRIVATE {
+        return None;
+    }
+    let text = Zeroizing::new(text.replace("\r\n", "\n"));
+    let text = text.trim();
+    let (key, encrypted) = if text.starts_with(PUTTY) {
+        let lines = || text.lines().map(str::trim_end);
+        let sealed = lines().any(|l| l.starts_with("Encryption: ") && l != "Encryption: none")
+            && lines().any(|l| l.starts_with("Private-MAC: "))
+            && lines()
+                .find_map(|l| l.strip_prefix("Private-Lines: "))
+                .and_then(|n| n.parse::<usize>().ok())
+                .is_some_and(|n| n > 0 && lines().count() > n);
+        (text, sealed)
+    } else {
+        let (key, label, body) = pem_blocks(text).find(|(_, l, _)| l.ends_with("PRIVATE KEY"))?;
+        let sealed = !body.trim().is_empty()
+            && (label == "ENCRYPTED PRIVATE KEY" || body.contains("Proc-Type: 4,ENCRYPTED"));
+        (key, sealed)
+    };
+    let whole =
+        encrypted || keyfile::from_openssh(key).is_ok() || decode_secret_key(key, None).is_ok();
+    whole.then(|| Zeroizing::new(format!("{key}\n")))
+}
+
+/// Each `-----BEGIN x-----` … `-----END x-----` of `text`: all of it, its
+/// `x` and what is between.
+fn pem_blocks(text: &str) -> impl Iterator<Item = (&str, &str, &str)> {
+    const BEGIN: &str = "-----BEGIN ";
+    text.match_indices(BEGIN).filter_map(|(start, _)| {
+        let block = &text[start..];
+        let (label, body) = block[BEGIN.len()..].split_once("-----")?;
+        let end = format!("-----END {label}-----");
+        let (body, _) = body.split_once(&end)?;
+        let len = BEGIN.len() + label.len() + "-----".len() + body.len() + end.len();
+        Some((&block[..len], label, body))
+    })
 }
 
 /// Where a new key named `name` goes, if that name can be used.
@@ -239,6 +303,7 @@ fn new_path(local: &Local, name: &str) -> Result<PathBuf, KeyError> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@'))
         && !name.ends_with(".pub")
+        && !name.ends_with(private_file::HALF)
         && !NOT_KEYS.contains(&name);
     if !ok {
         return Err(KeyError::BadName(name.to_owned()));
@@ -277,12 +342,13 @@ pub fn absolute(local: &Local, path: &str) -> PathBuf {
 /// What goes with a key file, beside it.
 const COMPANIONS: &[&str] = &[".pub", "-cert.pub"];
 
-/// Deletes a key and its `.pub` and certificate. Who names it keeps the
-/// name: the app says who before asking.
+/// Deletes a key and its `.pub` and certificate, and the copy of it that a
+/// change cut short may have left. Who names it keeps the name: the app
+/// says who before asking.
 pub fn delete(local: &Local, path: &str) -> Result<(), KeyError> {
     let file = key_file(local, path)?;
     fs::remove_file(&file).map_err(io)?;
-    for suffix in COMPANIONS {
+    for suffix in COMPANIONS.iter().chain([&private_file::HALF]) {
         let _ = fs::remove_file(with_suffix(&file, suffix));
     }
     Ok(())
@@ -381,7 +447,7 @@ pub fn change_passphrase(
     new: Option<&str>,
 ) -> Result<(), KeyError> {
     let file = key_file(local, path)?;
-    let text = zeroize::Zeroizing::new(read_text(&file, MAX_PRIVATE).map_err(io)?);
+    let text = Zeroizing::new(read_text(&file, MAX_PRIVATE).map_err(io)?);
     let key = keyfile::from_openssh(text.as_str()).map_err(|_| KeyError::NotOpenSsh)?;
     let key = if key.is_encrypted() {
         keyfile::decrypt(&key, old.unwrap_or_default()).map_err(|_| KeyError::WrongPassphrase)?
@@ -397,13 +463,28 @@ pub fn change_passphrase(
     let out = key
         .to_openssh(LineEnding::LF)
         .map_err(|e| KeyError::Make(e.to_string()))?;
-    let tmp = with_suffix(&file, ".ow-new");
-    let _ = fs::remove_file(&tmp);
-    write_new(&tmp, out.as_bytes(), 0o600).map_err(io)?;
-    fs::rename(&tmp, &file).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        io(e)
-    })
+    private_file::replace(&file, out.as_bytes())
+        .map(drop)
+        .map_err(io)
+}
+
+/// Writes a copy of the key `path` of `~/.ssh` in `to`; see [`export_text`].
+pub fn export(local: &Local, path: &str, to: &Path, replace: bool) -> Result<bool, KeyError> {
+    let file = key_file(local, path)?;
+    let text = Zeroizing::new(read_text(&file, MAX_PRIVATE).map_err(io)?);
+    export_text(&text, to, replace)
+}
+
+/// Writes a private key in `to`, over what is there only if `replace`:
+/// for its owner alone from the start. False if the volume does not keep
+/// that, and others may read it.
+pub(crate) fn export_text(text: &str, to: &Path, replace: bool) -> Result<bool, KeyError> {
+    if replace {
+        private_file::replace(to, text.as_bytes())
+    } else {
+        private_file::create(to, text.as_bytes(), For::Me)
+    }
+    .map_err(io)
 }
 
 /// Makes a key in `~/.ssh/<name>`, with its `.pub`; behind `passphrase`
@@ -490,27 +571,12 @@ pub fn import(
     users: impl FnOnce() -> Users,
 ) -> Result<KeyFile, KeyError> {
     let path = new_path(local, name)?;
-    let text = text.replace("\r\n", "\n");
-    let text = text.trim();
-    let openssh = keyfile::from_openssh(text).ok();
-    // Encrypted PEM and PPK keys cannot be checked without the
-    // passphrase: their header has to do.
-    let readable = openssh.is_some()
-        || decode_secret_key(text, None).is_ok()
-        || text.contains("ENCRYPTED")
-        || (text.starts_with("PuTTY-User-Key-File-") && !text.contains("Encryption: none"));
-    if !readable {
-        return Err(KeyError::NotAKey);
-    }
-    let public = openssh
-        .map(|k| k.public_key().clone())
-        .or_else(|| {
-            decode_secret_key(text, None)
-                .ok()
-                .map(|k| k.public_key().clone())
-        })
-        .and_then(|p| p.to_openssh().ok());
-    write_pair(&path, format!("{text}\n").as_bytes(), public.as_deref())?;
+    let text = whole_key(text).ok_or(KeyError::NotAKey)?;
+    let public = keyfile::from_openssh(&text)
+        .or_else(|_| decode_secret_key(&text, None))
+        .ok()
+        .and_then(|k| k.public_key().to_openssh().ok());
+    write_pair(&path, text.as_bytes(), public.as_deref())?;
     Ok(describe(local, &path, &users()))
 }
 
@@ -521,41 +587,16 @@ fn write_pair(path: &Path, private: &[u8], public: Option<&str>) -> Result<(), K
             public_key_line(&key)
         })
         .transpose()?;
-    if let Some(dir) = path.parent()
-        && !dir.is_dir()
-    {
-        let mut b = fs::DirBuilder::new();
-        b.recursive(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            b.mode(0o700);
-        }
-        b.create(dir).map_err(io)?;
-    }
-    write_new(path, private, 0o600).map_err(io)?;
+    let dir = path.parent().unwrap_or(Path::new("."));
+    private_file::create_dir(dir).map_err(io)?;
+    private_file::create(path, private, For::Me).map_err(io)?;
     if let Some(line) = public {
-        write_new(
-            &with_suffix(path, ".pub"),
-            format!("{line}\n").as_bytes(),
-            0o644,
-        )
-        .map_err(io)?;
+        let line = format!("{line}\n");
+        private_file::create(&with_suffix(path, ".pub"), line.as_bytes(), For::Anyone)
+            .map_err(io)?;
     }
+    private_file::sync_dir(dir);
     Ok(())
-}
-
-fn write_new(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
-    let mut o = fs::OpenOptions::new();
-    o.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        o.mode(mode);
-    }
-    #[cfg(not(unix))]
-    let _ = mode;
-    o.open(path)?.write_all(bytes)
 }
 
 /// The public half of a key file, as an `authorized_keys` line: from its
@@ -620,26 +661,33 @@ pub fn authorized_line(line: &str) -> std::io::Result<String> {
 }
 
 /// `authorized_keys` with `line` in it: `None` when the key is there
-/// already (whatever its options or comment).
+/// already (whatever its options or comment). What it had stays byte for
+/// byte: its lines are other people's, and need not be UTF-8.
 pub fn with_authorized(existing: Option<&[u8]>, line: &str) -> std::io::Result<Option<Vec<u8>>> {
     let line = authorized_line(line)?;
     let mut words = line.split_whitespace();
     let (kind, blob) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
-    let text = existing.map(String::from_utf8_lossy).unwrap_or_default();
-    let present = text.lines().any(|l| {
-        let w: Vec<&str> = l.split_whitespace().collect();
-        w.windows(2).any(|p| p[0] == kind && p[1] == blob)
+    let existing = existing.unwrap_or_default();
+    let present = existing.split(|b| *b == b'\n').any(|l| {
+        let w: Vec<&[u8]> = l
+            .split(u8::is_ascii_whitespace)
+            .filter(|w| !w.is_empty())
+            .collect();
+        // Commented out, it opens nothing.
+        w.first().is_some_and(|w| !w.starts_with(b"#"))
+            && w.windows(2)
+                .any(|p| p[0] == kind.as_bytes() && p[1] == blob.as_bytes())
     });
     if present {
         return Ok(None);
     }
-    let mut out = text.into_owned();
-    if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
+    let mut out = existing.to_vec();
+    if !out.is_empty() && !out.ends_with(b"\n") {
+        out.push(b'\n');
     }
-    out.push_str(line.trim());
-    out.push('\n');
-    Ok(Some(out.into_bytes()))
+    out.extend_from_slice(line.trim().as_bytes());
+    out.push(b'\n');
+    Ok(Some(out))
 }
 
 #[cfg(test)]
@@ -794,6 +842,139 @@ mod tests {
         );
     }
 
+    /// DT-142: what is brought in is a key that is listed afterwards, or it
+    /// is refused and its name stays free.
+    #[test]
+    fn only_a_whole_private_key_is_brought_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let pkcs8 = "-----BEGIN ENCRYPTED PRIVATE KEY-----\n\
+                     MIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAk\n\
+                     -----END ENCRYPTED PRIVATE KEY-----\n";
+        let pem = "-----BEGIN RSA PRIVATE KEY-----\n\
+                   Proc-Type: 4,ENCRYPTED\n\
+                   DEK-Info: DES-EDE3-CBC,0123456789ABCDEF\n\n\
+                   MIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAk\n\
+                   -----END RSA PRIVATE KEY-----\n";
+        let putty = "PuTTY-User-Key-File-3: ssh-ed25519\n\
+                     Encryption: aes256-cbc\nComment: demo\n\
+                     Public-Lines: 1\nAAAA\nPrivate-Lines: 1\nAAAA\n\
+                     Private-MAC: 00\n";
+        let cut = |text: &str| text[..text.len() * 2 / 3].to_owned();
+        let plain = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+        let plain = plain.to_openssh(LineEnding::LF).unwrap();
+        for not_a_key in [
+            "the vault is ENCRYPTED, says the manual",
+            "-----BEGIN CERTIFICATE-----\nENCRYPTED\n-----END CERTIFICATE-----",
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----\n-----END ENCRYPTED PRIVATE KEY-----",
+            "PuTTY-User-Key-File-3: ssh-ed25519",
+            &cut(pkcs8),
+            &cut(pem),
+            &cut(putty),
+            &cut(&plain),
+            &format!("{}{}", plain.as_str(), "x".repeat(MAX_PRIVATE as usize)),
+        ] {
+            let r = import(&local, "id_new", not_a_key, Vec::new);
+            assert_eq!(r, Err(KeyError::NotAKey), "{not_a_key:.60}");
+            assert!(!local.ssh_dir.join("id_new").exists(), "{not_a_key:.60}");
+        }
+        // Encrypted ones cannot be checked further without their
+        // passphrase; `openssl pkcs12` writes text before the key.
+        for (name, text, encrypted) in [
+            ("pkcs8", pkcs8.to_owned(), true),
+            ("pem", pem.to_owned(), true),
+            ("putty", putty.to_owned(), true),
+            (
+                "bag",
+                format!("Bag Attributes\n    name: x\n{}", plain.as_str()),
+                false,
+            ),
+        ] {
+            let k = import(&local, name, &text, Vec::new).unwrap();
+            assert_eq!(k.encrypted, encrypted, "{name}");
+            let listed = list(&local, &Users::new());
+            assert!(
+                listed.iter().any(|k| k.name == name),
+                "{name} is not listed"
+            );
+        }
+    }
+
+    /// DT-137: a key is on disk before it takes its name, and the name
+    /// after it: a power cut leaves the old one or the new one.
+    #[test]
+    fn keys_are_synced_before_they_take_their_name() {
+        use crate::private_file::synced;
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let at = |name: &str| local.ssh_dir.join(name);
+        synced::take();
+        generate(&local, "id_demo", NewKey::Ed25519, "", None, Users::new).unwrap();
+        let made = [at("id_demo"), at("id_demo.pub"), local.ssh_dir.clone()];
+        assert_eq!(synced::take(), made);
+        change_passphrase(&local, "~/.ssh/id_demo", None, Some("frase")).unwrap();
+        let changed = [at("id_demo.ow-new"), local.ssh_dir.clone()];
+        assert_eq!(synced::take(), changed);
+    }
+
+    /// SG-118: a copy is nobody else's from the start, and only takes the
+    /// place of a file when told to.
+    #[test]
+    fn an_exported_key_is_private_and_replaces_only_when_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        generate(&local, "id_demo", NewKey::Ed25519, "", None, Users::new).unwrap();
+        let key = fs::read(local.ssh_dir.join("id_demo")).unwrap();
+        let to = dir.path().join("copy");
+        fs::write(&to, "mine").unwrap();
+        let path = "~/.ssh/id_demo";
+        assert!(matches!(
+            export(&local, path, &to, false),
+            Err(KeyError::Io(_))
+        ));
+        assert_eq!(fs::read(&to).unwrap(), b"mine");
+        assert!(export(&local, path, &to, true).unwrap());
+        assert_eq!(fs::read(&to).unwrap(), key);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&to).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        // Only keys leave this way.
+        fs::write(local.ssh_dir.join("config"), "Host *").unwrap();
+        assert_eq!(
+            export(&local, "~/.ssh/config", &to, true),
+            Err(KeyError::NotAKey)
+        );
+    }
+
+    /// DT-137: what an interrupted change of passphrase leaves is not
+    /// another key, and it goes with the one it was a copy of.
+    #[test]
+    fn a_change_of_passphrase_cut_short_leaves_no_second_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        generate(&local, "id_demo", NewKey::Ed25519, "", None, Users::new).unwrap();
+        let half = local.ssh_dir.join("id_demo.ow-new");
+        fs::copy(local.ssh_dir.join("id_demo"), &half).unwrap();
+        let names = |l: &Local| -> Vec<String> {
+            let keys = list(l, &Users::new());
+            keys.into_iter().map(|k| k.name).collect()
+        };
+        assert_eq!(names(&local), ["id_demo"]);
+        assert_eq!(
+            generate(&local, "id_x.ow-new", NewKey::Ed25519, "", None, Users::new),
+            Err(KeyError::BadName("id_x.ow-new".into()))
+        );
+        change_passphrase(&local, "~/.ssh/id_demo", None, Some("frase")).unwrap();
+        assert!(!half.exists());
+        fs::copy(local.ssh_dir.join("id_demo"), &half).unwrap();
+        delete(&local, "~/.ssh/id_demo").unwrap();
+        assert!(!half.exists(), "a copy of a deleted key stayed");
+    }
+
     /// A key from `openward-ssh`'s fixtures: ECDSA P-256 made by
     /// `ssh-keygen` with a 31-byte scalar, which `ssh-key` alone refuses.
     fn short_scalar(name: &str) -> String {
@@ -915,6 +1096,39 @@ mod tests {
         assert_eq!(
             with_authorized(Some(there.as_bytes()), &line).unwrap(),
             None
+        );
+    }
+
+    /// DT-136: the lines of others are not ours to read, let alone rewrite:
+    /// a forced command in Latin-1 is still the same command afterwards.
+    #[test]
+    fn installing_a_key_keeps_every_other_byte() {
+        let new_line = || {
+            let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+            key.public_key().to_openssh().unwrap()
+        };
+        let (line, other) = (new_line(), new_line());
+        let mut existing = b"command=\"/srv/a\xf1adir\" ".to_vec();
+        existing.extend_from_slice(other.as_bytes());
+        existing.extend_from_slice(b" jos\xe9\r\n\n# caf\xe9\n\xff\xfe\0\n");
+        let next = with_authorized(Some(&existing), &line).unwrap().unwrap();
+        assert_eq!(next, [&existing[..], line.as_bytes(), b"\n"].concat());
+        // Without its last line break, only that is added.
+        existing.pop();
+        let next = with_authorized(Some(&existing), &line).unwrap().unwrap();
+        assert_eq!(
+            next,
+            [&existing[..], b"\n", line.as_bytes(), b"\n"].concat()
+        );
+        // Found among bytes that are not text, and not added again.
+        assert_eq!(with_authorized(Some(&next), &line).unwrap(), None);
+        assert_eq!(with_authorized(Some(&existing), &other).unwrap(), None);
+        // Commented out, it opens nothing.
+        let off = format!("# {line}\n");
+        assert!(
+            with_authorized(Some(off.as_bytes()), &line)
+                .unwrap()
+                .is_some()
         );
     }
 

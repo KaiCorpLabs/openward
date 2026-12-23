@@ -17,6 +17,16 @@ pub struct SecretInfo {
     pub label: String,
     pub binding: String,
 }
+/// How settings name the SSH key kept as `id`, in their identity files.
+/// None for what is not a key.
+pub fn key_reference(kind: SecretKind, id: ItemId) -> Option<String> {
+    match kind {
+        SecretKind::PrivateKey => Some(format!("vault:{id}")),
+        SecretKind::SecureEnclaveKey => Some(format!("enclave:{id}")),
+        _ => None,
+    }
+}
+
 impl Vault {
     /// Format3 keeps older clients (which write auxiliary plaintext) out.
     /// Durably commit this barrier before replacing any auxiliary file.
@@ -239,6 +249,89 @@ mod tests {
         assert_eq!(*v.secret(&id).unwrap().value, "replacement-TEST");
         v.delete_secret(&id).unwrap();
         assert!(v.secret_infos().unwrap().is_empty());
+    }
+
+    /// DT-148: whoever named a deleted key does not any more, in the same
+    /// write; a password that goes changes nobody.
+    #[test]
+    fn a_deleted_key_leaves_no_reference_behind() {
+        use crate::proto::{Group, Host, Identity, Settings};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.db");
+        let mut v = Vault::create_encrypted(
+            &path,
+            b"public password",
+            openward_crypto::password::KdfParams::new(65536, 1).unwrap(),
+        )
+        .unwrap();
+        let mut secret = |kind| v.create_secret(kind, "x", "x", "value-TEST").unwrap();
+        let key = secret(SecretKind::PrivateKey);
+        let device = secret(SecretKind::SecureEnclaveKey);
+        let password = secret(SecretKind::Password);
+        let using = |files: &[String]| Settings {
+            identity_files: Some(files.to_vec()),
+            ..Settings::default()
+        };
+        let (key_ref, device_ref) = (format!("vault:{key}"), format!("enclave:{device}"));
+        let file = "~/.ssh/id_fixture".to_owned();
+        let host = v
+            .create(Data::Host(Host {
+                label: "web".into(),
+                address: "web.example".into(),
+                settings: using(&[file.clone(), key_ref.clone(), device_ref.clone()]),
+                ..Host::default()
+            }))
+            .unwrap();
+        let group = v
+            .create(Data::Group(Group {
+                name: "servers".into(),
+                settings: using(std::slice::from_ref(&key_ref)),
+                ..Group::default()
+            }))
+            .unwrap();
+        let identity = v
+            .create(Data::Identity(Identity {
+                label: "deploy".into(),
+                settings: using(std::slice::from_ref(&device_ref)),
+                ..Identity::default()
+            }))
+            .unwrap();
+        let files = |v: &Vault| {
+            [
+                v.host(host).unwrap().settings.identity_files.clone(),
+                v.group(group).unwrap().settings.identity_files.clone(),
+                v.identity(identity)
+                    .unwrap()
+                    .settings
+                    .identity_files
+                    .clone(),
+            ]
+        };
+        let before = files(&v);
+        v.delete_secret(&password).unwrap();
+        assert_eq!(files(&v), before);
+        assert_eq!(v.get(host).unwrap().rev, 1);
+
+        // Together or not at all.
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(
+            "CREATE TRIGGER keep BEFORE DELETE ON items
+             BEGIN SELECT RAISE(FAIL, 'injected'); END;",
+        )
+        .unwrap();
+        assert!(v.delete_secret(&key).is_err());
+        assert_eq!(files(&v), before);
+        assert!(v.secret(&key).is_ok());
+        db.execute_batch("DROP TRIGGER keep").unwrap();
+
+        v.delete_secret(&key).unwrap();
+        v.delete_secret(&device).unwrap();
+        let after = [Some(vec![file]), None, None];
+        assert_eq!(files(&v), after);
+        drop(v);
+        let mut v = Vault::open_session(&path).unwrap();
+        v.unlock_in_place(b"public password").unwrap();
+        assert_eq!(files(&v), after);
     }
 
     /// Two keys stored from the same file carry the same kind and origin:
