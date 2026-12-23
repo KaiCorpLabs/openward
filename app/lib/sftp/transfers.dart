@@ -30,23 +30,27 @@ class TransferQueue extends ChangeNotifier {
   /// Asks again now, and keeps asking while anything moves. Call after
   /// queueing or changing a job.
   void poke() {
-    _poll();
-    if (_timer == null && jobs.any((j) => j.moving)) {
-      _timer = Timer.periodic(
+    if (_poll()) {
+      _timer ??= Timer.periodic(
         const Duration(milliseconds: 250),
         (_) => _poll(),
       );
     }
   }
 
-  void _poll() {
-    if (_disposed) return;
-    jobs = app.transfers();
-    if (!jobs.any((j) => j.moving)) {
+  /// Whether to go on asking. Locked, the core does not say: the copies go
+  /// on, those known stay, and the lock pokes when it opens.
+  bool _poll() {
+    if (_disposed) return false;
+    final now = app.transfers();
+    if (now != null) jobs = now;
+    final more = now != null && jobs.any((j) => j.moving);
+    if (!more) {
       _timer?.cancel();
       _timer = null;
     }
-    notifyListeners();
+    if (now != null) notifyListeners();
+    return more;
   }
 
   /// Not finished: running, waiting, paused or failed.

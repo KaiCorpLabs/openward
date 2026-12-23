@@ -6944,6 +6944,12 @@ abstract class AppLocalizations {
   /// **'Se corta: {what}.'**
   String quitBody(String what);
 
+  /// No description provided for @quitLosesEdits.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 archivo remoto tiene cambios sin subir, que se pierden. Desbloquea el vault para subirlos o guardarlos.} other{{count} archivos remotos tienen cambios sin subir, que se pierden. Desbloquea el vault para subirlos o guardarlos.}}'**
+  String quitLosesEdits(int count);
+
   /// No description provided for @quitSessions.
   ///
   /// In es, this message translates to:

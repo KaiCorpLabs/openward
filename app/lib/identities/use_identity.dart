@@ -40,9 +40,18 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
     super.dispose();
   }
 
-  List<IdentityUseRow> _rows() => ref
-      .read(openWardProvider)
-      .identityUse(identityId: widget.identity.id, choosers: [..._choosers]);
+  List<IdentityUseRow> _last = const [];
+
+  /// Who would use it, as chosen now. Drawn behind the lock (a new size,
+  /// another theme), as it was.
+  List<IdentityUseRow> _rows() {
+    final app = ref.read(openWardProvider);
+    if (!vaultOpen(app)) return _last;
+    return _last = app.identityUse(
+      identityId: widget.identity.id,
+      choosers: [..._choosers],
+    );
+  }
 
   bool _matches(IdentityUseRow r) {
     final f = _filter.text.trim().toLowerCase();

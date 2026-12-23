@@ -23,7 +23,10 @@ class SnippetsNotifier extends Notifier<List<SnippetView>> {
   List<SnippetView> build() =>
       ref.read(openWardProvider).snippetsForExecution();
 
-  void refresh() => state = ref.read(openWardProvider).snippetsForExecution();
+  void refresh() {
+    final app = ref.read(openWardProvider);
+    if (vaultOpen(app)) state = app.snippetsForExecution();
+  }
 }
 
 final snippetsProvider = NotifierProvider<SnippetsNotifier, List<SnippetView>>(

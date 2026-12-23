@@ -18,6 +18,7 @@ import 'hosts/rail.dart';
 import 'hosts/sidebar.dart';
 import 'settings/settings_page.dart';
 import 'security/state.dart';
+import 'security/views.dart';
 import 'sftp/sftp_view.dart';
 import 'tabs/close_guard.dart' as guard;
 import 'tabs/session_view.dart';
@@ -26,7 +27,6 @@ import 'tabs/tabs.dart';
 import 'terminal/controller.dart';
 import 'terminal/key_bar.dart';
 import 'terminal/keys.dart';
-import 'identities/identities.dart';
 import 'identities/identities_page.dart';
 import 'keys/keys_page.dart';
 import 'known_hosts/known_hosts_page.dart';
@@ -34,14 +34,11 @@ import 'logs/log_viewer.dart';
 import 'logs/logs_page.dart';
 import 'palette/command_palette.dart';
 import 'snippets/palette.dart';
-import 'snippets/snippets.dart';
 import 'snippets/snippets_page.dart';
-import 'tunnels/tunnels.dart';
 import 'tunnels/tunnels_page.dart';
 import 'ui/announcer.dart';
 import 'ui/keep_focus.dart';
 import 'welcome/whats_new.dart';
-import 'workspaces/workspaces.dart';
 import 'workspaces/workspaces_page.dart';
 import 'ui/tokens.dart';
 import 'l10n/l10n.dart';
@@ -147,13 +144,8 @@ class _HomeState extends ConsumerState<Home> {
   void _vaultChanged() {
     _vaultRead = null;
     if (!mounted) return;
-    ref.read(libraryProvider.notifier).refresh();
-    ref.read(tabsProvider.notifier).relabel(ref.read(libraryProvider));
-    ref.read(tunnelBoardProvider).refresh();
-    ref.read(snippetsProvider.notifier).refresh();
-    ref.read(identitiesProvider.notifier).refresh();
-    ref.read(workspacesProvider.notifier).refresh();
-    ref.invalidate(knownHostCountProvider);
+    // Locked, there is nothing to read; opening reads everything again.
+    if (vaultVisible(ref.read(securityProvider))) refreshVaultViews(ref);
   }
 
   /// A connection found a host that does not tell its system: one click

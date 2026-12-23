@@ -278,14 +278,21 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
     }
   }
 
+  /// What its group gave when last asked.
+  SettingsSpec _fromGroup = const SettingsSpec();
+
   /// How the host is reached with what the form says now: its own
-  /// protocol, or its group's.
-  ProtocolKind get _protocol => _settings.protocolWith(
-    ref
-        .read(openWardProvider)
-        .inherited(groupId: _group, identity: null, identityId: '')
-        .effective,
-  );
+  /// protocol, or its group's. Behind the lock, where a new size or theme
+  /// still draws it, as it was.
+  ProtocolKind get _protocol {
+    final app = ref.read(openWardProvider);
+    if (vaultOpen(app)) {
+      _fromGroup = app
+          .inherited(groupId: _group, identity: null, identityId: '')
+          .effective;
+    }
+    return _settings.protocolWith(_fromGroup);
+  }
 
   @override
   Widget build(BuildContext context) {

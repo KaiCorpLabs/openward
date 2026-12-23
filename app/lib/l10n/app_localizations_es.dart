@@ -4509,6 +4509,18 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String quitLosesEdits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count archivos remotos tienen cambios sin subir, que se pierden. Desbloquea el vault para subirlos o guardarlos.',
+      one: '1 archivo remoto tiene cambios sin subir, que se pierden. Desbloquea el vault para subirlos o guardarlos.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String quitSessions(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

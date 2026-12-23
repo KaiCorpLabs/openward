@@ -335,6 +335,8 @@ impl Logs {
         inner.entries.clear();
         inner.aside.clear();
         inner.folder = None;
+        drop(inner);
+        self.changed();
     }
     /// Loads the entries, encrypting the recordings from before the vault
     /// was. A recording that does not open is set aside, whole, and the
@@ -351,6 +353,7 @@ impl Logs {
         self.load(ids);
         drop(files);
         self.prune();
+        self.changed();
     }
 
     /// Reads again what was set aside.

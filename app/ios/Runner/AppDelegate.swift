@@ -4,7 +4,9 @@ import UIKit
 /// Speaks the two channels the desktop runners speak:
 /// - `openward/security`: when the device locks, the vault locks too
 ///   ("suspend"), as on a system lock on the desktop; and the app switcher's
-///   snapshot is taken of a plain cover, never of a terminal.
+///   snapshot is taken of a plain cover, never of a terminal. Back in front,
+///   the cover stays until the vault has looked at the time ("resume"):
+///   nothing ran while iOS had the app suspended, its timer neither.
 /// - `openward/sessions`: with sessions open, the app asks iOS for the time
 ///   it gives to finish in the background. iOS suspends the sockets after
 ///   that; the sessions then reconnect, and tmux resumes them
@@ -17,6 +19,9 @@ import UIKit
   private var sessions = 0
   private var background: UIBackgroundTaskIdentifier = .invalid
   private var covers: [ObjectIdentifier: UIView] = [:]
+  /// Counts the times it comes and goes: an answer to an earlier one
+  /// uncovers nothing.
+  private var visits = 0
 
   override func application(
     _ application: UIApplication,
@@ -32,6 +37,9 @@ import UIKit
     center.addObserver(
       self, selector: #selector(sceneWillEnterForeground(_:)),
       name: UIScene.willEnterForegroundNotification, object: nil)
+    center.addObserver(
+      self, selector: #selector(sceneDidActivate(_:)),
+      name: UIScene.didActivateNotification, object: nil)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -82,6 +90,7 @@ import UIKit
 
   @objc private func sceneDidEnterBackground(_ note: Notification) {
     guard let scene = note.object as? UIWindowScene else { return }
+    visits += 1
     for window in scene.windows where covers[ObjectIdentifier(window)] == nil {
       let cover = UIView(frame: window.bounds)
       cover.backgroundColor = .black
@@ -89,6 +98,8 @@ import UIKit
       window.addSubview(cover)
       covers[ObjectIdentifier(window)] = cover
     }
+    // The keyboard is not the app's window: Flutter puts it away.
+    if securityReady { security?.invokeMethod("background", arguments: nil) }
     if sessions > 0 && background == .invalid {
       background = UIApplication.shared.beginBackgroundTask(withName: "OpenWard sessions") {
         [weak self] in self?.endBackground()
@@ -97,11 +108,31 @@ import UIKit
   }
 
   @objc private func sceneWillEnterForeground(_ note: Notification) {
-    guard let scene = note.object as? UIWindowScene else { return }
-    for window in scene.windows {
-      covers.removeValue(forKey: ObjectIdentifier(window))?.removeFromSuperview()
-    }
     endBackground()
+  }
+
+  /// Not as it enters the foreground: Flutter lets go of its surface in the
+  /// background and makes another one now. What it drew in between went
+  /// nowhere, and under the cover there would still be the old picture.
+  @objc private func sceneDidActivate(_ note: Notification) {
+    guard !covers.isEmpty else { return }
+    // Not ready: there is no vault on screen yet to hide.
+    guard let security, securityReady else { return uncover() }
+    visits += 1
+    let visit = visits
+    // Answered once it is locked, or still open, and on the screen so.
+    security.invokeMethod("resume", arguments: nil) { [weak self] _ in
+      // Behind what Flutter has already queued here to show its frame.
+      DispatchQueue.main.async {
+        guard let self, visit == self.visits else { return }
+        self.uncover()
+      }
+    }
+  }
+
+  private func uncover() {
+    covers.values.forEach { $0.removeFromSuperview() }
+    covers.removeAll()
   }
 
   /// "Save to Files": the system's sheet takes a copy of the file where

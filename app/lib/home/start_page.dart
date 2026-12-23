@@ -689,18 +689,24 @@ class _StartPageState extends ConsumerState<StartPage> {
       children: [
         KeyCap(keys),
         const SizedBox(width: 6),
-        Text(
-          text,
-          style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+          ),
         ),
       ],
     );
-    return Row(
-      children: [
-        Expanded(
-          // A small window keeps the first three: the rest are on the sheet.
-          child: LayoutBuilder(
-            builder: (context, box) => Wrap(
+    return LayoutBuilder(
+      builder: (context, box) => SizedBox(
+        width: box.maxWidth,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 16,
+          runSpacing: 6,
+          children: [
+            Wrap(
               spacing: 16,
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -708,31 +714,38 @@ class _StartPageState extends ConsumerState<StartPage> {
                 item('${key}T', l.startShortcutLocal),
                 item('${key}N', l.startShortcutNewHost),
                 item('${key}K', l.startShortcutSearch),
-                if (box.maxWidth >= 720) ...[
+                // A small window keeps the first three: the rest are on the
+                // sheet.
+                if (box.maxWidth >= 900) ...[
                   item(hostsKeys(l), l.startShortcutHosts),
                   item(sidebarKeys(l), l.shortcutSidebar),
                 ],
               ],
             ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        // The rest, on the sheet, at the end of the line.
-        InkWell(
-          key: const ValueKey('start.shortcuts'),
-          borderRadius: BorderRadius.circular(context.ow.shape.radius),
-          onTap: () => showShortcuts(context),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 28),
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(
-              horizontal: OwSpace.s1,
-              vertical: OwSpace.s1,
+            // The rest, on the sheet, at the end of the line; on one of its
+            // own when it does not fit: «Ctrl+Mayús+» takes far more than
+            // «⌘», and more yet with big text.
+            InkWell(
+              key: const ValueKey('start.shortcuts'),
+              borderRadius: BorderRadius.circular(context.ow.shape.radius),
+              onTap: () => showShortcuts(context),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 28),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: OwSpace.s1,
+                  vertical: OwSpace.s1,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: item('$key/', l.shortcutAll),
+                ),
+              ),
             ),
-            child: item('$key/', l.shortcutAll),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

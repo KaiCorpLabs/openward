@@ -379,6 +379,9 @@ class LogsUsage {
     required this.saved,
   });
 
+  static Future<LogsUsage> default_() =>
+      RustLib.instance.api.crateApiLogsLogsUsageDefault();
+
   @override
   int get hashCode =>
       bytes.hashCode ^ entries.hashCode ^ recorded.hashCode ^ saved.hashCode;

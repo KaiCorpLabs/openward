@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/sftp/transfers.dart';
+import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/sftp.dart';
 
 import 'fakes.dart';
@@ -58,6 +59,34 @@ void main() {
     final quiet = told;
     await tester.pump(const Duration(seconds: 2));
     expect(told, quiet, reason: 'nothing moves: no more asking');
+  });
+
+  testWidgets('with the vault locked it is not taken for empty, and goes on '
+      'once it opens', (tester) async {
+    final app = FakeOpenWard()
+      ..security = securityView(VaultPhase.unlocked)
+      ..transferList = [_job(1, TransferState.running, done: 10)];
+    final q = TransferQueue(app);
+    addTearDown(q.dispose);
+    q.poke();
+    app.security = securityView(VaultPhase.locked);
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(q.moving, 1);
+    expect(q.progress, 0.1);
+    // Nothing to ask for until it opens.
+    var told = 0;
+    q.addListener(() => told++);
+    await tester.pump(const Duration(minutes: 5));
+    expect(told, 0);
+
+    app
+      ..transferList = [_job(1, TransferState.running, done: 70)]
+      ..security = securityView(VaultPhase.unlocked);
+    q.poke();
+    expect(q.progress, 0.7);
+    app.transferList = [_job(1, TransferState.done, done: 100)];
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(q.moving, 0);
   });
 
   testWidgets('each action goes to the core, then asks again', (tester) async {

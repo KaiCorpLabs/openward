@@ -55,6 +55,9 @@ class FakeServer extends Fake implements SftpBrowser {
   /// Thrown by whatever is asked, while set.
   FileError? down;
 
+  /// Done first by the next [stat].
+  void Function()? onStat;
+
   void write(String path, String text) => files[path] = (text, ++_clock);
   String? text(String path) => files[path]?.$1;
 
@@ -83,6 +86,9 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<FileEntry?> stat({required String path}) async {
+    final first = onStat;
+    onStat = null;
+    first?.call();
     // The core's own error type, which is neither.
     // ignore: only_throw_errors
     if (down case final e?) throw e;
@@ -108,6 +114,9 @@ class FakeServer extends Fake implements SftpBrowser {
 
 class SftpOpenWard extends FakeOpenWard {
   final server = FakeServer();
+
+  /// Done once the next copy is queued.
+  void Function()? onTransfer;
   // Ends with the test.
   // ignore: close_sinks
   final sftpEvents = StreamController<SessionEvent>();
@@ -167,6 +176,9 @@ class SftpOpenWard extends FakeOpenWard {
         error: error,
       ),
     ];
+    final then = onTransfer;
+    onTransfer = null;
+    then?.call();
     return id;
   }
 }

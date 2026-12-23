@@ -1,9 +1,10 @@
 //! Application authority for vault state and synchronous UI access. Network
 //! connections outlive locking; access to their UI is separately gated.
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime};
 
 use openward_vault::{Error, Result, Vault};
 
@@ -48,18 +49,38 @@ pub struct Status {
 /// Read leases serialize frame/metadata reads and input enqueueing with lock.
 /// Async operations retain an epoch ticket and check it after awaiting, never
 /// holding this synchronous lease across a network await.
+///
+/// Nobody waits to get a lease: from the moment a lock begins they are
+/// refused, and the lock alone waits, for those given before. So whoever
+/// asks for one with the vault's mutex held cannot be part of a circle of
+/// waits, whatever the order the rest takes them in.
 pub struct AccessGate {
-    state: RwLock<(u64, bool)>,
+    state: Mutex<GateState>,
+    /// The last lease was given back.
+    drained: Condvar,
     onboarding: AtomicBool,
     opened: tokio::sync::Notify,
+}
+struct GateState {
+    epoch: u64,
+    open: bool,
+    leases: usize,
 }
 impl AccessGate {
     fn new(open: bool) -> Self {
         Self {
-            state: RwLock::new((0, open)),
+            state: Mutex::new(GateState {
+                epoch: 0,
+                open,
+                leases: 0,
+            }),
+            drained: Condvar::new(),
             onboarding: AtomicBool::new(false),
             opened: tokio::sync::Notify::new(),
         }
+    }
+    fn state(&self) -> MutexGuard<'_, GateState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
     pub fn read(&self) -> Result<Access<'_>> {
         let access = self.control_read()?;
@@ -69,43 +90,53 @@ impl AccessGate {
         Ok(access)
     }
     fn control_read(&self) -> Result<Access<'_>> {
-        let guard = self.state.read().unwrap_or_else(|e| e.into_inner());
-        if !guard.1 {
+        let mut state = self.state();
+        if !state.open {
             return Err(Error::Locked);
         }
-        Ok(Access(guard))
+        state.leases += 1;
+        Ok(Access {
+            gate: self,
+            epoch: state.epoch,
+            on_this_thread: PhantomData,
+        })
     }
     pub fn is_open(&self) -> bool {
-        !self.onboarding.load(Ordering::Acquire) && self.state.try_read().is_ok_and(|s| s.1)
+        !self.onboarding.load(Ordering::Acquire) && self.state().open
     }
     pub fn ticket(&self) -> Result<u64> {
-        Ok(self.read()?.0.0)
+        Ok(self.read()?.epoch)
     }
     pub fn check(&self, ticket: u64) -> Result<()> {
-        let access = self.read()?;
-        if access.0.0 != ticket {
+        if self.ticket()? != ticket {
             return Err(Error::Locked);
         }
         Ok(())
     }
     fn epoch(&self) -> u64 {
-        self.state.read().unwrap_or_else(|e| e.into_inner()).0
+        self.state().epoch
     }
+    /// Closes if `condition` says so, and then waits for the leases there
+    /// are. The condition is looked at once, with no lease given meanwhile
+    /// and without waiting for any; it must not ask the gate.
     fn close_when(&self, condition: impl FnOnce() -> bool) -> bool {
-        let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.state();
         if !condition() {
             return false;
         }
-        state.0 = state.0.checked_add(1).expect("access epoch exhausted");
-        state.1 = false;
+        state.epoch = state.epoch.checked_add(1).expect("access epoch exhausted");
+        state.open = false;
+        while state.leases > 0 {
+            state = self.drained.wait(state).unwrap_or_else(|e| e.into_inner());
+        }
         true
     }
     fn open(&self, epoch: u64) -> bool {
-        let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
-        if state.0 != epoch {
+        let mut state = self.state();
+        if state.epoch != epoch {
             return false;
         }
-        state.1 = true;
+        state.open = true;
         drop(state);
         self.opened.notify_waiters();
         true
@@ -128,10 +159,47 @@ impl AccessGate {
         }
     }
 }
-pub struct Access<'a>(RwLockReadGuard<'a, (u64, bool)>);
+pub struct Access<'a> {
+    gate: &'a AccessGate,
+    epoch: u64,
+    /// Not to be carried to another thread, nor held across an await.
+    on_this_thread: PhantomData<*const ()>,
+}
 impl Access<'_> {
     pub fn epoch(&self) -> u64 {
-        self.0.0
+        self.epoch
+    }
+}
+impl Drop for Access<'_> {
+    fn drop(&mut self) {
+        let mut state = self.gate.state();
+        state.leases -= 1;
+        if state.leases == 0 {
+            self.gate.drained.notify_all();
+        }
+    }
+}
+
+/// When the vault was last used, by two clocks. The steady one stands still
+/// while the computer sleeps (on macOS, Linux and phones); the one on the
+/// wall does not, but it can be set back.
+#[derive(Clone, Copy, Debug)]
+struct Moment {
+    steady: Instant,
+    wall: SystemTime,
+}
+impl Moment {
+    fn now() -> Self {
+        Self {
+            steady: Instant::now(),
+            wall: SystemTime::now(),
+        }
+    }
+    /// The longer of the two: a clock put forward locks early, never late.
+    fn since(self, earlier: Self) -> Duration {
+        let steady = self.steady.saturating_duration_since(earlier.steady);
+        let wall = self.wall.duration_since(earlier.wall).unwrap_or_default();
+        steady.max(wall)
     }
 }
 
@@ -184,7 +252,7 @@ pub struct VaultSession {
     setup: Mutex<Option<Setup>>,
     /// The cost of the password was looked at in this run.
     reviewed: AtomicBool,
-    activity: Mutex<Instant>,
+    activity: Mutex<Moment>,
     wake: Mutex<Option<Waker>>,
     vault_wake: Mutex<Option<Waker>>,
     protected: Mutex<Vec<Arc<dyn Protected>>>,
@@ -225,7 +293,7 @@ impl VaultSession {
             operation: Mutex::new(()),
             setup: Mutex::new(None),
             reviewed: AtomicBool::new(false),
-            activity: Mutex::new(Instant::now()),
+            activity: Mutex::new(Moment::now()),
             wake: Mutex::new(None),
             vault_wake: Mutex::new(None),
             protected: Mutex::new(Vec::new()),
@@ -354,8 +422,11 @@ impl VaultSession {
     }
     pub fn activity(&self) {
         if let Ok(_access) = self.gate.read() {
-            *self.activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+            self.used_now();
         }
+    }
+    fn used_now(&self) {
+        *self.activity.lock().unwrap_or_else(|e| e.into_inner()) = Moment::now();
     }
     pub fn set_auto_lock(&self, seconds: u64) -> Result<()> {
         let _access = self.gate.read()?;
@@ -371,7 +442,7 @@ impl VaultSession {
         file.as_file().sync_all()?;
         file.persist(path).map_err(|e| e.error)?;
         self.timeout.store(seconds, Ordering::Release);
-        *self.activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+        self.used_now();
         drop(_access);
         self.notify();
         Ok(())
@@ -404,7 +475,7 @@ impl VaultSession {
         });
         let result = if result.is_ok() && self.gate.open(epoch) {
             self.gate.set_onboarding(false);
-            *self.activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+            self.used_now();
             self.phase(Phase::Unlocked);
             Ok(())
         } else {
@@ -933,22 +1004,26 @@ impl VaultSession {
         }
         Ok(())
     }
+    /// Locks if nobody has used the vault for as long as was chosen. Asked
+    /// every second, and by a phone as it comes back to the front: until
+    /// then it neither waits for a read nor holds one up.
     pub fn enforce_idle(&self) -> Result<bool> {
-        self.enforce_idle_at(Instant::now())
+        self.enforce_idle_at(Moment::now())
     }
-    fn enforce_idle_at(&self, now: Instant) -> Result<bool> {
+    fn enforce_idle_at(&self, now: Moment) -> Result<bool> {
         let seconds = self.timeout.load(Ordering::Acquire);
         if seconds == 0 || self.status().phase != Phase::Unlocked {
             return Ok(false);
         }
-        if self.gate.close_when(|| {
-            now.saturating_duration_since(*self.activity.lock().unwrap_or_else(|e| e.into_inner()))
-                >= Duration::from_secs(seconds)
-        }) {
-            self.lock_closed()?;
-            return Ok(true);
+        let due = || {
+            let last = *self.activity.lock().unwrap_or_else(|e| e.into_inner());
+            now.since(last) >= Duration::from_secs(seconds)
+        };
+        if !self.gate.close_when(due) {
+            return Ok(false);
         }
-        Ok(false)
+        self.lock_closed()?;
+        Ok(true)
     }
     pub fn path(&self) -> &Path {
         &self.path
@@ -1124,15 +1199,109 @@ mod tests {
         s.unlock(b"public test password").unwrap();
         let ticket = s.gate.ticket().unwrap();
         let start = *s.activity.lock().unwrap();
-        assert!(!s.enforce_idle_at(start + Duration::from_secs(899)).unwrap());
-        assert!(s.enforce_idle_at(start + Duration::from_secs(900)).unwrap());
+        let after = |awake, asleep| later(start, awake, asleep);
+        assert!(!s.enforce_idle_at(after(899, 0)).unwrap());
+        assert!(s.enforce_idle_at(after(900, 0)).unwrap());
         s.unlock(b"public test password").unwrap();
         assert!(s.gate.check(ticket).is_err());
         s.set_auto_lock(0).unwrap();
+        assert!(!s.enforce_idle_at(after(100_000, 0)).unwrap());
+    }
+    /// `awake` seconds of both clocks and `asleep` of the wall's alone.
+    fn later(from: Moment, awake: u64, asleep: u64) -> Moment {
+        Moment {
+            steady: from.steady + Duration::from_secs(awake),
+            wall: from.wall + Duration::from_secs(awake + asleep),
+        }
+    }
+    /// SG-105: the lid closed after two minutes, and opened eight hours on.
+    #[test]
+    fn the_time_asleep_counts_as_time_without_use() {
+        let (_dir, s) = session();
+        s.unlock(b"public test password").unwrap();
+        let start = *s.activity.lock().unwrap();
+        assert!(!s.enforce_idle_at(later(start, 120, 700)).unwrap());
+        assert!(s.enforce_idle_at(later(start, 120, 8 * 3600)).unwrap());
+        assert_eq!(s.status().phase, Phase::Locked);
+        // The wall's clock set back an hour does not put it off either.
+        s.unlock(b"public test password").unwrap();
+        let start = *s.activity.lock().unwrap();
+        let back = Moment {
+            steady: start.steady + Duration::from_secs(900),
+            wall: start.wall - Duration::from_secs(3600),
+        };
+        assert!(s.enforce_idle_at(back).unwrap());
+    }
+    /// Runs `f` on a thread of its own: true if it ends in time. One that
+    /// does not is left there, so that the test fails instead of hanging.
+    fn ends(f: impl FnOnce() + Send + 'static) -> bool {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            f();
+            let _ = done.send(());
+        });
+        wait.recv_timeout(Duration::from_secs(3)).is_ok()
+    }
+    /// SG-104: the timer looked at the deadline with the gate in its hands,
+    /// so one long read held it, and it held every read after it.
+    #[test]
+    fn the_idle_timer_waits_for_nobody_while_nothing_is_due() {
+        let (_dir, s) = session();
+        let s = Arc::new(s);
+        s.unlock(b"public test password").unwrap();
+        let reading = s.gate.read().unwrap();
+        let timer = Arc::clone(&s);
+        assert!(ends(move || assert!(!timer.enforce_idle().unwrap())));
+        let reader = Arc::clone(&s);
+        assert!(ends(move || drop(reader.gate.read().unwrap())));
+        drop(reading);
+    }
+    /// SG-104: one that holds the vault asks the gate, and one that the gate
+    /// let in asks for the vault. With a lock on its way in between, each
+    /// waited for the next.
+    #[test]
+    fn a_lock_on_its_way_never_closes_a_circle_of_waits() {
+        let (_dir, s) = session();
+        let s = Arc::new(s);
+        s.unlock(b"public test password").unwrap();
+        let (step, steps) = std::sync::mpsc::channel();
+        let (resume, resumed) = std::sync::mpsc::channel::<()>();
+        let holds_vault = Arc::clone(&s);
+        let first = step.clone();
+        let backwards = std::thread::spawn(move || {
+            let _vault = holds_vault.guard();
+            first.send(()).unwrap();
+            resumed.recv().unwrap();
+            // Whatever it says, it says it.
+            holds_vault.gate.read().is_ok()
+        });
+        steps.recv_timeout(Duration::from_secs(3)).unwrap();
+        let reads = Arc::clone(&s);
+        let reading = std::thread::spawn(move || {
+            let _permission = reads.gate.read().unwrap();
+            step.send(()).unwrap();
+            drop(reads.guard());
+        });
+        steps.recv_timeout(Duration::from_secs(3)).unwrap();
+        let locks = Arc::clone(&s);
+        let locking = std::thread::spawn(move || locks.lock().unwrap());
+        // Until the lock is waiting for the reader.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while s.gate.is_open() {
+            assert!(Instant::now() < deadline, "the lock did not begin");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        resume.send(()).unwrap();
         assert!(
-            !s.enforce_idle_at(start + Duration::from_secs(100000))
-                .unwrap()
+            ends(move || {
+                assert!(!backwards.join().unwrap(), "no lease once it is closing");
+                reading.join().unwrap();
+                locking.join().unwrap();
+            }),
+            "the lock, the reader and who holds the vault wait for each other"
         );
+        assert_eq!(s.status().phase, Phase::Locked);
+        s.unlock(b"public test password").unwrap();
     }
 }
 

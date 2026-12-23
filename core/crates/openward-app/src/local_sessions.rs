@@ -287,8 +287,9 @@ impl App {
     }
 
     pub fn detached_local_sessions(&self) -> anyhow::Result<Vec<String>> {
+        // Screen and lsof take their time, which a lock does not wait for.
         let gate = self.security.gate();
-        let _permission = gate.read()?;
+        let ticket = gate.ticket()?;
         if screen().is_none() {
             return Ok(Vec::new());
         }
@@ -301,6 +302,7 @@ impl App {
         let mut clients = lock(&self.local_clients);
         clients.retain(|_, client| client.strong_count() != 0);
         detached.retain(|id| !clients.contains_key(id));
+        gate.check(ticket)?;
         Ok(detached)
     }
 
@@ -311,8 +313,11 @@ impl App {
         scrollback: usize,
         sink: Arc<dyn EventSink>,
     ) -> anyhow::Result<()> {
+        // Starting the shell takes up to two seconds and joining it as many
+        // again: a lock does not wait for that, and what it finds still
+        // starting does not go on.
         let gate = self.security.gate();
-        let _permission = gate.read()?;
+        let ticket = gate.ticket()?;
         let mut local = lock(&term.local_attachment);
         ensure!(!local.ended, "This local terminal was closed");
         let create = resume.is_none();
@@ -346,7 +351,11 @@ impl App {
                 "This local session has ended or is already attached"
             );
         }
-        if let Err(e) = self.attach_local(term, server.client(), sink, Some(&server)) {
+        let attached = gate
+            .check(ticket)
+            .map_err(Into::into)
+            .and_then(|()| self.attach_local(term, server.client(), sink, Some(&server)));
+        if let Err(e) = attached {
             if create {
                 let _ = server.end();
             }
@@ -515,5 +524,94 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// SG-104: starting a shell and listing those there are take seconds,
+    /// and a lock waited for them. Now it does not, and what was under way
+    /// ends there: no list, and no shell left running that nobody sees.
+    #[test]
+    fn a_lock_does_not_wait_for_a_slow_local_shell() {
+        if screen().is_none() {
+            return;
+        }
+        // In a process of its own, for a login shell that reads nothing.
+        const CHILD: &str = "OPENWARD_TEST_LOCKED_LOCAL";
+        if std::env::var_os(CHILD).is_none() {
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "local_sessions::tests::a_lock_does_not_wait_for_a_slow_local_shell",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .env("SHELL", "/bin/sh")
+                .status()
+                .unwrap();
+            assert!(status.success(), "{status}");
+            return;
+        }
+
+        const PASSWORD: &[u8] = b"public password";
+        let dir = tempfile::tempdir().unwrap();
+        let params = openward_crypto::password::KdfParams::new(65536, 1).unwrap();
+        drop(
+            crate::vault::Vault::create_encrypted(&dir.path().join("vault.db"), PASSWORD, params)
+                .unwrap(),
+        );
+        let app = Arc::new(App::open(dir.path()).unwrap());
+        app.security().unlock(PASSWORD).unwrap();
+        struct Sockets(PathBuf);
+        impl Drop for Sockets {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir(&self.0);
+            }
+        }
+        let sockets = Sockets(app.local_server(String::new()).unwrap().sockets);
+        let locks_at_once = || {
+            let (done, wait) = std::sync::mpsc::channel();
+            let app = Arc::clone(&app);
+            std::thread::spawn(move || done.send(app.security().lock().is_ok()));
+            wait.recv_timeout(Duration::from_secs(3)) == Ok(true)
+        };
+        let is_locked = |e: anyhow::Error| {
+            matches!(
+                e.downcast_ref::<openward_vault::Error>(),
+                Some(openward_vault::Error::Locked)
+            )
+        };
+
+        // Both need the list of open ones, past the gate: held here, they
+        // take as long as the test wants.
+        let slow = lock(&app.local_clients);
+        let (opener, term) = (Arc::clone(&app), app.terminal(80, 24, 1000));
+        let opening = std::thread::spawn(move || {
+            opener.open_persistent_local(&term, None, 1000, Arc::new(Sink))
+        });
+        let deadline = Instant::now() + TIMEOUT;
+        while !sockets.0.exists() {
+            assert!(Instant::now() < deadline, "the shell did not begin to open");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let at_once = locks_at_once();
+        drop(slow);
+        assert!(at_once, "the lock waited for the shell");
+        assert!(is_locked(opening.join().unwrap().unwrap_err()));
+
+        app.security().unlock(PASSWORD).unwrap();
+        let deadline = Instant::now() + TIMEOUT;
+        while !app.detached_local_sessions().unwrap().is_empty() {
+            assert!(Instant::now() < deadline, "the shell was left running");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+
+        let slow = lock(&app.local_clients);
+        let lister = Arc::clone(&app);
+        let listing = std::thread::spawn(move || lister.detached_local_sessions());
+        // Time to get past the gate; were it short, it is refused there.
+        std::thread::sleep(Duration::from_millis(200));
+        let at_once = locks_at_once();
+        drop(slow);
+        assert!(at_once, "the lock waited for the list");
+        assert!(is_locked(listing.join().unwrap().unwrap_err()));
     }
 }

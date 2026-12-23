@@ -17,7 +17,10 @@ class WorkspacesNotifier extends Notifier<List<WorkspaceView>> {
   @override
   List<WorkspaceView> build() => ref.read(openWardProvider).workspaces();
 
-  void refresh() => state = ref.read(openWardProvider).workspaces();
+  void refresh() {
+    final app = ref.read(openWardProvider);
+    if (vaultOpen(app)) state = app.workspaces();
+  }
 }
 
 final workspacesProvider =

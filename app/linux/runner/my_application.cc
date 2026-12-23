@@ -7,6 +7,7 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "session_lock.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -20,6 +21,7 @@ struct _MyApplication {
   gboolean privacy_pending;
   guint session_subscriptions[3];
   guint sleep_subscription;
+  SessionLock* session_lock;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -138,6 +140,11 @@ static void my_application_activate(GApplication* application) {
   }
   self->system_bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
   if (self->system_bus) self->sleep_subscription = g_dbus_connection_signal_subscribe(self->system_bus, "org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep", "/org/freedesktop/login1", nullptr, G_DBUS_SIGNAL_FLAGS_NONE, security_signal, self, nullptr);
+  if (self->system_bus) {
+    self->session_lock = session_lock_watch(
+        self->system_bus,
+        [](gpointer data) { redact_for_system_lock(MY_APPLICATION(data)); }, self);
+  }
 
   // Show the window when Flutter renders.
   // Requires the view to be realized so we can start rendering.
@@ -194,6 +201,7 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   if (self->security_channel) fl_method_channel_set_method_call_handler(self->security_channel, nullptr, nullptr, nullptr);
   g_clear_object(&self->security_channel);
+  g_clear_pointer(&self->session_lock, session_lock_unwatch);
   if (self->session_bus) for (guint id : self->session_subscriptions) { if (id) g_dbus_connection_signal_unsubscribe(self->session_bus, id); }
   if (self->system_bus && self->sleep_subscription) g_dbus_connection_signal_unsubscribe(self->system_bus, self->sleep_subscription);
   g_clear_object(&self->session_bus);

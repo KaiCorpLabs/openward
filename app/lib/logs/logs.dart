@@ -37,6 +37,9 @@ class LogsNotifier extends Notifier<List<LogEntry>> {
 
   /// Reads them again now.
   void refresh() => state = ref.read(openWardProvider).logs();
+
+  /// Lets go of them: the vault locked.
+  void clear() => state = const [];
 }
 
 /// Every session, the newest first.

@@ -1,13 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
-import '../sftp/transfers.dart';
+import '../security/lock_routes.dart' show ClosesOnLock;
+import '../security/state.dart';
 import '../sftp/unsaved_edits.dart';
-import '../src/rust/api/sftp.dart' show TransferState;
 import '../terminal/controller.dart';
-import '../tunnels/tunnels.dart';
 import '../ui/confirm.dart';
 import '../ui/environment.dart' show shownEnv;
 import 'tabs.dart';
@@ -39,9 +40,10 @@ Iterable<TerminalController> _sessionsOf(Iterable<OpenTab> tabs) =>
     tabs.whereType<SessionTab>().expand((t) => t.panes.controllers);
 
 /// Whether the remote files opened here from `tabs` can go with them.
-Future<bool> _settleEdits(Iterable<OpenTab> tabs) => settleEdits([
-  for (final t in tabs.whereType<SftpTab>()) t.controller.edits,
-]);
+Future<bool> _settleEdits(Iterable<OpenTab> tabs, {bool quitting = false}) =>
+    settleEdits([
+      for (final t in tabs.whereType<SftpTab>()) t.controller.edits,
+    ], quitting: quitting);
 
 /// Whether to go ahead and close what holds `sessions`.
 Future<bool> _confirm(
@@ -119,12 +121,22 @@ Future<void> closeCurrent(BuildContext context) {
 /// Quitting (⌘Q, or closing the window) asks first when it cuts off open
 /// sessions, transfers under way or open tunnels, and then if it loses
 /// changes to a remote file opened here. True to quit.
-Future<bool> confirmQuit(BuildContext context) async {
+///
+/// One question at a time, however many times it is asked for, and where
+/// it is seen: over the lock screen while the vault is locked, where it
+/// says how many and names nothing.
+Future<bool> confirmQuit(BuildContext context) {
   final app = _app(context);
+  return app.read(quitQuestionProvider).ask(() => _confirmQuit(app));
+}
+
+Future<bool> _confirmQuit(ProviderContainer app) async {
+  final context = questionsContext;
+  if (context == null || !context.mounted) return false;
   final l = context.l10n;
-  final sessions = app
-      .read(tabsProvider)
-      .sessions
+  final locked = !vaultVisible(app.read(securityProvider));
+  final tabs = app.read(tabsProvider);
+  final sessions = tabs.sessions
       .where(
         (c) =>
             !c.keepLocal &&
@@ -134,33 +146,78 @@ Future<bool> confirmQuit(BuildContext context) async {
                 c.phase == Phase.reconnecting),
       )
       .length;
-  // Paused ones too: the queue does not outlive the app. Nor does what a
-  // failed one knows: which file it left half written on the server.
-  final transfers = app
-      .read(transferQueueProvider)
-      .jobs
-      .where(
-        (j) =>
-            j.moving ||
-            j.state == TransferState.paused ||
-            j.state == TransferState.failed && j.incomplete.isNotEmpty,
-      )
-      .length;
-  final tunnels = app.read(tunnelBoardProvider).open;
+  // Paused transfers too: the queue does not outlive the app. Nor does what
+  // a failed one knows: which file it left half written on the server.
+  final work = app.read(openWardProvider).liveWork();
   final what = [
     if (sessions > 0) l.quitSessions(sessions),
-    if (transfers > 0) l.quitTransfers(transfers),
-    if (tunnels > 0) l.quitTunnels(tunnels),
+    if (work.transfers > 0) l.quitTransfers(work.transfers),
+    if (work.tunnels > 0) l.quitTunnels(work.tunnels),
   ];
-  if (what.isNotEmpty &&
+  // Locked, they can be neither named nor uploaded: how many, in the same
+  // question.
+  final edits = locked
+      ? [
+          for (final t in tabs.tabs.whereType<SftpTab>())
+            ...t.controller.edits.unsaved,
+        ].length
+      : 0;
+  if ((what.isNotEmpty || edits > 0) &&
       !await confirmAction(
         context,
         title: l.quitTitle,
-        body: l.quitBody(what.join(', ')),
+        // Locking takes it away: it is asked again over the lock.
+        content: ClosesOnLock(
+          child: SizedBox(
+            width: 420,
+            child: Text(
+              [
+                if (what.isNotEmpty) l.quitBody(what.join(', ')),
+                if (edits > 0) l.quitLosesEdits(edits),
+              ].join('\n\n'),
+              style: const TextStyle(height: 1.45),
+            ),
+          ),
+        ),
         action: l.quit,
         danger: true,
       )) {
     return false;
   }
-  return _settleEdits(app.read(tabsProvider).tabs);
+  return locked || await _settleEdits(tabs.tabs, quitting: true);
 }
+
+/// The question of whether to quit, while it waits for its answer.
+class QuitQuestion {
+  Completer<bool>? _open;
+
+  /// Asks `question`, or waits for the one already in front.
+  Future<bool> ask(Future<bool> Function() question) {
+    if (_open case final open?) return open.future;
+    final answer = _open = Completer<bool>();
+    unawaited(
+      question().then(
+        (quit) => _done(answer, quit),
+        onError: (Object e, StackTrace s) {
+          _done(answer, false);
+          Error.throwWithStackTrace(e, s);
+        },
+      ),
+    );
+    return answer.future;
+  }
+
+  /// The vault locked or opened: what it was asked over is covered or gone,
+  /// and with it the question. Not to quit, until asked again.
+  void withdraw() {
+    if (_open case final open?) _done(open, false);
+  }
+
+  void _done(Completer<bool> answer, bool quit) {
+    if (answer.isCompleted) return;
+    if (identical(_open, answer)) _open = null;
+    answer.complete(quit);
+  }
+}
+
+final quitQuestionProvider = Provider<QuitQuestion>((ref) => QuitQuestion());

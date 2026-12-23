@@ -39,6 +39,16 @@ pub struct SerialPortView {
     pub usb: bool,
 }
 
+/// How much of what goes on would end with the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LiveWork {
+    /// Copies moving, waiting or paused, and those that failed leaving a
+    /// file half written on the server.
+    pub transfers: u32,
+    /// Tunnels open.
+    pub tunnels: u32,
+}
+
 #[frb(opaque)]
 pub struct OpenWard {
     pub(crate) app: Arc<App>,
@@ -908,9 +918,10 @@ impl OpenWard {
         .unwrap_or_default()
     }
 
-    /// Every transfer, oldest first, with its progress now.
+    /// Every transfer, oldest first, with its progress now. `None` while
+    /// the vault is locked: they go on, and this is not an empty queue.
     #[frb(sync)]
-    pub fn transfers(&self) -> Vec<TransferView> {
+    pub fn transfers(&self) -> Option<Vec<TransferView>> {
         let gate = self.app.security().gate();
         super::security::access(&gate, true, || {
             self.app
@@ -920,7 +931,18 @@ impl OpenWard {
                 .map(TransferView::from)
                 .collect()
         })
-        .unwrap_or_default()
+        .ok()
+    }
+
+    /// What ending the app would cut short. Only how many: it answers with
+    /// the vault locked too, when quitting asks from the lock screen.
+    #[frb(sync)]
+    pub fn live_work(&self) -> LiveWork {
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        LiveWork {
+            transfers: count(self.app.transfers().at_stake()),
+            tunnels: count(self.app.open_tunnels()),
+        }
     }
 
     #[frb(sync)]

@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher_string.dart';
 
+import '../core/providers.dart' show vaultOpen;
 import '../src/rust/api/app.dart';
 import '../src/rust/api/sftp.dart';
 import 'dialogs.dart' show askChangedThere;
@@ -171,8 +172,30 @@ class RemoteEdits extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Uploads the copies saved since they were last seen.
+  /// Completes once the vault is open. Locked, the core answers nothing
+  /// about the server or the queue: that is not a failure, it waits.
+  Future<void> _opened() async {
+    while (!_disposed && !vaultOpen(app)) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+  }
+
+  /// `path` on the server now. One that the lock cut off is asked again.
+  Future<FileEntry?> _stat(String path) async {
+    while (true) {
+      await _opened();
+      try {
+        return await browser.stat(path: path);
+      } on Object {
+        if (_disposed || vaultOpen(app)) rethrow;
+      }
+    }
+  }
+
+  /// Uploads the copies saved since they were last seen; those saved while
+  /// the vault is locked, once it opens.
   Future<void> check() async {
+    if (!vaultOpen(app)) return;
     for (final e in [...edits]) {
       final now = _look(e.local);
       if (now != null && now != e._seen) await upload(e);
@@ -181,8 +204,9 @@ class RemoteEdits extends ChangeNotifier {
 
   /// Uploads what was saved a moment ago, or waits for it if it is on its
   /// way, without asking anything: if the server's changed too, or it
-  /// cannot be, it stays here and says so.
+  /// cannot be, it stays here and says so. With the vault locked none can.
   Future<void> flush() async {
+    if (!vaultOpen(app)) return;
     for (final e in [...edits]) {
       while (e.busy && !_disposed) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -204,7 +228,7 @@ class RemoteEdits extends ChangeNotifier {
     e.busy = true;
     _tell();
     try {
-      final there = await browser.stat(path: e.remote);
+      final there = await _stat(e.remote);
       final changed =
           there != null &&
           e.remoteModified != null &&
@@ -230,7 +254,7 @@ class RemoteEdits extends ChangeNotifier {
         dir.isEmpty ? '/' : dir,
       );
       e
-        ..remoteModified = (await browser.stat(path: e.remote))?.modified
+        ..remoteModified = (await _stat(e.remote))?.modified
         .._seen = now
         .._same = now
         ..uploaded = DateTime.now()
@@ -256,16 +280,28 @@ class RemoteEdits extends ChangeNotifier {
     String source,
     String destDir,
   ) async {
-    final id = app.transfer(
-      browser: browser,
-      direction: direction,
-      source: source,
-      destDir: destDir,
-      onConflict: ConflictChoice.replace,
-    );
+    BigInt id;
+    do {
+      await _opened();
+      if (_disposed) return;
+      id = app.transfer(
+        browser: browser,
+        direction: direction,
+        source: source,
+        destDir: destDir,
+        onConflict: ConflictChoice.replace,
+      );
+      // It locked right then, and nothing was queued.
+    } while (id == BigInt.zero && !vaultOpen(app));
     queue.poke();
     while (!_disposed) {
-      final job = app.transfers().where((j) => j.id == id).firstOrNull;
+      final jobs = app.transfers();
+      if (jobs == null) {
+        // Locked: it goes on, and how it went is known once it opens.
+        await _opened();
+        continue;
+      }
+      final job = jobs.where((j) => j.id == id).firstOrNull;
       switch (job?.state) {
         case TransferState.done:
           return;
