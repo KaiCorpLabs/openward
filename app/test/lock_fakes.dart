@@ -296,11 +296,15 @@ Future<ProviderContainer> pumpApp(
   WidgetTester tester,
   LockCore core, {
   bool welcomed = true,
+  ShortcutProfile shortcuts = ShortcutProfile.system,
 }) async {
   final dir = Directory.systemTemp.createTempSync('openward-lock-');
   addTearDown(() => dir.deleteSync(recursive: true));
   final file = File('${dir.path}/settings.json')
-    ..writeAsStringSync('{"welcomed": $welcomed, "language": "es"}');
+    ..writeAsStringSync(
+      '{"welcomed": $welcomed, "language": "es", '
+      '"shortcut_profile": "${shortcuts.name}"}',
+    );
   final container = ProviderContainer(
     overrides: [
       openWardProvider.overrideWithValue(core),
