@@ -113,6 +113,16 @@ when the app leaves. Delivery depends on desktop services and OS scheduling; no
 claim is made that a sleeping process executes before the OS freezes it.
 Manual/idle locking remains available everywhere.
 
+### Order of locks
+
+Whoever needs both takes the access gate **before** the vault mutex, never the
+other way round. Password change, kit rotation, setup, export and restore derive
+passwords on a copy of the records, holding neither; then they take the gate, check
+that the epoch and the records are still the same, and commit. The reverse order
+deadlocked with a frame being read and the idle timer waiting to lock (SG-104).
+Unlocking is the exception: it holds the mutex from the derivation until it opens
+the gate, which is closed meanwhile, so nobody can be holding a lease.
+
 ## Setup and alternate factors
 
 Setup accepts 12–128 Unicode characters and zxcvbn score ≥3, displays strength,
@@ -123,13 +133,18 @@ pending Rust secrets. The kit wrapper is serialized, authenticated and inserted
 inside the staged migration transaction before the atomic installation point.
 There is no interval with a newly encrypted vault but no recovery wrapper.
 
-An **OWLU1** record is exactly 174 bytes: `OWLU` + version 1, purpose byte,
+An **OWLU** record is exactly 174 bytes: `OWLU` + version, purpose byte,
 32-byte context digest, random 24-byte nonce, 112-byte XChaCha20-Poly1305
 ciphertext/tag. The plaintext is the 64-byte account seed and 32-byte device
 seed. Header reconstruction verifies the account/device certificate and vault
-key. Purpose 1 is native unlock, bound to the complete current header; purpose 2
-is local recovery, bound to the stable vault/device/account/certificate/generation
-and unaffected by a password-only rewrap. Purpose substitution is rejected.
+key. Purpose 1 is native unlock and purpose 2 is local recovery. Purpose substitution
+is rejected. Recovery records are version 1, and native ones version 2: both bind to
+the stable vault/device/account/certificate/generation, under the domain
+`openward alternate local unlock v1\0` or `v2\0`, so sealing the password box again
+at another Argon2id cost leaves them valid. Native records up to 0.4.0-beta.5 are
+version 1 and bind to the whole header instead; they still open, and the first
+native unlock replaces them with version 2. A password *change* still removes the
+native factor, in the same transaction: that is a rule, no longer a side effect.
 
 `meta.local_native_v1` contains the 101-byte native identifier and OWLU1 record.
 The identifier is `v1-<vault UUID hex>-<device UUID hex>-<random 128-bit hex>`;

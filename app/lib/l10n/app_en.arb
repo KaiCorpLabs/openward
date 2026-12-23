@@ -2168,12 +2168,11 @@
   "backupRestore": "Restore backup",
   "backupPlaintextWarning": "JSON is not encrypted. Anyone who can read it can obtain private keys, passwords and other vault data. Store it securely and delete it when no longer needed.",
   "backupAcknowledge": "I understand that this file exposes the vault data.",
-  "backupRestoreExplain": "Restore into a new, empty encrypted vault. Its own password and recovery kit remain in use. Existing data is never replaced.",
-  "backupUseKit": "Open .owvault with its recovery kit",
-  "backupCredentialExplain": "For .owvault, enter the password or kit used when that copy was made. For JSON, leave this field empty.",
-  "backupSourceCredential": "Backup password or recovery kit",
+  "backupRestoreExplain": "The vault keeps its own password and recovery kit.",
+  "backupUseKit": "Open it with its recovery kit",
+  "backupCredentialExplain": "Enter the password the vault had when you made the backup, or use its kit.",
   "backupPreview": "Check backup",
-  "backupNeedsEmpty": "This vault is not empty. Use a new data folder and create an encrypted vault there before restoring.",
+  "backupNeedsEmpty": "This vault is not empty. Start with a new vault to restore the backup into it: this one is set aside whole, and nothing is deleted.",
   "backupConfirmRestore": "Restore the checked data into this empty vault.",
   "backupFailed": "Could not complete the operation. Check the credential, file version and integrity, destination permissions and free space. Existing data has not been replaced.",
   "backupExported": "Backup saved. Keep its password or recovery kit separately.",
@@ -2193,6 +2192,57 @@
       }
     }
   },
+  "backupStrength": "This backup carries what it takes to try passwords offline: it is only as strong as your master password. If you will upload or send it, make it open with the kit alone.",
+  "backupKitOnly": "Open with the recovery kit alone",
+  "backupKitOnlyExplain": "No one can try passwords on it. Without the kit it does not open, and OpenWard 0.4.0-beta.5 and earlier do not open it.",
+  "backupExportedKitOnly": "Backup saved. Only the recovery kit opens it: keep the kit somewhere else.",
+  "backupOnlyKitOpens": "Only the recovery kit its vault had opens this backup.",
+  "backupJsonOpens": "This backup is not encrypted: it needs no password or kit.",
+  "backupExists": "There is already a file with that name, and it was not replaced. Choose another name.",
+  "restoreCopy": "Restore an OpenWard backup…",
+  "restoreCopySetup": "First you will set a password for this vault and save its kit. Then you will choose the backup.",
+  "vaultKeysStay": "This does not change the vault’s keys: an old copy still opens with the password or kit it had. If you think someone knows them, start with a new vault in Settings → Security.",
+  "startOver": "Start with a new vault…",
+  "startOverTitle": "Start with a new vault",
+  "startOverWhy": "A backup is only restored into an empty vault, and this one has data. A new vault also has new keys, which is what you need if you think someone may have read this one.",
+  "startOverBody": "When you open OpenWard again, this vault will be set aside whole in a folder, with its history, recent connections and logs. Nothing is deleted. Then you will create an empty one, with its own password and kit, and can restore a backup into it.",
+  "startOverExposed": "Old backups still open with the password and kit they had. If someone may have read the vault, also change the SSH keys and passwords it held.",
+  "startOverSaveCopy": "Save a backup…",
+  "startOverReady": "I have a recent backup and know what opens it.",
+  "startOverGo": "Prepare the new vault",
+  "startOverPending": "The next time you open OpenWard you will start with a new vault. Quit the app and open it again.",
+  "startOverQuit": "Quit OpenWard",
+  "startOverCancel": "Keep this vault",
+  "startOverFailed": "Could not finish: {why}.",
+  "@startOverFailed": {
+    "placeholders": {
+      "why": {
+        "type": "String"
+      }
+    }
+  },
+  "previousVault": "Previous vault, set aside on {date}",
+  "@previousVault": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "previousVaultBody": "It is still whole in its folder. Once you have checked that this one has everything, you can delete it.",
+  "previousVaultDelete": "Delete…",
+  "previousVaultDeleteTitle": "Delete the vault set aside on {date}?",
+  "@previousVaultDeleteTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "previousVaultDeleteBody": "It is deleted from the disk with its history, recent connections and logs. You can only recover what you have in a backup.",
+  "errExists": "there is already a file with that name",
+  "backupNotKept": "The backup was not saved.",
+  "vaultPdfNotKept": "The PDF was not saved.",
   "vaultOnboardingTitle": "Protect your vault",
   "vaultOnboardingBody": "You can encrypt the vault with a master password and recovery kit, or use it unencrypted. Anyone who can read your profile can read its unencrypted data. You can turn encryption on later in Settings → Security.",
   "vaultContinuePlaintext": "Continue without encryption",

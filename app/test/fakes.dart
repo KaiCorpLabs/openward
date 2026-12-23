@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/providers.dart';
 import 'package:openward/core/settings.dart';
 import 'package:openward/src/rust/api/app.dart';
+import 'package:openward/src/rust/api/backups.dart';
 import 'package:openward/src/rust/api/local_data.dart';
 import 'package:openward/src/rust/api/quarantine.dart';
 import 'package:openward/src/rust/api/security.dart';
@@ -143,6 +144,26 @@ class FakeOpenWard extends Fake implements OpenWard {
 
   @override
   Future<void> cancelVaultSetup() async {}
+
+  /// Whether the vault is empty, and so a copy can be restored in it.
+  bool takesARestore = true;
+  bool nextIsNew = false;
+  List<PreviousVaultView> previous = [];
+  @override
+  bool vaultTakesARestore() => takesARestore;
+  @override
+  bool startsOver() => nextIsNew;
+  @override
+  Future<void> startOver() async => nextIsNew = true;
+  @override
+  Future<void> cancelStartOver() async => nextIsNew = false;
+  @override
+  List<PreviousVaultView> previousVaults() => previous;
+  @override
+  Future<void> deletePreviousVault({required String name}) async => previous = [
+    for (final p in previous)
+      if (p.name != name) p,
+  ];
 
   List<HostView> hostList = [];
   List<GroupView> groupList = [];

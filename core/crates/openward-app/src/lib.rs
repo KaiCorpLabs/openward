@@ -26,6 +26,7 @@ mod reconnect;
 pub mod security;
 pub mod sftp;
 pub mod snippets;
+pub mod start_over;
 pub mod terminal;
 pub mod tunnels;
 pub mod vault_keys;
@@ -128,6 +129,7 @@ impl App {
     /// As [`App::open`], for a given local user (tests).
     pub fn open_as(data_dir: &Path, local: Local) -> anyhow::Result<Self> {
         let data_dir = create_private_dir(data_dir)?;
+        start_over::apply(&data_dir)?;
         let security = Arc::new(security::VaultSession::open(&data_dir.join("vault.db"))?);
         let vault = security.vault();
         let protected = protected::Files::new(

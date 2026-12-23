@@ -601,6 +601,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PreviousKeyView> dco_decode_list_previous_key_view(dynamic raw);
 
   @protected
+  List<PreviousVaultView> dco_decode_list_previous_vault_view(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
 
   @protected
@@ -929,6 +932,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreviousKeyView dco_decode_previous_key_view(dynamic raw);
+
+  @protected
+  PreviousVaultView dco_decode_previous_vault_view(dynamic raw);
 
   @protected
   ProgramChoice dco_decode_program_choice(dynamic raw);
@@ -1775,6 +1781,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PreviousVaultView> sse_decode_list_previous_vault_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
 
   @protected
@@ -2209,6 +2220,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreviousKeyView sse_decode_previous_key_view(SseDeserializer deserializer);
+
+  @protected
+  PreviousVaultView sse_decode_previous_vault_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ProgramChoice sse_decode_program_choice(SseDeserializer deserializer);
@@ -3256,6 +3272,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_previous_vault_view(
+    List<PreviousVaultView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_32_loose(
     List<int> self,
     SseSerializer serializer,
@@ -3811,6 +3833,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_previous_key_view(
     PreviousKeyView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_previous_vault_view(
+    PreviousVaultView self,
     SseSerializer serializer,
   );
 

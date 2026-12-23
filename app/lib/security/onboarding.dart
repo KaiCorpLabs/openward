@@ -8,6 +8,7 @@ import '../ui/tokens.dart';
 import '../ui/umbral.dart';
 import '../window/chrome.dart';
 import '../src/rust/api/security.dart';
+import 'backups.dart';
 import 'settings.dart';
 import 'state.dart';
 import 'unlock.dart';
@@ -154,6 +155,22 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
                                         l.vaultDeviceError,
                                       ),
                                 child: Text(l.vaultLater),
+                              ),
+                              const SizedBox(height: 24),
+                              TextButton(
+                                key: const ValueKey('vault.onboarding.restore'),
+                                onPressed: pending
+                                    ? null
+                                    : () => restoreCopy(context, ref),
+                                child: Text(l.restoreCopy),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                l.restoreCopySetup,
+                                style: TextStyle(
+                                  fontSize: OwText.small,
+                                  color: c.textMuted,
+                                ),
                               ),
                             ],
                             if (error != null)

@@ -4,7 +4,7 @@
 use crate::{
     Error, codec,
     hierarchy::{AccountKey, AccountPublic, UnlockedKeys, VaultHeader},
-    password::KdfParams,
+    password::{KdfParams, NFC, candidates, normalize},
     unlock::RecoveryKit,
 };
 use chacha20poly1305::{
@@ -16,6 +16,8 @@ use zeroize::Zeroizing;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountPackage {
+    /// As in the local box: how the password became Argon2id's input.
+    version: u8,
     account: AccountPublic,
     params: KdfParams,
     salt: [u8; 16],
@@ -27,7 +29,7 @@ impl AccountPackage {
         &self.account
     }
     fn prefix(&self) -> Vec<u8> {
-        let mut b = codec::record(b"OWRP");
+        let mut b = codec::record_v(b"OWRP", self.version);
         codec::blob(&mut b, &self.account.to_bytes());
         b.extend(self.params.memory_kib().to_be_bytes());
         b.extend(self.params.passes().to_be_bytes());
@@ -43,7 +45,11 @@ impl AccountPackage {
         hkdf::Hkdf::<Sha256>::new(Some(kit.secret()), derived.as_ref())
             .expand(
                 &[
-                    b"openward remote account package v1\0".as_slice(),
+                    if self.version == NFC {
+                        b"openward remote account package v2\0".as_slice()
+                    } else {
+                        b"openward remote account package v1\0".as_slice()
+                    },
                     &self.prefix(),
                 ]
                 .concat(),
@@ -59,6 +65,7 @@ impl AccountPackage {
         params: KdfParams,
     ) -> Result<Self, Error> {
         let mut b = Self {
+            version: NFC,
             account: account.public().clone(),
             params,
             salt: [0; 16],
@@ -67,7 +74,7 @@ impl AccountPackage {
         };
         getrandom::fill(&mut b.salt).map_err(|_| Error::Randomness)?;
         getrandom::fill(&mut b.nonce).map_err(|_| Error::Randomness)?;
-        let key = b.key(password, kit)?;
+        let key = b.key(&normalize(password), kit)?;
         b.ciphertext = XChaCha20Poly1305::new((&*key).into())
             .encrypt(
                 &XNonce::from(b.nonce),
@@ -80,9 +87,10 @@ impl AccountPackage {
         Ok(b)
     }
     pub fn open(&self, password: &[u8], kit: &RecoveryKit) -> Result<AccountKey, Error> {
-        let key = self.key(password, kit)?;
-        let clear = Zeroizing::new(
-            XChaCha20Poly1305::new((&*key).into())
+        let mut opened = None;
+        for password in candidates(password, self.version) {
+            let key = self.key(&password, kit)?;
+            opened = XChaCha20Poly1305::new((&*key).into())
                 .decrypt(
                     &XNonce::from(self.nonce),
                     Payload {
@@ -90,8 +98,12 @@ impl AccountPackage {
                         aad: &self.prefix(),
                     },
                 )
-                .map_err(|_| Error::Authentication)?,
-        );
+                .ok();
+            if opened.is_some() {
+                break;
+            }
+        }
+        let clear = Zeroizing::new(opened.ok_or(Error::Authentication)?);
         let account = AccountKey::from_secret(
             self.account.suite(),
             Zeroizing::new(clear.as_slice().try_into().map_err(|_| Error::Encoding)?),
@@ -110,7 +122,7 @@ impl AccountPackage {
         if bytes.len() > 2200 {
             return Err(Error::Limit);
         }
-        let mut r = codec::Reader::new(bytes, b"OWRP")?;
+        let (mut r, version) = codec::Reader::versioned(bytes, b"OWRP", NFC)?;
         let account = AccountPublic::from_bytes(r.blob(2048)?)?;
         let params = KdfParams::new(r.u32()?, r.u32()?)?;
         let salt = r.fixed()?;
@@ -118,6 +130,7 @@ impl AccountPackage {
         let ciphertext = r.take(80)?.to_vec();
         r.finish()?;
         Ok(Self {
+            version,
             account,
             params,
             salt,

@@ -38,6 +38,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Consent applies only after a password/passphrase is verified by Rust.
   bool answerRemember({required BigInt promptId, required PromptAnswer answer});
 
+  Future<void> cancelStartOver();
+
   /// Stops it for good, deleting the file it was writing.
   void cancelTransfer({required BigInt id});
 
@@ -141,6 +143,9 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   /// False for a session still going on.
   Future<bool> deleteLog({required String id});
+
+  /// Deletes one of them for good.
+  Future<void> deletePreviousVault({required String name});
 
   Future<List<String>> detachedLocalSessions();
 
@@ -454,6 +459,9 @@ abstract class OpenWard implements RustOpaqueInterface {
     required bool useKit,
   });
 
+  /// The vaults set aside, the last one first.
+  List<PreviousVaultView> previousVaults();
+
   /// A key's public half, as an `authorized_keys` line.
   Future<String?> publicKeyLine({required String path});
 
@@ -563,6 +571,12 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   /// Every snippet, by name.
   List<SnippetView> snippetsForExecution();
+
+  /// The next time the app opens, it does so with an empty vault; this one
+  /// is set aside, whole.
+  Future<void> startOver();
+
+  bool startsOver();
 
   Future<SshKeyResult> storeKeyFile({
     required String path,
@@ -675,9 +689,16 @@ abstract class OpenWard implements RustOpaqueInterface {
     required List<String> choosers,
   });
 
+  /// What the file says it is, to ask for what opens it.
+  Future<BackupFormat> vaultBackupFormat({required String path});
+
   bool vaultNeedsPassword();
 
   bool vaultOnboardingRequired();
+
+  /// Whether a copy can be restored in this vault: it is encrypted, open
+  /// and has nothing in it.
+  bool vaultTakesARestore();
 
   /// An event each time sessions begin, end, change or go: read them
   /// again then.

@@ -41,6 +41,8 @@ pub enum VaultErrorKind {
     OpenElsewhere,
     /// A file that was shown changed before the change (`known_hosts`).
     FileChanged,
+    /// There is already a file with that name.
+    Exists,
     /// The disk would not take it.
     Storage,
     Other,
@@ -68,8 +70,11 @@ impl From<anyhow::Error> for VaultError {
                 E::InUse(..) => VaultErrorKind::InUse,
                 E::Cycle => VaultErrorKind::Cycle,
                 E::Invalid(_) => VaultErrorKind::Invalid,
-                E::NewerFormat(_) => VaultErrorKind::NewerFormat,
+                E::NewerFormat(_) | E::Crypto(openward_app::vault::CryptoError::Version(_)) => {
+                    VaultErrorKind::NewerFormat
+                }
                 E::OpenElsewhere => VaultErrorKind::OpenElsewhere,
+                E::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists => VaultErrorKind::Exists,
                 E::Sql(_) | E::Io(_) | E::Crypto(_) | E::MigrationInstalled(_) => {
                     VaultErrorKind::Storage
                 }
@@ -1219,10 +1224,20 @@ mod tests {
         let mut vault = vault.lock().unwrap();
         let kind = |e: E| VaultError::from(e).kind;
         assert_eq!(
-            kind(vault.verify_password(b"wrong password").unwrap_err()),
+            kind(
+                vault
+                    .credentials()
+                    .unwrap()
+                    .verify_password(b"wrong password")
+                    .err()
+                    .unwrap()
+            ),
             VaultErrorKind::Credential
         );
-        let copy = vault.export_backup().unwrap().data;
+        let copy = vault
+            .export_backup(openward_app::vault::backup::Opens::PasswordOrKit)
+            .unwrap()
+            .data;
         let open = |bytes: &[u8], password: &[u8]| {
             openward_app::vault::backup::Snapshot::open(bytes, password, false)
                 .err()

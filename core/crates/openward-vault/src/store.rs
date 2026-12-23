@@ -13,6 +13,8 @@ pub(crate) const SCHEMA:&str="CREATE TABLE meta (key TEXT PRIMARY KEY,value BLOB
 CREATE TABLE items (vault_id BLOB NOT NULL,item_id BLOB NOT NULL PRIMARY KEY,head_rev INTEGER NOT NULL,envelope BLOB NOT NULL) STRICT;";
 pub(crate) const CRYPTO: &str = "crypto_header_v1";
 pub(crate) const PRIVATE: &str = "private_metadata_v1";
+/// That the user chose a vault in the clear. It says nothing once encrypted.
+pub(crate) const PLAINTEXT_CHOSEN: &str = "plaintext_opt_in_v1";
 pub(crate) fn connect(path: &Path, create: bool) -> Result<Connection> {
     let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     if create {

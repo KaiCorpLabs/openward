@@ -23,6 +23,7 @@ import 'package:openward/security/backups.dart';
 import 'package:openward/security/recovery.dart';
 import 'package:openward/security/settings.dart';
 import 'package:openward/settings/settings_page.dart';
+import 'package:openward/src/rust/api/backups.dart';
 import 'package:openward/src/rust/api/keychain.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/session.dart';
@@ -239,7 +240,13 @@ void main() {
     for (final (name, build) in <(String, Widget Function())>[
       ('the recovery kit', () => const VaultSetup(regenerate: true)),
       ('changing the password', () => const VaultPasswordChange()),
-      ('exporting a copy', () => const VaultBackupDialog(path: '/tmp/x')),
+      (
+        'exporting a copy',
+        () => const VaultBackupDialog(
+          path: '/tmp/x',
+          format: BackupFormat.encrypted,
+        ),
+      ),
       (
         'a password asked for',
         () => const Dialog(child: TextField(obscureText: true)),

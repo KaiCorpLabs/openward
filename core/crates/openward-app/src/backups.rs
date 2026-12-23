@@ -1,7 +1,10 @@
 //! File operations stay in Rust. UI receives counts and a file digest only.
 use crate::{
     App,
-    vault::{self, backup::Snapshot},
+    vault::{
+        self,
+        backup::{Opens, Snapshot},
+    },
 };
 use sha2::{Digest, Sha256};
 use std::{io::Write, path::Path};
@@ -9,8 +12,27 @@ use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
+    /// Opens with the password it had, or with the kit.
     Encrypted,
+    /// Opens with the kit alone: no password can be tried on it.
+    KitOnly,
     Json,
+}
+/// What a file says it is. The rest of it is not read, and nothing verified.
+pub fn format_of(path: &Path) -> vault::Result<Format> {
+    use std::io::Read;
+    let mut start = Vec::new();
+    std::fs::File::open(path)?.take(5).read_to_end(&mut start)?;
+    kind(&start)
+}
+fn kind(bytes: &[u8]) -> vault::Result<Format> {
+    if !bytes.starts_with(b"OWVA") {
+        return Ok(Format::Json);
+    }
+    Ok(match Opens::of(bytes)? {
+        Opens::PasswordOrKit => Format::Encrypted,
+        Opens::KitOnly => Format::KitOnly,
+    })
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preview {
@@ -37,15 +59,31 @@ fn read(
             .ok_or(vault::Error::Invalid("backup file is missing"))?,
     );
     let hash = digest(&bytes);
-    if bytes.starts_with(b"OWVA") {
-        Ok((
-            Snapshot::open(&bytes, credential, use_kit)?,
-            Format::Encrypted,
-            hash,
-        ))
-    } else {
-        Ok((Snapshot::parse(&bytes)?, Format::Json, hash))
+    let format = kind(&bytes)?;
+    let snapshot = match format {
+        Format::Encrypted | Format::KitOnly => Snapshot::open(&bytes, credential, use_kit)?,
+        Format::Json => Snapshot::parse(&bytes)?,
+    };
+    Ok((snapshot, format, hash))
+}
+/// Whether the file is a copy OpenWard made, encrypted or not as this one: a
+/// vault in use, a link or somebody else's file is not.
+fn is_copy(path: &Path, format: Format) -> bool {
+    use std::io::Read;
+    if !std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+        return false;
     }
+    let mut start = Vec::new();
+    let read = std::fs::File::open(path).and_then(|f| f.take(64).read_to_end(&mut start));
+    read.is_ok()
+        && if format == Format::Json {
+            start.starts_with(b"{")
+                && start
+                    .windows(vault::backup::JSON_FORMAT.len())
+                    .any(|w| w == vault::backup::JSON_FORMAT.as_bytes())
+        } else {
+            start.starts_with(b"OWVA")
+        }
 }
 fn stage(path: &Path, bytes: &[u8]) -> vault::Result<tempfile::NamedTempFile> {
     let mut file = tempfile::NamedTempFile::new_in(
@@ -56,11 +94,25 @@ fn stage(path: &Path, bytes: &[u8]) -> vault::Result<tempfile::NamedTempFile> {
     file.as_file().sync_all()?;
     Ok(file)
 }
-fn install(file: tempfile::NamedTempFile, path: &Path) -> vault::Result<()> {
+/// `replacing`: the copy that may be in its place, which the system's panel
+/// has asked about. Anything else there stays, and is an error.
+fn install(
+    file: tempfile::NamedTempFile,
+    path: &Path,
+    replacing: Option<Format>,
+) -> vault::Result<()> {
     // Close the writer first for Windows; noclobber also rejects symlink leaves.
-    file.into_temp_path()
-        .persist_noclobber(path)
-        .map_err(|e| e.error)?;
+    let file = file.into_temp_path();
+    match file.persist_noclobber(path) {
+        Ok(()) => {}
+        Err(e)
+            if e.error.kind() == std::io::ErrorKind::AlreadyExists
+                && replacing.is_some_and(|format| is_copy(path, format)) =>
+        {
+            e.path.persist(path).map_err(|e| e.error)?;
+        }
+        Err(e) => return Err(e.error.into()),
+    }
     #[cfg(unix)]
     std::fs::File::open(
         path.parent()
@@ -70,7 +122,8 @@ fn install(file: tempfile::NamedTempFile, path: &Path) -> vault::Result<()> {
     Ok(())
 }
 impl App {
-    /// Writes a copy of the vault to a new file. Returns how many rows did
+    /// Writes a copy of the vault to a new file, or in place of another copy
+    /// if this one is whole. Returns how many rows did
     /// not open, and so are not in it.
     pub fn export_vault_backup(
         &self,
@@ -82,14 +135,18 @@ impl App {
         let gate = self.security().gate();
         let epoch = gate.ticket()?;
         let (bytes, left_out) = match format {
-            Format::Encrypted => {
-                let copy = self.vault().export_backup()?;
+            Format::Encrypted | Format::KitOnly => {
+                let copy = self.vault().export_backup(if format == Format::KitOnly {
+                    Opens::KitOnly
+                } else {
+                    Opens::PasswordOrKit
+                })?;
                 (Zeroizing::new(copy.data), copy.left_out)
             }
             Format::Json => {
-                let copy = self
-                    .vault()
-                    .export_json(password.as_bytes(), acknowledge_plaintext)?;
+                let credentials = self.vault().credentials()?;
+                let proof = credentials.verify_password(password.as_bytes())?;
+                let copy = self.vault().export_json(&proof, acknowledge_plaintext)?;
                 (copy.data, copy.left_out)
             }
         };
@@ -99,7 +156,8 @@ impl App {
         if access.epoch() != epoch {
             return Err(vault::Error::Locked);
         }
-        install(staged, path)?;
+        // One that lacks records never takes the place of one that may not.
+        install(staged, path, (left_out == 0).then_some(format))?;
         Ok(left_out)
     }
     pub fn preview_vault_backup(
@@ -140,13 +198,14 @@ impl App {
         if expected_digest != digest {
             return Err(vault::Error::Invalid("backup changed after preview"));
         }
-        let mut vault = self.vault();
-        let import = vault.prepare_restore(snapshot)?;
+        // Let go of it before asking for the gate, which always comes first.
+        // Applying checks that nothing changed in between.
+        let import = self.vault().prepare_restore(snapshot)?;
         let access = gate.read()?;
         if access.epoch() != epoch {
             return Err(vault::Error::Locked);
         }
-        vault.apply_restore(import)
+        self.vault().apply_restore(import)
     }
 }
 
@@ -212,10 +271,48 @@ mod tests {
             )
             .unwrap();
         let original = std::fs::read(&archive).unwrap();
-        assert!(
+        // DS-102: over another copy it works; over anything else, not even a
+        // clear one or the vault itself, and it says why.
+        let foreign = d.path().join("foreign.owvault");
+        for bytes in [
+            &b"SQLite format 3\0"[..],
+            b"{\"format\":\"openward-vault\"",
+            b"",
+        ] {
+            std::fs::write(&foreign, bytes).unwrap();
+            assert!(matches!(
+                source.export_vault_backup(&foreign, Format::Encrypted, credential(), false),
+                Err(vault::Error::Io(e)) if e.kind() == std::io::ErrorKind::AlreadyExists
+            ));
+            assert_eq!(std::fs::read(&foreign).unwrap(), bytes);
+        }
+        for (name, format) in [
+            ("again.owvault", Format::Encrypted),
+            ("again.owvault", Format::KitOnly),
+            ("again.json", Format::Json),
+            ("again.json", Format::Json),
+        ] {
+            let path = d.path().join(name);
             source
-                .export_vault_backup(&archive, Format::Encrypted, credential(), false)
-                .is_err()
+                .export_vault_backup(&path, format, credential(), true)
+                .unwrap();
+            assert_eq!(format_of(&path).unwrap(), format);
+        }
+        #[cfg(unix)]
+        {
+            let link = d.path().join("link.owvault");
+            std::os::unix::fs::symlink(&archive, &link).unwrap();
+            assert!(
+                source
+                    .export_vault_backup(&link, Format::Encrypted, credential(), false)
+                    .is_err()
+            );
+        }
+        // Nothing left behind by the ones that failed.
+        assert!(
+            !std::fs::read_dir(d.path())
+                .unwrap()
+                .any(|e| { e.unwrap().file_name().to_string_lossy().starts_with(".tmp") })
         );
         assert_eq!(std::fs::read(&archive).unwrap(), original);
         assert!(
@@ -286,6 +383,59 @@ mod tests {
                 .unwrap()
                 .destination_empty
         );
+    }
+    /// SG-106: a copy that says nothing about the password.
+    #[test]
+    fn a_kit_only_copy_restores_with_the_kit_and_never_with_the_password() {
+        let (d, source) = fixture();
+        source
+            .vault()
+            .create(Data::Host(Host {
+                label: "kit only".into(),
+                address: "kit.invalid".into(),
+                ..Default::default()
+            }))
+            .unwrap();
+        let none = || Zeroizing::new(String::new());
+        let kit = || {
+            RecoveryKit::from_secret(Zeroizing::new([42; 32]))
+                .text()
+                .to_string()
+        };
+        let path = |name: &str| d.path().join(name);
+        for (name, format) in [
+            ("both.owvault", Format::Encrypted),
+            ("kit.owvault", Format::KitOnly),
+        ] {
+            source
+                .export_vault_backup(&path(name), format, none(), false)
+                .unwrap();
+            assert_eq!(format_of(&path(name)).unwrap(), format);
+        }
+        source
+            .export_vault_backup(&path("clear.json"), Format::Json, credential(), true)
+            .unwrap();
+        assert_eq!(format_of(&path("clear.json")).unwrap(), Format::Json);
+        std::fs::write(path("newer.owvault"), b"OWVA\x09").unwrap();
+        assert!(matches!(
+            format_of(&path("newer.owvault")),
+            Err(vault::Error::Crypto(openward_crypto::Error::Version(9)))
+        ));
+
+        let (_other, target) = fixture();
+        let copy = path("kit.owvault");
+        assert!(matches!(
+            target.preview_vault_backup(&copy, credential(), false),
+            Err(vault::Error::Crypto(openward_crypto::Error::Credential))
+        ));
+        let view = target
+            .preview_vault_backup(&copy, Zeroizing::new(kit()), true)
+            .unwrap();
+        assert_eq!((view.format, view.items), (Format::KitOnly, 1));
+        target
+            .restore_vault_backup(&copy, Zeroizing::new(kit()), true, &view.digest, true)
+            .unwrap();
+        assert_eq!(target.vault().hosts()[0].1.label, "kit only");
     }
     #[test]
     fn json_requires_current_password_and_acknowledgement_before_any_file_exists() {

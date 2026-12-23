@@ -103,6 +103,7 @@
       "socket2",
       "tempfile",
       "threadpool",
+      "unicode-normalization",
       "unicode-width",
       "uuid",
       "x509-parser"
@@ -356,6 +357,7 @@
       "encoding_rs",
       "multiversion_no_op",
       "russh",
+      "tinyvec",
       "zeroize",
       "zeroize_derive"
     ],

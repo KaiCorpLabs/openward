@@ -13,6 +13,7 @@ import '../sftp/transfers.dart';
 import '../src/rust/api/security.dart';
 import '../tabs/close_guard.dart' show quitQuestionProvider;
 import '../tabs/tabs.dart';
+import 'backups.dart';
 import 'lock_routes.dart';
 import 'quarantine.dart';
 import 'state.dart';
@@ -49,7 +50,7 @@ class _VaultHomeState extends ConsumerState<VaultHome> {
                 child: MediaQuery.removePadding(
                   context: context,
                   removeTop: reminder || damaged,
-                  child: const Home(),
+                  child: const RestoreWhenReady(child: Home()),
                 ),
               ),
             ],

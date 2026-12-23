@@ -7,9 +7,16 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
-enum BackupFormat { encrypted, json }
+enum BackupFormat {
+  /// Opens with the password it had, or with the kit.
+  encrypted,
+
+  /// Opens with the kit alone.
+  kitOnly,
+  json,
+}
 
 class BackupPreview {
   final BackupFormat format;
@@ -48,4 +55,31 @@ class BackupPreview {
           unreadable == other.unreadable &&
           digest == other.digest &&
           destinationEmpty == other.destinationEmpty;
+}
+
+/// A vault that was set aside to start with an empty one.
+class PreviousVaultView {
+  final String name;
+  final String path;
+
+  /// When, in seconds since 1970.
+  final PlatformInt64 at;
+
+  const PreviousVaultView({
+    required this.name,
+    required this.path,
+    required this.at,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ path.hashCode ^ at.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PreviousVaultView &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          path == other.path &&
+          at == other.at;
 }

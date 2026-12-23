@@ -364,33 +364,115 @@ pub struct UnlockedKeys {
     pub device: DeviceKey,
     pub vault: VaultKey,
 }
+/// What a vault is and who it belongs to, all of it public or sealed to the
+/// account: a header without its password box. With a kit it is enough to open
+/// the vault, and there is nothing in it to try a password against.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VaultHeader {
+pub struct VaultIdentity {
     vault: Id,
     device: Id,
     generation: u32,
     account: AccountPublic,
     certificate: DeviceCertificate,
     wrapped: WrappedVaultKey,
+}
+impl VaultIdentity {
+    fn new(vault: Id, device: Id, generation: u32, keys: &UnlockedKeys) -> Result<Self, Error> {
+        Ok(Self {
+            vault,
+            device,
+            generation,
+            account: keys.account.public().clone(),
+            certificate: keys
+                .account
+                .certify(device, &keys.device.signer().verifying_key()),
+            wrapped: keys.account.wrap(vault, generation, &keys.vault)?,
+        })
+    }
+    fn record(&self, magic: &[u8; 4]) -> Vec<u8> {
+        let mut out = codec::record(magic);
+        out.extend(self.vault);
+        out.extend(self.device);
+        out.extend(self.generation.to_be_bytes());
+        codec::blob(&mut out, &self.account.to_bytes());
+        codec::blob(&mut out, &self.certificate.to_bytes());
+        codec::blob(&mut out, &self.wrapped.to_bytes());
+        out
+    }
+    fn read(r: &mut codec::Reader) -> Result<Self, Error> {
+        let id = Self {
+            vault: r.fixed()?,
+            device: r.fixed()?,
+            generation: r.u32()?,
+            account: AccountPublic::from_bytes(r.blob(2048)?)?,
+            certificate: DeviceCertificate::from_bytes(r.blob(256)?)?,
+            wrapped: WrappedVaultKey::from_bytes(r.blob(2048)?)?,
+        };
+        id.certificate.verify(&id.account, id.device)?;
+        id.wrapped.verify(&id.account, id.vault, id.generation)?;
+        Ok(id)
+    }
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.record(b"OWVI")
+    }
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.len() > 16 * 1024 {
+            return Err(Error::Limit);
+        }
+        let mut r = codec::Reader::new(bytes, b"OWVI")?;
+        let id = Self::read(&mut r)?;
+        r.finish()?;
+        Ok(id)
+    }
+    pub fn vault_id(&self) -> Id {
+        self.vault
+    }
+    pub fn device_id(&self) -> Id {
+        self.device
+    }
+    pub fn generation(&self) -> u32 {
+        self.generation
+    }
+    pub fn account(&self) -> &AccountPublic {
+        &self.account
+    }
+    pub fn certificate(&self) -> &DeviceCertificate {
+        &self.certificate
+    }
+    pub(crate) fn restore_keys(&self, secret: &[u8]) -> Result<UnlockedKeys, Error> {
+        if secret.len() != 96 {
+            return Err(Error::Encoding);
+        }
+        let account = AccountKey::from_secret(
+            self.account.suite,
+            Zeroizing::new(secret[..64].try_into().unwrap()),
+        )?;
+        let device = DeviceKey::from_secret(Zeroizing::new(secret[64..].try_into().unwrap()));
+        if account.public() != &self.account
+            || self.certificate.verify(&self.account, self.device)?
+                != device.signer().verifying_key()
+        {
+            return Err(Error::Context);
+        }
+        let vault = account.unwrap(&self.wrapped, self.vault, self.generation)?;
+        Ok(UnlockedKeys {
+            account,
+            device,
+            vault,
+        })
+    }
+}
+/// The identity and the box the password opens. It stays on this machine and
+/// in the copies that a password opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VaultHeader {
+    identity: VaultIdentity,
     local: PasswordBox,
 }
 impl VaultHeader {
-    fn context(
-        vault: Id,
-        device: Id,
-        generation: u32,
-        account: &AccountPublic,
-        cert: &DeviceCertificate,
-        wrapped: &WrappedVaultKey,
-    ) -> Vec<u8> {
-        let mut out = codec::record(b"OWVH");
-        out.extend(vault);
-        out.extend(device);
-        out.extend(generation.to_be_bytes());
-        codec::blob(&mut out, &account.to_bytes());
-        codec::blob(&mut out, &cert.to_bytes());
-        codec::blob(&mut out, &wrapped.to_bytes());
-        out
+    /// Everything but the box itself: the box is bound to it.
+    fn context(identity: &VaultIdentity) -> Vec<u8> {
+        identity.record(b"OWVH")
     }
     pub fn create(
         vault: Id,
@@ -416,87 +498,50 @@ impl VaultHeader {
         params: KdfParams,
         keys: &UnlockedKeys,
     ) -> Result<Self, Error> {
-        let account = keys.account.public().clone();
-        let certificate = keys
-            .account
-            .certify(device, &keys.device.signer().verifying_key());
-        let wrapped = keys.account.wrap(vault, generation, &keys.vault)?;
-        let context = Self::context(vault, device, generation, &account, &certificate, &wrapped);
+        let identity = VaultIdentity::new(vault, device, generation, keys)?;
         let mut secret = Zeroizing::new(Vec::with_capacity(96));
         secret.extend_from_slice(keys.account.secret().as_ref());
         secret.extend_from_slice(keys.device.secret().as_ref());
-        let local = PasswordBox::seal(password, params, &context, &secret)?;
-        Ok(Self {
-            vault,
-            device,
-            generation,
-            account,
-            certificate,
-            wrapped,
-            local,
-        })
+        let local = PasswordBox::seal(password, params, &Self::context(&identity), &secret)?;
+        Ok(Self { identity, local })
     }
     pub fn unlock(&self, password: &[u8]) -> Result<UnlockedKeys, Error> {
-        let context = Self::context(
-            self.vault,
-            self.device,
-            self.generation,
-            &self.account,
-            &self.certificate,
-            &self.wrapped,
-        );
-        let secret = self.local.open(password, &context)?;
-        self.restore_keys(&secret)
+        let secret = self.local.open(password, &Self::context(&self.identity))?;
+        self.identity.restore_keys(&secret)
     }
-    pub(crate) fn restore_keys(&self, secret: &[u8]) -> Result<UnlockedKeys, Error> {
-        if secret.len() != 96 {
-            return Err(Error::Encoding);
-        }
-        let account = AccountKey::from_secret(
-            self.account.suite,
-            Zeroizing::new(secret[..64].try_into().unwrap()),
-        )?;
-        let device = DeviceKey::from_secret(Zeroizing::new(secret[64..].try_into().unwrap()));
-        if account.public() != &self.account
-            || self.certificate.verify(&self.account, self.device)?
-                != device.signer().verifying_key()
-        {
-            return Err(Error::Context);
-        }
-        let vault = account.unwrap(&self.wrapped, self.vault, self.generation)?;
-        Ok(UnlockedKeys {
-            account,
-            device,
-            vault,
+    /// The same vault, keys and password at another cost. It opens the box
+    /// with the password again: nothing else here can vouch for it.
+    pub fn with_params(&self, password: &[u8], params: KdfParams) -> Result<Self, Error> {
+        Ok(Self {
+            local: self
+                .local
+                .rewrap(password, params, &Self::context(&self.identity))?,
+            identity: self.identity.clone(),
         })
+    }
+    pub fn identity(&self) -> &VaultIdentity {
+        &self.identity
     }
     pub fn kdf_params(&self) -> KdfParams {
         self.local.params()
     }
     pub fn vault_id(&self) -> Id {
-        self.vault
+        self.identity.vault
     }
     pub fn device_id(&self) -> Id {
-        self.device
+        self.identity.device
     }
     pub fn generation(&self) -> u32 {
-        self.generation
+        self.identity.generation
     }
     pub fn account(&self) -> &AccountPublic {
-        &self.account
+        &self.identity.account
     }
     pub fn certificate(&self) -> &DeviceCertificate {
-        &self.certificate
+        &self.identity.certificate
     }
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Self::context(
-            self.vault,
-            self.device,
-            self.generation,
-            &self.account,
-            &self.certificate,
-            &self.wrapped,
-        );
+        let mut out = Self::context(&self.identity);
         codec::blob(&mut out, &self.local.to_bytes());
         out
     }
@@ -505,24 +550,9 @@ impl VaultHeader {
             return Err(Error::Limit);
         }
         let mut r = codec::Reader::new(bytes, b"OWVH")?;
-        let vault = r.fixed()?;
-        let device = r.fixed()?;
-        let generation = r.u32()?;
-        let account = AccountPublic::from_bytes(r.blob(2048)?)?;
-        let certificate = DeviceCertificate::from_bytes(r.blob(256)?)?;
-        let wrapped = WrappedVaultKey::from_bytes(r.blob(2048)?)?;
+        let identity = VaultIdentity::read(&mut r)?;
         let local = PasswordBox::from_bytes(r.blob(8192)?)?;
         r.finish()?;
-        certificate.verify(&account, device)?;
-        wrapped.verify(&account, vault, generation)?;
-        Ok(Self {
-            vault,
-            device,
-            generation,
-            account,
-            certificate,
-            wrapped,
-            local,
-        })
+        Ok(Self { identity, local })
     }
 }
