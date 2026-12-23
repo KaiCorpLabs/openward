@@ -275,7 +275,16 @@ mod tests {
             assert_eq!((s.info.label.as_str(), s.value.as_str()), (label, value));
         }
         // A vault that has two already keeps both, wherever it goes.
-        let copy = v.export_json(b"public password", true).unwrap().data;
+        let copy = v
+            .export_json(
+                &v.credentials()
+                    .unwrap()
+                    .verify_password(b"public password")
+                    .unwrap(),
+                true,
+            )
+            .unwrap()
+            .data;
         let mut target = Vault::create_encrypted(
             &dir.path().join("target.db"),
             b"public password",

@@ -5,6 +5,7 @@ use crate::{
     proto::{Body, Data, Item, ItemId},
     store::PRIVATE,
 };
+pub use openward_crypto::backup::Opens;
 use openward_crypto::{
     backup,
     envelope::{Envelope, Header, Slot},
@@ -14,7 +15,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use zeroize::Zeroizing;
 
-const FORMAT: &str = "openward-vault";
+/// How a plaintext copy names itself.
+pub const JSON_FORMAT: &str = "openward-vault";
 const MAX_ITEMS: usize = 100_000;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -103,7 +105,7 @@ impl Snapshot {
         }
         let d: Document =
             serde_json::from_slice(bytes).map_err(|_| Error::Invalid("invalid backup JSON"))?;
-        if d.format != FORMAT || d.version != 1 {
+        if d.format != JSON_FORMAT || d.version != 1 {
             return Err(Error::Invalid("unsupported backup format or version"));
         }
         if d.items.len() > MAX_ITEMS {
@@ -243,7 +245,7 @@ impl Vault {
         }
         items.sort_by(|a, b| a.id.cmp(&b.id));
         let d = Document {
-            format: FORMAT.into(),
+            format: JSON_FORMAT.into(),
             version: 1,
             private_metadata_hex: hex(&metadata),
             items,
@@ -263,16 +265,16 @@ impl Vault {
     /// Cleartext export always requires independent current-password proof.
     pub fn export_json(
         &mut self,
-        password: &[u8],
+        password: &crate::PasswordProof,
         acknowledged: bool,
     ) -> Result<Export<Zeroizing<Vec<u8>>>> {
         if !acknowledged {
             return Err(Error::Invalid("acknowledge plaintext export"));
         }
-        self.verify_password(password)?;
+        password.is_for(self)?;
         self.snapshot_json()
     }
-    pub fn export_backup(&mut self) -> Result<Export<Vec<u8>>> {
+    pub fn export_backup(&mut self, opens: Opens) -> Result<Export<Vec<u8>>> {
         let Export {
             data: clear,
             left_out,
@@ -284,6 +286,7 @@ impl Vault {
             &recovery,
             &self.store.keys.as_ref().ok_or(Error::Locked)?.vault,
             &clear,
+            opens,
         )?;
         Ok(Export { data, left_out })
     }
@@ -301,7 +304,7 @@ impl Vault {
             .conn
             .query_row("SELECT count(*) FROM items", [], |r| r.get(0))?;
         let meta = self.store.private_metadata()?;
-        if count != 0 || meta.as_slice() != b"OWPM\x01\0\0\0\0" {
+        if count != 0 || !crate::migration::metadata_is_empty(&meta)? {
             return Err(Error::Invalid(
                 "restore requires a new empty encrypted vault",
             ));
@@ -482,6 +485,56 @@ mod tests {
         .unwrap();
         (locked.unlock(b"Public D7 fixture password").unwrap(), kit)
     }
+    /// DT-125: who starts without encryption and turns it on later has an
+    /// empty vault as well, and so does one already encrypted that way.
+    #[test]
+    fn a_vault_that_was_in_the_clear_by_choice_is_empty_for_a_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let (source, kit) = fixture(&dir.path().join("source.db"));
+        let mut source = source;
+        source
+            .create(Data::Host(Host {
+                label: "web".into(),
+                address: "web.invalid".into(),
+                ..Default::default()
+            }))
+            .unwrap();
+        let copy = source.export_backup(Opens::PasswordOrKit).unwrap().data;
+
+        let path = dir.path().join("chosen.db");
+        let plain = Vault::open(&path).unwrap();
+        plain.choose_plaintext().unwrap();
+        assert!(plain.plaintext_chosen().unwrap());
+        drop(plain);
+        let (mut target, _) = fixture(&path);
+        assert!(!target.plaintext_chosen().unwrap());
+        target.empty_for_restore().unwrap();
+        let import = target
+            .prepare_restore(Snapshot::open(&copy, kit.text().as_bytes(), true).unwrap())
+            .unwrap();
+        target.apply_restore(import).unwrap();
+        assert_eq!(target.hosts()[0].1.label, "web");
+        assert!(target.empty_for_restore().is_err());
+
+        // As 0.4.0-beta.5 left it: encrypted with the choice inside.
+        let with = |name: &str| {
+            let mut metadata = Zeroizing::new(b"OWPM\x01\0\0\0\x01".to_vec());
+            metadata.extend((name.len() as u32).to_be_bytes());
+            metadata.extend(name.as_bytes());
+            metadata.extend([0, 0, 0, 1, 1]);
+            let (mut v, _) = fixture(&dir.path().join(format!("{name}.db")));
+            let mut snapshot = Snapshot::open(&copy, kit.text().as_bytes(), true).unwrap();
+            snapshot.rows.clear();
+            snapshot.metadata = metadata;
+            let import = v.prepare_restore(snapshot).unwrap();
+            v.apply_restore(import).unwrap();
+            assert!(v.store.metadata(name).unwrap().is_some());
+            v
+        };
+        with("plaintext_opt_in_v1").empty_for_restore().unwrap();
+        // Anything else is somebody's.
+        assert!(with("device_defaults").empty_for_restore().is_err());
+    }
     #[test]
     fn portable_copy_restores_with_either_factor_under_new_destination_keys() {
         let d = tempfile::tempdir().unwrap();
@@ -501,17 +554,37 @@ mod tests {
                 "private password TEST",
             )
             .unwrap();
-        assert!(source.export_json(b"wrong", true).is_err());
         assert!(
             source
-                .export_json(b"Public D7 fixture password", false)
+                .credentials()
+                .unwrap()
+                .verify_password(b"wrong")
                 .is_err()
         );
-        let archive = source.export_backup().unwrap().data;
+        assert!(
+            source
+                .export_json(
+                    &source
+                        .credentials()
+                        .unwrap()
+                        .verify_password(b"Public D7 fixture password")
+                        .unwrap(),
+                    false
+                )
+                .is_err()
+        );
+        let archive = source.export_backup(Opens::PasswordOrKit).unwrap().data;
         assert!(!archive.windows(12).any(|w| w == b"private host"));
         let source_header = source.store.header.as_ref().unwrap().to_bytes();
         let json = source
-            .export_json(b"Public D7 fixture password", true)
+            .export_json(
+                &source
+                    .credentials()
+                    .unwrap()
+                    .verify_password(b"Public D7 fixture password")
+                    .unwrap(),
+                true,
+            )
             .unwrap()
             .data;
         assert!(
@@ -589,7 +662,7 @@ mod tests {
         let mut bytes = Vec::new();
         ciborium::into_writer(&raw, &mut bytes).unwrap();
         let doc = Document {
-            format: FORMAT.into(),
+            format: JSON_FORMAT.into(),
             version: 1,
             private_metadata_hex: hex(b"OWPM\x01\0\0\0\0"),
             items: vec![Row {
@@ -606,7 +679,14 @@ mod tests {
         let mut target = target;
         target.apply_restore(prepared).unwrap();
         let restored = target
-            .export_json(b"Public D7 fixture password", true)
+            .export_json(
+                &target
+                    .credentials()
+                    .unwrap()
+                    .verify_password(b"Public D7 fixture password")
+                    .unwrap(),
+                true,
+            )
             .unwrap()
             .data;
         let decoded: Document = serde_json::from_slice(&restored).unwrap();
@@ -631,7 +711,14 @@ mod tests {
             }))
             .unwrap();
         let json = source
-            .export_json(b"Public D7 fixture password", true)
+            .export_json(
+                &source
+                    .credentials()
+                    .unwrap()
+                    .verify_password(b"Public D7 fixture password")
+                    .unwrap(),
+                true,
+            )
             .unwrap()
             .data;
         let mut bad: serde_json::Value = serde_json::from_slice(&json).unwrap();

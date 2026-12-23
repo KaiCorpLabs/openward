@@ -264,8 +264,15 @@ fn backup_restores_public_reference_but_a_new_device_cannot_sign() {
     let (_dir, source) = session();
     let backend = Fake::default();
     let k = generate(&source, &backend, "device-bound", "test").unwrap();
+    let proof = source
+        .access()
+        .unwrap()
+        .credentials()
+        .unwrap()
+        .verify_password(PASSWORD)
+        .unwrap();
     let json = crate::connect::lock(&source.vault())
-        .export_json(PASSWORD, true)
+        .export_json(&proof, true)
         .unwrap()
         .data;
     let dir = tempfile::tempdir().unwrap();

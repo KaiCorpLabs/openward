@@ -152,8 +152,10 @@ impl OpenWard {
         Ok(self.app.lock_vault()?)
     }
     pub fn unlock_vault(&self, password: String) -> Result<(), VaultError> {
-        let password = Zeroizing::new(password);
-        Ok(self.app.security().unlock(password.as_bytes())?)
+        Ok(self
+            .app
+            .security()
+            .unlock_and_review(Zeroizing::new(password))?)
     }
     #[frb(sync)]
     pub fn security_activity(&self) {

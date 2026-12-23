@@ -79,111 +79,182 @@ impl CredentialUpdate {
         Ok(())
     }
 }
-impl Vault {
+/// The credential records of an unlocked vault, copied out. Deriving a key
+/// takes a second, and an update up to four: nothing else that needs the
+/// vault should wait for it. An update made from an old copy is refused.
+pub struct Credentials {
+    header: VaultHeader,
+    recovery: RecoveryVersion,
+    cache: Option<Vec<u8>>,
+    device_only: bool,
+}
+impl Credentials {
+    fn open(&self, password: &[u8]) -> Result<UnlockedKeys> {
+        Ok(self.header.unlock(password)?)
+    }
     /// Authenticate independently of the currently unlocked session, including
     /// one opened with biometrics. Never turns a wrong credential into success.
-    pub fn verify_password(&self, password: &[u8]) -> Result<()> {
-        let keys = self.store.keys.as_ref().ok_or(Error::Locked)?;
-        let checked = self
-            .store
-            .header
-            .as_ref()
-            .ok_or(Error::Locked)?
-            .unlock(password)?;
-        if checked.vault.secret() != keys.vault.secret() {
-            return Err(openward_crypto::Error::Credential.into());
-        }
-        Ok(())
+    pub fn verify_password(&self, password: &[u8]) -> Result<PasswordProof> {
+        self.open(password)?;
+        Ok(PasswordProof(self.header.clone()))
     }
-    pub fn prepare_device_password(
-        &self,
-        device_key: &[u8],
+    fn open_kit(&self, kit: &RecoveryKit) -> Result<UnlockedKeys> {
+        let RecoveryVersion::Record(record) = &self.recovery else {
+            return Err(Error::Invalid("missing recovery kit"));
+        };
+        Ok(UnlockBox::from_bytes(record)?.open(&self.header, kit.secret(), Purpose::Recovery)?)
+    }
+    fn update(
+        self,
+        keys: &UnlockedKeys,
         password: &[u8],
         params: KdfParams,
         kit: &RecoveryKit,
     ) -> Result<CredentialUpdate> {
-        self.device_id()?
-            .ok_or(Error::Invalid("not a device-only vault"))?;
-        self.verify_password(device_key)?;
-        let old = self.store.header.as_ref().ok_or(Error::Locked)?;
-        let keys = self.store.keys.as_ref().ok_or(Error::Locked)?;
         let header = VaultHeader::from_keys(
-            old.vault_id(),
-            old.device_id(),
-            old.generation(),
+            self.header.vault_id(),
+            self.header.device_id(),
+            self.header.generation(),
             password,
             params,
             keys,
         )?;
         let mut update = CredentialUpdate::prepare(header, keys, password, params, kit, true)?;
-        update.remove_device = true;
-        update.expected = Some((old.to_bytes(), recovery_version(&self.store.conn)?));
+        update.remove_device = self.device_only;
+        update.expected = Some((self.header.to_bytes(), self.recovery));
         Ok(update)
     }
-    pub fn prepare_recovery_rotation(
-        &self,
+    pub fn device_password(
+        self,
+        device_key: &[u8],
         password: &[u8],
+        params: KdfParams,
         kit: &RecoveryKit,
     ) -> Result<CredentialUpdate> {
-        self.verify_password(password)?;
-        let header = self.store.header.as_ref().ok_or(Error::Locked)?;
+        if !self.device_only {
+            return Err(Error::Invalid("not a device-only vault"));
+        }
+        let keys = self.open(device_key)?;
+        self.update(&keys, password, params, kit)
+    }
+    pub fn recovery_rotation(self, password: &[u8], kit: &RecoveryKit) -> Result<CredentialUpdate> {
+        let keys = self.open(password)?;
         let mut update = CredentialUpdate::prepare(
-            header.clone(),
-            self.store.keys.as_ref().ok_or(Error::Locked)?,
+            self.header.clone(),
+            &keys,
             password,
-            header.kdf_params(),
+            self.header.kdf_params(),
             kit,
             false,
         )?;
-        update.expected = Some((header.to_bytes(), recovery_version(&self.store.conn)?));
+        update.expected = Some((self.header.to_bytes(), self.recovery));
         Ok(update)
     }
-    pub fn prepare_password_change(
-        &self,
+    pub fn password_change(
+        self,
         authorization: &[u8],
         use_kit: bool,
         password: &[u8],
         params: KdfParams,
     ) -> Result<CredentialUpdate> {
-        let keys = self.store.keys.as_ref().ok_or(Error::Locked)?;
-        let old = self.store.header.as_ref().ok_or(Error::Locked)?;
-        let kit = if use_kit {
+        if self.device_only {
+            return Err(Error::Invalid(
+                "complete password and recovery kit setup first",
+            ));
+        }
+        let (keys, kit) = if use_kit {
             let kit = RecoveryKit::parse(
                 std::str::from_utf8(authorization)
                     .map_err(|_| openward_crypto::Error::Credential)?,
             )?;
-            let record = bounded(&self.store.conn, RECOVERY, 512)?
-                .ok_or(Error::Invalid("missing recovery kit"))?;
-            let checked =
-                UnlockBox::from_bytes(&record)?.open(old, kit.secret(), Purpose::Recovery)?;
-            if checked.vault.secret() != keys.vault.secret() {
-                return Err(openward_crypto::Error::Credential.into());
-            }
-            kit
+            (self.open_kit(&kit)?, kit)
         } else {
-            self.verify_password(authorization)?;
-            let cache = bounded(&self.store.conn, CACHE, 77)?.ok_or(Error::Invalid(
+            let keys = self.open(authorization)?;
+            let cache = self.cache.as_ref().ok_or(Error::Invalid(
                 "regenerate the recovery kit before changing this older vault password",
             ))?;
-            let kit = open_local_kit(&cache, old, keys)?;
+            let kit = open_local_kit(cache, &self.header, &keys)?;
             // A cache copied from another generation of the kit cannot preserve
             // stale access. Validate against the active local recovery wrapper.
-            let record = bounded(&self.store.conn, RECOVERY, 512)?
-                .ok_or(Error::Invalid("missing recovery kit"))?;
-            UnlockBox::from_bytes(&record)?.open(old, kit.secret(), Purpose::Recovery)?;
-            kit
+            self.open_kit(&kit)?;
+            (keys, kit)
         };
-        let header = VaultHeader::from_keys(
-            old.vault_id(),
-            old.device_id(),
-            old.generation(),
-            password,
-            params,
-            keys,
+        self.update(&keys, password, params, &kit)
+    }
+    /// The same password at the cost this machine can afford now. Only the
+    /// password box changes: kit, account package and native unlock stay.
+    /// `None` if there is nothing to gain.
+    pub fn password_cost(
+        &self,
+        password: &[u8],
+        params: KdfParams,
+    ) -> Result<Option<PasswordCost>> {
+        if !params.stronger_than(self.header.kdf_params()) {
+            return Ok(None);
+        }
+        Ok(Some(PasswordCost {
+            old: self.header.clone(),
+            new: self.header.with_params(password, params)?,
+        }))
+    }
+    pub fn kdf_params(&self) -> KdfParams {
+        self.header.kdf_params()
+    }
+}
+/// That the password of this vault was given, and not only its session open.
+pub struct PasswordProof(VaultHeader);
+impl PasswordProof {
+    pub(crate) fn is_for(&self, vault: &Vault) -> Result<()> {
+        if vault.is_locked() || vault.store.header.as_ref() != Some(&self.0) {
+            return Err(Error::Locked);
+        }
+        Ok(())
+    }
+}
+/// The password box sealed again, and the header it replaces.
+pub struct PasswordCost {
+    old: VaultHeader,
+    new: VaultHeader,
+}
+
+impl Vault {
+    pub fn credentials(&self) -> Result<Credentials> {
+        if self.is_locked() {
+            return Err(Error::Locked);
+        }
+        Ok(Credentials {
+            header: self.store.header.clone().ok_or(Error::Locked)?,
+            recovery: recovery_version(&self.store.conn)?,
+            // One that is damaged is as good as missing: the kit has to be
+            // made again either way.
+            cache: bounded(&self.store.conn, CACHE, 77).ok().flatten(),
+            device_only: self.is_device_only()?,
+        })
+    }
+    /// Says whether it was applied: not if the native unlock in use would
+    /// stop working. It is sealed again, and then allows it, the next time it
+    /// opens the vault.
+    pub fn apply_password_cost(&mut self, update: PasswordCost) -> Result<bool> {
+        if self.is_locked() {
+            return Err(Error::Locked);
+        }
+        if self.store.header.as_ref() != Some(&update.old)
+            || update.new.identity() != update.old.identity()
+        {
+            return Err(Error::Invalid("stale or foreign credential update"));
+        }
+        if !self.native_survives_rewrap()? {
+            return Ok(false);
+        }
+        let changed = self.store.conn.execute(
+            "UPDATE meta SET value=?2 WHERE key=?1 AND value=?3",
+            rusqlite::params![CRYPTO, update.new.to_bytes(), update.old.to_bytes()],
         )?;
-        let mut update = CredentialUpdate::prepare(header, keys, password, params, &kit, true)?;
-        update.expected = Some((old.to_bytes(), recovery_version(&self.store.conn)?));
-        Ok(update)
+        if changed != 1 {
+            return Err(Error::Invalid("stale or foreign credential update"));
+        }
+        self.store.header = Some(update.new);
+        Ok(true)
     }
     /// Call under a short access lease after expensive preparation. SQLite
     /// rollback leaves both in-memory header and all factors unchanged on error.
@@ -316,11 +387,15 @@ mod tests {
         let native_id = format!("{}{}", v.native_namespace().unwrap(), "aa".repeat(16));
         v.enroll_native(&native_id, &[9; 32]).unwrap();
         assert!(
-            v.prepare_password_change(b"wrong", false, b"new public password", params())
+            v.credentials()
+                .unwrap()
+                .password_change(b"wrong", false, b"new public password", params())
                 .is_err()
         );
         let update = v
-            .prepare_password_change(
+            .credentials()
+            .unwrap()
+            .password_change(
                 b"old public password",
                 false,
                 b"new public password",
@@ -342,10 +417,14 @@ mod tests {
         v.enroll_native(&native_id, &[5; 32]).unwrap();
         let next = RecoveryKit::generate().unwrap();
         let update = v
-            .prepare_recovery_rotation(b"new public password", &next)
+            .credentials()
+            .unwrap()
+            .recovery_rotation(b"new public password", &next)
             .unwrap();
         let stale = v
-            .prepare_recovery_rotation(b"new public password", &kit)
+            .credentials()
+            .unwrap()
+            .recovery_rotation(b"new public password", &kit)
             .unwrap();
         v.apply_credential_update(update).unwrap();
         v.lock_in_place().unwrap();
@@ -369,7 +448,9 @@ mod tests {
         assert_eq!(items(&v), original);
         // No password knowledge: authorize a second password change with kit.
         let update = v
-            .prepare_password_change(
+            .credentials()
+            .unwrap()
+            .password_change(
                 next.text().as_bytes(),
                 true,
                 b"third public password",
@@ -397,7 +478,9 @@ mod tests {
         let old_header = v.store.header.as_ref().unwrap().to_bytes();
         let old_package = v.account_package().unwrap();
         let update = v
-            .prepare_password_change(b"old public password", false, b"replacement", params())
+            .credentials()
+            .unwrap()
+            .password_change(b"old public password", false, b"replacement", params())
             .unwrap();
         v.store.conn.execute_batch("CREATE TRIGGER fail_update BEFORE INSERT ON meta WHEN NEW.key='remote_account_package_v1' BEGIN SELECT RAISE(ABORT,'injected commit failure'); END;").unwrap();
         assert!(v.apply_credential_update(update).is_err());
@@ -419,18 +502,24 @@ mod tests {
             .execute("DELETE FROM meta WHERE key IN (?1,?2)", [CACHE, PACKAGE])
             .unwrap();
         assert!(
-            v.prepare_password_change(b"old public password", false, b"new", params())
+            v.credentials()
+                .unwrap()
+                .password_change(b"old public password", false, b"new", params())
                 .is_err()
         );
         let update = v
-            .prepare_password_change(kit.text().as_bytes(), true, b"new", params())
+            .credentials()
+            .unwrap()
+            .password_change(kit.text().as_bytes(), true, b"new", params())
             .unwrap();
         v.apply_credential_update(update).unwrap();
         assert!(v.account_package().unwrap().is_some());
         v.lock_in_place().unwrap();
         v.unlock_recovery(&kit).unwrap();
         let update = v
-            .prepare_password_change(b"new", false, b"next", params())
+            .credentials()
+            .unwrap()
+            .password_change(b"new", false, b"next", params())
             .unwrap();
         v.apply_credential_update(update).unwrap();
     }
@@ -447,9 +536,16 @@ mod tests {
         v.lock_in_place().unwrap();
         v.unlock_in_place(b"old public password").unwrap();
         let next = RecoveryKit::generate().unwrap();
-        assert!(v.prepare_recovery_rotation(b"wrong", &next).is_err());
+        assert!(
+            v.credentials()
+                .unwrap()
+                .recovery_rotation(b"wrong", &next)
+                .is_err()
+        );
         let update = v
-            .prepare_recovery_rotation(b"old public password", &next)
+            .credentials()
+            .unwrap()
+            .recovery_rotation(b"old public password", &next)
             .unwrap();
         v.apply_credential_update(update).unwrap();
         v.lock_in_place().unwrap();
@@ -462,7 +558,9 @@ mod tests {
         let (_dir, v, _kit, _) = fixture();
         let (_other, mut other, _kit2, _) = fixture();
         let update = v
-            .prepare_password_change(b"old public password", false, b"new", params())
+            .credentials()
+            .unwrap()
+            .password_change(b"old public password", false, b"new", params())
             .unwrap();
         assert!(other.apply_credential_update(update).is_err());
         let foreign = v.account_package().unwrap().unwrap();
@@ -477,10 +575,6 @@ mod tests {
         assert!(other.account_package().is_err());
         other.lock_in_place().unwrap();
         assert!(other.account_package().is_err());
-        assert!(
-            other
-                .prepare_password_change(b"old public password", false, b"new", params())
-                .is_err()
-        );
+        assert!(matches!(other.credentials(), Err(Error::Locked)));
     }
 }

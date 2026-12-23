@@ -5,10 +5,11 @@
 
 use std::path::{Path, PathBuf};
 
+use openward_crypto::{password::KdfParams, unlock::RecoveryKit};
 use openward_vault::Vault;
 use openward_vault::proto::{
-    Agent, Data, Environment, ForwardKind, HostKeyPolicy, Jump, Marker, Proxy, Route, Source,
-    SystemSource, UseIdentity,
+    Agent, Backspace, Data, Environment, FlowControl, ForwardKind, HostKeyPolicy, Jump, Marker,
+    Parity, Protocol, Proxy, Route, Source, SystemSource, UseIdentity,
 };
 
 /// A copy of a fixture to open: opening may write.
@@ -35,8 +36,11 @@ fn named<'a, T>(
 
 /// What 0.3.0 already had, and so every fixture.
 fn check_common(v: &Vault) {
+    check_shared(v, 12);
+}
+fn check_shared(v: &Vault, items: usize) {
     assert_eq!(v.unreadable(), 0, "every row read");
-    assert_eq!(v.items().count(), 12);
+    assert_eq!(v.items().count(), items);
 
     let identities = v.identities();
     let (deploy, identity) = named(&identities, |i| &i.label, "deploy");
@@ -124,26 +128,66 @@ fn check_common(v: &Vault) {
     );
 }
 
-/// Written over by this version and opened again: still all there.
-fn rewrite(path: &Path) {
-    {
-        let mut v = Vault::open(path).unwrap();
-        let ids: Vec<_> = v
-            .items()
-            .map(|i| (i.id, i.rev, i.body.data.clone()))
-            .collect();
-        for (id, rev, data) in ids {
-            v.update(id, rev, data).unwrap();
-        }
+/// What 0.3.2, 0.3.3 and 0.3.4 added, field by field.
+fn check_0_3_4(v: &Vault, items: usize) {
+    check_shared(v, items);
+    let snippets = v.snippets();
+    let (restart, _) = named(&snippets, |s| &s.label, "Reiniciar");
+    let hosts = v.hosts();
+    let (_, host) = named(&hosts, |h| &h.label, "mainframe");
+    let s = &host.settings;
+    assert_eq!(s.connect_timeout_secs, Some(20));
+    assert_eq!(
+        s.known_hosts_files.as_deref(),
+        Some(&["~/.ssh/known_hosts_viejo".to_owned()][..])
+    );
+    assert_eq!(
+        s.global_known_hosts_files.as_deref(),
+        Some(&["/etc/ssh/otro_known_hosts".to_owned()][..])
+    );
+    assert_eq!(s.legacy_host_keys, Some(true));
+    assert_eq!(s.session_log, Some(true));
+    assert_eq!(s.protocol, Some(Protocol::Telnet));
+    assert_eq!(s.mosh, Some(true));
+    assert_eq!(
+        s.mosh_server.as_deref(),
+        Some("/opt/homebrew/bin/mosh-server")
+    );
+    assert_eq!(s.encoding.as_deref(), Some("iso-8859-1"));
+    assert_eq!(s.backspace, Some(Backspace::ControlH));
+    assert_eq!(s.terminal_scheme.as_deref(), Some("Dracula"));
+    assert_eq!(s.startup_snippet, Some(restart.to_string()));
+    let (_, serial) = named(&hosts, |h| &h.label, "consola");
+    assert_eq!(serial.settings.protocol, Some(Protocol::Serial));
+    let line = serial.settings.serial.as_ref().unwrap();
+    assert_eq!((line.baud, line.data_bits, line.stop_bits), (115_200, 7, 2));
+    assert_eq!(
+        (line.parity, line.flow),
+        (Parity::Even, FlowControl::Hardware)
+    );
+}
+
+fn update_all(v: &mut Vault) {
+    let ids: Vec<_> = v
+        .items()
+        .map(|i| (i.id, i.rev, i.body.data.clone()))
+        .collect();
+    for (id, rev, data) in ids {
+        v.update(id, rev, data).unwrap();
     }
-    check_common(&Vault::open(path).unwrap());
+}
+
+/// Written over by this version and opened again: still all there.
+fn rewrite(path: &Path, check: impl Fn(&Vault)) {
+    update_all(&mut Vault::open(path).unwrap());
+    check(&Vault::open(path).unwrap());
 }
 
 #[test]
 fn a_vault_of_0_3_0() {
     let (_dir, path) = copy("0.3.0");
     check_common(&Vault::open(&path).unwrap());
-    rewrite(&path);
+    rewrite(&path, check_common);
 }
 
 #[test]
@@ -172,16 +216,133 @@ fn a_vault_of_0_3_1() {
     assert_eq!(web.settings.persistent_session, Some(true));
     assert_eq!(web.settings.environment, Some(Environment::None));
     drop(v);
-    rewrite(&path);
+    rewrite(&path, check_common);
     let v = Vault::open(&path).unwrap();
     assert!(v.hosts().iter().any(|(_, h)| h.favorite == Some(0)));
     assert!(v.items().all(|i| !matches!(i.body.data, Data::Unsupported)));
 }
 
 #[test]
+fn a_vault_of_0_3_4() {
+    let (_dir, path) = copy("0.3.4");
+    let check = |v: &Vault| check_0_3_4(v, 14);
+    check(&Vault::open(&path).unwrap());
+    rewrite(&path, check);
+}
+
+/// Encrypted by 0.4.0-beta.5, its password typed with separate accents.
+#[test]
+fn an_encrypted_vault_of_0_4_0() {
+    const COMPOSED: &str = "contraseña pública de prueba";
+    const DECOMPOSED: &str = "contrasen\u{303}a pu\u{301}blica de prueba";
+    let (_dir, path) = copy("0.4.0");
+    let kit = RecoveryKit::from_secret(zeroize::Zeroizing::new([42; 32]));
+    let mut v = Vault::open_session(&path).unwrap();
+    assert!(v.is_locked());
+    // SG-111: either way of typing it opens it.
+    for password in [COMPOSED, DECOMPOSED] {
+        v.unlock_in_place(password.as_bytes()).unwrap();
+        check_0_3_4(&v, 17);
+        v.lock_in_place().unwrap();
+    }
+    assert!(
+        v.unlock_in_place("contrasena publica de prueba".as_bytes())
+            .is_err()
+    );
+    v.unlock_recovery(&kit).unwrap();
+    let mut secrets: Vec<_> = v
+        .secret_infos()
+        .unwrap()
+        .into_iter()
+        .map(|i| {
+            let value = v.secret(&i.id).unwrap().value.to_string();
+            (i.label, i.binding, value)
+        })
+        .collect();
+    secrets.sort();
+    assert_eq!(
+        secrets,
+        [
+            ("clave", "SHA256:other", "public test text, not a key"),
+            ("id_deploy", "SHA256:test", "public test passphrase"),
+            ("web", "web.example.com:2222:ops:fp", "public test password"),
+        ]
+        .map(|(a, b, c)| (a.to_owned(), b.to_owned(), c.to_owned()))
+    );
+    update_all(&mut v);
+    check_0_3_4(&v, 17);
+    v.lock_in_place().unwrap();
+
+    // SG-107: the box is sealed again at another cost, but not while the
+    // native unlock that version set up would stop working with it.
+    let dearer = KdfParams::new(64 * 1024, 2).unwrap();
+    let cost = |v: &Vault| {
+        v.credentials()
+            .unwrap()
+            .password_cost(COMPOSED.as_bytes(), dearer)
+            .unwrap()
+            .unwrap()
+    };
+    v.unlock_in_place(COMPOSED.as_bytes()).unwrap();
+    assert!(!v.apply_password_cost(cost(&v)).unwrap());
+    v.lock_in_place().unwrap();
+    v.unlock_native(&[9; 32]).unwrap();
+    assert!(v.apply_password_cost(cost(&v)).unwrap());
+    assert_eq!(v.credentials().unwrap().kdf_params(), dearer);
+    drop(v);
+
+    let mut v = Vault::open_session(&path).unwrap();
+    assert!(v.unlock_native(&[8; 32]).is_err());
+    v.unlock_native(&[9; 32]).unwrap();
+    v.lock_in_place().unwrap();
+    v.unlock_recovery(&kit).unwrap();
+    v.lock_in_place().unwrap();
+    for password in [COMPOSED, DECOMPOSED] {
+        v.unlock_in_place(password.as_bytes()).unwrap();
+        check_0_3_4(&v, 17);
+        v.lock_in_place().unwrap();
+    }
+}
+
+#[test]
+fn a_vault_of_0_4_0_protected_by_the_device() {
+    let (_dir, path) = copy("0.4.0-device");
+    let mut v = Vault::open_session(&path).unwrap();
+    assert!(v.is_device_only().unwrap());
+    assert!(v.unlock_in_place(&[54; 32]).is_err());
+    v.unlock_in_place(&[53; 32]).unwrap();
+    check_0_3_4(&v, 14);
+    let kit = RecoveryKit::generate().unwrap();
+    let update = v
+        .credentials()
+        .unwrap()
+        .device_password(
+            &[53; 32],
+            b"public fixture test password",
+            KdfParams::new(64 * 1024, 1).unwrap(),
+            &kit,
+        )
+        .unwrap();
+    v.apply_credential_update(update).unwrap();
+    update_all(&mut v);
+    drop(v);
+    let mut v = Vault::open_session(&path).unwrap();
+    assert!(!v.is_device_only().unwrap());
+    v.unlock_in_place(b"public fixture test password").unwrap();
+    check_0_3_4(&v, 14);
+}
+
+#[test]
 fn published_vaults_migrate_encrypt_rewrite_and_reopen_without_loss() {
     let password = b"public fixture test password";
-    for version in ["0.3.0", "0.3.1"] {
+    for version in ["0.3.0", "0.3.1", "0.3.4"] {
+        let check = |v: &Vault| {
+            if version == "0.3.4" {
+                check_0_3_4(v, 14);
+            } else {
+                check_common(v);
+            }
+        };
         let (_dir, path) = copy(version);
         let before = Vault::open(&path).unwrap();
         let bodies: Vec<_> = before
@@ -197,14 +358,14 @@ fn published_vaults_migrate_encrypt_rewrite_and_reopen_without_loss() {
         .unwrap()
         .unlock(password)
         .unwrap();
-        check_common(&v);
+        check(&v);
         for (id, rev, body) in bodies {
             let i = v.items().find(|i| i.id == id).unwrap();
             assert_eq!(i.rev, rev);
             assert_eq!(i.body.to_cbor(), body);
             v.update(id, rev, i.body.data.clone()).unwrap();
         }
-        check_common(&v.lock().unwrap().unlock(password).unwrap());
-        check_common(&Vault::open_encrypted(&path, password).unwrap());
+        check(&v.lock().unwrap().unlock(password).unwrap());
+        check(&Vault::open_encrypted(&path, password).unwrap());
     }
 }

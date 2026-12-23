@@ -99,7 +99,24 @@ impl Vault {
         self.native_id()?
             .ok_or(Error::Invalid("native unlock is not enabled"))?;
         let record = self.factor(NATIVE)?.ok_or(Error::Locked)?;
-        self.unlock_factor(&record[101..], key, Purpose::Native)
+        self.unlock_factor(&record[101..], key, Purpose::Native)?;
+        if !UnlockBox::from_bytes(&record[101..])?.survives_rewrap()
+            && let Ok(id) = std::str::from_utf8(&record[..101])
+        {
+            // The key is only here now. If it cannot be written, the record
+            // there was still opens.
+            let _ = self.enroll_native(id, key);
+        }
+        Ok(())
+    }
+    /// A record that cannot be read opens nothing already.
+    pub(crate) fn native_survives_rewrap(&self) -> Result<bool> {
+        Ok(self
+            .factor(NATIVE)
+            .ok()
+            .flatten()
+            .and_then(|record| UnlockBox::from_bytes(record.get(101..)?).ok())
+            .is_none_or(|b| b.survives_rewrap()))
     }
     pub fn unlock_recovery(&mut self, kit: &RecoveryKit) -> Result<()> {
         let record = self

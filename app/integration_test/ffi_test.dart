@@ -406,6 +406,78 @@ void main() {
     },
   );
 
+  test('a new vault sets the old one aside at the next start', () async {
+    const password = 'Meteor-7-Parchment-Unfurl-Quartz-92!';
+    final data = '${dir.path}/again/data';
+    // The lock of the vault goes with the last thread that used it.
+    Future<OpenWard> open() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 10));
+      while (true) {
+        try {
+          return await OpenWard.openWithHome(
+            dataDir: data,
+            home: '${dir.path}/again',
+          );
+        } on Object {
+          if (DateTime.now().isAfter(deadline)) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+    }
+
+    Future<String> encrypt(OpenWard app) async {
+      final kit = await app.prepareVault(password: password);
+      final groups = kit.split('-');
+      await app.completeVaultSetup(group3: groups[3], group12: groups[12]);
+      return kit;
+    }
+
+    final copy = '${dir.path}/copy.owvault';
+    var core = await open();
+    try {
+      final kit = await encrypt(core);
+      final id = await core.createHost(
+        spec: const HostSpec(label: 'kept', address: 'kept.invalid'),
+      );
+      await core.exportVaultBackup(
+        path: copy,
+        format: BackupFormat.kitOnly,
+        password: '',
+        acknowledgePlaintext: false,
+      );
+      expect(core.vaultTakesARestore(), isFalse);
+      await core.startOver();
+      expect(core.startsOver(), isTrue);
+      expect(core.previousVaults(), isEmpty);
+      core.dispose();
+
+      core = await open();
+      expect(core.startsOver(), isFalse);
+      expect(core.hosts(), isEmpty);
+      final previous = core.previousVaults().single;
+      expect(File('${previous.path}/vault.db').existsSync(), isTrue);
+      await encrypt(core);
+      final view = await core.previewVaultBackup(
+        path: copy,
+        credential: kit,
+        useKit: true,
+      );
+      await core.restoreVaultBackup(
+        path: copy,
+        credential: kit,
+        useKit: true,
+        expectedDigest: view.digest,
+        confirmed: true,
+      );
+      expect(core.host(id: id).spec.label, 'kept');
+      await core.deletePreviousVault(name: previous.name);
+      expect(core.previousVaults(), isEmpty);
+      expect(Directory(previous.path).existsSync(), isFalse);
+    } finally {
+      if (!core.isDisposed) core.dispose();
+    }
+  });
+
   test(
     'D7 portable backups restore into independent vaults by kit and JSON',
     () async {
@@ -427,6 +499,7 @@ void main() {
         expect(made.failure, isNull);
         final public = await app.publicKeyLine(path: made.key!.path);
         final archive = '${dir.path}/copy.owvault';
+        final kitOnly = '${dir.path}/kit.owvault';
         final json = '${dir.path}/copy.json';
         await app.exportVaultBackup(
           path: archive,
@@ -450,8 +523,19 @@ void main() {
           password: sourcePassword,
           acknowledgePlaintext: true,
         );
+        // Again with the same name: a copy takes the place of another.
+        for (final path in [archive, kitOnly, kitOnly]) {
+          await app.exportVaultBackup(
+            path: path,
+            format: path == kitOnly
+                ? BackupFormat.kitOnly
+                : BackupFormat.encrypted,
+            password: '',
+            acknowledgePlaintext: false,
+          );
+        }
         final original = await File(archive).readAsBytes();
-        for (final mode in [BackupFormat.encrypted, BackupFormat.json]) {
+        for (final mode in BackupFormat.values) {
           final target = await OpenWard.openWithHome(
             dataDir: '${dir.path}/restore-${mode.name}/data',
             home: '${dir.path}/restore-${mode.name}',
@@ -460,8 +544,24 @@ void main() {
           final targetKit = await target.prepareVault(password: targetPassword);
           final parts = targetKit.split('-');
           await target.completeVaultSetup(group3: parts[3], group12: parts[12]);
-          final path = mode == BackupFormat.encrypted ? archive : json;
-          final credential = mode == BackupFormat.encrypted ? kit : '';
+          final path = switch (mode) {
+            BackupFormat.encrypted => archive,
+            BackupFormat.kitOnly => kitOnly,
+            BackupFormat.json => json,
+          };
+          final credential = mode == BackupFormat.json ? '' : kit;
+          expect(await target.vaultBackupFormat(path: path), mode);
+          expect(target.vaultTakesARestore(), isTrue);
+          if (mode == BackupFormat.kitOnly) {
+            await expectLater(
+              target.previewVaultBackup(
+                path: path,
+                credential: sourcePassword,
+                useKit: false,
+              ),
+              throwsA(isVault(VaultErrorKind.credential)),
+            );
+          }
           final view = await target.previewVaultBackup(
             path: path,
             credential: credential,
@@ -505,6 +605,7 @@ void main() {
             expectedDigest: view.digest,
             confirmed: true,
           );
+          expect(target.vaultTakesARestore(), isFalse);
           expect(target.host(id: id).spec.label, 'D7 host');
           expect(await target.publicKeyLine(path: made.key!.path), public);
           await expectLater(

@@ -14,21 +14,22 @@ import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../ui/tokens.dart';
 import 'unlock.dart';
 
-Future<void> saveRecoveryPdf(OpenWard app) async {
+/// False when it was written and went nowhere: a phone's sheet was closed.
+Future<bool> saveRecoveryPdf(OpenWard app) async {
   final location = await chooseSave(
-    'openward-recovery-kit.pdf',
+    datedName('openward-recovery-kit', 'pdf'),
     types: const [
       XTypeGroup(label: 'PDF', extensions: ['pdf']),
     ],
   );
-  if (location == null) return;
+  if (location == null) return true;
   try {
     await app.exportPreparedRecovery(path: location.path);
   } catch (_) {
     await location.cancel();
     rethrow;
   }
-  await location.finish();
+  return location.finish();
 }
 
 /// No network image, clipboard or semantic string contains this secret.
@@ -183,6 +184,8 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(l.vaultChangeExplain),
+              const SizedBox(height: 8),
+              Text(l.vaultKeysStay, style: TextStyle(color: c.textMuted)),
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

@@ -2,7 +2,7 @@
 //! seeds, never the master password. Ciphertext is bound to the canonical header.
 use crate::{
     Error, codec,
-    hierarchy::{UnlockedKeys, VaultHeader},
+    hierarchy::{UnlockedKeys, VaultHeader, VaultIdentity},
 };
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
@@ -17,26 +17,42 @@ pub enum Purpose {
     Recovery = 2,
 }
 
-fn context(header: &VaultHeader, purpose: Purpose) -> [u8; 32] {
-    let mut h = Sha256::new();
-    h.update(b"openward alternate local unlock v1\0");
-    h.update([purpose as u8]);
-    if purpose == Purpose::Native {
-        // Rewrap/password changes invalidate native enrollment; authenticate it
-        // again. A kit must continue to work across a password-only rewrap.
+/// Native records up to 0.4.0-beta.5: bound to the whole header, password box
+/// included, so sealing that box again left them useless.
+const WHOLE_HEADER: u8 = 1;
+/// Native records from then on: bound to the identity, as the kit's are. A
+/// password change removes them itself, in the same transaction.
+const IDENTITY: u8 = 2;
+
+fn context(header: &VaultHeader, purpose: Purpose, version: u8) -> [u8; 32] {
+    if purpose == Purpose::Native && version == WHOLE_HEADER {
+        let mut h = Sha256::new();
+        h.update(b"openward alternate local unlock v1\0");
+        h.update([purpose as u8]);
         h.update(header.to_bytes());
+        h.finalize().into()
     } else {
-        h.update(header.vault_id());
-        h.update(header.device_id());
-        h.update(header.generation().to_be_bytes());
-        h.update(header.account().to_bytes());
-        h.update(header.certificate().to_bytes());
+        identity_context(header.identity(), purpose, version)
     }
+}
+fn identity_context(id: &VaultIdentity, purpose: Purpose, version: u8) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(match version {
+        IDENTITY => b"openward alternate local unlock v2\0",
+        _ => b"openward alternate local unlock v1\0",
+    });
+    h.update([purpose as u8]);
+    h.update(id.vault_id());
+    h.update(id.device_id());
+    h.update(id.generation().to_be_bytes());
+    h.update(id.account().to_bytes());
+    h.update(id.certificate().to_bytes());
     h.finalize().into()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnlockBox {
+    version: u8,
     purpose: Purpose,
     context: [u8; 32],
     nonce: [u8; 24],
@@ -44,7 +60,7 @@ pub struct UnlockBox {
 }
 impl UnlockBox {
     fn prefix(&self) -> Vec<u8> {
-        let mut b = codec::record(b"OWLU");
+        let mut b = codec::record_v(b"OWLU", self.version);
         b.push(self.purpose as u8);
         b.extend(self.context);
         b.extend(self.nonce);
@@ -59,13 +75,19 @@ impl UnlockBox {
         let mut clear = Zeroizing::new(Vec::with_capacity(96));
         clear.extend_from_slice(keys.account.secret().as_ref());
         clear.extend_from_slice(keys.device.secret().as_ref());
-        let checked = header.restore_keys(&clear)?;
+        let checked = header.identity().restore_keys(&clear)?;
         if checked.vault.secret() != keys.vault.secret() {
             return Err(Error::Context);
         }
+        // A kit's record has not changed: earlier versions still open it.
+        let version = match purpose {
+            Purpose::Native => IDENTITY,
+            Purpose::Recovery => 1,
+        };
         let mut b = Self {
+            version,
             purpose,
-            context: context(header, purpose),
+            context: context(header, purpose, version),
             nonce: [0; 24],
             ct: Vec::new(),
         };
@@ -87,9 +109,25 @@ impl UnlockBox {
         key: &[u8; 32],
         expected: Purpose,
     ) -> Result<UnlockedKeys, Error> {
-        if self.purpose != expected || self.context != context(header, expected) {
+        if self.purpose != expected || self.context != context(header, expected, self.version) {
             return Err(Error::Context);
         }
+        self.decrypt(header.identity(), key)
+    }
+    /// With the kit, whether or not there is a password box at hand.
+    pub fn open_with_kit(
+        &self,
+        id: &VaultIdentity,
+        kit: &RecoveryKit,
+    ) -> Result<UnlockedKeys, Error> {
+        if self.purpose != Purpose::Recovery
+            || self.context != identity_context(id, self.purpose, self.version)
+        {
+            return Err(Error::Context);
+        }
+        self.decrypt(id, kit.secret())
+    }
+    fn decrypt(&self, id: &VaultIdentity, key: &[u8; 32]) -> Result<UnlockedKeys, Error> {
         let clear = Zeroizing::new(
             XChaCha20Poly1305::new(key.into())
                 .decrypt(
@@ -101,7 +139,7 @@ impl UnlockBox {
                 )
                 .map_err(|_| Error::Credential)?,
         );
-        header.restore_keys(&clear)
+        id.restore_keys(&clear)
     }
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = self.prefix();
@@ -112,10 +150,10 @@ impl UnlockBox {
         if bytes.len() != 174 {
             return Err(Error::Encoding);
         }
-        let mut r = codec::Reader::new(bytes, b"OWLU")?;
-        let purpose = match r.u8()? {
-            1 => Purpose::Native,
-            2 => Purpose::Recovery,
+        let (mut r, version) = codec::Reader::versioned(bytes, b"OWLU", IDENTITY)?;
+        let purpose = match (r.u8()?, version) {
+            (1, _) => Purpose::Native,
+            (2, 1) => Purpose::Recovery,
             _ => return Err(Error::Encoding),
         };
         let context = r.fixed()?;
@@ -123,14 +161,24 @@ impl UnlockBox {
         let ct = r.take(112)?.to_vec();
         r.finish()?;
         Ok(Self {
+            version,
             purpose,
             context,
             nonce,
             ct,
         })
     }
+    pub fn purpose(&self) -> Purpose {
+        self.purpose
+    }
+    /// Whether it still opens once the password box is sealed again.
+    pub fn survives_rewrap(&self) -> bool {
+        self.purpose == Purpose::Recovery || self.version != WHOLE_HEADER
+    }
 }
 
+/// "OWRK1", sixteen groups of four and the checksum's eight.
+const TEXT_LEN: usize = 5 + 16 * 5 + 9;
 /// 256 random bits, independently rotatable from the account and password.
 /// Text is deliberately disclosed only for recovery-kit presentation.
 pub struct RecoveryKit(Zeroizing<[u8; 32]>);
@@ -154,7 +202,9 @@ impl RecoveryKit {
     }
     pub fn text(&self) -> Zeroizing<String> {
         use std::fmt::Write;
-        let mut text = Zeroizing::new(String::from("OWRK1"));
+        // As long as it gets: growing would leave part of a kit behind.
+        let mut text = Zeroizing::new(String::with_capacity(TEXT_LEN));
+        text.push_str("OWRK1");
         for group in self.0.as_chunks::<2>().0 {
             write!(&mut *text, "-{:02X}{:02X}", group[0], group[1]).unwrap();
         }
@@ -170,14 +220,19 @@ impl RecoveryKit {
         if text.len() > 256 || !text.is_ascii() {
             return Err(Error::Credential);
         }
-        let compact = Zeroizing::new(
-            text.chars()
-                .filter(|c| !c.is_ascii_whitespace())
-                .map(|c| c.to_ascii_uppercase())
-                .collect::<String>(),
-        );
+        let mut compact = Zeroizing::new(String::with_capacity(text.len()));
+        for c in text.chars().filter(|c| !c.is_ascii_whitespace()) {
+            compact.push(c.to_ascii_uppercase());
+        }
         let parts: Vec<_> = compact.split('-').collect();
         if parts.len() != 18 || parts[0] != "OWRK1" || parts[17].len() != 8 {
+            return Err(Error::Credential);
+        }
+        // `from_str_radix` also takes a sign: one kit, one text.
+        if !parts[1..]
+            .iter()
+            .all(|p| p.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
             return Err(Error::Credential);
         }
         let mut key = Zeroizing::new([0; 32]);

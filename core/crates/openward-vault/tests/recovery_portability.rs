@@ -20,7 +20,9 @@ fn another_machine_recovers_the_fixed_vault_and_changes_its_password() {
         .open(b"Public portability fixture only", &kit)
         .unwrap();
     let update = vault
-        .prepare_password_change(
+        .credentials()
+        .unwrap()
+        .password_change(
             kit.text().as_bytes(),
             true,
             b"New public fixture password",

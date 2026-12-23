@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -14,48 +14,118 @@ import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../ui/tokens.dart';
 import 'quarantine.dart';
+import 'settings.dart';
+import 'start_over.dart';
 import 'state.dart';
 import 'unlock.dart';
 
+/// A copy the user chose to restore, once this vault has a password and a
+/// kit: setting them closes whatever was open.
+class PendingRestore extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void set(bool value) => state = value;
+}
+
+final pendingRestoreProvider = NotifierProvider<PendingRestore, bool>(
+  PendingRestore.new,
+);
+
+/// Goes on with a [pendingRestoreProvider] once the vault takes it.
+class RestoreWhenReady extends ConsumerStatefulWidget {
+  const RestoreWhenReady({required this.child, super.key});
+  final Widget child;
+  @override
+  ConsumerState<RestoreWhenReady> createState() => _RestoreWhenReadyState();
+}
+
+class _RestoreWhenReadyState extends ConsumerState<RestoreWhenReady> {
+  @override
+  Widget build(BuildContext context) {
+    final protected =
+        ref.watch(securityProvider).phase == VaultPhase.unlocked &&
+        !ref.watch(vaultNeedsPasswordProvider);
+    if (ref.watch(pendingRestoreProvider) && protected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !ref.read(pendingRestoreProvider)) return;
+        ref.read(pendingRestoreProvider.notifier).set(false);
+        unawaited(openBackup(this.context));
+      });
+    }
+    return widget.child;
+  }
+}
+
+/// Restores a copy into this vault, which first gets a password and a kit if
+/// it has none.
+Future<void> restoreCopy(BuildContext context, WidgetRef ref) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  // Reading the vault while it changes would wait for it.
+  bool unprotected() => switch (container.read(securityProvider).phase) {
+    VaultPhase.legacy || VaultPhase.legacyPaused => true,
+    VaultPhase.unlocked => container.read(vaultNeedsPasswordProvider),
+    _ => false,
+  };
+  if (!unprotected()) return openBackup(context);
+  final pending = container.read(pendingRestoreProvider.notifier)..set(true);
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const VaultSetup(),
+  );
+  // Closed without finishing.
+  if (unprotected()) pending.set(false);
+}
+
+/// Saves a copy in `format`, or restores one when it is null.
+Future<void> openBackup(BuildContext context, {BackupFormat? format}) async {
+  if (format == null) {
+    final app = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(openWardProvider);
+    if (!app.vaultTakesARestore()) return startOver(context);
+  }
+  final to = format == null
+      ? null
+      : await chooseSave(
+          datedName(
+            'openward',
+            format == BackupFormat.json ? 'json' : 'owvault',
+          ),
+        );
+  final path = format == null
+      ? (await pickFile(
+          types: const [
+            XTypeGroup(label: 'OpenWard', extensions: ['owvault', 'json']),
+          ],
+        ))?.path
+      : to?.path;
+  if (path == null || !context.mounted) {
+    await to?.cancel();
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) =>
+        VaultBackupDialog(path: path, format: format, keep: to?.finish),
+  );
+  await to?.cancel();
+}
+
 class VaultBackups extends ConsumerWidget {
   const VaultBackups({super.key});
-  Future<void> open(BuildContext context, {BackupFormat? format}) async {
-    final to = format == null
-        ? null
-        : await chooseSave(
-            format == BackupFormat.encrypted
-                ? 'openward.owvault'
-                : 'openward.json',
-          );
-    final path = format == null
-        ? (await pickFile(
-            types: const [
-              XTypeGroup(label: 'OpenWard', extensions: ['owvault', 'json']),
-            ],
-          ))?.path
-        : to?.path;
-    if (path == null || !context.mounted) {
-      await to?.cancel();
-      return;
-    }
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => VaultBackupDialog(path: path, format: format),
-    );
-    // On a phone, the copy just written goes where the user says.
-    if (to != null && await File(to.path).exists()) {
-      await to.finish();
-    } else {
-      await to?.cancel();
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final c = owOf(context).colors;
     final unlocked = ref.watch(securityProvider).phase == VaultPhase.unlocked;
+    // What is saved or deleted decides whether it is empty.
+    ref.watch(libraryProvider);
+    final restores =
+        unlocked && ref.read(openWardProvider).vaultTakesARestore();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -76,22 +146,24 @@ class VaultBackups extends ConsumerWidget {
           children: [
             FilledButton(
               onPressed: unlocked
-                  ? () => open(context, format: BackupFormat.encrypted)
+                  ? () => openBackup(context, format: BackupFormat.encrypted)
                   : null,
               child: Text(l.backupExportEncrypted),
             ),
             OutlinedButton(
               onPressed: unlocked
-                  ? () => open(context, format: BackupFormat.json)
+                  ? () => openBackup(context, format: BackupFormat.json)
                   : null,
               child: Text(l.backupExportJson),
             ),
             OutlinedButton(
-              onPressed: unlocked ? () => open(context) : null,
+              key: const ValueKey('backup.restore'),
+              onPressed: restores ? () => openBackup(context) : null,
               child: Text(l.backupRestore),
             ),
           ],
         ),
+        StartOverSection(unlocked: unlocked, needed: unlocked && !restores),
       ],
     );
   }
@@ -99,20 +171,63 @@ class VaultBackups extends ConsumerWidget {
 
 /// `format == null` previews/restores; otherwise exports. Contents stay in Rust.
 class VaultBackupDialog extends ConsumerStatefulWidget {
-  const VaultBackupDialog({required this.path, this.format, super.key});
+  const VaultBackupDialog({
+    required this.path,
+    this.format,
+    this.keep,
+    super.key,
+  });
   final String path;
   final BackupFormat? format;
+
+  /// Takes the copy just written where the user says, on a phone; false if
+  /// they chose nowhere.
+  final Future<bool> Function()? keep;
   @override
   ConsumerState<VaultBackupDialog> createState() => _VaultBackupDialogState();
 }
 
 class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
   final credential = TextEditingController();
-  bool useKit = false, ack = false, busy = false;
+  bool withKit = false, kitOnly = false, ack = false, busy = false;
+
+  /// What the file to restore says it is.
+  BackupFormat? found;
   BackupPreview? preview;
   String? error;
   bool get restoring => widget.format == null;
   bool get plaintext => widget.format == BackupFormat.json;
+  bool get useKit => withKit || found == BackupFormat.kitOnly;
+
+  @override
+  void initState() {
+    super.initState();
+    if (restoring) unawaited(identify());
+  }
+
+  Future<void> identify() async {
+    setState(() => busy = true);
+    try {
+      final format = await ref
+          .read(openWardProvider)
+          .vaultBackupFormat(path: widget.path);
+      if (mounted) setState(() => found = format);
+    } on Object catch (e) {
+      if (mounted) setState(() => error = reason(context.l10n, e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  String reason(AppLocalizations l, Object e) =>
+      isVaultError(e, VaultErrorKind.exists)
+      ? l.backupExists
+      : !isVaultError(e, VaultErrorKind.credential)
+      ? l.backupFailed
+      : useKit
+      ? l.vaultWrongKit
+      : l.vaultWrongPassword;
+
   @override
   void dispose() {
     credential.clear();
@@ -133,6 +248,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
     final container = ProviderScope.containerOf(context, listen: false);
     final l = context.l10n;
     var leftOut = 0;
+    var kept = true;
     try {
       if (inspect) {
         final result = await app.previewVaultBackup(
@@ -155,16 +271,21 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
         } else {
           leftOut = await app.exportVaultBackup(
             path: widget.path,
-            format: widget.format!,
+            format: kitOnly ? BackupFormat.kitOnly : widget.format!,
             password: credential.text,
             acknowledgePlaintext: ack,
           );
+          kept = await widget.keep?.call() ?? true;
         }
         if (mounted) {
           final message = restoring
               ? context.l10n.backupRestored
+              : !kept
+              ? context.l10n.backupNotKept
               : leftOut > 0
               ? context.l10n.backupExportedPartial(leftOut)
+              : kitOnly
+              ? context.l10n.backupExportedKitOnly
               : context.l10n.backupExported;
           Navigator.of(context).pop();
           ScaffoldMessenger.of(context).showSnackBar(
@@ -178,13 +299,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
       }
     } on Object catch (e) {
       if (!mounted) return showLateError(l.backupFailed, e);
-      setState(
-        () => error = !isVaultError(e, VaultErrorKind.credential)
-            ? l.backupFailed
-            : useKit
-            ? l.vaultWrongKit
-            : l.vaultWrongPassword,
-      );
+      setState(() => error = reason(l, e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -197,6 +312,9 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
     final damaged = restoring
         ? 0
         : damagedRecords(ref.watch(quarantineProvider));
+    final secret = restoring
+        ? found == BackupFormat.encrypted || found == BackupFormat.kitOnly
+        : plaintext;
     final ready = restoring
         ? preview != null && preview!.destinationEmpty && ack
         : !plaintext || ack && credential.text.isNotEmpty;
@@ -230,36 +348,59 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
                 Text(l.backupPlaintextWarning),
                 const SizedBox(height: 12),
               ],
+              if (!restoring && !plaintext) ...[
+                Text(l.backupStrength),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  key: const ValueKey('backup.kitOnly'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.backupKitOnly),
+                  subtitle: Text(l.backupKitOnlyExplain),
+                  value: kitOnly,
+                  onChanged: busy ? null : (v) => setState(() => kitOnly = v),
+                ),
+              ],
               if (restoring) ...[
                 Text(l.backupRestoreExplain),
                 const SizedBox(height: 8),
+              ],
+              if (found == BackupFormat.encrypted) ...[
                 SwitchListTile(
+                  key: const ValueKey('backup.withKit'),
                   contentPadding: EdgeInsets.zero,
                   title: Text(l.backupUseKit),
-                  value: useKit,
+                  value: withKit,
                   onChanged: busy
                       ? null
                       : (v) => setState(() {
-                          useKit = v;
+                          withKit = v;
                           preview = null;
                           ack = false;
                         }),
                 ),
                 const SizedBox(height: 8),
+              ],
+              if (found case final format?) ...[
                 Text(
-                  l.backupCredentialExplain,
+                  switch (format) {
+                    BackupFormat.encrypted => l.backupCredentialExplain,
+                    BackupFormat.kitOnly => l.backupOnlyKitOpens,
+                    BackupFormat.json => l.backupJsonOpens,
+                  },
                   style: TextStyle(fontSize: OwText.small, color: c.textMuted),
                 ),
                 const SizedBox(height: 12),
               ],
-              if (plaintext || restoring)
+              if (secret)
                 VaultSecretField(
                   fieldKey: const ValueKey('backup.credential'),
                   controller: credential,
                   enabled: !busy,
-                  label: restoring
-                      ? l.backupSourceCredential
-                      : l.vaultCurrentPassword,
+                  label: !restoring
+                      ? l.vaultCurrentPassword
+                      : useKit
+                      ? l.vaultKit
+                      : l.vaultPassword,
                   onChanged: (_) => setState(() {
                     if (restoring) {
                       preview = null;
@@ -267,7 +408,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
                     }
                   }),
                 ),
-              if (restoring) ...[
+              if (found != null) ...[
                 const SizedBox(height: 8),
                 TextButton(
                   key: const ValueKey('backup.preview'),
@@ -281,6 +422,17 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
                 if (!p.destinationEmpty) ...[
                   const SizedBox(height: 8),
                   Text(l.backupNeedsEmpty, style: TextStyle(color: c.danger)),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: busy
+                        ? null
+                        : () {
+                            final navigator = Navigator.of(context);
+                            navigator.pop();
+                            unawaited(startOver(navigator.context));
+                          },
+                    child: Text(l.startOver),
+                  ),
                 ],
                 if (p.format == BackupFormat.json) ...[
                   const SizedBox(height: 8),
