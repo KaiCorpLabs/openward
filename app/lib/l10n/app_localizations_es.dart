@@ -6832,6 +6832,34 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
 
   @override
+  String get newsTunnelScopeTitle => 'Mira en qué red escuchan tus túneles';
+
+  @override
+  String get newsTunnelScopeBody =>
+      'Editar un túnel ya no cambia la dirección en la que escucha. Antes, uno importado solo para este equipo podía quedar abierto a la red al editarlo. Si en Túneles alguno dice «Toda la red local» y no lo querías así, edítalo y elige «Solo este equipo».';
+
+  @override
+  String get newsDamagedTitle => 'Un registro dañado ya no cierra el vault';
+
+  @override
+  String get newsDamagedBody =>
+      'OpenWard aparta lo que está dañado, dice qué es y abre lo demás. Lo encontrarás en Ajustes › Seguridad.';
+
+  @override
+  String get newsCopiesTitle => 'Copias y ediciones por SFTP';
+
+  @override
+  String get newsCopiesBody =>
+      'Una carpeta con un enlace roto se copia y dice qué ha quedado fuera. Si cierras con cambios sin subir en un archivo remoto, OpenWard pregunta antes de descartarlos.';
+
+  @override
+  String get newsAwaitTitle => 'Reconexión y terminal local';
+
+  @override
+  String get newsAwaitBody =>
+      'Una conexión que se corta con el vault bloqueado espera a que lo abras y sigue sola. Pegar un texto largo en un terminal local ya no congela la ventana.';
+
+  @override
   String get newsScreenTitle => 'Reconexión con GNU Screen';
 
   @override

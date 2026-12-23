@@ -6805,6 +6805,35 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsTunnelScopeTitle =>
+      'Check which network your tunnels listen on';
+
+  @override
+  String get newsTunnelScopeBody =>
+      'Editing a tunnel no longer changes the address it listens on. Before, one imported for this computer only could end up open to the network when edited. If one says “The whole local network” in Tunnels and you did not want that, edit it and choose “Only this computer”.';
+
+  @override
+  String get newsDamagedTitle => 'A damaged record no longer closes the vault';
+
+  @override
+  String get newsDamagedBody =>
+      'OpenWard sets aside what is damaged, says what it is and opens the rest. You will find it in Settings › Security.';
+
+  @override
+  String get newsCopiesTitle => 'Copies and edits over SFTP';
+
+  @override
+  String get newsCopiesBody =>
+      'A folder with a broken link is copied, and says what was left out. If you close with changes to a remote file not uploaded yet, OpenWard asks before discarding them.';
+
+  @override
+  String get newsAwaitTitle => 'Reconnecting and the local terminal';
+
+  @override
+  String get newsAwaitBody =>
+      'A connection that drops while the vault is locked waits for you to open it and carries on by itself. Pasting a long text into a local terminal no longer freezes the window.';
+
+  @override
   String get newsScreenTitle => 'Reconnecting to GNU Screen';
 
   @override

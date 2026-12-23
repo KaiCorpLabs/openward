@@ -21,12 +21,12 @@
 | [plan/foco-y-pulido.md](plan/foco-y-pulido.md) | Foco y pulido: barra plegable, ⌘K, latencia y pulido (0.3.0-beta.3); editor e inicio (0.3.0-beta.4); entorno, sistema y favoritos (v0.3.1) |
 | [plan/temas.md](plan/temas.md) | Las siete familias de temas (Monitor, Berenjena, Búnker, Marino, Catppuccin, Dracula y Tokyo Night), hechas en 0.3.1-beta.5 |
 | [plan/auditoria-0.3.md](plan/auditoria-0.3.md) | Auditoría histórica de la 0.3.1: 128 entradas, seguimiento R0–R6 y mediciones; consultar el detalle de cada hito, no sus totales iniciales como deuda actual |
-| [plan/auditoria-0.4.md](plan/auditoria-0.4.md) | Auditoría de la 0.4.0-beta.4, en propuesta: 378 hallazgos (14 altos) y plan de remediación Q0–Q7; las fichas, en [plan/auditoria-0.4-hallazgos.md](plan/auditoria-0.4-hallazgos.md) |
+| [plan/auditoria-0.4.md](plan/auditoria-0.4.md) | Auditoría de la 0.4.0-beta.4: 378 hallazgos (14 altos) y plan de remediación Q0–Q7, con Q0 y Q1 hechos en la 0.4.0-beta.5; las fichas, en [plan/auditoria-0.4-hallazgos.md](plan/auditoria-0.4-hallazgos.md) |
 | [plan/registros.md](plan/registros.md) | Registros de sesión: lo que se vio en cada sesión, para buscarlo, volver a verlo y exportarlo (maquetas aprobadas, hitos L1–L4) |
 | [plan/seguridad-0.3.3.md](plan/seguridad-0.3.3.md) | 63 fichas históricas y seguimientos S0/S1/S2 con pruebas, PR, CI y límites; los casos pendientes conservan su evidencia solicitada |
 | [plan/community.md](plan/community.md) | Etapas de la Community y de la beta de pago. Distingue el cliente integrado de las pruebas locales y del servicio alojado. |
 | [plan/v0.4.md](plan/v0.4.md) | Cifrado opcional, recuperación, desbloqueo y copias del vault. |
-| [notas/v0.4.md](notas/v0.4.md) | Cambios de la beta de escritorio 0.4.0-beta.4, build 34. |
+| [notas/v0.4.md](notas/v0.4.md) | Cambios de la beta de escritorio 0.4.0-beta.5, build 35. |
 | [plan/prueba-v0.4.md](plan/prueba-v0.4.md) | Pruebas de migración, recuperación y autenticación física. |
 | [plan/movil.md](plan/movil.md) | Android e iOS (#68): la misma app y el mismo núcleo, qué hay, paridad con el escritorio, cómo se prueba, limitaciones y lo que hay que revisar antes de publicar |
 | [plan/lanzamiento.md](plan/lanzamiento.md) | Requisitos de seguridad, móvil, cobro, operación y distribución antes de lanzar la beta de pago. |
