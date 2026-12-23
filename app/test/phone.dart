@@ -39,6 +39,12 @@ class PhoneSession extends FakeSession {
   /// What is under a finger.
   LinkView? link;
 
+  /// Its log, if it keeps one.
+  LogStateView? log;
+
+  @override
+  LogStateView? logState() => log;
+
   @override
   bool key({
     required int hidUsage,

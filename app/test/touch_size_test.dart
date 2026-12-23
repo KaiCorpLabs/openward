@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/providers.dart';
+import 'package:openward/core/settings.dart';
 import 'package:openward/sftp/transfers.dart';
 import 'package:openward/src/rust/api/identities.dart';
 import 'package:openward/src/rust/api/keychain.dart';
 import 'package:openward/src/rust/api/known_hosts.dart';
 import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/session.dart' show SessionEvent;
+import 'package:openward/src/rust/api/programs.dart';
+import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/src/rust/api/snippets.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
@@ -18,7 +21,9 @@ import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/src/rust/api/workspaces.dart';
 import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
+import 'package:openward/welcome/first_run.dart';
 
+import 'fakes.dart' show event;
 import 'phone.dart';
 import 'sftp_fakes.dart';
 
@@ -102,6 +107,14 @@ class _Core extends PhoneCore {
   }
 
   final files = SftpOpenWard();
+
+  /// A phone has neither other programs nor an `ssh_config`.
+  @override
+  Future<List<FoundProgram>> installedPrograms() async => const [];
+  @override
+  Future<List<ImportPreview>> previewSshConfig({String? file}) async =>
+      const [];
+
   @override
   SftpBrowser sftp() => files.sftp();
   @override
@@ -215,9 +228,39 @@ void main() {
     await settle(tester);
   }
 
+  /// It shows with nothing saved yet.
+  Future<void> guide(WidgetTester tester) async {
+    core
+      ..hostList = []
+      ..groupList = [];
+    ref
+      ..invalidate(libraryProvider)
+      ..read(settingsProvider.notifier)
+          .update((s) => s.copyWith(welcomed: false));
+    await settle(tester);
+    expect(find.byType(FirstRun), findsOneWidget);
+  }
+
+  Future<void> next(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Siguiente'));
+    await tester.pump();
+    await tester.tap(find.text('Siguiente'));
+    await settle(tester);
+  }
+
   /// Each screen, and how to get there from the start page.
   final screens = <String, Future<void> Function(WidgetTester)>{
     'the start page': (_) async {},
+    'the first run': guide,
+    'the first run, its second step': (tester) async {
+      await guide(tester);
+      await next(tester);
+    },
+    'the first run, its last step': (tester) async {
+      await guide(tester);
+      await next(tester);
+      await next(tester);
+    },
     'the drawer': (tester) async {
       ref.read(tabsProvider.notifier)
         ..openHost(phoneHost('h1', 'web-1'))
@@ -227,6 +270,60 @@ void main() {
     },
     'a session': (tester) async {
       ref.read(tabsProvider.notifier).openHost(phoneHost('h1', 'web-1'));
+    },
+    // Up, with all its status bar may say.
+    'a session connected': (tester) async {
+      ref.read(tabsProvider.notifier).openHost(phoneHost('h2', 'db-primary'));
+      await settle(tester);
+      (core.sessions.last as PhoneSession).log = const LogStateView(
+        id: 'log',
+        recording: true,
+        paused: false,
+      );
+      core.lastEvents.add(sftpConnected);
+      for (final ms in [20, 1234]) {
+        core.lastEvents.add(
+          event(
+            SessionEventKind.health,
+            health: HealthView(
+              stalled: false,
+              silentMs: BigInt.zero,
+              rttMs: ms,
+            ),
+          ),
+        );
+      }
+      await settle(tester);
+      expect(key('status.latency'), findsOneWidget);
+      expect(key('status.tunnels'), findsOneWidget);
+      expect(key('status.sftp'), findsOneWidget);
+    },
+    'a session that failed': (tester) async {
+      ref.read(tabsProvider.notifier).openHost(phoneHost('h1', 'web-1'));
+      await settle(tester);
+      core.lastEvents.add(
+        event(
+          SessionEventKind.closed,
+          closed: const ClosedView(
+            failure: FailureView(
+              kind: FailureKind.network,
+              message: 'no answer for 20 s',
+              label: 'web-1',
+              host: 'web-1.example.com',
+              port: 22,
+              user: 'deploy',
+              algorithm: '',
+              fingerprint: '',
+              key: '',
+              methods: [],
+              reason: '',
+              previous: [],
+              seconds: 20,
+              expiredCertificate: '',
+            ),
+          ),
+        ),
+      );
     },
     'the menu of a session': (tester) async {
       ref.read(tabsProvider.notifier).openHost(phoneHost('h1', 'web-1'));
