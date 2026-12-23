@@ -3,15 +3,19 @@ use crate::Error;
 pub(crate) struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
     pub fn new(bytes: &'a [u8], magic: &[u8; 4]) -> Result<Self, Error> {
+        Ok(Self::versioned(bytes, magic, 1)?.0)
+    }
+    /// For a record with more than one version: which one this is.
+    pub fn versioned(bytes: &'a [u8], magic: &[u8; 4], last: u8) -> Result<(Self, u8), Error> {
         let mut r = Self(bytes);
         if r.take(4)? != magic {
             return Err(Error::Encoding);
         }
         let v = r.u8()?;
-        if v != 1 {
+        if !(1..=last).contains(&v) {
             return Err(Error::Version(v.into()));
         }
-        Ok(r)
+        Ok((r, v))
     }
     pub fn take(&mut self, n: usize) -> Result<&'a [u8], Error> {
         if n > self.0.len() {
@@ -46,7 +50,10 @@ impl<'a> Reader<'a> {
     }
 }
 pub(crate) fn record(magic: &[u8; 4]) -> Vec<u8> {
-    [magic.as_slice(), &[1]].concat()
+    record_v(magic, 1)
+}
+pub(crate) fn record_v(magic: &[u8; 4], version: u8) -> Vec<u8> {
+    [magic.as_slice(), &[version]].concat()
 }
 pub(crate) fn blob(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend(

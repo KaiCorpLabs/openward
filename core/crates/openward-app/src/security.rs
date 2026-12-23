@@ -150,6 +150,27 @@ pub struct SetupView {
     pub confirm_groups: [usize; 2],
 }
 
+/// Characters and zxcvbn's score, of what the key comes from: an accent
+/// typed as two code points is still one character.
+fn measure(password: &str) -> Result<(usize, u8)> {
+    let normal = openward_crypto::password::normalize(password.as_bytes());
+    let normal = std::str::from_utf8(&normal).unwrap_or(password);
+    let length = normal.chars().count();
+    if length > 128 {
+        return Err(Error::Invalid("password exceeds 128 characters"));
+    }
+    Ok((length, u8::from(zxcvbn::zxcvbn(normal, &[]).score())))
+}
+fn require_strong(password: &str) -> Result<()> {
+    let (length, score) = measure(password)?;
+    if length < 12 || score < 3 {
+        return Err(Error::Invalid(
+            "choose a stronger master password (at least 12 characters)",
+        ));
+    }
+    Ok(())
+}
+
 pub struct VaultSession {
     vault: Arc<Mutex<Vault>>,
     path: PathBuf,
@@ -161,6 +182,8 @@ pub struct VaultSession {
     needs_password: AtomicBool,
     operation: Mutex<()>,
     setup: Mutex<Option<Setup>>,
+    /// The cost of the password was looked at in this run.
+    reviewed: AtomicBool,
     activity: Mutex<Instant>,
     wake: Mutex<Option<Waker>>,
     vault_wake: Mutex<Option<Waker>>,
@@ -201,6 +224,7 @@ impl VaultSession {
             needs_password: AtomicBool::new(needs_password),
             operation: Mutex::new(()),
             setup: Mutex::new(None),
+            reviewed: AtomicBool::new(false),
             activity: Mutex::new(Instant::now()),
             wake: Mutex::new(None),
             vault_wake: Mutex::new(None),
@@ -395,7 +419,59 @@ impl VaultSession {
         result
     }
     pub fn unlock(&self, password: &[u8]) -> Result<()> {
-        self.authenticate(|v| v.unlock_in_place(password))
+        self.unlock_timed(password).map(drop)
+    }
+    /// How long opening it took; `None` if it was open already.
+    fn unlock_timed(&self, password: &[u8]) -> Result<Option<Duration>> {
+        let mut took = None;
+        self.authenticate(|v| {
+            let start = Instant::now();
+            v.unlock_in_place(password)?;
+            took = Some(start.elapsed());
+            Ok(())
+        })?;
+        Ok(took)
+    }
+    /// Unlocks, and if this machine can afford a dearer password by now,
+    /// seals the password box again behind the unlocked app. It takes a few
+    /// seconds, on its own thread, once per run at most.
+    pub fn unlock_and_review(self: &Arc<Self>, password: zeroize::Zeroizing<String>) -> Result<()> {
+        let Some(took) = self.unlock_timed(password.as_bytes())? else {
+            return Ok(());
+        };
+        let outgrown = self
+            .guard()
+            .credentials()
+            .is_ok_and(|c| c.kdf_params().outgrown(took));
+        if outgrown && !self.reviewed.swap(true, Ordering::AcqRel) {
+            let session = Arc::clone(self);
+            // Without a thread, or if anything fails, the vault is as it was.
+            let _ = std::thread::Builder::new()
+                .name("password cost".into())
+                .spawn(move || {
+                    session.review_password_cost(password.as_bytes(), || {
+                        Ok(openward_crypto::password::calibrate()?.0)
+                    })
+                });
+        }
+        Ok(())
+    }
+    /// Says whether the password box was sealed again.
+    fn review_password_cost(
+        &self,
+        password: &[u8],
+        calibrate: impl FnOnce() -> Result<openward_crypto::password::KdfParams>,
+    ) -> Result<bool> {
+        let epoch = self.gate.ticket()?;
+        let credentials = self.guard().credentials()?;
+        let Some(update) = credentials.password_cost(password, calibrate()?)? else {
+            return Ok(false);
+        };
+        let access = self.gate.read()?;
+        if access.epoch() != epoch {
+            return Err(Error::Locked);
+        }
+        self.guard().apply_password_cost(update)
     }
     pub fn recover(&self, text: &str) -> Result<()> {
         let kit = openward_crypto::unlock::RecoveryKit::parse(text)?;
@@ -492,10 +568,7 @@ impl VaultSession {
         Ok(())
     }
     pub fn password_score(password: &str) -> Result<u8> {
-        if password.chars().count() > 128 {
-            return Err(Error::Invalid("password exceeds 128 characters"));
-        }
-        Ok(u8::from(zxcvbn::zxcvbn(password, &[]).score()))
+        Ok(measure(password)?.1)
     }
     pub fn prepare_setup(&self, password: zeroize::Zeroizing<String>) -> Result<SetupView> {
         let _busy = self
@@ -513,11 +586,7 @@ impl VaultSession {
         } else {
             return Err(Error::Invalid("the vault is already encrypted"));
         };
-        if password.chars().count() < 12 || Self::password_score(&password)? < 3 {
-            return Err(Error::Invalid(
-                "choose a stronger master password (at least 12 characters)",
-            ));
-        }
+        require_strong(&password)?;
         let kit = openward_crypto::unlock::RecoveryKit::generate()?;
         let text = kit.text();
         *self.setup.lock().unwrap_or_else(|e| e.into_inner()) = Some(Setup {
@@ -565,8 +634,8 @@ impl VaultSession {
             // Fresh OS-session proof; no access lease across native interaction.
             let key = store.read(id).map_err(device_error)?;
             let (params, _) = openward_crypto::password::calibrate()?;
-            let mut vault = self.guard();
-            let update = vault.prepare_device_password(
+            let credentials = self.guard().credentials()?;
+            let update = credentials.device_password(
                 key.as_ref(),
                 setup.password.as_bytes(),
                 params,
@@ -576,26 +645,24 @@ impl VaultSession {
             if access.epoch() != epoch {
                 return Err(Error::Locked);
             }
-            vault.apply_credential_update(update)?;
+            self.guard().apply_credential_update(update)?;
             self.needs_password.store(false, Ordering::Release);
             self.recovery_available.store(true, Ordering::Release);
             self.native_enabled.store(false, Ordering::Release);
-            drop(vault);
             drop(access);
             self.notify();
             let _ = store.remove(id);
             return Ok(());
         }
         if let SetupKind::Rotation(epoch) = setup.kind {
-            let mut vault = self.guard();
-            let update = vault.prepare_recovery_rotation(setup.password.as_bytes(), &setup.kit)?;
+            let credentials = self.guard().credentials()?;
+            let update = credentials.recovery_rotation(setup.password.as_bytes(), &setup.kit)?;
             let access = self.gate.read()?;
             if access.epoch() != epoch {
                 return Err(Error::Locked);
             }
-            vault.apply_credential_update(update)?;
+            self.guard().apply_credential_update(update)?;
             self.recovery_available.store(true, Ordering::Release);
-            drop(vault);
             drop(access);
             self.notify();
             return Ok(());
@@ -734,7 +801,8 @@ impl VaultSession {
             .try_lock()
             .map_err(|_| Error::Invalid("authentication is already in progress"))?;
         let epoch = self.gate.ticket()?;
-        self.guard().verify_password(password.as_bytes())?;
+        let credentials = self.guard().credentials()?;
+        credentials.verify_password(password.as_bytes())?;
         let kit = openward_crypto::unlock::RecoveryKit::generate()?;
         let text = kit.text();
         let access = self.gate.read()?;
@@ -764,25 +832,24 @@ impl VaultSession {
             .map_err(|_| Error::Invalid("authentication is already in progress"))?;
         self.require_password()?;
         let epoch = self.gate.ticket()?;
-        if password.chars().count() < 12 || Self::password_score(password)? < 3 {
-            return Err(Error::Invalid(
-                "choose a stronger master password (at least 12 characters)",
-            ));
-        }
+        require_strong(password)?;
         let (params, _) = openward_crypto::password::calibrate()?;
-        let mut vault = self.guard();
-        let id = vault.native_id().ok().flatten();
+        // Seconds of Argon2id on a copy: the vault stays free meanwhile, and
+        // the gate always comes before it.
+        let (credentials, id) = {
+            let vault = self.guard();
+            (vault.credentials()?, vault.native_id().ok().flatten())
+        };
         let update =
-            vault.prepare_password_change(authorization, use_kit, password.as_bytes(), params)?;
+            credentials.password_change(authorization, use_kit, password.as_bytes(), params)?;
         let access = self.gate.read()?;
         if access.epoch() != epoch {
             return Err(Error::Locked);
         }
-        vault.apply_credential_update(update)?;
+        self.guard().apply_credential_update(update)?;
         self.native_enabled.store(false, Ordering::Release);
         self.recovery_available.store(true, Ordering::Release);
         self.cancel_setup();
-        drop(vault);
         drop(access);
         self.notify();
         // The obsolete OS item has no active database wrapper after commit.
@@ -955,6 +1022,48 @@ mod tests {
         s.unlock(b"public test password").unwrap();
         assert_eq!(s.access().unwrap().hosts()[0].1.label, "private host");
     }
+    fn params(passes: u32) -> openward_crypto::password::KdfParams {
+        openward_crypto::password::KdfParams::new(65536, passes).unwrap()
+    }
+    #[test]
+    fn a_dearer_password_box_replaces_the_old_one_and_opens_the_same_vault() {
+        let (_dir, s) = session();
+        s.unlock(b"public test password").unwrap();
+        let cost = |s: &VaultSession| s.guard().credentials().unwrap().kdf_params();
+        assert_eq!(cost(&s), params(1));
+        // Nothing to gain, or a password that is not this vault's.
+        assert!(
+            !s.review_password_cost(b"public test password", || Ok(params(1)))
+                .unwrap()
+        );
+        assert!(
+            s.review_password_cost(b"another password", || Ok(params(2)))
+                .is_err()
+        );
+        assert_eq!(cost(&s), params(1));
+        // Locked meanwhile: what was being prepared is dropped.
+        assert!(
+            s.review_password_cost(b"public test password", || {
+                s.lock().unwrap();
+                s.unlock(b"public test password").unwrap();
+                Ok(params(2))
+            })
+            .is_err()
+        );
+        assert_eq!(cost(&s), params(1));
+        assert!(
+            s.review_password_cost(b"public test password", || Ok(params(2)))
+                .unwrap()
+        );
+        assert_eq!(cost(&s), params(2));
+        let path = s.path().to_owned();
+        drop(s);
+        let s = VaultSession::open(&path).unwrap();
+        assert!(s.unlock(b"wrong password").is_err());
+        s.unlock(b"public test password").unwrap();
+        assert_eq!(cost(&s), params(2));
+        assert_eq!(s.access().unwrap().hosts()[0].1.label, "private host");
+    }
     #[test]
     fn initial_security_snapshot_cannot_overtake_a_lock_notification() {
         let (_dir, s) = session();
@@ -1083,6 +1192,61 @@ mod factor_tests {
         );
         let s = Arc::new(VaultSession::open(&path).unwrap());
         (dir, s)
+    }
+    /// SG-104: it held the vault through seconds of Argon2id and then asked
+    /// for the gate, the other way round from everyone else. With somebody
+    /// reading and the idle timer asking to write, the three waited forever.
+    #[test]
+    fn changing_the_password_never_waits_in_a_circle() {
+        let (_dir, s) = session();
+        s.unlock(b"public test password").unwrap();
+        s.setup.lock().unwrap().replace(Setup {
+            kind: SetupKind::Rotation(s.gate.epoch()),
+            password: zeroize::Zeroizing::new("public test password".into()),
+            kit: openward_crypto::unlock::RecoveryKit::from_secret(zeroize::Zeroizing::new(
+                [7; 32],
+            )),
+        });
+        let done = Arc::new(AtomicBool::new(false));
+        let reads = Arc::new(AtomicU64::new(0));
+        for idle in [false, true] {
+            let (s, done, reads) = (Arc::clone(&s), Arc::clone(&done), Arc::clone(&reads));
+            std::thread::spawn(move || {
+                while !done.load(Ordering::Acquire) {
+                    if idle {
+                        s.gate.close_when(|| false);
+                    } else {
+                        let _access = s.gate.read().unwrap();
+                        drop(s.access().unwrap());
+                        reads.fetch_add(1, Ordering::AcqRel);
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            });
+        }
+        let (finished, wait) = std::sync::mpsc::channel();
+        let writer = Arc::clone(&s);
+        std::thread::spawn(move || {
+            let kit =
+                openward_crypto::unlock::RecoveryKit::from_secret(zeroize::Zeroizing::new([7; 32]))
+                    .text();
+            let groups: Vec<_> = kit.split('-').collect();
+            writer.complete_setup(groups[3], groups[12]).unwrap();
+            writer
+                .change_password(
+                    b"public test password",
+                    false,
+                    "Meteor-7-Parchment-Unfurl-Quartz-92!",
+                    &FakeStore::new(Kind::TouchId),
+                )
+                .unwrap();
+            finished.send(()).unwrap();
+        });
+        let result = wait.recv_timeout(Duration::from_secs(60));
+        done.store(true, Ordering::Release);
+        assert!(result.is_ok(), "deadlock, after {reads:?} reads");
+        // It kept reading all along, not only before and after.
+        assert!(reads.load(Ordering::Acquire) > 20, "{reads:?}");
     }
     #[test]
     fn onboarding_blocks_plaintext_and_later_requires_a_working_keystore() {

@@ -54,6 +54,15 @@ class SaveTarget {
   }
 }
 
+/// `openward-2026-12-23-1745.owvault`: a name the folder does not have yet,
+/// and that says which copy is the last one.
+String datedName(String base, String extension, {DateTime? now}) {
+  final t = now ?? DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '$base-${t.year}-${two(t.month)}-${two(t.day)}'
+      '-${two(t.hour)}${two(t.minute)}.$extension';
+}
+
 /// Asks where to save `suggestedName`. On a phone nothing is asked yet:
 /// the file is written in the app's caches, and [SaveTarget.finish] asks.
 Future<SaveTarget?> chooseSave(

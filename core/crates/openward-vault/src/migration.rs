@@ -177,6 +177,15 @@ fn metadata_entries<'a>(
 pub(crate) fn validate_metadata(bytes: &[u8]) -> Result<()> {
     metadata_entries(bytes, |_, _| {})
 }
+/// Whether it holds nothing of the user's. Vaults encrypted by 0.4.0 after
+/// starting in the clear still carry that choice.
+pub(crate) fn metadata_is_empty(bytes: &[u8]) -> Result<bool> {
+    let mut empty = true;
+    metadata_entries(bytes, |key, _| {
+        empty &= key == crate::store::PLAINTEXT_CHOSEN;
+    })?;
+    Ok(empty)
+}
 pub(crate) fn metadata_value(bytes: &[u8], name: &str) -> Result<Option<Zeroizing<Vec<u8>>>> {
     let mut out = None;
     metadata_entries(bytes, |key, value| {
@@ -190,8 +199,15 @@ fn private_metadata(source: Option<&Connection>) -> Result<Zeroizing<Vec<u8>>> {
     let mut out = Zeroizing::new(b"OWPM\x01\0\0\0\0".to_vec());
     let mut count = 0u32;
     if let Some(source) = source {
-        let mut stmt=source.prepare("SELECT CASE WHEN length(CAST(key AS BLOB))<=4096 THEN key END,CASE WHEN length(value)<=?1 THEN value END FROM meta WHERE key NOT IN ('vault_id','device_id') ORDER BY key")?;
-        let mut rows = stmt.query([MAX_PLAINTEXT as i64])?;
+        let mut stmt = source.prepare(
+            "SELECT CASE WHEN length(CAST(key AS BLOB))<=4096 THEN key END,
+                    CASE WHEN length(value)<=?1 THEN value END
+             FROM meta WHERE key NOT IN ('vault_id','device_id',?2) ORDER BY key",
+        )?;
+        let mut rows = stmt.query(rusqlite::params![
+            MAX_PLAINTEXT as i64,
+            crate::store::PLAINTEXT_CHOSEN
+        ])?;
         while let Some(r) = rows.next()? {
             let name = Zeroizing::new(
                 r.get::<_, Option<String>>(0)?

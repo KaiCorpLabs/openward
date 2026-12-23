@@ -10571,26 +10571,20 @@ abstract class AppLocalizations {
   /// No description provided for @backupRestoreExplain.
   ///
   /// In es, this message translates to:
-  /// **'Restaura en un vault cifrado nuevo y vacío. Seguirá usando su propia contraseña y kit de recuperación. Los datos existentes nunca se reemplazan.'**
+  /// **'El vault seguirá usando su propia contraseña y su kit de recuperación.'**
   String get backupRestoreExplain;
 
   /// No description provided for @backupUseKit.
   ///
   /// In es, this message translates to:
-  /// **'Abrir .owvault con su kit de recuperación'**
+  /// **'Abrirla con su kit de recuperación'**
   String get backupUseKit;
 
   /// No description provided for @backupCredentialExplain.
   ///
   /// In es, this message translates to:
-  /// **'Para .owvault, escribe la contraseña o el kit que tenía al crear esa copia. Para JSON, deja este campo vacío.'**
+  /// **'Escribe la contraseña que tenía el vault cuando hiciste la copia, o usa su kit.'**
   String get backupCredentialExplain;
-
-  /// No description provided for @backupSourceCredential.
-  ///
-  /// In es, this message translates to:
-  /// **'Contraseña o kit de la copia'**
-  String get backupSourceCredential;
 
   /// No description provided for @backupPreview.
   ///
@@ -10601,7 +10595,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupNeedsEmpty.
   ///
   /// In es, this message translates to:
-  /// **'Este vault no está vacío. Usa una carpeta de datos nueva y crea allí un vault cifrado antes de restaurar.'**
+  /// **'Este vault no está vacío. Empieza con un vault nuevo para restaurar en él la copia: el de ahora se aparta entero, sin borrar nada.'**
   String get backupNeedsEmpty;
 
   /// No description provided for @backupConfirmRestore.
@@ -10639,6 +10633,186 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{items} elementos, {secrets} secretos guardados, {unreadable} elementos conservados para una versión posterior.'**
   String backupSummary(int items, int secrets, int unreadable);
+
+  /// No description provided for @backupStrength.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta copia lleva lo necesario para probar contraseñas sin conexión: es tan fuerte como tu contraseña maestra. Si vas a subirla a la nube o a enviarla, haz que solo se abra con el kit.'**
+  String get backupStrength;
+
+  /// No description provided for @backupKitOnly.
+  ///
+  /// In es, this message translates to:
+  /// **'Que solo se abra con el kit de recuperación'**
+  String get backupKitOnly;
+
+  /// No description provided for @backupKitOnlyExplain.
+  ///
+  /// In es, this message translates to:
+  /// **'Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y OpenWard 0.4.0-beta.5 y anteriores no la abren.'**
+  String get backupKitOnlyExplain;
+
+  /// No description provided for @backupExportedKitOnly.
+  ///
+  /// In es, this message translates to:
+  /// **'Copia guardada. Solo se abre con el kit de recuperación: consérvalo aparte.'**
+  String get backupExportedKitOnly;
+
+  /// No description provided for @backupOnlyKitOpens.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta copia solo se abre con el kit de recuperación que tenía su vault.'**
+  String get backupOnlyKitOpens;
+
+  /// No description provided for @backupJsonOpens.
+  ///
+  /// In es, this message translates to:
+  /// **'Es una copia en claro: no necesita contraseña ni kit.'**
+  String get backupJsonOpens;
+
+  /// No description provided for @backupExists.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya hay un archivo con ese nombre y no se ha reemplazado. Elige otro nombre.'**
+  String get backupExists;
+
+  /// No description provided for @restoreCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'Restaurar una copia de OpenWard…'**
+  String get restoreCopy;
+
+  /// No description provided for @restoreCopySetup.
+  ///
+  /// In es, this message translates to:
+  /// **'Primero pondrás una contraseña a este vault y guardarás su kit. Después elegirás la copia.'**
+  String get restoreCopySetup;
+
+  /// No description provided for @vaultKeysStay.
+  ///
+  /// In es, this message translates to:
+  /// **'Esto no cambia las claves del vault: una copia antigua se sigue abriendo con la contraseña o el kit de entonces. Si crees que alguien los conoce, empieza con un vault nuevo en Ajustes → Seguridad.'**
+  String get vaultKeysStay;
+
+  /// No description provided for @startOver.
+  ///
+  /// In es, this message translates to:
+  /// **'Empezar con un vault nuevo…'**
+  String get startOver;
+
+  /// No description provided for @startOverTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Empezar con un vault nuevo'**
+  String get startOverTitle;
+
+  /// No description provided for @startOverWhy.
+  ///
+  /// In es, this message translates to:
+  /// **'Una copia solo se restaura en un vault vacío, y este tiene datos. Un vault nuevo tiene también claves nuevas: es lo que hace falta si crees que alguien ha podido leer este.'**
+  String get startOverWhy;
+
+  /// No description provided for @startOverBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuando vuelvas a abrir OpenWard, este vault se apartará entero en una carpeta, con su historial, sus recientes y sus registros. No se borra nada. Después crearás uno vacío, con su contraseña y su kit, y podrás restaurar en él una copia.'**
+  String get startOverBody;
+
+  /// No description provided for @startOverExposed.
+  ///
+  /// In es, this message translates to:
+  /// **'Las copias antiguas se siguen abriendo con la contraseña y el kit que tenían. Si alguien ha podido leer el vault, cambia también las claves SSH y las contraseñas que guardaba.'**
+  String get startOverExposed;
+
+  /// No description provided for @startOverSaveCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'Guardar una copia…'**
+  String get startOverSaveCopy;
+
+  /// No description provided for @startOverReady.
+  ///
+  /// In es, this message translates to:
+  /// **'Tengo una copia reciente y sé con qué se abre.'**
+  String get startOverReady;
+
+  /// No description provided for @startOverGo.
+  ///
+  /// In es, this message translates to:
+  /// **'Preparar el vault nuevo'**
+  String get startOverGo;
+
+  /// No description provided for @startOverPending.
+  ///
+  /// In es, this message translates to:
+  /// **'La próxima vez que abras OpenWard empezarás con un vault nuevo. Cierra la app del todo y vuelve a abrirla.'**
+  String get startOverPending;
+
+  /// No description provided for @startOverQuit.
+  ///
+  /// In es, this message translates to:
+  /// **'Cerrar OpenWard'**
+  String get startOverQuit;
+
+  /// No description provided for @startOverCancel.
+  ///
+  /// In es, this message translates to:
+  /// **'Seguir con este vault'**
+  String get startOverCancel;
+
+  /// No description provided for @startOverFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido completar: {why}.'**
+  String startOverFailed(String why);
+
+  /// No description provided for @previousVault.
+  ///
+  /// In es, this message translates to:
+  /// **'Vault anterior, apartado el {date}'**
+  String previousVault(String date);
+
+  /// No description provided for @previousVaultBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Sigue entero en su carpeta. Cuando compruebes que en este está todo, puedes eliminarlo.'**
+  String get previousVaultBody;
+
+  /// No description provided for @previousVaultDelete.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminar…'**
+  String get previousVaultDelete;
+
+  /// No description provided for @previousVaultDeleteTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Eliminar el vault apartado el {date}?'**
+  String previousVaultDeleteTitle(String date);
+
+  /// No description provided for @previousVaultDeleteBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borra del disco con su historial, sus recientes y sus registros. Solo podrás recuperar lo que tengas en una copia.'**
+  String get previousVaultDeleteBody;
+
+  /// No description provided for @errExists.
+  ///
+  /// In es, this message translates to:
+  /// **'ya hay un archivo con ese nombre'**
+  String get errExists;
+
+  /// No description provided for @backupNotKept.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha guardado la copia.'**
+  String get backupNotKept;
+
+  /// No description provided for @vaultPdfNotKept.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha guardado el PDF.'**
+  String get vaultPdfNotKept;
 
   /// No description provided for @vaultOnboardingTitle.
   ///

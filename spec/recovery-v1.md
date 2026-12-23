@@ -25,6 +25,8 @@ local desktop feature; no server or sync backend is contacted.
 - Kit regeneration requires the current password and confirmation of the new
   sheet. Until commit, cancellation, wrong proof or a storage error preserves
   the old kit. After commit, the old kit fails for the updated database/package.
+- Both dialogs say that neither change rotates the vault's keys, and point to
+  [starting with a new vault](vault-backup-v1.md#starting-with-a-new-vault).
   Password and native enrollment remain valid during a kit-only change.
 - Cancellation, manual/idle/suspend lock drop pending password/kit state.
   Expensive derivation runs without an access lease; a short epoch-checked
@@ -37,10 +39,12 @@ local desktop feature; no server or sync backend is contacted.
 Revocation applies to the current database. Old offline copies, rollback images,
 previously exported PDFs and remembered secrets cannot be remotely revoked.
 An attacker who already extracted account/vault keys is not removed by rewrapping
-credentials; re-encryption/key rotation is a different operation. Encrypted data
-backup/import (`.owvault`) remains D7. Device approval remains a future sync flow.
+credentials. There is no in-place key rotation: with an old copy and the password
+or kit it had, the current vault key can be read. New keys come with a new vault.
+Whether to build a rotation (a new generation, every item sealed again) is decided
+with synchronization. Device approval remains a future sync flow.
 
-## Portable account package: `OWRP`, version 1
+## Portable account package: `OWRP`, versions 1 and 2
 
 Only this record is intended for a future server. It contains the account's two
 32-byte seeds, **not** a local header, local password box/KEK, kit cache, device
@@ -51,7 +55,7 @@ All integers are big endian. Fields, in order:
 
 | Field | Size |
 |---|---:|
-| `OWRP` + version `01` | 5 |
+| `OWRP` + version `02` (`01` up to 0.4.0-beta.5) | 5 |
 | Account-public length (`u16`) + canonical `OWAP` | 2 + bounded ≤2048 |
 | Argon2id memory KiB + passes (`u32` each) | 8 |
 | Independent random salt | 16 |
@@ -69,10 +73,14 @@ Let `P` be all fields before ciphertext:
 password_key = Argon2id(password, package_salt, recorded_parameters)
 PRK = HKDF-Extract-SHA256(salt=kit_secret, IKM=password_key)
 package_key = HKDF-Expand-SHA256(PRK,
-    info="openward remote account package v1\0" || P, L=32)
+    info="openward remote account package v2\0" || P, L=32)
 ciphertext = XChaCha20Poly1305(package_key, nonce,
     plaintext=account_seeds, AAD=P)
 ```
+
+Version 2 takes the password in NFC. Version 1 took the bytes as typed, with
+`v1` in `info`; opening one tries what was typed, its NFC and its NFD, as
+[keys-v1](keys-v1.md) says for the local box.
 
 The kit has 256 uniformly random bits. Possession of the package and public
 account identity alone provides no password-guess oracle without this factor.
@@ -88,7 +96,7 @@ SQLite `meta` stores:
 | `crypto_header_v1` | Existing local password header, never uploaded |
 | `local_recovery_v1` | Existing `OWLU1` purpose 2, unlocks with kit alone |
 | `local_recovery_secret_v1` | Local-only `OWKS1` kit cache |
-| `remote_account_package_v1` | Portable `OWRP1` account package |
+| `remote_account_package_v1` | Portable `OWRP` account package |
 | `local_native_v1` | Optional existing native factor, removed on password change |
 
 `OWKS1` is exactly 77 bytes: magic/version 5 + random nonce 24 + encrypted kit
