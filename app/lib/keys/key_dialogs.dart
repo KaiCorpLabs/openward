@@ -1,7 +1,5 @@
 // Making a key, bringing one in, and putting a public key on a server.
 
-import 'dart:io';
-
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -476,7 +474,9 @@ class _ImportKey extends ConsumerStatefulWidget {
 
 class _ImportKeyState extends ConsumerState<_ImportKey> {
   bool _inVault = false;
-  String? _selectedPath;
+
+  /// The file chosen for the vault: the core reads it, not this dialog.
+  XFile? _file;
   final _unlockPhrase = TextEditingController();
 
   final _name = TextEditingController();
@@ -511,15 +511,22 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
     final file = await openFile();
     if (file == null || !mounted) return;
     try {
-      final text = _inVault ? '' : await File(file.path).readAsString();
+      final text = _inVault ? '' : await readKeyFile(file.path);
       if (!mounted) return;
+      if (text == null) {
+        setState(() {
+          _error = context.l10n.keyFileTooBig;
+          _cause = null;
+        });
+        return;
+      }
       final taken = (await ref.read(keysProvider.future))
           .map((k) => k.name)
           .toSet();
       if (!mounted) return;
       setState(() {
         _text.text = text;
-        _selectedPath = _inVault ? file.path : null;
+        _file = _inVault ? file : null;
         if (_name.text.trim().isEmpty) {
           var name = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._@-]'), '_');
           if (name.endsWith('.pem') || name.endsWith('.ppk')) {
@@ -554,10 +561,10 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
     final app = ref.read(openWardProvider);
     final phrase = _unlockPhrase.text.isEmpty ? null : _unlockPhrase.text;
     final r = _inVault
-        ? _selectedPath != null
+        ? _file != null
               ? await app.importVaultKeyFile(
                   name: name,
-                  path: _selectedPath!,
+                  path: _file!.path,
                   passphrase: phrase,
                 )
               : await app.importVaultKey(
@@ -571,7 +578,7 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
     if (r.failure != null) {
       setState(() {
         _busy = false;
-        _error = keyFailureText(l, r.failure!, name);
+        _error = keyFailureText(l, r.failure!, name, stored: _inVault);
         _cause = r.failure;
       });
       return;
@@ -585,7 +592,10 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
     final l = context.l10n;
     final c = context.ow.colors;
     final mono = monoStyle(context, size: 12, color: c.text);
-    final ready = _name.text.trim().isNotEmpty && _text.text.trim().isNotEmpty;
+    final file = _file;
+    final ready =
+        _name.text.trim().isNotEmpty &&
+        (file != null || _text.text.trim().isNotEmpty);
     return AlertDialog(
       scrollable: true,
       title: Text(l.importKey),
@@ -605,11 +615,10 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
                     ? null
                     : (v) => setState(() {
                         _inVault = v;
-                        _selectedPath = null;
+                        _file = null;
                         _text.clear();
                       }),
               ),
-            if (_inVault && _selectedPath != null) Text(l.vaultSelectedKeyFile),
             if (_inVault)
               TextField(
                 controller: _unlockPhrase,
@@ -619,24 +628,59 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
                 decoration: InputDecoration(labelText: l.vaultImportPassphrase),
               ),
 
-            Text(l.importKeyIntro, style: TextStyle(color: c.textMuted)),
+            Text(
+              _inVault ? l.importKeyVaultIntro : l.importKeyIntro,
+              style: TextStyle(color: c.textMuted),
+            ),
             const SizedBox(height: 16),
             _labelled(
               context,
               l.privateKey,
-              TextField(
-                key: const ValueKey('importKey.text'),
-                controller: _text,
-                enabled: !_busy && _selectedPath == null,
-                minLines: 6,
-                maxLines: 10,
-                style: mono.copyWith(height: 1.4),
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: '-----BEGIN OPENSSH PRIVATE KEY-----',
-                  hintStyle: monoStyle(context, size: 12, color: c.textSubtle),
-                ),
-              ),
+              file != null
+                  ? Row(
+                      children: [
+                        Icon(Icons.key_outlined, size: 16, color: c.textMuted),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            file.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: mono,
+                          ),
+                        ),
+                        TextButton(
+                          key: const ValueKey('importKey.clearFile'),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _file = null),
+                          child: Text(l.remove),
+                        ),
+                      ],
+                    )
+                  : TextField(
+                      key: const ValueKey('importKey.text'),
+                      controller: _text,
+                      enabled: !_busy,
+                      minLines: 6,
+                      maxLines: 10,
+                      // A secret, though it is shown: no keyboard is to
+                      // learn it, correct it or curl its dashes.
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      enableIMEPersonalizedLearning: false,
+                      smartDashesType: SmartDashesType.disabled,
+                      smartQuotesType: SmartQuotesType.disabled,
+                      style: mono.copyWith(height: 1.4),
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: '-----BEGIN OPENSSH PRIVATE KEY-----',
+                        hintStyle: monoStyle(
+                          context,
+                          size: 12,
+                          color: c.textSubtle,
+                        ),
+                      ),
+                    ),
             ),
             const SizedBox(height: 8),
             Align(
@@ -650,14 +694,16 @@ class _ImportKeyState extends ConsumerState<_ImportKey> {
             const SizedBox(height: 8),
             _labelled(
               context,
-              l.saveAs,
+              _inVault ? l.enclaveName : l.saveAs,
               TextField(
                 key: const ValueKey('importKey.name'),
                 controller: _name,
                 enabled: !_busy,
                 style: monoStyle(context, size: 13, color: c.text),
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(prefixText: '~/.ssh/'),
+                decoration: InputDecoration(
+                  prefixText: _inVault ? null : '~/.ssh/',
+                ),
               ),
             ),
             if (_error != null) ...[
@@ -874,11 +920,15 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
                       ),
                     ),
                   if (hosts.isEmpty && typed != null)
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.lan_outlined, size: 18),
-                      title: Text(l.installKeyToAddress(_query.text.trim())),
-                      onTap: go,
+                    // Its ink needs a Material above the panel's colour.
+                    Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.lan_outlined, size: 18),
+                        title: Text(l.installKeyToAddress(_query.text.trim())),
+                        onTap: go,
+                      ),
                     ),
                   if (hosts.isEmpty && typed == null)
                     Padding(
@@ -909,15 +959,39 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
     final l = context.l10n;
     return OverlayPanel(
       width: 420,
-      child: Row(
-        children: [
-          const SizedBox.square(
-            dimension: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): install.cancel,
+        },
+        // Not on the button: an Enter meant for the passphrase would
+        // press it.
+        child: Focus(
+          autofocus: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(l.installingKey(install.label))),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton(
+                  key: const ValueKey('installKey.cancel'),
+                  onPressed: install.cancel,
+                  child: Text(l.cancel),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(l.installingKey(install.label))),
-        ],
+        ),
       ),
     );
   }
@@ -927,7 +1001,9 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
     final c = context.ow.colors;
     final ok = install.step == InstallStep.done;
     final failure = install.closed?.failure;
-    final why = install.writeError != null
+    final why = install.cancelledWriting
+        ? l.installKeyCancelled
+        : install.writeError != null
         ? l.installKeyWriteFailed(errorReason(l, install.writeError!))
         : failure != null
         ? failureText(l, failure)

@@ -27,6 +27,8 @@ pub struct SshKey {
     pub certificate_until_ms: Option<i64>,
     /// Hosts, groups and identities that use it.
     pub used_by: Vec<String>,
+    /// Kept in the vault, and cannot be read: only good to be deleted.
+    pub damaged: bool,
 }
 
 impl From<KeyFile> for SshKey {
@@ -46,6 +48,7 @@ impl From<KeyFile> for SshKey {
                     .map_or(0, |d| d.as_millis() as i64)
             }),
             used_by: k.used_by,
+            damaged: k.damaged,
         }
     }
 }
@@ -320,27 +323,23 @@ impl OpenWard {
         })
         .map_err(Into::into)
     }
-    pub fn export_vault_key(&self, path: String, to: String) -> Result<(), VaultError> {
+    /// Writes a copy of a private key in `to`, over what is there only if
+    /// `replace`. False if others can read it: the volume keeps no
+    /// permissions.
+    pub fn export_key(&self, path: String, to: String, replace: bool) -> Result<bool, VaultError> {
         let gate = self.app.security().gate();
-        super::security::access(&gate, false, || -> openward_app::vault::Result<()> {
-            let text =
-                openward_app::vault_keys::text(&self.app.vault(), std::path::Path::new(&path))
-                    .map_err(|_| openward_app::vault::Error::Invalid("key unavailable"))?;
-            let dest = std::path::Path::new(&to);
-            let mut file = tempfile::NamedTempFile::new_in(
-                dest.parent()
-                    .ok_or(openward_app::vault::Error::Invalid("invalid destination"))?,
-            )?;
-            use std::io::Write;
-            file.write_all(text.as_bytes())?;
-            file.as_file().sync_all()?;
-            file.persist_noclobber(dest).map_err(|e| e.error)?;
-            Ok(())
-        })??;
-        Ok(())
+        super::security::access(&gate, false, || {
+            let (from, to) = (std::path::Path::new(&path), std::path::Path::new(&to));
+            if openward_app::vault_keys::reference(from).is_some() {
+                openward_app::vault_keys::export(&self.app.vault(), from, to, replace)
+            } else {
+                keychain::export(self.app.local(), &path, to, replace)
+            }
+            .map_err(|e| VaultError::from(anyhow::Error::new(e)))
+        })?
     }
-    /// Deletes a key of `~/.ssh` and its `.pub` and certificate; None if
-    /// it went.
+    /// Deletes a key of `~/.ssh` with its `.pub` and certificate, or one
+    /// of the vault with what named it; None if it went.
     pub fn delete_key(&self, path: String) -> Result<Option<SshKeyFailure>, VaultError> {
         if openward_app::enclave::reference(std::path::Path::new(&path)).is_some() {
             return Ok(openward_app::enclave::delete(
@@ -353,15 +352,14 @@ impl OpenWard {
         }
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            if let Some(id) = openward_app::vault_keys::reference(std::path::Path::new(&path)) {
-                self.app
-                    .vault()
-                    .delete_secret(&id)
-                    .err()
-                    .map(|_| failure(keychain::KeyError::NotAKey))
+            let stored = std::path::Path::new(&path);
+            if openward_app::vault_keys::reference(stored).is_some() {
+                openward_app::vault_keys::delete(&mut self.app.vault(), stored)
             } else {
-                keychain::delete(self.app.local(), &path).err().map(failure)
+                keychain::delete(self.app.local(), &path)
             }
+            .err()
+            .map(failure)
         })
         .map_err(Into::into)
     }
@@ -370,30 +368,20 @@ impl OpenWard {
     pub fn rename_key(&self, path: String, name: String) -> Result<SshKeyResult, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            if let Some(id) = openward_app::enclave::reference(std::path::Path::new(&path)) {
+            let stored = std::path::Path::new(&path);
+            if openward_app::vault_keys::reference(stored).is_some()
+                || openward_app::enclave::reference(stored).is_some()
+            {
                 let mut v = self.app.vault();
-                return match v.rename_secret(&id, &name) {
-                    Ok(()) => result(
-                        openward_app::enclave::list(&v)
-                            .into_iter()
-                            .find(|k| k.path == path)
-                            .ok_or(keychain::KeyError::NotAKey),
-                    ),
-                    Err(_) => result(Err(keychain::KeyError::NotAKey)),
-                };
-            }
-            if let Some(id) = openward_app::vault_keys::reference(std::path::Path::new(&path)) {
-                let mut v = self.app.vault();
-                let renamed = v.rename_secret(&id, &name);
-                return match renamed {
-                    Ok(()) => result(
+                return result(
+                    openward_app::vault_keys::rename(&mut v, stored, &name).and_then(|()| {
                         openward_app::vault_keys::list(&v)
                             .into_iter()
+                            .chain(openward_app::enclave::list(&v))
                             .find(|k| k.path == path)
-                            .ok_or(keychain::KeyError::NotAKey),
-                    ),
-                    Err(_) => result(Err(keychain::KeyError::NotAKey)),
-                };
+                            .ok_or(keychain::KeyError::NotAKey)
+                    }),
+                );
             }
             result(keychain::rename(
                 self.app.local(),
@@ -581,9 +569,10 @@ mod enclave_tests {
         assert!(ui.saved_credentials().is_empty());
         assert!(ui.forget_credential(id).is_err());
         assert!(
-            ui.export_vault_key(
+            ui.export_key(
                 reference.clone(),
-                dir.path().join("private-export").display().to_string()
+                dir.path().join("private-export").display().to_string(),
+                false
             )
             .is_err()
         );
@@ -608,5 +597,190 @@ mod enclave_tests {
         );
         assert!(ui.delete_key(reference).unwrap().is_none());
         assert!(ui.keys().is_empty());
+    }
+}
+
+/// Keys kept in the vault, as the UI reaches them.
+#[cfg(test)]
+mod vault_key_tests {
+    use super::super::identities::KeyStateKind;
+    use super::*;
+    use openward_app::vault::SecretKind;
+    use openward_app::vault::proto::{Data, Group, Host, Identity, ItemId, Settings};
+    use std::sync::Arc;
+
+    fn ui(dir: &std::path::Path) -> OpenWard {
+        drop(
+            openward_app::vault::Vault::create_encrypted(
+                &dir.join("vault.db"),
+                b"public test password",
+                openward_crypto::password::KdfParams::new(65536, 1).unwrap(),
+            )
+            .unwrap(),
+        );
+        let local = openward_app::Local {
+            home: dir.into(),
+            user: "test".into(),
+            ssh_dir: dir.join("ssh"),
+            system_ssh_dir: dir.join("etc-ssh"),
+            agent: None,
+        };
+        let app = Arc::new(openward_app::App::open_as(dir, local).unwrap());
+        app.security().unlock(b"public test password").unwrap();
+        OpenWard { app }
+    }
+
+    fn made(ui: &OpenWard, name: &str) -> SshKey {
+        ui.generate_vault_key(name.into(), SshKeyType::Ed25519, String::new(), None)
+            .unwrap()
+            .key
+            .unwrap()
+    }
+
+    fn using(files: &[&str]) -> Settings {
+        Settings {
+            identity_files: Some(files.iter().map(|f| (*f).to_owned()).collect()),
+            ..Settings::default()
+        }
+    }
+
+    fn identity(ui: &OpenWard, files: &[&str]) -> ItemId {
+        ui.app
+            .vault()
+            .create(Data::Identity(Identity {
+                label: "deploy".into(),
+                settings: using(files),
+                ..Identity::default()
+            }))
+            .unwrap()
+    }
+
+    /// DT-106: the list and the editor say the same of a key in the vault.
+    #[test]
+    fn an_identity_finds_its_keys_in_the_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let ui = ui(dir.path());
+        let key = made(&ui, "in the vault");
+        let gone = format!("vault:{}", ItemId::new());
+        identity(&ui, &[&key.path, &gone, "~/ssh/none"]);
+        let view = ui.identities().remove(0);
+        let states: Vec<_> = view.keys.iter().map(|k| k.state).collect();
+        assert_eq!(
+            states,
+            [
+                KeyStateKind::Found,
+                KeyStateKind::Missing,
+                KeyStateKind::Missing
+            ]
+        );
+        assert_eq!(view.keys[0].fingerprint, key.fingerprint);
+        for k in view.keys {
+            assert_eq!(ui.key_info(k.path.clone(), vec![]).unwrap(), k);
+        }
+    }
+
+    /// DT-141: a stored key has a name, and one of its own.
+    #[test]
+    fn a_stored_key_is_not_left_without_a_name_of_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let ui = ui(dir.path());
+        let (one, two) = (made(&ui, "one"), made(&ui, "two"));
+        let kind = |name: &str| {
+            ui.rename_key(two.path.clone(), name.into())
+                .unwrap()
+                .failure
+                .map(|f| f.kind)
+        };
+        assert_eq!(kind(""), Some(SshKeyFailureKind::BadName));
+        assert_eq!(kind("  "), Some(SshKeyFailureKind::BadName));
+        assert_eq!(kind("one"), Some(SshKeyFailureKind::Exists));
+        assert_eq!(kind("two"), None, "its own name is not taken");
+        assert_eq!(kind("three"), None);
+        let mut names: Vec<_> = ui.keys().into_iter().map(|k| k.name).collect();
+        names.sort();
+        assert_eq!(names, ["one", "three"]);
+        assert_eq!(ui.keys().iter().filter(|k| k.path == one.path).count(), 1);
+    }
+
+    /// DT-141: `vault:<id>` reaches keys, not whatever else is saved there.
+    #[test]
+    fn a_key_reference_does_not_reach_a_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let ui = ui(dir.path());
+        let password = ui
+            .app
+            .vault()
+            .create_secret(SecretKind::Password, "web", "server", "public-TEST")
+            .unwrap();
+        for scheme in ["vault", "enclave"] {
+            let path = format!("{scheme}:{password}");
+            assert!(ui.delete_key(path.clone()).unwrap().is_some());
+            assert!(ui.rename_key(path, "x".into()).unwrap().failure.is_some());
+        }
+        let saved = ui.app.vault().secret(&password).unwrap();
+        assert_eq!(saved.info.label, "web");
+    }
+
+    /// DT-148: a key deleted from the vault is not named any more. Whoever
+    /// had no other goes back to inheriting them.
+    #[test]
+    fn deleting_a_stored_key_takes_its_references_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let ui = ui(dir.path());
+        let (key, other) = (made(&ui, "gone"), made(&ui, "kept"));
+        let host = ui
+            .app
+            .vault()
+            .create(Data::Host(Host {
+                label: "web".into(),
+                address: "web.example".into(),
+                settings: using(&["~/.ssh/a", &key.path, &other.path]),
+                ..Host::default()
+            }))
+            .unwrap();
+        let group = ui
+            .app
+            .vault()
+            .create(Data::Group(Group {
+                name: "Servers".into(),
+                settings: using(&[&key.path]),
+                ..Group::default()
+            }))
+            .unwrap();
+        let identity = identity(&ui, &[&key.path]);
+        assert!(ui.delete_key(key.path.clone()).unwrap().is_none());
+        let vault = ui.app.vault();
+        assert_eq!(
+            vault.host(host).unwrap().settings.identity_files,
+            using(&["~/.ssh/a", &other.path]).identity_files
+        );
+        assert_eq!(vault.group(group).unwrap().settings.identity_files, None);
+        assert_eq!(
+            vault.identity(identity).unwrap().settings.identity_files,
+            None
+        );
+    }
+
+    /// DT-146: the same key reads the same, in a file or in the vault.
+    #[test]
+    fn a_key_reads_the_same_in_a_file_and_in_the_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let ui = ui(dir.path());
+        for (name, comment) in [("quiet", ""), ("said", "ana@mac")] {
+            let file = ui
+                .generate_key(name.into(), SshKeyType::Ed25519, comment.into(), None)
+                .unwrap()
+                .key
+                .unwrap();
+            let stored = ui
+                .store_key_file(file.path.clone(), false, None)
+                .unwrap()
+                .key
+                .unwrap();
+            assert_eq!(stored.algorithm.as_deref(), Some("Ed25519"));
+            assert_eq!(stored.algorithm, file.algorithm);
+            assert_eq!(stored.comment, file.comment);
+            assert_eq!(stored.fingerprint, file.fingerprint);
+        }
     }
 }

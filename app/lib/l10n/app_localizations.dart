@@ -692,6 +692,12 @@ abstract class AppLocalizations {
   /// **'«{label}» se ha quedado sin clave: la suya no está en ~/.ssh.'**
   String checkWithoutKey(String label);
 
+  /// No description provided for @checkKeyExposed.
+  ///
+  /// In es, this message translates to:
+  /// **'{path}: otros usuarios de este equipo pueden leer esta clave. Cambia los permisos del archivo.'**
+  String checkKeyExposed(String path);
+
   /// No description provided for @checkedFingerprint.
   ///
   /// In es, this message translates to:
@@ -1453,6 +1459,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'La usan {who}: seguirán nombrándola y no podrán entrar con ella.'**
   String deleteKeyUsed(String who);
+
+  /// No description provided for @deleteStoredKeyBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borra del vault. No se puede deshacer: si no tienes otra copia, no podrás volver a entrar con ella.'**
+  String get deleteStoredKeyBody;
+
+  /// No description provided for @deleteStoredKeyUsed.
+  ///
+  /// In es, this message translates to:
+  /// **'La usan {who}: dejará de estar entre sus claves.'**
+  String deleteStoredKeyUsed(String who);
 
   /// No description provided for @deleteLocalBody.
   ///
@@ -2294,6 +2312,18 @@ abstract class AppLocalizations {
   /// **'Ya existe: {path}'**
   String fileExists(String path);
 
+  /// No description provided for @forgetCredentialBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borra del vault y no se puede deshacer. La próxima vez que haga falta, tendrás que escribirla.'**
+  String get forgetCredentialBody;
+
+  /// No description provided for @forgetCredentialTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Eliminar «{label}»?'**
+  String forgetCredentialTitle(String label);
+
   /// No description provided for @fileLost.
   ///
   /// In es, this message translates to:
@@ -3056,6 +3086,12 @@ abstract class AppLocalizations {
   /// **'{user} · falta su clave en este equipo'**
   String identityKeyMissingHere(String user);
 
+  /// No description provided for @identityKeyUnusable.
+  ///
+  /// In es, this message translates to:
+  /// **'{user} · su clave no se puede usar'**
+  String identityKeyUnusable(String user);
+
   /// No description provided for @identityNeedsName.
   ///
   /// In es, this message translates to:
@@ -3188,6 +3224,12 @@ abstract class AppLocalizations {
   /// **'Pega una clave privada o elige su archivo. Se guarda como un archivo nuevo en ~/.ssh; el original no cambia.'**
   String get importKeyIntro;
 
+  /// No description provided for @importKeyVaultIntro.
+  ///
+  /// In es, this message translates to:
+  /// **'Pega una clave privada o elige su archivo. Se guarda cifrada en el vault; el original no cambia.'**
+  String get importKeyVaultIntro;
+
   /// No description provided for @importLater.
   ///
   /// In es, this message translates to:
@@ -3301,6 +3343,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Clave añadida en {host}'**
   String installKeyAdded(String host);
+
+  /// No description provided for @installKeyCancelled.
+  ///
+  /// In es, this message translates to:
+  /// **'Cancelado. Si el servidor llegó a guardarla, la clave ya está puesta.'**
+  String get installKeyCancelled;
 
   /// No description provided for @installKeyFailed.
   ///
@@ -3500,6 +3548,12 @@ abstract class AppLocalizations {
   /// **'Guardada en {path}.'**
   String keyAdded(String path);
 
+  /// No description provided for @keyDamaged.
+  ///
+  /// In es, this message translates to:
+  /// **'Dañada: no se puede leer'**
+  String get keyDamaged;
+
   /// No description provided for @keyBackspace.
   ///
   /// In es, this message translates to:
@@ -3566,11 +3620,23 @@ abstract class AppLocalizations {
   /// **'{name} copiada a {path}.'**
   String keyExported(String name, String path);
 
+  /// No description provided for @keyExportedExposed.
+  ///
+  /// In es, this message translates to:
+  /// **'{name} copiada a {path}, pero otros usuarios de este equipo pueden leerla: ese disco no guarda los permisos.'**
+  String keyExportedExposed(String name, String path);
+
   /// No description provided for @keyFailed.
   ///
   /// In es, this message translates to:
   /// **'No se ha podido (más en «Detalles»).'**
   String get keyFailed;
+
+  /// No description provided for @keyFileTooBig.
+  ///
+  /// In es, this message translates to:
+  /// **'Ese archivo es demasiado grande para ser una clave.'**
+  String get keyFileTooBig;
 
   /// No description provided for @keyInKnownHosts.
   ///
@@ -6695,8 +6761,14 @@ abstract class AppLocalizations {
   /// No description provided for @previewSaveKey.
   ///
   /// In es, this message translates to:
-  /// **'Guardarla en {path}, que solo podrás leer tú'**
+  /// **'Guardarla en {path}'**
   String previewSaveKey(String path);
+
+  /// No description provided for @previewKeyUnencrypted.
+  ///
+  /// In es, this message translates to:
+  /// **'No tiene frase de paso: el archivo quedará sin cifrar.'**
+  String get previewKeyUnencrypted;
 
   /// No description provided for @previewSnippets.
   ///
@@ -7165,6 +7237,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Quitar la clave'**
   String get removeKey;
+
+  /// No description provided for @replaceFileBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya hay un archivo en {path}: se perderá lo que tiene.'**
+  String replaceFileBody(String path);
+
+  /// No description provided for @replaceFileTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Reemplazar {name}?'**
+  String replaceFileTitle(String name);
 
   /// No description provided for @removeTag.
   ///
@@ -10316,6 +10400,42 @@ abstract class AppLocalizations {
   /// **'Clave privada en el vault'**
   String get vaultStoredKey;
 
+  /// No description provided for @storedKeyAdded.
+  ///
+  /// In es, this message translates to:
+  /// **'«{name}» guardada.'**
+  String storedKeyAdded(String name);
+
+  /// No description provided for @storedKeyDamagedWarning.
+  ///
+  /// In es, this message translates to:
+  /// **'Una clave de esta identidad está dañada en el vault. {count, plural, =0{Quítala o elige una distinta antes de usarla.} =1{El host que la usa no podrá entrar hasta que la quites o elijas una distinta.} other{Los {count} hosts que la usan no podrán entrar hasta que la quites o elijas una distinta.}}'**
+  String storedKeyDamagedWarning(int count);
+
+  /// No description provided for @storedKeyMissing.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya no está en el vault'**
+  String get storedKeyMissing;
+
+  /// No description provided for @storedKeyMissingWarning.
+  ///
+  /// In es, this message translates to:
+  /// **'Una clave de esta identidad ya no está en el vault. {count, plural, =0{Crea otra o elige una distinta antes de usarla.} =1{El host que la usa no podrá entrar con ella: crea otra o elige una distinta.} other{Los {count} hosts que la usan no podrán entrar con ella: crea otra o elige una distinta.}}'**
+  String storedKeyMissingWarning(int count);
+
+  /// No description provided for @storedKeyNameInvalid.
+  ///
+  /// In es, this message translates to:
+  /// **'Ese nombre no vale: no puede estar vacío ni ser tan largo.'**
+  String get storedKeyNameInvalid;
+
+  /// No description provided for @storedKeyNameTaken.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya hay una clave guardada que se llama {name}. Elige otro nombre.'**
+  String storedKeyNameTaken(String name);
+
   /// No description provided for @vaultRememberCredential.
   ///
   /// In es, this message translates to:
@@ -10327,12 +10447,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Frase de paso del archivo, si hace falta para importarlo'**
   String get vaultImportPassphrase;
-
-  /// No description provided for @vaultSelectedKeyFile.
-  ///
-  /// In es, this message translates to:
-  /// **'Archivo seleccionado. El núcleo leerá la clave; su contenido no se carga en este campo.'**
-  String get vaultSelectedKeyFile;
 
   /// No description provided for @vaultMoveKeyExplain.
   ///

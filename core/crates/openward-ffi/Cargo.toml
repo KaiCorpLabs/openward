@@ -12,7 +12,6 @@ publish.workspace = true
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-tempfile = "3"
 openward-app = { path = "../openward-app" }
 # HID security keys only on desktop: phones reach them over NFC or USB,
 # which nothing here speaks yet (docs/plan/movil.md).

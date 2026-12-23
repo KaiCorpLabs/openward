@@ -474,14 +474,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     );
     final choices = [
       for (final i in identities)
-        (
-          i.id,
-          i.spec.label,
-          missingKeys(i).isEmpty
-              ? identitySummary(l, i)
-              : l.identityKeyMissingHere(i.spec.user ?? ''),
-          missingKeys(i).isNotEmpty,
-        ),
+        (i.id, i.spec.label, identityNote(l, i), missingKeys(i).isNotEmpty),
       if (value.isNotEmpty && identityById(identities, value) == null)
         (value, l.deletedIdentity, null, true),
       (none, l.identityNone, l.identityNoneNote, false),

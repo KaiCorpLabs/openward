@@ -5,6 +5,7 @@ import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/credentials.dart';
 import '../src/rust/api/security.dart';
+import '../ui/confirm.dart';
 import '../ui/tokens.dart';
 import 'state.dart';
 import 'unlock.dart';
@@ -88,10 +89,19 @@ class StoredCredentials extends ConsumerWidget {
                           listen: false,
                         );
                         final messenger = ScaffoldMessenger.of(context);
+                        final app = ref.read(openWardProvider);
+                        final sure = await confirmDestructive(
+                          context,
+                          title: l.forgetCredentialTitle(entry.label),
+                          body: l.forgetCredentialBody,
+                          action: l.delete,
+                          actionKey: const ValueKey(
+                            'credential.delete.confirm',
+                          ),
+                        );
+                        if (!sure) return;
                         try {
-                          await ref
-                              .read(openWardProvider)
-                              .forgetCredential(id: entry.id);
+                          await app.forgetCredential(id: entry.id);
                           container.invalidate(savedCredentialsProvider);
                         } on Object {
                           if (messenger.mounted) {

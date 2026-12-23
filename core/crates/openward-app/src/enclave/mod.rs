@@ -3,6 +3,7 @@
 use crate::{
     keychain::{KeyError, KeyFile},
     security::{AccessGate, VaultSession},
+    vault_keys::{self, Unavailable},
 };
 use openward_vault::{SecretKind, Vault, proto::ItemId};
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,12 @@ pub enum Error {
     Invalid,
     #[error("the vault was locked while Secure Enclave was in use")]
     Locked,
+    /// Settings name it, and the vault has it no more.
+    #[error("this Secure Enclave key is no longer in the vault")]
+    Deleted,
+    /// Its row in the vault does not open.
+    #[error("this Secure Enclave key is damaged in the vault")]
+    Damaged,
     #[error("Secure Enclave operation failed (status {0})")]
     Native(isize),
 }
@@ -73,8 +80,13 @@ pub fn reference(path: &Path) -> Option<String> {
 }
 pub fn descriptor(vault: &Vault, path: &Path) -> Result<Descriptor, Error> {
     let id = reference(path).ok_or(Error::Invalid)?;
-    let secret = vault.secret(&id).map_err(|_| Error::Locked)?;
-    if secret.info.kind != SecretKind::SecureEnclaveKey || secret.value.len() > 8192 {
+    let secret =
+        vault_keys::stored(vault, SecretKind::SecureEnclaveKey, &id).map_err(|e| match e {
+            Unavailable::Locked => Error::Locked,
+            Unavailable::Missing => Error::Deleted,
+            Unavailable::Damaged => Error::Damaged,
+        })?;
+    if secret.value.len() > 8192 {
         return Err(Error::Invalid);
     }
     let d: Descriptor = serde_json::from_str(&secret.value).map_err(|_| Error::Invalid)?;
@@ -104,13 +116,14 @@ pub fn list(vault: &Vault) -> Vec<KeyFile> {
                 name: s.label,
                 algorithm: Some("ECDSA P-256 · Secure Enclave".into()),
                 fingerprint: Some(p.fingerprint(HashAlg::Sha256).to_string()),
-                comment: Some(p.comment().as_str_lossy().to_owned()),
+                comment: Some(p.comment().as_str_lossy().to_owned()).filter(|c| !c.is_empty()),
                 encrypted: false,
                 security_key: false,
                 has_public: true,
                 certificate: false,
                 certificate_until: None,
                 used_by: vec![],
+                damaged: false,
             })
         })
         .collect()
