@@ -116,6 +116,7 @@ class _Engine {
 
   /// Time enough for everything.
   Future<void> rest() async {
+    await _tester.pump(const Duration(milliseconds: 1));
     while (_asked.isNotEmpty || _unanswered.isNotEmpty) {
       land();
       await answer();
@@ -137,6 +138,24 @@ class _Engine {
     return _tell();
   }
 
+  /// A key of the Korean keyboard of iOS, as the simulator's does it, all in
+  /// one turn. With [last] before the cursor, it selects it and the
+  /// character before it, deletes both, inserts that character again and
+  /// then [made]. Without it, it types the [key] alone. Nothing is marked as
+  /// being composed.
+  Future<void> rewrite(String last, String key, String made) async {
+    if (!text.endsWith(last)) return type(key);
+    final from = text.length - last.length - 1;
+    final before = text[from];
+    await _tell(from: from);
+    text = text.substring(0, from);
+    await _tell();
+    await type(before);
+    await type(made);
+  }
+
+  TerminalPaneState get pane => _tester.state(find.byType(TerminalPane));
+
   /// `deleteBackward`: with nothing before the cursor, nothing is said.
   Future<void> delete() async {
     if (text.isEmpty) return;
@@ -144,15 +163,19 @@ class _Engine {
     await _tell();
   }
 
-  /// `updateEditingState`: all of the text, not what changed.
-  Future<void> _tell() => _messenger.handlePlatformMessage(
+  /// `updateEditingState`: all of the text, not what changed, with what is
+  /// selected [from] there to the end.
+  Future<void> _tell({int? from}) => _messenger.handlePlatformMessage(
     SystemChannels.textInput.name,
     SystemChannels.textInput.codec.encodeMethodCall(
       MethodCall('TextInputClient.updateEditingState', [
         _client,
         TextEditingValue(
           text: text,
-          selection: TextSelection.collapsed(offset: text.length),
+          selection: TextSelection(
+            baseOffset: from ?? text.length,
+            extentOffset: text.length,
+          ),
           composing: _composing == null
               ? TextRange.empty
               : TextRange(start: _composing!, end: text.length),
@@ -164,15 +187,26 @@ class _Engine {
 }
 
 void main() {
-  tearDown(() => Device.debugMobile = null);
+  tearDown(() {
+    Device.debugMobile = null;
+    Device.debugKeyboardRewrites = null;
+  });
 
-  /// A terminal with the keyboard up, and [body] at the keyboard.
+  /// A terminal with the keyboard up, and [body] at the keyboard: where
+  /// Korean is written over (iOS) and where it is not, or just where
+  /// [rewrites] says.
   void keyboardTest(
     String name,
-    Future<void> Function(_Engine engine, List<String> sent) body,
-  ) {
+    Future<void> Function(_Engine engine, List<String> sent) body, {
+    bool? rewrites,
+  }) {
+    final variant = ValueVariant({
+      ?rewrites,
+      if (rewrites == null) ...{true, false},
+    });
     testWidgets(name, (tester) async {
       Device.debugMobile = true;
+      Device.debugKeyboardRewrites = variant.currentValue;
       final core = _Core();
       final c = TerminalController(app: core, label: 'web-1');
       final engine = _Engine(tester);
@@ -195,7 +229,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       c.dispose();
       await tester.pump(const Duration(minutes: 2));
-    });
+    }, variant: variant);
   }
 
   keyboardTest('one key at a time', (engine, sent) async {
@@ -298,5 +332,92 @@ void main() {
     await engine.type('cat file');
     await engine.type(' other');
     expect(sent, ['c', 'cat file', ' other']);
+  });
+
+  keyboardTest('Korean syllables', (engine, sent) async {
+    // With time between the keys and without.
+    for (final rest in [engine.rest, () async {}]) {
+      await engine.type('ㅎ');
+      await rest();
+      await engine.rewrite('ㅎ', 'ㅏ', '하');
+      await rest();
+      await engine.rewrite('하', 'ㄴ', '한');
+      await rest();
+      expect(sent, ['ㅎ', '<BS>', '하', '<BS>', '한']);
+
+      // The last letter goes to the next syllable.
+      sent.clear();
+      await engine.rewrite('한', 'ㅏ', '하나');
+      await rest();
+      expect(sent, ['<BS>', '하나']);
+
+      await engine.type(' ');
+      await engine.rest();
+      sent.clear();
+    }
+  }, rewrites: true);
+
+  keyboardTest('a syllable is over at anything but Korean', (
+    engine,
+    sent,
+  ) async {
+    final idle = engine.text;
+    bool cleared() =>
+        engine.text.length == idle.length && engine.text.trim() == '';
+
+    for (final end in [' ', '.', '1', 'a', '你', '😀', '\n']) {
+      await engine.type('ㅎ');
+      await engine.rest();
+      expect(engine.text, endsWith('ㅎ'));
+      await engine.type(end);
+      await engine.rest();
+      expect(cleared(), isTrue, reason: 'after "$end"');
+    }
+
+    // What goes to the program by other ways: the syllable is no longer
+    // what is before the cursor.
+    final pane = engine.pane;
+    for (final (what, act) in [
+      ('a key of the bar', () => pane.barKey(Hid.tab, 0)),
+      ('text of the bar', () => pane.barText('/')),
+      ('Enter', () => pane.performAction(TextInputAction.newline)),
+    ]) {
+      await engine.type('ㅎ');
+      await engine.rest();
+      act();
+      await engine.rest();
+      expect(cleared(), isTrue, reason: 'after $what');
+      sent.clear();
+      await engine.rewrite('ㅎ', 'ㅏ', '하');
+      await engine.rest();
+      expect(sent, ['ㅏ'], reason: 'after $what');
+      await engine.type(' ');
+      await engine.rest();
+    }
+  }, rewrites: true);
+
+  keyboardTest('Backspace takes Korean back, then goes on', (
+    engine,
+    sent,
+  ) async {
+    for (final key in 'ㅎㅎ'.split('')) {
+      await engine.type(key);
+      await engine.rest();
+    }
+    sent.clear();
+    for (var i = 0; i < 6; i++) {
+      await engine.delete();
+      await engine.rest();
+    }
+    expect(sent, List.filled(6, '<BS>'));
+  });
+
+  // Where it does, iOS makes its text replacements with the word.
+  keyboardTest('no other letter stays in the engine', (engine, sent) async {
+    for (final key in ['a', 'é', 'я', 'あ', if (!Device.keyboardRewrites) 'ㅎ']) {
+      await engine.type(key);
+      await engine.rest();
+      expect(engine.text.trim(), '', reason: 'after $key');
+    }
   });
 }
