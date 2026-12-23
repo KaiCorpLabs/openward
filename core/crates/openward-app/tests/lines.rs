@@ -224,11 +224,10 @@ fn a_saved_telnet_host_and_what_it_cannot_do() {
 #[test]
 fn a_telnet_host_that_is_not_there() {
     let (_dir, app) = app();
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    // Bound and not listening: let go, another test's server could take it.
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let port = held.local_addr().unwrap().port();
     let term = app.terminal(80, 24, 100);
     let (sink, rx) = events();
     app.connect_address(
@@ -240,7 +239,8 @@ fn a_telnet_host_that_is_not_there() {
         sink,
     )
     .unwrap();
-    assert!(matches!(outcome(&rx), Err(Some(Failure::Network { .. }))));
+    let got = outcome(&rx);
+    assert!(matches!(got, Err(Some(Failure::Network { .. }))), "{got:?}");
 }
 
 #[test]
