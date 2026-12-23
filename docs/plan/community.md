@@ -1,6 +1,6 @@
 # Camino a la Community y a la beta de pago
 
-- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`, beta de escritorio `0.4.0-beta.4+34`. [Estado y procedencia de los paquetes](estado.md).
+- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`. La versión y la distribución se actualizaron el 23 de diciembre, con la beta de escritorio `0.4.0-beta.5+35`. [Estado y procedencia de los paquetes](estado.md).
 - **Base:** [ADR-010: decisiones vigentes](../adr/ADR-010-monorepo-go-supabase.md), [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67), [lanzamiento](lanzamiento.md) y [plan móvil](movil.md).
 - **Historia:** plan iniciado el 2026-11-06. Las versiones y estimaciones de las cinco etapas se conservan como mapa del trabajo, no como fechas ni como medida del trabajo restante.
 
@@ -21,7 +21,7 @@ La dirección confirmada es **un monorepo** para Flutter, Rust y **Go mínimo**,
 | **Aplicado en Supabase** | Proyecto gestionado de producción, 11 tablas privadas con RLS habilitada y forzada, sin lectura para clientes `anon`/`authenticated`, login de backend limitado y helper privado de sesión. Esto no prueba aislamiento ante un backend comprometido ni un servicio desplegado. |
 | **Pendiente** | Identidad Auth sintética con custodia segura; registro/login, logout y revocación alojados con JWT aún vigente; posesión/enrolamiento, recuperación y exclusión criptográfica. API cerrada (`design_pending`). Tampoco se han acreditado checkout real, operación, firma, auditoría o dispositivos físicos. |
 
-El último ensayo documentado de Auth se detuvo por falta de identidad sintética y acceso al entorno de pruebas. Queda por repetir. El [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.4) distribuye la beta 4 para macOS. Las releases de este repositorio siguen en borrador.
+El último ensayo documentado de Auth se detuvo por falta de identidad sintética y acceso al entorno de pruebas. Queda por repetir. La beta 5 es la [primera release pública](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.5) de este repositorio, con paquetes para macOS, Windows y Linux. El [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.5) la distribuye para macOS.
 
 ## Puerta de salida
 
@@ -321,9 +321,9 @@ El plan de la [v0.4](v0.4.md) tal cual (D0–D8), con tres ajustes que salen de 
 - **Desbloqueo en los tres sistemas:** Windows Hello y el llavero de Linux (libsecret) entran en la v0.4, no después. La Community sale en los tres.
 - **Claves en el Secure Enclave (Touch ID)** junto al desbloqueo con Touch ID en D4. Si el llavero con biometría exige firmar con Developer ID, la cuenta de desarrollador de Apple hará falta antes del lanzamiento, aunque la notarización siga para entonces.
 
-La [configuración inicial de la beta 4](../../spec/vault-onboarding-v1.md) permite cifrar con contraseña maestra y kit, cifrar con el llavero del dispositivo o continuar sin cifrar. Esta última opción se incorporó en [#87](https://github.com/KaiCorpLabs/openward/pull/87). El paquete de recuperación de cuenta sigue requiriendo contraseña y kit.
+La [configuración inicial](../../spec/vault-onboarding-v1.md) permite cifrar con contraseña maestra y kit, cifrar con el llavero del dispositivo o continuar sin cifrar. Esta última opción se incorporó en [#87](https://github.com/KaiCorpLabs/openward/pull/87). El paquete de recuperación de cuenta sigue requiriendo contraseña y kit.
 
-La [guía de la beta 4](prueba-v0.4.md) recoge las migraciones personales, una semana de uso cifrado y la recuperación independiente de #37. La autenticación física y la revisión de maquetas siguen en #33.
+La [guía de pruebas](prueba-v0.4.md) recoge las migraciones personales, una semana de uso cifrado y la recuperación independiente de #37. La autenticación física y la revisión de maquetas siguen en #33.
 
 ## Etapa 3 · v0.5, el motor de sync
 
