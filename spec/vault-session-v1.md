@@ -10,7 +10,13 @@ D6 protects derived local data, and D7 implements portable backups.
 `VaultSession` owns one process-locked SQLite vault and an epoch access gate.
 Encrypted files open without keys or an item index. Password authentication runs
 Argon2id on a Rust worker, authenticates private metadata, and loads the index
-before opening access. Wrong credentials retain the file and process lock.
+before opening access. Wrong credentials retain the file and process lock, and
+are reported as wrong credentials, apart from damaged data and from a system
+factor that is missing or was cancelled. A damaged wrapper cannot be told from a
+wrong password; the kit has a wrapper of its own.
+Rows and derived files that do not open are set aside instead of keeping the
+vault closed: see [vault format2](vault-sqlite-v2.md#rows-set-aside) and
+[protected local data](protected-local-v1.md#files-set-aside).
 Locking revokes access, invalidates pending results, drops keys and the item
 index, clears device defaults and cancels pending connection questions. Keys
 and KDF buffers use `Zeroizing`. Dropping the index is not a forensic guarantee
@@ -38,10 +44,22 @@ continues. Flutter hides the entire navigator, including dialogs, from painting,
 focus, input and semantics; it drops cached terminal pictures/text and refreshes
 vault views after unlock. Home is not mounted on an initial locked startup.
 
+A connection that drops while the vault is locked cannot be planned again: its
+host, keys and credentials are in it. A terminal or an SFTP browser then waits
+for the vault: it reports that it awaits the unlock, spends none of its
+attempts, sets no timer, and goes on with the first one as soon as access opens. It
+reads the host again then. If locking comes between two attempts, the one that was
+due waits in the same way and the count is kept. Closing the tab ends the wait. A
+host that is no longer in an open vault is something else: the connection closes
+and says that the host was deleted; one that depends on a damaged record closes
+and says that.
+
 The Rust timer checks monotonic inactivity every second. Only keyboard/pointer
 activity reported by the app resets it, not network output. Default: 900 seconds;
 0 disables idle locking, maximum 86400. `vault.security.json` holds only the
-bounded timeout, written by private temporary-file replacement. A same-user
+bounded timeout, written by private temporary-file replacement. One that cannot
+be read or is out of bounds means the default timeout: it never prevents startup
+and never disables idle locking. A same-user
 malicious process is outside this protection boundary.
 
 Manual locking: Settings → Security or ⌘L / Ctrl+Alt+L. Native runners cover the

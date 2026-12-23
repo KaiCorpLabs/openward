@@ -7,6 +7,7 @@ pub mod keychain;
 pub mod known_hosts;
 pub mod logs;
 pub mod programs;
+pub mod quarantine;
 pub mod security;
 pub mod session;
 pub mod sftp;

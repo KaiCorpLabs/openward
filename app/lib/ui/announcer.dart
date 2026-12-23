@@ -86,6 +86,9 @@ class _AnnouncerState extends ConsumerState<Announcer> {
       if (c.phase != was) {
         _say(switch (c.phase) {
           Phase.connected => l.announceConnected(name),
+          Phase.reconnecting when c.awaitingUnlock => l.announceAwaitingUnlock(
+            name,
+          ),
           Phase.reconnecting => l.announceReconnecting(name),
           Phase.closed when c.closed?.failure != null => l.announceFailed(
             name,

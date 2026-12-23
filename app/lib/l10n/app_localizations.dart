@@ -10849,6 +10849,252 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Importar desde un archivo exportado (PuTTY, MobaXterm, SecureCRT, CSV…)'**
   String get importFromFile;
+
+  /// No description provided for @errDamaged.
+  ///
+  /// In es, this message translates to:
+  /// **'está dañado y OpenWard lo ha apartado'**
+  String get errDamaged;
+
+  /// No description provided for @errCredential.
+  ///
+  /// In es, this message translates to:
+  /// **'la contraseña o el kit no son correctos'**
+  String get errCredential;
+
+  /// No description provided for @vaultWrongPassword.
+  ///
+  /// In es, this message translates to:
+  /// **'La contraseña no es correcta.'**
+  String get vaultWrongPassword;
+
+  /// No description provided for @vaultWrongPasswordTryKit.
+  ///
+  /// In es, this message translates to:
+  /// **'Si no la recuerdas, usa el kit de recuperación.'**
+  String get vaultWrongPasswordTryKit;
+
+  /// No description provided for @vaultWrongKit.
+  ///
+  /// In es, this message translates to:
+  /// **'El kit de recuperación no es correcto: comprueba que lo has escrito entero y que es el de este vault.'**
+  String get vaultWrongKit;
+
+  /// No description provided for @quarantineNotice.
+  ///
+  /// In es, this message translates to:
+  /// **'{n, plural, =1{Un elemento está dañado y se ha apartado. Todo lo demás funciona.} other{{n} elementos están dañados y se han apartado. Todo lo demás funciona.}}'**
+  String quarantineNotice(int n);
+
+  /// No description provided for @quarantineTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'{n, plural, =1{1 elemento dañado} other{{n} elementos dañados}}'**
+  String quarantineTitle(int n);
+
+  /// No description provided for @quarantineBody.
+  ///
+  /// In es, this message translates to:
+  /// **'OpenWard no puede abrirlos con las claves de este vault. Siguen en el disco tal como estaban: no se usan, no se borran y no se cambian. Si tienes una copia sana de los archivos, ponla en su sitio y reintenta.'**
+  String get quarantineBody;
+
+  /// No description provided for @quarantineHostKeys.
+  ///
+  /// In es, this message translates to:
+  /// **'Un registro dañado podría ser la clave de un host, o su revocación. Mientras haya alguno, OpenWard pregunta antes de confiar en una clave que no hayas aceptado aquí.'**
+  String get quarantineHostKeys;
+
+  /// No description provided for @quarantineRecord.
+  ///
+  /// In es, this message translates to:
+  /// **'Registro del vault'**
+  String get quarantineRecord;
+
+  /// No description provided for @quarantineHistory.
+  ///
+  /// In es, this message translates to:
+  /// **'Historial de comandos'**
+  String get quarantineHistory;
+
+  /// No description provided for @quarantineRecent.
+  ///
+  /// In es, this message translates to:
+  /// **'Conexiones recientes'**
+  String get quarantineRecent;
+
+  /// No description provided for @quarantineTabs.
+  ///
+  /// In es, this message translates to:
+  /// **'Sesiones por recuperar'**
+  String get quarantineTabs;
+
+  /// No description provided for @quarantineRecording.
+  ///
+  /// In es, this message translates to:
+  /// **'Registro de una sesión'**
+  String get quarantineRecording;
+
+  /// No description provided for @quarantineRecordings.
+  ///
+  /// In es, this message translates to:
+  /// **'Carpeta de registros'**
+  String get quarantineRecordings;
+
+  /// No description provided for @damageUnauthenticated.
+  ///
+  /// In es, this message translates to:
+  /// **'El contenido no es el que se guardó'**
+  String get damageUnauthenticated;
+
+  /// No description provided for @damageMissingKey.
+  ///
+  /// In es, this message translates to:
+  /// **'Falta su clave'**
+  String get damageMissingKey;
+
+  /// No description provided for @damageMalformed.
+  ///
+  /// In es, this message translates to:
+  /// **'No tiene el formato que debería'**
+  String get damageMalformed;
+
+  /// No description provided for @damageRefused.
+  ///
+  /// In es, this message translates to:
+  /// **'No es un archivo normal o es demasiado grande'**
+  String get damageRefused;
+
+  /// No description provided for @damageUnsealed.
+  ///
+  /// In es, this message translates to:
+  /// **'Está sin cifrar y no se ha podido cifrar'**
+  String get damageUnsealed;
+
+  /// No description provided for @damageUnreadable.
+  ///
+  /// In es, this message translates to:
+  /// **'No se puede leer'**
+  String get damageUnreadable;
+
+  /// No description provided for @quarantineRetry.
+  ///
+  /// In es, this message translates to:
+  /// **'Reintentar'**
+  String get quarantineRetry;
+
+  /// No description provided for @quarantineStill.
+  ///
+  /// In es, this message translates to:
+  /// **'Siguen sin abrirse.'**
+  String get quarantineStill;
+
+  /// No description provided for @quarantineFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido terminar: {why}.'**
+  String quarantineFailed(String why);
+
+  /// No description provided for @quarantineDiscard.
+  ///
+  /// In es, this message translates to:
+  /// **'Descartar'**
+  String get quarantineDiscard;
+
+  /// No description provided for @quarantineDiscardEllipsis.
+  ///
+  /// In es, this message translates to:
+  /// **'Descartar…'**
+  String get quarantineDiscardEllipsis;
+
+  /// No description provided for @quarantineDiscardAll.
+  ///
+  /// In es, this message translates to:
+  /// **'Descartar todos…'**
+  String get quarantineDiscardAll;
+
+  /// No description provided for @quarantineDiscardTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'{n, plural, =1{¿Descartar este elemento?} other{¿Descartar {n} elementos?}}'**
+  String quarantineDiscardTitle(int n);
+
+  /// No description provided for @quarantineDiscardBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borra del disco y no se puede recuperar.'**
+  String get quarantineDiscardBody;
+
+  /// No description provided for @quarantineDiscardRecords.
+  ///
+  /// In es, this message translates to:
+  /// **'No se sabe qué guardaba un registro dañado. Si era la clave conocida o revocada de un host, OpenWard tratará ese host como nuevo: comprueba su huella la próxima vez que te conectes.'**
+  String get quarantineDiscardRecords;
+
+  /// No description provided for @quarantineNone.
+  ///
+  /// In es, this message translates to:
+  /// **'No hay elementos dañados'**
+  String get quarantineNone;
+
+  /// No description provided for @quarantineNoneBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Todo lo de este vault se abre.'**
+  String get quarantineNoneBody;
+
+  /// No description provided for @backupWithoutDamaged.
+  ///
+  /// In es, this message translates to:
+  /// **'{n, plural, =1{Un registro está dañado: no irá en la copia.} other{{n} registros están dañados: no irán en la copia.}}'**
+  String backupWithoutDamaged(int n);
+
+  /// No description provided for @backupExportedPartial.
+  ///
+  /// In es, this message translates to:
+  /// **'{n, plural, =1{Copia guardada sin un registro dañado, que sigue en este vault.} other{Copia guardada sin {n} registros dañados, que siguen en este vault.}} Conserva aparte su contraseña o su kit.'**
+  String backupExportedPartial(int n);
+
+  /// No description provided for @awaitingUnlock.
+  ///
+  /// In es, this message translates to:
+  /// **'A la espera de desbloqueo. Se reconecta sola.'**
+  String get awaitingUnlock;
+
+  /// No description provided for @announceAwaitingUnlock.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: se cortó, a la espera de desbloqueo'**
+  String announceAwaitingUnlock(String name);
+
+  /// No description provided for @failureHostDeleted.
+  ///
+  /// In es, this message translates to:
+  /// **'«{label}» ya no está entre tus hosts: no hay adónde volver a conectar.'**
+  String failureHostDeleted(String label);
+
+  /// No description provided for @failureDamaged.
+  ///
+  /// In es, this message translates to:
+  /// **'«{label}» usa un registro dañado del vault. Mira cuáles son en Ajustes → Seguridad.'**
+  String failureDamaged(String label);
+
+  /// No description provided for @hostKeyInDoubtTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Confiar en la clave de {label}?'**
+  String hostKeyInDoubtTitle(String label);
+
+  /// No description provided for @hostKeyInDoubtBody.
+  ///
+  /// In es, this message translates to:
+  /// **'El vault tiene registros dañados, y uno de ellos podría ser la clave de {where} o su revocación. OpenWard no puede saber si esta clave es la de siempre: compara la huella con la que te dé quien administra el servidor.'**
+  String hostKeyInDoubtBody(String where);
+
+  /// No description provided for @editDamaged.
+  ///
+  /// In es, this message translates to:
+  /// **'No se puede editar: depende de un registro dañado del vault. Mira cuáles son en Ajustes → Seguridad.'**
+  String get editDamaged;
 }
 
 class _AppLocalizationsDelegate

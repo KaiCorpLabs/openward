@@ -34,10 +34,30 @@ Future<bool> showHostEditor(
   String? groupId,
   HostSpec? draft,
   String? field,
-}) => showSidePanel(
-  context,
-  (_) => _HostEditor(id: id, groupId: groupId, draft: draft, field: field),
-);
+}) async {
+  final app = ref.read(openWardProvider);
+  if (id != null && !_opens(context, () => app.host(id: id))) return false;
+  return showSidePanel(
+    context,
+    (_) => _HostEditor(id: id, groupId: groupId, draft: draft, field: field),
+  );
+}
+
+/// False, and says so, if `read` meets a record that is set aside: what the
+/// editor would show and save is not known.
+bool _opens(BuildContext context, void Function() read) {
+  try {
+    read();
+  } on VaultError catch (e) {
+    if (e.kind != VaultErrorKind.damaged) return true;
+    if (ScaffoldMessenger.maybeOf(context) ?? appMessenger.currentState
+        case final messenger?) {
+      showErrorNotice(messenger, context.l10n.editDamaged, e);
+    }
+    return false;
+  }
+  return true;
+}
 
 /// Creates (no `id`) or edits a group. True if something was saved.
 Future<bool> showGroupEditor(
@@ -46,10 +66,23 @@ Future<bool> showGroupEditor(
   String? id,
   String? parentId,
   String? field,
-}) => showSidePanel(
-  context,
-  (_) => _GroupEditor(id: id, parentId: parentId, field: field),
-);
+}) async {
+  final app = ref.read(openWardProvider);
+  if (id != null &&
+      !_opens(context, () {
+        app.inherited(
+          groupId: app.group(id: id).spec.parentId,
+          identity: null,
+          identityId: '',
+        );
+      })) {
+    return false;
+  }
+  return showSidePanel(
+    context,
+    (_) => _GroupEditor(id: id, parentId: parentId, field: field),
+  );
+}
 
 /// A panel on the right of the window, as editors open. True if it
 /// closed saying something was saved.

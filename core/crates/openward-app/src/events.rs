@@ -46,6 +46,12 @@ pub enum Event {
         delay_ms: u64,
         reason: Failure,
     },
+    /// An established connection was lost, for `reason`, and the vault is
+    /// locked: what it takes to connect is in there. It goes on by itself
+    /// once it is unlocked, without spending an attempt.
+    AwaitingUnlock {
+        reason: Failure,
+    },
     /// How a live connection is doing (see [`crate::alive`]).
     Health(Health),
     /// The round trip from here to each jump host, in route order, when
@@ -165,6 +171,10 @@ pub enum Prompt {
         /// new host. Otherwise the server did not offer the key that is
         /// known, which may be someone else answering.
         known_types: Vec<String>,
+        /// Records of the vault do not open, and one could be this host's:
+        /// its key known, changed or revoked. A key trusted elsewhere
+        /// (`~/.ssh/known_hosts`, a CA) is asked about then, too.
+        in_doubt: bool,
     },
     Passphrase {
         key: String,
@@ -296,6 +306,15 @@ pub enum Failure {
     Cancelled,
     /// The server has no SFTP (a Dropbear without `sftp-server`, a router).
     NoSftp {
+        label: String,
+    },
+    /// The saved host was deleted while its connection was down.
+    HostDeleted {
+        label: String,
+    },
+    /// What the connection needs is a record of the vault that is damaged
+    /// (its host, a jump, its identity).
+    Damaged {
         label: String,
     },
     /// A serial port that did not open, or went (the cable was pulled).
@@ -535,6 +554,10 @@ impl std::fmt::Display for Failure {
             ),
             Self::Cancelled => write!(f, "cancelled"),
             Self::NoSftp { label } => write!(f, "{label}: the server has no SFTP"),
+            Self::HostDeleted { label } => write!(f, "{label}: the host is not saved any more"),
+            Self::Damaged { label } => {
+                write!(f, "{label}: a record of the vault it needs is damaged")
+            }
             Self::Serial { port, problem } => match problem {
                 SerialProblem::Missing => write!(f, "{port}: no such serial port"),
                 SerialProblem::Busy => write!(f, "{port} is in use by another program"),

@@ -207,6 +207,9 @@ pub struct PromptView {
     /// for the host. Empty for a new host; otherwise the server did not
     /// offer the key that is known.
     pub known_types: Vec<String>,
+    /// With [`PromptKind::HostKey`]: records of the vault are damaged, and
+    /// one could be this host's key, its change or its revocation.
+    pub in_doubt: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,6 +221,9 @@ pub enum TrustKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReconnectingView {
+    /// The vault is locked: the next attempt waits for it to be unlocked,
+    /// and goes then by itself. `attempt` and `delay_ms` are 0.
+    pub awaiting_unlock: bool,
     /// From 1.
     pub attempt: u32,
     pub delay_ms: u64,
@@ -260,6 +266,10 @@ pub enum FailureKind {
     Cancelled,
     /// The server has no SFTP.
     NoSftp,
+    /// The saved host was deleted while it was being connected again.
+    HostDeleted,
+    /// A record of the vault it needs is damaged, and set aside.
+    Damaged,
     /// A serial port: [`FailureView::serial`] says what.
     Serial,
     Network,
@@ -468,6 +478,16 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
             label,
             ..v
         },
+        Failure::HostDeleted { label } => FailureView {
+            kind: Some(FailureKind::HostDeleted),
+            label,
+            ..v
+        },
+        Failure::Damaged { label } => FailureView {
+            kind: Some(FailureKind::Damaged),
+            label,
+            ..v
+        },
         Failure::Network {
             label,
             message,
@@ -534,6 +554,7 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
             algorithm,
             fingerprint,
             known_types,
+            in_doubt,
         } => PromptView {
             kind: Some(PromptKind::HostKey),
             label,
@@ -542,6 +563,7 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
             algorithm,
             fingerprint,
             known_types,
+            in_doubt,
             ..v
         },
         Prompt::Passphrase { key, retry } => PromptView {
@@ -621,8 +643,18 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
         } => {
             v.kind = SessionEventKind::Reconnecting;
             v.reconnecting = Some(ReconnectingView {
+                awaiting_unlock: false,
                 attempt,
                 delay_ms,
+                reason: failure_view(reason),
+            });
+        }
+        Event::AwaitingUnlock { reason } => {
+            v.kind = SessionEventKind::Reconnecting;
+            v.reconnecting = Some(ReconnectingView {
+                awaiting_unlock: true,
+                attempt: 0,
+                delay_ms: 0,
                 reason: failure_view(reason),
             });
         }

@@ -81,7 +81,7 @@ impl LogSink {
                     s.session = Some(session);
                 }
             }
-            Event::Reconnecting { .. } => {
+            Event::Reconnecting { .. } | Event::AwaitingUnlock { .. } => {
                 if let Some(session) = &s.session
                     && !s.lost
                 {

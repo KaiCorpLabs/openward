@@ -44,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1917226913;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1309910285;
 
 // Section: executor
 
@@ -2070,6 +2070,57 @@ fn wire__crate__api__app__OpenWard_disable_native_impl(
                     }
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::app::OpenWard::disable_native(&*api_that_guard)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__app__OpenWard_discard_quarantine_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "OpenWard_discard_quarantine",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<OpenWard>,
+            >>::sse_decode(&mut deserializer);
+            let api_keys = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::app::OpenWard::discard_quarantine(&*api_that_guard, api_keys)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -5527,6 +5578,55 @@ fn wire__crate__api__app__OpenWard_public_key_line_impl(
         },
     )
 }
+fn wire__crate__api__app__OpenWard_quarantine_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "OpenWard_quarantine",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<OpenWard>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::app::OpenWard::quarantine(&*api_that_guard)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__app__OpenWard_read_local_document_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -6230,6 +6330,55 @@ fn wire__crate__api__app__OpenWard_resume_transfer_impl(
                 })?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__app__OpenWard_retry_quarantine_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "OpenWard_retry_quarantine",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<OpenWard>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::app::OpenWard::retry_quarantine(&*api_that_guard)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -12084,6 +12233,22 @@ impl SseDecode for crate::api::session::CursorStyle {
     }
 }
 
+impl SseDecode for crate::api::quarantine::DamageKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::quarantine::DamageKind::Unauthenticated,
+            1 => crate::api::quarantine::DamageKind::MissingKey,
+            2 => crate::api::quarantine::DamageKind::Malformed,
+            3 => crate::api::quarantine::DamageKind::Refused,
+            4 => crate::api::quarantine::DamageKind::Unsealed,
+            5 => crate::api::quarantine::DamageKind::Unreadable,
+            _ => unreachable!("Invalid variant for DamageKind: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::vault::EnvVar {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -12148,9 +12313,11 @@ impl SseDecode for crate::api::session::FailureKind {
             4 => crate::api::session::FailureKind::AuthFailed,
             5 => crate::api::session::FailureKind::Cancelled,
             6 => crate::api::session::FailureKind::NoSftp,
-            7 => crate::api::session::FailureKind::Serial,
-            8 => crate::api::session::FailureKind::Network,
-            9 => crate::api::session::FailureKind::Other,
+            7 => crate::api::session::FailureKind::HostDeleted,
+            8 => crate::api::session::FailureKind::Damaged,
+            9 => crate::api::session::FailureKind::Serial,
+            10 => crate::api::session::FailureKind::Network,
+            11 => crate::api::session::FailureKind::Other,
             _ => unreachable!("Invalid variant for FailureKind: {}", inner),
         };
     }
@@ -13176,6 +13343,20 @@ impl SseDecode for Vec<crate::api::programs::ProgramWarning> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::programs::ProgramWarning>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::quarantine::QuarantineView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::quarantine::QuarantineView>::sse_decode(
                 deserializer,
             ));
         }
@@ -14720,6 +14901,7 @@ impl SseDecode for crate::api::session::PromptView {
         let mut var_questions = <Vec<crate::api::session::QuestionView>>::sse_decode(deserializer);
         let mut var_retry = <bool>::sse_decode(deserializer);
         let mut var_knownTypes = <Vec<String>>::sse_decode(deserializer);
+        let mut var_inDoubt = <bool>::sse_decode(deserializer);
         return crate::api::session::PromptView {
             id: var_id,
             kind: var_kind,
@@ -14735,6 +14917,7 @@ impl SseDecode for crate::api::session::PromptView {
             questions: var_questions,
             retry: var_retry,
             known_types: var_knownTypes,
+            in_doubt: var_inDoubt,
         };
     }
 }
@@ -14761,6 +14944,38 @@ impl SseDecode for crate::api::vault::ProxyKind {
             1 => crate::api::vault::ProxyKind::Http,
             2 => crate::api::vault::ProxyKind::Socks5,
             _ => unreachable!("Invalid variant for ProxyKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::quarantine::QuarantineKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::quarantine::QuarantineKind::Record,
+            1 => crate::api::quarantine::QuarantineKind::History,
+            2 => crate::api::quarantine::QuarantineKind::Recent,
+            3 => crate::api::quarantine::QuarantineKind::Tabs,
+            4 => crate::api::quarantine::QuarantineKind::Recording,
+            5 => crate::api::quarantine::QuarantineKind::Recordings,
+            _ => unreachable!("Invalid variant for QuarantineKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::quarantine::QuarantineView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_key = <String>::sse_decode(deserializer);
+        let mut var_kind = <crate::api::quarantine::QuarantineKind>::sse_decode(deserializer);
+        let mut var_damage = <crate::api::quarantine::DamageKind>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        return crate::api::quarantine::QuarantineView {
+            key: var_key,
+            kind: var_kind,
+            damage: var_damage,
+            name: var_name,
         };
     }
 }
@@ -14811,10 +15026,12 @@ impl SseDecode for crate::api::programs::ReadFailureKind {
 impl SseDecode for crate::api::session::ReconnectingView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_awaitingUnlock = <bool>::sse_decode(deserializer);
         let mut var_attempt = <u32>::sse_decode(deserializer);
         let mut var_delayMs = <u64>::sse_decode(deserializer);
         let mut var_reason = <crate::api::session::FailureView>::sse_decode(deserializer);
         return crate::api::session::ReconnectingView {
+            awaiting_unlock: var_awaitingUnlock,
             attempt: var_attempt,
             delay_ms: var_delayMs,
             reason: var_reason,
@@ -15699,14 +15916,16 @@ impl SseDecode for crate::api::vault::VaultErrorKind {
             0 => crate::api::vault::VaultErrorKind::Locked,
             1 => crate::api::vault::VaultErrorKind::Conflict,
             2 => crate::api::vault::VaultErrorKind::NotFound,
-            3 => crate::api::vault::VaultErrorKind::InUse,
-            4 => crate::api::vault::VaultErrorKind::Cycle,
-            5 => crate::api::vault::VaultErrorKind::Invalid,
-            6 => crate::api::vault::VaultErrorKind::NewerFormat,
-            7 => crate::api::vault::VaultErrorKind::OpenElsewhere,
-            8 => crate::api::vault::VaultErrorKind::FileChanged,
-            9 => crate::api::vault::VaultErrorKind::Storage,
-            10 => crate::api::vault::VaultErrorKind::Other,
+            3 => crate::api::vault::VaultErrorKind::Damaged,
+            4 => crate::api::vault::VaultErrorKind::Credential,
+            5 => crate::api::vault::VaultErrorKind::InUse,
+            6 => crate::api::vault::VaultErrorKind::Cycle,
+            7 => crate::api::vault::VaultErrorKind::Invalid,
+            8 => crate::api::vault::VaultErrorKind::NewerFormat,
+            9 => crate::api::vault::VaultErrorKind::OpenElsewhere,
+            10 => crate::api::vault::VaultErrorKind::FileChanged,
+            11 => crate::api::vault::VaultErrorKind::Storage,
+            12 => crate::api::vault::VaultErrorKind::Other,
             _ => unreachable!("Invalid variant for VaultErrorKind: {}", inner),
         };
     }
@@ -15904,293 +16123,305 @@ fn pde_ffi_dispatcher_primary_impl(
         38 => {
             wire__crate__api__app__OpenWard_disable_native_impl(port, ptr, rust_vec_len, data_len)
         }
-        39 => wire__crate__api__app__OpenWard_enable_native_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__app__OpenWard_export_log_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__app__OpenWard_export_prepared_recovery_impl(
+        39 => wire__crate__api__app__OpenWard_discard_quarantine_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        43 => wire__crate__api__app__OpenWard_export_vault_backup_impl(
+        40 => wire__crate__api__app__OpenWard_enable_native_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__app__OpenWard_export_log_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__app__OpenWard_export_prepared_recovery_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => {
+        44 => wire__crate__api__app__OpenWard_export_vault_backup_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        45 => {
             wire__crate__api__app__OpenWard_export_vault_key_impl(port, ptr, rust_vec_len, data_len)
         }
-        45 => wire__crate__api__app__OpenWard_forget_credential_impl(
+        46 => wire__crate__api__app__OpenWard_forget_credential_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        46 => wire__crate__api__app__OpenWard_forget_known_host_impl(
+        47 => wire__crate__api__app__OpenWard_forget_known_host_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__app__OpenWard_generate_enclave_key_impl(
+        49 => wire__crate__api__app__OpenWard_generate_enclave_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__app__OpenWard_generate_key_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__app__OpenWard_generate_security_key_impl(
+        50 => wire__crate__api__app__OpenWard_generate_key_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__app__OpenWard_generate_security_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        51 => wire__crate__api__app__OpenWard_generate_vault_key_impl(
+        52 => wire__crate__api__app__OpenWard_generate_vault_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => wire__crate__api__app__OpenWard_identities_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__app__OpenWard_identity_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__app__OpenWard_import_key_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__app__OpenWard_import_program_selection_impl(
+        57 => wire__crate__api__app__OpenWard_identities_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__app__OpenWard_identity_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__app__OpenWard_import_key_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__app__OpenWard_import_program_selection_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        61 => wire__crate__api__app__OpenWard_import_ssh_config_impl(
+        62 => wire__crate__api__app__OpenWard_import_ssh_config_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        62 => {
+        63 => {
             wire__crate__api__app__OpenWard_import_vault_key_impl(port, ptr, rust_vec_len, data_len)
         }
-        63 => wire__crate__api__app__OpenWard_import_vault_key_file_impl(
+        64 => wire__crate__api__app__OpenWard_import_vault_key_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__app__OpenWard_installed_programs_impl(
+        66 => wire__crate__api__app__OpenWard_installed_programs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__app__OpenWard_key_info_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__app__OpenWard_keys_impl(port, ptr, rust_vec_len, data_len),
-        70 => {
+        69 => wire__crate__api__app__OpenWard_key_info_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__app__OpenWard_keys_impl(port, ptr, rust_vec_len, data_len),
+        71 => {
             wire__crate__api__app__OpenWard_known_host_count_impl(port, ptr, rust_vec_len, data_len)
         }
-        71 => {
+        72 => {
             wire__crate__api__app__OpenWard_known_host_rows_impl(port, ptr, rust_vec_len, data_len)
         }
-        74 => wire__crate__api__app__OpenWard_lock_vault_impl(port, ptr, rust_vec_len, data_len),
-        76 => {
+        75 => wire__crate__api__app__OpenWard_lock_vault_impl(port, ptr, rust_vec_len, data_len),
+        77 => {
             wire__crate__api__app__OpenWard_log_command_text_impl(port, ptr, rust_vec_len, data_len)
         }
-        77 => {
+        78 => {
             wire__crate__api__app__OpenWard_log_lines_around_impl(port, ptr, rust_vec_len, data_len)
         }
-        78 => wire__crate__api__app__OpenWard_log_preview_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__app__OpenWard_log_text_impl(port, ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__app__OpenWard_open_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__app__OpenWard_open_local_impl(port, ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__app__OpenWard_open_log_impl(port, ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__app__OpenWard_open_persistent_local_impl(
+        79 => wire__crate__api__app__OpenWard_log_preview_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__app__OpenWard_log_text_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__app__OpenWard_open_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__app__OpenWard_open_local_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__app__OpenWard_open_log_impl(port, ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__app__OpenWard_open_persistent_local_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        90 => wire__crate__api__app__OpenWard_open_serial_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__app__OpenWard_open_tunnel_impl(port, ptr, rust_vec_len, data_len),
-        92 => {
+        91 => wire__crate__api__app__OpenWard_open_serial_impl(port, ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__app__OpenWard_open_tunnel_impl(port, ptr, rust_vec_len, data_len),
+        93 => {
             wire__crate__api__app__OpenWard_open_with_home_impl(port, ptr, rust_vec_len, data_len)
         }
-        93 => wire__crate__api__app__OpenWard_open_with_ssh_dir_impl(
+        94 => wire__crate__api__app__OpenWard_open_with_ssh_dir_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        94 => {
+        95 => {
             wire__crate__api__app__OpenWard_order_favorites_impl(port, ptr, rust_vec_len, data_len)
         }
-        95 => {
+        96 => {
             wire__crate__api__app__OpenWard_password_score_impl(port, ptr, rust_vec_len, data_len)
         }
-        98 => wire__crate__api__app__OpenWard_prepare_recovery_kit_impl(
+        99 => wire__crate__api__app__OpenWard_prepare_recovery_kit_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        99 => wire__crate__api__app__OpenWard_prepare_vault_impl(port, ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__app__OpenWard_prepared_recovery_qr_impl(
+        100 => {
+            wire__crate__api__app__OpenWard_prepare_vault_impl(port, ptr, rust_vec_len, data_len)
+        }
+        101 => wire__crate__api__app__OpenWard_prepared_recovery_qr_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        102 => wire__crate__api__app__OpenWard_preview_ssh_config_impl(
+        103 => wire__crate__api__app__OpenWard_preview_ssh_config_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        103 => wire__crate__api__app__OpenWard_preview_vault_backup_impl(
+        104 => wire__crate__api__app__OpenWard_preview_vault_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        104 => {
+        105 => {
             wire__crate__api__app__OpenWard_public_key_line_impl(port, ptr, rust_vec_len, data_len)
         }
-        106 => {
+        106 => wire__crate__api__app__OpenWard_quarantine_impl(port, ptr, rust_vec_len, data_len),
+        108 => {
             wire__crate__api__app__OpenWard_read_os_release_impl(port, ptr, rust_vec_len, data_len)
         }
-        107 => wire__crate__api__app__OpenWard_read_program_impl(port, ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__app__OpenWard_read_program_with_key_impl(
+        109 => wire__crate__api__app__OpenWard_read_program_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__app__OpenWard_read_program_with_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        110 => {
+        112 => {
             wire__crate__api__app__OpenWard_recover_vault_impl(port, ptr, rust_vec_len, data_len)
         }
-        112 => wire__crate__api__app__OpenWard_rename_key_impl(port, ptr, rust_vec_len, data_len),
-        113 => {
+        114 => wire__crate__api__app__OpenWard_rename_key_impl(port, ptr, rust_vec_len, data_len),
+        115 => {
             wire__crate__api__app__OpenWard_rename_workspace_impl(port, ptr, rust_vec_len, data_len)
         }
-        114 => wire__crate__api__app__OpenWard_restore_vault_backup_impl(
+        116 => wire__crate__api__app__OpenWard_restore_vault_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        115 => wire__crate__api__app__OpenWard_resume_legacy_vault_impl(
+        117 => wire__crate__api__app__OpenWard_resume_legacy_vault_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        116 => wire__crate__api__app__OpenWard_resume_ssh_impl(port, ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__app__OpenWard_save_log_impl(port, ptr, rust_vec_len, data_len),
-        119 => wire__crate__api__app__OpenWard_saved_credentials_impl(
+        118 => wire__crate__api__app__OpenWard_resume_ssh_impl(port, ptr, rust_vec_len, data_len),
+        120 => {
+            wire__crate__api__app__OpenWard_retry_quarantine_impl(port, ptr, rust_vec_len, data_len)
+        }
+        121 => wire__crate__api__app__OpenWard_save_log_impl(port, ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__app__OpenWard_saved_credentials_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        121 => wire__crate__api__app__OpenWard_search_logs_impl(port, ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__app__OpenWard_serial_ports_impl(port, ptr, rust_vec_len, data_len),
-        125 => {
+        124 => wire__crate__api__app__OpenWard_search_logs_impl(port, ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__app__OpenWard_serial_ports_impl(port, ptr, rust_vec_len, data_len),
+        128 => {
             wire__crate__api__app__OpenWard_set_auto_lock_impl(port, ptr, rust_vec_len, data_len)
         }
-        126 => wire__crate__api__app__OpenWard_set_favorite_impl(port, ptr, rust_vec_len, data_len),
-        132 => {
+        129 => wire__crate__api__app__OpenWard_set_favorite_impl(port, ptr, rust_vec_len, data_len),
+        135 => {
             wire__crate__api__app__OpenWard_store_key_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        137 => {
+        140 => {
             wire__crate__api__app__OpenWard_trust_host_key_impl(port, ptr, rust_vec_len, data_len)
         }
-        139 => wire__crate__api__app__OpenWard_unlock_device_vault_impl(
+        142 => wire__crate__api__app__OpenWard_unlock_device_vault_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        140 => {
+        143 => {
             wire__crate__api__app__OpenWard_unlock_native_impl(port, ptr, rust_vec_len, data_len)
         }
-        141 => wire__crate__api__app__OpenWard_unlock_vault_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__app__OpenWard_unsave_log_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__app__OpenWard_update_group_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__app__OpenWard_update_host_impl(port, ptr, rust_vec_len, data_len),
-        146 => {
+        144 => wire__crate__api__app__OpenWard_unlock_vault_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__app__OpenWard_unsave_log_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__app__OpenWard_update_group_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__app__OpenWard_update_host_impl(port, ptr, rust_vec_len, data_len),
+        149 => {
             wire__crate__api__app__OpenWard_update_identity_impl(port, ptr, rust_vec_len, data_len)
         }
-        147 => {
+        150 => {
             wire__crate__api__app__OpenWard_update_snippet_impl(port, ptr, rust_vec_len, data_len)
         }
-        148 => {
+        151 => {
             wire__crate__api__app__OpenWard_update_tunnel_impl(port, ptr, rust_vec_len, data_len)
         }
-        149 => {
+        152 => {
             wire__crate__api__app__OpenWard_update_workspace_impl(port, ptr, rust_vec_len, data_len)
         }
-        150 => wire__crate__api__app__OpenWard_use_identity_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__app__OpenWard_watch_logs_impl(port, ptr, rust_vec_len, data_len),
-        154 => {
+        153 => wire__crate__api__app__OpenWard_use_identity_impl(port, ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__app__OpenWard_watch_logs_impl(port, ptr, rust_vec_len, data_len),
+        157 => {
             wire__crate__api__app__OpenWard_watch_security_impl(port, ptr, rust_vec_len, data_len)
         }
-        155 => {
+        158 => {
             wire__crate__api__app__OpenWard_watch_tunnels_impl(port, ptr, rust_vec_len, data_len)
         }
-        156 => wire__crate__api__app__OpenWard_watch_vault_impl(port, ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__sftp__SftpBrowser_chmod_impl(port, ptr, rust_vec_len, data_len),
-        162 => {
+        159 => wire__crate__api__app__OpenWard_watch_vault_impl(port, ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__sftp__SftpBrowser_chmod_impl(port, ptr, rust_vec_len, data_len),
+        165 => {
             wire__crate__api__sftp__SftpBrowser_conflicts_impl(port, ptr, rust_vec_len, data_len)
         }
-        163 => wire__crate__api__sftp__SftpBrowser_home_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__sftp__SftpBrowser_install_public_key_impl(
+        166 => wire__crate__api__sftp__SftpBrowser_home_impl(port, ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__sftp__SftpBrowser_install_public_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        165 => wire__crate__api__sftp__SftpBrowser_list_impl(port, ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__sftp__SftpBrowser_mkdir_impl(port, ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__sftp__SftpBrowser_realpath_impl(port, ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__sftp__SftpBrowser_remove_impl(port, ptr, rust_vec_len, data_len),
-        169 => wire__crate__api__sftp__SftpBrowser_rename_impl(port, ptr, rust_vec_len, data_len),
-        170 => wire__crate__api__sftp__SftpBrowser_stat_impl(port, ptr, rust_vec_len, data_len),
-        174 => wire__crate__api__session__TerminalSession_compress_history_impl(
+        168 => wire__crate__api__sftp__SftpBrowser_list_impl(port, ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__sftp__SftpBrowser_mkdir_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__sftp__SftpBrowser_realpath_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__sftp__SftpBrowser_remove_impl(port, ptr, rust_vec_len, data_len),
+        172 => wire__crate__api__sftp__SftpBrowser_rename_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__sftp__SftpBrowser_stat_impl(port, ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__session__TerminalSession_compress_history_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        177 => wire__crate__api__session__TerminalSession_end_persistent_local_impl(
+        180 => wire__crate__api__session__TerminalSession_end_persistent_local_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        178 => wire__crate__api__session__TerminalSession_end_persistent_ssh_impl(
+        181 => wire__crate__api__session__TerminalSession_end_persistent_ssh_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        209 => {
+        212 => {
             wire__crate__api__session__TerminalSession_watch_impl(port, ptr, rust_vec_len, data_len)
         }
-        212 => {
+        215 => {
             wire__crate__api__session__failure_view_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        213 => wire__crate__api__vault__group_spec_default_impl(port, ptr, rust_vec_len, data_len),
-        214 => wire__crate__api__vault__host_spec_default_impl(port, ptr, rust_vec_len, data_len),
-        215 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
-        216 => wire__crate__api__vault__jump_spec_default_impl(port, ptr, rust_vec_len, data_len),
-        217 => wire__crate__api__sftp__local_chmod_impl(port, ptr, rust_vec_len, data_len),
-        219 => wire__crate__api__sftp__local_list_impl(port, ptr, rust_vec_len, data_len),
-        220 => wire__crate__api__sftp__local_mkdir_impl(port, ptr, rust_vec_len, data_len),
-        221 => wire__crate__api__sftp__local_remove_impl(port, ptr, rust_vec_len, data_len),
-        222 => wire__crate__api__sftp__local_rename_impl(port, ptr, rust_vec_len, data_len),
-        223 => wire__crate__api__sftp__local_stat_impl(port, ptr, rust_vec_len, data_len),
-        224 => {
+        216 => wire__crate__api__vault__group_spec_default_impl(port, ptr, rust_vec_len, data_len),
+        217 => wire__crate__api__vault__host_spec_default_impl(port, ptr, rust_vec_len, data_len),
+        218 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
+        219 => wire__crate__api__vault__jump_spec_default_impl(port, ptr, rust_vec_len, data_len),
+        220 => wire__crate__api__sftp__local_chmod_impl(port, ptr, rust_vec_len, data_len),
+        222 => wire__crate__api__sftp__local_list_impl(port, ptr, rust_vec_len, data_len),
+        223 => wire__crate__api__sftp__local_mkdir_impl(port, ptr, rust_vec_len, data_len),
+        224 => wire__crate__api__sftp__local_remove_impl(port, ptr, rust_vec_len, data_len),
+        225 => wire__crate__api__sftp__local_rename_impl(port, ptr, rust_vec_len, data_len),
+        226 => wire__crate__api__sftp__local_stat_impl(port, ptr, rust_vec_len, data_len),
+        227 => {
             wire__crate__api__session__prompt_view_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        226 => {
+        229 => {
             wire__crate__api__vault__settings_spec_default_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -16223,182 +16454,182 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         18 => wire__crate__api__app__OpenWard_close_tunnel_impl(ptr, rust_vec_len, data_len),
-        40 => {
+        41 => {
             wire__crate__api__app__OpenWard_erase_local_document_impl(ptr, rust_vec_len, data_len)
         }
-        47 => wire__crate__api__app__OpenWard_free_port_near_impl(ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__app__OpenWard_group_impl(ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__app__OpenWard_groups_impl(ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__app__OpenWard_host_impl(ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__app__OpenWard_hosts_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__app__OpenWard_identity_use_impl(ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__app__OpenWard_inherited_impl(ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__app__OpenWard_key_comment_impl(ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__app__OpenWard_key_file_path_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__app__OpenWard_known_hosts_file_impl(ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__app__OpenWard_local_persistence_available_impl(
+        48 => wire__crate__api__app__OpenWard_free_port_near_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__app__OpenWard_group_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__app__OpenWard_groups_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__app__OpenWard_host_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__app__OpenWard_hosts_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__app__OpenWard_identity_use_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__app__OpenWard_inherited_impl(ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__app__OpenWard_key_comment_impl(ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__app__OpenWard_key_file_path_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__app__OpenWard_known_hosts_file_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__app__OpenWard_local_persistence_available_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        75 => wire__crate__api__app__OpenWard_log_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__app__OpenWard_logs_impl(ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__app__OpenWard_logs_config_impl(ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__app__OpenWard_logs_dir_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__app__OpenWard_logs_set_in_impl(ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__app__OpenWard_logs_usage_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__app__OpenWard_native_protection_impl(ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__app__OpenWard_pause_transfer_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__app__OpenWard_pause_transfers_impl(ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__app__OpenWard_preview_program_impl(ptr, rust_vec_len, data_len),
-        105 => {
+        76 => wire__crate__api__app__OpenWard_log_impl(ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__app__OpenWard_logs_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__app__OpenWard_logs_config_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__app__OpenWard_logs_dir_impl(ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__app__OpenWard_logs_set_in_impl(ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__app__OpenWard_logs_usage_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__app__OpenWard_native_protection_impl(ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__app__OpenWard_pause_transfer_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__app__OpenWard_pause_transfers_impl(ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__app__OpenWard_preview_program_impl(ptr, rust_vec_len, data_len),
+        107 => {
             wire__crate__api__app__OpenWard_read_local_document_impl(ptr, rust_vec_len, data_len)
         }
-        109 => wire__crate__api__app__OpenWard_reconnect_attempts_impl(ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__app__OpenWard_remove_transfer_impl(ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__app__OpenWard_resume_transfer_impl(ptr, rust_vec_len, data_len),
-        120 => wire__crate__api__app__OpenWard_search_impl(ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__app__OpenWard_security_activity_impl(ptr, rust_vec_len, data_len),
-        123 => wire__crate__api__app__OpenWard_security_state_impl(ptr, rust_vec_len, data_len),
-        127 => wire__crate__api__app__OpenWard_set_logs_config_impl(ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__app__OpenWard_set_read_os_release_everywhere_impl(
+        111 => wire__crate__api__app__OpenWard_reconnect_attempts_impl(ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__app__OpenWard_remove_transfer_impl(ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__app__OpenWard_resume_transfer_impl(ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__app__OpenWard_search_impl(ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__app__OpenWard_security_activity_impl(ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__app__OpenWard_security_state_impl(ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__app__OpenWard_set_logs_config_impl(ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__app__OpenWard_set_read_os_release_everywhere_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        129 => wire__crate__api__app__OpenWard_set_session_log_everywhere_impl(
+        132 => wire__crate__api__app__OpenWard_set_session_log_everywhere_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        130 => wire__crate__api__app__OpenWard_sftp_impl(ptr, rust_vec_len, data_len),
-        131 => {
+        133 => wire__crate__api__app__OpenWard_sftp_impl(ptr, rust_vec_len, data_len),
+        134 => {
             wire__crate__api__app__OpenWard_snippets_for_execution_impl(ptr, rust_vec_len, data_len)
         }
-        133 => wire__crate__api__app__OpenWard_tags_impl(ptr, rust_vec_len, data_len),
-        134 => wire__crate__api__app__OpenWard_terminal_impl(ptr, rust_vec_len, data_len),
-        135 => wire__crate__api__app__OpenWard_transfer_impl(ptr, rust_vec_len, data_len),
-        136 => wire__crate__api__app__OpenWard_transfers_impl(ptr, rust_vec_len, data_len),
-        138 => wire__crate__api__app__OpenWard_tunnels_impl(ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__app__OpenWard_unreadable_items_impl(ptr, rust_vec_len, data_len),
-        151 => {
+        136 => wire__crate__api__app__OpenWard_tags_impl(ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__app__OpenWard_terminal_impl(ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__app__OpenWard_transfer_impl(ptr, rust_vec_len, data_len),
+        139 => wire__crate__api__app__OpenWard_transfers_impl(ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__app__OpenWard_tunnels_impl(ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__app__OpenWard_unreadable_items_impl(ptr, rust_vec_len, data_len),
+        154 => {
             wire__crate__api__app__OpenWard_vault_needs_password_impl(ptr, rust_vec_len, data_len)
         }
-        152 => wire__crate__api__app__OpenWard_vault_onboarding_required_impl(
+        155 => wire__crate__api__app__OpenWard_vault_onboarding_required_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        157 => wire__crate__api__app__OpenWard_workspaces_impl(ptr, rust_vec_len, data_len),
-        158 => {
+        160 => wire__crate__api__app__OpenWard_workspaces_impl(ptr, rust_vec_len, data_len),
+        161 => {
             wire__crate__api__app__OpenWard_write_local_document_impl(ptr, rust_vec_len, data_len)
         }
-        159 => wire__crate__api__programs__ProgramData_program_impl(ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__sftp__SftpBrowser_close_impl(ptr, rust_vec_len, data_len),
-        171 => wire__crate__api__session__TerminalSession_clear_history_impl(
+        162 => wire__crate__api__programs__ProgramData_program_impl(ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__sftp__SftpBrowser_close_impl(ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__session__TerminalSession_clear_history_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        172 => wire__crate__api__session__TerminalSession_clear_selection_impl(
+        175 => wire__crate__api__session__TerminalSession_clear_selection_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        173 => wire__crate__api__session__TerminalSession_close_impl(ptr, rust_vec_len, data_len),
-        175 => {
+        176 => wire__crate__api__session__TerminalSession_close_impl(ptr, rust_vec_len, data_len),
+        178 => {
             wire__crate__api__session__TerminalSession_cursor_cell_impl(ptr, rust_vec_len, data_len)
         }
-        176 => wire__crate__api__session__TerminalSession_detach_on_exit_impl(
+        179 => wire__crate__api__session__TerminalSession_detach_on_exit_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        179 => {
+        182 => {
             wire__crate__api__session__TerminalSession_end_search_impl(ptr, rust_vec_len, data_len)
         }
-        180 => wire__crate__api__session__TerminalSession_focus_impl(ptr, rust_vec_len, data_len),
-        181 => wire__crate__api__session__TerminalSession_key_impl(ptr, rust_vec_len, data_len),
-        182 => wire__crate__api__session__TerminalSession_link_at_impl(ptr, rust_vec_len, data_len),
-        183 => {
+        183 => wire__crate__api__session__TerminalSession_focus_impl(ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__session__TerminalSession_key_impl(ptr, rust_vec_len, data_len),
+        185 => wire__crate__api__session__TerminalSession_link_at_impl(ptr, rust_vec_len, data_len),
+        186 => {
             wire__crate__api__session__TerminalSession_log_command_impl(ptr, rust_vec_len, data_len)
         }
-        184 => {
+        187 => {
             wire__crate__api__session__TerminalSession_log_state_impl(ptr, rust_vec_len, data_len)
         }
-        185 => wire__crate__api__session__TerminalSession_note_impl(ptr, rust_vec_len, data_len),
-        186 => wire__crate__api__session__TerminalSession_paste_impl(ptr, rust_vec_len, data_len),
-        187 => {
+        188 => wire__crate__api__session__TerminalSession_note_impl(ptr, rust_vec_len, data_len),
+        189 => wire__crate__api__session__TerminalSession_paste_impl(ptr, rust_vec_len, data_len),
+        190 => {
             wire__crate__api__session__TerminalSession_pause_log_impl(ptr, rust_vec_len, data_len)
         }
-        188 => wire__crate__api__session__TerminalSession_pointer_impl(ptr, rust_vec_len, data_len),
-        189 => wire__crate__api__session__TerminalSession_poll_impl(ptr, rust_vec_len, data_len),
-        190 => {
+        191 => wire__crate__api__session__TerminalSession_pointer_impl(ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__session__TerminalSession_poll_impl(ptr, rust_vec_len, data_len),
+        193 => {
             wire__crate__api__session__TerminalSession_poll_meta_impl(ptr, rust_vec_len, data_len)
         }
-        191 => wire__crate__api__session__TerminalSession_redraw_impl(ptr, rust_vec_len, data_len),
-        192 => wire__crate__api__session__TerminalSession_resize_impl(ptr, rust_vec_len, data_len),
-        193 => {
+        194 => wire__crate__api__session__TerminalSession_redraw_impl(ptr, rust_vec_len, data_len),
+        195 => wire__crate__api__session__TerminalSession_resize_impl(ptr, rust_vec_len, data_len),
+        196 => {
             wire__crate__api__session__TerminalSession_screen_text_impl(ptr, rust_vec_len, data_len)
         }
-        194 => wire__crate__api__session__TerminalSession_scroll_history_impl(
+        197 => wire__crate__api__session__TerminalSession_scroll_history_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        195 => wire__crate__api__session__TerminalSession_search_impl(ptr, rust_vec_len, data_len),
-        196 => {
+        198 => wire__crate__api__session__TerminalSession_search_impl(ptr, rust_vec_len, data_len),
+        199 => {
             wire__crate__api__session__TerminalSession_search_step_impl(ptr, rust_vec_len, data_len)
         }
-        197 => {
+        200 => {
             wire__crate__api__session__TerminalSession_select_all_impl(ptr, rust_vec_len, data_len)
         }
-        198 => {
+        201 => {
             wire__crate__api__session__TerminalSession_select_drag_impl(ptr, rust_vec_len, data_len)
         }
-        199 => wire__crate__api__session__TerminalSession_select_press_impl(
+        202 => wire__crate__api__session__TerminalSession_select_press_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        200 => wire__crate__api__session__TerminalSession_select_release_impl(
+        203 => wire__crate__api__session__TerminalSession_select_release_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        201 => wire__crate__api__session__TerminalSession_selection_text_impl(
+        204 => wire__crate__api__session__TerminalSession_selection_text_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        202 => {
+        205 => {
             wire__crate__api__session__TerminalSession_send_break_impl(ptr, rust_vec_len, data_len)
         }
-        203 => wire__crate__api__session__TerminalSession_set_cell_pixels_impl(
+        206 => wire__crate__api__session__TerminalSession_set_cell_pixels_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        204 => {
+        207 => {
             wire__crate__api__session__TerminalSession_set_cursor_impl(ptr, rust_vec_len, data_len)
         }
-        205 => wire__crate__api__session__TerminalSession_set_option_as_alt_impl(
+        208 => wire__crate__api__session__TerminalSession_set_option_as_alt_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        206 => {
+        209 => {
             wire__crate__api__session__TerminalSession_set_theme_impl(ptr, rust_vec_len, data_len)
         }
-        207 => wire__crate__api__session__TerminalSession_text_impl(ptr, rust_vec_len, data_len),
-        208 => {
+        210 => wire__crate__api__session__TerminalSession_text_impl(ptr, rust_vec_len, data_len),
+        211 => {
             wire__crate__api__session__TerminalSession_typed_since_impl(ptr, rust_vec_len, data_len)
         }
-        210 => wire__crate__api__session__TerminalSession_wheel_impl(ptr, rust_vec_len, data_len),
-        211 => wire__crate__api__app__core_version_impl(ptr, rust_vec_len, data_len),
-        218 => wire__crate__api__sftp__local_home_impl(ptr, rust_vec_len, data_len),
-        225 => wire__crate__api__snippets__render_snippet_impl(ptr, rust_vec_len, data_len),
-        227 => wire__crate__api__snippets__snippet_variables_impl(ptr, rust_vec_len, data_len),
+        213 => wire__crate__api__session__TerminalSession_wheel_impl(ptr, rust_vec_len, data_len),
+        214 => wire__crate__api__app__core_version_impl(ptr, rust_vec_len, data_len),
+        221 => wire__crate__api__sftp__local_home_impl(ptr, rust_vec_len, data_len),
+        228 => wire__crate__api__snippets__render_snippet_impl(ptr, rust_vec_len, data_len),
+        230 => wire__crate__api__snippets__snippet_variables_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -16794,6 +17025,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::CursorStyle>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::quarantine::DamageKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Unauthenticated => 0.into_dart(),
+            Self::MissingKey => 1.into_dart(),
+            Self::Malformed => 2.into_dart(),
+            Self::Refused => 3.into_dart(),
+            Self::Unsealed => 4.into_dart(),
+            Self::Unreadable => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::quarantine::DamageKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::quarantine::DamageKind>
+    for crate::api::quarantine::DamageKind
+{
+    fn into_into_dart(self) -> crate::api::quarantine::DamageKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::vault::EnvVar {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -16863,9 +17119,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::FailureKind {
             Self::AuthFailed => 4.into_dart(),
             Self::Cancelled => 5.into_dart(),
             Self::NoSftp => 6.into_dart(),
-            Self::Serial => 7.into_dart(),
-            Self::Network => 8.into_dart(),
-            Self::Other => 9.into_dart(),
+            Self::HostDeleted => 7.into_dart(),
+            Self::Damaged => 8.into_dart(),
+            Self::Serial => 9.into_dart(),
+            Self::Network => 10.into_dart(),
+            Self::Other => 11.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -18644,6 +18902,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::PromptView {
             self.questions.into_into_dart().into_dart(),
             self.retry.into_into_dart().into_dart(),
             self.known_types.into_into_dart().into_dart(),
+            self.in_doubt.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -18697,6 +18956,54 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault::ProxyKind>
     for crate::api::vault::ProxyKind
 {
     fn into_into_dart(self) -> crate::api::vault::ProxyKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::quarantine::QuarantineKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Record => 0.into_dart(),
+            Self::History => 1.into_dart(),
+            Self::Recent => 2.into_dart(),
+            Self::Tabs => 3.into_dart(),
+            Self::Recording => 4.into_dart(),
+            Self::Recordings => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::quarantine::QuarantineKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::quarantine::QuarantineKind>
+    for crate::api::quarantine::QuarantineKind
+{
+    fn into_into_dart(self) -> crate::api::quarantine::QuarantineKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::quarantine::QuarantineView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.key.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.damage.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::quarantine::QuarantineView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::quarantine::QuarantineView>
+    for crate::api::quarantine::QuarantineView
+{
+    fn into_into_dart(self) -> crate::api::quarantine::QuarantineView {
         self
     }
 }
@@ -18773,6 +19080,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::programs::ReadFailureKind>
 impl flutter_rust_bridge::IntoDart for crate::api::session::ReconnectingView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.awaiting_unlock.into_into_dart().into_dart(),
             self.attempt.into_into_dart().into_dart(),
             self.delay_ms.into_into_dart().into_dart(),
             self.reason.into_into_dart().into_dart(),
@@ -19854,14 +20162,16 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::VaultErrorKind {
             Self::Locked => 0.into_dart(),
             Self::Conflict => 1.into_dart(),
             Self::NotFound => 2.into_dart(),
-            Self::InUse => 3.into_dart(),
-            Self::Cycle => 4.into_dart(),
-            Self::Invalid => 5.into_dart(),
-            Self::NewerFormat => 6.into_dart(),
-            Self::OpenElsewhere => 7.into_dart(),
-            Self::FileChanged => 8.into_dart(),
-            Self::Storage => 9.into_dart(),
-            Self::Other => 10.into_dart(),
+            Self::Damaged => 3.into_dart(),
+            Self::Credential => 4.into_dart(),
+            Self::InUse => 5.into_dart(),
+            Self::Cycle => 6.into_dart(),
+            Self::Invalid => 7.into_dart(),
+            Self::NewerFormat => 8.into_dart(),
+            Self::OpenElsewhere => 9.into_dart(),
+            Self::FileChanged => 10.into_dart(),
+            Self::Storage => 11.into_dart(),
+            Self::Other => 12.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -20384,6 +20694,26 @@ impl SseEncode for crate::api::session::CursorStyle {
     }
 }
 
+impl SseEncode for crate::api::quarantine::DamageKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::quarantine::DamageKind::Unauthenticated => 0,
+                crate::api::quarantine::DamageKind::MissingKey => 1,
+                crate::api::quarantine::DamageKind::Malformed => 2,
+                crate::api::quarantine::DamageKind::Refused => 3,
+                crate::api::quarantine::DamageKind::Unsealed => 4,
+                crate::api::quarantine::DamageKind::Unreadable => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::vault::EnvVar {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -20443,9 +20773,11 @@ impl SseEncode for crate::api::session::FailureKind {
                 crate::api::session::FailureKind::AuthFailed => 4,
                 crate::api::session::FailureKind::Cancelled => 5,
                 crate::api::session::FailureKind::NoSftp => 6,
-                crate::api::session::FailureKind::Serial => 7,
-                crate::api::session::FailureKind::Network => 8,
-                crate::api::session::FailureKind::Other => 9,
+                crate::api::session::FailureKind::HostDeleted => 7,
+                crate::api::session::FailureKind::Damaged => 8,
+                crate::api::session::FailureKind::Serial => 9,
+                crate::api::session::FailureKind::Network => 10,
+                crate::api::session::FailureKind::Other => 11,
                 _ => {
                     unimplemented!("");
                 }
@@ -21244,6 +21576,16 @@ impl SseEncode for Vec<crate::api::programs::ProgramWarning> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::programs::ProgramWarning>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::quarantine::QuarantineView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::quarantine::QuarantineView>::sse_encode(item, serializer);
         }
     }
 }
@@ -22558,6 +22900,7 @@ impl SseEncode for crate::api::session::PromptView {
         <Vec<crate::api::session::QuestionView>>::sse_encode(self.questions, serializer);
         <bool>::sse_encode(self.retry, serializer);
         <Vec<String>>::sse_encode(self.known_types, serializer);
+        <bool>::sse_encode(self.in_doubt, serializer);
     }
 }
 
@@ -22592,6 +22935,36 @@ impl SseEncode for crate::api::vault::ProxyKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::quarantine::QuarantineKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::quarantine::QuarantineKind::Record => 0,
+                crate::api::quarantine::QuarantineKind::History => 1,
+                crate::api::quarantine::QuarantineKind::Recent => 2,
+                crate::api::quarantine::QuarantineKind::Tabs => 3,
+                crate::api::quarantine::QuarantineKind::Recording => 4,
+                crate::api::quarantine::QuarantineKind::Recordings => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::quarantine::QuarantineView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.key, serializer);
+        <crate::api::quarantine::QuarantineKind>::sse_encode(self.kind, serializer);
+        <crate::api::quarantine::DamageKind>::sse_encode(self.damage, serializer);
+        <String>::sse_encode(self.name, serializer);
     }
 }
 
@@ -22636,6 +23009,7 @@ impl SseEncode for crate::api::programs::ReadFailureKind {
 impl SseEncode for crate::api::session::ReconnectingView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.awaiting_unlock, serializer);
         <u32>::sse_encode(self.attempt, serializer);
         <u64>::sse_encode(self.delay_ms, serializer);
         <crate::api::session::FailureView>::sse_encode(self.reason, serializer);
@@ -23339,14 +23713,16 @@ impl SseEncode for crate::api::vault::VaultErrorKind {
                 crate::api::vault::VaultErrorKind::Locked => 0,
                 crate::api::vault::VaultErrorKind::Conflict => 1,
                 crate::api::vault::VaultErrorKind::NotFound => 2,
-                crate::api::vault::VaultErrorKind::InUse => 3,
-                crate::api::vault::VaultErrorKind::Cycle => 4,
-                crate::api::vault::VaultErrorKind::Invalid => 5,
-                crate::api::vault::VaultErrorKind::NewerFormat => 6,
-                crate::api::vault::VaultErrorKind::OpenElsewhere => 7,
-                crate::api::vault::VaultErrorKind::FileChanged => 8,
-                crate::api::vault::VaultErrorKind::Storage => 9,
-                crate::api::vault::VaultErrorKind::Other => 10,
+                crate::api::vault::VaultErrorKind::Damaged => 3,
+                crate::api::vault::VaultErrorKind::Credential => 4,
+                crate::api::vault::VaultErrorKind::InUse => 5,
+                crate::api::vault::VaultErrorKind::Cycle => 6,
+                crate::api::vault::VaultErrorKind::Invalid => 7,
+                crate::api::vault::VaultErrorKind::NewerFormat => 8,
+                crate::api::vault::VaultErrorKind::OpenElsewhere => 9,
+                crate::api::vault::VaultErrorKind::FileChanged => 10,
+                crate::api::vault::VaultErrorKind::Storage => 11,
+                crate::api::vault::VaultErrorKind::Other => 12,
                 _ => {
                     unimplemented!("");
                 }

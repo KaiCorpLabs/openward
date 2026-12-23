@@ -11,6 +11,7 @@ import '../home.dart';
 import '../history/history.dart';
 import '../src/rust/api/security.dart';
 import '../tabs/tabs.dart';
+import 'quarantine.dart';
 import 'state.dart';
 import 'unlock.dart';
 import 'onboarding.dart';
@@ -30,16 +31,20 @@ class _VaultHomeState extends ConsumerState<VaultHome> {
     final view = ref.watch(securityProvider);
     opened |= vaultVisible(view);
     final reminder = ref.watch(vaultNeedsPasswordProvider);
+    final damaged =
+        ref.watch(quarantineProvider).isNotEmpty &&
+        !ref.watch(quarantineSeenProvider);
     return opened
         ? Column(
             children: [
               // Under a phone's status bar, not over it; the app below then
               // has no top inset of its own.
               if (reminder) const VaultReminder(),
+              if (damaged) QuarantineNotice(top: !reminder),
               Expanded(
                 child: MediaQuery.removePadding(
                   context: context,
-                  removeTop: reminder,
+                  removeTop: reminder || damaged,
                   child: const Home(),
                 ),
               ),

@@ -10,6 +10,6 @@ fn main() {
  v.create(Data::Host(Host {label:"Public D7 backup fixture".into(),address:"backup.invalid".into(),..Default::default()})).unwrap();
  v.save_secret(SecretKind::Password,"Public fixture secret","fixture:binding","public D7 test secret").unwrap();
  let dir=std::path::Path::new("crates/openward-vault/tests/fixtures");
- std::fs::write(dir.join("vault-d7.owvault"),v.export_backup().unwrap()).unwrap();
- std::fs::write(dir.join("vault-d7.json"),v.export_json(b"Public D7 fixture password",true).unwrap().as_slice()).unwrap();
+ std::fs::write(dir.join("vault-d7.owvault"),v.export_backup().unwrap().data).unwrap();
+ std::fs::write(dir.join("vault-d7.json"),v.export_json(b"Public D7 fixture password",true).unwrap().data.as_slice()).unwrap();
 }

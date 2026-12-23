@@ -509,7 +509,8 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
     final s = widget.controller;
     final r = s.reconnecting;
     final at = s.reconnectAt;
-    final trying = at == null || DateTime.now().isAfter(at);
+    final waiting = s.awaitingUnlock;
+    final trying = !waiting && (at == null || DateTime.now().isAfter(at));
     final max = ref.read(openWardProvider).reconnectAttempts();
     final kept = switch (s.persistent?.state) {
       PersistenceKind.new_ || PersistenceKind.resumed => true,
@@ -532,7 +533,17 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
             links: const [LinkState.broken],
           );
     final Widget next;
-    if (!trying && r != null) {
+    if (waiting) {
+      next = Row(
+        children: [
+          Icon(Icons.lock_outline, size: 16, color: c.warn),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(l.awaitingUnlock, style: TextStyle(color: c.text)),
+          ),
+        ],
+      );
+    } else if (!trying && r != null && at != null) {
       final total = Duration(milliseconds: r.delayMs.toInt());
       final left = at.difference(DateTime.now());
       final secs = (left.inMilliseconds / 1000).ceil().clamp(0, 60);
@@ -649,7 +660,7 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
                           ref.read(tabsProvider.notifier).closeConnection(s),
                       child: Text(l.closeTab),
                     ),
-                    if (!trying) ...[
+                    if (!trying && !waiting) ...[
                       FilledButton(
                         key: const ValueKey('reconnect.now'),
                         onPressed: s.start,

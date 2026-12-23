@@ -85,6 +85,9 @@ impl Vault {
         }
         Ok(None)
     }
+    /// Saves the credential of `binding`, in place of the one saved for it
+    /// before. For what is found by its binding (a server's password, a
+    /// key's passphrase); a key is its own item ([`Self::create_secret`]).
     pub fn save_secret(
         &mut self,
         kind: SecretKind,
@@ -92,42 +95,54 @@ impl Vault {
         binding: &str,
         value: &str,
     ) -> Result<String> {
-        if label.len() > 1024
-            || binding.len() > 8192
-            || value.is_empty()
-            || value.len() > 1024 * 1024
-        {
-            return Err(Error::Invalid("invalid credential size"));
+        match self.find_secret(kind, binding)? {
+            Some(old) => {
+                self.update_secret(&old.info.id, label, value)?;
+                Ok(old.info.id)
+            }
+            None => self.create_secret(kind, label, binding, value),
         }
+    }
+    /// Stores a new secret, never over another: two keys can come from the
+    /// same file.
+    pub fn create_secret(
+        &mut self,
+        kind: SecretKind,
+        label: &str,
+        binding: &str,
+        value: &str,
+    ) -> Result<String> {
+        check_size(label, binding, value)?;
         self.local_data_key()?;
-        let old = self.find_secret(kind, binding)?.map(|s| s.info.id);
-        let extra = old
-            .as_ref()
-            .and_then(|id| id.parse::<ItemId>().ok())
-            .and_then(|id| self.items.get(&id))
-            .and_then(|i| match &i.body.data {
-                Data::Secret(s) => Some(s.extra.clone()),
-                _ => None,
-            })
-            .unwrap_or_default();
-        let data = Data::Secret(StoredSecret {
-            extra,
+        let id = self.create(Data::Secret(StoredSecret {
             kind,
             label: label.into(),
             binding: binding.into(),
             value: Zeroizing::new(value.into()),
-        });
-        let id = if let Some(id) = old {
-            let id = id
-                .parse::<ItemId>()
-                .map_err(|_| Error::Invalid("invalid credential id"))?;
-            let rev = self.item(id)?.rev;
-            self.update(id, rev, data)?;
-            id
-        } else {
-            self.create(data)?
-        };
+            extra: Default::default(),
+        }))?;
         Ok(id.to_string())
+    }
+    /// Changes the label and the value of the secret `id`, and of no other:
+    /// its binding does not tell it from another of the same origin.
+    pub fn update_secret(&mut self, id: &str, label: &str, value: &str) -> Result<()> {
+        self.local_data_key()?;
+        let id = id
+            .parse::<ItemId>()
+            .map_err(|_| Error::Invalid("invalid credential id"))?;
+        let item = self.item(id)?;
+        let Data::Secret(s) = &item.body.data else {
+            return Err(Error::Invalid("not a credential"));
+        };
+        check_size(label, &s.binding, value)?;
+        let rev = item.rev;
+        let data = Data::Secret(StoredSecret {
+            label: label.into(),
+            value: Zeroizing::new(value.into()),
+            ..s.clone()
+        });
+        self.update(id, rev, data)?;
+        Ok(())
     }
     pub fn delete_secret(&mut self, id: &str) -> Result<()> {
         self.secret(id)?;
@@ -138,9 +153,15 @@ impl Vault {
     }
     pub fn rename_secret(&mut self, id: &str, label: &str) -> Result<()> {
         let s = self.secret(id)?;
-        self.save_secret(s.info.kind, label, &s.info.binding, &s.value)?;
-        Ok(())
+        self.update_secret(id, label, &s.value)
     }
+}
+
+fn check_size(label: &str, binding: &str, value: &str) -> Result<()> {
+    if label.len() > 1024 || binding.len() > 8192 || value.is_empty() || value.len() > 1024 * 1024 {
+        return Err(Error::Invalid("invalid credential size"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -218,5 +239,54 @@ mod tests {
         assert_eq!(*v.secret(&id).unwrap().value, "replacement-TEST");
         v.delete_secret(&id).unwrap();
         assert!(v.secret_infos().unwrap().is_empty());
+    }
+
+    /// Two keys stored from the same file carry the same kind and origin:
+    /// changing one must not reach the other.
+    #[test]
+    fn renaming_a_secret_leaves_another_with_the_same_origin_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = Vault::create_encrypted(
+            &dir.path().join("vault.db"),
+            b"public password",
+            openward_crypto::password::KdfParams::new(65536, 1).unwrap(),
+        )
+        .unwrap();
+        let mut stored = |label: &str, value: &str| {
+            v.create(Data::Secret(StoredSecret {
+                kind: SecretKind::PrivateKey,
+                label: label.into(),
+                binding: "file:/fixture/id_ed25519".into(),
+                value: Zeroizing::new(value.into()),
+                extra: Default::default(),
+            }))
+            .unwrap()
+            .to_string()
+        };
+        let old = stored("old key", "old-value-TEST");
+        let new = stored("new key", "new-value-TEST");
+        v.rename_secret(&new, "renamed").unwrap();
+        v.rename_secret(&old, "archived").unwrap();
+        for (id, label, value) in [
+            (&old, "archived", "old-value-TEST"),
+            (&new, "renamed", "new-value-TEST"),
+        ] {
+            let s = v.secret(id).unwrap();
+            assert_eq!((s.info.label.as_str(), s.value.as_str()), (label, value));
+        }
+        // A vault that has two already keeps both, wherever it goes.
+        let copy = v.export_json(b"public password", true).unwrap().data;
+        let mut target = Vault::create_encrypted(
+            &dir.path().join("target.db"),
+            b"public password",
+            openward_crypto::password::KdfParams::new(65536, 1).unwrap(),
+        )
+        .unwrap();
+        let import = target
+            .prepare_restore(crate::backup::Snapshot::parse(&copy).unwrap())
+            .unwrap();
+        target.apply_restore(import).unwrap();
+        target.delete_secret(&new).unwrap();
+        assert_eq!(*target.secret(&old).unwrap().value, "old-value-TEST");
     }
 }

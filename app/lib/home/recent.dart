@@ -3,6 +3,7 @@
 // protected local storage owned by Rust, never synced.
 
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,6 +107,10 @@ class RecentNotifier extends Notifier<Recent> {
   @override
   Recent build() {
     _store = ref.watch(localDocumentsProvider);
+    return _read();
+  }
+
+  Recent _read() {
     try {
       final json = _store.read(LocalDocument.recent);
       if (json is Map) {
@@ -193,6 +198,32 @@ class RecentNotifier extends Notifier<Recent> {
     _save();
   }
 
+  bool _held = false;
+
+  /// Writes nothing until [reload]: the document on disk may open again
+  /// at any moment, with more than what is here.
+  void hold() => _held = true;
+
+  /// Reads the document again and adds what this run has that it does not.
+  void reload() {
+    _held = false;
+    final now = state;
+    final read = _read();
+    final been = {for (final e in now.connections) e.where};
+    state = Recent(
+      connections: [
+        ...now.connections,
+        ...read.connections.where((e) => !been.contains(e.where)),
+      ].take(limit).toList(),
+      actions: {
+        ...read.actions,
+        for (final MapEntry(:key, :value) in now.actions.entries)
+          key: max(value, read.actions[key] ?? 0),
+      },
+    );
+    _save();
+  }
+
   /// Forgets the connections (the actions' counts stay).
   void clear() {
     state = Recent(actions: state.actions);
@@ -200,7 +231,7 @@ class RecentNotifier extends Notifier<Recent> {
   }
 
   void _save() {
-    if (!_store.visible) return;
+    if (_held || !_store.visible) return;
     try {
       if (state.connections.isEmpty && state.actions.isEmpty) {
         _store.erase(LocalDocument.recent);

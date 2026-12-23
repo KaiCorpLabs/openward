@@ -33,6 +33,13 @@ struct Row {
     /// Informational, checked against the lossless CBOR if present.
     body: Option<Body>,
 }
+/// A copy of the vault, and what is not in it.
+pub struct Export<T> {
+    pub data: T,
+    /// Rows that did not open: they stay in the vault as they are, and out
+    /// of the copy.
+    pub left_out: usize,
+}
 type SnapshotRow = (ItemId, u64, Zeroizing<Vec<u8>>, Option<Body>);
 pub struct Snapshot {
     rows: Vec<SnapshotRow>,
@@ -51,6 +58,7 @@ pub struct Import {
     metadata: Vec<u8>,
     items: HashMap<ItemId, Item>,
     unreadable: usize,
+    unknown: usize,
     clock: u64,
 }
 fn hex(bytes: &[u8]) -> Zeroizing<String> {
@@ -159,7 +167,9 @@ impl Snapshot {
     }
 }
 impl Vault {
-    fn snapshot_json(&mut self) -> Result<Zeroizing<Vec<u8>>> {
+    /// Every row that opens and carries this device's signature. The rest
+    /// are counted, not copied: what they hold is not known.
+    fn snapshot_json(&mut self) -> Result<Export<Zeroizing<Vec<u8>>>> {
         let h = self.store.header.as_ref().ok_or(Error::Locked)?;
         let keys = self.store.keys.as_ref().ok_or(Error::Locked)?;
         let signer = h.certificate().verify(h.account(), h.device_id())?;
@@ -172,40 +182,57 @@ impl Vault {
             [],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
+        // What was set aside takes no room in the copy.
+        let count = count - self.aside.len() as i64;
+        let size = size - self.aside.iter().map(|a| a.bytes as i64).sum::<i64>();
         if total > backup::MAX_PAYLOAD
             || count > MAX_ITEMS as i64
             || size > backup::MAX_PAYLOAD as i64
         {
             return Err(openward_crypto::Error::Limit.into());
         }
-        for (id, revision, bytes) in self.store.rows()? {
+        let mut left_out = 0;
+        for row in self.store.rows()? {
             if items.len() == MAX_ITEMS {
                 return Err(openward_crypto::Error::Limit.into());
             }
-            let envelope = Envelope::from_bytes(&bytes)?;
-            if envelope.header().device != h.device_id() {
-                return Err(Error::Invalid("unknown backup writer"));
-            }
-            let clear = Envelope::open_received(
-                &bytes,
-                Slot {
-                    vault: h.vault_id(),
-                    item: *id.as_bytes(),
-                    key_gen: h.generation(),
-                },
-                key,
-                &signer,
-            )?;
-            let (_, raw) = plaintext::body(&clear)?;
+            let read = || -> Result<_> {
+                let (Some(id), true, Some(bytes)) = (row.id, row.filed, &row.envelope) else {
+                    return Err(Error::Invalid("invalid encrypted row routing"));
+                };
+                if row.rev == 0 {
+                    return Err(Error::Invalid("invalid revision"));
+                }
+                let envelope = Envelope::from_bytes(bytes)?;
+                if envelope.header().device != h.device_id() {
+                    return Err(Error::Invalid("unknown backup writer"));
+                }
+                let clear = Envelope::open_received(
+                    bytes,
+                    Slot {
+                        vault: h.vault_id(),
+                        item: *id.as_bytes(),
+                        key_gen: h.generation(),
+                    },
+                    key,
+                    &signer,
+                )?;
+                let (_, raw) = plaintext::body(&clear)?;
+                let body = decode_body(raw)?;
+                Ok((id, row.rev, Zeroizing::new(raw.to_vec()), body))
+            };
+            let Ok((id, revision, raw, body)) = read() else {
+                left_out += 1;
+                continue;
+            };
             total = total.saturating_add(raw.len() * 4 + 256);
             if total > backup::MAX_PAYLOAD {
                 return Err(openward_crypto::Error::Limit.into());
             }
-            let body = decode_body(raw)?;
             items.push(Row {
                 id: id.to_string(),
                 revision,
-                body_cbor_hex: hex(raw),
+                body_cbor_hex: hex(&raw),
                 body: body.filter(|b| {
                     serde_json::to_vec(b)
                         .ok()
@@ -228,31 +255,37 @@ impl Vault {
             return Err(openward_crypto::Error::Limit.into());
         }
         Snapshot::parse(&bytes)?;
-        Ok(bytes)
+        Ok(Export {
+            data: bytes,
+            left_out,
+        })
     }
     /// Cleartext export always requires independent current-password proof.
     pub fn export_json(
         &mut self,
         password: &[u8],
         acknowledged: bool,
-    ) -> Result<Zeroizing<Vec<u8>>> {
+    ) -> Result<Export<Zeroizing<Vec<u8>>>> {
         if !acknowledged {
             return Err(Error::Invalid("acknowledge plaintext export"));
         }
         self.verify_password(password)?;
         self.snapshot_json()
     }
-    pub fn export_backup(&mut self) -> Result<Vec<u8>> {
-        let clear = self.snapshot_json()?;
+    pub fn export_backup(&mut self) -> Result<Export<Vec<u8>>> {
+        let Export {
+            data: clear,
+            left_out,
+        } = self.snapshot_json()?;
         let recovery = self.verified_backup_recovery()?;
         let header = self.store.header.as_ref().ok_or(Error::Locked)?;
-        backup::seal(
+        let data = backup::seal(
             header,
             &recovery,
             &self.store.keys.as_ref().ok_or(Error::Locked)?.vault,
             &clear,
-        )
-        .map_err(Into::into)
+        )?;
+        Ok(Export { data, left_out })
     }
     pub fn empty_for_restore(&self) -> Result<()> {
         if self.is_device_only()? {
@@ -283,8 +316,11 @@ impl Vault {
             .iter()
             .filter_map(|r| r.3.as_ref().map(|b| (r.0, &b.data)))
             .collect();
+        // A copy made without some damaged rows still refers to them: those
+        // references stay as they are, and fail when they are used. What is
+        // in the copy must be of the right type.
         for (id, data) in &incoming {
-            self.validate(*id, data, &incoming)?;
+            self.validate_references(*id, data, &incoming, |_| true)?;
         }
         let h = self.store.header.as_ref().ok_or(Error::Locked)?;
         let keys = self.store.keys.as_ref().ok_or(Error::Locked)?;
@@ -292,6 +328,7 @@ impl Vault {
         let mut rows = Vec::new();
         let mut items = HashMap::new();
         let mut unreadable = 0;
+        let mut unknown = 0;
         for (id, revision, raw, body) in snapshot.rows {
             clock = crate::migration::next_clock(clock)?;
             let clear = Zeroizing::new(plaintext::snapshot(&raw, clock)?);
@@ -334,6 +371,7 @@ impl Vault {
                 );
             } else {
                 unreadable += 1;
+                unknown += usize::from(Body::from_cbor(&raw).is_err());
             }
         }
         clock = crate::migration::next_clock(clock)?;
@@ -370,6 +408,7 @@ impl Vault {
             metadata,
             items,
             unreadable,
+            unknown,
             clock,
         })
     }
@@ -417,6 +456,7 @@ impl Vault {
         tx.commit()?;
         self.items = import.items;
         self.unreadable = import.unreadable;
+        self.unknown = import.unknown;
         self.store.clock = import.clock;
         if let Some(wake) = &self.on_change {
             wake();
@@ -467,12 +507,13 @@ mod tests {
                 .export_json(b"Public D7 fixture password", false)
                 .is_err()
         );
-        let archive = source.export_backup().unwrap();
+        let archive = source.export_backup().unwrap().data;
         assert!(!archive.windows(12).any(|w| w == b"private host"));
         let source_header = source.store.header.as_ref().unwrap().to_bytes();
         let json = source
             .export_json(b"Public D7 fixture password", true)
-            .unwrap();
+            .unwrap()
+            .data;
         assert!(
             std::str::from_utf8(&json)
                 .unwrap()
@@ -566,7 +607,8 @@ mod tests {
         target.apply_restore(prepared).unwrap();
         let restored = target
             .export_json(b"Public D7 fixture password", true)
-            .unwrap();
+            .unwrap()
+            .data;
         let decoded: Document = serde_json::from_slice(&restored).unwrap();
         assert_eq!(
             unhex(&decoded.items[0].body_cbor_hex).unwrap().as_slice(),
@@ -590,7 +632,8 @@ mod tests {
             .unwrap();
         let json = source
             .export_json(b"Public D7 fixture password", true)
-            .unwrap();
+            .unwrap()
+            .data;
         let mut bad: serde_json::Value = serde_json::from_slice(&json).unwrap();
         bad["version"] = 2.into();
         assert!(Snapshot::parse(&serde_json::to_vec(&bad).unwrap()).is_err());

@@ -200,6 +200,7 @@ fn outcome(rx: &Receiver<Event>) -> (Result<Connected, Option<Failure>>, Vec<Pro
             | Event::Started { .. }
             | Event::Route { .. }
             | Event::Reconnecting { .. }
+            | Event::AwaitingUnlock { .. }
             | Event::Health(_)
             | Event::Hops { .. }
             | Event::HostsChanged { .. }
@@ -2748,6 +2749,63 @@ fn encrypt_fixture(f: &Fixture) {
         .complete_setup(groups[3], groups[12])
         .unwrap();
 }
+/// A terminal and the SFTP browser on its connection, cut with the vault
+/// locked: both wait for it, spending no attempt, and are back once it opens.
+#[test]
+fn a_cut_with_the_vault_locked_waits_for_it_in_the_terminal_and_sftp() {
+    let f = Fixture::new(servers!());
+    encrypt_fixture(&f);
+    let host = f.host(
+        "bastion",
+        "127.0.0.1",
+        BASTION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519"),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    let (term, shell) = f.connect(host, |_| Answer::Cancel);
+    outcome(&shell).0.unwrap();
+    let (_sftp, files) = f.sftp(host, |_| Answer::Cancel);
+    outcome(&files).0.unwrap();
+    // The core still takes input: it is the UI that is held back.
+    f.app.lock_vault().unwrap();
+    cut_bastion(&term);
+    let until = |rx: &Receiver<Event>, wanted: fn(&Event) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let event = rx.recv_timeout(left).expect("nothing in 20 s");
+            if wanted(&event) {
+                return;
+            }
+            assert!(
+                !matches!(event, Event::Closed { .. } | Event::Reconnecting { .. }),
+                "{event:?}"
+            );
+        }
+    };
+    for rx in [&shell, &files] {
+        until(rx, |e| matches!(e, Event::AwaitingUnlock { .. }));
+    }
+    std::thread::sleep(Duration::from_secs(3));
+    for rx in [&shell, &files] {
+        let more: Vec<_> = rx.try_iter().collect();
+        assert!(more.is_empty(), "tried while locked: {more:?}");
+    }
+    f.app
+        .security()
+        .unlock(b"Meteor-7-Parchment-Unfurl-Quartz-92!")
+        .unwrap();
+    for rx in [&shell, &files] {
+        until(rx, |e| matches!(e, Event::Connected(_)));
+    }
+    term.text("echo back-$((6*7))\n");
+    wait_for(&term, "back-42");
+}
+
 fn remember(value: &str) -> Answer {
     Answer::Remember(vec![Zeroizing::new(value.into())])
 }

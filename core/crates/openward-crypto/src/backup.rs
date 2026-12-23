@@ -66,7 +66,7 @@ pub fn open(bytes: &[u8], credential: &[u8], use_kit: bool) -> Result<Zeroizing<
     let recovery = UnlockBox::from_bytes(recovery)?;
     let keys = if use_kit {
         let kit =
-            RecoveryKit::parse(std::str::from_utf8(credential).map_err(|_| Error::Encoding)?)?;
+            RecoveryKit::parse(std::str::from_utf8(credential).map_err(|_| Error::Credential)?)?;
         recovery.open(&header, kit.secret(), Purpose::Recovery)?
     } else {
         header.unlock(credential)?

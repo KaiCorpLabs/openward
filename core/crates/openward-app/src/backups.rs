@@ -70,20 +70,28 @@ fn install(file: tempfile::NamedTempFile, path: &Path) -> vault::Result<()> {
     Ok(())
 }
 impl App {
+    /// Writes a copy of the vault to a new file. Returns how many rows did
+    /// not open, and so are not in it.
     pub fn export_vault_backup(
         &self,
         path: &Path,
         format: Format,
         password: Zeroizing<String>,
         acknowledge_plaintext: bool,
-    ) -> vault::Result<()> {
+    ) -> vault::Result<usize> {
         let gate = self.security().gate();
         let epoch = gate.ticket()?;
-        let bytes = match format {
-            Format::Encrypted => Zeroizing::new(self.vault().export_backup()?),
-            Format::Json => self
-                .vault()
-                .export_json(password.as_bytes(), acknowledge_plaintext)?,
+        let (bytes, left_out) = match format {
+            Format::Encrypted => {
+                let copy = self.vault().export_backup()?;
+                (Zeroizing::new(copy.data), copy.left_out)
+            }
+            Format::Json => {
+                let copy = self
+                    .vault()
+                    .export_json(password.as_bytes(), acknowledge_plaintext)?;
+                (copy.data, copy.left_out)
+            }
         };
         gate.check(epoch)?;
         let staged = stage(path, &bytes)?;
@@ -91,7 +99,8 @@ impl App {
         if access.epoch() != epoch {
             return Err(vault::Error::Locked);
         }
-        install(staged, path)
+        install(staged, path)?;
+        Ok(left_out)
     }
     pub fn preview_vault_backup(
         &self,

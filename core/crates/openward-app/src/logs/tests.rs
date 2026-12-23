@@ -113,6 +113,26 @@ fn deleting_all_works_with_no_readable_entries_and_can_retry_partial_failures() 
     assert!(logs.list().is_empty());
 }
 
+/// The key goes last: while a file of the recording is still there, it is
+/// what reads it.
+#[test]
+fn a_recording_keeps_its_key_until_its_other_files_are_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let id = crate::vault::proto::ItemId::new().to_string();
+    let key = dir.path().join(format!("{id}.key"));
+    let cast = dir.path().join(format!("{id}.cast.gz"));
+    fs::write(&key, "wrapped key").unwrap();
+    // A directory in its place: it does not go as a file does.
+    fs::create_dir(&cast).unwrap();
+    fs::write(cast.join("in the way"), "").unwrap();
+    assert!(logs.remove_files(&id).is_err());
+    assert_eq!(fs::read(&key).unwrap(), b"wrapped key");
+    fs::remove_dir_all(&cast).unwrap();
+    logs.remove_files(&id).unwrap();
+    assert!(!key.exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn deleting_an_orphan_symlink_unlinks_only_the_managed_name() {

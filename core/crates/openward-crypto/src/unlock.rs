@@ -99,7 +99,7 @@ impl UnlockBox {
                         aad: &self.prefix(),
                     },
                 )
-                .map_err(|_| Error::Authentication)?,
+                .map_err(|_| Error::Credential)?,
         );
         header.restore_keys(&clear)
     }
@@ -164,9 +164,11 @@ impl RecoveryKit {
         }
         text
     }
+    /// Text that is not a kit, or was copied with a mistake, is a wrong
+    /// credential like any other.
     pub fn parse(text: &str) -> Result<Self, Error> {
         if text.len() > 256 || !text.is_ascii() {
-            return Err(Error::Limit);
+            return Err(Error::Credential);
         }
         let compact = Zeroizing::new(
             text.chars()
@@ -176,20 +178,20 @@ impl RecoveryKit {
         );
         let parts: Vec<_> = compact.split('-').collect();
         if parts.len() != 18 || parts[0] != "OWRK1" || parts[17].len() != 8 {
-            return Err(Error::Encoding);
+            return Err(Error::Credential);
         }
         let mut key = Zeroizing::new([0; 32]);
         for (i, p) in parts[1..17].iter().enumerate() {
             if p.len() != 4 {
-                return Err(Error::Encoding);
+                return Err(Error::Credential);
             }
-            key[i * 2] = u8::from_str_radix(&p[..2], 16).map_err(|_| Error::Encoding)?;
-            key[i * 2 + 1] = u8::from_str_radix(&p[2..], 16).map_err(|_| Error::Encoding)?;
+            key[i * 2] = u8::from_str_radix(&p[..2], 16).map_err(|_| Error::Credential)?;
+            key[i * 2 + 1] = u8::from_str_radix(&p[2..], 16).map_err(|_| Error::Credential)?;
         }
         let kit = Self(key);
-        let checksum = u32::from_str_radix(parts[17], 16).map_err(|_| Error::Encoding)?;
+        let checksum = u32::from_str_radix(parts[17], 16).map_err(|_| Error::Credential)?;
         if checksum.to_be_bytes() != kit.checksum() {
-            return Err(Error::Authentication);
+            return Err(Error::Credential);
         }
         Ok(kit)
     }

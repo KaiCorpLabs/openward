@@ -276,7 +276,11 @@ impl OpenWard {
                         id: id.to_string(),
                         label: h.label.clone(),
                         address: h.address.clone(),
-                        group_id: h.group.map(|g| g.to_string()),
+                        // One whose group does not open is shown on its own.
+                        group_id: h
+                            .group
+                            .filter(|g| vault.group(*g).is_ok())
+                            .map(|g| g.to_string()),
                         tags: h.tags.clone(),
                         user: settings.user.unwrap_or_else(|| local_user.clone()),
                         port: settings.port.unwrap_or(22),
@@ -311,7 +315,10 @@ impl OpenWard {
                 .map(|(id, g)| GroupView {
                     id: id.to_string(),
                     name: g.name.clone(),
-                    parent_id: g.parent.map(|p| p.to_string()),
+                    parent_id: g
+                        .parent
+                        .filter(|p| vault.group(*p).is_ok())
+                        .map(|p| p.to_string()),
                     environment: vault
                         .inherited(Some(id), None)
                         .ok()

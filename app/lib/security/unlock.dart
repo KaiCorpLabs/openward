@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
@@ -10,6 +11,7 @@ import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/umbral.dart';
 import '../window/chrome.dart';
+import '../src/rust/api/app.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart';
 import 'state.dart';
@@ -126,25 +128,10 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
       } else {
         await app.unlockVault(password: password.text);
       }
-    } on VaultError catch (failure) {
+    } on Object catch (failure) {
       if (mounted) {
-        setState(
-          () => error = failure.kind == VaultErrorKind.storage
-              ? context.l10n.vaultLocalDataError
-              : app.vaultNeedsPassword()
-              ? context.l10n.vaultDeviceError
-              : context.l10n.vaultAuthError,
-        );
-      }
-    } on Object {
-      if (mounted) {
-        setState(
-          () => error = app.vaultNeedsPassword()
-              ? context.l10n.vaultDeviceError
-              : native
-              ? context.l10n.vaultNativeError
-              : context.l10n.vaultAuthError,
-        );
+        final text = _why(app, failure, native: native);
+        setState(() => error = text);
       }
     } finally {
       if (mounted) {
@@ -155,6 +142,24 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
         });
       }
     }
+  }
+
+  /// What the vault said: a password that is not the right one is not data
+  /// that is damaged, and neither is a system that does not hand its key.
+  String _why(OpenWard app, Object failure, {required bool native}) {
+    final l = context.l10n;
+    if (isVaultError(failure, VaultErrorKind.storage)) {
+      return l.vaultLocalDataError;
+    }
+    if (app.vaultNeedsPassword()) return l.vaultDeviceError;
+    if (native) return l.vaultNativeError;
+    if (!isVaultError(failure, VaultErrorKind.credential)) {
+      return l.vaultAuthError;
+    }
+    if (kit) return l.vaultWrongKit;
+    return ref.read(securityProvider).recoveryAvailable
+        ? '${l.vaultWrongPassword} ${l.vaultWrongPasswordTryKit}'
+        : l.vaultWrongPassword;
   }
 
   @override

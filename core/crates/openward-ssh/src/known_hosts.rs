@@ -43,6 +43,10 @@ pub enum Verdict {
     BadCertificate(CertProblem),
     /// The key, or the CA that signed it, is marked `@revoked`.
     Revoked,
+    /// Listed or certified, but not pinned by this client while it is
+    /// missing trust records ([`KnownHosts::in_doubt`]): one of those may
+    /// say that the key was replaced or revoked. To be confirmed.
+    Unconfirmed,
 }
 
 /// Why a host certificate does not check out.
@@ -130,6 +134,7 @@ enum Patterns {
 pub struct KnownHosts {
     entries: Vec<Entry>,
     local_pins: Vec<Entry>,
+    in_doubt: bool,
     pub unknown: Unknown,
 }
 
@@ -222,6 +227,7 @@ impl KnownHosts {
         Self {
             entries: Vec::new(),
             local_pins: Vec::new(),
+            in_doubt: false,
             unknown,
         }
     }
@@ -259,6 +265,16 @@ impl KnownHosts {
                 key: l.key,
             })
             .collect();
+        self
+    }
+
+    /// This client knows that some of its trust records cannot be read: a
+    /// pin, a change or a revocation may be among them. Until that is
+    /// settled only a key that is pinned ([`Self::with_local_pins`]) is
+    /// trusted as it was; anything else that would be is
+    /// [`Verdict::Unconfirmed`], and what is refused still is.
+    pub fn in_doubt(mut self, doubt: bool) -> Self {
+        self.in_doubt = doubt;
         self
     }
 
@@ -303,6 +319,29 @@ impl KnownHosts {
     }
 
     pub fn check(&mut self, host: &str, port: u16, offered: &PublicKeyOrCertificate) -> Verdict {
+        let verdict = self.listed_verdict(host, port, offered);
+        let subject = match offered {
+            PublicKeyOrCertificate::Certificate(cert) => cert.public_key(),
+            PublicKeyOrCertificate::PublicKey { key, .. } => key.key_data(),
+        };
+        let spec = host_spec(host, port);
+        let pinned = || {
+            self.local_pins
+                .iter()
+                .any(|p| p.patterns.matches(&spec) && same_key(p.key.key_data(), subject))
+        };
+        if self.in_doubt && verdict.trusted() && !pinned() {
+            return Verdict::Unconfirmed;
+        }
+        verdict
+    }
+
+    fn listed_verdict(
+        &mut self,
+        host: &str,
+        port: u16,
+        offered: &PublicKeyOrCertificate,
+    ) -> Verdict {
         let spec = host_spec(host, port);
         let revoked = match offered {
             PublicKeyOrCertificate::Certificate(cert) => {
@@ -953,6 +992,62 @@ mod tests {
         assert!(!all[1].matches("web", 22));
         assert_eq!(all[2].marker, Some(Marker::CertAuthority));
         assert!(all[2].text.starts_with("@cert-authority"));
+    }
+
+    /// While records are missing, only a key pinned here keeps its trust:
+    /// the rest is confirmed, and what was refused stays refused.
+    #[test]
+    fn in_doubt_only_a_pinned_key_keeps_its_trust() {
+        use russh::keys::PrivateKey;
+        use russh::keys::ssh_key::certificate::Builder;
+        use russh::keys::ssh_key::private::Ed25519Keypair;
+
+        let file = format!("h {KEY}\n");
+        let doubted = |text: &str| KnownHosts::parse(text, Unknown::Reject).in_doubt(true);
+        // The user's own file is not this client's word.
+        let mut listed = doubted(&file);
+        assert_eq!(listed.check("h", 22, &offered(KEY)), Verdict::Unconfirmed);
+        assert!(!Verdict::Unconfirmed.trusted());
+        // Nor is a key never seen, whatever the policy.
+        let mut learning = KnownHosts::new(Unknown::Learn).in_doubt(true);
+        assert!(!learning.check("h", 22, &offered(KEY)).trusted());
+
+        // Pinned here: as always. Another host's pin says nothing of it.
+        let mut pinned = doubted(&file).with_local_pins(&file);
+        assert_eq!(pinned.check("h", 22, &offered(KEY)), Verdict::Known);
+        let mut elsewhere = doubted(&file).with_local_pins(&format!("other {KEY}\n"));
+        assert_eq!(
+            elsewhere.check("h", 22, &offered(KEY)),
+            Verdict::Unconfirmed
+        );
+
+        // Refused before, refused now.
+        assert_eq!(pinned.check("h", 22, &offered(OTHER)), Verdict::Changed);
+        assert_eq!(pinned.check("new", 22, &offered(KEY)), Verdict::Unknown);
+        let mut revoked = doubted(&format!("{file}@revoked * {KEY}\n")).with_local_pins(&file);
+        assert_eq!(revoked.check("h", 22, &offered(KEY)), Verdict::Revoked);
+
+        // What a CA vouches for is confirmed too: its revocation may be
+        // what is missing.
+        let key = |seed| PrivateKey::from(Ed25519Keypair::from_seed(&[seed; 32]));
+        let (ca, server) = (key(1), key(2));
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let subject = server.public_key().key_data().clone();
+        let mut b = Builder::new([7; 16], subject, now - 60, now + 3600).unwrap();
+        b.cert_type(CertType::Host).unwrap();
+        b.valid_principal("h").unwrap();
+        let cert = PublicKeyOrCertificate::Certificate(b.sign(&ca).unwrap());
+        let authority = format!(
+            "@cert-authority * {}\n",
+            ca.public_key().to_openssh().unwrap()
+        );
+        let mut certified = doubted(&authority);
+        assert_eq!(certified.check("h", 22, &cert), Verdict::Unconfirmed);
+        let mut settled = KnownHosts::parse(&authority, Unknown::Reject);
+        assert!(settled.check("h", 22, &cert).trusted());
     }
 
     #[test]

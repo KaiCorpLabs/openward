@@ -9,10 +9,12 @@ import '../core/providers.dart';
 import '../history/history.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/security.dart';
+import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../ui/tokens.dart';
 import 'state.dart';
 import 'credentials.dart';
 import 'backups.dart';
+import 'quarantine.dart';
 import 'recovery.dart';
 import 'unlock.dart';
 
@@ -81,6 +83,7 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l.vaultScope),
+          const QuarantineSection(),
           if (view.phase == VaultPhase.legacy || deviceOnly) ...[
             const SizedBox(height: 12),
             Text(l.vaultCloseSessions),
@@ -326,8 +329,14 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
           qr = modules;
         });
       }
-    } on Object {
-      if (mounted) setState(() => error = context.l10n.vaultSetupError);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(
+          () => error = isVaultError(e, VaultErrorKind.credential)
+              ? context.l10n.vaultWrongPassword
+              : context.l10n.vaultSetupError,
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

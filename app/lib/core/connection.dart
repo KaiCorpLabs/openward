@@ -56,6 +56,13 @@ abstract class ConnectionController extends ChangeNotifier {
   ReconnectingView? reconnecting;
   DateTime? reconnectAt;
 
+  /// It went away with the vault locked: it comes back by itself once
+  /// that is unlocked, and nothing is tried until then.
+  bool get awaitingUnlock =>
+      phase == Phase.reconnecting &&
+      stage == null &&
+      (reconnecting?.awaitingUnlock ?? false);
+
   /// It got as far as working at least once: what it shows is worth
   /// keeping on view.
   bool everConnected = false;
@@ -228,9 +235,9 @@ abstract class ConnectionController extends ChangeNotifier {
         phase = Phase.reconnecting;
         reconnecting = r;
         stage = null;
-        reconnectAt = DateTime.now().add(
-          Duration(milliseconds: r.delayMs.toInt()),
-        );
+        reconnectAt = r.awaitingUnlock
+            ? null
+            : DateTime.now().add(Duration(milliseconds: r.delayMs.toInt()));
       case SessionEventKind.started:
         phase = Phase.running;
         everConnected = true;

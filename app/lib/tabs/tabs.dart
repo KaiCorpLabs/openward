@@ -21,6 +21,7 @@ import '../snippets/snippets.dart'
         snippetsProvider,
         prepareStartupSnippet,
         reviewSnippetCommands;
+import '../src/rust/api/app.dart' show OpenWard;
 import '../src/rust/api/session.dart' show PersistenceKind;
 import '../src/rust/api/vault.dart';
 import '../terminal/controller.dart';
@@ -352,6 +353,16 @@ class TabsNotifier extends Notifier<TabsState> {
     }
   }
 
+  /// Whether `hostId`'s sessions stay in tmux; null when that cannot be
+  /// told because it, its group or its identity is damaged.
+  bool? _persists(OpenWard app, String hostId) {
+    try {
+      return app.host(id: hostId).effective.persistentSession == true;
+    } on VaultError catch (e) {
+      return e.kind == VaultErrorKind.damaged ? null : false;
+    }
+  }
+
   void _trackTmux(TerminalController c) {
     if (!_live.contains(c)) return;
     final p = c.persistent;
@@ -363,7 +374,7 @@ class TabsNotifier extends Notifier<TabsState> {
       final app = ref.read(openWardProvider);
       if (!vaultVisible(app.securityState()) ||
           ref.read(libraryProvider).host(c.hostId!) == null ||
-          app.host(id: c.hostId!).effective.persistentSession != true) {
+          _persists(app, c.hostId!) != true) {
         return;
       }
       c.savedTmux = p.session;
@@ -396,12 +407,17 @@ class TabsNotifier extends Notifier<TabsState> {
       final library = ref.read(libraryProvider);
       final restore = <(HostView, String)>[];
       final open = {for (final c in state.sessions) c.savedTmux};
+      var damaged = false;
       for (final entry in saved.entries) {
         if (open.contains(entry.key)) continue;
+        final persists = _persists(app, entry.value);
+        if (persists == null) {
+          // Set aside is not deleted: it may open at another try.
+          damaged = true;
+          continue;
+        }
         final host = library.host(entry.value);
-        if (host == null ||
-            host.protocol != ProtocolKind.ssh ||
-            app.host(id: host.id).effective.persistentSession != true) {
+        if (host == null || host.protocol != ProtocolKind.ssh || !persists) {
           _tmuxChanges[entry.key] = null;
           continue;
         }
@@ -415,7 +431,7 @@ class TabsNotifier extends Notifier<TabsState> {
             ),
           ),
       ], front: state.current);
-      _restoredSsh = true;
+      _restoredSsh = !damaged;
       _flushTmux();
     } catch (e, stack) {
       reportUncaught(e, stack);

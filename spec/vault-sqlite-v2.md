@@ -79,6 +79,86 @@ backups are not deleted implicitly. Locking consumes the unlocked Vault and drop
 its index and key owners; LockedVault contains neither. D6 still owns the broader
 audit of typed secret copies and derived data outside the vault.
 
+## Rows set aside
+
+Approved 2026-12-22. Before, one row that did not authenticate kept the whole
+vault closed.
+
+The header and the private metadata are what says that the keys are the right
+ones. If either is damaged, missing or not authentic the vault stays locked, as
+always. Once both open, each row of `items` stands on its own: one that does not
+open is **set aside** and the others load. A row is set aside when
+
+- it is **malformed**: its `vault_id`, `item_id` or `head_rev` is not a valid one
+  for this vault, or its envelope is not one of this format; or
+- it is **unauthenticated**: its envelope is well formed but its tag fails for
+  this vault, item and generation. An envelope moved from another row and a
+  cleartext one in an encrypted vault are both this.
+
+It is identified by its SQLite `rowid`, because the item id may be the damage. It
+is not decrypted, not deleted and not rewritten. Its item id, when it has one,
+stays taken: no new item can replace it. A row that is authentic but of a type
+or version this reader does not know is not damage: it still counts as unreadable
+and is kept, as before.
+
+**Nothing goes on without it.** A host whose group, identity or jump is set aside
+does not resolve to what is left: resolving it fails and names the damaged
+item. Falling back would log in as someone else or skip a jump. Items that
+already refer to it can still be edited and keep the reference; a new reference
+to it is refused.
+
+**Retry** reads those rows again and loads the ones that open. **Discard** deletes
+the chosen rows in one transaction, after reading them again and keeping any that
+opens. In the same transaction what referred to them is left as if they had been
+deleted: hosts and groups move to the top level and inherit their identity, and a
+host's tunnels go with it. If a discarded row had no readable item id, the same
+is done with references that point to no row. A route that jumps through a
+discarded host is left as it is, and fails: connecting straight to the target is
+not a choice to make for the user.
+
+**Copies** are made with the rest and say how many rows they leave out; see
+[Vault backup v1](vault-backup-v1.md#rows-left-out).
+
+The migration of a format-1 vault is stricter and does not change: any row it
+cannot read aborts it.
+
+### Host keys in doubt
+
+A known or a revoked host key is an item like any other, so a row that is set
+aside, or an authentic one whose type cannot be told, may be one. Taking a host
+whose record was lost for a new one would accept a changed or revoked key
+without a word. While there is any such row, the vault is **in doubt** and only
+a key pinned in OpenWard (a readable known-host item that is not a revocation) is
+trusted as usual:
+
+| The key offered | Not in doubt | In doubt |
+|---|---|---|
+| Pinned in OpenWard | Connects | Connects |
+| Trusted by `~/.ssh/known_hosts` or a CA there | Connects | Asks, under any policy |
+| Not known, “Ask” | Asks | Asks, and says why |
+| Not known, “Accept new” | Accepted and pinned | Asks |
+| Not known, “Strict” | Refused | Refused |
+| Changed, or revoked | Refused | Refused |
+
+Answering yes pins the key, so each host is asked about once. The question says
+that a damaged record could be the key of that host or its revocation. The doubt
+ends when nothing is left aside. Discarding also ends it, which is why its
+confirmation warns that a host whose key was lost becomes a new one.
+
+Two cases stay outside. A revocation that was lost while the same key is also
+pinned and readable still connects: nothing says that it existed. And a row
+deleted outright, instead of damaged, leaves no trace: the item count is not
+authenticated in this format.
+
+### Several secrets with one binding
+
+A stored private key belongs to its item id, not to the file it came from.
+Renaming a key, or changing its passphrase, updates that item. Storing a key
+always creates an item, also when another one has the same `SecretKind` and
+binding. Vaults from versions that looked them up by binding may hold several:
+all are kept and listed, each with its own id, and none is merged. Passwords and
+passphrases are still replaced by binding: they are answers to one question.
+
 ## Evidence
 
 Tests cover vaults written by tags 0.3.0/0.3.1, an actual frozen old reader,

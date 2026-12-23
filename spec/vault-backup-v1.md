@@ -39,6 +39,27 @@ changes only after commit. An invalid file, changed preview, stale lock epoch,
 occupied destination or disk failure leaves destination data intact. Unknown items
 are counted as unreadable and retained; they are never omitted silently.
 
+## Rows left out
+
+Approved 2026-12-22. A vault with damaged rows can be copied: the copy has every
+row that opens and carries the signature of this device, and the export returns
+**how many were left out**. The app says it before, from the rows already set
+aside, and after, with that number. They stay in the source as they are.
+
+An export verifies more than unlocking does: unlocking checks the authenticated
+encryption, an export also checks the signature. A row whose signature alone is
+bad works in the app and is counted here. The header, the private metadata and
+the recovery wrapper get no such leniency: if they do not verify there is no copy.
+
+Neither format records that rows are missing. A copy is not marked as partial, so
+the number has to be read when it is made. Restoring accepts references to items
+that are not in the copy; they stay as they were and fail when used, as they did
+in the source. A reference to an item that is there must still have the right type.
+
+A wrong password or kit is reported as such, for the master password asked before
+a JSON export and for the factors of a copy. A right one over a damaged file
+is reported as damage.
+
 ## Encrypted `.owvault`: OWVA1
 
 All integers are unsigned big endian. No filename/path participates in the format,

@@ -32,13 +32,15 @@ impl From<Preview> for BackupPreview {
     }
 }
 impl OpenWard {
+    /// Returns how many records are not in the copy: the ones set aside,
+    /// and any other that does not verify.
     pub fn export_vault_backup(
         &self,
         path: String,
         format: BackupFormat,
         password: String,
         acknowledge_plaintext: bool,
-    ) -> Result<(), VaultError> {
+    ) -> Result<u32, VaultError> {
         self.app
             .export_vault_backup(
                 std::path::Path::new(&path),
@@ -49,6 +51,7 @@ impl OpenWard {
                 Zeroizing::new(password),
                 acknowledge_plaintext,
             )
+            .map(|left_out| left_out as u32)
             .map_err(Into::into)
     }
     pub fn preview_vault_backup(

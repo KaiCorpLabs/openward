@@ -184,7 +184,7 @@ mod tests {
         v.lock_in_place().unwrap();
         assert!(v.unlock_in_place(&key).is_err());
         v.unlock_in_place(b"new password").unwrap();
-        let backup = v.export_backup().unwrap();
+        let backup = v.export_backup().unwrap().data;
         v.lock_in_place().unwrap();
         v.unlock_recovery(&kit).unwrap();
         assert_eq!(v.hosts()[0].1.address, "d8.invalid");

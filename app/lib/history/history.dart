@@ -133,6 +133,10 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
   List<HistoryEntry> build() {
     _store = ref.watch(localDocumentsProvider);
     ref.onDispose(flush);
+    return _read();
+  }
+
+  List<HistoryEntry> _read() {
     try {
       final json = _store.read(LocalDocument.history);
       if (json is Map && json['commands'] is List) {
@@ -177,6 +181,29 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
     _save();
   }
 
+  bool _held = false;
+
+  /// Writes nothing until [reload]: the document on disk may open again
+  /// at any moment, with more than what is here.
+  void hold() => _held = true;
+
+  /// Reads the document again and adds what this run has that it does not.
+  void reload() {
+    _held = false;
+    final now = state;
+    final read = _read();
+    if (read.isNotEmpty) {
+      final ran = {for (final e in now) (e.where, e.command)};
+      state = [
+        ...now,
+        ...read.where((e) => !ran.contains((e.where, e.command))),
+      ].take(limit).toList();
+    }
+    // Now, if it can: it may have been refused while it did not open.
+    if (state.isNotEmpty) _save();
+    flush();
+  }
+
   /// Forgets every command, on disk too, at once.
   void clear() {
     state = const [];
@@ -195,7 +222,7 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
 
   /// Writes what is waiting to be written now.
   void flush() {
-    if (_pending == null) return;
+    if (_held || _pending == null) return;
     _pending!.cancel();
     _pending = null;
     try {

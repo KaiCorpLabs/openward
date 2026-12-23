@@ -302,7 +302,14 @@ fn learn_key(vault: &mut Vault, openssh: &str, mut query: HostKeyQuery) -> Resul
     if now == Verdict::Known {
         return Ok(());
     }
-    if !matches!(now, Verdict::Unknown | Verdict::OtherType) || now != query.verdict {
+    // A certified key to be confirmed was asked about by its plain key,
+    // that nothing may list.
+    let as_asked = now == query.verdict || query.verdict == Verdict::Unconfirmed;
+    if !matches!(
+        now,
+        Verdict::Unknown | Verdict::OtherType | Verdict::Unconfirmed
+    ) || !as_asked
+    {
         let previous =
             (now == Verdict::Changed).then(|| texts.previous(&query.host, query.port, &query.key));
         query.verdict = now;
@@ -326,6 +333,9 @@ struct KnownTexts {
     openward: String,
     openssh: String,
     local_pins: String,
+    /// The vault has rows that do not open: any could be a host key, its
+    /// change or its revocation.
+    in_doubt: bool,
 }
 
 impl KnownTexts {
@@ -343,11 +353,14 @@ impl KnownTexts {
             openward: vault.known_hosts_text(),
             openssh,
             local_pins,
+            in_doubt: vault.host_keys_in_doubt(),
         }
     }
 
     fn known(&self) -> KnownHosts {
-        KnownHosts::parse(&self.all(), Unknown::Reject).with_local_pins(&self.local_pins)
+        KnownHosts::parse(&self.all(), Unknown::Reject)
+            .with_local_pins(&self.local_pins)
+            .in_doubt(self.in_doubt)
     }
     fn all(&self) -> String {
         format!("{}\n{}", self.openward, self.openssh)
@@ -470,6 +483,11 @@ async fn ssh_hops(plan: &Plan, ctx: &Ctx, count: usize) -> Result<Vec<Session>, 
 
 /// Decides on keys `known_hosts` does not vouch for, by the hop's policy.
 /// Refused queries are kept to explain the failure.
+///
+/// While the vault has rows that do not open, a host that looks new may be
+/// one whose key was known, changed or revoked: nothing is accepted without
+/// asking, and the question says so (spec/vault-sqlite-v2.md, «Host keys in
+/// doubt»).
 fn host_key_hook(hop: &Hop, ctx: &Ctx, refused: Arc<Mutex<Option<KeyRefusal>>>) -> HostKeyHook {
     let (ctx, policy, label) = (ctx.clone(), hop.host_key_policy, hop.label.clone());
     let files = hop.known_hosts.clone();
@@ -477,6 +495,7 @@ fn host_key_hook(hop: &Hop, ctx: &Ctx, refused: Arc<Mutex<Option<KeyRefusal>>>) 
         let (ctx, refused, label) = (ctx.clone(), Arc::clone(&refused), label.clone());
         let files = files.clone();
         Box::pin(async move {
+            let in_doubt = lock(&ctx.vault).host_keys_in_doubt();
             let ask = |known_types: Vec<String>| Prompt::HostKey {
                 label: label.clone(),
                 host: q.host.clone(),
@@ -484,15 +503,20 @@ fn host_key_hook(hop: &Hop, ctx: &Ctx, refused: Arc<Mutex<Option<KeyRefusal>>>) 
                 algorithm: q.key.algorithm().to_string(),
                 fingerprint: q.key.fingerprint(HashAlg::Sha256).to_string(),
                 known_types,
+                in_doubt: in_doubt || q.verdict == Verdict::Unconfirmed,
             };
             let accept = match (&q.verdict, policy) {
-                (Verdict::Unknown, HostKeyPolicy::AcceptNew) => true,
-                (Verdict::Unknown, HostKeyPolicy::Ask) => {
+                (Verdict::Unknown, HostKeyPolicy::AcceptNew) if !in_doubt => true,
+                (Verdict::Unknown, HostKeyPolicy::Ask | HostKeyPolicy::AcceptNew) => {
                     matches!(ctx.ask(ask(Vec::new())).await, Answer::Accept)
                 }
                 // Known by other keys: asked even where new hosts are not.
                 (Verdict::OtherType, HostKeyPolicy::Ask | HostKeyPolicy::AcceptNew) => {
                     matches!(ctx.ask(ask(q.known_types.clone())).await, Answer::Accept)
+                }
+                // It was trusted without asking, whatever the policy.
+                (Verdict::Unconfirmed, _) => {
+                    matches!(ctx.ask(ask(Vec::new())).await, Answer::Accept)
                 }
                 // Strict, a changed key, a bad certificate, a revoked key.
                 _ => false,
@@ -1375,6 +1399,185 @@ mod trust_tests {
         assert!(
             matches!(failure, Failure::Other(message) if message.contains("save the host key") && message.contains("injected storage failure"))
         );
+    }
+
+    /// Answers every question about a host key, and keeps them.
+    struct Asked {
+        app: std::sync::Weak<App>,
+        accept: bool,
+        seen: Mutex<Vec<Prompt>>,
+    }
+    impl EventSink for Asked {
+        fn send(&self, event: Event) {
+            let Event::Prompt { id, prompt } = event else {
+                return;
+            };
+            lock(&self.seen).push(prompt);
+            let answer = if self.accept {
+                Answer::Accept
+            } else {
+                Answer::Cancel
+            };
+            let app = self.app.upgrade().unwrap();
+            // Not from here: the asker is not waiting yet.
+            app.runtime.spawn({
+                let prompts = Arc::clone(&app.prompts);
+                async move { prompts.answer(id, answer) }
+            });
+        }
+    }
+
+    /// What connecting to `host.example` offering `key` ends in, with the
+    /// questions it took.
+    fn offer(
+        app: &Arc<App>,
+        policy: HostKeyPolicy,
+        file: &str,
+        key: &PublicKey,
+        accept: bool,
+    ) -> (bool, Vec<Prompt>) {
+        let asked = Arc::new(Asked {
+            app: Arc::downgrade(app),
+            accept,
+            seen: Mutex::default(),
+        });
+        let sink: Arc<dyn EventSink> = Arc::clone(&asked) as _;
+        let ctx = app.ctx(&sink);
+        let mut hop = Plan::for_address(
+            "host.example",
+            None,
+            None,
+            openward_vault::proto::Protocol::Ssh,
+            app.local(),
+        )
+        .hops
+        .remove(0);
+        let known = app.local().ssh_dir.join("known_hosts");
+        std::fs::create_dir_all(&app.local().ssh_dir).unwrap();
+        std::fs::write(&known, file).unwrap();
+        hop.known_hosts = vec![known];
+        hop.host_key_policy = policy;
+        let texts = ctx.known_hosts(&hop.known_hosts).unwrap();
+        let verdict = texts
+            .known()
+            .check(&hop.address, hop.port, &offered(key.clone()));
+        let trusted = verdict.trusted() || {
+            let query = HostKeyQuery {
+                host: hop.address.clone(),
+                port: hop.port,
+                key: key.clone(),
+                verdict,
+                known_types: vec![],
+            };
+            let hook = host_key_hook(&hop, &ctx, Arc::default());
+            app.runtime.block_on(hook(query))
+        };
+        let seen = std::mem::take(&mut *lock(&asked.seen));
+        (trusted, seen)
+    }
+
+    /// The row that said a key was trusted, or revoked, does not open: the
+    /// host may look new, and is not taken for one.
+    #[test]
+    fn a_damaged_row_never_turns_a_changed_or_revoked_host_into_a_new_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let local = || Local {
+            home: temp.path().into(),
+            user: "fixture".into(),
+            ssh_dir: temp.path().join("ssh"),
+            system_ssh_dir: temp.path().join("system"),
+            agent: None,
+        };
+        let open = || Arc::new(App::open_as(temp.path(), local()).unwrap());
+        let (first, second, attacker) = (key(1), key(2), key(3));
+        let line = |k: &PublicKey| format!("host.example {}\n", k.to_openssh().unwrap());
+        use HostKeyPolicy::{AcceptNew, Ask, Strict};
+        {
+            // `first` was replaced by `second`: pinned, and the old revoked.
+            let app = open();
+            app.trust_host_key("host.example", 22, &first.to_openssh().unwrap())
+                .unwrap();
+            app.trust_host_key("host.example", 22, &second.to_openssh().unwrap())
+                .unwrap();
+            assert_eq!(app.vault().known_hosts().len(), 2);
+            for policy in [Ask, AcceptNew, Strict] {
+                for bad in [&first, &attacker] {
+                    assert_eq!(offer(&app, policy, "", bad, true), (false, vec![]));
+                }
+                assert_eq!(offer(&app, policy, "", &second, true), (true, vec![]));
+            }
+        }
+        let db = rusqlite::Connection::open(temp.path().join("vault.db")).unwrap();
+        db.execute_batch("CREATE TABLE kept AS SELECT item_id, envelope FROM items")
+            .unwrap();
+        let damage = |marker: Option<openward_vault::proto::Marker>| {
+            db.execute_batch(
+                "UPDATE items SET envelope =
+                 (SELECT envelope FROM kept WHERE kept.item_id = items.item_id)",
+            )
+            .unwrap();
+            let id = open()
+                .vault()
+                .known_hosts()
+                .into_iter()
+                .find(|(_, k)| k.marker == marker)
+                .unwrap()
+                .0;
+            db.execute(
+                "UPDATE items SET envelope = x'00' WHERE item_id = ?1",
+                [id.as_bytes().as_slice()],
+            )
+            .unwrap();
+        };
+        let in_doubt = |(trusted, asked): (bool, Vec<Prompt>)| {
+            assert!(
+                matches!(&asked[..], [Prompt::HostKey { in_doubt: true, .. }]),
+                "{asked:?}"
+            );
+            trusted
+        };
+
+        // The pin is lost: the host looks new.
+        damage(None);
+        let app = open();
+        assert!(app.vault().host_keys_in_doubt());
+        for policy in [Ask, AcceptNew] {
+            assert!(!in_doubt(offer(&app, policy, "", &attacker, false)));
+        }
+        // A strict host takes no new key, asked or not.
+        assert_eq!(offer(&app, Strict, "", &attacker, true), (false, vec![]));
+        // What is known to be revoked still is.
+        for policy in [Ask, AcceptNew, Strict] {
+            assert_eq!(offer(&app, policy, "", &first, true), (false, vec![]));
+        }
+        assert_eq!(app.vault().known_hosts().len(), 1);
+        drop(app);
+
+        // The revocation is lost, and the old key is still in OpenSSH's
+        // file: the pin that replaced it refuses it.
+        damage(Some(openward_vault::proto::Marker::Revoked));
+        let app = open();
+        for policy in [Ask, AcceptNew, Strict] {
+            let file = line(&first);
+            assert_eq!(offer(&app, policy, &file, &first, true), (false, vec![]));
+            // The pinned one connects as always.
+            assert_eq!(offer(&app, policy, &file, &second, true), (true, vec![]));
+        }
+        // Both are lost: only OpenSSH's file speaks for the old key, and
+        // that is no longer enough.
+        db.execute_batch("UPDATE items SET envelope = x'00'")
+            .unwrap();
+        drop(app);
+        let app = open();
+        let file = line(&first);
+        for policy in [Ask, AcceptNew, Strict] {
+            assert!(!in_doubt(offer(&app, policy, &file, &first, false)));
+            // Another key where the file has one: a change, as always.
+            assert_eq!(offer(&app, policy, &file, &attacker, true), (false, vec![]));
+        }
+        // Confirmed once, it is pinned: not asked again.
+        assert!(in_doubt(offer(&app, Strict, &file, &first, true)));
+        assert_eq!(offer(&app, Ask, &file, &first, false), (true, vec![]));
     }
 
     #[test]

@@ -14,14 +14,18 @@ mod device;
 mod factors;
 mod inherit;
 mod migration;
+mod quarantine;
 mod recovery;
 mod secrets;
 mod store;
+pub use quarantine::{Damage, SetAside};
 pub use secrets::{Secret, SecretInfo, SecretKind};
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use quarantine::{Index, references};
 
 use openward_proto::{
     Body, Data, ForwardKind, Group, Host, IDENTITY_FIELDS, Identity, Item, ItemId, Jump, KnownHost,
@@ -29,6 +33,7 @@ use openward_proto::{
 };
 
 pub use inherit::{Effective, Origin, TELNET_PORT, defaults};
+pub use openward_crypto::Error as CryptoError;
 pub use openward_proto as proto;
 
 #[derive(Debug, thiserror::Error)]
@@ -51,6 +56,10 @@ pub enum Error {
     OpenElsewhere,
     #[error("item {0} not found")]
     NotFound(ItemId),
+    /// Its row is there but does not open (see [`Vault::set_aside`]):
+    /// nothing goes on without it.
+    #[error("item {0} is damaged and was set aside")]
+    SetAside(ItemId),
     #[error("item {id} is a {found}, not a {expected}")]
     WrongType {
         id: ItemId,
@@ -79,6 +88,10 @@ pub struct Vault {
     /// Rows this version cannot read: a newer item type or a newer
     /// envelope. They stay in storage untouched.
     unreadable: usize,
+    /// Those of them whose type cannot be told either.
+    unknown: usize,
+    /// Rows that do not open. They stay in storage untouched.
+    aside: Vec<SetAside>,
     /// This device's own defaults, over the built-in ones: chosen in its
     /// settings, never stored in the vault nor synced.
     device: Settings,
@@ -162,8 +175,7 @@ impl Vault {
             Ok(vault) => Ok(vault),
             Err(Error::Locked) => Ok(Self::loaded(
                 Self::open_locked(path)?.store,
-                HashMap::new(),
-                0,
+                Index::default(),
             )),
             Err(error) => Err(error),
         }
@@ -177,8 +189,7 @@ impl Vault {
         if !self.is_encrypted() {
             return Err(Error::Invalid("a plaintext vault cannot be locked"));
         }
-        self.items = HashMap::new();
-        self.unreadable = 0;
+        self.set_index(Index::default());
         self.device = Settings::default();
         self.store.lock_keys();
         Ok(())
@@ -193,14 +204,19 @@ impl Vault {
         let loaded = self
             .store
             .unlock(password)
-            .and_then(|()| Self::load_index(&mut self.store));
+            .and_then(|()| Index::load(&mut self.store));
         self.finish_unlock(loaded)
     }
-    fn finish_unlock(&mut self, loaded: Result<(HashMap<ItemId, Item>, usize)>) -> Result<()> {
+    fn set_index(&mut self, index: Index) {
+        self.items = index.items;
+        self.unreadable = index.unreadable;
+        self.unknown = index.unknown;
+        self.aside = index.aside;
+    }
+    fn finish_unlock(&mut self, loaded: Result<Index>) -> Result<()> {
         match loaded {
-            Ok((items, unreadable)) => {
-                self.items = items;
-                self.unreadable = unreadable;
+            Ok(index) => {
+                self.set_index(index);
                 Ok(())
             }
             Err(error) => {
@@ -224,32 +240,16 @@ impl Vault {
     }
 
     fn load(mut store: store::Store) -> Result<Self> {
-        let (items, unreadable) = Self::load_index(&mut store)?;
-        Ok(Self::loaded(store, items, unreadable))
+        let index = Index::load(&mut store)?;
+        Ok(Self::loaded(store, index))
     }
-    fn load_index(store: &mut store::Store) -> Result<(HashMap<ItemId, Item>, usize)> {
-        let mut items = HashMap::new();
-        let mut unreadable = 0;
-        for (id, rev, envelope) in store.rows()? {
-            let clear = store.body(id, &envelope)?;
-            let decoded = match clear {
-                Some(body) => Body::from_cbor(&body),
-                None => openward_proto::envelope::open(&envelope),
-            };
-            match decoded {
-                Ok(body) if body.data != Data::Unsupported => {
-                    items.insert(id, Item { id, rev, body });
-                }
-                _ => unreadable += 1,
-            }
-        }
-        Ok((items, unreadable))
-    }
-    fn loaded(store: store::Store, items: HashMap<ItemId, Item>, unreadable: usize) -> Self {
+    fn loaded(store: store::Store, index: Index) -> Self {
         Self {
             store,
-            items,
-            unreadable,
+            items: index.items,
+            unreadable: index.unreadable,
+            unknown: index.unknown,
+            aside: index.aside,
             device: Settings::default(),
             on_change: None,
         }
@@ -269,10 +269,20 @@ impl Vault {
     /// Writes to storage, then tells who listens.
     fn write(&mut self, items: &[Item], deleted: &[ItemId]) -> Result<()> {
         self.store.write(items, deleted)?;
+        self.changed();
+        Ok(())
+    }
+
+    fn changed(&self) {
         if let Some(f) = &self.on_change {
             f();
         }
-        Ok(())
+    }
+
+    /// A new item cannot take the place of one there is, nor of one that
+    /// was set aside.
+    fn taken(&self, id: ItemId) -> bool {
+        self.items.contains_key(&id) || self.is_set_aside(id)
     }
 
     pub fn unreadable(&self) -> usize {
@@ -454,7 +464,7 @@ impl Vault {
         data: Data,
         changes: Vec<(ItemId, u64, Data)>,
     ) -> Result<()> {
-        if self.items.contains_key(&id) {
+        if self.taken(id) {
             return Err(Error::Invalid("duplicate item id"));
         }
         let mut incoming = HashMap::new();
@@ -513,8 +523,7 @@ impl Vault {
     /// so they can refer to each other (an import, say). All or nothing.
     pub fn create_all(&mut self, items: Vec<(ItemId, Data)>) -> Result<()> {
         let incoming: HashMap<ItemId, &Data> = items.iter().map(|(id, d)| (*id, d)).collect();
-        if incoming.len() != items.len() || items.iter().any(|(id, _)| self.items.contains_key(id))
-        {
+        if incoming.len() != items.len() || items.iter().any(|(id, _)| self.taken(*id)) {
             return Err(Error::Invalid("duplicate item id"));
         }
         for (id, data) in &items {
@@ -735,7 +744,13 @@ impl Vault {
             .identity
             .or_else(|| chain.iter().find_map(|(_, s)| s.identity));
         let identity = match chosen {
-            Some(UseIdentity::Id(iid)) => self.identity(iid).ok().map(|i| (iid, &i.settings)),
+            Some(UseIdentity::Id(iid)) => match self.identity(iid) {
+                Ok(i) => Some((iid, &i.settings)),
+                // Damaged is not deleted: logging in as someone else, with
+                // other keys, is not what was chosen.
+                Err(e @ Error::SetAside(_)) => return Err(e),
+                Err(_) => None,
+            },
             _ => None,
         };
         Ok(Effective::resolve(
@@ -1015,12 +1030,38 @@ impl Vault {
     }
 
     fn item(&self, id: ItemId) -> Result<&Item> {
-        self.items.get(&id).ok_or(Error::NotFound(id))
+        self.items.get(&id).ok_or_else(|| self.missing(id))
+    }
+
+    fn missing(&self, id: ItemId) -> Error {
+        if self.is_set_aside(id) {
+            Error::SetAside(id)
+        } else {
+            Error::NotFound(id)
+        }
     }
 
     /// Checks `data` as the new content of `id`, with `incoming` items
-    /// about to be created alongside it.
+    /// about to be created alongside it. What the stored item already
+    /// referred to may be gone or set aside: its other fields can still be
+    /// changed. A reference that is new must exist.
     fn validate(&self, id: ItemId, data: &Data, incoming: &HashMap<ItemId, &Data>) -> Result<()> {
+        let had = self
+            .items
+            .get(&id)
+            .map(|i| references(&i.body.data))
+            .unwrap_or_default();
+        self.validate_references(id, data, incoming, |other| had.contains(&other))
+    }
+
+    /// As [`Self::validate`]; `may_miss` says which items may not exist.
+    fn validate_references(
+        &self,
+        id: ItemId,
+        data: &Data,
+        incoming: &HashMap<ItemId, &Data>,
+        may_miss: impl Fn(ItemId) -> bool,
+    ) -> Result<()> {
         let kind_of = |other: ItemId| -> Option<&'static str> {
             incoming
                 .get(&other)
@@ -1028,7 +1069,8 @@ impl Vault {
                 .or_else(|| self.items.get(&other).map(|i| i.body.data.kind()))
         };
         let expect = |other: ItemId, expected: &'static str| match kind_of(other) {
-            None => Err(Error::NotFound(other)),
+            None if may_miss(other) => Ok(()),
+            None => Err(self.missing(other)),
             Some(found) if found != expected => Err(Error::WrongType {
                 id: other,
                 expected,

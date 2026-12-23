@@ -119,7 +119,7 @@ pub fn import(
     info("", name, &text)?;
     let binding = crate::vault::proto::ItemId::new().to_string();
     let id = vault
-        .save_secret(SecretKind::PrivateKey, name, &binding, &text)
+        .create_secret(SecretKind::PrivateKey, name, &binding, &text)
         .map_err(|_| KeyError::Io("could not store encrypted key".into()))?;
     let saved = vault
         .secret(&id)
@@ -297,12 +297,7 @@ pub fn change_phrase(
         .to_openssh(LineEnding::LF)
         .map_err(|_| KeyError::NotAKey)?;
     vault
-        .save_secret(
-            SecretKind::PrivateKey,
-            &saved.info.label,
-            &saved.info.binding,
-            &text,
-        )
+        .update_secret(&id, &saved.info.label, &text)
         .map_err(|_| KeyError::Io("could not store encrypted key".into()))?;
     Ok(())
 }
@@ -410,5 +405,51 @@ mod tests {
             key.public_key()
         );
         assert!(list(&v).iter().any(|k| k.path == saved.path));
+    }
+
+    /// The file of a key already stored is replaced by a new key, which is
+    /// stored too: each is its own from then on.
+    #[test]
+    fn two_keys_stored_from_the_same_file_change_on_their_own() {
+        let d = tempfile::tempdir().unwrap();
+        let mut v = encrypted(&d.path().join("vault.db"));
+        let local = Local {
+            home: d.path().into(),
+            user: "fixture".into(),
+            ssh_dir: d.path().join("ssh"),
+            system_ssh_dir: d.path().join("system"),
+            agent: None,
+        };
+        let source = d.path().join("id_fixture");
+        let store = |v: &mut Vault| {
+            let key = ssh_key::PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+            fs::write(&source, key.to_openssh(LineEnding::LF).unwrap().as_bytes()).unwrap();
+            let saved = store_file(v, &local, source.to_str().unwrap(), false, None).unwrap();
+            (PathBuf::from(saved.path), key)
+        };
+        let (first, first_key) = store(&mut v);
+        v.rename_secret(&reference(&first).unwrap(), "retired")
+            .unwrap();
+        let (second, second_key) = store(&mut v);
+        v.rename_secret(&reference(&second).unwrap(), "current")
+            .unwrap();
+        v.rename_secret(&reference(&first).unwrap(), "old one")
+            .unwrap();
+        change_phrase(&mut v, &second, None, Some("a phrase")).unwrap();
+        change_phrase(&mut v, &first, None, Some("another phrase")).unwrap();
+        let public = |v: &Vault, path: &Path, phrase| {
+            decode(v, path, Some(phrase)).unwrap().public_key().clone()
+        };
+        assert_eq!(
+            &public(&v, &first, "another phrase"),
+            first_key.public_key()
+        );
+        assert_eq!(&public(&v, &second, "a phrase"), second_key.public_key());
+        let mut names: Vec<_> = list(&v).into_iter().map(|k| k.name).collect();
+        names.sort();
+        assert_eq!(names, ["current", "old one"]);
+        for path in [&first, &second] {
+            assert_eq!(source_path(&v, path).as_deref(), Some(source.as_path()));
+        }
     }
 }

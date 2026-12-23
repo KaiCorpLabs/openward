@@ -25,6 +25,17 @@ String revealLabel(AppLocalizations l) => Platform.isMacOS
     ? l.revealInExplorer
     : l.revealInFolder;
 
+/// A folder in the system's file manager.
+Future<void> revealFolder(String dir) async {
+  if (Platform.isMacOS) {
+    await Process.run('open', [dir]);
+  } else if (Platform.isWindows) {
+    await Process.run('explorer', [dir]);
+  } else {
+    await launchUrl(Uri.directory(dir));
+  }
+}
+
 /// The key's file in the file manager: chosen, where the system can.
 Future<void> revealKey(WidgetRef ref, SshKey k) async {
   final file = ref.read(openWardProvider).keyFilePath(path: k.path);

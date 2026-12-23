@@ -2,6 +2,7 @@
 //! exists only while unlocked. Active writers retain only their recording key.
 use openward_crypto::local::{LocalKey, MAX_LOCAL_BYTES};
 use std::{
+    collections::BTreeMap,
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -15,14 +16,67 @@ fn err(_: impl std::fmt::Display) -> io::Error {
         "protected data authentication or format failed",
     )
 }
+/// Why a local file was set aside (spec/protected-local-v1.md): it stays
+/// where it is, and is neither opened, deleted nor written over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Damage {
+    #[error("its authentication failed")]
+    Unauthenticated,
+    /// A recording without the file that holds its key.
+    #[error("its key is missing")]
+    MissingKey,
+    /// Authentic, and not what should be there.
+    #[error("it is not what it should be")]
+    Malformed,
+    /// A link, a folder or too big a file: never followed nor read.
+    #[error("it is a link, a folder or too large")]
+    Refused,
+    /// From before the vault was encrypted, and it could not be encrypted
+    /// now: what it holds is still in the clear.
+    #[error("it could not be encrypted")]
+    Unsealed,
+    #[error("it could not be read")]
+    Unreadable,
+}
+impl Damage {
+    pub(crate) fn of(e: &io::Error) -> Self {
+        e.get_ref()
+            .and_then(|e| e.downcast_ref::<Self>())
+            .copied()
+            .unwrap_or(Self::Unreadable)
+    }
+}
+impl From<Damage> for io::Error {
+    fn from(damage: Damage) -> Self {
+        Self::new(io::ErrorKind::InvalidData, damage)
+    }
+}
+
+/// What reading or writing a document that was set aside answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the document was set aside: {0}")]
+pub struct SetAside(pub Damage);
+
 enum Mode {
     Legacy,
     Locked,
     Ready(LocalKey),
 }
+impl Mode {
+    fn key(&self) -> io::Result<&LocalKey> {
+        match self {
+            Self::Ready(key) => Ok(key),
+            _ => Err(io::ErrorKind::PermissionDenied.into()),
+        }
+    }
+}
 pub struct Files {
     root: PathBuf,
+    /// Taken before `aside`.
     mode: Mutex<Mode>,
+    /// Files of the documents that do not open, by name; known while
+    /// unlocked.
+    aside: Mutex<BTreeMap<String, Damage>>,
 }
 impl Files {
     pub fn new(root: &Path, encrypted: bool) -> Arc<Self> {
@@ -33,6 +87,7 @@ impl Files {
             } else {
                 Mode::Legacy
             }),
+            aside: Mutex::default(),
         })
     }
     pub fn legacy() -> Arc<Self> {
@@ -46,6 +101,20 @@ impl Files {
         if !matches!(*m, Mode::Legacy) {
             *m = Mode::Locked;
         }
+        self.aside().clear();
+    }
+    fn aside(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Damage>> {
+        self.aside.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn check_aside(&self, file: &str) -> io::Result<()> {
+        match self.aside().get(file) {
+            Some(damage) => Err(io::Error::other(SetAside(*damage))),
+            None => Ok(()),
+        }
+    }
+    /// The files set aside, by name, and why.
+    pub fn set_aside(&self) -> Vec<(String, Damage)> {
+        self.aside().iter().map(|(n, d)| (n.clone(), *d)).collect()
     }
     pub fn encrypted(&self) -> bool {
         !matches!(
@@ -65,6 +134,8 @@ impl Files {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         let path = self.doc_path(name)?;
+        let file = format!("{name}.json");
+        self.check_aside(&file)?;
         let Some(bytes) = read_optional(&path, MAX_LOCAL_BYTES + 45)? else {
             return Ok(None);
         };
@@ -76,7 +147,15 @@ impl Files {
                 Zeroizing::new(bytes)
             }
             Mode::Locked => return Err(io::ErrorKind::PermissionDenied.into()),
-            Mode::Ready(k) => k.open(name.as_bytes(), &bytes).map_err(err)?,
+            Mode::Ready(k) => match k.open(name.as_bytes(), &bytes) {
+                Ok(clear) => clear,
+                // Changed since it was unlocked: nothing writes over it.
+                Err(_) => {
+                    let damage = Damage::Unauthenticated;
+                    self.aside().insert(file, damage);
+                    return Err(io::Error::other(SetAside(damage)));
+                }
+            },
         };
         let mut json = serde_json::Deserializer::from_slice(&clear);
         use serde::Deserialize;
@@ -85,7 +164,7 @@ impl Files {
             .is_ok();
         if !valid {
             let quarantine = self.root.join(format!("{name}.json.bad"));
-            if !quarantine.exists() {
+            if fs::symlink_metadata(&quarantine).is_err() {
                 let protected = match &*m {
                     Mode::Ready(k) => k.seal(name.as_bytes(), &clear).map_err(err)?,
                     _ => clear.to_vec(),
@@ -110,6 +189,9 @@ impl Files {
             .map_err(err)?;
         let path = self.doc_path(name)?;
         let m = self.mode.lock().unwrap_or_else(|e| e.into_inner());
+        if !matches!(*m, Mode::Locked) {
+            self.check_aside(&format!("{name}.json"))?;
+        }
         let bytes = match &*m {
             Mode::Legacy => text.as_bytes().to_vec(),
             Mode::Ready(k) => k.seal(name.as_bytes(), text.as_bytes()).map_err(err)?,
@@ -117,14 +199,20 @@ impl Files {
         };
         atomic(&path, &bytes)
     }
+    /// Deletes a document; what of it was set aside stays until it is
+    /// discarded.
     pub fn erase_document(&self, name: &str) -> io::Result<()> {
         self.doc_path(name)?;
         let mode = self.mode.lock().unwrap_or_else(|e| e.into_inner());
         if matches!(*mode, Mode::Locked) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        for suffix in [".json", ".json.tmp", ".json.bad"] {
-            match fs::remove_file(self.root.join(format!("{name}{suffix}"))) {
+        for suffix in DOCUMENT_SUFFIXES {
+            let file = format!("{name}{suffix}");
+            if self.aside().contains_key(&file) {
+                continue;
+            }
+            match fs::remove_file(self.root.join(file)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e),
@@ -138,37 +226,51 @@ impl Files {
         }
         Ok(self.root.join(format!("{name}.json")))
     }
-    pub fn migrate_documents(&self) -> io::Result<()> {
-        for &name in LOCAL_DOCUMENTS {
-            for suffix in [".json", ".json.tmp", ".json.bad"] {
-                let path = self.root.join(format!("{name}{suffix}"));
-                let Some(bytes) = read_optional(&path, MAX_LOCAL_BYTES + 45)? else {
-                    continue;
-                };
-                let bytes = Zeroizing::new(bytes);
-                if bytes.starts_with(b"OWLD") {
-                    let m = self.mode.lock().unwrap_or_else(|e| e.into_inner());
-                    let Mode::Ready(k) = &*m else {
-                        return Err(err("locked"));
-                    };
-                    k.open(name.as_bytes(), &bytes).map_err(err)?;
-                    continue;
-                }
-                // Preserve malformed and staged legacy data encrypted as well; never
-                // create a new plaintext .bad copy and never discard source on error.
-                let sealed = {
-                    let m = self.mode.lock().unwrap_or_else(|e| e.into_inner());
-                    let Mode::Ready(k) = &*m else {
-                        return Err(err("locked"));
-                    };
-                    let b = k.seal(name.as_bytes(), &bytes).map_err(err)?;
-                    k.open(name.as_bytes(), &b).map_err(err)?;
-                    b
-                };
-                atomic(&path, &sealed)?;
+    /// Checks every document, encrypting those from before the vault was.
+    /// One that does not open is set aside, and the rest go on.
+    pub fn migrate_documents(&self) {
+        for name in LOCAL_DOCUMENTS {
+            for suffix in DOCUMENT_SUFFIXES {
+                self.admit(name, suffix);
             }
         }
-        Ok(())
+    }
+    /// Looks again at the documents that were set aside.
+    pub fn retry_set_aside(&self) {
+        for name in LOCAL_DOCUMENTS {
+            for suffix in DOCUMENT_SUFFIXES {
+                if self.aside().contains_key(&format!("{name}{suffix}")) {
+                    self.admit(name, suffix);
+                }
+            }
+        }
+    }
+    /// Deletes a file that is set aside, still, by its name; false if it
+    /// is not.
+    pub fn discard_set_aside(&self, file: &str) -> io::Result<bool> {
+        let _mode = self.mode.lock().unwrap_or_else(|e| e.into_inner());
+        let mut aside = self.aside();
+        if !aside.contains_key(file) {
+            return Ok(false);
+        }
+        // Never through a link, and never a folder.
+        match fs::remove_file(self.root.join(file)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        aside.remove(file);
+        Ok(true)
+    }
+    fn admit(&self, name: &str, suffix: &str) {
+        let mode = self.mode.lock().unwrap_or_else(|e| e.into_inner());
+        let Ok(key) = mode.key() else { return };
+        let file = format!("{name}{suffix}");
+        let admitted = admit(&self.root.join(&file), name, key);
+        let mut aside = self.aside();
+        match admitted {
+            Ok(()) => aside.remove(&file),
+            Err(e) => aside.insert(file, Damage::of(&e)),
+        };
     }
     pub fn new_recording(&self, dir: &Path, id: &str) -> io::Result<Option<Arc<LocalKey>>> {
         let m = self.mode.lock().unwrap_or_else(|e| e.into_inner());
@@ -193,11 +295,13 @@ impl Files {
             Mode::Locked => Err(io::ErrorKind::PermissionDenied.into()),
             Mode::Ready(master) => {
                 valid_id(id)?;
-                let b = read_optional(&dir.join(format!("{id}.key")), 77)?
-                    .ok_or_else(|| err("missing recording key"))?;
-                let clear = master.open(id.as_bytes(), &b).map_err(err)?;
+                let b =
+                    read_optional(&dir.join(format!("{id}.key")), 77)?.ok_or(Damage::MissingKey)?;
+                let clear = master
+                    .open(id.as_bytes(), &b)
+                    .map_err(|_| Damage::Unauthenticated)?;
                 if clear.len() != 32 {
-                    return Err(err("invalid recording key"));
+                    return Err(Damage::Malformed.into());
                 }
                 let mut key = Zeroizing::new([0; 32]);
                 key.copy_from_slice(&clear);
@@ -207,6 +311,28 @@ impl Files {
     }
 }
 const LOCAL_DOCUMENTS: &[&str] = &["history", "recent", "ssh_sessions"];
+const DOCUMENT_SUFFIXES: &[&str] = &[".json", ".json.tmp", ".json.bad"];
+
+/// Leaves the file at `path` encrypted and checked, if there is one.
+fn admit(path: &Path, name: &str, key: &LocalKey) -> io::Result<()> {
+    let Some(bytes) = read_optional(path, MAX_LOCAL_BYTES + 45)? else {
+        return Ok(());
+    };
+    let bytes = Zeroizing::new(bytes);
+    if bytes.starts_with(b"OWLD") {
+        key.open(name.as_bytes(), &bytes)
+            .map_err(|_| Damage::Unauthenticated)?;
+        return Ok(());
+    }
+    // Preserve malformed and staged legacy data encrypted as well; never
+    // create a new plaintext .bad copy and never discard source on error.
+    let seal = || -> io::Result<()> {
+        let sealed = key.seal(name.as_bytes(), &bytes).map_err(err)?;
+        key.open(name.as_bytes(), &sealed).map_err(err)?;
+        atomic(path, &sealed)
+    };
+    seal().map_err(|_| Damage::Unsealed.into())
+}
 pub(crate) fn valid_id(id: &str) -> io::Result<()> {
     let parsed = id.parse::<crate::vault::proto::ItemId>().map_err(err)?;
     if parsed.to_string() != id {
@@ -221,7 +347,7 @@ pub(crate) fn encrypted_prefix(path: &Path) -> io::Result<bool> {
         Err(e) => return Err(e),
     };
     if !md.is_file() {
-        return Err(err("invalid protected file"));
+        return Err(Damage::Refused.into());
     }
     let mut bytes = Vec::new();
     File::open(path)?.take(5).read_to_end(&mut bytes)?;
@@ -234,13 +360,13 @@ pub(crate) fn read_optional(path: &Path, max: usize) -> io::Result<Option<Vec<u8
         Err(e) => return Err(e),
     };
     if !md.is_file() || md.len() > max as u64 {
-        return Err(err("invalid protected file"));
+        return Err(Damage::Refused.into());
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         if md.nlink() != 1 {
-            return Err(err("linked protected file"));
+            return Err(Damage::Refused.into());
         }
     }
     let mut f = File::open(path)?;
@@ -249,7 +375,7 @@ pub(crate) fn read_optional(path: &Path, max: usize) -> io::Result<Option<Vec<u8
         .take(max as u64 + 1)
         .read_to_end(&mut b)?;
     if b.len() > max {
-        return Err(err("oversized file"));
+        return Err(Damage::Refused.into());
     }
     Ok(Some(b))
 }
@@ -511,13 +637,13 @@ pub(crate) fn reader(
 pub(crate) fn seal_file(path: &Path, key: Arc<LocalKey>) -> io::Result<()> {
     let md = fs::symlink_metadata(path)?;
     if !md.is_file() {
-        return Err(err("invalid recording"));
+        return Err(Damage::Refused.into());
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         if md.nlink() != 1 {
-            return Err(err("linked recording"));
+            return Err(Damage::Refused.into());
         }
     }
     let mut source = File::open(path)?;
@@ -741,23 +867,56 @@ mod tests {
         assert!(reader(&p, Some(key), true).is_ok());
     }
     #[test]
-    fn corrupt_document_fails_closed_and_preserves_the_original_bytes() {
+    fn a_corrupt_document_is_set_aside_with_its_original_bytes() {
         let (d, app) = fixture();
         app.security().unlock(b"public password").unwrap();
         app.protected().write_document("history", "{}").unwrap();
+        app.protected().write_document("recent", "[1]").unwrap();
         app.lock_vault().unwrap();
         let path = d.path().join("history.json");
-        let mut b = fs::read(&path).unwrap();
+        let good = fs::read(&path).unwrap();
+        let mut b = good.clone();
         *b.last_mut().unwrap() ^= 1;
         fs::write(&path, &b).unwrap();
-        assert!(app.security().unlock(b"public password").is_err());
-        assert!(!app.protected().available());
-        assert!(app.vault().is_locked());
-        assert_eq!(fs::read(path).unwrap(), b);
+        app.security().unlock(b"public password").unwrap();
+        let files = app.protected();
+        assert_eq!(
+            files.set_aside(),
+            [("history.json".to_owned(), Damage::Unauthenticated)]
+        );
+        // The rest works; this one is neither read, written over nor deleted.
+        assert_eq!(files.document("recent").unwrap().unwrap().as_str(), "[1]");
+        for refused in [
+            files.document("history").map(drop),
+            files.write_document("history", "{}"),
+        ] {
+            let e = refused.unwrap_err();
+            assert!(e.get_ref().unwrap().is::<SetAside>(), "{e}");
+        }
+        files.erase_document("history").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b);
+        // Locked, nothing is said of it.
+        app.lock_vault().unwrap();
+        assert!(files.set_aside().is_empty());
+        app.security().unlock(b"public password").unwrap();
+        // Put back from a copy, it opens again.
+        fs::write(&path, &good).unwrap();
+        files.retry_set_aside();
+        assert!(files.set_aside().is_empty());
+        assert_eq!(files.document("history").unwrap().unwrap().as_str(), "{}");
+        // Damaged under an open app: seen when it is read, and kept.
+        fs::write(&path, &b).unwrap();
+        assert!(files.document("history").is_err());
+        assert!(files.write_document("history", "{}").is_err());
+        assert_eq!(fs::read(&path).unwrap(), b);
+        assert!(!files.discard_set_aside("recent.json").unwrap());
+        assert!(files.discard_set_aside("history.json").unwrap());
+        assert!(!path.exists());
+        files.write_document("history", "{}").unwrap();
     }
 
     #[test]
-    fn a_missing_recording_wrapper_fails_closed_without_replacing_it() {
+    fn a_recording_without_its_key_is_set_aside_without_replacing_it() {
         let (d, app) = fixture();
         app.security().unlock(b"public password").unwrap();
         let log = app.logs().begin(begin()).unwrap();
@@ -766,13 +925,39 @@ mod tests {
         log.finish(End::Closed);
         app.lock_vault().unwrap();
         let wrapper = d.path().join("logs").join(format!("{id}.key"));
+        let key = fs::read(&wrapper).unwrap();
         fs::remove_file(&wrapper).unwrap();
         let cast = d.path().join("logs").join(format!("{id}.cast.gz"));
         let original = fs::read(&cast).unwrap();
-        assert!(app.security().unlock(b"public password").is_err());
+        app.security().unlock(b"public password").unwrap();
+        assert_eq!(app.logs().set_aside(), [(id.clone(), Damage::MissingKey)]);
+        assert!(app.logs().entry(&id).is_none());
         assert!(!wrapper.exists());
+        // «Delete all» is for the ones listed.
+        app.logs().delete_all().unwrap();
         assert_eq!(fs::read(cast).unwrap(), original);
-        assert!(app.vault().is_locked());
+        fs::write(&wrapper, key).unwrap();
+        app.logs().retry_set_aside();
+        assert!(app.logs().set_aside().is_empty());
+        assert!(app.logs().entry(&id).is_some());
+    }
+
+    /// A damaged recording and a damaged document are set aside: the rest
+    /// opens, and their bytes stay as they were.
+    #[test]
+    fn a_malformed_recording_does_not_keep_the_app_locked() {
+        let (d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        let good = app.logs().begin(begin()).unwrap();
+        good.finish(End::Closed);
+        let bad = app.logs().begin(begin()).unwrap();
+        bad.finish(End::Closed);
+        app.lock_vault().unwrap();
+        let path = d.path().join("logs").join(format!("{}.json", bad.id()));
+        fs::write(&path, b"{ not an entry").unwrap();
+        app.security().unlock(b"public password").unwrap();
+        assert!(app.logs().entry(&good.id()).is_some());
+        assert!(app.logs().entry(&bad.id()).is_none());
     }
 
     #[test]
@@ -803,13 +988,23 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn migration_refuses_symlinks_and_preserves_external_files() {
+    fn migration_never_follows_symlinks_and_preserves_external_files() {
         let (d, app) = fixture();
         let external = d.path().join("external");
         fs::write(&external, b"private outside TEST").unwrap();
         std::os::unix::fs::symlink(&external, d.path().join("recent.json")).unwrap();
-        assert!(app.security().unlock(b"public password").is_err());
-        assert!(app.vault().is_locked());
+        app.security().unlock(b"public password").unwrap();
+        let files = app.protected();
+        assert_eq!(
+            files.set_aside(),
+            [("recent.json".to_owned(), Damage::Refused)]
+        );
+        assert!(files.document("recent").is_err());
+        assert!(files.write_document("recent", "[]").is_err());
+        assert_eq!(fs::read(&external).unwrap(), b"private outside TEST");
+        // Discarding it takes the link, not what it points to.
+        assert!(files.discard_set_aside("recent.json").unwrap());
+        assert!(fs::symlink_metadata(d.path().join("recent.json")).is_err());
         assert_eq!(fs::read(external).unwrap(), b"private outside TEST");
     }
 

@@ -24,6 +24,9 @@ pub trait Protected: Send + Sync {
 }
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
 
+/// Seconds without activity until the vault locks, when nothing says.
+const DEFAULT_AUTO_LOCK: u64 = 900;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Legacy,
@@ -48,12 +51,14 @@ pub struct Status {
 pub struct AccessGate {
     state: RwLock<(u64, bool)>,
     onboarding: AtomicBool,
+    opened: tokio::sync::Notify,
 }
 impl AccessGate {
     fn new(open: bool) -> Self {
         Self {
             state: RwLock::new((0, open)),
             onboarding: AtomicBool::new(false),
+            opened: tokio::sync::Notify::new(),
         }
     }
     pub fn read(&self) -> Result<Access<'_>> {
@@ -101,7 +106,26 @@ impl AccessGate {
             return false;
         }
         state.1 = true;
+        drop(state);
+        self.opened.notify_waiters();
         true
+    }
+    fn set_onboarding(&self, required: bool) {
+        self.onboarding.store(required, Ordering::Release);
+        self.opened.notify_waiters();
+    }
+    /// Waits until [`Self::read`] allows. It may be locked again by then:
+    /// ask once more.
+    pub async fn opened(&self) {
+        loop {
+            // Listening before looking: opening in between is not missed.
+            let mut opened = std::pin::pin!(self.opened.notified());
+            opened.as_mut().enable();
+            if self.read().is_ok() {
+                return;
+            }
+            opened.await;
+        }
     }
 }
 pub struct Access<'a>(RwLockReadGuard<'a, (u64, bool)>);
@@ -156,15 +180,16 @@ impl VaultSession {
         let recovery_available = vault.has_recovery().unwrap_or(false);
         let needs_password = vault.is_device_only()?;
         let policy_path = path.with_extension("security.json");
-        let timeout = match std::fs::metadata(&policy_path) {
-            Ok(m) if m.len() <= 32 => std::fs::read_to_string(&policy_path)?
-                .trim()
-                .parse::<u64>()
-                .ok()
-                .filter(|s| *s <= 86400)
-                .unwrap_or(900),
-            _ => 900,
-        };
+        // A preference, not a secret: one that cannot be read (its bytes,
+        // its permissions, whatever is in its place) is the default, and
+        // never keeps the app from starting.
+        let timeout = std::fs::metadata(&policy_path)
+            .ok()
+            .filter(|m| m.is_file() && m.len() <= 32)
+            .and_then(|_| std::fs::read_to_string(&policy_path).ok())
+            .and_then(|text| text.trim().parse::<u64>().ok())
+            .filter(|s| *s <= 86400)
+            .unwrap_or(DEFAULT_AUTO_LOCK);
         Ok(Self {
             vault: Arc::new(Mutex::new(vault)),
             path: path.to_owned(),
@@ -186,7 +211,7 @@ impl VaultSession {
     pub fn require_onboarding(&self) -> Result<()> {
         if self.status().phase == Phase::Legacy {
             let required = !self.guard().plaintext_chosen()?;
-            self.gate.onboarding.store(required, Ordering::Release);
+            self.gate.set_onboarding(required);
         }
         Ok(())
     }
@@ -205,7 +230,7 @@ impl VaultSession {
         vault.choose_plaintext()?;
         self.cancel_setup();
         self.bind_vault_waker(&mut vault);
-        self.gate.onboarding.store(false, Ordering::Release);
+        self.gate.set_onboarding(false);
         drop(vault);
         drop(access);
         self.notify();
@@ -354,7 +379,7 @@ impl VaultSession {
             Ok(())
         });
         let result = if result.is_ok() && self.gate.open(epoch) {
-            self.gate.onboarding.store(false, Ordering::Release);
+            self.gate.set_onboarding(false);
             *self.activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
             self.phase(Phase::Unlocked);
             Ok(())
@@ -966,6 +991,23 @@ mod tests {
             locked.join().unwrap().unwrap();
         });
         assert_eq!(*phases.lock().unwrap(), [Phase::Unlocked, Phase::Locked]);
+    }
+    /// The auto-lock time is a preference: a file that cannot be read is
+    /// the default one, never an app that does not start.
+    #[test]
+    fn an_unreadable_auto_lock_setting_is_the_default_and_can_be_set_again() {
+        let (_dir, s) = session();
+        let path = s.path().to_owned();
+        let policy = path.with_extension("security.json");
+        drop(s);
+        std::fs::write(&policy, [0xff, 0xfe, 0x00, 0x39]).unwrap();
+        let s = VaultSession::open(&path).unwrap();
+        assert_eq!(s.status().auto_lock_seconds, 900);
+        s.unlock(b"public test password").unwrap();
+        s.set_auto_lock(60).unwrap();
+        drop(s);
+        let s = VaultSession::open(&path).unwrap();
+        assert_eq!(s.status().auto_lock_seconds, 60);
     }
     #[test]
     fn activity_deadline_and_stale_async_tickets() {

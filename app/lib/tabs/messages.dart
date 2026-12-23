@@ -57,6 +57,8 @@ String failureText(AppLocalizations l, FailureView f) {
           : l.failureAuthMethods(f.user, f.label, f.methods.join(', ')),
     FailureKind.cancelled => l.cancelled,
     FailureKind.noSftp => l.failureNoSftp(f.label),
+    FailureKind.hostDeleted => l.failureHostDeleted(f.label),
+    FailureKind.damaged => l.failureDamaged(f.label),
     FailureKind.network => '${f.label}: ${networkReason(l, f)}',
     FailureKind.serial => serialReason(l, f),
     // The core's words are in «Detalles».
@@ -131,7 +133,7 @@ String statusText(AppLocalizations l, ConnectionController c) {
     case Phase.reconnecting:
       final s = c.stage;
       if (s != null) return l.reconnectingStage(stageText(l, s));
-      return l.reconnectingEllipsis;
+      return c.awaitingUnlock ? l.awaitingUnlock : l.reconnectingEllipsis;
     case Phase.running:
       if (c is TerminalController && c.keepLocal) {
         return '${l.localTerminal} · ${l.persistentSession}';

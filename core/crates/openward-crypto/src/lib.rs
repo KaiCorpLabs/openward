@@ -58,6 +58,10 @@ pub enum Error {
     Signature,
     #[error("encrypted envelope authentication failed")]
     Authentication,
+    /// What was given to open it is not what closed it. A box that is
+    /// damaged fails the same way: nothing can tell the two apart.
+    #[error("the password or recovery kit is not the right one")]
+    Credential,
     #[error("secure randomness is unavailable")]
     Randomness,
     #[error("unsupported or excessive password derivation parameters")]

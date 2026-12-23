@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/l10n/app_localizations_es.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/vault.dart' show ProtocolKind;
+import 'package:openward/tabs/messages.dart';
 import 'package:openward/terminal/controller.dart';
 
 import 'fakes.dart';
@@ -38,6 +40,7 @@ PromptView _prompt(int id) => PromptView(
   questions: const [],
   retry: false,
   knownTypes: const [],
+  inDoubt: false,
 );
 
 const _lost = FailureView(
@@ -157,6 +160,7 @@ void main() {
           attempt: 1,
           delayMs: BigInt.from(1000),
           reason: _lost,
+          awaitingUnlock: false,
         ),
       ),
     );
@@ -183,6 +187,46 @@ void main() {
     expect(c.phase, Phase.connected);
     expect(c.lastOutage!.inSeconds, inInclusiveRange(4, 6));
     expect(c.reconnectingSince, isNull);
+  });
+
+  /// With the vault locked nothing is tried, so there is no countdown; once
+  /// it is unlocked the session comes back as from any other cut.
+  test('lost with the vault locked: waits for it, then comes back', () async {
+    final l = AppLocalizationsEs();
+    c.start();
+    await send(event(SessionEventKind.connected, connected: _connected));
+    await send(event(SessionEventKind.started));
+    await send(
+      event(
+        SessionEventKind.reconnecting,
+        reconnecting: ReconnectingView(
+          attempt: 0,
+          delayMs: BigInt.zero,
+          reason: _lost,
+          awaitingUnlock: true,
+        ),
+      ),
+    );
+    expect(c.phase, Phase.reconnecting);
+    expect(c.awaitingUnlock, isTrue);
+    expect(c.reconnectAt, isNull, reason: 'nothing to count down to');
+    expect(statusText(l, c), l.awaitingUnlock);
+
+    await send(
+      event(
+        SessionEventKind.stage,
+        stage: const StageView(
+          hop: 0,
+          hops: 1,
+          label: 'web-1',
+          stage: StageKind.connecting,
+        ),
+      ),
+    );
+    expect(c.awaitingUnlock, isFalse);
+    expect(statusText(l, c), isNot(l.awaitingUnlock));
+    await send(event(SessionEventKind.connected, connected: _connected));
+    expect(c.phase, Phase.connected);
   });
 
   test('closed: questions go, and giving up stops the session', () async {

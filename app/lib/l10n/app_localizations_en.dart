@@ -6955,4 +6955,189 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get importFromFile =>
       'Import from an exported file (PuTTY, MobaXterm, SecureCRT, CSV…)';
+
+  @override
+  String get errDamaged => 'it is damaged and OpenWard has set it aside';
+
+  @override
+  String get errCredential => 'the password or the kit is not right';
+
+  @override
+  String get vaultWrongPassword => 'That is not the right password.';
+
+  @override
+  String get vaultWrongPasswordTryKit =>
+      'If you do not remember it, use the recovery kit.';
+
+  @override
+  String get vaultWrongKit =>
+      'That is not the right recovery kit: check that you typed all of it and that it is this vault’s.';
+
+  @override
+  String quarantineNotice(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other:
+          '$n items are damaged and have been set aside. Everything else works.',
+      one: 'One item is damaged and has been set aside. Everything else works.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String quarantineTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n damaged items',
+      one: '1 damaged item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get quarantineBody =>
+      'OpenWard cannot open them with this vault’s keys. They stay on disk just as they were: they are not used, deleted or changed. If you have a sound copy of the files, put it in place and try again.';
+
+  @override
+  String get quarantineHostKeys =>
+      'A damaged record could be the key of a host, or its revocation. While there is any, OpenWard asks before trusting a key you have not accepted here.';
+
+  @override
+  String get quarantineRecord => 'Vault record';
+
+  @override
+  String get quarantineHistory => 'Command history';
+
+  @override
+  String get quarantineRecent => 'Recent connections';
+
+  @override
+  String get quarantineTabs => 'Sessions to restore';
+
+  @override
+  String get quarantineRecording => 'Session log';
+
+  @override
+  String get quarantineRecordings => 'Logs folder';
+
+  @override
+  String get damageUnauthenticated => 'Its content is not what was saved';
+
+  @override
+  String get damageMissingKey => 'Its key is missing';
+
+  @override
+  String get damageMalformed => 'It is not in the format it should be';
+
+  @override
+  String get damageRefused => 'It is not a regular file, or it is too large';
+
+  @override
+  String get damageUnsealed => 'It is not encrypted and could not be encrypted';
+
+  @override
+  String get damageUnreadable => 'It cannot be read';
+
+  @override
+  String get quarantineRetry => 'Try again';
+
+  @override
+  String get quarantineStill => 'They still do not open.';
+
+  @override
+  String quarantineFailed(String why) {
+    return 'Could not finish: $why.';
+  }
+
+  @override
+  String get quarantineDiscard => 'Discard';
+
+  @override
+  String get quarantineDiscardEllipsis => 'Discard…';
+
+  @override
+  String get quarantineDiscardAll => 'Discard all…';
+
+  @override
+  String quarantineDiscardTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Discard $n items?',
+      one: 'Discard this item?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get quarantineDiscardBody =>
+      'It is deleted from the disk and cannot be recovered.';
+
+  @override
+  String get quarantineDiscardRecords =>
+      'There is no telling what a damaged record held. If it was the known or revoked key of a host, OpenWard will treat that host as new: check its fingerprint the next time you connect.';
+
+  @override
+  String get quarantineNone => 'No damaged items';
+
+  @override
+  String get quarantineNoneBody => 'Everything in this vault opens.';
+
+  @override
+  String backupWithoutDamaged(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n records are damaged: they will not be in the backup.',
+      one: 'One record is damaged: it will not be in the backup.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String backupExportedPartial(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other:
+          'Backup saved without $n damaged records, which are still in this vault.',
+      one: 'Backup saved without one damaged record, which is still in this vault.',
+    );
+    return '$_temp0 Keep its password or recovery kit separately.';
+  }
+
+  @override
+  String get awaitingUnlock =>
+      'Waiting for the vault to be unlocked. It reconnects by itself.';
+
+  @override
+  String announceAwaitingUnlock(String name) {
+    return '$name: dropped, waiting for the vault to be unlocked';
+  }
+
+  @override
+  String failureHostDeleted(String label) {
+    return '“$label” is no longer among your hosts: there is nowhere to reconnect to.';
+  }
+
+  @override
+  String failureDamaged(String label) {
+    return '“$label” uses a damaged record of the vault. See which they are in Settings → Security.';
+  }
+
+  @override
+  String hostKeyInDoubtTitle(String label) {
+    return 'Trust the key of $label?';
+  }
+
+  @override
+  String hostKeyInDoubtBody(String where) {
+    return 'The vault has damaged records, and one of them could be the key of $where or its revocation. OpenWard cannot tell whether this key is the usual one: compare the fingerprint with the one the server’s administrator gives you.';
+  }
+
+  @override
+  String get editDamaged =>
+      'It cannot be edited: it depends on a damaged record of the vault. See which they are in Settings → Security.';
 }
