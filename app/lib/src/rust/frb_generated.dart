@@ -10756,6 +10756,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<FileError> dco_decode_list_file_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_file_error).toList();
+  }
+
+  @protected
   List<FoundProgram> dco_decode_list_found_program(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_found_program).toList();
@@ -12280,8 +12286,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TransferView dco_decode_transfer_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 16)
-      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return TransferView(
       id: dco_decode_u_64(arr[0]),
       direction: dco_decode_transfer_direction(arr[1]),
@@ -12293,12 +12299,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       files: dco_decode_u_32(arr[7]),
       filesDone: dco_decode_u_32(arr[8]),
       skipped: dco_decode_u_32(arr[9]),
-      total: dco_decode_i_64(arr[10]),
-      done: dco_decode_i_64(arr[11]),
-      rate: dco_decode_f_64(arr[12]),
-      state: dco_decode_transfer_state(arr[13]),
-      error: dco_decode_opt_box_autoadd_file_error(arr[14]),
-      endedAt: dco_decode_opt_box_autoadd_i_64(arr[15]),
+      uncopied: dco_decode_u_32(arr[10]),
+      uncopiedWhy: dco_decode_list_file_error(arr[11]),
+      incomplete: dco_decode_list_String(arr[12]),
+      total: dco_decode_i_64(arr[13]),
+      done: dco_decode_i_64(arr[14]),
+      rate: dco_decode_f_64(arr[15]),
+      state: dco_decode_transfer_state(arr[16]),
+      error: dco_decode_opt_box_autoadd_file_error(arr[17]),
+      endedAt: dco_decode_opt_box_autoadd_i_64(arr[18]),
     );
   }
 
@@ -13997,6 +14006,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <FileEntry>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_file_entry(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FileError> sse_decode_list_file_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FileError>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_file_error(deserializer));
     }
     return ans_;
   }
@@ -16250,6 +16271,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_files = sse_decode_u_32(deserializer);
     var var_filesDone = sse_decode_u_32(deserializer);
     var var_skipped = sse_decode_u_32(deserializer);
+    var var_uncopied = sse_decode_u_32(deserializer);
+    var var_uncopiedWhy = sse_decode_list_file_error(deserializer);
+    var var_incomplete = sse_decode_list_String(deserializer);
     var var_total = sse_decode_i_64(deserializer);
     var var_done = sse_decode_i_64(deserializer);
     var var_rate = sse_decode_f_64(deserializer);
@@ -16267,6 +16291,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       files: var_files,
       filesDone: var_filesDone,
       skipped: var_skipped,
+      uncopied: var_uncopied,
+      uncopiedWhy: var_uncopiedWhy,
+      incomplete: var_incomplete,
       total: var_total,
       done: var_done,
       rate: var_rate,
@@ -17911,6 +17938,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_file_entry(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_file_error(
+    List<FileError> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_file_error(item, serializer);
     }
   }
 
@@ -19872,6 +19911,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.files, serializer);
     sse_encode_u_32(self.filesDone, serializer);
     sse_encode_u_32(self.skipped, serializer);
+    sse_encode_u_32(self.uncopied, serializer);
+    sse_encode_list_file_error(self.uncopiedWhy, serializer);
+    sse_encode_list_String(self.incomplete, serializer);
     sse_encode_i_64(self.total, serializer);
     sse_encode_i_64(self.done, serializer);
     sse_encode_f_64(self.rate, serializer);

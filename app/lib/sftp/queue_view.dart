@@ -14,7 +14,7 @@ import 'dialogs.dart';
 import 'format.dart';
 import 'transfers.dart';
 
-/// "1 en curso · 2 en cola · 1 con error".
+/// "1 en curso · 2 en cola · 1 con error · 2 sin copiar".
 String queueSummary(AppLocalizations l, List<TransferView> jobs) {
   int count(TransferState s) => jobs.where((j) => j.state == s).length;
   final parts = [
@@ -27,7 +27,12 @@ String queueSummary(AppLocalizations l, List<TransferView> jobs) {
     if (count(TransferState.failed) > 0)
       l.queueFailed(count(TransferState.failed)),
   ];
-  if (parts.isEmpty) return l.queueAllDone;
+  if (parts.isEmpty) parts.add(l.queueAllDone);
+  // Here too: with the list closed, "done" alone would hide it.
+  final uncopied = jobs
+      .where((j) => j.state == TransferState.done)
+      .fold(0, (n, j) => n + j.uncopied);
+  if (uncopied > 0) parts.add(l.queueUncopied(uncopied));
   return parts.join(' · ');
 }
 
@@ -60,10 +65,78 @@ String jobStatus(AppLocalizations l, TransferView j) {
       return e == null ? l.jobFailed : fileErrorText(l, e);
     case TransferState.done:
       final skipped = j.skipped > 0 ? ' · ${l.jobSkipped(j.skipped)}' : '';
-      return '${l.jobDone(size(j.total))}$skipped';
+      final done = j.uncopied > 0
+          ? l.jobDoneUncopied(j.uncopied, size(j.total))
+          : l.jobDone(size(j.total));
+      return '$done$skipped';
     case TransferState.cancelled:
       return l.jobCancelled;
   }
+}
+
+/// What a job that stopped leaves to look at: a file half written on the
+/// server or, if it ended, the first thing it did not copy and why.
+String? jobNote(AppLocalizations l, TransferView j) {
+  if (!j.moving && j.incomplete.isNotEmpty) {
+    return _andMore(
+      l,
+      l.jobIncomplete(j.incomplete.first),
+      j.incomplete.length - 1,
+    );
+  }
+  if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty) {
+    return _andMore(l, fileErrorText(l, j.uncopiedWhy.first), j.uncopied - 1);
+  }
+  return null;
+}
+
+String _andMore(AppLocalizations l, String first, int more) =>
+    more > 0 ? l.jobUncopiedMore(first, more) : first;
+
+/// Everything a job left out, each with why.
+Future<void> showUncopied(BuildContext context, TransferView j) {
+  final l = context.l10n;
+  final more = j.uncopied - j.uncopiedWhy.length;
+  return showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(l.uncopiedTitle(j.name)),
+      content: SizedBox(
+        width: 560,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l.uncopiedHint, style: const TextStyle(height: 1.45)),
+            const SizedBox(height: OwSpace.s5),
+            Flexible(
+              child: SelectionArea(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: j.uncopiedWhy.length + (more > 0 ? 1 : 0),
+                  itemBuilder: (context, i) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: OwSpace.s2),
+                    child: Text(
+                      i < j.uncopiedWhy.length
+                          ? fileErrorText(l, j.uncopiedWhy[i])
+                          : l.uncopiedAndMore(more),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          autofocus: true,
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.close),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Where a job goes: `~/dist → web-1:/var/www/app`.
@@ -322,6 +395,7 @@ class _JobRow extends StatelessWidget {
     final progress = j.state == TransferState.running && j.total > 0
         ? j.done / j.total
         : null;
+    final note = jobNote(l, j);
     return Container(
       padding: const EdgeInsets.fromLTRB(
         OwSpace.s6,
@@ -378,6 +452,16 @@ class _JobRow extends StatelessWidget {
                     color: j.state == TransferState.failed ? c.danger : c.text,
                   ),
                 ),
+                if (note != null)
+                  Tooltip(
+                    message: note,
+                    child: Text(
+                      note,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: OwText.small, color: c.warn),
+                    ),
+                  ),
                 if (progress != null)
                   Padding(
                     padding: const EdgeInsets.only(top: OwSpace.s3),
@@ -407,6 +491,11 @@ class _JobRow extends StatelessWidget {
                 _SmallButton(
                   l.details,
                   onPressed: () => showErrorDetails(context, j.error!),
+                ),
+              if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty)
+                _SmallButton(
+                  l.uncopiedShow,
+                  onPressed: () => showUncopied(context, j),
                 ),
               if (j.state == TransferState.paused ||
                   j.state == TransferState.failed)

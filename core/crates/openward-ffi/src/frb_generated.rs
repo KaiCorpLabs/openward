@@ -12269,7 +12269,11 @@ impl SseDecode for crate::api::sftp::FileErrorKind {
             3 => crate::api::sftp::FileErrorKind::Exists,
             4 => crate::api::sftp::FileErrorKind::Lost,
             5 => crate::api::sftp::FileErrorKind::Changed,
-            6 => crate::api::sftp::FileErrorKind::Other,
+            6 => crate::api::sftp::FileErrorKind::Broken,
+            7 => crate::api::sftp::FileErrorKind::Outside,
+            8 => crate::api::sftp::FileErrorKind::Special,
+            9 => crate::api::sftp::FileErrorKind::BadName,
+            10 => crate::api::sftp::FileErrorKind::Other,
             _ => unreachable!("Invalid variant for FileErrorKind: {}", inner),
         };
     }
@@ -12870,6 +12874,18 @@ impl SseDecode for Vec<crate::api::sftp::FileEntry> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::sftp::FileEntry>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::sftp::FileError> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::sftp::FileError>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -15437,6 +15453,9 @@ impl SseDecode for crate::api::sftp::TransferView {
         let mut var_files = <u32>::sse_decode(deserializer);
         let mut var_filesDone = <u32>::sse_decode(deserializer);
         let mut var_skipped = <u32>::sse_decode(deserializer);
+        let mut var_uncopied = <u32>::sse_decode(deserializer);
+        let mut var_uncopiedWhy = <Vec<crate::api::sftp::FileError>>::sse_decode(deserializer);
+        let mut var_incomplete = <Vec<String>>::sse_decode(deserializer);
         let mut var_total = <i64>::sse_decode(deserializer);
         let mut var_done = <i64>::sse_decode(deserializer);
         let mut var_rate = <f64>::sse_decode(deserializer);
@@ -15454,6 +15473,9 @@ impl SseDecode for crate::api::sftp::TransferView {
             files: var_files,
             files_done: var_filesDone,
             skipped: var_skipped,
+            uncopied: var_uncopied,
+            uncopied_why: var_uncopiedWhy,
+            incomplete: var_incomplete,
             total: var_total,
             done: var_done,
             rate: var_rate,
@@ -16973,7 +16995,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::sftp::FileErrorKind {
             Self::Exists => 3.into_dart(),
             Self::Lost => 4.into_dart(),
             Self::Changed => 5.into_dart(),
-            Self::Other => 6.into_dart(),
+            Self::Broken => 6.into_dart(),
+            Self::Outside => 7.into_dart(),
+            Self::Special => 8.into_dart(),
+            Self::BadName => 9.into_dart(),
+            Self::Other => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19564,6 +19590,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::sftp::TransferView {
             self.files.into_into_dart().into_dart(),
             self.files_done.into_into_dart().into_dart(),
             self.skipped.into_into_dart().into_dart(),
+            self.uncopied.into_into_dart().into_dart(),
+            self.uncopied_why.into_into_dart().into_dart(),
+            self.incomplete.into_into_dart().into_dart(),
             self.total.into_into_dart().into_dart(),
             self.done.into_into_dart().into_dart(),
             self.rate.into_into_dart().into_dart(),
@@ -20495,7 +20524,11 @@ impl SseEncode for crate::api::sftp::FileErrorKind {
                 crate::api::sftp::FileErrorKind::Exists => 3,
                 crate::api::sftp::FileErrorKind::Lost => 4,
                 crate::api::sftp::FileErrorKind::Changed => 5,
-                crate::api::sftp::FileErrorKind::Other => 6,
+                crate::api::sftp::FileErrorKind::Broken => 6,
+                crate::api::sftp::FileErrorKind::Outside => 7,
+                crate::api::sftp::FileErrorKind::Special => 8,
+                crate::api::sftp::FileErrorKind::BadName => 9,
+                crate::api::sftp::FileErrorKind::Other => 10,
                 _ => {
                     unimplemented!("");
                 }
@@ -20971,6 +21004,16 @@ impl SseEncode for Vec<crate::api::sftp::FileEntry> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::sftp::FileEntry>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::sftp::FileError> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::sftp::FileError>::sse_encode(item, serializer);
         }
     }
 }
@@ -23087,6 +23130,9 @@ impl SseEncode for crate::api::sftp::TransferView {
         <u32>::sse_encode(self.files, serializer);
         <u32>::sse_encode(self.files_done, serializer);
         <u32>::sse_encode(self.skipped, serializer);
+        <u32>::sse_encode(self.uncopied, serializer);
+        <Vec<crate::api::sftp::FileError>>::sse_encode(self.uncopied_why, serializer);
+        <Vec<String>>::sse_encode(self.incomplete, serializer);
         <i64>::sse_encode(self.total, serializer);
         <i64>::sse_encode(self.done, serializer);
         <f64>::sse_encode(self.rate, serializer);

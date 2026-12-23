@@ -3245,6 +3245,12 @@ Host db
     await _until(tester, () => asked == 1, 'the question');
     await tester.pump(const Duration(milliseconds: 1500));
     expect(await size(), there);
+    // Saved again, the server's is still another's: asked again.
+    File(c.edits.edits.single.local).writeAsStringSync('y otra más, aquí\n');
+    await _until(tester, () => asked == 2, 'the question again');
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(await size(), there);
+    expect(c.edits.unsaved, hasLength(1));
 
     await c.browser.remove(paths: [remote]);
     container.read(tabsProvider.notifier).close(0);

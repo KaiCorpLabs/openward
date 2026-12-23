@@ -35,6 +35,7 @@ import 'open_safety.dart';
 import 'queue_view.dart';
 import 'remote_edit.dart';
 import 'sftp_controller.dart';
+import 'unsaved_edits.dart' show editStatus;
 
 /// Rows of the listings, in logical pixels: more as the text grows.
 double _rowHeightIn(BuildContext context) => heightForText(context, 30);
@@ -289,7 +290,6 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       if (!run || !mounted) return;
     }
     final edits = _c.edits;
-    edits.onChangedThere ??= _askChangedThere;
     await _run(() async {
       await edits.open(_pane.pathOf(e.name), e, opener!);
       if (mounted) announce(context, l.openRemoteFollowing(e.name));
@@ -337,20 +337,6 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       settings.update((s) => s.copyWith(openWith: program.trim()));
     }
     return program;
-  }
-
-  /// The server's copy changed since it was opened: upload over it?
-  Future<bool> _askChangedThere(RemoteEdit e) async {
-    final l = context.l10n;
-    if (!mounted) return false;
-    // Cancel keeps the server's: nothing is lost by pressing Enter.
-    return confirmAction(
-      context,
-      title: l.remoteChangedTitle(e.name),
-      body: l.remoteChangedBody,
-      action: l.remoteChangedUpload,
-      danger: true,
-    );
   }
 
   Future<void> _copySelection() =>
@@ -437,6 +423,34 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   // --------------------------------------------------------------- keyboard
 
+  /// Keys of the pane's that mean something else to a text field.
+  static bool _writes(LogicalKeyboardKey k, {required bool cmd}) =>
+      k == LogicalKeyboardKey.enter ||
+      k == LogicalKeyboardKey.numpadEnter ||
+      k == LogicalKeyboardKey.backspace ||
+      k == LogicalKeyboardKey.delete ||
+      cmd && (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+
+  /// The side was the one with the keyboard at the last build.
+  bool _wasActive = false;
+
+  /// Gives this side the keyboard when it becomes the active one, or when
+  /// nothing has it. Never takes it from elsewhere: the pane is built again
+  /// at each piece of news from the connection, and the user may be typing
+  /// in a dialog over it or in a field beside it.
+  void _followActive() {
+    final active = _c.active == widget.side;
+    final became = active && !_wasActive;
+    _wasActive = active;
+    if (!active) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _c.active != widget.side || _focus.hasFocus) return;
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      final at = FocusManager.instance.primaryFocus;
+      if (became || at == null || at is FocusScopeNode) _focus.requestFocus();
+    });
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -444,6 +458,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final k = event.logicalKey;
     final keys = HardwareKeyboard.instance;
     final cmd = isApple ? keys.isMetaPressed : keys.isControlPressed;
+    // The keys come here on their way up from whatever in the pane has the
+    // focus. A card's field or a button keeps its own; the filter keeps
+    // those that write, and leaves the rest: the arrows move among the
+    // files it leaves.
+    if (_filterFocus.hasPrimaryFocus) {
+      if (_writes(k, cmd: cmd)) return KeyEventResult.ignored;
+    } else if (!_focus.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
     final shift = keys.isShiftPressed;
     final one = _pane.selection.length == 1 ? _pane.selection.first : null;
     void move(int d) {
@@ -622,14 +645,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final pane = _pane;
     final focused = _c.active == widget.side;
-    if (focused && !_focus.hasFocus && !_filterFocus.hasFocus) {
-      // Tab between sides moves the keyboard here.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _c.active == widget.side && !_filterFocus.hasFocus) {
-          _focus.requestFocus();
-        }
-      });
-    }
+    _followActive();
     final card = _remote ? _connectionCard() : null;
     Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1383,9 +1399,6 @@ class _EditsBar extends StatelessWidget {
       if (edits.edits.isEmpty) return const SizedBox.shrink();
       final l = context.l10n;
       final c = context.ow.colors;
-      String time(DateTime t) =>
-          '${t.hour.toString().padLeft(2, '0')}:'
-          '${t.minute.toString().padLeft(2, '0')}';
       return Container(
         key: const ValueKey('sftp.edits'),
         padding: const EdgeInsets.symmetric(
@@ -1405,17 +1418,34 @@ class _EditsBar extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    e.failure != null
-                        ? l.remoteEditFailed(e.name)
-                        : e.uploaded != null
-                        ? l.remoteEditUploaded(e.name, time(e.uploaded!))
-                        : l.remoteEditWatching(e.name),
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: e.failure != null ? c.danger : c.textMuted,
+                  Flexible(
+                    child: Text(
+                      editStatus(l, e),
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: e.failure != null
+                            ? c.danger
+                            : e.conflict
+                            ? c.warn
+                            : c.textMuted,
+                      ),
                     ),
                   ),
+                  if (!e.busy && (e.failure != null || e.conflict))
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 28),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: OwSpace.s4,
+                        ),
+                        textStyle: smallButtonText(context),
+                      ),
+                      // A failure may hide a conflict: that asks again.
+                      onPressed: () => edits.upload(e, over: e.failure == null),
+                      child: Text(
+                        e.failure != null ? l.retry : l.remoteChangedUpload,
+                      ),
+                    ),
                   IconButton(
                     tooltip: l.remoteEditStop,
                     iconSize: 14,
