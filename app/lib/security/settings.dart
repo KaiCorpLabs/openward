@@ -146,7 +146,13 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
             FilledButton(
               onPressed: () {
                 ref.read(historyProvider.notifier).flush();
-                app.lockVault();
+                unawaited(
+                  runAction(
+                    context,
+                    app.lockVault,
+                    failed: (l, _) => l.keyFailed,
+                  ),
+                );
               },
               child: Text(l.vaultLock),
             ),

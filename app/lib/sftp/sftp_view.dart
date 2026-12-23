@@ -1,6 +1,7 @@
 // An SFTP tab: this machine on the left, the server on the right, the
 // transfer queue below and the connection's state at the bottom.
 
+import 'dart:async';
 import 'dart:io' show File, Platform;
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -34,6 +35,7 @@ import 'open_safety.dart';
 import 'queue_view.dart';
 import 'remote_edit.dart';
 import 'sftp_controller.dart';
+import 'unsaved_edits.dart' show editStatus;
 
 /// Rows of the listings, in logical pixels: more as the text grows.
 double _rowHeightIn(BuildContext context) => heightForText(context, 30);
@@ -288,7 +290,6 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       if (!run || !mounted) return;
     }
     final edits = _c.edits;
-    edits.onChangedThere ??= _askChangedThere;
     await _run(() async {
       await edits.open(_pane.pathOf(e.name), e, opener!);
       if (mounted) announce(context, l.openRemoteFollowing(e.name));
@@ -299,6 +300,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<String?> _askProgram(String name) async {
     final l = context.l10n;
     final last = ref.read(settingsProvider).openWith;
+    final settings = ref.read(settingsProvider.notifier);
     final text = TextEditingController(text: last);
     final program = await showDialog<String>(
       context: context,
@@ -332,25 +334,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
     text.dispose();
     if (program != null && program.trim().isNotEmpty) {
-      ref
-          .read(settingsProvider.notifier)
-          .update((s) => s.copyWith(openWith: program.trim()));
+      settings.update((s) => s.copyWith(openWith: program.trim()));
     }
     return program;
-  }
-
-  /// The server's copy changed since it was opened: upload over it?
-  Future<bool> _askChangedThere(RemoteEdit e) async {
-    final l = context.l10n;
-    if (!mounted) return false;
-    // Cancel keeps the server's: nothing is lost by pressing Enter.
-    return confirmAction(
-      context,
-      title: l.remoteChangedTitle(e.name),
-      body: l.remoteChangedBody,
-      action: l.remoteChangedUpload,
-      danger: true,
-    );
   }
 
   Future<void> _copySelection() =>
@@ -432,10 +418,38 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   void _copyPath(FileEntry? e) {
     final path = e == null ? _pane.path : _pane.pathOf(e.name);
-    Clipboard.setData(ClipboardData(text: path));
+    unawaited(Clipboard.setData(ClipboardData(text: path)));
   }
 
   // --------------------------------------------------------------- keyboard
+
+  /// Keys of the pane's that mean something else to a text field.
+  static bool _writes(LogicalKeyboardKey k, {required bool cmd}) =>
+      k == LogicalKeyboardKey.enter ||
+      k == LogicalKeyboardKey.numpadEnter ||
+      k == LogicalKeyboardKey.backspace ||
+      k == LogicalKeyboardKey.delete ||
+      cmd && (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+
+  /// The side was the one with the keyboard at the last build.
+  bool _wasActive = false;
+
+  /// Gives this side the keyboard when it becomes the active one, or when
+  /// nothing has it. Never takes it from elsewhere: the pane is built again
+  /// at each piece of news from the connection, and the user may be typing
+  /// in a dialog over it or in a field beside it.
+  void _followActive() {
+    final active = _c.active == widget.side;
+    final became = active && !_wasActive;
+    _wasActive = active;
+    if (!active) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _c.active != widget.side || _focus.hasFocus) return;
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      final at = FocusManager.instance.primaryFocus;
+      if (became || at == null || at is FocusScopeNode) _focus.requestFocus();
+    });
+  }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -444,6 +458,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final k = event.logicalKey;
     final keys = HardwareKeyboard.instance;
     final cmd = isApple ? keys.isMetaPressed : keys.isControlPressed;
+    // The keys come here on their way up from whatever in the pane has the
+    // focus. A card's field or a button keeps its own; the filter keeps
+    // those that write, and leaves the rest: the arrows move among the
+    // files it leaves.
+    if (_filterFocus.hasPrimaryFocus) {
+      if (_writes(k, cmd: cmd)) return KeyEventResult.ignored;
+    } else if (!_focus.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
     final shift = keys.isShiftPressed;
     final one = _pane.selection.length == 1 ? _pane.selection.first : null;
     void move(int d) {
@@ -454,7 +477,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     if (k == LogicalKeyboardKey.arrowDown) {
       move(1);
     } else if (k == LogicalKeyboardKey.arrowUp && cmd) {
-      _pane.up();
+      unawaited(_pane.up());
     } else if (k == LogicalKeyboardKey.arrowUp) {
       move(-1);
     } else if (k == LogicalKeyboardKey.pageDown) {
@@ -463,12 +486,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       move(-10);
     } else if (k == LogicalKeyboardKey.enter ||
         k == LogicalKeyboardKey.numpadEnter) {
-      if (one != null) _activate(one);
+      if (one != null) unawaited(_activate(one));
     } else if (k == LogicalKeyboardKey.backspace && cmd ||
         k == LogicalKeyboardKey.delete) {
-      _delete();
+      unawaited(_delete());
     } else if (k == LogicalKeyboardKey.backspace) {
-      _pane.up();
+      unawaited(_pane.up());
     } else if (k == LogicalKeyboardKey.tab) {
       _c.focus(_remote ? Side.local : Side.remote);
     } else if (k == LogicalKeyboardKey.keyA && cmd) {
@@ -476,14 +499,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     } else if (k == LogicalKeyboardKey.keyF && cmd) {
       _filterFocus.requestFocus();
     } else if (k == LogicalKeyboardKey.keyN && cmd && shift) {
-      _newFolder();
+      unawaited(_newFolder());
     } else if (k == LogicalKeyboardKey.keyI && cmd) {
-      if (one != null) _permissions(one);
+      if (one != null) unawaited(_permissions(one));
     } else if (k == LogicalKeyboardKey.f2) {
-      if (one != null) _rename(one);
+      if (one != null) unawaited(_rename(one));
     } else if (k == LogicalKeyboardKey.f5 ||
         (k == LogicalKeyboardKey.keyR && cmd)) {
-      _pane.refresh();
+      unawaited(_pane.refresh());
     } else if (k == LogicalKeyboardKey.escape) {
       if (_pane.filter.isNotEmpty) {
         _pane.setFilter('');
@@ -518,7 +541,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     _lastClickAt = now;
     if (again) {
       _lastClick = null;
-      _activate(e);
+      unawaited(_activate(e));
       return;
     }
     _pane.press(
@@ -622,14 +645,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final pane = _pane;
     final focused = _c.active == widget.side;
-    if (focused && !_focus.hasFocus && !_filterFocus.hasFocus) {
-      // Tab between sides moves the keyboard here.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _c.active == widget.side && !_filterFocus.hasFocus) {
-          _focus.requestFocus();
-        }
-      });
-    }
+    _followActive();
     final card = _remote ? _connectionCard() : null;
     Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -675,7 +691,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       onLeave: (_) => setState(() => _dropping = false),
       onAcceptWithDetails: (d) {
         setState(() => _dropping = false);
-        _copy(d.data.paths, from: d.data.from);
+        unawaited(_copy(d.data.paths, from: d.data.from));
       },
       builder: (context, _, _) => content,
     );
@@ -687,7 +703,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         onDragExited: (_) => setState(() => _dropping = false),
         onDragDone: (d) {
           setState(() => _dropping = false);
-          _copy([for (final f in d.files) f.path], from: Side.local);
+          unawaited(_copy([for (final f in d.files) f.path], from: Side.local));
         },
         child: body,
       );
@@ -1383,9 +1399,6 @@ class _EditsBar extends StatelessWidget {
       if (edits.edits.isEmpty) return const SizedBox.shrink();
       final l = context.l10n;
       final c = context.ow.colors;
-      String time(DateTime t) =>
-          '${t.hour.toString().padLeft(2, '0')}:'
-          '${t.minute.toString().padLeft(2, '0')}';
       return Container(
         key: const ValueKey('sftp.edits'),
         padding: const EdgeInsets.symmetric(
@@ -1405,17 +1418,34 @@ class _EditsBar extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    e.failure != null
-                        ? l.remoteEditFailed(e.name)
-                        : e.uploaded != null
-                        ? l.remoteEditUploaded(e.name, time(e.uploaded!))
-                        : l.remoteEditWatching(e.name),
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: e.failure != null ? c.danger : c.textMuted,
+                  Flexible(
+                    child: Text(
+                      editStatus(l, e),
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: e.failure != null
+                            ? c.danger
+                            : e.conflict
+                            ? c.warn
+                            : c.textMuted,
+                      ),
                     ),
                   ),
+                  if (!e.busy && (e.failure != null || e.conflict))
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 28),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: OwSpace.s4,
+                        ),
+                        textStyle: smallButtonText(context),
+                      ),
+                      // A failure may hide a conflict: that asks again.
+                      onPressed: () => edits.upload(e, over: e.failure == null),
+                      child: Text(
+                        e.failure != null ? l.retry : l.remoteChangedUpload,
+                      ),
+                    ),
                   IconButton(
                     tooltip: l.remoteEditStop,
                     iconSize: 14,

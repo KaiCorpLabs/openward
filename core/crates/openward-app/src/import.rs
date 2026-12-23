@@ -105,7 +105,9 @@ pub fn ssh_config(
             .map(|(_, h)| h.label.to_lowercase())
             .collect();
         imported.warnings.retain(|w| match w {
-            Warning::JumpLossy { alias, .. } => kept.contains(&alias.to_lowercase()),
+            Warning::JumpLossy { alias, .. } | Warning::JumpItself { alias } => {
+                kept.contains(&alias.to_lowercase())
+            }
             _ => true,
         });
     }
@@ -399,6 +401,47 @@ mod tests {
         assert_eq!((third.created, third.tunnels), (0, 0));
         assert_eq!(vault.port_forwards().len(), 3);
         assert!(preview_tunnels(&vault, &file, &paths) == 0);
+    }
+
+    /// DT-101: `Host *` with a `ProxyJump` also reaches the bastion it
+    /// names, which cannot jump through itself; and a forward that leads
+    /// nowhere is not a tunnel. Neither stops the rest.
+    #[test]
+    fn a_jump_through_itself_does_not_stop_the_import() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::create_dir_all(&paths.ssh_dir).unwrap();
+        let file = paths.user_config();
+        std::fs::write(
+            &file,
+            "Host bastion\n  HostName 10.0.0.1\n\
+             Host web\n  HostName 10.0.0.2\n  LocalForward 5433 db:0\n  LocalForward 5434 :5432\n\
+             Host *\n  ProxyJump bastion\n",
+        )
+        .unwrap();
+        let mut vault = Vault::open_in_memory().unwrap();
+        let report = ssh_config(&mut vault, &SshConfig::load(&file, &paths), None).unwrap();
+        assert_eq!((report.created, report.tunnels), (2, 0));
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| matches!(w, Warning::JumpItself { alias } if alias == "bastion"))
+        );
+        let bad = report
+            .warnings
+            .iter()
+            .filter(|w| matches!(w, Warning::BadValue { keyword, .. } if keyword == "LocalForward"))
+            .count();
+        assert_eq!(bad, 2, "{:?}", report.warnings);
+        let hosts = vault.hosts();
+        let by = |label: &str| hosts.iter().find(|(_, h)| h.label == label).unwrap();
+        let (bastion, b) = by("bastion");
+        assert_eq!(b.settings.route, Some(Route::Direct));
+        assert_eq!(
+            by("web").1.settings.route,
+            Some(Route::Jump(vec![Jump::Host(*bastion)]))
+        );
     }
 
     fn preview_tunnels(vault: &Vault, file: &std::path::Path, paths: &Paths) -> usize {

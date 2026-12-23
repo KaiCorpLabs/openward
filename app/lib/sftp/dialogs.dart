@@ -9,11 +9,13 @@ import 'package:flutter/services.dart';
 import '../core/errors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
+import '../terminal/visible_text.dart' show visibleName;
 import '../ui/confirm.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'files.dart';
 import 'format.dart';
+import 'remote_edit.dart' show RemoteEdit;
 
 /// Asks what to do with each source whose name `dest` already has. `where`
 /// names the other side (a host, or this computer). A source left out of
@@ -382,6 +384,8 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       final effective = await widget.fs.stat(widget.path);
       if (!mounted) return;
       if (effective == null) {
+        // The core's own error type (generated), as `stat` throws it.
+        // ignore: only_throw_errors
         throw FileError(
           kind: FileErrorKind.notFound,
           path: widget.path,
@@ -773,6 +777,23 @@ Future<bool> confirmDelete(
   );
 }
 
+/// The server's copy of a file opened here changed since: upload over it?
+/// Asked wherever the app is, as no view has to be there; false if there is
+/// nowhere to ask, or if it goes unanswered (the vault locked meanwhile).
+Future<bool> askChangedThere(RemoteEdit e) async {
+  final context = appNavigator.currentContext;
+  if (context == null || !context.mounted) return false;
+  final l = context.l10n;
+  // Cancel keeps the server's: nothing is lost by pressing Enter.
+  return confirmAction(
+    context,
+    title: l.remoteChangedTitle(visibleName(e.name)),
+    body: l.remoteChangedBody,
+    action: l.remoteChangedUpload,
+    danger: true,
+  );
+}
+
 /// A file error in words.
 String fileErrorText(AppLocalizations l, FileError e) => switch (e.kind) {
   FileErrorKind.locked => l.vaultLocked,
@@ -781,6 +802,10 @@ String fileErrorText(AppLocalizations l, FileError e) => switch (e.kind) {
   FileErrorKind.exists => l.fileExists(e.path),
   FileErrorKind.lost => l.fileLost,
   FileErrorKind.changed => l.fileChanged(e.path),
+  FileErrorKind.broken => l.fileBroken(e.path),
+  FileErrorKind.outside => l.fileOutside(e.path),
+  FileErrorKind.special => l.fileSpecial(e.path),
+  FileErrorKind.badName => l.fileBadName(e.path),
   // The core's words are in «Detalles».
   FileErrorKind.other => l.fileOther,
 };

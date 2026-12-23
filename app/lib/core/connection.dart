@@ -159,7 +159,7 @@ abstract class ConnectionController extends ChangeNotifier {
     reconnectAt = null;
     cancelled = false;
     prompts.clear();
-    _events?.cancel();
+    unawaited(_events?.cancel());
     _events = open().listen(
       onEvent,
       onError: (Object e) {
@@ -258,7 +258,7 @@ abstract class ConnectionController extends ChangeNotifier {
 
   /// Gives up on the connection (or its reconnection).
   void cancel() {
-    _events?.cancel();
+    unawaited(_events?.cancel());
     stop();
     phase = Phase.closed;
     cancelled = true;
@@ -289,7 +289,7 @@ abstract class ConnectionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _events?.cancel();
+    unawaited(_events?.cancel());
     super.dispose();
   }
 }

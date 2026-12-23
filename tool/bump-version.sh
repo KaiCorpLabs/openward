@@ -4,9 +4,10 @@
 #   tool/bump-version.sh 0.3.2-beta.6
 #
 # pubspec.yaml (and its build number, one more), app/lib/core/version.dart,
-# core/Cargo.toml and, through it, core/Cargo.lock. The plan's row and the
-# release notes are words: they are written by hand. `app/test/version_test`
-# and `integration_test/ffi_test` check that the three agree.
+# core/Cargo.toml and, through it, core/Cargo.lock. The plan's row, the
+# release notes and SECURITY.md are words: they are written by hand.
+# `app/test/version_test` and `integration_test/ffi_test` check that the
+# three agree, and that SECURITY.md is about this version.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,4 +30,5 @@ rm -f "$pubspec.bak" app/lib/core/version.dart.bak core/Cargo.toml.bak
 (cd core && cargo update -w --quiet)
 
 echo "version $version (build $next): pubspec.yaml, version.dart, Cargo.toml, Cargo.lock"
-echo "by hand: the plan's C5 row and the release notes"
+echo "by hand: the plan's C5 row, the release notes and SECURITY.md (supported"
+echo "versions, what is encrypted, what is not; app/test/version_test checks it)"

@@ -548,6 +548,12 @@ abstract class AppLocalizations {
   /// **'por SSH'**
   String get bySsh;
 
+  /// No description provided for @brokenPanel.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta parte de la ventana ha fallado'**
+  String get brokenPanel;
+
   /// No description provided for @cancel.
   ///
   /// In es, this message translates to:
@@ -661,6 +667,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.'**
   String get changedMeanwhile;
+
+  /// No description provided for @checkNoAddress.
+  ///
+  /// In es, this message translates to:
+  /// **'{label} no tiene dirección y no se ha importado.'**
+  String checkNoAddress(String label);
 
   /// No description provided for @checkNotImported.
   ///
@@ -2192,6 +2204,12 @@ abstract class AppLocalizations {
   /// **'un proxy sin dirección o sin puerto'**
   String get featureIncompleteProxy;
 
+  /// No description provided for @featureJumpItself.
+  ///
+  /// In es, this message translates to:
+  /// **'un salto a través de sí mismo'**
+  String get featureJumpItself;
+
   /// No description provided for @featureJumpNotSsh.
   ///
   /// In es, this message translates to:
@@ -2246,6 +2264,18 @@ abstract class AppLocalizations {
   /// **'el reenvío de X11'**
   String get featureX11;
 
+  /// No description provided for @fileBadName.
+  ///
+  /// In es, this message translates to:
+  /// **'Nombre no admitido en el destino: {path}'**
+  String fileBadName(String path);
+
+  /// No description provided for @fileBroken.
+  ///
+  /// In es, this message translates to:
+  /// **'Enlace roto: {path}'**
+  String fileBroken(String path);
+
   /// No description provided for @fileChanged.
   ///
   /// In es, this message translates to:
@@ -2287,6 +2317,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Algo ha fallado con el archivo (más en «Detalles»).'**
   String get fileOther;
+
+  /// No description provided for @fileOutside.
+  ///
+  /// In es, this message translates to:
+  /// **'Enlace hacia fuera de la carpeta: {path}'**
+  String fileOutside(String path);
+
+  /// No description provided for @fileSpecial.
+  ///
+  /// In es, this message translates to:
+  /// **'No es un archivo ni una carpeta: {path}'**
+  String fileSpecial(String path);
 
   /// No description provided for @filledInEachPane.
   ///
@@ -3080,6 +3122,12 @@ abstract class AppLocalizations {
   /// **'No se ha podido importar: {error}'**
   String importFailed(String error);
 
+  /// No description provided for @importFailedItem.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido importar «{item}»: {error}. No se ha traído nada.'**
+  String importFailedItem(String item, String error);
+
   /// No description provided for @importFound.
   ///
   /// In es, this message translates to:
@@ -3224,6 +3272,12 @@ abstract class AppLocalizations {
   /// **'La hereda de {group}'**
   String inheritsFrom(String group);
 
+  /// No description provided for @inputLost.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha enviado lo último que has escrito o pegado: ya hay demasiado texto esperando a que el programa lo lea.'**
+  String get inputLost;
+
   /// No description provided for @inputNotSent.
   ///
   /// In es, this message translates to:
@@ -3338,6 +3392,12 @@ abstract class AppLocalizations {
   /// **'Hecho · {size}'**
   String jobDone(String size);
 
+  /// No description provided for @jobDoneUncopied.
+  ///
+  /// In es, this message translates to:
+  /// **'Hecho, con {count} sin copiar · {size}'**
+  String jobDoneUncopied(int count, String size);
+
   /// No description provided for @jobFailed.
   ///
   /// In es, this message translates to:
@@ -3349,6 +3409,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{carpeta, 1 fichero} other{carpeta, {count} ficheros}}'**
   String jobFolder(int count);
+
+  /// No description provided for @jobIncomplete.
+  ///
+  /// In es, this message translates to:
+  /// **'A medias en el servidor: {path}'**
+  String jobIncomplete(String path);
 
   /// No description provided for @jobLost.
   ///
@@ -3385,6 +3451,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{1 ya estaba} other{{count} ya estaban}}'**
   String jobSkipped(int count);
+
+  /// No description provided for @jobUncopiedMore.
+  ///
+  /// In es, this message translates to:
+  /// **'{first}, y {count} más'**
+  String jobUncopiedMore(String first, int count);
 
   /// No description provided for @jumpThrough.
   ///
@@ -5867,7 +5939,7 @@ abstract class AppLocalizations {
   /// No description provided for @onlyThisComputer.
   ///
   /// In es, this message translates to:
-  /// **'Solo este equipo (127.0.0.1)'**
+  /// **'Solo este equipo'**
   String get onlyThisComputer;
 
   /// No description provided for @open.
@@ -6566,6 +6638,12 @@ abstract class AppLocalizations {
   /// **'Dentro del grupo'**
   String get previewIntoGroup;
 
+  /// No description provided for @previewNoAddress.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin dirección: no se puede importar'**
+  String get previewNoAddress;
+
   /// No description provided for @previewTrustTitle.
   ///
   /// In es, this message translates to:
@@ -6763,6 +6841,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count} en curso'**
   String queueRunning(int count);
+
+  /// No description provided for @queueUncopied.
+  ///
+  /// In es, this message translates to:
+  /// **'{count} sin copiar'**
+  String queueUncopied(int count);
 
   /// No description provided for @quickConnectHint.
   ///
@@ -7010,11 +7094,23 @@ abstract class AppLocalizations {
   /// **'Subir el mío encima'**
   String get remoteChangedUpload;
 
+  /// No description provided for @remoteEditConflict.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: cambió en el servidor y el tuyo no se ha subido'**
+  String remoteEditConflict(String name);
+
   /// No description provided for @remoteEditFailed.
   ///
   /// In es, this message translates to:
-  /// **'{name}: no se pudo subir (más en la cola)'**
-  String remoteEditFailed(String name);
+  /// **'{name}: no se pudo subir. {reason}'**
+  String remoteEditFailed(String name, String reason);
+
+  /// No description provided for @remoteEditNotUploaded.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: sin subir'**
+  String remoteEditNotUploaded(String name);
 
   /// No description provided for @remoteEditStop.
   ///
@@ -7027,6 +7123,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{name}: subido a las {time}'**
   String remoteEditUploaded(String name, String time);
+
+  /// No description provided for @remoteEditUploading.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: subiendo…'**
+  String remoteEditUploading(String name);
 
   /// No description provided for @remoteEditWatching.
   ///
@@ -7159,6 +7261,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{1 host nuevo} other{{count} hosts nuevos}}'**
   String reportCreated(int count);
+
+  /// No description provided for @reportErrors.
+  ///
+  /// In es, this message translates to:
+  /// **'Errores de esta sesión, por tipo y lugar del código:'**
+  String get reportErrors;
 
   /// No description provided for @reportHow.
   ///
@@ -9194,6 +9302,12 @@ abstract class AppLocalizations {
   /// **'No se abrió'**
   String get tunnelFailed;
 
+  /// No description provided for @tunnelForWhoReaches.
+  ///
+  /// In es, this message translates to:
+  /// **'Para quien llegue a {address}'**
+  String tunnelForWhoReaches(String address);
+
   /// No description provided for @tunnelLost.
   ///
   /// In es, this message translates to:
@@ -9338,6 +9452,30 @@ abstract class AppLocalizations {
   /// **'Fuente de la interfaz'**
   String get uiFont;
 
+  /// No description provided for @uncopiedAndMore.
+  ///
+  /// In es, this message translates to:
+  /// **'Y {count} más.'**
+  String uncopiedAndMore(int count);
+
+  /// No description provided for @uncopiedHint.
+  ///
+  /// In es, this message translates to:
+  /// **'El resto está copiado. Cuando los arregles, copia otra vez lo que falte.'**
+  String get uncopiedHint;
+
+  /// No description provided for @uncopiedShow.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver cuáles'**
+  String get uncopiedShow;
+
+  /// No description provided for @uncopiedTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin copiar de «{name}»'**
+  String uncopiedTitle(String name);
+
   /// No description provided for @undo.
   ///
   /// In es, this message translates to:
@@ -9355,6 +9493,36 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{Un elemento lo guardó una versión más nueva de OpenWard: no se ve aquí, pero sigue en tus datos tal cual.} other{{count} elementos los guardó una versión más nueva de OpenWard: no se ven aquí, pero siguen en tus datos tal cual.}}'**
   String unreadableItems(int count);
+
+  /// No description provided for @unsavedEditsBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Al cerrar se borra la copia de este ordenador, y con ella los cambios que el servidor no tiene.'**
+  String get unsavedEditsBody;
+
+  /// No description provided for @unsavedEditsKeep.
+  ///
+  /// In es, this message translates to:
+  /// **'Guardar en otra carpeta…'**
+  String get unsavedEditsKeep;
+
+  /// No description provided for @unsavedEditsKeepFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se han podido guardar: {reason}'**
+  String unsavedEditsKeepFailed(String reason);
+
+  /// No description provided for @unsavedEditsTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 archivo tiene cambios sin subir} other{{count} archivos tienen cambios sin subir}}'**
+  String unsavedEditsTitle(int count);
+
+  /// No description provided for @unsavedEditsUpload.
+  ///
+  /// In es, this message translates to:
+  /// **'Subir ahora'**
+  String get unsavedEditsUpload;
 
   /// No description provided for @upOneLevel.
   ///
@@ -9512,6 +9680,12 @@ abstract class AppLocalizations {
   /// **'Valor no válido en {subject}{at}: {detail}.'**
   String warnBadValue(String subject, String at, String detail);
 
+  /// No description provided for @warnBrokenTunnel.
+  ///
+  /// In es, this message translates to:
+  /// **'El túnel {tunnel} no tiene destino o puerto y no se ha traído.'**
+  String warnBrokenTunnel(String tunnel);
+
   /// No description provided for @warnDenied.
   ///
   /// In es, this message translates to:
@@ -9541,6 +9715,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Include anidado demasiado hondo{at}.'**
   String warnIncludeTooDeep(String at);
+
+  /// No description provided for @warnJumpItself.
+  ///
+  /// In es, this message translates to:
+  /// **'{alias} salta a través de sí mismo: se guarda sin ese salto.'**
+  String warnJumpItself(String alias);
 
   /// No description provided for @warnJumpLossy.
   ///

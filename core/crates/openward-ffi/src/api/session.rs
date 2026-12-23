@@ -892,6 +892,9 @@ pub struct TermFrame {
     pub selection: Vec<SelectedRange>,
     /// A BEL arrived since the last frame.
     pub bell: bool,
+    /// Something typed or pasted since the last frame went nowhere: the
+    /// program is not reading, and too much waits for it already.
+    pub input_lost: bool,
     pub cursor_blinks: bool,
     /// While the find bar is open.
     pub search: Option<SearchView>,
@@ -910,6 +913,8 @@ pub struct TermMeta {
     pub title: String,
     /// A BEL arrived since the last look.
     pub bell: bool,
+    /// As in [`TermFrame`].
+    pub input_lost: bool,
 }
 
 impl TerminalSession {
@@ -938,12 +943,17 @@ impl TerminalSession {
     #[frb(sync)]
     pub fn poll_meta(&self) -> TermMeta {
         self.with_access(|| {
-            let (title, bell) = self.term.poll_meta();
-            TermMeta { title, bell }
+            let meta = self.term.poll_meta();
+            TermMeta {
+                title: meta.title,
+                bell: meta.bell,
+                input_lost: meta.input_lost,
+            }
         })
         .unwrap_or_else(|| TermMeta {
             title: String::new(),
             bell: false,
+            input_lost: false,
         })
     }
 
@@ -972,6 +982,7 @@ impl TerminalSession {
                     })
                     .collect(),
                 bell: f.bell,
+                input_lost: f.input_lost,
                 cursor_blinks: f.cursor_blinks,
                 search: f.search.map(|s| SearchView {
                     searching: s.searching,

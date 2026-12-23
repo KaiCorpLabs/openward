@@ -4,6 +4,7 @@
 // empty parts does what a title bar does. Windows and Linux keep the
 // system's title bar for now (docs/plan/v0.2.md).
 
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -40,10 +41,12 @@ class FullScreenNotifier extends Notifier<bool> {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'fullScreen') state = call.arguments == true;
     });
-    _channel
-        .invokeMethod<bool>('isFullScreen')
-        .then((v) => state = v ?? false)
-        .catchError((_) => false);
+    unawaited(
+      _channel
+          .invokeMethod<bool>('isFullScreen')
+          .then((v) => state = v ?? false)
+          .catchError((_) => false),
+    );
     return false;
   }
 }

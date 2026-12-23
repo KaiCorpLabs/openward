@@ -95,6 +95,7 @@ class Core extends FakeOpenWard {
 
   @override
   Future<List<QuarantineView>> retryQuarantine() async {
+    // ignore: only_throw_errors
     if (failure case final e?) throw e;
     return damaged = [
       for (final i in damaged)
@@ -106,6 +107,7 @@ class Core extends FakeOpenWard {
   Future<List<QuarantineView>> discardQuarantine({
     required List<String> keys,
   }) async {
+    // ignore: only_throw_errors
     if (failure case final e?) throw e;
     discarded.addAll(keys);
     if (keys.contains('document:history')) {

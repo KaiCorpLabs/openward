@@ -101,6 +101,18 @@ Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(
   const Duration(seconds: 20),
 );
 
+/// Types as the input method does: on top of what the terminal keeps in
+/// the input.
+void _type(TerminalPaneState pane, String typed) {
+  final text = '${pane.currentTextEditingValue!.text}$typed';
+  pane.updateEditingValue(
+    TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    ),
+  );
+}
+
 /// Pumps frames until `done`, like a user waiting.
 Future<void> _until(
   WidgetTester tester,
@@ -3233,6 +3245,12 @@ Host db
     await _until(tester, () => asked == 1, 'the question');
     await tester.pump(const Duration(milliseconds: 1500));
     expect(await size(), there);
+    // Saved again, the server's is still another's: asked again.
+    File(c.edits.edits.single.local).writeAsStringSync('y otra más, aquí\n');
+    await _until(tester, () => asked == 2, 'the question again');
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(await size(), there);
+    expect(c.edits.unsaved, hasLength(1));
 
     await c.browser.remove(paths: [remote]);
     container.read(tabsProvider.notifier).close(0);
@@ -4307,12 +4325,7 @@ Host db
 
     /// Typed as the input method types, then Enter once it shows.
     Future<void> run(String command, {String? shows}) async {
-      pane.updateEditingValue(
-        TextEditingValue(
-          text: '  $command',
-          selection: TextSelection.collapsed(offset: command.length + 2),
-        ),
-      );
+      _type(pane, command);
       if (shows != null) {
         await _until(
           tester,
@@ -4456,21 +4469,11 @@ Host db
         .add(r'echo ghost-$((40+2))', a, origin: CommandOrigin.own);
     String? ghost() => a.currentRenderer?.ghost?.text;
 
-    pane.updateEditingValue(
-      const TextEditingValue(
-        text: '  echo gh',
-        selection: TextSelection.collapsed(offset: 9),
-      ),
-    );
+    _type(pane, 'echo gh');
     await _until(tester, () => ghost() == r'ost-$((40+2))', 'the suggestion');
     await _shot(tester, '80-suggestion');
     // Typing what it says keeps it; typing otherwise takes it away.
-    pane.updateEditingValue(
-      const TextEditingValue(
-        text: '  x',
-        selection: TextSelection.collapsed(offset: 3),
-      ),
-    );
+    _type(pane, 'x');
     await _until(tester, () => ghost() == null, 'no suggestion for ghx');
     await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
     await _until(tester, () => ghost() == r'ost-$((40+2))', 'it again');
@@ -4511,12 +4514,7 @@ Host db
     expect(a.session.logState()!.recording, isTrue);
 
     Future<void> run(String command, String shows) async {
-      pane.updateEditingValue(
-        TextEditingValue(
-          text: '  $command',
-          selection: TextSelection.collapsed(offset: command.length + 2),
-        ),
-      );
+      _type(pane, command);
       await _until(
         tester,
         () => a.session.screenText().contains(command),
@@ -4533,12 +4531,7 @@ Host db
     await run(r'echo logged-$((40+2))', 'logged-42');
     await tester.pump(const Duration(milliseconds: 300));
     await run(r'echo second-$((1+1))', 'second-2');
-    pane.updateEditingValue(
-      const TextEditingValue(
-        text: '  exit',
-        selection: TextSelection.collapsed(offset: 6),
-      ),
-    );
+    _type(pane, 'exit');
     await tester.pump(const Duration(milliseconds: 300));
     pane.performAction(TextInputAction.newline);
     await _until(
@@ -4756,12 +4749,7 @@ Host db
         () => a.session.screenText().trimRight().endsWith(prompt.trimRight()),
         'the log test shell prompt',
       );
-      pane.updateEditingValue(
-        TextEditingValue(
-          text: '  $command',
-          selection: TextSelection.collapsed(offset: command.length + 2),
-        ),
-      );
+      _type(pane, command);
       await _until(
         tester,
         () => a.session.screenText().contains(command),

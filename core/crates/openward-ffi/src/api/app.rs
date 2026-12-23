@@ -166,6 +166,12 @@ fn warning(w: Warning) -> ImportWarning {
             alias,
             jump,
         ),
+        Warning::JumpItself { alias } => (
+            ImportWarningKind::JumpItself,
+            (String::new(), 0),
+            alias,
+            String::new(),
+        ),
     };
     ImportWarning {
         kind,

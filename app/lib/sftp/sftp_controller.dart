@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../core/connection.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/sftp.dart';
@@ -23,7 +25,7 @@ class SftpController extends ConnectionController {
     local = FilePane(Side.local, const LocalFileSystem());
     remote = FilePane(Side.remote, RemoteFileSystem(browser));
     queue.addListener(_onQueue);
-    local.goHome();
+    unawaited(local.goHome());
   }
 
   final SftpBrowser browser;
@@ -81,7 +83,7 @@ class SftpController extends ConnectionController {
     super.onEvent(e);
     if (e.kind == SessionEventKind.connected) {
       // The first time it starts at home; after a reconnection, where it was.
-      remote.path.isEmpty ? remote.goHome() : remote.refresh();
+      unawaited(remote.path.isEmpty ? remote.goHome() : remote.refresh());
     }
   }
 
@@ -151,7 +153,7 @@ class SftpController extends ConnectionController {
       if (pane(side).path == dir) refresh.add(side);
     }
     for (final side in refresh) {
-      pane(side).refresh();
+      unawaited(pane(side).refresh());
     }
   }
 

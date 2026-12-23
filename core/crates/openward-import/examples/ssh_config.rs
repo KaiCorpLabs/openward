@@ -29,6 +29,7 @@ fn main() {
             Warning::IncludeTooDeep { .. } => "Include too deep".into(),
             Warning::Unreadable { .. } => "unreadable file".into(),
             Warning::JumpLossy { .. } => "jump kept as a bare address".into(),
+            Warning::JumpItself { .. } => "jump through itself left out".into(),
         };
         *kinds.entry(kind).or_default() += 1;
     }

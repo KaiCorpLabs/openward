@@ -135,7 +135,7 @@ class _HomeState extends ConsumerState<Home> {
   @override
   void dispose() {
     _exit.dispose();
-    _vault?.cancel();
+    unawaited(_vault?.cancel());
     _vaultRead?.cancel();
     systemsNotTold.removeListener(_offerOsRelease);
     _search.dispose();
@@ -216,9 +216,8 @@ class _HomeState extends ConsumerState<Home> {
   }
 
   Future<void> _newHost() async {
-    if (await showHostEditor(context, ref)) {
-      ref.read(libraryProvider.notifier).refresh();
-    }
+    final library = ref.read(libraryProvider.notifier);
+    if (await showHostEditor(context, ref)) library.refresh();
   }
 
   /// Window shortcuts. Terminal panes let these through (`isAppShortcut`).
@@ -450,7 +449,7 @@ class _HomeState extends ConsumerState<Home> {
     );
     final firstRun = !welcomed && (empty || _guide);
     if (firstRun) _guide = true;
-    return OwMenuBar(
+    final window = OwMenuBar(
       enabled: !firstRun,
       child: firstRun
           // On a phone, clear of the status bar and the home indicator.
@@ -462,6 +461,9 @@ class _HomeState extends ConsumerState<Home> {
                 : const FirstRun())
           : _home(context),
     );
+    // Over both layouts: a phone on its side and a tablet have the window's,
+    // and its sessions need keeping just the same.
+    return Device.mobile ? SessionKeeper(child: window) : window;
   }
 
   Widget _home(BuildContext context) {
@@ -469,7 +471,7 @@ class _HomeState extends ConsumerState<Home> {
     if (!_newsShown && shouldShowNews(ref.read(settingsProvider))) {
       _newsShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) showWhatsNew(context, ref);
+        if (mounted) unawaited(showWhatsNew(context, ref));
       });
     }
     final current = ref.watch(tabsProvider.select((s) => s.current));
@@ -602,32 +604,30 @@ class _HomeState extends ConsumerState<Home> {
         debugLabel: 'window',
         autofocus: true,
         child: Announcer(
-          child: SessionKeeper(
-            child: Scaffold(
-              key: _scaffold,
+          child: Scaffold(
+            key: _scaffold,
+            backgroundColor: ow.colors.window,
+            drawer: Drawer(
+              key: const ValueKey('mobile.drawer'),
               backgroundColor: ow.colors.window,
-              drawer: Drawer(
-                key: const ValueKey('mobile.drawer'),
-                backgroundColor: ow.colors.window,
-                width: math.min(340, MediaQuery.sizeOf(context).width * 0.88),
-                child: SafeArea(
-                  right: false,
-                  child: Sidebar(searchFocus: _search, inDrawer: true),
-                ),
+              width: math.min(340, MediaQuery.sizeOf(context).width * 0.88),
+              child: SafeArea(
+                right: false,
+                child: Sidebar(searchFocus: _search, inDrawer: true),
               ),
-              body: SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    MobileTopBar(
-                      onMenu: () => _scaffold.currentState?.openDrawer(),
-                      onSearch: _palette,
-                    ),
-                    Expanded(child: _content(current)),
-                    if (current is SessionTab && session != null)
-                      KeyBar(controller: session),
-                  ],
-                ),
+            ),
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MobileTopBar(
+                    onMenu: () => _scaffold.currentState?.openDrawer(),
+                    onSearch: _palette,
+                  ),
+                  Expanded(child: _content(current)),
+                  if (current is SessionTab && session != null)
+                    KeyBar(controller: session),
+                ],
               ),
             ),
           ),

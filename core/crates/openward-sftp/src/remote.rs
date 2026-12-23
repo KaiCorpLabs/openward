@@ -34,6 +34,15 @@ const SAFE_CHUNK: u32 = 32 * 1024;
 /// and a full pipeline, the last request waits for all the others.
 const REQUEST_TIMEOUT: u64 = 60;
 
+/// What a [`walk`](Remote::walk) found below a folder.
+#[derive(Clone, Debug)]
+pub struct Walked {
+    /// Path relative to the folder, and what is there.
+    pub found: Vec<(String, Entry)>,
+    /// What cannot be copied from there, and why.
+    pub left_out: Vec<Error>,
+}
+
 pub struct Remote {
     pub(crate) raw: Arc<RawSftpSession>,
     posix_rename: bool,
@@ -146,8 +155,14 @@ impl Remote {
     }
 
     /// Fills in what links point to, [`LINKS_AT_ONCE`] at a time, and with
-    /// `target` where (a `readlink` more each).
-    async fn follow_links(&self, dir: &str, entries: &mut [Entry], target: bool) {
+    /// `target` where (a `readlink` more each). Returns those that lead to
+    /// no file or folder, by their place in `entries`, and why.
+    async fn follow_links(
+        &self,
+        dir: &str,
+        entries: &mut [Entry],
+        target: bool,
+    ) -> Vec<(usize, Error)> {
         let mut links = entries
             .iter()
             .enumerate()
@@ -156,6 +171,7 @@ impl Remote {
             .collect::<Vec<_>>()
             .into_iter();
         let mut asks = JoinSet::new();
+        let mut nowhere = Vec::new();
         loop {
             while asks.len() < LINKS_AT_ONCE
                 && let Some((i, path)) = links.next()
@@ -171,7 +187,14 @@ impl Remote {
                     } else {
                         None
                     };
-                    let attrs = raw.stat(path.as_str()).await.ok().map(|a| a.attrs);
+                    let attrs = match raw.stat(path.as_str()).await {
+                        Ok(a) => Ok(a.attrs),
+                        Err(e) => Err(match Error::sftp(&path, e) {
+                            e @ (Error::Lost | Error::Denied(_)) => e,
+                            // Not there, or going round in circles.
+                            _ => Error::Broken(path),
+                        }),
+                    };
                     (i, to, attrs)
                 });
             }
@@ -181,8 +204,16 @@ impl Remote {
             let Ok((i, to, attrs)) = done else { continue };
             let e = &mut entries[i];
             e.link_target = to;
-            e.follow_target(attrs.as_ref());
+            e.follow_target(attrs.as_ref().ok());
+            match attrs {
+                Ok(a) if crate::entry::kind(&a) == Kind::Other => {
+                    nowhere.push((i, Error::Special(join(dir, &e.name))));
+                }
+                Ok(_) => {}
+                Err(e) => nowhere.push((i, e)),
+            }
         }
+        nowhere
     }
 
     /// The entry at `path`, links followed; `None` if there is nothing.
@@ -219,7 +250,7 @@ impl Remote {
                 "",
                 &a.attrs,
             ))),
-            Err(e) => match Error::sftp(path, e) {
+            Err(e) => match Error::sftp_name(path, e) {
                 Error::NotFound(_) => Ok(None),
                 e => Err(e),
             },
@@ -250,7 +281,7 @@ impl Remote {
             )
             .await
             .map(|_| ())
-            .map_err(|e| Error::sftp(path, e))
+            .map_err(|e| Error::sftp_name(path, e))
     }
 
     pub(crate) async fn prepare_directory(&self, path: &str) -> Result<u32> {
@@ -483,10 +514,14 @@ impl Remote {
     /// directories before what they hold. Links to directories are not
     /// followed (they could loop); links to files count as the file.
     /// [`DIRS_AT_ONCE`] directories are listed at once, and the order is
-    /// that of listing them one after another.
-    pub async fn walk(&self, dir: &str) -> Result<Vec<(String, Entry)>> {
-        // What each directory holds, by its path relative to `dir`.
+    /// that of listing them one after another. A folder that cannot be read
+    /// and a link to nothing are left out, and said; `dir` itself has to be
+    /// readable.
+    pub async fn walk(&self, dir: &str) -> Result<Walked> {
+        // What each directory holds, by its path relative to `dir`; of one
+        // that cannot be read, nothing.
         let mut listed = HashMap::new();
+        let mut left_out = Vec::new();
         let mut waiting = vec![String::new()];
         let mut listing = InFlight::default();
         let mut failed = None;
@@ -511,10 +546,15 @@ impl Remote {
                 break;
             };
             match entries {
-                Ok(entries) => {
+                Ok((entries, nowhere)) => {
                     let dirs = entries.iter().filter(|e| e.kind == Kind::Dir);
                     waiting.extend(dirs.map(|e| join(&rel, &e.name)));
-                    listed.insert(rel, entries);
+                    left_out.extend(nowhere);
+                    listed.insert(rel, Some(entries));
+                }
+                Err(e) if !rel.is_empty() && e.is_of_one() => {
+                    left_out.push(e);
+                    listed.insert(rel, None);
                 }
                 Err(e) => {
                     failed.get_or_insert(e);
@@ -528,9 +568,10 @@ impl Remote {
         let mut stack = vec![String::new()];
         while let Some(rel) = stack.pop() {
             // Nothing the second time, for a name a server lists twice.
-            for e in listed.remove(&rel).unwrap_or_default() {
+            for e in listed.remove(&rel).flatten().unwrap_or_default() {
                 let r = join(&rel, &e.name);
                 match e.kind {
+                    Kind::Dir if matches!(listed.get(&r), Some(None)) => {}
                     Kind::Dir => {
                         stack.push(r.clone());
                         out.push((r, e));
@@ -541,16 +582,32 @@ impl Remote {
                 }
             }
         }
-        Ok(out)
+        // They were answered in any order.
+        left_out.sort_by_key(Error::to_string);
+        Ok(Walked {
+            found: out,
+            left_out,
+        })
     }
 
-    /// One directory of a [`walk`](Self::walk), by name.
-    async fn walk_one(&self, dir: &str) -> Result<Vec<Entry>> {
+    /// One directory of a [`walk`](Self::walk), by name, and its links
+    /// that lead to no file or folder.
+    async fn walk_one(&self, dir: &str) -> Result<(Vec<Entry>, Vec<Error>)> {
         let mut entries = self.read_dir(dir).await?;
         // Whether a link is to a directory, not where it points.
-        self.follow_links(dir, &mut entries, false).await;
+        let mut nowhere = self.follow_links(dir, &mut entries, false).await;
+        // From the last, so that the places of the others hold.
+        nowhere.sort_by_key(|&(i, _)| std::cmp::Reverse(i));
+        let mut left_out = Vec::new();
+        for (i, e) in nowhere {
+            if e == Error::Lost {
+                return Err(e);
+            }
+            entries.swap_remove(i);
+            left_out.push(e);
+        }
         entries.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(entries)
+        Ok((entries, left_out))
     }
 
     /// A small file, all of it; `None` when it is not there. One larger
@@ -648,7 +705,7 @@ impl Remote {
             .open(path, flags, attrs)
             .await
             .map(|h| h.handle)
-            .map_err(|e| Error::sftp(path, e))
+            .map_err(|e| Error::sftp_name(path, e))
     }
 
     pub(crate) async fn close(&self, path: &str, handle: String) -> Result<()> {
@@ -659,8 +716,8 @@ impl Remote {
             .map_err(|e| Error::sftp(path, e))
     }
 
-    /// Closes a file that was only read, without waiting for the answer:
-    /// nothing depends on it.
+    /// Closes a file without waiting for the answer: it was only read, or the
+    /// connection is gone, and nothing depends on it.
     pub(crate) fn close_later(&self, handle: String) {
         let raw = Arc::clone(&self.raw);
         tokio::spawn(async move {

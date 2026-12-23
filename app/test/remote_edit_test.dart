@@ -1,0 +1,386 @@
+// Remote files opened here: what goes up when they are saved, what is
+// asked, and what closing does with changes the server does not have.
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/sftp/remote_edit.dart';
+import 'package:openward/sftp/sftp_controller.dart';
+import 'package:openward/sftp/sftp_view.dart';
+import 'package:openward/sftp/transfers.dart';
+import 'package:openward/src/rust/api/session.dart';
+import 'package:openward/src/rust/api/sftp.dart';
+import 'package:openward/src/rust/frb_generated.dart';
+import 'package:openward/sftp/unsaved_edits.dart';
+import 'package:openward/tabs/close_guard.dart';
+import 'package:openward/tabs/tabs.dart';
+
+import 'package:path/path.dart' as p;
+
+import 'fakes.dart';
+import 'sftp_fakes.dart';
+
+const _remote = '/home/demo/notes.txt';
+const _lost = FileError(kind: FileErrorKind.lost, path: '', message: 'lost');
+
+void main() {
+  setUpAll(() => RustLib.initMock(api: LocalSideApi()));
+
+  group('a save of a remote file', () {
+    late SftpOpenWard app;
+    late TransferQueue queue;
+    late RemoteEdits edits;
+
+    setUp(() {
+      app = SftpOpenWard()..server.write(_remote, 'one');
+      queue = TransferQueue(app);
+      edits = RemoteEdits(app: app, browser: app.server, queue: queue);
+    });
+    tearDown(() {
+      edits.dispose();
+      queue.dispose();
+    });
+
+    Future<RemoteEdit> open() async {
+      final entry = await app.server.stat(path: _remote);
+      await edits.open(_remote, entry!, (_) async {});
+      return edits.edits.single;
+    }
+
+    test('goes up', () async {
+      final e = await open();
+      expect(File(e.local).readAsStringSync(), 'one');
+      File(e.local).writeAsStringSync('mine, longer');
+      await edits.check();
+      expect(app.server.text(_remote), 'mine, longer');
+      expect(e.uploaded, isNotNull);
+    });
+
+    test('asks again after a cancelled conflict, and never uploads over the '
+        'other\'s until told to', () async {
+      var asked = 0, over = false;
+      edits.onChangedThere = (_) async {
+        asked++;
+        return over;
+      };
+      final e = await open();
+      app.server.write(_remote, 'theirs');
+      File(e.local).writeAsStringSync('mine 1');
+      await edits.check();
+      expect(asked, 1);
+      expect(app.server.text(_remote), 'theirs');
+      // Not saved since: not asked every second.
+      await edits.check();
+      expect(asked, 1);
+
+      File(e.local).writeAsStringSync('mine, again');
+      await edits.check();
+      expect(asked, 2, reason: 'the server still has another\'s changes');
+      expect(app.server.text(_remote), 'theirs');
+
+      over = true;
+      File(e.local).writeAsStringSync('mine, at last');
+      await edits.check();
+      expect(asked, 3);
+      expect(app.server.text(_remote), 'mine, at last');
+      // From here on they are the same.
+      File(e.local).writeAsStringSync('and one more');
+      await edits.check();
+      expect(asked, 3);
+      expect(app.server.text(_remote), 'and one more');
+    });
+
+    test('that failed keeps why, and goes up when tried again', () async {
+      final e = await open();
+      app.server.down = _lost;
+      File(e.local).writeAsStringSync('mine, longer');
+      await edits.check();
+      expect(e.failure, _lost);
+      expect(edits.unsaved, [e]);
+      app.server.down = null;
+      await edits.upload(e);
+      expect(e.failure, isNull);
+      expect(edits.unsaved, isEmpty);
+      expect(app.server.text(_remote), 'mine, longer');
+    });
+
+    test('of one no longer followed is still told as not uploaded', () async {
+      final e = await open();
+      edits.stop(e);
+      expect(edits.unsaved, isEmpty);
+      File(e.local).writeAsStringSync('mine, longer');
+      await edits.check();
+      expect(app.server.text(_remote), 'one');
+      expect(edits.unsaved, [e]);
+    });
+
+    test('kept elsewhere writes over nothing', () async {
+      final dir = Directory.systemTemp.createTempSync('openward-test-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final e = await open();
+      File(e.local).writeAsStringSync('mine');
+      File('${dir.path}/notes.txt').writeAsStringSync('another');
+      // A link to nothing is something too. (On Windows, links need rights.)
+      Platform.isWindows
+          ? File('${dir.path}/notes (1).txt').createSync()
+          : Link('${dir.path}/notes (1).txt').createSync('/nowhere');
+      final kept = await keepCopy(e, dir.path);
+      expect(kept, p.join(dir.path, 'notes (2).txt'));
+      expect(File(kept).readAsStringSync(), 'mine');
+      if (Platform.isMacOS) {
+        final mark = ['-p', 'com.apple.quarantine', kept];
+        expect(Process.runSync('/usr/bin/xattr', mark).exitCode, 0);
+      }
+      expect(File('${dir.path}/notes.txt').readAsStringSync(), 'another');
+    });
+  });
+
+  group('with a file opened from a tab', () {
+    late SftpOpenWard app;
+    late ProviderContainer container;
+    late SftpController c;
+    late RemoteEdit e;
+
+    /// The app with something else than the tab in front, which has a file
+    /// open whose copy has been brought.
+    Future<void> open(WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      app = SftpOpenWard()..server.write(_remote, 'one');
+      container = fakeContainer(app);
+      c = openSftpTab(container);
+      await tester.pumpWidget(sftpApp(container, const Text('elsewhere')));
+      await tester.runAsync(() async {
+        final entry = await app.server.stat(path: _remote);
+        await c.edits.open(_remote, entry!, (_) async {});
+      });
+      e = c.edits.edits.single;
+    }
+
+    BuildContext here(WidgetTester tester) =>
+        tester.element(find.text('elsewhere'));
+
+    /// Lets the disk and the timers of `edits` run until `done` (a while,
+    /// without one), and shows what came. What reads the disk goes step by
+    /// step: each ends out of the test's clock, and goes on within it.
+    Future<void> settle(WidgetTester tester, {bool Function()? done}) async {
+      for (var i = 0; i < (done == null ? 20 : 500); i++) {
+        if (done?.call() ?? false) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> close(WidgetTester tester) async {
+      final context = here(tester);
+      await tester.runAsync(() async {
+        closeTab(context, 0).ignore();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+    }
+
+    /// A save that could not go up.
+    Future<void> failed(WidgetTester tester) async {
+      app.server.down = _lost;
+      File(e.local).writeAsStringSync('mine, longer');
+      await tester.runAsync(c.edits.check);
+      expect(e.failure, _lost);
+    }
+
+    final dialog = find.byKey(const ValueKey('sftp.unsaved'));
+    bool tabOpen() => container.read(tabsProvider).tabs.isNotEmpty;
+
+    testWidgets('a conflict is asked about with its view gone', (tester) async {
+      await open(tester);
+      app.server.write(_remote, 'theirs');
+      File(e.local).writeAsStringSync('mine, longer');
+      await tester.runAsync(() async {
+        c.edits.check().ignore();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('«notes.txt» cambió en el servidor'), findsOneWidget);
+      await tester.tap(find.text('Subir el mío encima'));
+      await tester.pumpAndSettle();
+      await settle(tester);
+      expect(e.failure, isNull);
+      expect(app.server.text(_remote), 'mine, longer');
+    });
+
+    testWidgets('the tab closes at once if nothing is missing', (tester) async {
+      await open(tester);
+      final copy = File(e.local);
+      expect(copy.existsSync(), isTrue);
+      await close(tester);
+      expect(dialog, findsNothing);
+      expect(tabOpen(), isFalse);
+      expect(copy.existsSync(), isFalse, reason: 'the copy goes with it');
+    });
+
+    testWidgets('saved and closed at once, it goes up without asking', (
+      tester,
+    ) async {
+      await open(tester);
+      File(e.local).writeAsStringSync('mine, longer');
+      await close(tester);
+      expect(dialog, findsNothing);
+      expect(tabOpen(), isFalse);
+      expect(app.server.text(_remote), 'mine, longer');
+    });
+
+    testWidgets('closing with a failed save asks, and Cancel keeps it', (
+      tester,
+    ) async {
+      await open(tester);
+      await failed(tester);
+      await close(tester);
+      expect(dialog, findsOneWidget);
+      expect(
+        find.text('notes.txt: no se pudo subir. Se perdió la conexión.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancelar'));
+      await settle(tester);
+      expect(dialog, findsNothing);
+      expect(tabOpen(), isTrue);
+      expect(File(e.local).readAsStringSync(), 'mine, longer');
+    });
+
+    testWidgets('and Discard lets it go', (tester) async {
+      await open(tester);
+      await failed(tester);
+      await close(tester);
+      await tester.tap(find.text('Descartar'));
+      await settle(tester);
+      expect(tabOpen(), isFalse);
+      expect(File(e.local).existsSync(), isFalse);
+      expect(app.server.text(_remote), 'one');
+    });
+
+    testWidgets('and Upload now closes only once it is there', (tester) async {
+      await open(tester);
+      await failed(tester);
+      await close(tester);
+      await tester.tap(find.text('Subir ahora'));
+      await settle(tester);
+      expect(dialog, findsOneWidget, reason: 'still down');
+      expect(tabOpen(), isTrue);
+      app.server.down = null;
+      await tester.tap(find.text('Subir ahora'));
+      await settle(tester);
+      expect(dialog, findsNothing);
+      expect(tabOpen(), isFalse);
+      expect(app.server.text(_remote), 'mine, longer');
+    });
+
+    testWidgets('and keeping it elsewhere closes with the copy safe', (
+      tester,
+    ) async {
+      final dir = Directory.systemTemp.createTempSync('openward-test-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final picker = pickFolder;
+      addTearDown(() => pickFolder = picker);
+      String? chosen;
+      pickFolder = () async => chosen;
+      await open(tester);
+      await failed(tester);
+      await close(tester);
+      await tester.tap(find.text('Guardar en otra carpeta…'));
+      await settle(tester);
+      expect(dialog, findsOneWidget, reason: 'no folder chosen');
+      chosen = '${dir.path}/gone';
+      await tester.tap(find.text('Guardar en otra carpeta…'));
+      final why = find.textContaining('No se han podido guardar');
+      await settle(tester, done: () => why.evaluate().isNotEmpty);
+      expect(why, findsOneWidget);
+      expect(tabOpen(), isTrue);
+      chosen = dir.path;
+      await tester.tap(find.text('Guardar en otra carpeta…'));
+      await settle(tester, done: () => !tabOpen());
+      expect(tabOpen(), isFalse);
+      expect(File('${dir.path}/notes.txt').readAsStringSync(), 'mine, longer');
+    });
+
+    testWidgets('a conflict left unanswered is asked about on closing', (
+      tester,
+    ) async {
+      await open(tester);
+      c.edits.onChangedThere = (_) async => false;
+      app.server.write(_remote, 'theirs');
+      File(e.local).writeAsStringSync('mine, longer');
+      await tester.runAsync(c.edits.check);
+      expect(e.conflict, isTrue);
+      await close(tester);
+      expect(dialog, findsOneWidget);
+      expect(
+        find.text('notes.txt: cambió en el servidor y el tuyo no se ha subido'),
+        findsOneWidget,
+      );
+      // Not over the other's without being told.
+      await tester.tap(find.text('Subir ahora'));
+      await settle(tester);
+      expect(dialog, findsOneWidget);
+      expect(app.server.text(_remote), 'theirs');
+      c.edits.onChangedThere = (_) async => true;
+      await tester.tap(find.text('Subir ahora'));
+      await settle(tester);
+      expect(tabOpen(), isFalse);
+      expect(app.server.text(_remote), 'mine, longer');
+    });
+
+    testWidgets('the bar says how each stands, with what to do', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.pumpWidget(sftpApp(container, SftpView(controller: c)));
+      app.sftpEvents.add(event(SessionEventKind.connected));
+      await tester.pumpAndSettle();
+      expect(find.text('notes.txt: se sube al guardarlo'), findsOneWidget);
+      await failed(tester);
+      await tester.pumpAndSettle();
+      app.server.down = null;
+      app.server.write(_remote, 'theirs');
+      c.edits.onChangedThere = (_) async => false;
+      await tester.tap(find.text('Reintentar'));
+      await settle(tester);
+      expect(
+        find.text('notes.txt: cambió en el servidor y el tuyo no se ha subido'),
+        findsOneWidget,
+      );
+      expect(app.server.text(_remote), 'theirs');
+      await tester.tap(find.text('Subir el mío encima'));
+      await settle(tester);
+      expect(app.server.text(_remote), 'mine, longer');
+      expect(find.textContaining('notes.txt: subido a las'), findsOneWidget);
+    });
+
+    testWidgets('quitting asks too', (tester) async {
+      await open(tester);
+      final context = here(tester);
+      expect(await tester.runAsync(() => confirmQuit(context)), isTrue);
+      await failed(tester);
+      for (final (button, quits) in [
+        ('Cancelar', false),
+        ('Descartar', true),
+      ]) {
+        late Future<bool> quit;
+        await tester.runAsync(() async {
+          quit = confirmQuit(context);
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        });
+        await tester.pumpAndSettle();
+        expect(dialog, findsOneWidget);
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+        expect(await tester.runAsync(() => quit), quits);
+        expect(File(e.local).readAsStringSync(), 'mine, longer');
+      }
+    });
+  });
+}

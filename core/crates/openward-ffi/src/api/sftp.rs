@@ -67,6 +67,14 @@ pub enum FileErrorKind {
     /// The connection is gone; it may come back.
     Lost,
     Changed,
+    /// A link to nothing.
+    Broken,
+    /// A link out of the chosen folder, which is not followed.
+    Outside,
+    /// Neither a file nor a folder: a device, a pipe.
+    Special,
+    /// A name the system it goes to, or the server, does not take.
+    BadName,
     Other,
 }
 
@@ -98,6 +106,10 @@ impl From<files::Error> for FileError {
             files::Error::Exists(p) => (FileErrorKind::Exists, p),
             files::Error::Lost => (FileErrorKind::Lost, String::new()),
             files::Error::Changed(p) => (FileErrorKind::Changed, p),
+            files::Error::Broken(p) => (FileErrorKind::Broken, p),
+            files::Error::Outside(p) => (FileErrorKind::Outside, p),
+            files::Error::Special(p) => (FileErrorKind::Special, p),
+            files::Error::BadName(p) => (FileErrorKind::BadName, p),
             files::Error::Other(_) => (FileErrorKind::Other, String::new()),
         };
         Self {
@@ -180,6 +192,14 @@ pub struct TransferView {
     pub files: u32,
     pub files_done: u32,
     pub skipped: u32,
+    /// What of the folder could not be copied and was left out; a folder
+    /// counts once, with all it holds.
+    pub uncopied: u32,
+    /// Which, and why: the first ones, if they are many.
+    pub uncopied_why: Vec<FileError>,
+    /// Files on the server written over where they are and not whole yet: of
+    /// a job that stopped, they hold only part of the copy.
+    pub incomplete: Vec<String>,
     /// Bytes; 0 until counted.
     pub total: i64,
     pub done: i64,
@@ -207,6 +227,9 @@ impl From<JobView> for TransferView {
             files: j.files,
             files_done: j.files_done,
             skipped: j.skipped,
+            uncopied: j.uncopied,
+            uncopied_why: j.uncopied_why.into_iter().map(FileError::from).collect(),
+            incomplete: j.incomplete,
             total: i64::try_from(j.total).unwrap_or(i64::MAX),
             done: i64::try_from(j.done).unwrap_or(i64::MAX),
             rate: j.rate,

@@ -130,6 +130,8 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
       }
     });
     final app = ref.read(openWardProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final l = context.l10n;
     var leftOut = 0;
     try {
       if (inspect) {
@@ -148,8 +150,8 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
             expectedDigest: preview!.digest,
             confirmed: ack,
           );
-          ref.invalidate(libraryProvider);
-          ref.invalidate(keysProvider);
+          container.invalidate(libraryProvider);
+          container.invalidate(keysProvider);
         } else {
           leftOut = await app.exportVaultBackup(
             path: widget.path,
@@ -175,16 +177,14 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
         }
       }
     } on Object catch (e) {
-      if (mounted) {
-        final l = context.l10n;
-        setState(
-          () => error = !isVaultError(e, VaultErrorKind.credential)
-              ? l.backupFailed
-              : useKit
-              ? l.vaultWrongKit
-              : l.vaultWrongPassword,
-        );
-      }
+      if (!mounted) return showLateError(l.backupFailed, e);
+      setState(
+        () => error = !isVaultError(e, VaultErrorKind.credential)
+            ? l.backupFailed
+            : useKit
+            ? l.vaultWrongKit
+            : l.vaultWrongPassword,
+      );
     } finally {
       if (mounted) setState(() => busy = false);
     }

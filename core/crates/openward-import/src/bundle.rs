@@ -6,6 +6,7 @@
 //! an identity's key) use those ids too. The app turns a bundle into vault
 //! items, leaving alone what an earlier import already brought.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use openward_proto::{ForwardKind, Marker, Settings};
@@ -114,10 +115,14 @@ pub struct Host {
     pub jumps: Vec<JumpRef>,
     pub tags: Vec<String>,
     pub notes: Option<String>,
-    /// Why it cannot be imported (`telnet`, `serial`…); shown, not
-    /// brought.
+    /// Why it cannot be imported (`rdp`, `aws s3`…, or [`NO_ADDRESS`]);
+    /// shown, not brought.
     pub unsupported: Option<String>,
 }
+
+/// [`Host::unsupported`] of one without an address: PuTTY's sessions that
+/// only keep colours, or a draft.
+pub const NO_ADDRESS: &str = "no-address";
 
 /// A named login that several hosts or groups use.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -183,6 +188,26 @@ pub struct Tunnel {
 }
 
 impl Tunnel {
+    /// What to call it in a warning: its label, or its host and port.
+    fn name(&self, host: &str) -> String {
+        if self.label.trim().is_empty() {
+            format!("{host} :{}", self.listen_port)
+        } else {
+            self.label.clone()
+        }
+    }
+
+    /// Whether it has a port to listen on and, unless it is dynamic,
+    /// somewhere to lead.
+    fn is_whole(&self) -> bool {
+        let leads = self
+            .dest_host
+            .as_deref()
+            .is_some_and(|h| !h.trim().is_empty())
+            && self.dest_port.is_some_and(|p| p > 0);
+        self.listen_port > 0 && (self.kind == ForwardKind::Dynamic || leads)
+    }
+
     /// A foreign file cannot authorize opening a listener or starting a
     /// tunnel. Used again when saving, independently of format detection.
     pub fn hold_back(&mut self, host: &str) -> Vec<Warning> {
@@ -191,11 +216,7 @@ impl Tunnel {
         if address.is_none() && !autostart {
             return Vec::new();
         }
-        let name = if self.label.trim().is_empty() {
-            format!("{host} :{}", self.listen_port)
-        } else {
-            self.label.clone()
-        };
+        let name = self.name(host);
         let mut warnings = Vec::new();
         if let Some(address) = address {
             warnings.push(Warning::about(&name, WarningKind::OpenTunnel(address)));
@@ -250,6 +271,8 @@ pub enum WarningKind {
     OpenTunnel(String),
     /// Automatic startup requested by a foreign file, left disabled.
     TunnelAutostart,
+    /// A tunnel without a destination, or with port 0; left out.
+    BrokenTunnel,
     /// Something OpenWard does not have; the rest of the item came in.
     Unsupported(Missing),
     /// A value that made no sense (`port`, `70000`); left out.
@@ -285,6 +308,8 @@ pub enum Missing {
     JumpNotSsh,
     /// A jump through a session that is not there, by its name.
     JumpThrough(String),
+    /// A jump of a host through itself.
+    JumpItself,
     /// SecureCRT's firewall, by its name.
     Firewall(String),
 }
@@ -316,6 +341,101 @@ impl Warning {
 }
 
 impl Bundle {
+    /// Settles what the vault would refuse, whatever the importer: the
+    /// import is all or nothing, and one bad item must not stop the rest.
+    /// A host without an address stays in the preview as one that cannot
+    /// come; a tunnel that leads nowhere is left out and said, as are a
+    /// jump through itself or through a host without an address; what has
+    /// no name gets one.
+    pub fn normalize(&mut self) {
+        let blank = |s: &str| s.trim().is_empty();
+        let mut said = Vec::new();
+        for g in &mut self.groups {
+            if blank(&g.name) {
+                g.name = if blank(&g.id) { "?" } else { &g.id }.to_owned();
+            }
+        }
+        for i in &mut self.identities {
+            if blank(&i.label) {
+                let user = i.user.clone().filter(|u| !blank(u));
+                i.label = user.unwrap_or_else(|| i.id.clone());
+            }
+        }
+        // Two sessions with one name in a folder have one id: the second
+        // is another host, not the same one twice.
+        let mut ids = HashSet::new();
+        let mut twins: HashMap<String, usize> = HashMap::new();
+        for h in &mut self.hosts {
+            if blank(&h.label) {
+                h.label = if blank(&h.address) { &h.id } else { &h.address }.clone();
+            }
+            if blank(&h.address) && h.unsupported.is_none() {
+                h.unsupported = Some(NO_ADDRESS.into());
+            }
+            if !ids.insert(h.id.clone()) {
+                let n = twins.entry(h.id.clone()).or_insert(1);
+                h.id = loop {
+                    *n += 1;
+                    let id = format!("{}#{n}", h.id);
+                    if ids.insert(id.clone()) {
+                        break id;
+                    }
+                };
+            }
+        }
+
+        // Label and whether it can be reached, by id.
+        let hosts: HashMap<String, (String, bool)> = self
+            .hosts
+            .iter()
+            .map(|h| (h.id.clone(), (h.label.clone(), !blank(&h.address))))
+            .collect();
+        for h in &mut self.hosts {
+            let comes = h.unsupported.is_none();
+            let mut missing = Vec::new();
+            h.jumps.retain(|j| {
+                let JumpRef::Host(to) = j else { return true };
+                match hosts.get(to) {
+                    _ if *to == h.id => missing.push(Missing::JumpItself),
+                    Some((label, false)) => missing.push(Missing::JumpThrough(label.clone())),
+                    _ => return true,
+                }
+                false
+            });
+            if comes {
+                said.extend(
+                    missing
+                        .into_iter()
+                        .map(|m| Warning::about(&h.label, WarningKind::Unsupported(m))),
+                );
+            }
+        }
+        self.tunnels.retain(|t| {
+            let whole = t.is_whole();
+            if !whole {
+                let host = hosts.get(&t.host).map_or(t.host.as_str(), |(l, _)| l);
+                said.push(Warning::about(t.name(host), WarningKind::BrokenTunnel));
+            }
+            whole
+        });
+        let snippets = self.snippets.len();
+        self.snippets.retain(|s| !blank(&s.script));
+        for s in &mut self.snippets {
+            if blank(&s.label) {
+                let line = s.script.lines().find(|l| !blank(l)).unwrap_or_default();
+                s.label = line.trim().to_owned();
+            }
+        }
+        let empty = snippets - self.snippets.len();
+        if empty > 0 {
+            said.push(Warning::general(WarningKind::Unreadable {
+                count: empty,
+                why: "snippets without a script".into(),
+            }));
+        }
+        self.warnings.extend(said);
+    }
+
     /// Leaves out what another program's file could turn against you, and
     /// says so, as with a `ProxyCommand`: the agent forwarded to a server
     /// (whoever runs it signs with your keys while you are connected) and
@@ -416,6 +536,121 @@ mod tests {
         let once = b.clone();
         b.hold_back();
         assert_eq!(b, once, "filtering twice must not duplicate warnings");
+    }
+
+    /// DT-101: what the vault would refuse is settled before it gets
+    /// there, and said.
+    #[test]
+    fn what_cannot_be_saved_is_marked_named_or_left_out() {
+        let mut nowhere = host("sin dirección", None);
+        nowhere.address = "  ".into();
+        let mut rdp = host("rdp", None);
+        rdp.address = String::new();
+        rdp.unsupported = Some("rdp".into());
+        let mut unnamed = host("10", None);
+        unnamed.label = " ".into();
+        let mut web = host("web", None);
+        web.jumps = vec![
+            JumpRef::Host("web".into()),
+            JumpRef::Host("sin dirección".into()),
+            JumpRef::Host("bastion".into()),
+        ];
+        let mut twin = host("web", None);
+        twin.address = "web-2.example.com".into();
+        let leading = |label: &str, host: Option<&str>, port: Option<u16>| Tunnel {
+            dest_host: host.map(Into::into),
+            dest_port: port,
+            ..tunnel(label, None)
+        };
+        let mut b = Bundle {
+            groups: vec![Group {
+                id: "Servidores/".into(),
+                ..Group::default()
+            }],
+            hosts: vec![nowhere, rdp, unnamed, web, twin, host("bastion", None)],
+            identities: vec![Identity {
+                id: "i1".into(),
+                user: Some("deploy".into()),
+                ..Identity::default()
+            }],
+            tunnels: vec![
+                leading("entero", Some("db"), Some(5432)),
+                leading("sin destino", None, None),
+                leading("", Some(" "), Some(5432)),
+                leading("sin puerto", Some("db"), None),
+                leading("a cero", Some("db"), Some(0)),
+                Tunnel {
+                    listen_port: 0,
+                    ..leading("en cero", Some("db"), Some(5432))
+                },
+                Tunnel {
+                    kind: ForwardKind::Dynamic,
+                    ..leading("socks", None, None)
+                },
+            ],
+            snippets: vec![
+                Snippet {
+                    id: "s1".into(),
+                    label: String::new(),
+                    script: "\n  uptime\nwho".into(),
+                },
+                Snippet {
+                    id: "s2".into(),
+                    label: "vacío".into(),
+                    script: "\n".into(),
+                },
+            ],
+            ..Bundle::default()
+        };
+        b.normalize();
+
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.label.as_str(), h.unsupported.as_deref()))
+            .collect();
+        assert_eq!(
+            hosts,
+            [
+                ("sin dirección", "sin dirección", Some(NO_ADDRESS)),
+                ("rdp", "rdp", Some("rdp")),
+                ("10", "10.example.com", None),
+                ("web", "web", None),
+                ("web#2", "web", None),
+                ("bastion", "bastion", None),
+            ]
+        );
+        assert_eq!(b.hosts[3].jumps, [JumpRef::Host("bastion".into())]);
+        assert_eq!(b.groups[0].name, "Servidores/");
+        assert_eq!(b.identities[0].label, "deploy");
+        let tunnels: Vec<_> = b.tunnels.iter().map(|t| t.label.as_str()).collect();
+        assert_eq!(tunnels, ["entero", "socks"]);
+        assert_eq!(b.snippets.len(), 1);
+        assert_eq!(b.snippets[0].label, "uptime");
+
+        let about = |who: &str, kind: WarningKind| Warning::about(who, kind);
+        assert_eq!(
+            b.warnings,
+            [
+                about("web", WarningKind::Unsupported(Missing::JumpItself)),
+                about(
+                    "web",
+                    WarningKind::Unsupported(Missing::JumpThrough("sin dirección".into()))
+                ),
+                about("sin destino", WarningKind::BrokenTunnel),
+                about("web :8080", WarningKind::BrokenTunnel),
+                about("sin puerto", WarningKind::BrokenTunnel),
+                about("a cero", WarningKind::BrokenTunnel),
+                about("en cero", WarningKind::BrokenTunnel),
+                Warning::general(WarningKind::Unreadable {
+                    count: 1,
+                    why: "snippets without a script".into()
+                }),
+            ]
+        );
+        let once = b.clone();
+        b.normalize();
+        assert_eq!(b, once, "settled once, nothing more to say");
     }
 
     /// AM-8: a file that points a host at a server with your agent, or

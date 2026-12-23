@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
@@ -29,9 +30,16 @@ IdentityView? identityById(List<IdentityView> all, String id) =>
     all.where((i) => i.id == id).firstOrNull;
 
 /// After an identity, or who uses one, changed: hosts show its user.
-void identitiesChanged(WidgetRef ref) {
-  ref.read(libraryProvider.notifier).refresh();
-  ref.read(identitiesProvider.notifier).refresh();
+///
+/// Asked for before the change and called after it: by then the widget that
+/// made it may be gone, and its `ref` with it.
+VoidCallback identitiesChanged(WidgetRef ref) {
+  final library = ref.read(libraryProvider.notifier);
+  final identities = ref.read(identitiesProvider.notifier);
+  return () {
+    library.refresh();
+    identities.refresh();
+  };
 }
 
 /// `/Users/ana/.ssh/deploy` as `~/.ssh/deploy`, and on Windows

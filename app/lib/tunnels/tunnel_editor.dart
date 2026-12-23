@@ -56,7 +56,11 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
   );
   late String? _host = _old?.hostId ?? widget.hostId;
   late TunnelKind _kind = _old?.kind ?? TunnelKind.local;
-  late bool _lan = (_old?.listenAddress ?? '').isNotEmpty;
+
+  /// Who it lets in, as the core reads its address.
+  late final TunnelScope _oldScope =
+      widget.tunnel?.scope ?? TunnelScope.loopback;
+  late TunnelScope _scope = _oldScope;
   late bool _autostart = _old?.autostart ?? false;
   String? _error;
   Object? _cause;
@@ -68,7 +72,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     _destPort.text,
     _host,
     _kind,
-    _lan,
+    _scope,
     _autostart,
   ].join('\u0000');
 
@@ -96,12 +100,19 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     return null;
   }
 
+  /// The address it had, word for word, unless who can use it changed.
+  String? get _listenAddress => _scope == _oldScope
+      ? _old?.listenAddress
+      : _scope == TunnelScope.network
+      ? '0.0.0.0'
+      : null;
+
   TunnelSpec _spec() => TunnelSpec(
     label: _label.text.trim(),
     hostId: _host!,
     kind: _kind,
     listenPort: _port(_listen)!,
-    listenAddress: _lan ? '0.0.0.0' : null,
+    listenAddress: _listenAddress,
     destHost: _kind == TunnelKind.dynamic_ ? null : _dest.text.trim(),
     destPort: _kind == TunnelKind.dynamic_ ? null : _port(_destPort),
     autostart: _autostart,
@@ -134,6 +145,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
         await openTunnel(context, ref, saved);
       }
     } catch (e) {
+      if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() {
         _error = saveErrorText(l, e);
         _cause = e;
@@ -153,8 +165,10 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
     try {
       await app.delete(id: t.id);
     } catch (e) {
+      final text = l.deleteFailed(errorReason(l, e));
+      if (!mounted) return showLateError(text, e);
       return setState(() {
-        _error = l.deleteFailed(errorReason(l, e));
+        _error = text;
         _cause = e;
       });
     }
@@ -281,6 +295,10 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
         TunnelDiagram(
           kind: _kind,
           host: hostLabel,
+          // At one address, `localhost` does not answer.
+          address: _scope == TunnelScope.address
+              ? listenText(widget.tunnel!)
+              : 'localhost',
           listen: _listen.text.trim(),
           dest: '${_dest.text.trim()}:${_destPort.text.trim()}',
         ),
@@ -345,23 +363,35 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
         const SizedBox(height: 16),
         labelled(
           l.whoCanUse,
-          SegmentedButton<bool>(
+          SegmentedButton<TunnelScope>(
+            key: const ValueKey('tunnel.scope'),
             showSelectedIcon: false,
             segments: [
               ButtonSegment(
-                value: false,
+                value: TunnelScope.loopback,
                 label: Text(remote ? l.onlyTheServer : l.onlyThisComputer),
               ),
               ButtonSegment(
-                value: true,
+                value: TunnelScope.network,
                 label: Text(remote ? l.theServerNetwork : l.theLocalNetwork),
               ),
+              // One address, which only an import or a sync brings: to
+              // keep, not to type.
+              if (_oldScope == TunnelScope.address)
+                ButtonSegment(
+                  value: TunnelScope.address,
+                  label: Text(
+                    listenText(widget.tunnel!),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
-            selected: {_lan},
-            onSelectionChanged: (s) => setState(() => _lan = s.first),
+            selected: {_scope},
+            onSelectionChanged: (s) => setState(() => _scope = s.first),
           ),
         ),
-        if (_lan)
+        if (_scope != TunnelScope.loopback)
           Padding(
             padding: const EdgeInsets.only(top: OwSpace.s4),
             child: Text(
@@ -397,12 +427,16 @@ class TunnelDiagram extends StatelessWidget {
     super.key,
     required this.kind,
     required this.host,
+    this.address = 'localhost',
     required this.listen,
     required this.dest,
   });
 
   final TunnelKind kind;
   final String host;
+
+  /// What to connect to here, with the port in [listen].
+  final String address;
   final String listen;
   final String dest;
 
@@ -464,7 +498,7 @@ class TunnelDiagram extends StatelessWidget {
         ),
       ),
     );
-    final here = listen.isEmpty ? '' : 'localhost:$listen';
+    final here = listen.isEmpty ? '' : '$address:$listen';
     final (List<Widget> row, String sentence) = switch (kind) {
       TunnelKind.local => (
         [

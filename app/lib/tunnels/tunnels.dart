@@ -97,11 +97,22 @@ class TunnelBoard extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _changes?.cancel();
+    unawaited(_changes?.cancel());
     _pending?.cancel();
     _timer?.cancel();
     super.dispose();
   }
+}
+
+/// Where a tunnel listens, as it was saved: `localhost`, `127.0.0.1`,
+/// `[::1]`, `192.168.1.20`; `*` for every address.
+String listenText(TunnelView t) {
+  if (t.scope == TunnelScope.network) return '*';
+  final address = (t.spec.listenAddress ?? '').trim();
+  if (address.isEmpty) return 'localhost';
+  return address.contains(':') && !address.startsWith('[')
+      ? '[$address]'
+      : address;
 }
 
 final tunnelBoardProvider = Provider<TunnelBoard>((ref) {
@@ -147,11 +158,13 @@ Future<void> openTunnel(
       if (!done.isCompleted) done.complete();
     } else if (c.prompts.isNotEmpty && !asking && navigator.mounted) {
       asking = true;
-      showDialog<void>(
-        context: navigator.context,
-        barrierDismissible: false,
-        builder: (context) => _AskDialog(controller: c),
-      ).whenComplete(() => asking = false);
+      unawaited(
+        showDialog<void>(
+          context: navigator.context,
+          barrierDismissible: false,
+          builder: (context) => _AskDialog(controller: c),
+        ).whenComplete(() => asking = false),
+      );
     }
   }
 

@@ -12,6 +12,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
 import '../history/history.dart';
@@ -81,17 +82,39 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   int _cols = 0;
   int _rows = 0;
 
-  // Input method state. The editing value is a fixed placeholder so that
-  // there is always something to delete: a shorter value means Backspace,
-  // extra text is input (see [updateEditingValue]).
-  static const _placeholder = '  ';
-  static const _idle = TextEditingValue(
-    text: _placeholder,
-    selection: TextSelection.collapsed(offset: _placeholder.length),
+  // Input method state. The engine is asked to hold just a placeholder, so
+  // that there is always something to delete: a shorter value means
+  // Backspace, extra text is input (see [updateEditingValue]).
+  //
+  // It takes the engine a while to put the placeholder back, and the edits
+  // made until then come on top of what was already sent. The two
+  // placeholders take turns, so each edit says by its first character
+  // whether it was made before or after.
+  //
+  // Korean stays there while it is being typed on iOS, whose keyboard makes
+  // its syllables out of it (see [_midSyllable]).
+  static const _placeholders = ['  ', '\u00a0\u00a0'];
+  static TextEditingValue _idle(String placeholder) => TextEditingValue(
+    text: placeholder,
+    selection: TextSelection.collapsed(offset: placeholder.length),
   );
   TextInputConnection? _input;
-  TextEditingValue _value = _idle;
+  TextEditingValue _value = _idle(_placeholders.first);
   String _composing = '';
+
+  /// The engine's text that is already dealt with: the next edit is what
+  /// changes from here.
+  String _held = _placeholders.first;
+
+  /// What the engine was asked to hold and is not known to hold yet.
+  TextEditingValue? _clearing;
+
+  /// What a deletion left, not dealt with yet: the keyboard may be about to
+  /// write in its place (see [_settle]).
+  String? _left;
+  Timer? _settling;
+
+  static final _hangul = RegExp(r'\p{Script=Hangul}$', unicode: true);
 
   /// Keys whose press went to the encoder, so their release does too.
   final Set<int> _encoderKeys = {};
@@ -225,6 +248,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (oldWidget.controller != widget.controller) {
       _detachPane(oldWidget.controller);
       _setGhost(null);
+      _clearInput();
       _attachPane();
       _applyCursor(ref.read(settingsProvider));
       _cols = _rows = 0;
@@ -238,6 +262,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _blink?.cancel();
     _autoScroll?.cancel();
     _input?.close();
+    _settling?.cancel();
     focusNode.dispose();
     _touchHold?.cancel();
     super.dispose();
@@ -337,6 +362,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _suggest();
     if (_ghost != rest || !TerminalSendTarget(_c).current) return;
     _setGhost(null);
+    _clearInput();
     _c.line.text(rest, _screen);
     _session.text(text: rest);
   }
@@ -383,13 +409,16 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       if (!c.isDisposed) c,
   ];
 
+  /// [typed] says that it is the input method that asks for the key.
   void _key({
     required int hidUsage,
     required KeyKind kind,
     required int mods,
     required String text,
     required int unshifted,
+    bool typed = false,
   }) {
+    if (!typed && kind != KeyKind.up) _clearInput();
     final here = _c;
     for (final c in _targets) {
       if (kind != KeyKind.up) {
@@ -434,7 +463,13 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     }
   }
 
-  void _sendKey(int hid, {int mods = 0, String text = '', int unshifted = 0}) {
+  void _sendKey(
+    int hid, {
+    int mods = 0,
+    String text = '',
+    int unshifted = 0,
+    bool typed = false,
+  }) {
     for (final kind in [KeyKind.down, KeyKind.up]) {
       _key(
         hidUsage: hid,
@@ -442,6 +477,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         mods: mods,
         text: kind == KeyKind.down ? text : '',
         unshifted: unshifted,
+        typed: typed,
       );
     }
   }
@@ -478,7 +514,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (event is KeyDownEvent &&
         !widget.readOnly &&
         _isPasteShortcut(event, mods)) {
-      _paste();
+      unawaited(_paste());
       return KeyEventResult.handled;
     }
     if (event is KeyDownEvent && _isCopyShortcut(event, mods)) {
@@ -545,7 +581,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   bool _copy() {
     final text = _session.selectionText();
     if (text == null || text.isEmpty) return false;
-    Clipboard.setData(ClipboardData(text: text));
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
     return true;
   }
 
@@ -621,6 +657,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   // ------------------------------------------------------------------ paste
 
   Future<void> _paste() async {
+    _clearInput();
     final here = TerminalSendTarget(_c);
     final also = [
       for (final c in widget.mirrors?.call() ?? <TerminalController>[])
@@ -689,6 +726,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   void _openInput() {
     if (_input?.attached ?? false) {
+      _clearInput();
       _input!.show();
       return;
     }
@@ -703,9 +741,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         inputType: Platform.isAndroid
             ? TextInputType.visiblePassword
             : TextInputType.multiline,
-        inputAction: Platform.isAndroid
-            ? TextInputAction.done
-            : TextInputAction.newline,
+        // Not `newline`: with it iOS and macOS say that Return was pressed
+        // and insert the line break too, two Enters for the program. With
+        // this one, [performAction] is all there is.
+        inputAction: TextInputAction.done,
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
@@ -714,7 +753,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         keyboardAppearance: Brightness.dark,
       ),
     );
-    _value = _idle;
+    _value = _idle(_placeholders.first);
+    _held = _value.text;
+    _left = null;
+    _clearing = null;
     _input!
       ..setEditingState(_value)
       ..show();
@@ -730,27 +772,57 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @override
   void updateEditingValue(TextEditingValue value) {
     _value = value;
+    final text = value.text;
+    final clearing = _clearing;
+    if (clearing != null && text.startsWith(clearing.text[0])) {
+      _cleared(clearing);
+    }
     final composing = value.composing;
     if (composing.isValid && !composing.isCollapsed) {
-      setState(() => _composing = composing.textInside(value.text));
+      setState(() => _composing = composing.textInside(text));
       SchedulerBinding.instance.addPostFrameCallback((_) => _updateImeRects());
       return;
     }
     if (_composing.isNotEmpty) setState(() => _composing = '');
-    final text = value.text;
-    if (text == _placeholder) return;
-    // Common prefix with the placeholder: what is missing was deleted,
-    // what follows was typed.
+    if (_midSyllable(_held) && _held.startsWith(text)) {
+      _left = text;
+      _settling ??= Timer(Duration.zero, _settle);
+      return;
+    }
+    _take(text);
+  }
+
+  /// The Korean keyboard makes several edits for a key, one right after the
+  /// other: it deletes the last two characters, inserts the first of them
+  /// again and then the new syllable. So a deletion waits for the rest of
+  /// its turn: on its own it would delete more than the key does, even what
+  /// the keyboard did not write.
+  void _settle() {
+    _settling?.cancel();
+    _settling = null;
+    final left = _left;
+    if (left != null && mounted && !_c.isDisposed) _take(left);
+  }
+
+  /// Sends what changes from what the engine held to [text].
+  void _take(String text) {
+    _left = null;
+    if (text == _held) return;
+    // Common prefix with what it held: what is missing was deleted, what
+    // follows was typed. By code points, as a shell deletes.
+    final held = _held.runes.toList();
+    final now = text.runes.toList();
     var common = 0;
-    while (common < text.length &&
-        common < _placeholder.length &&
-        text.codeUnitAt(common) == _placeholder.codeUnitAt(common)) {
+    while (common < held.length &&
+        common < now.length &&
+        held[common] == now[common]) {
       common++;
     }
-    for (var i = common; i < _placeholder.length; i++) {
-      _sendKey(Hid.backspace);
+    _held = text;
+    for (var i = common; i < held.length; i++) {
+      _sendKey(Hid.backspace, typed: true);
     }
-    var typed = text.substring(common);
+    var typed = String.fromCharCodes(now, common);
     // Ctrl or Alt held on the phone's key bar: the first character goes
     // with them, as a key.
     if (typed.isNotEmpty && stickyMods.value != 0) {
@@ -762,8 +834,61 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         c.session.text(text: typed);
       }
     }
-    _value = _idle;
-    _input?.setEditingState(_value);
+    if (_clearing != null || !_midSyllable(text)) _clearInput();
+  }
+
+  /// The keyboard may still write over the end of [text]. The Korean one of
+  /// iOS marks nothing as being composed: it looks for the last letter in
+  /// the text field, and types the next one alone if it is not there.
+  ///
+  /// Anything else ends it, and so does whatever reaches the program by
+  /// another way. Only Korean: with words in the field iOS also makes its
+  /// text replacements (`omw` and a space), autocorrection off or not.
+  static bool _midSyllable(String text) =>
+      Device.keyboardRewrites && _hangul.hasMatch(text);
+
+  /// Asks the engine to go back to a placeholder. One at a time: the one on
+  /// its way takes with it whatever is typed before it gets there.
+  void _clearInput() {
+    _settle();
+    if (_clearing case final clearing?) {
+      _value = clearing;
+      return;
+    }
+    // Nothing to take away, or something the input method has not finished.
+    if (_placeholders.contains(_held) || _composing.isNotEmpty) return;
+    final next = _idle(_placeholders.lastWhere((p) => !_held.startsWith(p[0])));
+    _value = next;
+    if (!(_input?.attached ?? false)) {
+      _held = next.text;
+      return;
+    }
+    _clearing = next;
+    unawaited(_putBack(next));
+  }
+
+  Future<void> _putBack(TextEditingValue next) async {
+    try {
+      // What `TextInputConnection.setEditingState` does, but it does not
+      // say when it is done.
+      await SystemChannels.textInput.invokeMethod<void>(
+        'TextInput.setEditingState',
+        next.toJSON(),
+      );
+      _cleared(next);
+    } on PlatformException {
+      // Not done: the next edit asks again.
+      if (identical(_clearing, next)) _clearing = null;
+    }
+  }
+
+  /// The engine holds the placeholder [clearing]: its answer says so, or an
+  /// edit made on it, which can come before the answer.
+  void _cleared(TextEditingValue clearing) {
+    if (!identical(_clearing, clearing)) return;
+    _settle();
+    _held = clearing.text;
+    _clearing = null;
   }
 
   @override
@@ -866,6 +991,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @override
   void barText(String text) {
     if (widget.readOnly) return;
+    _clearInput();
     final typed = stickyMods.value != 0 ? _withSticky(text) : text;
     if (typed.isEmpty) return;
     for (final c in _targets) {
@@ -885,7 +1011,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     } else {
       _input?.close();
       _input = null;
-      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+      unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
     }
   }
 
@@ -947,7 +1073,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     // Held still: select from there (a long press, as text fields do).
     _touchHold = Timer(kLongPressTimeout, () {
       if (_touchMoved || _touches.length != 1) return;
-      HapticFeedback.selectionClick();
+      unawaited(HapticFeedback.selectionClick());
       _touchSelecting = true;
       _selecting = true;
       _session.selectPress(x: _touchStart.dx, y: _touchStart.dy);
@@ -1003,7 +1129,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       _selecting = false;
       _session.selectRelease(x: e.localPosition.dx, y: e.localPosition.dy);
       if (ref.read(settingsProvider).copyOnSelect) _copy();
-      _contextMenu(e.position);
+      unawaited(_contextMenu(e.position));
       return;
     }
     if (_touchMoved) return;
@@ -1011,7 +1137,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     // A tap: a link opens; a selection goes; otherwise the keyboard.
     final link = _session.linkAt(x: e.localPosition.dx, y: e.localPosition.dy);
     if (link != null) {
-      openTerminalLink(context, link.url);
+      unawaited(openTerminalLink(context, link.url));
       return;
     }
     if (_session.selectionText()?.isNotEmpty ?? false) {
@@ -1087,7 +1213,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _buttons = e.buttons;
     final link = _linkUrl;
     if (link != null && pressed & kPrimaryMouseButton != 0 && _linkModifier) {
-      openTerminalLink(context, link);
+      unawaited(openTerminalLink(context, link));
       return;
     }
     if (!_toProgram) {
@@ -1096,9 +1222,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         if (ref.read(settingsProvider).rightClickPaste &&
             !widget.readOnly &&
             !HardwareKeyboard.instance.isControlPressed) {
-          _paste();
+          unawaited(_paste());
         } else {
-          _contextMenu(e.position);
+          unawaited(_contextMenu(e.position));
         }
       } else if (pressed & kPrimaryMouseButton != 0) {
         _selecting = true;

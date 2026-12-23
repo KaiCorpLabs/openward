@@ -322,6 +322,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get bySsh => 'por SSH';
 
   @override
+  String get brokenPanel => 'Esta parte de la ventana ha fallado';
+
+  @override
   String get cancel => 'Cancelar';
 
   @override
@@ -402,6 +405,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get changedMeanwhile =>
       'Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.';
+
+  @override
+  String checkNoAddress(String label) {
+    return '$label no tiene dirección y no se ha importado.';
+  }
 
   @override
   String checkNotImported(String label, String protocol) {
@@ -1380,6 +1388,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get featureIncompleteProxy => 'un proxy sin dirección o sin puerto';
 
   @override
+  String get featureJumpItself => 'un salto a través de sí mismo';
+
+  @override
   String get featureJumpNotSsh => 'un salto por un perfil que no es SSH';
 
   @override
@@ -1411,6 +1422,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get featureX11 => 'el reenvío de X11';
 
   @override
+  String fileBadName(String path) {
+    return 'Nombre no admitido en el destino: $path';
+  }
+
+  @override
+  String fileBroken(String path) {
+    return 'Enlace roto: $path';
+  }
+
+  @override
   String fileChanged(String path) {
     return '$path cambió mientras se copiaba.';
   }
@@ -1438,6 +1459,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get fileOther => 'Algo ha fallado con el archivo (más en «Detalles»).';
+
+  @override
+  String fileOutside(String path) {
+    return 'Enlace hacia fuera de la carpeta: $path';
+  }
+
+  @override
+  String fileSpecial(String path) {
+    return 'No es un archivo ni una carpeta: $path';
+  }
 
   @override
   String get filledInEachPane => 'También se rellenan solas, en cada panel:';
@@ -1945,6 +1976,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String importFailedItem(String item, String error) {
+    return 'No se ha podido importar «$item»: $error. No se ha traído nada.';
+  }
+
+  @override
   String importFound(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2048,6 +2084,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get inputLost =>
+      'No se ha enviado lo último que has escrito o pegado: ya hay demasiado texto esperando a que el programa lo lea.';
+
+  @override
   String get inputNotSent => 'Lo que escribas ahora no se envía.';
 
   @override
@@ -2132,6 +2172,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String jobDoneUncopied(int count, String size) {
+    return 'Hecho, con $count sin copiar · $size';
+  }
+
+  @override
   String get jobFailed => 'Ha fallado';
 
   @override
@@ -2143,6 +2188,11 @@ class AppLocalizationsEs extends AppLocalizations {
       one: 'carpeta, 1 fichero',
     );
     return '$_temp0';
+  }
+
+  @override
+  String jobIncomplete(String path) {
+    return 'A medias en el servidor: $path';
   }
 
   @override
@@ -2177,6 +2227,11 @@ class AppLocalizationsEs extends AppLocalizations {
       one: '1 ya estaba',
     );
     return '$_temp0';
+  }
+
+  @override
+  String jobUncopiedMore(String first, int count) {
+    return '$first, y $count más';
   }
 
   @override
@@ -3766,7 +3821,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get onlyTheServer => 'Solo el servidor';
 
   @override
-  String get onlyThisComputer => 'Solo este equipo (127.0.0.1)';
+  String get onlyThisComputer => 'Solo este equipo';
 
   @override
   String get open => 'Abrir';
@@ -4200,6 +4255,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get previewIntoGroup => 'Dentro del grupo';
 
   @override
+  String get previewNoAddress => 'Sin dirección: no se puede importar';
+
+  @override
   String get previewTrustTitle => 'Claves de host: revisar antes de confiar';
 
   @override
@@ -4378,6 +4436,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String queueUncopied(int count) {
+    return '$count sin copiar';
+  }
+
+  @override
   String get quickConnectHint =>
       'usuario@servidor:puerto o el nombre de un host';
 
@@ -4549,8 +4612,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get remoteChangedUpload => 'Subir el mío encima';
 
   @override
-  String remoteEditFailed(String name) {
-    return '$name: no se pudo subir (más en la cola)';
+  String remoteEditConflict(String name) {
+    return '$name: cambió en el servidor y el tuyo no se ha subido';
+  }
+
+  @override
+  String remoteEditFailed(String name, String reason) {
+    return '$name: no se pudo subir. $reason';
+  }
+
+  @override
+  String remoteEditNotUploaded(String name) {
+    return '$name: sin subir';
   }
 
   @override
@@ -4559,6 +4632,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String remoteEditUploaded(String name, String time) {
     return '$name: subido a las $time';
+  }
+
+  @override
+  String remoteEditUploading(String name) {
+    return '$name: subiendo…';
   }
 
   @override
@@ -4647,6 +4725,10 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get reportErrors =>
+      'Errores de esta sesión, por tipo y lugar del código:';
 
   @override
   String get reportHow =>
@@ -5873,6 +5955,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get tunnelFailed => 'No se abrió';
 
   @override
+  String tunnelForWhoReaches(String address) {
+    return 'Para quien llegue a $address';
+  }
+
+  @override
   String get tunnelLost => 'Se cortó';
 
   @override
@@ -5990,6 +6077,23 @@ class AppLocalizationsEs extends AppLocalizations {
   String get uiFont => 'Fuente de la interfaz';
 
   @override
+  String uncopiedAndMore(int count) {
+    return 'Y $count más.';
+  }
+
+  @override
+  String get uncopiedHint =>
+      'El resto está copiado. Cuando los arregles, copia otra vez lo que falte.';
+
+  @override
+  String get uncopiedShow => 'Ver cuáles';
+
+  @override
+  String uncopiedTitle(String name) {
+    return 'Sin copiar de «$name»';
+  }
+
+  @override
   String get undo => 'Deshacer';
 
   @override
@@ -6006,6 +6110,32 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get unsavedEditsBody =>
+      'Al cerrar se borra la copia de este ordenador, y con ella los cambios que el servidor no tiene.';
+
+  @override
+  String get unsavedEditsKeep => 'Guardar en otra carpeta…';
+
+  @override
+  String unsavedEditsKeepFailed(String reason) {
+    return 'No se han podido guardar: $reason';
+  }
+
+  @override
+  String unsavedEditsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count archivos tienen cambios sin subir',
+      one: '1 archivo tiene cambios sin subir',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get unsavedEditsUpload => 'Subir ahora';
 
   @override
   String get upOneLevel => 'Subir un nivel';
@@ -6119,6 +6249,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String warnBrokenTunnel(String tunnel) {
+    return 'El túnel $tunnel no tiene destino o puerto y no se ha traído.';
+  }
+
+  @override
   String warnDenied(String file) {
     return 'No hay permiso para leer $file.';
   }
@@ -6140,6 +6275,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String warnIncludeTooDeep(String at) {
     return 'Include anidado demasiado hondo$at.';
+  }
+
+  @override
+  String warnJumpItself(String alias) {
+    return '$alias salta a través de sí mismo: se guarda sin ese salto.';
   }
 
   @override

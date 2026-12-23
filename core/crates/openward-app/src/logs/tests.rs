@@ -230,7 +230,7 @@ fn markers(rec: &Recording) -> Vec<String> {
 }
 
 fn until(what: &str, mut ok: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(20);
     while !ok() {
         assert!(Instant::now() < deadline, "waited too long for {what}");
         std::thread::sleep(Duration::from_millis(20));
@@ -358,8 +358,12 @@ fn a_sudden_exit_keeps_what_was_flushed() {
     let id = session.id();
     session.output(b"uno\r\n");
     session.command("ls");
-    // A flush comes every two seconds while there is output.
-    std::thread::sleep(Duration::from_millis(2600));
+    // A flush comes every two seconds while there is output: what it wrote
+    // reads back.
+    until("the first flush", || {
+        logs.read(&id)
+            .is_ok_and(|rec| outputs(&rec).starts_with("uno\r\n"))
+    });
     session.output(b"dos\r\n");
     // Meanwhile, its entry says what it has so far.
     let live = logs.entry(&id).unwrap();

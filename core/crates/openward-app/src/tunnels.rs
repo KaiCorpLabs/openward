@@ -154,16 +154,41 @@ pub(crate) struct Tunnels {
 
 /// Where to listen: loopback unless the tunnel says otherwise.
 fn listen_address(spec: &PortForward, remote: bool) -> String {
-    match spec.listen_address.as_deref().map(str::trim) {
-        None | Some("") | Some("localhost") => {
-            if remote {
-                "localhost".into()
-            } else {
-                "127.0.0.1".into()
-            }
-        }
-        Some("*") => if remote { "" } else { "0.0.0.0" }.into(),
-        Some(a) => a.trim_start_matches('[').trim_end_matches(']').into(),
+    let address = spec.listen_address.as_deref().unwrap_or_default().trim();
+    if address.is_empty() || address.eq_ignore_ascii_case("localhost") {
+        return if remote { "localhost" } else { "127.0.0.1" }.into();
+    }
+    match address {
+        "*" => if remote { "" } else { "0.0.0.0" }.into(),
+        a => a.trim_start_matches('[').trim_end_matches(']').into(),
+    }
+}
+
+/// Who a tunnel lets in, by where it listens: on this computer, or on the
+/// server for a remote one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListenScope {
+    /// Only the machine that listens.
+    Loopback,
+    /// All its addresses: anyone on its networks.
+    Network,
+    /// One address that is neither: whoever reaches it.
+    Address,
+}
+
+/// The scope of `spec`, read from the very address it listens at.
+pub(crate) fn listen_scope(spec: &PortForward) -> ListenScope {
+    let address = listen_address(spec, spec.kind == ForwardKind::Remote);
+    // What a remote one asks of the server by name.
+    match address.as_str() {
+        "" => return ListenScope::Network,
+        "localhost" => return ListenScope::Loopback,
+        _ => {}
+    }
+    match address.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
+        Ok(ip) if ip.is_loopback() => ListenScope::Loopback,
+        Ok(ip) if ip.is_unspecified() => ListenScope::Network,
+        _ => ListenScope::Address,
     }
 }
 
@@ -590,6 +615,46 @@ mod tests {
         assert_eq!(listen_address(&spec(Some("*")), true), "");
         assert_eq!(listen_address(&spec(Some("[::1]")), false), "::1");
         assert_eq!(listen_address(&spec(Some("0.0.0.0")), false), "0.0.0.0");
+        assert_eq!(listen_address(&spec(Some("LocalHost")), false), "127.0.0.1");
+    }
+
+    /// SG-101: an explicit loopback address is not «open to the network».
+    #[test]
+    fn the_scope_is_that_of_the_address_it_listens_at() {
+        use ListenScope::{Address, Loopback, Network};
+        for (address, scope) in [
+            (None, Loopback),
+            (Some(""), Loopback),
+            (Some("  "), Loopback),
+            (Some("localhost"), Loopback),
+            (Some("LOCALHOST"), Loopback),
+            (Some("127.0.0.1"), Loopback),
+            (Some("127.0.0.2"), Loopback),
+            (Some("::1"), Loopback),
+            (Some("[::1]"), Loopback),
+            (Some("::ffff:127.0.0.1"), Loopback),
+            (Some("*"), Network),
+            (Some("0.0.0.0"), Network),
+            (Some("::"), Network),
+            (Some("[::]"), Network),
+            (Some("::ffff:0.0.0.0"), Network),
+            (Some("192.168.1.20"), Address),
+            (Some("fe80::1"), Address),
+            // Only a server can listen at a name; here it does not open.
+            (Some("bastion.example.com"), Address),
+        ] {
+            for kind in [
+                ForwardKind::Local,
+                ForwardKind::Remote,
+                ForwardKind::Dynamic,
+            ] {
+                let f = PortForward {
+                    kind,
+                    ..spec(address)
+                };
+                assert_eq!(listen_scope(&f), scope, "{address:?} {kind:?}");
+            }
+        }
     }
 
     #[test]

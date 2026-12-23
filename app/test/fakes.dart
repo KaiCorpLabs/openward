@@ -27,6 +27,13 @@ class FakeSession extends Fake implements TerminalSession {
   bool _disposed = false;
   final _wakes = StreamController<bool>.broadcast();
 
+  /// What a hidden tab hears when it next looks, after [wake].
+  TermMeta meta = const TermMeta(title: '', bell: false, inputLost: false);
+  void wake() => _wakes.add(true);
+
+  @override
+  TermMeta pollMeta() => meta;
+
   @override
   Stream<bool> watch() => _wakes.stream;
 
@@ -166,6 +173,8 @@ class FakeOpenWard extends Fake implements OpenWard {
 
   Stream<SessionEvent> _events(TerminalSession session, String call) {
     calls.add(call);
+    // Closed by the tests that end a session.
+    // ignore: close_sinks
     final c = StreamController<SessionEvent>();
     events[session as FakeSession] = c;
     return c.stream;

@@ -98,19 +98,6 @@ impl From<openward_app::vault::Error> for VaultError {
     }
 }
 
-/// An import that went wrong: in the vault, or saving a key to disk.
-impl From<openward_app::programs::Error> for VaultError {
-    fn from(e: openward_app::programs::Error) -> Self {
-        match e {
-            openward_app::programs::Error::Vault(v) => v.into(),
-            key => Self {
-                kind: VaultErrorKind::Storage,
-                message: key.to_string(),
-            },
-        }
-    }
-}
-
 /// A plan that cannot run: what the vault says (a host that is gone), or
 /// settings that do not hold together (jumps in a loop, a ProxyCommand
 /// that would run what a name says).
@@ -1042,6 +1029,8 @@ pub enum ImportWarningKind {
     /// A file without permission to read it.
     Denied,
     JumpLossy,
+    /// The alias jumped through itself; it comes without that jump.
+    JumpItself,
 }
 
 /// Something that did not carry over; the UI words it.

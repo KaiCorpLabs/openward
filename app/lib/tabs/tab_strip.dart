@@ -148,9 +148,10 @@ class TabStrip extends ConsumerWidget {
       initial: tab.controller?.displayTitle ?? '',
       help: l.renameTabHelp,
     );
+    if (name == null || !context.mounted) return;
     // Where the tab is now: others may have closed or moved meanwhile.
     final at = ref.read(tabsProvider).tabs.indexOf(tab);
-    if (name != null && at >= 0) {
+    if (at >= 0) {
       ref.read(tabsProvider.notifier).rename(at, name);
     }
   }

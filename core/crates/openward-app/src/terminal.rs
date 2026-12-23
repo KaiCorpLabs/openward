@@ -11,7 +11,7 @@
 
 pub use openward_ghostty::OptionAsAlt;
 use std::io::Read;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
@@ -79,9 +79,20 @@ pub struct Frame {
     pub selection: Vec<SelectedRow>,
     /// A BEL arrived since the last poll.
     pub bell: bool,
+    /// Something typed or pasted since the last poll went nowhere: what
+    /// waits for the program, which is not reading, is already too much.
+    pub input_lost: bool,
     pub cursor_blinks: bool,
     /// The find bar's search and its matches on screen, while it is open.
     pub search: Option<SearchState>,
+}
+
+/// What a hidden tab needs to know of its terminal.
+pub struct Meta {
+    pub title: String,
+    /// As in [`Frame`].
+    pub bell: bool,
+    pub input_lost: bool,
 }
 
 /// Called when the screen changes after the UI last looked.
@@ -111,6 +122,8 @@ struct State {
     /// Reads the host's output into UTF-8, when it writes another
     /// character set.
     decoder: Option<Decoder>,
+    /// Something typed went nowhere, and the UI has not heard yet.
+    input_lost: bool,
 }
 
 impl State {
@@ -129,7 +142,8 @@ impl State {
 enum Io {
     /// Not connected (yet, or any more): input goes nowhere.
     None,
-    Pty(Arc<Pty>),
+    /// A local program: input queued for its writing thread.
+    Pty { pty: Arc<Pty>, input: PtyInput },
     /// SSH or Telnet: input queued for the task that sends it.
     Remote {
         tx: mpsc::Sender<RemoteCmd>,
@@ -150,6 +164,82 @@ const PARSE_QUEUE: usize = 64;
 /// server that stops reading (no window) holds them back; past this many,
 /// typing goes nowhere and the parse waits, rather than piling up.
 const SEND_QUEUE: usize = 256;
+
+/// The same for a local program, in bytes: past this much typed and
+/// pasted, more goes nowhere and the UI hears of it. A single paste goes
+/// whatever its size, if nothing waits.
+const PTY_QUEUE: usize = 4 << 20;
+
+/// Room beyond [`PTY_QUEUE`] for the terminal's answers, so that a paste
+/// that fills it does not leave a program without the one it asked for.
+/// Only a program that asks and asks without reading gets past it, and
+/// loses them: the reader must not wait for it, or neither would go on.
+const PTY_ANSWERS: usize = 1 << 20;
+
+/// What became of some input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sent {
+    Queued,
+    /// Too much waits already: it went nowhere.
+    Full,
+    /// There was nothing to send, or nobody to send it to.
+    Nowhere,
+}
+
+/// The way in to a local program. All that goes to it (keys, pastes, the
+/// terminal's answers) is written in order by a thread of its own: a
+/// program that reads nothing (`sleep`, a build) holds that one back, not
+/// the UI's nor the one that reads its output. The thread ends with the
+/// program, or when the last of these goes.
+#[derive(Clone)]
+struct PtyInput {
+    tx: std::sync::mpsc::Sender<Vec<u8>>,
+    /// Bytes sent and not written yet.
+    waiting: Arc<AtomicUsize>,
+}
+
+impl PtyInput {
+    fn start(pty: Arc<Pty>) -> std::io::Result<Self> {
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let waiting = Arc::new(AtomicUsize::new(0));
+        let left = Arc::clone(&waiting);
+        thread::Builder::new()
+            .name("openward-pty-in".into())
+            .spawn(move || {
+                for bytes in rx {
+                    if pty.write(&bytes).is_err() {
+                        break;
+                    }
+                    left.fetch_sub(bytes.len(), Ordering::Relaxed);
+                }
+            })?;
+        Ok(Self { tx, waiting })
+    }
+
+    fn send(&self, bytes: Vec<u8>) -> Sent {
+        self.queue(bytes, PTY_QUEUE)
+    }
+
+    fn answer(&self, bytes: Vec<u8>) {
+        if !bytes.is_empty() {
+            self.queue(bytes, PTY_QUEUE + PTY_ANSWERS);
+        }
+    }
+
+    fn queue(&self, bytes: Vec<u8>, limit: usize) -> Sent {
+        let waiting = self.waiting.load(Ordering::Relaxed);
+        if waiting > 0 && waiting.saturating_add(bytes.len()) > limit {
+            return Sent::Full;
+        }
+        // The other thread that sends may have got in between: the limit
+        // is there for the memory, and can be over by its one answer.
+        self.waiting.fetch_add(bytes.len(), Ordering::Relaxed);
+        match self.tx.send(bytes) {
+            Ok(()) => Sent::Queued,
+            Err(_) => Sent::Nowhere,
+        }
+    }
+}
 
 #[derive(Clone)]
 struct WindowChange {
@@ -240,6 +330,7 @@ impl Terminal {
                 waker: None,
                 log: None,
                 decoder: None,
+                input_lost: false,
             })),
             io: Arc::new(Mutex::new(Io::None)),
             task: Mutex::new(None),
@@ -378,7 +469,7 @@ impl Terminal {
         sink: Arc<dyn EventSink>,
     ) -> anyhow::Result<()> {
         let pty = Arc::new(pty);
-        self.install_pty(&pty, &spawn);
+        let input = self.install_pty(&pty, &spawn)?;
         sink.send(Event::Started {
             program: spawn
                 .program
@@ -395,10 +486,7 @@ impl Terminal {
                         Ok(0) | Err(_) => break,
                         Ok(n) => n,
                     };
-                    let replies = Self::output(&state, &buf[..n]);
-                    if !replies.is_empty() {
-                        let _ = pty.write(&replies);
-                    }
+                    input.answer(Self::output(&state, &buf[..n]));
                 }
                 lock(&state).touch();
                 // EOF can come a moment before the program is reaped.
@@ -428,7 +516,7 @@ impl Terminal {
     ) -> anyhow::Result<Program> {
         let (pty, mut reader) = Pty::spawn(&spawn)?;
         let pty = Arc::new(pty);
-        self.install_pty(&pty, &spawn);
+        let input = self.install_pty(&pty, &spawn)?;
         let (saw, seen) = tokio::sync::oneshot::channel();
         let (ended, exited) = tokio::sync::oneshot::channel();
         let state = Arc::clone(&self.state);
@@ -455,10 +543,7 @@ impl Terminal {
                         let keep = window.len().saturating_sub(needle.len());
                         window.drain(..keep);
                     }
-                    let replies = Self::output(&state, &buf[..n]);
-                    if !replies.is_empty() {
-                        let _ = pty.write(&replies);
-                    }
+                    input.answer(Self::output(&state, &buf[..n]));
                 }
                 lock(&state).touch();
                 let mut exit_code = pty.exit_code();
@@ -474,13 +559,18 @@ impl Terminal {
         Ok(Program { seen, exited })
     }
 
-    fn install_pty(&self, pty: &Arc<Pty>, spawn: &Spawn) {
+    fn install_pty(&self, pty: &Arc<Pty>, spawn: &Spawn) -> std::io::Result<PtyInput> {
+        let input = PtyInput::start(Arc::clone(pty))?;
         let mut io = lock(&self.io);
         let size = self.size();
         if size != Size::new(spawn.cols, spawn.rows) {
             let _ = pty.resize(size.cols, size.rows);
         }
-        *io = Io::Pty(Arc::clone(pty));
+        *io = Io::Pty {
+            pty: Arc::clone(pty),
+            input: input.clone(),
+        };
+        Ok(input)
     }
 
     /// Talks to an open serial port: `connected` goes out at once, and
@@ -632,8 +722,8 @@ impl Terminal {
     /// screen leaves its alternate screen and modes.
     pub(crate) fn end_program(&self) {
         let mut io = lock(&self.io);
-        if matches!(*io, Io::Pty(_))
-            && let Io::Pty(pty) = std::mem::replace(&mut *io, Io::None)
+        if matches!(*io, Io::Pty { .. })
+            && let Io::Pty { pty, .. } = std::mem::replace(&mut *io, Io::None)
         {
             pty.kill();
         }
@@ -649,7 +739,7 @@ impl Terminal {
             task.abort();
         }
         match std::mem::replace(&mut *lock(&self.io), Io::None) {
-            Io::Pty(pty) => pty.kill(),
+            Io::Pty { pty, .. } => pty.kill(),
             Io::Serial { stop, .. } => stop.store(true, Ordering::Relaxed),
             Io::None | Io::Remote { .. } => {}
         }
@@ -663,9 +753,21 @@ impl Terminal {
         }
     }
 
-    fn send(&self, bytes: Vec<u8>) -> bool {
+    /// Sends what the user typed or pasted; the UI hears if it is lost.
+    /// Returns whether it is on its way.
+    fn typed(&self, bytes: Vec<u8>) -> bool {
+        let sent = self.send(bytes);
+        if sent == Sent::Full {
+            let mut s = lock(&self.state);
+            s.input_lost = true;
+            s.touch();
+        }
+        sent == Sent::Queued
+    }
+
+    fn send(&self, bytes: Vec<u8>) -> Sent {
         if bytes.is_empty() {
-            return false;
+            return Sent::Nowhere;
         }
         {
             // Typing goes back to the live screen and drops the selection,
@@ -683,11 +785,15 @@ impl Terminal {
             None => bytes,
         };
         match &*lock(&self.io) {
-            Io::Pty(pty) => pty.write(&bytes).is_ok(),
+            Io::Pty { input, .. } => input.send(bytes),
             Io::Remote { tx, .. } | Io::Serial { tx, .. } => {
-                tx.try_send(RemoteCmd::Data(bytes)).is_ok()
+                match tx.try_send(RemoteCmd::Data(bytes)) {
+                    Ok(()) => Sent::Queued,
+                    Err(mpsc::error::TrySendError::Full(_)) => Sent::Full,
+                    Err(mpsc::error::TrySendError::Closed(_)) => Sent::Nowhere,
+                }
             }
-            Io::None => false,
+            Io::None => Sent::Nowhere,
         }
     }
 
@@ -706,6 +812,7 @@ impl Terminal {
         // A search still going through the history goes on with the next
         // frame: the UI keeps polling while there is something to draw.
         s.dirty = search.as_ref().is_some_and(|st| st.searching);
+        let input_lost = std::mem::take(&mut s.input_lost);
         let State { engine, enc, .. } = &mut *s;
         Some(Frame {
             frame: enc.bytes().to_vec(),
@@ -720,6 +827,7 @@ impl Terminal {
             title: engine.title().unwrap_or_default(),
             selection: engine.selected_rows(),
             bell: engine.take_bell(),
+            input_lost,
             cursor_blinks: engine.cursor_blinks(),
             search,
         })
@@ -731,15 +839,19 @@ impl Terminal {
         while lock(&self.state).engine.compress_step() {}
     }
 
-    /// The title and whether a bell rang, without the screen: what a
-    /// hidden tab needs. The damage stays for when it shows.
-    pub fn poll_meta(&self) -> (String, bool) {
+    /// What a hidden tab needs, without the screen. The damage stays for
+    /// when it shows.
+    pub fn poll_meta(&self) -> Meta {
         let mut s = lock(&self.state);
         s.notified = false;
-        (s.engine.title().unwrap_or_default(), s.engine.take_bell())
+        Meta {
+            title: s.engine.title().unwrap_or_default(),
+            bell: s.engine.take_bell(),
+            input_lost: std::mem::take(&mut s.input_lost),
+        }
     }
 
-    /// A key event; returns whether it produced any bytes.
+    /// A key event; returns whether it sent anything.
     pub fn key(
         &self,
         hid_usage: u32,
@@ -763,22 +875,23 @@ impl Terminal {
         if hid_usage == BACKSPACE && lock(&self.coding).backspace_h {
             swap_backspace(&mut bytes);
         }
-        self.send(bytes)
+        self.typed(bytes)
     }
 
     /// Text committed by an input method or a soft keyboard.
     pub fn text(&self, text: &str) {
         let bytes = lock(&self.state).engine.encode_text(text);
-        self.send(bytes);
+        self.typed(bytes);
     }
 
-    /// Pastes `text`. Returns false, sending nothing, when it could run
-    /// commands: ask the user and call again with `allow_unsafe`.
+    /// Pastes `text`, whole or not at all ([`Frame::input_lost`]). Returns
+    /// false, sending nothing, when it could run commands: ask the user and
+    /// call again with `allow_unsafe`.
     pub fn paste(&self, text: &str, allow_unsafe: bool) -> bool {
         let result = lock(&self.state).engine.encode_paste(text, allow_unsafe);
         match result {
             Paste::Bytes(bytes) => {
-                self.send(bytes);
+                self.typed(bytes);
                 true
             }
             Paste::Unsafe => false,
@@ -858,11 +971,9 @@ impl Terminal {
             s.engine.take_host_writes()
         };
         match &*io {
-            Io::Pty(pty) => {
+            Io::Pty { pty, input } => {
                 let _ = pty.resize(size.cols, size.rows);
-                if !report.is_empty() {
-                    let _ = pty.write(&report);
-                }
+                input.answer(report);
             }
             Io::Remote { window, .. } => {
                 window.send_replace(WindowChange { size, report });
@@ -1289,7 +1400,163 @@ impl Drop for Terminal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    #[cfg(unix)]
+    use std::time::{Duration, Instant};
+
+    /// A local tab running `script`, and what it tells its events.
+    #[cfg(unix)]
+    fn local(script: &str) -> (Arc<Terminal>, std::sync::mpsc::Receiver<Event>) {
+        struct Sink(std::sync::mpsc::Sender<Event>);
+        impl EventSink for Sink {
+            fn send(&self, event: Event) {
+                let _ = self.0.send(event);
+            }
+        }
+        let spawn = Spawn {
+            program: Some("/bin/sh".into()),
+            args: vec!["-c".into(), script.into()],
+            cols: 80,
+            rows: 24,
+            ..Spawn::default()
+        };
+        let (pty, reader) = Pty::spawn(&spawn).unwrap();
+        let term = Terminal::new(80, 24, 1000);
+        let (tx, rx) = std::sync::mpsc::channel();
+        term.attach_pty(spawn, pty, reader, Arc::new(Sink(tx)))
+            .unwrap();
+        (term, rx)
+    }
+
+    #[cfg(unix)]
+    fn wait_for(what: &str, limit: Duration, mut done: impl FnMut() -> bool) {
+        let until = Instant::now() + limit;
+        while !done() {
+            assert!(Instant::now() < until, "{what}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Runs `call` as the UI's thread would, and says how long it took;
+    /// fails if it does not come back.
+    #[cfg(unix)]
+    fn timed(
+        term: &Arc<Terminal>,
+        what: &str,
+        call: impl FnOnce(&Terminal) + Send + 'static,
+    ) -> Duration {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let term = Arc::clone(term);
+        let start = Instant::now();
+        thread::spawn(move || {
+            call(&term);
+            let _ = tx.send(start.elapsed());
+        });
+        rx.recv_timeout(Duration::from_secs(3))
+            .unwrap_or_else(|_| panic!("{what} does not come back"))
+    }
+
+    /// `sleep` reads nothing: a paste past what the kernel holds (1 KiB on
+    /// macOS, some 8 KiB on Linux) waits for it on a thread of its own, not
+    /// on the UI's, and the pane still closes.
+    #[cfg(unix)]
+    #[test]
+    fn a_paste_nobody_reads_holds_neither_the_ui_nor_the_close() {
+        let (term, events) = local("echo ready; exec sleep 600");
+        wait_for("the program", Duration::from_secs(5), || {
+            term.screen_text().contains("ready")
+        });
+        let text = "0123456789abcde\n".repeat(1 << 16);
+        assert_eq!(text.len(), 1 << 20);
+        let took = timed(&term, "the paste", move |t| {
+            assert!(t.paste(&text, true));
+        });
+        assert!(took < Duration::from_millis(500), "{took:?}");
+        let took = timed(&term, "a key", |t| t.text("x"));
+        assert!(took < Duration::from_millis(500), "{took:?}");
+        let pty = match &*lock(&term.io) {
+            Io::Pty { pty, .. } => Arc::downgrade(pty),
+            _ => panic!("no program"),
+        };
+        let took = timed(&term, "the close", Terminal::close);
+        assert!(took < Duration::from_millis(500), "{took:?}");
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match events.recv_timeout(left) {
+                Ok(Event::Closed { .. }) => break,
+                Ok(_) => {}
+                Err(_) => panic!("the program did not end"),
+            }
+        }
+        // Nor does the writing thread stay behind with the terminal.
+        wait_for("the writing thread", Duration::from_secs(5), || {
+            pty.upgrade().is_none()
+        });
+    }
+
+    /// What waits for a program that reads nothing has a limit: past it, a
+    /// paste goes nowhere, whole, and the UI hears of it.
+    #[cfg(unix)]
+    #[test]
+    fn a_full_queue_refuses_a_whole_paste_and_says_so() {
+        let (term, _events) = local("stty raw -echo; echo ready; exec sleep 600");
+        wait_for("the program", Duration::from_secs(5), || {
+            term.screen_text().contains("ready")
+        });
+        // More than the limit, but nothing waits before it.
+        let big = "p".repeat(PTY_QUEUE + 1);
+        assert!(term.paste(&big, true));
+        assert!(!term.poll().is_some_and(|f| f.input_lost));
+        assert!(term.paste("lost", true), "not a paste to confirm");
+        assert!(term.poll().is_some_and(|f| f.input_lost));
+        assert!(!term.poll().is_some_and(|f| f.input_lost), "said once");
+        // An answer still fits.
+        let Io::Pty { input, .. } = &*lock(&term.io) else {
+            panic!("no program");
+        };
+        let before = input.waiting.load(Ordering::Relaxed);
+        input.answer(b"\x1b[1;1R".to_vec());
+        assert_eq!(input.waiting.load(Ordering::Relaxed), before + 6);
+    }
+
+    /// A program that asks the terminal while a paste is on its way, and
+    /// only then reads: the answers cannot wait for the paste to go, or
+    /// neither side moves again. What it reads is the paste in one piece,
+    /// then the key typed after it.
+    #[cfg(unix)]
+    #[test]
+    fn answers_and_a_paste_reach_the_program_whole_and_in_order() {
+        const PASTED: usize = 200_000;
+        const ASKED: usize = 3000;
+        let dir = tempfile::tempdir().unwrap();
+        let got = dir.path().join("got");
+        // Each question comes with enough output to fill the terminal's
+        // buffer if nobody reads it.
+        let (term, _events) = local(&format!(
+            "stty raw -echo; echo ready; sleep 0.3; i=0; \
+             while [ $i -lt {ASKED} ]; do \
+             printf '\\033[6n\\r%0100d' $i; i=$((i+1)); done; \
+             cat > {}",
+            got.display()
+        ));
+        wait_for("the program", Duration::from_secs(5), || {
+            term.screen_text().contains("ready")
+        });
+        timed(&term, "the paste", |t| {
+            assert!(t.paste(&"p".repeat(PASTED), true));
+        });
+        timed(&term, "a key", |t| t.text("K"));
+        let read = || std::fs::read(&got).unwrap_or_default();
+        let answers = |all: &[u8]| all.iter().filter(|&&b| b == b'R').count();
+        wait_for("all of it", Duration::from_secs(30), || {
+            let all = read();
+            all.contains(&b'K') && answers(&all) == ASKED
+        });
+        let all = String::from_utf8(read()).unwrap();
+        let (before, after) = all.split_once(&"p".repeat(PASTED)).expect("in one piece");
+        assert!(!before.contains(['p', 'K']));
+        assert!(!after.contains('p') && after.contains('K'));
+    }
 
     /// A server that reads nothing holds input back up to a point; past
     /// it, typing goes nowhere instead of piling up.
@@ -1298,9 +1565,13 @@ mod tests {
         let term = Terminal::new(40, 4, 100);
         let (_tx, _rx) = term.pipe().remote_input(term.size());
         for _ in 0..SEND_QUEUE {
-            assert!(term.send(b"x".to_vec()));
+            assert!(term.typed(b"x".to_vec()));
         }
-        assert!(!term.send(b"x".to_vec()));
+        assert!(!term.poll().is_some_and(|f| f.input_lost));
+        assert!(!term.typed(b"x".to_vec()));
+        // And the UI hears, once.
+        assert!(term.poll().is_some_and(|f| f.input_lost));
+        assert!(!term.poll_meta().input_lost);
     }
 
     #[tokio::test]
@@ -1318,7 +1589,7 @@ mod tests {
         term.set_cell_pixels(9.0, 18.0);
         Terminal::output(&term.state, b"\x1b[?2048h");
         for _ in 0..SEND_QUEUE {
-            assert!(term.send(vec![b'x']));
+            assert!(term.typed(vec![b'x']));
         }
         term.resize(70, 15);
         term.resize(90, 20);

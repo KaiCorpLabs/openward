@@ -40,7 +40,8 @@
   - un toque abre el teclado, o un enlace;
   - mantener pulsado empieza una selección, que el dedo extiende, y al soltar sale el menú de copiar y pegar;
   - pellizcar cambia el tamaño de letra;
-  - en Android el teclado del sistema va como «contraseña visible», para que no componga palabras enteras antes de entregarlas (ver limitaciones).
+  - en Android el teclado del sistema va como «contraseña visible», para que no componga palabras enteras antes de entregarlas (ver limitaciones);
+  - en iOS el campo de texto del motor conserva el coreano mientras se escribe, porque su teclado forma las sílabas borrando y reescribiendo la última letra. Se vacía con cualquier otra cosa: un espacio, un símbolo, Intro o una tecla de la barra.
 - **SFTP:**
   - un lado cada vez, con un selector;
   - el lado local es la carpeta de la app: «En mi iPhone › OpenWard» en Archivos (iOS) y la carpeta externa de la app en Android;
@@ -120,6 +121,7 @@ Resultado registrado en #69 el 2026-11-13 (simulador/emulador; no dispositivo f�
 ## Limitaciones conocidas
 
 - **Teclado en Android:** sin composición. El japonés, el chino y el coreano escriben su alfabeto latino. Volver a permitir la composición sin retrasar el eco (Tab, `less`) es trabajo de S5.
+- **Vietnamita en iOS:** Telex no compone (`aa` llega como `aa`, no como `â`). Su teclado reescribe letras como el coreano, pero son latinas, y con palabras latinas en el campo iOS aplica sus sustituciones de texto (`omw` y un espacio pasa a «On my way!») aunque la autocorrección esté desactivada.
 - **Segundo plano en iOS:** sin conexión pasados unos 30 s; el reenganche a tmux recupera la sesión si el host lo tiene activado. Las transferencias largas del SFTP se cortan igual.
 - **Biometría al activarla en Android:** se pide una vez para cifrar la clave y no se vuelve a leer en el momento, porque pediría el dedo dos veces. Su lectura se prueba en el primer desbloqueo. En macOS sí se lee de vuelta.
 - **La ruta del archivo de datos se muestra** en el error de arranque. En el teléfono es una ruta del contenedor, sin botón para abrirla.

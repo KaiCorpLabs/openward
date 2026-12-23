@@ -136,6 +136,10 @@ class TerminalController extends ConnectionController {
   int bells = 0;
   bool bellUnseen = false;
 
+  /// Something typed or pasted went nowhere, and nobody has said so yet
+  /// (`InputLostNotice` does, when the pane is on view).
+  bool inputLost = false;
+
   /// The program (or the default) wants a blinking cursor.
   bool cursorBlinks = false;
 
@@ -524,6 +528,10 @@ class TerminalController extends ConnectionController {
       if (!_shown) bellUnseen = true;
       changed = true;
     }
+    if (f.inputLost) {
+      _inputLost();
+      changed = true;
+    }
     altScreen = f.altScreen;
     if (f.cursorBlinks != cursorBlinks) {
       cursorBlinks = f.cursorBlinks;
@@ -576,7 +584,13 @@ class TerminalController extends ConnectionController {
     if (isDisposed) return;
     _quiet?.cancel();
     _quiet = Timer(const Duration(minutes: 1), () {
-      if (!isDisposed) session.compressHistory();
+      if (isDisposed) return;
+      // Only memory is at stake: nothing to tell anyone.
+      unawaited(
+        session.compressHistory().catchError(
+          (Object e) => debugPrint('compress history: $e'),
+        ),
+      );
     });
     if (_shown) {
       wakePane?.call();
@@ -599,14 +613,24 @@ class TerminalController extends ConnectionController {
       bellUnseen = true;
       changed = true;
     }
+    if (m.inputLost) {
+      _inputLost();
+      changed = true;
+    }
     if (changed) _notify();
+  }
+
+  void _inputLost() {
+    inputLost = true;
+    // The command line is no longer what was typed.
+    line.untrackedInput();
   }
 
   void _notify() => notify();
 
   @override
   void dispose({bool leavingApp = false}) {
-    _wakes?.cancel();
+    unawaited(_wakes?.cancel());
     _quiet?.cancel();
     _background?.cancel();
     grid.dispose();

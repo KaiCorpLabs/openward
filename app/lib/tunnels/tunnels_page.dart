@@ -2,6 +2,8 @@
 // count in a terminal's status bar with its popover, and the notice of one
 // that did not open on connect.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,12 +19,20 @@ import '../ui/widgets.dart';
 import 'tunnel_editor.dart';
 import 'tunnels.dart';
 
+/// Whom a tunnel lets in besides the machine that listens; `null` for
+/// nobody.
+String? openToText(AppLocalizations l, TunnelView t) => switch (t.scope) {
+  TunnelScope.loopback => null,
+  TunnelScope.network =>
+    t.spec.kind == TunnelKind.remote ? l.theServerNetwork : l.theLocalNetwork,
+  TunnelScope.address => l.tunnelForWhoReaches(listenText(t)),
+};
+
 /// `localhost:5433 → 10.0.4.21:5432`, `localhost:1080 (SOCKS5)`,
 /// `web-2:8080 → localhost:5173`.
 String forwardText(TunnelView t) {
   final s = t.spec;
-  final lan = (s.listenAddress ?? '').isNotEmpty;
-  final here = '${lan ? '*' : 'localhost'}:${s.listenPort}';
+  final here = '${listenText(t)}:${s.listenPort}';
   final dest = '${s.destHost}:${s.destPort}';
   return switch (s.kind) {
     TunnelKind.local => '$here → $dest',
@@ -323,7 +333,21 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                   ],
                 ),
                 Text(kindText(l, t.spec.kind)),
-                Text(forwardText(t), style: monoStyle(context, color: c.text)),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      forwardText(t),
+                      style: monoStyle(context, color: c.text),
+                    ),
+                    if (openToText(l, t) case final who?)
+                      Text(
+                        who,
+                        key: ValueKey('tunnel.openTo.${t.spec.label}'),
+                        style: TextStyle(fontSize: OwText.small, color: c.warn),
+                      ),
+                  ],
+                ),
                 Text(t.hostLabel, overflow: TextOverflow.ellipsis),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -548,7 +572,9 @@ class _TunnelPopover extends ConsumerWidget {
                     TextButton(
                       onPressed: () {
                         Navigator.pop(context);
-                        showTunnelEditor(context, ref, hostId: hostId);
+                        unawaited(
+                          showTunnelEditor(context, ref, hostId: hostId),
+                        );
                       },
                       child: Text(l.newEllipsis),
                     ),

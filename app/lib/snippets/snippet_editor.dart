@@ -102,6 +102,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
       return setState(() => _error = l.snippetNeedsCommand);
     }
     final app = ref.read(openWardProvider);
+    final snippets = ref.read(snippetsProvider.notifier);
     try {
       final old = widget.snippet;
       if (old == null) {
@@ -109,9 +110,10 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
       } else {
         await app.updateSnippet(id: old.id, rev: old.rev, spec: _spec());
       }
-      ref.read(snippetsProvider.notifier).refresh();
+      snippets.refresh();
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
+      if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() {
         _error = saveErrorText(l, e);
         _cause = e;
@@ -130,8 +132,10 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     try {
       await app.delete(id: old.id);
     } catch (e) {
+      final text = l.deleteFailed(errorReason(l, e));
+      if (!mounted) return showLateError(text, e);
       return setState(() {
-        _error = l.deleteFailed(errorReason(l, e));
+        _error = text;
         _cause = e;
       });
     }

@@ -254,6 +254,7 @@
     }
   },
   "bySsh": "por SSH",
+  "brokenPanel": "Esta parte de la ventana ha fallado",
   "cancel": "Cancelar",
   "cancelThese": "{count, plural, =1{No copiar este} other{No copiar estos {count}}}",
   "@cancelThese": {
@@ -308,6 +309,14 @@
   "certificateTitle": "Certificado",
   "change": "Cambiar",
   "changedMeanwhile": "Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.",
+  "checkNoAddress": "{label} no tiene dirección y no se ha importado.",
+  "@checkNoAddress": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "checkNotImported": "{label} usa {protocol} y no se ha importado.",
   "@checkNotImported": {
     "placeholders": {
@@ -1157,6 +1166,7 @@
   },
   "featureHardwareKey": "una llave de seguridad",
   "featureIncompleteProxy": "un proxy sin dirección o sin puerto",
+  "featureJumpItself": "un salto a través de sí mismo",
   "featureJumpNotSsh": "un salto por un perfil que no es SSH",
   "featureJumpThrough": "un salto por {target}, que no está",
   "@featureJumpThrough": {
@@ -1180,6 +1190,22 @@
   "featureTabbyVault": "una clave del almacén de Tabby",
   "featureTelnetProxy": "un proxy Telnet",
   "featureX11": "el reenvío de X11",
+  "fileBadName": "Nombre no admitido en el destino: {path}",
+  "@fileBadName": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "fileBroken": "Enlace roto: {path}",
+  "@fileBroken": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "fileChanged": "{path} cambió mientras se copiaba.",
   "@fileChanged": {
     "placeholders": {
@@ -1215,6 +1241,22 @@
     }
   },
   "fileOther": "Algo ha fallado con el archivo (más en «Detalles»).",
+  "fileOutside": "Enlace hacia fuera de la carpeta: {path}",
+  "@fileOutside": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSpecial": "No es un archivo ni una carpeta: {path}",
+  "@fileSpecial": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "filledInEachPane": "También se rellenan solas, en cada panel:",
   "filterFolder": "Filtrar en esta carpeta",
   "filterHostsAndGroups": "Filtrar hosts y grupos",
@@ -1536,6 +1578,17 @@
       }
     }
   },
+  "importFailedItem": "No se ha podido importar «{item}»: {error}. No se ha traído nada.",
+  "@importFailedItem": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "importFound": "{count, plural, =1{Hemos encontrado 1 host en tu ~/.ssh/config.} other{Hemos encontrado {count} hosts en tu ~/.ssh/config.}}",
   "@importFound": {
     "placeholders": {
@@ -1602,6 +1655,7 @@
       }
     }
   },
+  "inputLost": "No se ha enviado lo último que has escrito o pegado: ya hay demasiado texto esperando a que el programa lo lea.",
   "inputNotSent": "Lo que escribas ahora no se envía.",
   "inside": "Dentro de",
   "installKeyAction": "Subir a un servidor…",
@@ -1684,12 +1738,31 @@
       }
     }
   },
+  "jobDoneUncopied": "Hecho, con {count} sin copiar · {size}",
+  "@jobDoneUncopied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "jobFailed": "Ha fallado",
   "jobFolder": "{count, plural, =1{carpeta, 1 fichero} other{carpeta, {count} ficheros}}",
   "@jobFolder": {
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "jobIncomplete": "A medias en el servidor: {path}",
+  "@jobIncomplete": {
+    "placeholders": {
+      "path": {
+        "type": "String"
       }
     }
   },
@@ -1738,6 +1811,17 @@
   "jobSkipped": "{count, plural, =1{1 ya estaba} other{{count} ya estaban}}",
   "@jobSkipped": {
     "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "jobUncopiedMore": "{first}, y {count} más",
+  "@jobUncopiedMore": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
       "count": {
         "type": "int"
       }
@@ -2799,7 +2883,7 @@
   "onSessionRail": "En raíl",
   "onThisComputer": "En este equipo",
   "onlyTheServer": "Solo el servidor",
-  "onlyThisComputer": "Solo este equipo (127.0.0.1)",
+  "onlyThisComputer": "Solo este equipo",
   "open": "Abrir",
   "openATerminalFirst": "Abre un terminal para ejecutarlo",
   "openAction": "Abrir",
@@ -3073,6 +3157,7 @@
     }
   },
   "previewIntoGroup": "Dentro del grupo",
+  "previewNoAddress": "Sin dirección: no se puede importar",
   "previewTrustTitle": "Claves de host: revisar antes de confiar",
   "previewTrustHelp": "Selecciona solo las claves que hayas verificado. Esta confianza se aplica a todo el vault, incluso a hosts que no importes. Una autoridad o un patrón con comodines puede dar confianza a muchos servidores.",
   "previewKeyFound": "→ {path} · la misma clave pública",
@@ -3214,6 +3299,14 @@
       }
     }
   },
+  "queueUncopied": "{count} sin copiar",
+  "@queueUncopied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "quickConnectHint": "usuario@servidor:puerto o el nombre de un host",
   "quickConnectInvalid": "Escribe una dirección como usuario@servidor:puerto.",
   "quit": "Salir",
@@ -3311,8 +3404,27 @@
     }
   },
   "remoteChangedUpload": "Subir el mío encima",
-  "remoteEditFailed": "{name}: no se pudo subir (más en la cola)",
+  "remoteEditConflict": "{name}: cambió en el servidor y el tuyo no se ha subido",
+  "@remoteEditConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteEditFailed": "{name}: no se pudo subir. {reason}",
   "@remoteEditFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteEditNotUploaded": "{name}: sin subir",
+  "@remoteEditNotUploaded": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -3327,6 +3439,14 @@
         "type": "String"
       },
       "time": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteEditUploading": "{name}: subiendo…",
+  "@remoteEditUploading": {
+    "placeholders": {
+      "name": {
         "type": "String"
       }
     }
@@ -3412,6 +3532,7 @@
       }
     }
   },
+  "reportErrors": "Errores de esta sesión, por tipo y lugar del código:",
   "reportHow": "Pégalo en la issue junto con qué hacías, qué esperabas y qué pasó, como pide la guía de prueba.",
   "reportNotEverything": "No todo se ha podido traer:",
   "reportProblem": "Informar de un problema",
@@ -4196,6 +4317,14 @@
   },
   "tunnelEditorHint": "Un puerto de este equipo que lleva a un servicio que solo ve el servidor, o al revés.",
   "tunnelFailed": "No se abrió",
+  "tunnelForWhoReaches": "Para quien llegue a {address}",
+  "@tunnelForWhoReaches": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "tunnelLost": "Se cortó",
   "tunnelLostBody": "Se perdió la conexión con {host}. Vuelve a abrirlo cuando haya conexión.",
   "@tunnelLostBody": {
@@ -4292,6 +4421,24 @@
   "typeOnly": "Solo escribe",
   "uiColors": "Colores de la interfaz",
   "uiFont": "Fuente de la interfaz",
+  "uncopiedAndMore": "Y {count} más.",
+  "@uncopiedAndMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "uncopiedHint": "El resto está copiado. Cuando los arregles, copia otra vez lo que falte.",
+  "uncopiedShow": "Ver cuáles",
+  "uncopiedTitle": "Sin copiar de «{name}»",
+  "@uncopiedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "undo": "Deshacer",
   "unknownKeyType": "Tipo desconocido",
   "unreadableItems": "{count, plural, =1{Un elemento lo guardó una versión más nueva de OpenWard: no se ve aquí, pero sigue en tus datos tal cual.} other{{count} elementos los guardó una versión más nueva de OpenWard: no se ven aquí, pero siguen en tus datos tal cual.}}",
@@ -4302,6 +4449,25 @@
       }
     }
   },
+  "unsavedEditsBody": "Al cerrar se borra la copia de este ordenador, y con ella los cambios que el servidor no tiene.",
+  "unsavedEditsKeep": "Guardar en otra carpeta…",
+  "unsavedEditsKeepFailed": "No se han podido guardar: {reason}",
+  "@unsavedEditsKeepFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "unsavedEditsTitle": "{count, plural, =1{1 archivo tiene cambios sin subir} other{{count} archivos tienen cambios sin subir}}",
+  "@unsavedEditsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unsavedEditsUpload": "Subir ahora",
   "upOneLevel": "Subir un nivel",
   "updateWithOpenTabs": "Cambiar por las pestañas abiertas",
   "upload": "Subida",
@@ -4400,6 +4566,14 @@
       }
     }
   },
+  "warnBrokenTunnel": "El túnel {tunnel} no tiene destino o puerto y no se ha traído.",
+  "@warnBrokenTunnel": {
+    "placeholders": {
+      "tunnel": {
+        "type": "String"
+      }
+    }
+  },
   "warnDenied": "No hay permiso para leer {file}.",
   "@warnDenied": {
     "placeholders": {
@@ -4432,6 +4606,14 @@
   "@warnIncludeTooDeep": {
     "placeholders": {
       "at": {
+        "type": "String"
+      }
+    }
+  },
+  "warnJumpItself": "{alias} salta a través de sí mismo: se guarda sin ese salto.",
+  "@warnJumpItself": {
+    "placeholders": {
+      "alias": {
         "type": "String"
       }
     }

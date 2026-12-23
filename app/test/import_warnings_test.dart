@@ -36,6 +36,21 @@ void main() {
     );
   });
 
+  test('a tunnel that leads nowhere, in words', () {
+    final l = AppLocalizationsEs();
+    expect(
+      warningText(
+        l,
+        const ProgramWarning(
+          subject: 'Postgres',
+          kind: ProgramWarningKind.brokenTunnel,
+          detail: '',
+        ),
+      ),
+      'El túnel Postgres no tiene destino o puerto y no se ha traído.',
+    );
+  });
+
   /// AM-8: what was held back says what the file asked for.
   test('the agent and the open tunnel held back, in words', () {
     final l = AppLocalizationsEs();

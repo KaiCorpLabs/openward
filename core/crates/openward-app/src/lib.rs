@@ -54,7 +54,7 @@ pub use openward_vault as vault;
 pub use plan::{Plan, PlanError};
 pub use sftp::Sftp;
 pub use terminal::{LogState, Terminal};
-pub use tunnels::{TunnelError, TunnelState};
+pub use tunnels::{ListenScope, TunnelError, TunnelState};
 
 use alive::Timing;
 use connect::{Ctx, lock};
@@ -512,6 +512,7 @@ impl App {
                     .map(|h| h.label.clone())
                     .unwrap_or_default(),
                 spec: f.clone(),
+                scope: tunnels::listen_scope(f),
                 state: states.get(&id).cloned().unwrap_or(TunnelState::Closed),
             })
             .collect()
@@ -1001,6 +1002,8 @@ pub struct TunnelInfo {
     pub id: ItemId,
     pub rev: u64,
     pub spec: vault::proto::PortForward,
+    /// Who its address lets in.
+    pub scope: ListenScope,
     pub host_label: String,
     pub state: TunnelState,
 }

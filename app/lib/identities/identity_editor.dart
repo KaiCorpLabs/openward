@@ -120,7 +120,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
 
   Future<void> _addCert() async {
     final path = await _pick();
-    if (path != null && !_certs.contains(path)) {
+    if (mounted && path != null && !_certs.contains(path)) {
       setState(() => _certs.add(path));
     }
   }
@@ -145,6 +145,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
     if (_agent == AgentKind.socket && _socket.text.trim().isEmpty) {
       return setState(() => _error = l.missingSocket);
     }
+    final changed = identitiesChanged(ref);
     try {
       final old = _old;
       final String id;
@@ -154,10 +155,11 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
         await app.updateIdentity(id: old.id, rev: old.rev, spec: _spec());
         id = old.id;
       }
-      identitiesChanged(ref);
+      changed();
       widget.onSaved(id);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
+      if (!mounted) return showLateError(saveErrorText(l, e), e);
       setState(() {
         _error = saveErrorText(l, e);
         _cause = e;
@@ -178,9 +180,10 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
       action: l.delete,
       actionKey: const ValueKey('identity.delete.confirm'),
     );
-    if (!sure) return;
+    if (!sure || !mounted) return;
+    final changed = identitiesChanged(ref);
     await ref.read(openWardProvider).delete(id: old.id);
-    identitiesChanged(ref);
+    changed();
     if (mounted) Navigator.pop(context, true);
   }
 

@@ -8,9 +8,12 @@ import 'package:openward/sftp/dialogs.dart';
 import 'package:openward/sftp/files.dart';
 import 'package:openward/sftp/format.dart';
 import 'package:openward/sftp/queue_view.dart';
+import 'package:openward/sftp/transfers.dart';
 import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/ui/themes.dart';
 import 'package:path/path.dart' as p;
+
+import 'fakes.dart';
 
 FileEntry entry(
   String name, {
@@ -48,6 +51,8 @@ class FakeFiles implements FileSystem {
   Future<List<FileEntry>> list(String dir) async {
     final found = tree[dir];
     if (found == null) {
+      // The core's own error type, which is neither.
+      // ignore: only_throw_errors
       throw FileError(kind: FileErrorKind.denied, path: dir, message: '');
     }
     return found;
@@ -105,6 +110,9 @@ TransferView job({
   int done = 0,
   double rate = 0,
   int skipped = 0,
+  int? uncopied,
+  List<FileError> uncopiedWhy = const [],
+  List<String> incomplete = const [],
   FileError? error,
 }) => TransferView(
   id: BigInt.one,
@@ -117,6 +125,9 @@ TransferView job({
   files: 1,
   filesDone: 0,
   skipped: skipped,
+  uncopied: uncopied ?? uncopiedWhy.length,
+  uncopiedWhy: uncopiedWhy,
+  incomplete: incomplete,
   total: total,
   done: done,
   rate: rate,
@@ -403,6 +414,90 @@ void main() {
     );
   });
 
+  group('a job says what it did not copy', () {
+    FileError fault(FileErrorKind kind, String path) =>
+        FileError(kind: kind, path: path, message: 'in English');
+    final broken = fault(FileErrorKind.broken, '/Users/ana/dist/current');
+    final outside = fault(FileErrorKind.outside, '/Users/ana/dist/etc');
+
+    test('in the row, and in the strip once all ended', () {
+      final j = job(
+        state: TransferState.done,
+        total: 2048,
+        uncopiedWhy: [broken, outside],
+      );
+      expect(jobStatus(es, j), 'Hecho, con 2 sin copiar · 2,0 KB');
+      expect(jobNote(es, j), 'Enlace roto: /Users/ana/dist/current, y 1 más');
+      expect(queueSummary(es, [j, job()]), '1 en curso · 2 sin copiar');
+      expect(queueSummary(es, [j]), 'Todo terminado · 2 sin copiar');
+      final one = job(state: TransferState.done, uncopiedWhy: [outside]);
+      expect(
+        jobNote(es, one),
+        'Enlace hacia fuera de la carpeta: /Users/ana/dist/etc',
+      );
+      expect(jobNote(es, job(state: TransferState.done)), isNull);
+      expect(
+        fileErrorText(es, fault(FileErrorKind.special, '/dev/null')),
+        'No es un archivo ni una carpeta: /dev/null',
+      );
+      expect(
+        fileErrorText(es, fault(FileErrorKind.badName, '/srv/a:b')),
+        'Nombre no admitido en el destino: /srv/a:b',
+      );
+    });
+
+    test('a file half written on the server is named once it stops', () {
+      const half = ['/srv/shared/notes.txt'];
+      TransferView at(TransferState state) =>
+          job(state: state, incomplete: half);
+      expect(jobNote(es, at(TransferState.running)), isNull);
+      for (final state in [
+        TransferState.failed,
+        TransferState.paused,
+        TransferState.cancelled,
+      ]) {
+        expect(
+          jobNote(es, at(state)),
+          'A medias en el servidor: /srv/shared/notes.txt',
+        );
+      }
+    });
+
+    testWidgets('all of them with their why, behind a button', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final app = FakeOpenWard()
+        ..transferList = [
+          job(
+            state: TransferState.done,
+            uncopied: 9,
+            uncopiedWhy: [broken, outside],
+          ),
+        ];
+      final queue = TransferQueue(app)..poke();
+      addTearDown(queue.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: materialTheme(OwThemes.grafito),
+          home: Scaffold(body: QueuePanel(queue: queue)),
+        ),
+      );
+      expect(find.text('Hecho, con 9 sin copiar · 0 B'), findsOneWidget);
+      await tester.tap(find.text('Ver cuáles'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin copiar de «build.tar.gz»'), findsOneWidget);
+      expect(find.text('Enlace roto: /Users/ana/dist/current'), findsOneWidget);
+      expect(
+        find.text('Enlace hacia fuera de la carpeta: /Users/ana/dist/etc'),
+        findsOneWidget,
+      );
+      expect(find.text('Y 7 más.'), findsOneWidget);
+    });
+  });
+
   testWidgets('permissions: boxes and octal agree, and apply', (tester) async {
     final fs = FakeFiles({
       '/srv': [entry('run.sh', mode: 0x1ed, owner: 'deploy')],
@@ -528,6 +623,7 @@ void main() {
       for (final missing in [true, false]) {
         fs.statResult = (_) async {
           if (missing) return null;
+          // ignore: only_throw_errors
           throw const FileError(
             kind: FileErrorKind.denied,
             path: '/srv/run.sh',

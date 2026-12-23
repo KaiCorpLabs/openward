@@ -40,6 +40,19 @@ pub enum Error {
     /// The file changed while it was being copied.
     #[error("{0}: changed while being copied")]
     Changed(String),
+    /// A link to nothing.
+    #[error("{0}: a link that leads nowhere")]
+    Broken(String),
+    /// A link that leads out of the folder being copied, or of the one
+    /// copied into: never followed (SF-5).
+    #[error("{0}: a link that leads outside the folder")]
+    Outside(String),
+    /// A device, a socket or a pipe where a file was expected.
+    #[error("{0}: not a regular file")]
+    Special(String),
+    /// A name the system it would be written on does not take.
+    #[error("{0}: not a valid name there")]
+    BadName(String),
     #[error("{0}")]
     Other(String),
 }
@@ -68,11 +81,43 @@ impl Error {
         }
     }
 
+    /// [`sftp`](Self::sftp), of a request that takes `path` as a name to
+    /// make or look up: OpenSSH calls one it cannot have (too long) a bad
+    /// message.
+    pub(crate) fn sftp_name(path: &str, e: russh_sftp::client::error::Error) -> Self {
+        use russh_sftp::client::error::Error as E;
+        use russh_sftp::protocol::StatusCode as C;
+        match e {
+            E::Status(s) if s.status_code == C::BadMessage => Self::BadName(path.to_owned()),
+            e => Self::sftp(path, e),
+        }
+    }
+
+    /// Whether it says something of that one file or folder, so that the
+    /// rest of what is being copied can go on without it. A lost connection
+    /// or a full disk does not, nor does an error the system gives no clear
+    /// reason for: trying again may work.
+    pub(crate) fn is_of_one(&self) -> bool {
+        match self {
+            Self::NotFound(_)
+            | Self::Denied(_)
+            | Self::Broken(_)
+            | Self::Outside(_)
+            | Self::Special(_)
+            | Self::BadName(_) => true,
+            Self::Exists(_) | Self::Lost | Self::Changed(_) | Self::Other(_) => false,
+        }
+    }
+
     /// From a local file system error about `path`.
     pub(crate) fn local(path: &std::path::Path, e: &std::io::Error) -> Self {
         use std::io::ErrorKind as K;
         let path = path.display().to_string();
         match e.kind() {
+            // Not the system's: `cap-std` says it of a path that leads out
+            // of the folder it holds.
+            K::PermissionDenied if e.raw_os_error().is_none() => Self::Outside(path),
+            K::InvalidFilename => Self::BadName(path),
             K::NotFound => Self::NotFound(path),
             K::PermissionDenied => Self::Denied(path),
             K::AlreadyExists => Self::Exists(path),
@@ -96,6 +141,28 @@ pub fn join(dir: &str, name: &str) -> String {
 /// could list `../../.zshrc` to have a download write outside its folder.
 pub(crate) fn is_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
+}
+
+/// Whether a file here can take `name`; `windows` if here is Windows, where
+/// some characters and names mean something else.
+pub(crate) fn takes_name(name: &str, windows: bool) -> bool {
+    if !windows {
+        return is_name(name);
+    }
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    let device = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+        .iter()
+        .any(|d| stem.eq_ignore_ascii_case(d))
+        || (stem.len() == 4
+            && stem.is_char_boundary(3)
+            && ["COM", "LPT"]
+                .iter()
+                .any(|d| stem[..3].eq_ignore_ascii_case(d))
+            && stem[3..].bytes().all(|b| (b'1'..=b'9').contains(&b)));
+    is_name(name)
+        && !device
+        && !name.ends_with([' ', '.'])
+        && !name.contains(|c: char| c < ' ' || "<>:\"\\|?*".contains(c))
 }
 
 /// The directory a remote path is in (`/` for `/x`).
@@ -138,6 +205,34 @@ mod tests {
         assert!(is_name("a\\b:c"));
         for bad in ["", ".", "..", "../../.zshrc", "a/b", "/etc", "a\0b"] {
             assert!(!is_name(bad), "{bad:?}");
+        }
+    }
+
+    /// What Windows does not take as a file's name, or takes for something
+    /// else: a stream, a drive, a device.
+    #[test]
+    fn names_windows_does_not_take() {
+        for name in [
+            "a:b", "c:x", "a\\b", "what?", "a|b", "x.", "x ", "nul", "Aux.txt", "COM1", "lpt9.log",
+            "tab\tbed",
+        ] {
+            assert!(!takes_name(name, true), "{name:?}");
+            assert!(takes_name(name, false), "{name:?}");
+        }
+        for name in [
+            "deploy.sh",
+            ".env",
+            "console",
+            "com10",
+            "COM",
+            "nulo.txt",
+            "año ñ.txt",
+            "com€",
+        ] {
+            assert!(takes_name(name, true), "{name:?}");
+        }
+        for name in ["..", "a/b", ""] {
+            assert!(!takes_name(name, true) && !takes_name(name, false));
         }
     }
 }

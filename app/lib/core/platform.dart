@@ -47,6 +47,14 @@ abstract final class Device {
   /// Other programs' settings on this device (PuTTY, MobaXterm, Termius…).
   static bool get installedPrograms => !mobile;
 
+  /// The system's Korean keyboard writes over letters it already handed
+  /// over, instead of composing the syllable first: iOS. Elsewhere it
+  /// composes, or cannot (Android, as the terminal asks for its keyboard).
+  static bool get keyboardRewrites => debugKeyboardRewrites ?? Platform.isIOS;
+
+  @visibleForTesting
+  static bool? debugKeyboardRewrites;
+
   /// Tests can override Secure Enclave availability directly.
   @visibleForTesting
   static bool? debugSecureEnclave;

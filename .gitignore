@@ -53,3 +53,4 @@ authorized_keys
 
 # FVM Version Cache
 .fvm/
+__pycache__/
