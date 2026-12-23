@@ -218,6 +218,11 @@ Future<void> tapAndRead(WidgetTester t, Finder what) async {
   await t.pumpAndSettle();
 }
 
+/// As the system's dialogs give a path: `\` on Windows, where a file's name
+/// is what follows the last one.
+File fileIn(Directory dir, String name) =>
+    File([dir.path, name].join(Platform.pathSeparator));
+
 Finder keyed(String key) => find.byKey(ValueKey(key));
 bool enabled(WidgetTester t, String key) =>
     t.widget<FilledButton>(keyed(key)).onPressed != null;
@@ -249,7 +254,7 @@ void main() {
       expect(find.text('~/.ssh/'), findsNothing, reason: 'it is no file there');
       expect(find.textContaining('~/.ssh'), findsNothing);
 
-      final file = File('${dir.path}/deploy.pem')..writeAsStringSync('x');
+      final file = fileIn(dir, 'deploy.pem')..writeAsStringSync('x');
       files.open = file.path;
       await tapAndRead(t, find.text('Choose…'));
       expect(find.text('deploy.pem'), findsOneWidget);
@@ -282,7 +287,7 @@ void main() {
 
     testWidgets('a file too big to be a key is not read (SG-119)', (t) async {
       await open(t);
-      final big = File('${dir.path}/photo.raw');
+      final big = fileIn(dir, 'photo.raw');
       (big.openSync(mode: FileMode.write)..truncateSync(3 << 20)).closeSync();
       files.open = big.path;
       await tapAndRead(t, find.text('Choose…'));
@@ -290,7 +295,7 @@ void main() {
       final text = t.widget<TextField>(keyed('importKey.text')).controller!;
       expect(text.text, isEmpty);
 
-      final small = File('${dir.path}/id_small')..writeAsStringSync('key text');
+      final small = fileIn(dir, 'id_small')..writeAsStringSync('key text');
       files.open = small.path;
       await tapAndRead(t, find.text('Choose…'));
       expect(text.text, 'key text');
@@ -307,7 +312,7 @@ void main() {
         );
       await t.tap(keyed('importKey.inVault'));
       await t.pumpAndSettle();
-      final file = File('${dir.path}/deploy')..writeAsStringSync('x');
+      final file = fileIn(dir, 'deploy')..writeAsStringSync('x');
       files.open = file.path;
       await tapAndRead(t, find.text('Choose…'));
       await t.tap(keyed('importKey.save'));
@@ -379,7 +384,7 @@ void main() {
       final core = Core()
         ..saved = [sshKey('~/.ssh/id_demo', 'id_demo')]
         ..private = private;
-      final to = File('${dir.path}/copy');
+      final to = fileIn(dir, 'copy');
       if (there) to.writeAsStringSync('mine');
       files.save = to.path;
       await pump(t, core, const KeysPage(), platform: on);
