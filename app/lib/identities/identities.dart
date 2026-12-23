@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
+import '../keys/keys.dart' show isStoredKey;
 import '../l10n/l10n.dart';
 import '../src/rust/api/identities.dart';
 import '../src/rust/api/vault.dart';
@@ -87,7 +88,9 @@ String shortFingerprint(String fingerprint) {
 /// What a key is, under its path: `Ed25519 · SHA256:4vQm…Lk2c · ana@laptop`,
 /// or why that is not known.
 String keyDetail(AppLocalizations l, KeyView k) => switch (k.state) {
-  KeyStateKind.missing => l.keyMissing,
+  KeyStateKind.missing =>
+    isStoredKey(k.path) ? l.storedKeyMissing : l.keyMissing,
+  KeyStateKind.damaged => l.keyDamaged,
   KeyStateKind.noPublicHalf => l.keyNoPublicHalf,
   KeyStateKind.perHost => l.keyPerHost,
   KeyStateKind.found => [
@@ -96,6 +99,21 @@ String keyDetail(AppLocalizations l, KeyView k) => switch (k.state) {
     ?k.comment,
   ].join(' · '),
 };
+
+/// What a key of the vault is when its name is not known: a reference to
+/// it says nothing.
+String storedKeyKind(AppLocalizations l, String path) =>
+    path.startsWith('enclave:') ? l.enclaveStored : l.vaultStoredKey;
+
+/// Why `k` cannot be used by the `hosts` that have it, and what to do. A
+/// file can be copied here; a key of the vault or of the Secure Enclave
+/// cannot.
+String keyWarning(AppLocalizations l, KeyView k, int hosts) =>
+    k.state == KeyStateKind.damaged
+    ? l.storedKeyDamagedWarning(hosts)
+    : isStoredKey(k.path)
+    ? l.storedKeyMissingWarning(hosts)
+    : l.keyMissingWarning(k.path, hosts);
 
 /// Days left to a certificate that runs out within a week (1 on its last
 /// day); null if it has run out, never does, or has longer.
@@ -143,17 +161,36 @@ String agentText(AppLocalizations l, IdentitySpec s) => switch (s.agent) {
 /// `deploy · deploy_ed25519 y 1 más`, for pickers.
 String identitySummary(AppLocalizations l, IdentityView i) {
   final files = i.spec.identityFiles;
+  String name(String path) => isStoredKey(path)
+      ? i.keys.where((k) => k.path == path).firstOrNull?.name ??
+            storedKeyKind(l, path)
+      : baseName(path);
   final keys = switch (files.length) {
     0 => l.usualKeys,
-    1 => baseName(files.first),
-    _ => l.nameAndMore(baseName(files.first), files.length - 1),
+    1 => name(files.first),
+    _ => l.nameAndMore(name(files.first), files.length - 1),
   };
   return [?i.spec.user, keys].join(' · ');
 }
 
-/// The keys of `i` this machine does not have.
-List<KeyView> missingKeys(IdentityView i) =>
-    i.keys.where((k) => k.state == KeyStateKind.missing).toList();
+/// The key is not here, or cannot be read: nobody logs in with it.
+bool isUnusable(KeyView k) =>
+    k.state == KeyStateKind.missing || k.state == KeyStateKind.damaged;
+
+/// The keys of `i` that cannot be used on this machine.
+List<KeyView> missingKeys(IdentityView i) => i.keys.where(isUnusable).toList();
+
+/// `i` where it is chosen: what it brings, or that a key of its cannot be
+/// used. Only a file can be missing on one machine and not on another.
+String identityNote(AppLocalizations l, IdentityView i) {
+  final missing = missingKeys(i);
+  final user = i.spec.user ?? '';
+  return missing.isEmpty
+      ? identitySummary(l, i)
+      : missing.any((k) => isStoredKey(k.path))
+      ? l.identityKeyUnusable(user)
+      : l.identityKeyMissingHere(user);
+}
 
 /// `A`, `A y B`, `A, B y 3 más`.
 String namesText(AppLocalizations l, List<String> names) =>

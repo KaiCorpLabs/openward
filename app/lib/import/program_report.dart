@@ -28,6 +28,7 @@ List<String> reportChecks(
   ProgramPreview preview,
   ProgramReport report,
 ) => [
+  for (final path in report.exposedKeys) l.checkKeyExposed(path),
   for (final label in report.withoutKey) l.checkWithoutKey(label),
   for (final i in preview.items)
     if (!i.isGroup && i.unsupported != null)

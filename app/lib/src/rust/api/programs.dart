@@ -203,6 +203,9 @@ class ProgramKey {
   final String saveAs;
   final int usedBy;
 
+  /// Behind a passphrase; if not, the file saved is the key.
+  final bool encrypted;
+
   const ProgramKey({
     required this.id,
     required this.label,
@@ -211,6 +214,7 @@ class ProgramKey {
     this.found,
     required this.saveAs,
     required this.usedBy,
+    required this.encrypted,
   });
 
   @override
@@ -221,7 +225,8 @@ class ProgramKey {
       fingerprint.hashCode ^
       found.hashCode ^
       saveAs.hashCode ^
-      usedBy.hashCode;
+      usedBy.hashCode ^
+      encrypted.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -234,7 +239,8 @@ class ProgramKey {
           fingerprint == other.fingerprint &&
           found == other.found &&
           saveAs == other.saveAs &&
-          usedBy == other.usedBy;
+          usedBy == other.usedBy &&
+          encrypted == other.encrypted;
 }
 
 enum ProgramKind { termius, putty, kitty, mobaXterm, tabby, secureCrt, csv }
@@ -364,6 +370,9 @@ class ProgramReport {
   final int knownHosts;
   final int skipped;
   final List<String> savedKeys;
+
+  /// Those of them that others can read here.
+  final List<String> exposedKeys;
   final List<String> withoutKey;
   final List<ProgramWarning> warnings;
 
@@ -377,6 +386,7 @@ class ProgramReport {
     required this.knownHosts,
     required this.skipped,
     required this.savedKeys,
+    required this.exposedKeys,
     required this.withoutKey,
     required this.warnings,
   });
@@ -392,6 +402,7 @@ class ProgramReport {
       knownHosts.hashCode ^
       skipped.hashCode ^
       savedKeys.hashCode ^
+      exposedKeys.hashCode ^
       withoutKey.hashCode ^
       warnings.hashCode;
 
@@ -409,6 +420,7 @@ class ProgramReport {
           knownHosts == other.knownHosts &&
           skipped == other.skipped &&
           savedKeys == other.savedKeys &&
+          exposedKeys == other.exposedKeys &&
           withoutKey == other.withoutKey &&
           warnings == other.warnings;
 }

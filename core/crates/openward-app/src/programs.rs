@@ -13,7 +13,6 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use openward_import::bundle::{self, Bundle, JumpRef, KeyRef, Program, Warning};
@@ -29,6 +28,7 @@ use zeroize::Zeroizing;
 
 use crate::keys::algorithm;
 use crate::local::Local;
+use crate::private_file::{self, For};
 
 /// The top-level group's own `imported.id`.
 const TOP: &str = "*";
@@ -55,6 +55,8 @@ pub struct KeyMatch {
     pub save_as: String,
     /// Hosts and identities that use it.
     pub used_by: usize,
+    /// Behind a passphrase; if not, whoever has the file has the key.
+    pub encrypted: bool,
 }
 
 /// Reads what `bundle` refers to on this computer: its stored keys.
@@ -92,6 +94,7 @@ pub fn read(program: Program, bundle: Bundle, local: &Local) -> Read {
                     &free_name(&local.ssh_dir, program, &k.label, &mut taken),
                 ),
                 used_by,
+                encrypted: crate::keychain::is_encrypted(&k.private_key),
             }
         })
         .collect();
@@ -501,6 +504,9 @@ pub struct Report {
     pub skipped: usize,
     /// Keys written to `~/.ssh`, as `~/.ssh/…`.
     pub saved_keys: Vec<String>,
+    /// Those of them that others can read: the volume of `~/.ssh` does not
+    /// keep permissions, or Windows would not change them.
+    pub exposed_keys: Vec<String>,
     /// Identities and hosts left without the key they had, by label.
     pub without_key: Vec<String>,
     pub warnings: Vec<Warning>,
@@ -887,7 +893,12 @@ pub fn apply(
         vault.create_all(items)?;
     }
     for key in staged {
-        report.saved_keys.push(key.place()?);
+        let private = key.private;
+        let path = key.place()?;
+        if !private {
+            report.exposed_keys.push(path.clone());
+        }
+        report.saved_keys.push(path);
     }
     Ok(report)
 }
@@ -922,6 +933,8 @@ fn imported_known_host(k: &bundle::KnownHost) -> Option<KnownHost> {
 /// disk; dropped before that, it is deleted.
 struct StagedKey {
     shown: String,
+    /// Only the user can read it.
+    private: bool,
     files: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -935,17 +948,19 @@ fn stage_key(local: &Local, shown: &str, key: &bundle::StoredKey) -> Result<Stag
         error,
     };
     if let Some(dir) = path.parent() {
-        create_private_dir(dir).map_err(fail)?;
+        private_file::create_dir(dir).map_err(fail)?;
     }
     let mut staged = StagedKey {
         shown: shown.to_owned(),
+        private: false,
         files: Vec::new(),
     };
     let mut text = Zeroizing::new(key.private_key.replace("\r\n", "\n"));
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    let tmp = write_aside(&path, text.as_bytes(), 0o600).map_err(fail)?;
+    let (tmp, private) = write_aside(&path, text.as_bytes(), For::Me).map_err(fail)?;
+    staged.private = private;
     staged.files.push((tmp, path.clone()));
     if let Some(public) = public_key(
         &key.private_key,
@@ -956,7 +971,8 @@ fn stage_key(local: &Local, shown: &str, key: &bundle::StoredKey) -> Result<Stag
         pub_path.push(".pub");
         let pub_path = PathBuf::from(pub_path);
         // A missing `.pub` only means the type is shown later as unknown.
-        if let Ok(tmp) = write_aside(&pub_path, format!("{line}\n").as_bytes(), 0o644) {
+        let line = format!("{line}\n");
+        if let Ok((tmp, _)) = write_aside(&pub_path, line.as_bytes(), For::Anyone) {
             staged.files.push((tmp, pub_path));
         }
     }
@@ -985,7 +1001,7 @@ impl StagedKey {
             }
         }
         if let Some(dir) = files.first().and_then(|(_, p)| p.parent()) {
-            sync_dir(dir);
+            private_file::sync_dir(dir);
         }
         Ok(std::mem::take(&mut self.shown))
     }
@@ -999,53 +1015,13 @@ impl Drop for StagedKey {
     }
 }
 
-fn create_private_dir(dir: &Path) -> std::io::Result<()> {
-    if dir.is_dir() {
-        return Ok(());
-    }
-    let mut b = fs::DirBuilder::new();
-    b.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        b.mode(0o700);
-    }
-    b.create(dir)
-}
-
-/// Writes `bytes` next to `path`, under a hidden name of its own created
-/// with `mode`, and syncs it; the name it got.
-fn write_aside(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<PathBuf> {
+/// Writes `bytes` next to `path`, under a hidden name of its own; the name
+/// it got, and whether it is as private as asked.
+fn write_aside(path: &Path, bytes: &[u8], who: For) -> std::io::Result<(PathBuf, bool)> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let tmp = path.with_file_name(format!(".{name}.openward-{}", std::process::id()));
-    let mut o = fs::OpenOptions::new();
-    o.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        o.mode(mode);
-    }
-    #[cfg(not(unix))]
-    let _ = mode;
-    let mut file = o.open(&tmp)?;
-    let written = file.write_all(bytes).and_then(|()| file.sync_all());
-    if let Err(e) = written {
-        drop(file);
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(tmp)
-}
-
-/// Makes a new name in `dir` last through a power cut, where the system
-/// lets a folder be synced.
-fn sync_dir(dir: &Path) {
-    #[cfg(unix)]
-    if let Ok(d) = fs::File::open(dir) {
-        let _ = d.sync_all();
-    }
-    #[cfg(not(unix))]
-    let _ = dir;
+    let private = private_file::create(&tmp, bytes, who)?;
+    Ok((tmp, private))
 }
 
 #[cfg(test)]
@@ -1219,6 +1195,7 @@ mod tests {
         assert_eq!((r.hosts, r.groups, r.identities), (2, 3, 1));
         assert_eq!((r.tunnels, r.snippets, r.known_hosts), (1, 1, 1));
         assert_eq!(r.saved_keys, ["~/.ssh/termius-ci-runner"]);
+        assert!(r.exposed_keys.is_empty());
         assert!(r.without_key.is_empty());
         let saved = local.ssh_dir.join("termius-ci-runner");
         assert!(
@@ -1690,6 +1667,20 @@ mod tests {
         let (_, group) = vault.groups()[0];
         assert_eq!(group.name, "Termius");
     }
+    /// SG-117: the preview knows which keys would be left in the clear.
+    #[test]
+    fn a_key_says_whether_it_would_be_saved_encrypted() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut b = bundle();
+        let locked = key(9).encrypt(&mut rand::rng(), "a phrase").unwrap();
+        b.keys[0].private_key = locked.to_openssh(LineEnding::LF).unwrap();
+        // Kept beside it by the other program; the file does not carry it.
+        b.keys[0].passphrase = Some(Zeroizing::new("a phrase".into()));
+        let read = read(Program::Termius, b, &local(dir.path()));
+        let encrypted: Vec<_> = read.keys.iter().map(|k| k.encrypted).collect();
+        assert_eq!(encrypted[..2], [true, false]);
+    }
+
     /// A key is written aside and only takes its name at the end: dropped
     /// first (the vault failed) it leaves nothing; placed over a file that
     /// appeared meanwhile, it fails and replaces nothing.

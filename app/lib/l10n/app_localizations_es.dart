@@ -433,6 +433,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String checkKeyExposed(String path) {
+    return '$path: otros usuarios de este equipo pueden leer esta clave. Cambia los permisos del archivo.';
+  }
+
+  @override
   String get checkedFingerprint => 'He comprobado la huella nueva';
 
   @override
@@ -911,6 +916,15 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String deleteKeyUsed(String who) {
     return 'La usan $who: seguirán nombrándola y no podrán entrar con ella.';
+  }
+
+  @override
+  String get deleteStoredKeyBody =>
+      'Se borra del vault. No se puede deshacer: si no tienes otra copia, no podrás volver a entrar con ella.';
+
+  @override
+  String deleteStoredKeyUsed(String who) {
+    return 'La usan $who: dejará de estar entre sus claves.';
   }
 
   @override
@@ -1447,6 +1461,15 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get forgetCredentialBody =>
+      'Se borra del vault y no se puede deshacer. La próxima vez que haga falta, tendrás que escribirla.';
+
+  @override
+  String forgetCredentialTitle(String label) {
+    return '¿Eliminar «$label»?';
+  }
+
+  @override
   String get fileLost => 'Se perdió la conexión.';
 
   @override
@@ -1930,6 +1953,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String identityKeyUnusable(String user) {
+    return '$user · su clave no se puede usar';
+  }
+
+  @override
   String get identityNeedsName => 'Ponle un nombre.';
 
   @override
@@ -2023,6 +2051,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Pega una clave privada o elige su archivo. Se guarda como un archivo nuevo en ~/.ssh; el original no cambia.';
 
   @override
+  String get importKeyVaultIntro =>
+      'Pega una clave privada o elige su archivo. Se guarda cifrada en el vault; el original no cambia.';
+
+  @override
   String get importLater => 'Puedes importar más tarde desde la barra lateral.';
 
   @override
@@ -2100,6 +2132,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String installKeyAdded(String host) {
     return 'Clave añadida en $host';
   }
+
+  @override
+  String get installKeyCancelled =>
+      'Cancelado. Si el servidor llegó a guardarla, la clave ya está puesta.';
 
   @override
   String installKeyFailed(String host) {
@@ -2264,6 +2300,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get keyDamaged => 'Dañada: no se puede leer';
+
+  @override
   String get keyBackspace => 'Retroceso';
 
   @override
@@ -2306,7 +2345,16 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String keyExportedExposed(String name, String path) {
+    return '$name copiada a $path, pero otros usuarios de este equipo pueden leerla: ese disco no guarda los permisos.';
+  }
+
+  @override
   String get keyFailed => 'No se ha podido (más en «Detalles»).';
+
+  @override
+  String get keyFileTooBig =>
+      'Ese archivo es demasiado grande para ser una clave.';
 
   @override
   String get keyInKnownHosts => 'en ~/.ssh/known_hosts';
@@ -4313,8 +4361,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String previewSaveKey(String path) {
-    return 'Guardarla en $path, que solo podrás leer tú';
+    return 'Guardarla en $path';
   }
+
+  @override
+  String get previewKeyUnencrypted =>
+      'No tiene frase de paso: el archivo quedará sin cifrar.';
 
   @override
   String previewSnippets(int count) {
@@ -4672,6 +4724,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get removeKey => 'Quitar la clave';
+
+  @override
+  String replaceFileBody(String path) {
+    return 'Ya hay un archivo en $path: se perderá lo que tiene.';
+  }
+
+  @override
+  String replaceFileTitle(String name) {
+    return '¿Reemplazar $name?';
+  }
 
   @override
   String removeTag(String tag) {
@@ -6683,16 +6745,55 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultStoredKey => 'Clave privada en el vault';
 
   @override
+  String storedKeyAdded(String name) {
+    return '«$name» guardada.';
+  }
+
+  @override
+  String storedKeyDamagedWarning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Los $count hosts que la usan no podrán entrar hasta que la quites o elijas una distinta.',
+      one: 'El host que la usa no podrá entrar hasta que la quites o elijas una distinta.',
+      zero: 'Quítala o elige una distinta antes de usarla.',
+    );
+    return 'Una clave de esta identidad está dañada en el vault. $_temp0';
+  }
+
+  @override
+  String get storedKeyMissing => 'Ya no está en el vault';
+
+  @override
+  String storedKeyMissingWarning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Los $count hosts que la usan no podrán entrar con ella: crea otra o elige una distinta.',
+      one: 'El host que la usa no podrá entrar con ella: crea otra o elige una distinta.',
+      zero: 'Crea otra o elige una distinta antes de usarla.',
+    );
+    return 'Una clave de esta identidad ya no está en el vault. $_temp0';
+  }
+
+  @override
+  String get storedKeyNameInvalid =>
+      'Ese nombre no vale: no puede estar vacío ni ser tan largo.';
+
+  @override
+  String storedKeyNameTaken(String name) {
+    return 'Ya hay una clave guardada que se llama $name. Elige otro nombre.';
+  }
+
+  @override
   String get vaultRememberCredential =>
       'Guardar en el vault después de verificar';
 
   @override
   String get vaultImportPassphrase =>
       'Frase de paso del archivo, si hace falta para importarlo';
-
-  @override
-  String get vaultSelectedKeyFile =>
-      'Archivo seleccionado. El núcleo leerá la clave; su contenido no se carga en este campo.';
 
   @override
   String get vaultMoveKeyExplain =>

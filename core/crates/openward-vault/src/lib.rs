@@ -611,7 +611,8 @@ impl Vault {
     /// Deletes an item. What was inside a deleted group moves up to that
     /// group's parent. A host that other hosts jump through cannot be
     /// deleted until they stop using it; its tunnels go with it. The hosts
-    /// and groups that used a deleted identity go back to inheriting one.
+    /// and groups that used a deleted identity go back to inheriting one,
+    /// and a deleted SSH key is no longer one of anybody's keys.
     pub fn delete(&mut self, id: ItemId) -> Result<()> {
         let mut moved = Vec::new();
         let mut gone = vec![id];
@@ -645,6 +646,35 @@ impl Vault {
                     };
                     if settings.identity == Some(UseIdentity::Id(id)) {
                         settings.identity = None;
+                        item.rev += 1;
+                        item.body.modified = now;
+                        moved.push(item);
+                    }
+                }
+            }
+            Data::Secret(secret) => {
+                if let Some(key) = secrets::key_reference(secret.kind, id) {
+                    let now = now_ms();
+                    for item in self.items.values() {
+                        let mut item = item.clone();
+                        let settings = match &mut item.body.data {
+                            Data::Group(g) => &mut g.settings,
+                            Data::Host(h) => &mut h.settings,
+                            Data::Identity(i) => &mut i.settings,
+                            _ => continue,
+                        };
+                        let Some(files) = &mut settings.identity_files else {
+                            continue;
+                        };
+                        let before = files.len();
+                        files.retain(|f| *f != key);
+                        if files.len() == before {
+                            continue;
+                        }
+                        // With no other, it inherits them again.
+                        if files.is_empty() {
+                            settings.identity_files = None;
+                        }
                         item.rev += 1;
                         item.body.modified = now;
                         moved.push(item);

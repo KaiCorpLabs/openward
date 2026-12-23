@@ -7,7 +7,7 @@ use openward_ssh::{
     keyfile,
     russh::keys::{HashAlg, PrivateKey},
 };
-use openward_vault::{SecretKind, Vault};
+use openward_vault::{Error, Secret, SecretKind, Vault};
 use ssh_key::{Algorithm, EcdsaCurve, LineEnding};
 use std::{
     fs,
@@ -20,28 +20,58 @@ pub fn reference(path: &Path) -> Option<String> {
     let id = text.parse::<crate::vault::proto::ItemId>().ok()?;
     (id.to_string() == text).then(|| text.into())
 }
-pub fn text(vault: &Vault, path: &Path) -> Result<Zeroizing<String>, KeyError> {
-    let id = reference(path).ok_or(KeyError::NotAKey)?;
-    let s = vault.secret(&id).map_err(|_| KeyError::NotAKey)?;
-    if s.info.kind != SecretKind::PrivateKey {
-        return Err(KeyError::NotAKey);
-    }
-    Ok(s.value)
+
+/// Why a key that settings name cannot be had from the vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unavailable {
+    #[error("the vault is locked")]
+    Locked,
+    #[error("the key is no longer in the vault")]
+    Missing,
+    /// Its row does not open, or holds no key: it is there, and lost.
+    #[error("the key in the vault is damaged")]
+    Damaged,
 }
-pub fn decode(
-    vault: &Vault,
-    path: &Path,
-    phrase: Option<&str>,
-) -> Result<PrivateKey, openward_ssh::client::KeyError> {
-    let text = text(vault, path)
-        .map_err(|_| openward_ssh::client::KeyError::Unreadable("vault key unavailable".into()))?;
-    keyfile::decode_secret_key(&text, phrase).map_err(|_| {
-        if phrase.is_some() {
-            openward_ssh::client::KeyError::WrongPassphrase
-        } else {
-            openward_ssh::client::KeyError::Encrypted
-        }
-    })
+impl From<Unavailable> for KeyError {
+    fn from(e: Unavailable) -> Self {
+        Self::Io(e.to_string())
+    }
+}
+
+/// The key kept as `id`, if that is what `id` is: a password has one too.
+pub(crate) fn stored(vault: &Vault, kind: SecretKind, id: &str) -> Result<Secret, Unavailable> {
+    match vault.secret(id) {
+        Ok(s) if s.info.kind == kind => Ok(s),
+        Ok(_) | Err(Error::NotFound(_) | Error::Invalid(_)) => Err(Unavailable::Missing),
+        Err(Error::Locked) => Err(Unavailable::Locked),
+        Err(_) => Err(Unavailable::Damaged),
+    }
+}
+
+pub fn text(vault: &Vault, path: &Path) -> Result<Zeroizing<String>, Unavailable> {
+    let id = reference(path).ok_or(Unavailable::Missing)?;
+    Ok(stored(vault, SecretKind::PrivateKey, &id)?.value)
+}
+
+/// Why a stored key was not read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecodeError {
+    Encrypted,
+    WrongPassphrase,
+    Unavailable(Unavailable),
+}
+
+/// The key at `path`, opened with `phrase` if it has one. What does not
+/// even say whether it is encrypted is damaged: no passphrase opens it.
+pub fn decode(vault: &Vault, path: &Path, phrase: Option<&str>) -> Result<PrivateKey, DecodeError> {
+    let text = text(vault, path).map_err(DecodeError::Unavailable)?;
+    let key =
+        keyfile::from_openssh(&text).map_err(|_| DecodeError::Unavailable(Unavailable::Damaged))?;
+    if !key.is_encrypted() {
+        return Ok(key);
+    }
+    let phrase = phrase.ok_or(DecodeError::Encrypted)?;
+    keyfile::decrypt(&key, phrase).map_err(|_| DecodeError::WrongPassphrase)
 }
 fn info(id: &str, label: &str, text: &str) -> Result<KeyFile, KeyError> {
     let key = keyfile::from_openssh(text).map_err(|_| KeyError::NotAKey)?;
@@ -49,16 +79,35 @@ fn info(id: &str, label: &str, text: &str) -> Result<KeyFile, KeyError> {
     Ok(KeyFile {
         path: format!("vault:{id}"),
         name: label.into(),
-        algorithm: Some(public.algorithm().to_string()),
+        algorithm: Some(crate::keys::algorithm(public.key_data())),
         fingerprint: Some(public.fingerprint(HashAlg::Sha256).to_string()),
-        comment: Some(public.comment().as_str_lossy().to_owned()),
+        comment: Some(public.comment().as_str_lossy().to_owned()).filter(|c| !c.is_empty()),
         encrypted: key.is_encrypted(),
         security_key: openward_fido::is_security_key(&key),
         has_public: true,
         certificate: false,
         certificate_until: None,
         used_by: Vec::new(),
+        damaged: false,
     })
+}
+/// A key that is in the vault and cannot be read: listed, so that it can be
+/// deleted.
+fn unreadable(id: &str, label: &str) -> KeyFile {
+    KeyFile {
+        path: format!("vault:{id}"),
+        name: label.into(),
+        algorithm: None,
+        fingerprint: None,
+        comment: None,
+        encrypted: false,
+        security_key: false,
+        has_public: false,
+        certificate: false,
+        certificate_until: None,
+        used_by: Vec::new(),
+        damaged: true,
+    }
 }
 pub fn list(vault: &Vault) -> Vec<KeyFile> {
     vault
@@ -68,18 +117,19 @@ pub fn list(vault: &Vault) -> Vec<KeyFile> {
         .filter(|s| s.kind == SecretKind::PrivateKey)
         .filter_map(|s| {
             let value = vault.secret(&s.id).ok()?;
-            info(&s.id, &s.label, &value.value).ok()
+            Some(
+                info(&s.id, &s.label, &value.value).unwrap_or_else(|_| unreadable(&s.id, &s.label)),
+            )
         })
         .collect()
 }
 fn canonical(text: &str, phrase: Option<&str>) -> Result<Zeroizing<String>, KeyError> {
-    if text.len() > crate::keys::MAX_PRIVATE as usize {
-        return Err(KeyError::NotAKey);
+    let text = crate::keychain::whole_key(text).ok_or(KeyError::NotAKey)?;
+    if keyfile::from_openssh(&text).is_ok() {
+        return Ok(text);
     }
-    if keyfile::from_openssh(text).is_ok() {
-        return Ok(Zeroizing::new(text.to_owned()));
-    }
-    let key = keyfile::decode_secret_key(text, phrase).map_err(|_| KeyError::NotAKey)?;
+    // It has the shape of a key: what it lacks is its passphrase.
+    let key = keyfile::decode_secret_key(&text, phrase).map_err(|_| KeyError::WrongPassphrase)?;
     let key = if let Some(p) = phrase.filter(|s| !s.is_empty()) {
         key.encrypt(&mut rand::rng(), p)
             .map_err(|_| KeyError::WrongPassphrase)?
@@ -89,7 +139,9 @@ fn canonical(text: &str, phrase: Option<&str>) -> Result<Zeroizing<String>, KeyE
     key.to_openssh(LineEnding::LF)
         .map_err(|_| KeyError::NotAKey)
 }
-fn new_label(vault: &Vault, name: &str) -> Result<(), KeyError> {
+/// `name` can be a key's: it says something, and no other has it. `own` is
+/// the one being renamed.
+fn new_label(vault: &Vault, name: &str, own: Option<&str>) -> Result<(), KeyError> {
     if name.trim().is_empty() || name.len() > 1024 {
         return Err(KeyError::BadName(name.into()));
     }
@@ -102,6 +154,7 @@ fn new_label(vault: &Vault, name: &str) -> Result<(), KeyError> {
                 s.kind,
                 SecretKind::PrivateKey | SecretKind::SecureEnclaveKey
             ) && s.label == name
+                && own != Some(s.id.as_str())
         })
     {
         return Err(KeyError::Exists(name.into()));
@@ -114,7 +167,7 @@ pub fn import(
     text: &str,
     phrase: Option<&str>,
 ) -> Result<KeyFile, KeyError> {
-    new_label(vault, name)?;
+    new_label(vault, name, None)?;
     let text = canonical(text, phrase)?;
     info("", name, &text)?;
     let binding = crate::vault::proto::ItemId::new().to_string();
@@ -159,6 +212,36 @@ pub fn generate(
         .map_err(|_| KeyError::NotAKey)?;
     import(vault, name, &text, None)
 }
+/// The id and kind of the stored key `path` names, of either sort.
+fn any_reference(path: &Path) -> Result<(String, SecretKind), KeyError> {
+    reference(path)
+        .map(|id| (id, SecretKind::PrivateKey))
+        .or_else(|| crate::enclave::reference(path).map(|id| (id, SecretKind::SecureEnclaveKey)))
+        .ok_or(KeyError::NotAKey)
+}
+/// Gives another name to a stored key, in the vault or in the Secure
+/// Enclave: hosts name it by its id, and do not notice.
+pub fn rename(vault: &mut Vault, path: &Path, name: &str) -> Result<(), KeyError> {
+    let (id, kind) = any_reference(path)?;
+    stored(vault, kind, &id)?;
+    new_label(vault, name, Some(&id))?;
+    vault
+        .rename_secret(&id, name)
+        .map_err(|_| KeyError::Io("could not rename the key".into()))
+}
+/// Deletes a key from the vault, and its name from the hosts, groups and
+/// identities that had it.
+pub fn delete(vault: &mut Vault, path: &Path) -> Result<(), KeyError> {
+    let id = reference(path).ok_or(KeyError::NotAKey)?;
+    stored(vault, SecretKind::PrivateKey, &id)?;
+    vault
+        .delete_secret(&id)
+        .map_err(|_| KeyError::Io("could not delete the key".into()))
+}
+/// Writes a copy of it in `to`; see [`crate::keychain::export_text`].
+pub fn export(vault: &Vault, path: &Path, to: &Path, replace: bool) -> Result<bool, KeyError> {
+    crate::keychain::export_text(&text(vault, path)?, to, replace)
+}
 pub fn public(vault: &Vault, path: &Path) -> Result<String, KeyError> {
     let text = text(vault, path)?;
     let key = keyfile::from_openssh(&text).map_err(|_| KeyError::NotAKey)?;
@@ -182,7 +265,7 @@ pub fn store_file(
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or(KeyError::NotAKey)?;
-    new_label(vault, name)?;
+    new_label(vault, name, None)?;
     info("", name, &text)?;
     let id = crate::vault::proto::ItemId::new();
     let reference = format!("vault:{id}");
@@ -284,7 +367,7 @@ pub fn change_phrase(
     new: Option<&str>,
 ) -> Result<(), KeyError> {
     let id = reference(path).ok_or(KeyError::NotAKey)?;
-    let saved = vault.secret(&id).map_err(|_| KeyError::NotAKey)?;
+    let saved = stored(vault, SecretKind::PrivateKey, &id)?;
     let key =
         keyfile::decode_secret_key(&saved.value, old).map_err(|_| KeyError::WrongPassphrase)?;
     let key = if let Some(phrase) = new.filter(|s| !s.is_empty()) {
@@ -405,6 +488,23 @@ mod tests {
             key.public_key()
         );
         assert!(list(&v).iter().any(|k| k.path == saved.path));
+    }
+
+    /// DT-142: an encrypted key asks for its passphrase, and what is not a
+    /// key is not taken for one that does.
+    #[test]
+    fn an_encrypted_key_without_its_passphrase_is_not_called_something_else() {
+        let d = tempfile::tempdir().unwrap();
+        let mut v = encrypted(&d.path().join("vault.db"));
+        let pkcs8 = "-----BEGIN ENCRYPTED PRIVATE KEY-----\n\
+                     MIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAk\n\
+                     -----END ENCRYPTED PRIVATE KEY-----\n";
+        for phrase in [None, Some("wrong")] {
+            let mut why = |text| import(&mut v, "x", text, phrase).unwrap_err();
+            assert_eq!(why(pkcs8), KeyError::WrongPassphrase);
+            assert_eq!(why("ENCRYPTED PRIVATE KEY"), KeyError::NotAKey);
+        }
+        assert!(list(&v).is_empty());
     }
 
     /// The file of a key already stored is replaced by a new key, which is
