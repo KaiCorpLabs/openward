@@ -14,8 +14,9 @@ portable-pty = "=0.9.0"
 anyhow = "1"
 
 [target.'cfg(unix)'.dependencies]
-# Signals to process groups, and a reader that notices the shell is gone.
-nix = { version = "0.32", features = ["signal", "poll"] }
+# Signals to process groups, and a reader and a writer that notice the shell
+# is gone.
+nix = { version = "0.32", features = ["fs", "signal", "poll"] }
 
 [lints.rust]
 # One `unsafe` block: borrowing the PTY's descriptor, to duplicate it.

@@ -104,6 +104,17 @@ class TunnelBoard extends ChangeNotifier {
   }
 }
 
+/// Where a tunnel listens, as it was saved: `localhost`, `127.0.0.1`,
+/// `[::1]`, `192.168.1.20`; `*` for every address.
+String listenText(TunnelView t) {
+  if (t.scope == TunnelScope.network) return '*';
+  final address = (t.spec.listenAddress ?? '').trim();
+  if (address.isEmpty) return 'localhost';
+  return address.contains(':') && !address.startsWith('[')
+      ? '[$address]'
+      : address;
+}
+
 final tunnelBoardProvider = Provider<TunnelBoard>((ref) {
   final board = TunnelBoard(ref.watch(openWardProvider));
   ref.onDispose(board.dispose);

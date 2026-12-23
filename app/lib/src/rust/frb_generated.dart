@@ -3379,7 +3379,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_program_report,
-          decodeErrorData: sse_decode_vault_error,
+          decodeErrorData: sse_decode_program_import_error,
         ),
         constMeta: kCrateApiAppOpenWardImportProgramSelectionConstMeta,
         argValues: [that, data, choice],
@@ -11620,6 +11620,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ProgramImportError dco_decode_program_import_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ProgramImportError(
+      kind: dco_decode_vault_error_kind(arr[0]),
+      item: dco_decode_opt_String(arr[1]),
+      message: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
   ProgramItem dco_decode_program_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -12217,8 +12230,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TermFrame dco_decode_term_frame(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return TermFrame(
       frame: dco_decode_list_prim_u_8_strict(arr[0]),
       mouseTracking: dco_decode_bool(arr[1]),
@@ -12232,8 +12245,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: dco_decode_String(arr[9]),
       selection: dco_decode_list_selected_range(arr[10]),
       bell: dco_decode_bool(arr[11]),
-      cursorBlinks: dco_decode_bool(arr[12]),
-      search: dco_decode_opt_box_autoadd_search_view(arr[13]),
+      inputLost: dco_decode_bool(arr[12]),
+      cursorBlinks: dco_decode_bool(arr[13]),
+      search: dco_decode_opt_box_autoadd_search_view(arr[14]),
     );
   }
 
@@ -12241,11 +12255,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TermMeta dco_decode_term_meta(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return TermMeta(
       title: dco_decode_String(arr[0]),
       bell: dco_decode_bool(arr[1]),
+      inputLost: dco_decode_bool(arr[2]),
     );
   }
 
@@ -12321,6 +12336,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelScope dco_decode_tunnel_scope(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TunnelScope.values[raw as int];
+  }
+
+  @protected
   TunnelSpec dco_decode_tunnel_spec(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -12348,19 +12369,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TunnelView dco_decode_tunnel_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return TunnelView(
       id: dco_decode_String(arr[0]),
       rev: dco_decode_u_64(arr[1]),
       spec: dco_decode_tunnel_spec(arr[2]),
-      hostLabel: dco_decode_String(arr[3]),
-      imported: dco_decode_bool(arr[4]),
-      state: dco_decode_tunnel_state_kind(arr[5]),
-      port: dco_decode_u_16(arr[6]),
-      connections: dco_decode_u_32(arr[7]),
-      error: dco_decode_opt_box_autoadd_tunnel_error_view(arr[8]),
-      onConnect: dco_decode_bool(arr[9]),
+      scope: dco_decode_tunnel_scope(arr[3]),
+      hostLabel: dco_decode_String(arr[4]),
+      imported: dco_decode_bool(arr[5]),
+      state: dco_decode_tunnel_state_kind(arr[6]),
+      port: dco_decode_u_16(arr[7]),
+      connections: dco_decode_u_32(arr[8]),
+      error: dco_decode_opt_box_autoadd_tunnel_error_view(arr[9]),
+      onConnect: dco_decode_bool(arr[10]),
     );
   }
 
@@ -15447,6 +15469,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ProgramImportError sse_decode_program_import_error(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_vault_error_kind(deserializer);
+    var var_item = sse_decode_opt_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return ProgramImportError(
+      kind: var_kind,
+      item: var_item,
+      message: var_message,
+    );
+  }
+
+  @protected
   ProgramItem sse_decode_program_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -16153,6 +16190,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_selection = sse_decode_list_selected_range(deserializer);
     var var_bell = sse_decode_bool(deserializer);
+    var var_inputLost = sse_decode_bool(deserializer);
     var var_cursorBlinks = sse_decode_bool(deserializer);
     var var_search = sse_decode_opt_box_autoadd_search_view(deserializer);
     return TermFrame(
@@ -16168,6 +16206,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: var_title,
       selection: var_selection,
       bell: var_bell,
+      inputLost: var_inputLost,
       cursorBlinks: var_cursorBlinks,
       search: var_search,
     );
@@ -16178,7 +16217,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_title = sse_decode_String(deserializer);
     var var_bell = sse_decode_bool(deserializer);
-    return TermMeta(title: var_title, bell: var_bell);
+    var var_inputLost = sse_decode_bool(deserializer);
+    return TermMeta(title: var_title, bell: var_bell, inputLost: var_inputLost);
   }
 
   @protected
@@ -16275,6 +16315,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelScope sse_decode_tunnel_scope(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TunnelScope.values[inner];
+  }
+
+  @protected
   TunnelSpec sse_decode_tunnel_spec(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_label = sse_decode_String(deserializer);
@@ -16310,6 +16357,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_rev = sse_decode_u_64(deserializer);
     var var_spec = sse_decode_tunnel_spec(deserializer);
+    var var_scope = sse_decode_tunnel_scope(deserializer);
     var var_hostLabel = sse_decode_String(deserializer);
     var var_imported = sse_decode_bool(deserializer);
     var var_state = sse_decode_tunnel_state_kind(deserializer);
@@ -16321,6 +16369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       id: var_id,
       rev: var_rev,
       spec: var_spec,
+      scope: var_scope,
       hostLabel: var_hostLabel,
       imported: var_imported,
       state: var_state,
@@ -19267,6 +19316,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_program_import_error(
+    ProgramImportError self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_vault_error_kind(self.kind, serializer);
+    sse_encode_opt_String(self.item, serializer);
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
   void sse_encode_program_item(ProgramItem self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
@@ -19771,6 +19831,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_list_selected_range(self.selection, serializer);
     sse_encode_bool(self.bell, serializer);
+    sse_encode_bool(self.inputLost, serializer);
     sse_encode_bool(self.cursorBlinks, serializer);
     sse_encode_opt_box_autoadd_search_view(self.search, serializer);
   }
@@ -19780,6 +19841,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.title, serializer);
     sse_encode_bool(self.bell, serializer);
+    sse_encode_bool(self.inputLost, serializer);
   }
 
   @protected
@@ -19853,6 +19915,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_tunnel_scope(TunnelScope self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_tunnel_spec(TunnelSpec self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.label, serializer);
@@ -19880,6 +19948,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_u_64(self.rev, serializer);
     sse_encode_tunnel_spec(self.spec, serializer);
+    sse_encode_tunnel_scope(self.scope, serializer);
     sse_encode_String(self.hostLabel, serializer);
     sse_encode_bool(self.imported, serializer);
     sse_encode_tunnel_state_kind(self.state, serializer);

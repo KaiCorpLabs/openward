@@ -741,9 +741,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         inputType: Platform.isAndroid
             ? TextInputType.visiblePassword
             : TextInputType.multiline,
-        inputAction: Platform.isAndroid
-            ? TextInputAction.done
-            : TextInputAction.newline,
+        // Not `newline`: with it iOS and macOS say that Return was pressed
+        // and insert the line break too, two Enters for the program. With
+        // this one, [performAction] is all there is.
+        inputAction: TextInputAction.done,
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,

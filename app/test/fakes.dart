@@ -26,6 +26,13 @@ class FakeSession extends Fake implements TerminalSession {
   bool _disposed = false;
   final _wakes = StreamController<bool>.broadcast();
 
+  /// What a hidden tab hears when it next looks, after [wake].
+  TermMeta meta = const TermMeta(title: '', bell: false, inputLost: false);
+  void wake() => _wakes.add(true);
+
+  @override
+  TermMeta pollMeta() => meta;
+
   @override
   Stream<bool> watch() => _wakes.stream;
 

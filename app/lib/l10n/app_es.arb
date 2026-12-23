@@ -309,6 +309,14 @@
   "certificateTitle": "Certificado",
   "change": "Cambiar",
   "changedMeanwhile": "Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.",
+  "checkNoAddress": "{label} no tiene dirección y no se ha importado.",
+  "@checkNoAddress": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "checkNotImported": "{label} usa {protocol} y no se ha importado.",
   "@checkNotImported": {
     "placeholders": {
@@ -1158,6 +1166,7 @@
   },
   "featureHardwareKey": "una llave de seguridad",
   "featureIncompleteProxy": "un proxy sin dirección o sin puerto",
+  "featureJumpItself": "un salto a través de sí mismo",
   "featureJumpNotSsh": "un salto por un perfil que no es SSH",
   "featureJumpThrough": "un salto por {target}, que no está",
   "@featureJumpThrough": {
@@ -1537,6 +1546,17 @@
       }
     }
   },
+  "importFailedItem": "No se ha podido importar «{item}»: {error}. No se ha traído nada.",
+  "@importFailedItem": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "importFound": "{count, plural, =1{Hemos encontrado 1 host en tu ~/.ssh/config.} other{Hemos encontrado {count} hosts en tu ~/.ssh/config.}}",
   "@importFound": {
     "placeholders": {
@@ -1603,6 +1623,7 @@
       }
     }
   },
+  "inputLost": "No se ha enviado lo último que has escrito o pegado: ya hay demasiado texto esperando a que el programa lo lea.",
   "inputNotSent": "Lo que escribas ahora no se envía.",
   "inside": "Dentro de",
   "installKeyAction": "Subir a un servidor…",
@@ -2800,7 +2821,7 @@
   "onSessionRail": "En raíl",
   "onThisComputer": "En este equipo",
   "onlyTheServer": "Solo el servidor",
-  "onlyThisComputer": "Solo este equipo (127.0.0.1)",
+  "onlyThisComputer": "Solo este equipo",
   "open": "Abrir",
   "openATerminalFirst": "Abre un terminal para ejecutarlo",
   "openAction": "Abrir",
@@ -3074,6 +3095,7 @@
     }
   },
   "previewIntoGroup": "Dentro del grupo",
+  "previewNoAddress": "Sin dirección: no se puede importar",
   "previewTrustTitle": "Claves de host: revisar antes de confiar",
   "previewTrustHelp": "Selecciona solo las claves que hayas verificado. Esta confianza se aplica a todo el vault, incluso a hosts que no importes. Una autoridad o un patrón con comodines puede dar confianza a muchos servidores.",
   "previewKeyFound": "→ {path} · la misma clave pública",
@@ -4198,6 +4220,14 @@
   },
   "tunnelEditorHint": "Un puerto de este equipo que lleva a un servicio que solo ve el servidor, o al revés.",
   "tunnelFailed": "No se abrió",
+  "tunnelForWhoReaches": "Para quien llegue a {address}",
+  "@tunnelForWhoReaches": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "tunnelLost": "Se cortó",
   "tunnelLostBody": "Se perdió la conexión con {host}. Vuelve a abrirlo cuando haya conexión.",
   "@tunnelLostBody": {
@@ -4402,6 +4432,14 @@
       }
     }
   },
+  "warnBrokenTunnel": "El túnel {tunnel} no tiene destino o puerto y no se ha traído.",
+  "@warnBrokenTunnel": {
+    "placeholders": {
+      "tunnel": {
+        "type": "String"
+      }
+    }
+  },
   "warnDenied": "No hay permiso para leer {file}.",
   "@warnDenied": {
     "placeholders": {
@@ -4434,6 +4472,14 @@
   "@warnIncludeTooDeep": {
     "placeholders": {
       "at": {
+        "type": "String"
+      }
+    }
+  },
+  "warnJumpItself": "{alias} salta a través de sí mismo: se guarda sin ese salto.",
+  "@warnJumpItself": {
+    "placeholders": {
+      "alias": {
         "type": "String"
       }
     }

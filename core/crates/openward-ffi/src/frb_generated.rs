@@ -3209,7 +3209,7 @@ fn wire__crate__api__app__OpenWard_import_program_selection_impl(
             let api_choice = <crate::api::programs::ProgramChoice>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                transform_result_sse::<_, crate::api::programs::ProgramImportError>((move || {
                     let mut api_that_guard = None;
                     let mut api_data_guard = None;
                     let decode_indices_ =
@@ -3236,7 +3236,8 @@ fn wire__crate__api__app__OpenWard_import_program_selection_impl(
                         api_choice,
                     )?;
                     std::result::Result::Ok(output_ok)
-                })())
+                })(
+                ))
             }
         },
     )
@@ -12632,6 +12633,7 @@ impl SseDecode for crate::api::vault::ImportWarningKind {
             5 => crate::api::vault::ImportWarningKind::Unreadable,
             6 => crate::api::vault::ImportWarningKind::Denied,
             7 => crate::api::vault::ImportWarningKind::JumpLossy,
+            8 => crate::api::vault::ImportWarningKind::JumpItself,
             _ => unreachable!("Invalid variant for ImportWarningKind: {}", inner),
         };
     }
@@ -13615,7 +13617,8 @@ impl SseDecode for crate::api::programs::MissingKind {
             8 => crate::api::programs::MissingKind::MobaCredential,
             9 => crate::api::programs::MissingKind::JumpNotSsh,
             10 => crate::api::programs::MissingKind::JumpThrough,
-            11 => crate::api::programs::MissingKind::Firewall,
+            11 => crate::api::programs::MissingKind::JumpItself,
+            12 => crate::api::programs::MissingKind::Firewall,
             _ => unreachable!("Invalid variant for MissingKind: {}", inner),
         };
     }
@@ -14444,6 +14447,20 @@ impl SseDecode for crate::api::programs::ProgramChoice {
     }
 }
 
+impl SseDecode for crate::api::programs::ProgramImportError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::vault::VaultErrorKind>::sse_decode(deserializer);
+        let mut var_item = <Option<String>>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::programs::ProgramImportError {
+            kind: var_kind,
+            item: var_item,
+            message: var_message,
+        };
+    }
+}
+
 impl SseDecode for crate::api::programs::ProgramItem {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -14631,11 +14648,12 @@ impl SseDecode for crate::api::programs::ProgramWarningKind {
             3 => crate::api::programs::ProgramWarningKind::AgentForward,
             4 => crate::api::programs::ProgramWarningKind::OpenTunnel,
             5 => crate::api::programs::ProgramWarningKind::TunnelAutostart,
-            6 => crate::api::programs::ProgramWarningKind::Unsupported,
-            7 => crate::api::programs::ProgramWarningKind::BadValue,
-            8 => crate::api::programs::ProgramWarningKind::Shared,
-            9 => crate::api::programs::ProgramWarningKind::HostChain,
-            10 => crate::api::programs::ProgramWarningKind::Unreadable,
+            6 => crate::api::programs::ProgramWarningKind::BrokenTunnel,
+            7 => crate::api::programs::ProgramWarningKind::Unsupported,
+            8 => crate::api::programs::ProgramWarningKind::BadValue,
+            9 => crate::api::programs::ProgramWarningKind::Shared,
+            10 => crate::api::programs::ProgramWarningKind::HostChain,
+            11 => crate::api::programs::ProgramWarningKind::Unreadable,
             _ => unreachable!("Invalid variant for ProgramWarningKind: {}", inner),
         };
     }
@@ -15341,6 +15359,7 @@ impl SseDecode for crate::api::session::TermFrame {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_selection = <Vec<crate::api::session::SelectedRange>>::sse_decode(deserializer);
         let mut var_bell = <bool>::sse_decode(deserializer);
+        let mut var_inputLost = <bool>::sse_decode(deserializer);
         let mut var_cursorBlinks = <bool>::sse_decode(deserializer);
         let mut var_search = <Option<crate::api::session::SearchView>>::sse_decode(deserializer);
         return crate::api::session::TermFrame {
@@ -15356,6 +15375,7 @@ impl SseDecode for crate::api::session::TermFrame {
             title: var_title,
             selection: var_selection,
             bell: var_bell,
+            input_lost: var_inputLost,
             cursor_blinks: var_cursorBlinks,
             search: var_search,
         };
@@ -15367,9 +15387,11 @@ impl SseDecode for crate::api::session::TermMeta {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_bell = <bool>::sse_decode(deserializer);
+        let mut var_inputLost = <bool>::sse_decode(deserializer);
         return crate::api::session::TermMeta {
             title: var_title,
             bell: var_bell,
+            input_lost: var_inputLost,
         };
     }
 }
@@ -15501,6 +15523,19 @@ impl SseDecode for crate::api::tunnels::TunnelKind {
     }
 }
 
+impl SseDecode for crate::api::tunnels::TunnelScope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::tunnels::TunnelScope::Loopback,
+            1 => crate::api::tunnels::TunnelScope::Network,
+            2 => crate::api::tunnels::TunnelScope::Address,
+            _ => unreachable!("Invalid variant for TunnelScope: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::tunnels::TunnelSpec {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -15545,6 +15580,7 @@ impl SseDecode for crate::api::tunnels::TunnelView {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_rev = <u64>::sse_decode(deserializer);
         let mut var_spec = <crate::api::tunnels::TunnelSpec>::sse_decode(deserializer);
+        let mut var_scope = <crate::api::tunnels::TunnelScope>::sse_decode(deserializer);
         let mut var_hostLabel = <String>::sse_decode(deserializer);
         let mut var_imported = <bool>::sse_decode(deserializer);
         let mut var_state = <crate::api::tunnels::TunnelStateKind>::sse_decode(deserializer);
@@ -15557,6 +15593,7 @@ impl SseDecode for crate::api::tunnels::TunnelView {
             id: var_id,
             rev: var_rev,
             spec: var_spec,
+            scope: var_scope,
             host_label: var_hostLabel,
             imported: var_imported,
             state: var_state,
@@ -17362,6 +17399,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::ImportWarningKind {
             Self::Unreadable => 5.into_dart(),
             Self::Denied => 6.into_dart(),
             Self::JumpLossy => 7.into_dart(),
+            Self::JumpItself => 8.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -17950,7 +17988,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::MissingKind {
             Self::MobaCredential => 8.into_dart(),
             Self::JumpNotSsh => 9.into_dart(),
             Self::JumpThrough => 10.into_dart(),
-            Self::Firewall => 11.into_dart(),
+            Self::JumpItself => 11.into_dart(),
+            Self::Firewall => 12.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -18254,6 +18293,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::programs::ProgramChoice>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramImportError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.item.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::programs::ProgramImportError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::programs::ProgramImportError>
+    for crate::api::programs::ProgramImportError
+{
+    fn into_into_dart(self) -> crate::api::programs::ProgramImportError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramItem {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -18472,11 +18533,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramWarningKind 
             Self::AgentForward => 3.into_dart(),
             Self::OpenTunnel => 4.into_dart(),
             Self::TunnelAutostart => 5.into_dart(),
-            Self::Unsupported => 6.into_dart(),
-            Self::BadValue => 7.into_dart(),
-            Self::Shared => 8.into_dart(),
-            Self::HostChain => 9.into_dart(),
-            Self::Unreadable => 10.into_dart(),
+            Self::BrokenTunnel => 6.into_dart(),
+            Self::Unsupported => 7.into_dart(),
+            Self::BadValue => 8.into_dart(),
+            Self::Shared => 9.into_dart(),
+            Self::HostChain => 10.into_dart(),
+            Self::Unreadable => 11.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19405,6 +19467,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::TermFrame {
             self.title.into_into_dart().into_dart(),
             self.selection.into_into_dart().into_dart(),
             self.bell.into_into_dart().into_dart(),
+            self.input_lost.into_into_dart().into_dart(),
             self.cursor_blinks.into_into_dart().into_dart(),
             self.search.into_into_dart().into_dart(),
         ]
@@ -19428,6 +19491,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::TermMeta {
         [
             self.title.into_into_dart().into_dart(),
             self.bell.into_into_dart().into_dart(),
+            self.input_lost.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19614,6 +19678,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tunnels::TunnelKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelScope {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Loopback => 0.into_dart(),
+            Self::Network => 1.into_dart(),
+            Self::Address => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tunnels::TunnelScope
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tunnels::TunnelScope>
+    for crate::api::tunnels::TunnelScope
+{
+    fn into_into_dart(self) -> crate::api::tunnels::TunnelScope {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelSpec {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -19670,6 +19756,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelView {
             self.id.into_into_dart().into_dart(),
             self.rev.into_into_dart().into_dart(),
             self.spec.into_into_dart().into_dart(),
+            self.scope.into_into_dart().into_dart(),
             self.host_label.into_into_dart().into_dart(),
             self.imported.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
@@ -20669,6 +20756,7 @@ impl SseEncode for crate::api::vault::ImportWarningKind {
                 crate::api::vault::ImportWarningKind::Unreadable => 5,
                 crate::api::vault::ImportWarningKind::Denied => 6,
                 crate::api::vault::ImportWarningKind::JumpLossy => 7,
+                crate::api::vault::ImportWarningKind::JumpItself => 8,
                 _ => {
                     unimplemented!("");
                 }
@@ -21474,7 +21562,8 @@ impl SseEncode for crate::api::programs::MissingKind {
                 crate::api::programs::MissingKind::MobaCredential => 8,
                 crate::api::programs::MissingKind::JumpNotSsh => 9,
                 crate::api::programs::MissingKind::JumpThrough => 10,
-                crate::api::programs::MissingKind::Firewall => 11,
+                crate::api::programs::MissingKind::JumpItself => 11,
+                crate::api::programs::MissingKind::Firewall => 12,
                 _ => {
                     unimplemented!("");
                 }
@@ -22233,6 +22322,15 @@ impl SseEncode for crate::api::programs::ProgramChoice {
     }
 }
 
+impl SseEncode for crate::api::programs::ProgramImportError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::vault::VaultErrorKind>::sse_encode(self.kind, serializer);
+        <Option<String>>::sse_encode(self.item, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
+}
+
 impl SseEncode for crate::api::programs::ProgramItem {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -22357,11 +22455,12 @@ impl SseEncode for crate::api::programs::ProgramWarningKind {
                 crate::api::programs::ProgramWarningKind::AgentForward => 3,
                 crate::api::programs::ProgramWarningKind::OpenTunnel => 4,
                 crate::api::programs::ProgramWarningKind::TunnelAutostart => 5,
-                crate::api::programs::ProgramWarningKind::Unsupported => 6,
-                crate::api::programs::ProgramWarningKind::BadValue => 7,
-                crate::api::programs::ProgramWarningKind::Shared => 8,
-                crate::api::programs::ProgramWarningKind::HostChain => 9,
-                crate::api::programs::ProgramWarningKind::Unreadable => 10,
+                crate::api::programs::ProgramWarningKind::BrokenTunnel => 6,
+                crate::api::programs::ProgramWarningKind::Unsupported => 7,
+                crate::api::programs::ProgramWarningKind::BadValue => 8,
+                crate::api::programs::ProgramWarningKind::Shared => 9,
+                crate::api::programs::ProgramWarningKind::HostChain => 10,
+                crate::api::programs::ProgramWarningKind::Unreadable => 11,
                 _ => {
                     unimplemented!("");
                 }
@@ -22924,6 +23023,7 @@ impl SseEncode for crate::api::session::TermFrame {
         <String>::sse_encode(self.title, serializer);
         <Vec<crate::api::session::SelectedRange>>::sse_encode(self.selection, serializer);
         <bool>::sse_encode(self.bell, serializer);
+        <bool>::sse_encode(self.input_lost, serializer);
         <bool>::sse_encode(self.cursor_blinks, serializer);
         <Option<crate::api::session::SearchView>>::sse_encode(self.search, serializer);
     }
@@ -22934,6 +23034,7 @@ impl SseEncode for crate::api::session::TermMeta {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.title, serializer);
         <bool>::sse_encode(self.bell, serializer);
+        <bool>::sse_encode(self.input_lost, serializer);
     }
 }
 
@@ -23059,6 +23160,23 @@ impl SseEncode for crate::api::tunnels::TunnelKind {
     }
 }
 
+impl SseEncode for crate::api::tunnels::TunnelScope {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::tunnels::TunnelScope::Loopback => 0,
+                crate::api::tunnels::TunnelScope::Network => 1,
+                crate::api::tunnels::TunnelScope::Address => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::tunnels::TunnelSpec {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -23097,6 +23215,7 @@ impl SseEncode for crate::api::tunnels::TunnelView {
         <String>::sse_encode(self.id, serializer);
         <u64>::sse_encode(self.rev, serializer);
         <crate::api::tunnels::TunnelSpec>::sse_encode(self.spec, serializer);
+        <crate::api::tunnels::TunnelScope>::sse_encode(self.scope, serializer);
         <String>::sse_encode(self.host_label, serializer);
         <bool>::sse_encode(self.imported, serializer);
         <crate::api::tunnels::TunnelStateKind>::sse_encode(self.state, serializer);

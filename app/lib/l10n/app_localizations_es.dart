@@ -407,6 +407,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.';
 
   @override
+  String checkNoAddress(String label) {
+    return '$label no tiene dirección y no se ha importado.';
+  }
+
+  @override
   String checkNotImported(String label, String protocol) {
     return '$label usa $protocol y no se ha importado.';
   }
@@ -1383,6 +1388,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get featureIncompleteProxy => 'un proxy sin dirección o sin puerto';
 
   @override
+  String get featureJumpItself => 'un salto a través de sí mismo';
+
+  @override
   String get featureJumpNotSsh => 'un salto por un perfil que no es SSH';
 
   @override
@@ -1948,6 +1956,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String importFailedItem(String item, String error) {
+    return 'No se ha podido importar «$item»: $error. No se ha traído nada.';
+  }
+
+  @override
   String importFound(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2049,6 +2062,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String inheritsFrom(String group) {
     return 'La hereda de $group';
   }
+
+  @override
+  String get inputLost =>
+      'No se ha enviado lo último que has escrito o pegado: ya hay demasiado texto esperando a que el programa lo lea.';
 
   @override
   String get inputNotSent => 'Lo que escribas ahora no se envía.';
@@ -3769,7 +3786,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get onlyTheServer => 'Solo el servidor';
 
   @override
-  String get onlyThisComputer => 'Solo este equipo (127.0.0.1)';
+  String get onlyThisComputer => 'Solo este equipo';
 
   @override
   String get open => 'Abrir';
@@ -4201,6 +4218,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get previewIntoGroup => 'Dentro del grupo';
+
+  @override
+  String get previewNoAddress => 'Sin dirección: no se puede importar';
 
   @override
   String get previewTrustTitle => 'Claves de host: revisar antes de confiar';
@@ -5880,6 +5900,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get tunnelFailed => 'No se abrió';
 
   @override
+  String tunnelForWhoReaches(String address) {
+    return 'Para quien llegue a $address';
+  }
+
+  @override
   String get tunnelLost => 'Se cortó';
 
   @override
@@ -6126,6 +6151,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String warnBrokenTunnel(String tunnel) {
+    return 'El túnel $tunnel no tiene destino o puerto y no se ha traído.';
+  }
+
+  @override
   String warnDenied(String file) {
     return 'No hay permiso para leer $file.';
   }
@@ -6147,6 +6177,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String warnIncludeTooDeep(String at) {
     return 'Include anidado demasiado hondo$at.';
+  }
+
+  @override
+  String warnJumpItself(String alias) {
+    return '$alias salta a través de sí mismo: se guarda sin ese salto.';
   }
 
   @override

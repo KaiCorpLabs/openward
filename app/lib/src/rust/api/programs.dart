@@ -7,8 +7,10 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'vault.dart';
+
 // These functions are ignored because they are not marked as `pub`: `failure`, `item`, `key`, `read`, `warning`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProgramData>>
 abstract class ProgramData implements RustOpaqueInterface {
@@ -52,6 +54,9 @@ enum MissingKind {
   /// Through the session in `detail`.
   jumpThrough,
 
+  /// Of a host through itself.
+  jumpItself,
+
   /// The firewall in `detail`.
   firewall,
 }
@@ -94,6 +99,36 @@ class ProgramChoice {
           knownHosts == other.knownHosts;
 }
 
+/// An import that did not come in; thrown in Dart. All or nothing:
+/// nothing was written.
+class ProgramImportError implements FrbException {
+  final VaultErrorKind kind;
+
+  /// What it stopped at, by its name, when it was one item.
+  final String? item;
+
+  /// In English, for «Detalles» and for the logs.
+  final String message;
+
+  const ProgramImportError({
+    required this.kind,
+    this.item,
+    required this.message,
+  });
+
+  @override
+  int get hashCode => kind.hashCode ^ item.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProgramImportError &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          item == other.item &&
+          message == other.message;
+}
+
 class ProgramItem {
   final String id;
   final bool isGroup;
@@ -106,7 +141,7 @@ class ProgramItem {
   /// Imported before: it stays as it is.
   final bool existing;
 
-  /// Why it cannot come (`telnet`, `rdp`…).
+  /// Why it cannot come: a protocol (`rdp`, `aws s3`…), or `no-address`.
   final String? unsupported;
   final List<String> jumps;
   final int tunnels;
@@ -427,6 +462,9 @@ enum ProgramWarningKind {
 
   /// An imported tunnel's automatic startup was disabled.
   tunnelAutostart,
+
+  /// A tunnel without a destination or a port, left out.
+  brokenTunnel,
 
   /// Something OpenWard does not have: `missing`; `detail` is its
   /// name, when it has one.

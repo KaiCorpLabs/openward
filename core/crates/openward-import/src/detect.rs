@@ -130,10 +130,12 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// Reads a file or folder, recognizing whose it is. Termius's data asks
-/// the keychain for its key unless `termius_keys` gives it. What the file
-/// could turn against you comes held back ([`Bundle::hold_back`]).
+/// the keychain for its key unless `termius_keys` gives it. What the vault
+/// would refuse comes settled ([`Bundle::normalize`]), and what the file
+/// could turn against you held back ([`Bundle::hold_back`]).
 pub fn read(path: &Path, termius_keys: Option<Vec<[u8; 32]>>) -> Result<(Program, Bundle), Error> {
     let (program, mut bundle) = read_any(path, termius_keys)?;
+    bundle.normalize();
     bundle.hold_back();
     Ok((program, bundle))
 }

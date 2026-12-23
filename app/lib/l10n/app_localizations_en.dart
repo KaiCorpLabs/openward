@@ -406,6 +406,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Another change got there first: close and reopen the editor.';
 
   @override
+  String checkNoAddress(String label) {
+    return '$label has no address and was not imported.';
+  }
+
+  @override
   String checkNotImported(String label, String protocol) {
     return '$label uses $protocol and was not imported.';
   }
@@ -1382,6 +1387,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get featureIncompleteProxy => 'a proxy without its address or port';
 
   @override
+  String get featureJumpItself => 'a jump through itself';
+
+  @override
   String get featureJumpNotSsh => 'a jump through a profile that is not SSH';
 
   @override
@@ -1946,6 +1954,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String importFailedItem(String item, String error) {
+    return 'Could not import “$item”: $error. Nothing was brought in.';
+  }
+
+  @override
   String importFound(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2047,6 +2060,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String inheritsFrom(String group) {
     return 'Inherits it from $group';
   }
+
+  @override
+  String get inputLost =>
+      'What you last typed or pasted was not sent: too much text is already waiting for the program to read it.';
 
   @override
   String get inputNotSent => 'What you type now is not sent.';
@@ -3762,7 +3779,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onlyTheServer => 'Only the server';
 
   @override
-  String get onlyThisComputer => 'Only this computer (127.0.0.1)';
+  String get onlyThisComputer => 'Only this computer';
 
   @override
   String get open => 'Open';
@@ -4185,6 +4202,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previewIntoGroup => 'In the group';
+
+  @override
+  String get previewNoAddress => 'No address: it cannot be imported';
 
   @override
   String get previewTrustTitle => 'Host keys: review before trusting';
@@ -5861,6 +5881,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tunnelFailed => 'Did not open';
 
   @override
+  String tunnelForWhoReaches(String address) {
+    return 'For whoever reaches $address';
+  }
+
+  @override
   String get tunnelLost => 'Dropped';
 
   @override
@@ -6101,6 +6126,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String warnBrokenTunnel(String tunnel) {
+    return 'The tunnel $tunnel has no destination or port and did not come along.';
+  }
+
+  @override
   String warnDenied(String file) {
     return 'There is no permission to read $file.';
   }
@@ -6122,6 +6152,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String warnIncludeTooDeep(String at) {
     return 'Include nested too deep$at.';
+  }
+
+  @override
+  String warnJumpItself(String alias) {
+    return '$alias jumps through itself: it is kept without that jump.';
   }
 
   @override

@@ -564,6 +564,7 @@ class PaneContent extends ConsumerWidget {
               ),
             ),
             Positioned.fill(child: BellFlash(controller: c)),
+            InputLostNotice(controller: c),
             if (env != null)
               Positioned(
                 top: 0,
