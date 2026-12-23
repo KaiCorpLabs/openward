@@ -151,6 +151,12 @@ impl OpenWard {
     pub fn lock_vault(&self) -> Result<(), VaultError> {
         Ok(self.app.lock_vault()?)
     }
+    /// Locks if it has gone unused for as long as was chosen, without
+    /// waiting for the next look at it: a phone coming back to the front
+    /// asks before showing anything. Whether it did.
+    pub fn lock_if_idle(&self) -> Result<bool, VaultError> {
+        Ok(self.app.lock_if_idle()?)
+    }
     pub fn unlock_vault(&self, password: String) -> Result<(), VaultError> {
         Ok(self
             .app
@@ -305,6 +311,40 @@ mod tests {
             0
         );
         assert!(first.app.transfers().jobs().is_empty());
+    }
+    /// DT-112, UI-127, UI-150: what the interface asks for while it draws or
+    /// quits says «locked», or answers without the vault; nothing throws.
+    #[test]
+    fn a_locked_vault_is_told_apart_from_an_empty_one() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(
+            openward_app::vault::Vault::create_encrypted(
+                &dir.path().join("vault.db"),
+                b"public test password",
+                openward_crypto::password::KdfParams::new(65536, 1).unwrap(),
+            )
+            .unwrap(),
+        );
+        let ui = OpenWard {
+            app: Arc::new(openward_app::App::open(dir.path()).unwrap()),
+        };
+        assert!(ui.transfers().is_none());
+        ui.unlock_vault("public test password".into()).unwrap();
+        assert!(ui.transfers().unwrap().is_empty());
+        let config = super::super::logs::LogsConfig {
+            record_local: true,
+            keep_days: 7,
+            max_bytes: 1 << 20,
+        };
+        ui.set_logs_config(config);
+        assert!(!ui.lock_if_idle().unwrap());
+        ui.lock_vault().unwrap();
+        assert!(ui.transfers().is_none());
+        assert_eq!(ui.logs_config(), config);
+        assert_eq!(ui.logs_usage(), super::super::logs::LogsUsage::default());
+        let live = ui.live_work();
+        assert_eq!((live.transfers, live.tunnels), (0, 0));
+        assert!(!ui.lock_if_idle().unwrap());
     }
     #[cfg(unix)]
     #[test]

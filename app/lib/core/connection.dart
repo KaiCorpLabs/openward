@@ -256,6 +256,14 @@ abstract class ConnectionController extends ChangeNotifier {
     notify();
   }
 
+  /// The vault locked: the core let go of its questions, and what was being
+  /// answered goes from the screen with them.
+  void dropPrompts() {
+    if (prompts.isEmpty) return;
+    prompts.clear();
+    notify();
+  }
+
   /// Gives up on the connection (or its reconnection).
   void cancel() {
     unawaited(_events?.cancel());

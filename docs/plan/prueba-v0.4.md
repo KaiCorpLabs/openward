@@ -68,6 +68,14 @@ Con el perfil de prueba, nunca con el único perfil real.
 - Bloquear con el botón, ⌘L / Ctrl+Alt+L, inactividad y suspensión. No deben
   pintarse ni exponerse por accesibilidad terminales, búsquedas, diálogos o
   metadatos privados. Las sesiones establecidas pueden continuar.
+- Bloquear con un editor de host a medias: al desbloquear sigue abierto con lo
+  escrito. Con el kit o el cambio de contraseña abiertos: se cierran.
+- Con sesiones abiertas y el vault bloqueado, pulsar ⌘Q y cerrar la sesión del
+  sistema: la pregunta sale delante de la pantalla de bloqueo.
+- Suspender el equipo más tiempo que el bloqueo automático: despierta bloqueado.
+- En Linux con Sway o Hyprland, `loginctl lock-session` bloquea el vault.
+- En un iPhone, salir de la app, bloquear el teléfono más tiempo que el bloqueo
+  automático y volver: lo primero que se ve es la pantalla de bloqueo.
 - Guardar y borrar una clave privada, una contraseña y una frase de paso con
   consentimiento. Reabrir y usar el host. Verificar las alternativas por ruta
   y «no guardar». Nunca mostrar un secreto guardado solo por abrir Ajustes.

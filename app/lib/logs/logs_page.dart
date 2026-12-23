@@ -14,6 +14,7 @@ import '../core/platform.dart';
 import '../core/providers.dart';
 import '../hosts/hosts_page.dart' show FilterPill;
 import '../l10n/l10n.dart';
+import '../security/state.dart';
 import '../settings/settings_page.dart' show SettingsSection, openSettings;
 import '../sftp/format.dart' show formatSize;
 import '../src/rust/api/logs.dart';
@@ -93,6 +94,21 @@ class _LogsPageState extends ConsumerState<LogsPage> {
         );
   }
 
+  /// The vault locked: neither what was looked for nor what was found
+  /// stays behind it.
+  void _forget() {
+    _typing?.cancel();
+    unawaited(_search?.cancel());
+    setState(() {
+      _query.clear();
+      _searched = '';
+      _found = const [];
+      _searching = false;
+      _selected = null;
+      _hit = null;
+    });
+  }
+
   bool _keep(LogEntry e) =>
       switch (_show) {
         _Show.all => true,
@@ -119,6 +135,9 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
+    ref.listen(securityProvider.select(vaultVisible), (_, open) {
+      if (!open) _forget();
+    });
     final entries = ref.watch(logsProvider);
     final searching = _query.text.trim().isNotEmpty;
     final shown = searching

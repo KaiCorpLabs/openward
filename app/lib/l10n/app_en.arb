@@ -1518,6 +1518,7 @@
   "quickConnectInvalid": "Type an address like user@server:port.",
   "quit": "Quit",
   "quitBody": "This cuts off: {what}.",
+  "quitLosesEdits": "{count, plural, =1{1 remote file has changes that were not uploaded and would be lost. Unlock the vault to upload or keep them.} other{{count} remote files have changes that were not uploaded and would be lost. Unlock the vault to upload or keep them.}}",
   "quitSessions": "{count, plural, =1{1 open session} other{{count} open sessions}}",
   "quitTitle": "Quit OpenWard?",
   "quitTransfers": "{count, plural, =1{1 transfer under way} other{{count} transfers under way}}",

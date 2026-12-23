@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/errors.dart';
 import 'core/settings.dart';
 import 'security/boundary.dart';
+import 'security/lock_routes.dart';
 import 'l10n/l10n.dart';
 import 'ui/themes.dart';
 
@@ -42,6 +43,7 @@ class OpenWardApp extends ConsumerWidget {
       title: 'OpenWard',
       scaffoldMessengerKey: appMessenger,
       navigatorKey: appNavigator,
+      navigatorObservers: [ref.watch(lockRoutesProvider)],
       debugShowCheckedModeBanner: false,
       // The themes chosen for light and for dark, with their layers.
       theme: themes.light,

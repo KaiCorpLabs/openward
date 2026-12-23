@@ -112,6 +112,14 @@ impl security::Protected for ProtectedResources {
     }
 }
 
+fn lock_if_idle(security: &security::VaultSession, prompts: &Prompts) -> vault::Result<bool> {
+    let locked = security.enforce_idle()?;
+    if locked {
+        prompts.cancel_all();
+    }
+    Ok(locked)
+}
+
 impl App {
     /// Opens (or creates) the app's data in `data_dir`, for the current user.
     pub fn open(data_dir: &Path) -> anyhow::Result<Self> {
@@ -149,9 +157,7 @@ impl App {
             let mut timer = tokio::time::interval(Duration::from_secs(1));
             loop {
                 timer.tick().await;
-                if idle_security.enforce_idle().unwrap_or(false) {
-                    idle_prompts.cancel_all();
-                }
+                lock_if_idle(&idle_security, &idle_prompts).unwrap_or(false);
             }
         });
         Ok(Self {
@@ -183,6 +189,12 @@ impl App {
         self.security.lock()?;
         self.prompts.cancel_all();
         Ok(())
+    }
+
+    /// Locks now if it has gone unused for as long as was chosen: what the
+    /// app looks at every second, asked for at once.
+    pub fn lock_if_idle(&self) -> vault::Result<bool> {
+        lock_if_idle(&self.security, &self.prompts)
     }
 
     /// The session logs.
@@ -519,6 +531,15 @@ impl App {
                 state: states.get(&id).cloned().unwrap_or(TunnelState::Closed),
             })
             .collect()
+    }
+
+    /// How many tunnels are open. Not which: this does not ask the vault.
+    pub fn open_tunnels(&self) -> usize {
+        self.tunnels
+            .states()
+            .values()
+            .filter(|s| matches!(s, TunnelState::Open { .. }))
+            .count()
     }
 
     /// Opens a saved tunnel over its host's connection, connecting if none

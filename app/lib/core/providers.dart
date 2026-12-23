@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../src/rust/api/app.dart';
+import '../src/rust/api/security.dart' show VaultPhase;
 import '../src/rust/api/vault.dart';
 import 'connection.dart' show hostsChanged;
 import 'match.dart';
@@ -11,6 +12,15 @@ import 'match.dart';
 final openWardProvider = Provider<OpenWard>(
   (ref) => throw UnimplementedError('override openWardProvider'),
 );
+
+/// Whether the core gives what the vault holds in this phase.
+bool vaultPhaseOpen(VaultPhase phase) =>
+    phase == VaultPhase.legacy || phase == VaultPhase.unlocked;
+
+/// Whether the vault can be read right now. While it cannot the core
+/// answers with nothing, which is not the same as there being nothing:
+/// what is on hand stays until it opens and everything is read again.
+bool vaultOpen(OpenWard app) => vaultPhaseOpen(app.securityState().phase);
 
 /// The `ssh_config` to import from; null for the user's `~/.ssh/config`.
 /// Tests point it at a file of their own.
@@ -86,7 +96,9 @@ class LibraryNotifier extends Notifier<Library> {
   }
 
   /// After anything that changes the vault.
-  void refresh() => state = _load();
+  void refresh() {
+    if (vaultOpen(ref.read(openWardProvider))) state = _load();
+  }
 }
 
 final libraryProvider = NotifierProvider<LibraryNotifier, Library>(

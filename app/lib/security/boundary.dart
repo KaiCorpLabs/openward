@@ -1,21 +1,25 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/errors.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
 import '../home.dart';
 import '../history/history.dart';
+import '../sftp/transfers.dart';
 import '../src/rust/api/security.dart';
+import '../tabs/close_guard.dart' show quitQuestionProvider;
 import '../tabs/tabs.dart';
 import 'backups.dart';
+import 'lock_routes.dart';
 import 'quarantine.dart';
 import 'state.dart';
 import 'unlock.dart';
 import 'onboarding.dart';
+import 'views.dart';
 
 /// Does not mount Home until its first permitted frame. Once mounted, sessions
 /// and navigator state survive locking, outside focus, semantics and painting.
@@ -66,24 +70,97 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
   static const channel = MethodChannel('openward/security');
   bool nativeCovered = false;
   DateTime lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Where the keyboard was when it was covered, to give it back.
+  FocusNode? _focus;
+
   @override
   void initState() {
     super.initState();
-    channel.setMethodCallHandler((call) async {
-      if (call.method != 'suspend') return;
+    channel.setMethodCallHandler(
+      (call) => switch (call.method) {
+        'suspend' => _suspend(),
+        'background' => _background(),
+        'resume' => _resume(),
+        _ => Future.value(),
+      },
+    );
+    unawaited(_ready());
+  }
+
+  /// The system locked its screen, or goes to sleep.
+  Future<void> _suspend() async {
+    _leaveFocus();
+    setState(() => nativeCovered = true);
+    try {
+      final app = ref.read(openWardProvider);
+      if (app.securityState().phase != VaultPhase.legacy) {
+        ref.read(historyProvider.notifier).flush();
+        await app.lockVault();
+      }
+    } finally {
+      if (mounted) _uncover();
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_ack()));
+    }
+  }
+
+  /// A phone takes the app away, under the system's cover. The keyboard is
+  /// over that one, and its suggestions repeat the last word: it goes until
+  /// the app is back.
+  Future<void> _background() async {
+    if (!vaultVisible(ref.read(securityProvider))) return;
+    _leaveFocus();
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  /// A phone brings the app back, under the system's cover until this ends.
+  /// While it was suspended nothing ran here, the timer included, nor did
+  /// the system tell of its lock: if the time without use is up, it locks
+  /// before anything is seen.
+  Future<void> _resume() async {
+    if (vaultVisible(ref.read(securityProvider))) {
+      _leaveFocus();
       setState(() => nativeCovered = true);
       try {
-        final app = ref.read(openWardProvider);
-        if (app.securityState().phase != VaultPhase.legacy) {
-          ref.read(historyProvider.notifier).flush();
-          await app.lockVault();
-        }
+        await ref.read(openWardProvider).lockIfIdle();
       } finally {
-        if (mounted) setState(() => nativeCovered = false);
-        WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_ack()));
+        if (mounted) _uncover();
       }
-    });
-    unawaited(_ready());
+    }
+    // Locked already too: nothing was drawn in the background, and what is
+    // under the cover is still what was there when it left.
+    await _onScreen();
+  }
+
+  /// Completes once what there is now has been drawn. Two frames: with the
+  /// second, the first was handed to the GPU. And what is asked of the GPU
+  /// after that, here a picture of a single point, comes back once it is
+  /// done with the frame. It needs a surface to draw on, so a runner asks
+  /// once there is one.
+  Future<void> _onScreen() async {
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawPaint(Paint());
+    final picture = recorder.endRecording();
+    try {
+      final point = await picture.toImage(1, 1);
+      await point.toByteData();
+      point.dispose();
+    } on Object catch (e) {
+      // It left again, and the GPU with it: it will ask when it is back.
+      debugPrint('on screen: $e');
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  /// What is under the system's cover can be seen again: with the phase as
+  /// it is now, not as it was last told.
+  void _uncover() {
+    ref.read(securityProvider.notifier).sync();
+    setState(() => nativeCovered = false);
+    if (vaultVisible(ref.read(securityProvider))) _returnFocus();
   }
 
   Future<void> _ready() async {
@@ -116,6 +193,70 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
     await ref.read(openWardProvider).lockVault();
   }
 
+  /// Remembers where the keyboard is, once: covered, it is elsewhere.
+  void _leaveFocus() {
+    if (nativeCovered || !vaultVisible(ref.read(securityProvider))) return;
+    _focus ??= FocusManager.instance.primaryFocus;
+  }
+
+  /// Gives the keyboard back, after the frame that shows the app again:
+  /// what is covered cannot have it.
+  void _returnFocus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || nativeCovered) return;
+      if (!vaultVisible(ref.read(securityProvider))) return;
+      final was = _focus;
+      _focus = null;
+      if (was?.context?.mounted ?? false) {
+        was!.requestFocus();
+      } else if (ref.read(lockRoutesProvider).front case ModalRoute(
+        :final subtreeContext?,
+      )) {
+        // It went with what the lock closed: to what was under it.
+        FocusScope.of(subtreeContext).requestFocus();
+      }
+    });
+  }
+
+  /// The vault locked: what is open stays, hidden, but for what it holds
+  /// that must not (spec/vault-session-v1.md).
+  void _onLocked() {
+    _focus ??= FocusManager.instance.primaryFocus;
+    ref.read(quitQuestionProvider).withdraw();
+    ref.read(lockRoutesProvider).locked = true;
+    ref.read(searchProvider.notifier).set('');
+    clearLogViews(ref);
+    for (final tab in ref.read(tabsProvider).tabs) {
+      switch (tab) {
+        case SessionTab(:final panes):
+          for (final session in panes.controllers) {
+            session.redact();
+          }
+        case SftpTab(:final controller):
+          controller.dropPrompts();
+        case PageTab():
+          break;
+      }
+    }
+  }
+
+  /// It is open again: everything is read as it is now.
+  void _onOpened() {
+    ref.read(quitQuestionProvider).withdraw();
+    ref.read(lockRoutesProvider).locked = false;
+    refreshVaultViews(ref);
+    restoreLogViews(ref);
+    ref.read(transferQueueProvider).poke();
+    final settings = ref.read(settingsProvider);
+    final app = ref.read(openWardProvider);
+    app.setReadOsReleaseEverywhere(enabled: settings.readOsRelease);
+    app.setSessionLogEverywhere(enabled: settings.sessionLog);
+    for (final session in ref.read(tabsProvider).sessions) {
+      session.session.redraw();
+    }
+    _returnFocus();
+  }
+
   @override
   void dispose() {
     channel.setMethodCallHandler(null);
@@ -128,28 +269,9 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
     final onboarding = view.onboardingRequired;
     final visible = vaultVisible(view) && !nativeCovered;
     ref.listen(securityProvider, (previous, next) {
-      if (vaultVisible(next) == (previous != null && vaultVisible(previous))) {
-        return;
-      }
-      FocusManager.instance.primaryFocus?.unfocus();
-      ref.read(libraryProvider.notifier).refresh();
-      ref.read(searchProvider.notifier).set('');
-      if (!vaultVisible(next)) {
-        for (final session in ref.read(tabsProvider).sessions) {
-          session.redact();
-        }
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          appNavigator.currentState?.popUntil((route) => route.isFirst);
-        });
-      } else {
-        final settings = ref.read(settingsProvider);
-        final app = ref.read(openWardProvider);
-        app.setReadOsReleaseEverywhere(enabled: settings.readOsRelease);
-        app.setSessionLogEverywhere(enabled: settings.sessionLog);
-        for (final session in ref.read(tabsProvider).sessions) {
-          session.session.redraw();
-        }
-      }
+      final open = vaultVisible(next);
+      if (open == (previous != null && vaultVisible(previous))) return;
+      open ? _onOpened() : _onLocked();
     });
     return CallbackShortcuts(
       bindings: {
@@ -188,7 +310,7 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
                 Positioned.fill(
                   child: HeroControllerScope.none(
                     child: Navigator(
-                      key: ValueKey(onboarding),
+                      key: onboarding ? onboardingNavigator : lockNavigator,
                       onGenerateRoute: (_) => MaterialPageRoute<void>(
                         builder: (_) => onboarding
                             ? const VaultOnboarding()

@@ -3381,6 +3381,14 @@
       }
     }
   },
+  "quitLosesEdits": "{count, plural, =1{1 archivo remoto tiene cambios sin subir, que se pierden. Desbloquea el vault para subirlos o guardarlos.} other{{count} archivos remotos tienen cambios sin subir, que se pierden. Desbloquea el vault para subirlos o guardarlos.}}",
+  "@quitLosesEdits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "quitSessions": "{count, plural, =1{1 sesión abierta} other{{count} sesiones abiertas}}",
   "@quitSessions": {
     "placeholders": {

@@ -40,7 +40,7 @@ class TunnelBoard extends ChangeNotifier {
 
   /// Asks again now.
   void refresh() {
-    if (_disposed) return;
+    if (_disposed || !vaultOpen(app)) return;
     final next = app.tunnels();
     if (!_same(next, tunnels)) {
       tunnels = next;

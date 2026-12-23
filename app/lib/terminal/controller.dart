@@ -479,9 +479,9 @@ class TerminalController extends ConnectionController {
     findText = '';
     findTotal = 0;
     findSelected = null;
-    prompts.clear();
     line.redact();
     sendWhenUp = null;
+    dropPrompts();
   }
 
   /// Applies what changed since the last poll. Returns true if anything did.

@@ -15,6 +15,7 @@ import '../keys/key_actions.dart' show revealFolder, revealLabel;
 import '../l10n/l10n.dart';
 import '../logs/logs.dart';
 import '../sftp/format.dart' show formatSize;
+import '../src/rust/api/security.dart' show VaultPhase;
 import '../src/rust/api/app.dart';
 import '../src/rust/api/logs.dart' show LogSetIn;
 import '../tabs/tabs.dart';
@@ -27,6 +28,7 @@ import '../ui/widgets.dart';
 import '../welcome/whats_new.dart';
 import 'appearance_page.dart';
 import '../security/settings.dart';
+import '../security/state.dart';
 import 'highlight_rules.dart';
 import 'report.dart';
 import '../window/shortcuts.dart';
@@ -724,6 +726,7 @@ class _Logs extends ConsumerWidget {
     // The space used changes with the entries; where it is on, with the
     // library.
     ref.watch(logsProvider);
+    final phase = ref.watch(securityProvider.select((s) => s.phase));
     final library = ref.watch(libraryProvider);
     final history = ref.watch(historyProvider);
     final recent = ref.watch(recentProvider.select((r) => r.connections));
@@ -838,7 +841,7 @@ class _Logs extends ConsumerWidget {
               const SizedBox(width: OwSpace.s5),
               Expanded(
                 child: Text(
-                  app.securityState().phase.name == 'legacy'
+                  phase == VaultPhase.legacy
                       ? l.logsUnencrypted
                       : l.logsEncrypted,
                 ),
