@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/errors.dart';
+import '../core/platform.dart';
 import '../core/providers.dart';
 import '../hosts/hosts_page.dart' show FilterPill;
 import '../l10n/l10n.dart';
@@ -129,6 +130,19 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     final hits = {for (final f in _found) f.entry.id: f};
     final selected =
         shown.where((e) => e.id == _selected).firstOrNull ?? shown.firstOrNull;
+    final top = [
+      _header(context, entries),
+      const SizedBox(height: OwSpace.s7),
+      if (entries.isNotEmpty) ...[
+        _searchField(context),
+        const SizedBox(height: OwSpace.s6),
+        _filters(context, searching ? shown : entries),
+        const SizedBox(height: OwSpace.s6),
+      ],
+    ];
+    // A phone on its side has no height for them and the logs: they scroll
+    // away with the list.
+    final short = shortLayout(context);
     return ColoredBox(
       color: c.surface,
       child: Padding(
@@ -141,25 +155,25 @@ class _LogsPageState extends ConsumerState<LogsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _header(context, entries),
-            const SizedBox(height: OwSpace.s7),
+            if (!short) ...top,
             if (entries.isEmpty)
-              Expanded(child: _empty(context))
+              Expanded(
+                child: short
+                    ? ListView(children: [...top, _empty(context)])
+                    : _empty(context),
+              )
             else ...[
-              _searchField(context),
-              const SizedBox(height: OwSpace.s6),
-              _filters(context, searching ? shown : entries),
-              const SizedBox(height: OwSpace.s6),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    final narrow = box.maxWidth < 760;
+                    final narrow = short || box.maxWidth < 760;
                     final list = _list(
                       context,
                       shown,
                       hits,
                       selected,
                       narrow: narrow,
+                      top: short ? top : const [],
                     );
                     if (narrow) return list;
                     return Row(
@@ -224,12 +238,20 @@ class _LogsPageState extends ConsumerState<LogsPage> {
           ),
         ),
         const Spacer(),
-        OutlinedButton.icon(
-          key: const ValueKey('logs.settings'),
-          onPressed: () => openSettings(ref, SettingsSection.logs),
-          icon: const Icon(Icons.settings_outlined, size: 16),
-          label: Text(l.logsSettings),
-        ),
+        if (compactLayout(context) && !shortLayout(context))
+          IconButton(
+            key: const ValueKey('logs.settings'),
+            tooltip: l.logsSettings,
+            onPressed: () => openSettings(ref, SettingsSection.logs),
+            icon: const Icon(Icons.settings_outlined, size: 18),
+          )
+        else
+          OutlinedButton.icon(
+            key: const ValueKey('logs.settings'),
+            onPressed: () => openSettings(ref, SettingsSection.logs),
+            icon: const Icon(Icons.settings_outlined, size: 16),
+            label: Text(l.logsSettings),
+          ),
       ],
     );
   }
@@ -284,12 +306,13 @@ class _LogsPageState extends ConsumerState<LogsPage> {
       child: TextField(
         key: const ValueKey('logs.search'),
         controller: _query,
-        autofocus: true,
+        // A finger comes to tap a log; the keyboard would cover them.
+        autofocus: !touchFirst,
         onChanged: _onQuery,
         onSubmitted: (_) => _runSearch(),
         style: const TextStyle(fontSize: OwText.body),
         decoration: InputDecoration(
-          isDense: true,
+          isDense: OwSize.dense,
           hintText: l.logsSearchHint,
           prefixIcon: Icon(Icons.search, size: 16, color: c.textSubtle),
           prefixIconConstraints: const BoxConstraints(minWidth: 36),
@@ -377,12 +400,13 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     Map<String, LogFound> hits,
     LogEntry? selected, {
     required bool narrow,
+    required List<Widget> top,
   }) {
     final l = context.l10n;
     final c = context.ow.colors;
     final searching = _query.text.trim().isNotEmpty;
     if (shown.isEmpty) {
-      return Align(
+      final nothing = Align(
         alignment: Alignment.topLeft,
         child: Padding(
           padding: const EdgeInsets.all(OwSpace.s6),
@@ -394,8 +418,9 @@ class _LogsPageState extends ConsumerState<LogsPage> {
           ),
         ),
       );
+      return top.isEmpty ? nothing : ListView(children: [...top, nothing]);
     }
-    final rows = <Widget>[];
+    final rows = <Widget>[...top];
     for (final (day, entries) in byDay(shown)) {
       rows.add(
         Padding(
@@ -498,7 +523,8 @@ class _Row extends StatelessWidget {
           onDoubleTap: e.recorded ? onOpen : null,
           child: Opacity(
             opacity: e.recorded || open ? 1 : 0.8,
-            child: Padding(
+            child: Container(
+              constraints: BoxConstraints(minHeight: OwSize.control(0)),
               padding: const EdgeInsets.symmetric(
                 horizontal: OwSpace.s6,
                 vertical: OwSpace.s4,
@@ -652,7 +678,8 @@ class _HitLine extends StatelessWidget {
     final c = context.ow.colors;
     return InkWell(
       onTap: onTap,
-      child: Padding(
+      child: Container(
+        constraints: BoxConstraints(minHeight: OwSize.control(0)),
         padding: const EdgeInsets.symmetric(vertical: OwSpace.hair),
         child: Row(
           children: [

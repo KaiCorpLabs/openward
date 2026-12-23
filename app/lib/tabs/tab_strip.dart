@@ -529,7 +529,7 @@ PopupMenuItem<VoidCallback> menuItem(
   VoidCallback f,
 ) => PopupMenuItem(
   value: f,
-  height: 34,
+  height: OwSize.control(34),
   child: Row(
     children: [
       Expanded(child: Text(text)),
@@ -833,7 +833,7 @@ class _Tab extends ConsumerWidget {
                       maintainState: true,
                       child: IconButton(
                         tooltip: l.closeTab,
-                        visualDensity: VisualDensity.compact,
+                        visualDensity: OwSize.density,
                         iconSize: 14,
                         color: fg,
                         icon: const Icon(Icons.close),

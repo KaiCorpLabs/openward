@@ -120,13 +120,13 @@ class _UseIdentityState extends ConsumerState<_UseIdentity> {
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
-                    height: 34,
+                    height: OwSize.control(34),
                     child: TextField(
                       controller: _filter,
                       onChanged: (_) => setState(() {}),
                       style: const TextStyle(fontSize: OwText.body),
                       decoration: InputDecoration(
-                        isDense: true,
+                        isDense: OwSize.dense,
                         hintText: l.filterHostsAndGroups,
                         prefixIcon: Icon(
                           Icons.search,

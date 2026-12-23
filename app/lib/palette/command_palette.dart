@@ -776,104 +776,110 @@ class _PaletteState extends ConsumerState<_Palette> {
       rows.add(_item(context, e, i == selected));
     }
     final current = selected < 0 ? null : shown[selected];
-    return Align(
-      alignment: const Alignment(0, -0.7),
-      child: Material(
-        color: c.raised,
-        elevation: 16,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: c.control),
-          borderRadius: BorderRadius.circular(ow.shape.radiusLarge + 2),
-        ),
-        child: SizedBox(
-          width: 620,
-          child: Padding(
-            padding: const EdgeInsets.all(OwSpace.s3),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Focus(
-                  onKeyEvent: (_, e) => _key(e, shown),
-                  child: TextField(
-                    key: const ValueKey('palette.query'),
-                    controller: _query,
-                    autofocus: true,
-                    onChanged: (_) => setState(() => _selected = 0),
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      hintText: l.paletteHint,
-                      prefixIcon: Icon(
-                        Icons.keyboard_command_key,
-                        size: 16,
-                        color: c.accentText,
+    return Padding(
+      // Over a phone's keyboard, not under it.
+      padding: MediaQuery.viewInsetsOf(context),
+      child: Align(
+        alignment: const Alignment(0, -0.7),
+        child: Material(
+          color: c.raised,
+          elevation: 16,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: c.control),
+            borderRadius: BorderRadius.circular(ow.shape.radiusLarge + 2),
+          ),
+          child: SizedBox(
+            width: 620,
+            child: Padding(
+              padding: const EdgeInsets.all(OwSpace.s3),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Focus(
+                    onKeyEvent: (_, e) => _key(e, shown),
+                    child: TextField(
+                      key: const ValueKey('palette.query'),
+                      controller: _query,
+                      autofocus: true,
+                      onChanged: (_) => setState(() => _selected = 0),
+                      decoration: InputDecoration(
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                        hintText: l.paletteHint,
+                        prefixIcon: Icon(
+                          Icons.keyboard_command_key,
+                          size: 16,
+                          color: c.accentText,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Divider(height: 1, color: c.border),
-                if (shown.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(OwSpace.s7),
-                    child: Text(
-                      l.paletteNothing,
-                      style: TextStyle(color: c.textMuted),
-                    ),
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 420),
-                    child: ListView(
-                      controller: _scroll,
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.only(bottom: OwSpace.s2),
-                      children: rows,
-                    ),
-                  ),
-                Divider(height: 1, color: c.border),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    OwSpace.s5,
-                    OwSpace.s4,
-                    OwSpace.s3,
-                    OwSpace.s3,
-                  ),
-                  child: Wrap(
-                    children: [
-                      hint('↑↓', l.paletteChoose),
-                      hint('↩', switch (current?.kind) {
-                        _Kind.history || _Kind.snippet => l.paletteRun,
-                        _Kind.host ||
-                        _Kind.recent ||
-                        _Kind.workspace ||
-                        _Kind.tab => l.open.toLowerCase(),
-                        _ => l.paletteDo,
-                      }),
-                      if (current?.kind == _Kind.history ||
-                          current?.kind == _Kind.snippet)
-                        hint(isApple ? '⌥↩' : 'Alt+↩', l.paletteTypeOnly),
-                      if (current?.kind == _Kind.host ||
-                          (current?.kind == _Kind.recent &&
-                              current?.subtitle != null))
-                        hint(isApple ? '⌥↩' : 'Alt+↩', l.openSftp),
-                      if (!_query.text.trimLeft().startsWith('>'))
-                        hint('>', l.paletteOnlyActions),
-                      if (current?.kind == _Kind.history)
-                        hint(
-                          keysFor(
-                            '⌘⌫',
-                            '${l.ctrlShiftPrefix}${l.keyBackspace}',
-                          ),
-                          l.paletteForget,
+                  Divider(height: 1, color: c.border),
+                  if (shown.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(OwSpace.s7),
+                      child: Text(
+                        l.paletteNothing,
+                        style: TextStyle(color: c.textMuted),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 420),
+                        child: ListView(
+                          controller: _scroll,
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.only(bottom: OwSpace.s2),
+                          children: rows,
                         ),
-                      hint('Esc', l.close.toLowerCase()),
-                    ],
+                      ),
+                    ),
+                  Divider(height: 1, color: c.border),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      OwSpace.s5,
+                      OwSpace.s4,
+                      OwSpace.s3,
+                      OwSpace.s3,
+                    ),
+                    child: Wrap(
+                      children: [
+                        hint('↑↓', l.paletteChoose),
+                        hint('↩', switch (current?.kind) {
+                          _Kind.history || _Kind.snippet => l.paletteRun,
+                          _Kind.host ||
+                          _Kind.recent ||
+                          _Kind.workspace ||
+                          _Kind.tab => l.open.toLowerCase(),
+                          _ => l.paletteDo,
+                        }),
+                        if (current?.kind == _Kind.history ||
+                            current?.kind == _Kind.snippet)
+                          hint(isApple ? '⌥↩' : 'Alt+↩', l.paletteTypeOnly),
+                        if (current?.kind == _Kind.host ||
+                            (current?.kind == _Kind.recent &&
+                                current?.subtitle != null))
+                          hint(isApple ? '⌥↩' : 'Alt+↩', l.openSftp),
+                        if (!_query.text.trimLeft().startsWith('>'))
+                          hint('>', l.paletteOnlyActions),
+                        if (current?.kind == _Kind.history)
+                          hint(
+                            keysFor(
+                              '⌘⌫',
+                              '${l.ctrlShiftPrefix}${l.keyBackspace}',
+                            ),
+                            l.paletteForget,
+                          ),
+                        hint('Esc', l.close.toLowerCase()),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -886,7 +892,7 @@ class _PaletteState extends ConsumerState<_Palette> {
     final c = ow.colors;
     final mono = e.kind == _Kind.history;
     return SizedBox(
-      height: 40,
+      height: OwSize.control(40),
       child: Material(
         color: selected ? c.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(ow.shape.radius),

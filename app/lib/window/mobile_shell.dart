@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../snippets/palette.dart';
 import '../tabs/close_guard.dart' as guard;
 import '../tabs/tab_strip.dart' show pageIcon, tabTitle;
+import '../tabs/background_work.dart';
 import '../tabs/tabs.dart';
 import '../ui/tokens.dart';
 
@@ -48,11 +49,9 @@ class MobileTopBar extends ConsumerWidget {
                 key: const ValueKey('mobile.title'),
                 borderRadius: BorderRadius.circular(ow.shape.radius),
                 onTap: () => showTabSwitcher(context),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: OwSpace.s2,
-                    vertical: OwSpace.s2,
-                  ),
+                child: Container(
+                  height: OwSize.touch,
+                  padding: const EdgeInsets.symmetric(horizontal: OwSpace.s2),
                   child: Row(
                     children: [
                       Flexible(
@@ -255,13 +254,30 @@ class _TabSwitcher extends ConsumerWidget {
   }
 }
 
-/// Tells the system how many sessions are open: Android keeps them alive
-/// in the background with a notification, iOS gives them the time it gives
-/// (ARCHITECTURE §3.7). `MainActivity.kt` and `AppDelegate.swift` answer.
-/// Around every layout, so that turning the phone does not start it again.
-class SessionKeeper extends ConsumerStatefulWidget {
-  const SessionKeeper({required this.child, super.key});
+const _system = MethodChannel('openward/sessions');
 
+Future<void> _tellSystem(String method, [Object? arguments]) async {
+  try {
+    await _system.invokeMethod<void>(method, arguments);
+  } on MissingPluginException {
+    /* The desktop, and the tests. */
+  }
+}
+
+/// Tells the system what is going on ([BackgroundWork]): Android keeps it alive
+/// in the background with a notification that says it, iOS gives it the
+/// time it gives (ARCHITECTURE §3.7). `MainActivity.kt` and
+/// `AppDelegate.swift` answer. Around every layout, so that turning the
+/// phone does not start it again.
+///
+/// Android's Back on the window with work going on sends the app behind,
+/// as the home button does: up to Android 11 it would end the activity,
+/// and every session with it.
+class SessionKeeper extends ConsumerStatefulWidget {
+  const SessionKeeper({required this.scaffold, required this.child, super.key});
+
+  /// The phone's: Back closes its drawer first.
+  final GlobalKey<ScaffoldState> scaffold;
   final Widget child;
 
   @override
@@ -269,32 +285,44 @@ class SessionKeeper extends ConsumerStatefulWidget {
 }
 
 class _SessionKeeperState extends ConsumerState<SessionKeeper> {
-  static const channel = MethodChannel('openward/sessions');
-
-  /// Nothing yet: the first count goes whatever it is. With none, it stops
-  /// a notification left from before.
-  int? _told;
+  /// Nothing yet: the first goes whatever it is. With no work, it stops a
+  /// notification left from before.
+  (int, String)? _told;
 
   @override
   void initState() {
     super.initState();
-    ref.listenManual(
-      tabsProvider.select((s) => s.sessions.where((c) => !c.isDisposed).length),
-      (_, count) => _tell(count),
-      fireImmediately: true,
-    );
-  }
-
-  Future<void> _tell(int count) async {
-    if (count == _told) return;
-    _told = count;
-    try {
-      await channel.invokeMethod<void>('count', count);
-    } on MissingPluginException {
-      /* The desktop, and the tests. */
-    }
+    ref.listenManual(backgroundWorkProvider, (_, _) => _tell());
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Now, and in another language when it changes.
+    _tell();
+  }
+
+  void _tell() {
+    final work = ref.read(backgroundWorkProvider);
+    final now = (work.count, work.text(context.l10n));
+    if (now == _told) return;
+    _told = now;
+    unawaited(_tellSystem('count', {'count': now.$1, 'text': now.$2}));
+  }
+
+  void _back() {
+    // The window keeps Back for itself: the drawer does not hear it.
+    final scaffold = widget.scaffold.currentState;
+    if (scaffold?.isDrawerOpen ?? false) return scaffold!.closeDrawer();
+    unawaited(_tellSystem('background'));
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !ref.watch(backgroundWorkProvider.select((w) => w.any)),
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) _back();
+    },
+    child: widget.child,
+  );
 }

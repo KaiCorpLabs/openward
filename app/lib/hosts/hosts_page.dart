@@ -50,11 +50,16 @@ class _Section {
 /// Which columns the list has room for.
 class _Columns {
   const _Columns(this.width)
-    : address = width >= 620,
+    : star = width >= 480,
+      address = width >= 620,
       environment = width >= 760,
       system = width >= 900;
 
   final double width;
+
+  /// The star to press. Without it (a phone), the favorites show theirs by
+  /// the name, and the menu of a long press changes it.
+  final bool star;
   final bool address;
   final bool environment;
   final bool system;
@@ -175,6 +180,19 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       sections.add(_Section(null, 0, loose.length, true, loose));
     }
     final empty = library.hosts.isEmpty && library.groups.isEmpty;
+    final top = [
+      _header(context, library, actions),
+      const SizedBox(height: 14),
+      if (!empty) ...[
+        _search(context),
+        const SizedBox(height: 12),
+        _filters(context, library),
+        const SizedBox(height: 12),
+      ],
+    ];
+    // A phone on its side has no height for them and the hosts: they
+    // scroll away with the list.
+    final short = shortLayout(context);
     return ColoredBox(
       color: c.surface,
       child: Padding(
@@ -187,17 +205,18 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _header(context, library, actions),
-            const SizedBox(height: 14),
+            if (!short) ...top,
             if (empty)
-              Expanded(child: _empty(context, actions))
-            else ...[
-              _search(context),
-              const SizedBox(height: 12),
-              _filters(context, library),
-              const SizedBox(height: 12),
               Expanded(
-                child: sections.isEmpty
+                child: short
+                    ? ListView(children: [...top, _empty(context, actions)])
+                    : _empty(context, actions),
+              )
+            else ...[
+              Expanded(
+                // On its side always the list, with the search in it: another
+                // one would drop what is being typed.
+                child: sections.isEmpty && !short
                     ? _nothing(context)
                     : LayoutBuilder(
                         builder: (context, box) => _list(
@@ -208,12 +227,16 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                           last,
                           actions,
                           showLoose: sections.any((s) => s.group != null),
+                          top: short ? top : const [],
                         ),
                       ),
               ),
-              Divider(height: 1, color: c.border),
-              const SizedBox(height: 10),
-              _hints(context),
+              // Its keys and its drag are the desktop's.
+              if (!touchFirst) ...[
+                Divider(height: 1, color: c.border),
+                const SizedBox(height: 10),
+                _hints(context),
+              ],
             ],
           ],
         ),
@@ -271,12 +294,21 @@ class _HostsPageState extends ConsumerState<HostsPage> {
               () => actions.editGroup(),
             ),
             const SizedBox(width: 8),
-            FilledButton.icon(
-              key: const ValueKey('hosts.new'),
-              onPressed: () => actions.editHost(),
-              icon: const Icon(Icons.add, size: 16),
-              label: Text(l.newHost),
-            ),
+            // In 320 not even this one keeps its text.
+            if (box.maxWidth < 320)
+              IconButton.filled(
+                key: const ValueKey('hosts.new'),
+                tooltip: l.newHost,
+                onPressed: () => actions.editHost(),
+                icon: const Icon(Icons.add, size: 18),
+              )
+            else
+              FilledButton.icon(
+                key: const ValueKey('hosts.new'),
+                onPressed: () => actions.editHost(),
+                icon: const Icon(Icons.add, size: 16),
+                label: Text(l.newHost),
+              ),
           ],
         );
       },
@@ -297,11 +329,12 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             child: TextField(
               key: const ValueKey('hosts.search'),
               controller: _query,
-              autofocus: true,
+              // A finger comes to tap a host; the keyboard would cover them.
+              autofocus: !touchFirst,
               onChanged: (_) => setState(() {}),
               style: const TextStyle(fontSize: OwText.body),
               decoration: InputDecoration(
-                isDense: true,
+                isDense: OwSize.dense,
                 hintText: l.hostsSearchHint,
                 prefixIcon: Icon(Icons.search, size: 16, color: c.textSubtle),
                 prefixIconConstraints: const BoxConstraints(minWidth: 36),
@@ -315,7 +348,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         const SizedBox(width: 10),
         SegmentedButton<bool>(
           showSelectedIcon: false,
-          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          style: ButtonStyle(visualDensity: OwSize.density),
           segments: [
             ButtonSegment(
               value: false,
@@ -456,6 +489,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
     Map<String, int> last,
     HostActions actions, {
     required bool showLoose,
+    required List<Widget> top,
   }) {
     final l = context.l10n;
     List<TerminalController> mine(HostView h) => [
@@ -491,9 +525,14 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       ),
     );
     // Rows are made as they scroll into view: a thousand hosts make as many
-    // widgets as fit on the screen.
+    // widgets as fit on the screen. With the page's top among them there is
+    // no height for the titles.
     final items = <Widget Function()>[
-      if (!_cards) () => _ColumnTitles(cols: cols),
+      for (final w in top) () => w,
+      if (sections.isEmpty)
+        () => _nothing(context)
+      else if (!_cards && top.isEmpty)
+        () => _ColumnTitles(cols: cols),
       for (final s in sections) ...[
         if (s.group != null || showLoose) () => head(s),
         if (_cards && s.hosts.isNotEmpty)
@@ -688,7 +727,8 @@ class FilterPill extends StatelessWidget {
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: onTap,
-            child: Padding(
+            child: Container(
+              constraints: BoxConstraints(minHeight: OwSize.control(0)),
               padding: const EdgeInsets.symmetric(
                 horizontal: OwSpace.s5,
                 vertical: OwSpace.s3,
@@ -798,8 +838,10 @@ Widget _cells(
 }) => Row(
   children: [
     SizedBox(width: indent),
-    SizedBox(width: 28, child: star),
-    const SizedBox(width: 6),
+    if (cols.star) ...[
+      SizedBox(width: OwSize.control(28), child: star),
+      const SizedBox(width: 6),
+    ],
     SizedBox(width: 32, child: badge),
     const SizedBox(width: 12),
     Expanded(flex: 12, child: name),
@@ -818,7 +860,8 @@ Widget _cells(
     const SizedBox(width: 12),
     SizedBox(width: 10, child: dot),
     const SizedBox(width: 12),
-    SizedBox(width: 196, child: trailing),
+    // The buttons of a hover need the most; a phone has none.
+    SizedBox(width: cols.star ? 196 : 84, child: trailing),
   ],
 );
 
@@ -889,7 +932,8 @@ class _GroupHeader extends StatelessWidget {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final row = Padding(
+    final row = Container(
+      constraints: BoxConstraints(minHeight: OwSize.control(0)),
       padding: EdgeInsets.fromLTRB(
         8.0 + depth * 16,
         OwSpace.s7,
@@ -1113,7 +1157,7 @@ class _HostItemState extends State<_HostItem> {
     final h = widget.host;
     final on = h.favorite != null;
     return SizedBox.square(
-      dimension: 28,
+      dimension: OwSize.control(28),
       child: IconButton(
         key: ValueKey('hosts.star.${h.label}'),
         tooltip: on ? l.removeFavorite : l.addFavorite,
@@ -1133,10 +1177,10 @@ class _HostItemState extends State<_HostItem> {
     final c = context.ow.colors;
     final h = widget.host;
     final a = widget.actions;
-    if (_hovered || _focused) {
+    if (!touchFirst && (_hovered || _focused)) {
       Widget small(String key, IconData icon, String tip, VoidCallback f) =>
           SizedBox.square(
-            dimension: 28,
+            dimension: OwSize.control(28),
             child: IconButton(
               key: ValueKey('hosts.$key.${h.label}'),
               tooltip: tip,
@@ -1160,9 +1204,9 @@ class _HostItemState extends State<_HostItem> {
             key: ValueKey('hosts.connect.${h.label}'),
             onPressed: () => a.connect(h),
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 28),
+              minimumSize: Size(0, OwSize.control(28)),
               padding: const EdgeInsets.symmetric(horizontal: OwSpace.s6),
-              visualDensity: VisualDensity.compact,
+              visualDensity: OwSize.density,
             ),
             child: Text(l.connect),
           ),
@@ -1238,6 +1282,11 @@ class _HostItemState extends State<_HostItem> {
                   style: const TextStyle(fontWeight: FontWeight.w500),
                 ),
               ),
+              if (!widget.cols.star && h.favorite != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: OwSpace.s2),
+                  child: Icon(Icons.star_rounded, size: 14, color: c.warn),
+                ),
               for (final t in h.tags.take(2))
                 Padding(
                   padding: const EdgeInsets.only(left: OwSpace.s3),
@@ -1323,7 +1372,7 @@ class _HostItemState extends State<_HostItem> {
               ),
               const SizedBox(height: 8),
               SizedBox(
-                height: 28,
+                height: OwSize.control(28),
                 child: Row(
                   children: [
                     if (env != null)

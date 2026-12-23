@@ -39,6 +39,9 @@ android {
             // No release key yet: the debug one, so `flutter run --release`
             // works. Signing for Google Play is its own decision (#41).
             signingConfig = signingConfigs.getByName("debug")
+            // Flutter shrinks releases with R8: what only the core calls
+            // (.github/scripts/check-android-release.sh looks at the result).
+            proguardFiles("proguard-rules.pro")
         }
     }
 }

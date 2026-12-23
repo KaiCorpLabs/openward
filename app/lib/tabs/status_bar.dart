@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart';
 import '../core/errors.dart';
 
 import '../l10n/l10n.dart';
@@ -258,12 +259,17 @@ class _StatusAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
+    // A phone has no such keys.
+    final keys = touchFirst ? null : this.keys;
     if (narrow) {
       return IconButton(
         tooltip: keys == null ? label : '$label  $keys',
         onPressed: onPressed,
         iconSize: 14,
-        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        constraints: BoxConstraints(
+          minWidth: OwSize.control(28),
+          minHeight: OwSize.control(28),
+        ),
         padding: EdgeInsets.zero,
         icon: Icon(icon, color: c.textMuted),
       );
@@ -272,7 +278,7 @@ class _StatusAction extends StatelessWidget {
       style: TextButton.styleFrom(foregroundColor: c.textMuted),
       onPressed: onPressed,
       icon: Icon(icon, size: 14),
-      label: keys == null ? Text(label) : _Keyed(label, keys!),
+      label: keys == null ? Text(label) : _Keyed(label, keys),
     );
   }
 }

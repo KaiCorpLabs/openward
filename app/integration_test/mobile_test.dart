@@ -35,6 +35,7 @@ import 'package:openward/tabs/tab_strip.dart';
 import 'package:openward/tabs/tabs.dart';
 import 'package:openward/terminal/key_bar.dart';
 import 'package:openward/terminal/keys.dart';
+import 'package:openward/ui/tokens.dart';
 import 'package:openward/welcome/whats_new.dart';
 
 /// pumpAndSettle with a short limit, as in ui_test.dart.
@@ -120,8 +121,11 @@ void main() {
   });
 
   /// The app at a phone's size (an iPhone 17 Pro's points).
-  Future<ProviderContainer> launch(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(402, 874) * 3;
+  Future<ProviderContainer> launch(
+    WidgetTester tester, {
+    Size size = const Size(402, 874),
+  }) async {
+    tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final settings = File('${dir.path}/data/settings.json');
@@ -217,6 +221,65 @@ void main() {
     await _settle(tester);
   });
 
+  testWidgets('a phone on its side is still a phone, with its key bar', (
+    tester,
+  ) async {
+    await app.createHost(
+      spec: const HostSpec(
+        label: 'nowhere',
+        address: '127.0.0.1',
+        settings: SettingsSpec(
+          user: 'demo',
+          port: 9,
+          agent: AgentKind.off,
+          connectTimeoutSecs: 2,
+        ),
+      ),
+    );
+    // Wider than the window layout asks for, and 360 high: the short side
+    // says what it is (MV-108).
+    const size = Size(800, 360);
+    // The system's bars as they are on its side: this device is upright,
+    // and an iPhone's take twice as much then.
+    const bars = FakeViewPadding(top: 28 * 3, bottom: 24 * 3);
+    tester.view
+      ..padding = bars
+      ..viewPadding = bars;
+    final container = await launch(tester, size: size);
+    expect(key('mobile.topBar'), findsOneWidget);
+    expect(find.byType(TabStrip), findsNothing);
+
+    await tester.tap(key('mobile.menu'));
+    await _settle(tester);
+    await tester.tap(key('sidebar.hosts'));
+    await _settle(tester);
+    await tester.ensureVisible(_hostRow('nowhere'));
+    await _settle(tester);
+    await tester.tap(_hostRow('nowhere'));
+    await _settle(tester);
+    expect(container.read(tabsProvider).current, isA<SessionTab>());
+
+    // Whole, on the screen, and as high as a finger needs.
+    final bar = tester.getRect(key('keyBar'));
+    expect(bar.height, greaterThanOrEqualTo(OwSize.touch));
+    expect(bar.bottom, lessThanOrEqualTo(size.height));
+    expect(bar.width, greaterThan(size.width / 2));
+    for (final label in ['Esc', 'Tab', 'Ctrl', 'Alt']) {
+      expect(
+        find
+            .descendant(of: key('keyBar'), matching: find.text(label))
+            .hitTestable(),
+        findsOneWidget,
+        reason: label,
+      );
+    }
+
+    container.read(tabsProvider.notifier)
+      ..close(1)
+      ..close(0);
+    await _settle(tester);
+  });
+
   testWidgets('ssh from the phone, typed with the key bar', (tester) async {
     final fixtures = await _servers();
     if (fixtures == null) {
@@ -279,6 +342,29 @@ void main() {
       'the prompt after Ctrl+C',
       within: const Duration(seconds: 8),
     );
+
+    // Not only letters: Ctrl+], telnet's way out, reaches the server as
+    // 0x1d, which `cat -v` writes «^]» (MV-109).
+    c.keyBar!.barText('cat -v');
+    c.keyBar!.barKey(Hid.enter, 0);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(
+      find.descendant(of: key('keyBar'), matching: find.text('Ctrl')),
+    );
+    await tester.pump();
+    c.keyBar!.barText(']');
+    c.keyBar!.barKey(Hid.enter, 0);
+    await _until(
+      tester,
+      () => c.session.screenText().contains('^]'),
+      'Ctrl+] on the server',
+      within: const Duration(seconds: 8),
+    );
+    await tester.tap(
+      find.descendant(of: key('keyBar'), matching: find.text('Ctrl')),
+    );
+    await tester.pump();
+    c.keyBar!.barText('c');
 
     container.read(tabsProvider.notifier)
       ..close(1)

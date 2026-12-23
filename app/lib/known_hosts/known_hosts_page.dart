@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import '../core/platform.dart' show touchFirst;
 import '../core/providers.dart';
 import '../identities/identities.dart';
 import '../l10n/l10n.dart';
@@ -196,7 +197,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
               ),
               SegmentedButton<_Show>(
                 showSelectedIcon: false,
-                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                style: ButtonStyle(visualDensity: OwSize.density),
                 segments: [
                   ButtonSegment(
                     value: _Show.all,
@@ -253,7 +254,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     );
   }
 
-  static const _widths = [1.5, 1.7, 1.45, 0.8, 0.5];
+  List<double> get _widths => [1.5, 1.7, 1.45, 0.8, touchFirst ? 0.9 : 0.5];
 
   Widget _row(BuildContext context, KnownHostRow r) {
     final c = context.ow.colors;
@@ -349,7 +350,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
             IconButton(
               tooltip: l.copyFingerprint,
               iconSize: 15,
-              visualDensity: VisualDensity.compact,
+              visualDensity: OwSize.density,
               icon: const Icon(Icons.copy_outlined),
               onPressed: () =>
                   Clipboard.setData(ClipboardData(text: r.fingerprint)),
@@ -358,7 +359,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
               key: ValueKey('known.forget.${ours ? r.id : 'line${r.line}'}'),
               tooltip: ours ? l.forgetAction : l.removeTheLine,
               iconSize: 15,
-              visualDensity: VisualDensity.compact,
+              visualDensity: OwSize.density,
               icon: const Icon(Icons.delete_outline),
               onPressed: () => _forget(r),
             ),

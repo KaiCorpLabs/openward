@@ -1,25 +1,120 @@
 // Links in a terminal: anyone's output can carry one, so they say where
 // they lead and only some open.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
 import '../src/rust/api/session.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart' show monoStyle;
+import 'visible_text.dart' show visibleName;
+
+/// Hands a link to the app for it; tests look at what goes.
+@visibleForTesting
+Future<void> Function(Uri uri) launchLink = (uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
 
 /// Web and mail links open in their apps; others are not opened from a
 /// terminal, where anyone's output can carry them.
 Future<void> openTerminalLink(BuildContext context, String url) async {
   final uri = Uri.tryParse(url);
   if (uri == null) return;
-  if (!const {'http', 'https', 'mailto', 'ftp'}.contains(uri.scheme)) {
+  if (!_opens(uri)) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(content: Text(context.l10n.linkNotOpened(uri.scheme))),
     );
     return;
   }
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+  await launchLink(uri);
+}
+
+bool _opens(Uri? uri) =>
+    const {'http', 'https', 'mailto', 'ftp'}.contains(uri?.scheme);
+
+/// What a tap on a link asks with: where it leads, to open it or copy it.
+/// A finger has no hover to say so before, and the tap may only have been
+/// for the keyboard.
+Future<void> showLinkSheet(BuildContext context, LinkView link) async {
+  final uri = Uri.tryParse(link.url);
+  final open = await showModalBottomSheet<bool>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (context) {
+      final l = context.l10n;
+      final ow = context.ow;
+      final warn = linkMisleads(link.text, link.url);
+      return SafeArea(
+        key: const ValueKey('link.sheet'),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(OwSpace.s8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l.linkSheetTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: OwSpace.s4),
+              if (warn) ...[
+                Container(
+                  key: const ValueKey('link.misleads'),
+                  padding: const EdgeInsets.all(OwSpace.s5),
+                  decoration: BoxDecoration(
+                    color: ow.colors.warnSoft,
+                    borderRadius: BorderRadius.circular(ow.shape.radius),
+                    border: Border.all(color: ow.colors.warnLine),
+                  ),
+                  child: Text(l.linkSheetMisleads(visibleName(link.text))),
+                ),
+                const SizedBox(height: OwSpace.s4),
+              ],
+              Text(visibleName(link.url), style: monoStyle(context)),
+              if (!_opens(uri)) ...[
+                const SizedBox(height: OwSpace.s4),
+                Text(
+                  l.linkNotOpened(uri?.scheme ?? ''),
+                  style: TextStyle(color: ow.colors.textMuted),
+                ),
+              ],
+              const SizedBox(height: OwSpace.s8),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: OwSpace.s4,
+                runSpacing: OwSpace.s4,
+                children: [
+                  OutlinedButton(
+                    key: const ValueKey('link.copy'),
+                    onPressed: () {
+                      unawaited(
+                        Clipboard.setData(ClipboardData(text: link.url)),
+                      );
+                      Navigator.of(context).pop(false);
+                    },
+                    child: Text(l.copy),
+                  ),
+                  if (_opens(uri))
+                    FilledButton(
+                      key: const ValueKey('link.open'),
+                      onPressed: () => Navigator.of(context).pop(true),
+                      child: Text(l.linkOpen),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  if ((open ?? false) && context.mounted) {
+    await openTerminalLink(context, link.url);
+  }
 }
 
 /// Whether a link's `text` reads as an address of another host than the

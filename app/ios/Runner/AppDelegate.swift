@@ -5,16 +5,17 @@ import UIKit
 /// - `openward/security`: when the device locks, the vault locks too
 ///   ("suspend"), as on a system lock on the desktop; and the app switcher's
 ///   snapshot is taken of a plain cover, never of a terminal.
-/// - `openward/sessions`: with sessions open, the app asks iOS for the time
-///   it gives to finish in the background. iOS suspends the sockets after
-///   that; the sessions then reconnect, and tmux resumes them
-///   (ARCHITECTURE §3.7).
+/// - `openward/sessions`: with something going on (sessions, transfers,
+///   tunnels), the app asks iOS for the time it gives to finish in the
+///   background. iOS suspends the sockets after that; the sessions then
+///   reconnect, and tmux resumes them (ARCHITECTURE §3.7).
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var security: FlutterMethodChannel?
   private var securityReady = false
   private var suspendPending = false
-  private var sessions = 0
+  /// Sessions, transfers and tunnels going on (`SessionKeeper`).
+  private var live = 0
   private var background: UIBackgroundTaskIdentifier = .invalid
   private var covers: [ObjectIdentifier: UIView] = [:]
 
@@ -66,8 +67,8 @@ import UIKit
       guard let self else { return result(nil) }
       switch call.method {
       case "count":
-        self.sessions = (call.arguments as? Int) ?? 0
-        if self.sessions == 0 { self.endBackground() }
+        self.live = ((call.arguments as? [String: Any])?["count"] as? Int) ?? 0
+        if self.live == 0 { self.endBackground() }
         result(nil)
       default: result(FlutterMethodNotImplemented)
       }
@@ -89,7 +90,7 @@ import UIKit
       window.addSubview(cover)
       covers[ObjectIdentifier(window)] = cover
     }
-    if sessions > 0 && background == .invalid {
+    if live > 0 && background == .invalid {
       background = UIApplication.shared.beginBackgroundTask(withName: "OpenWard sessions") {
         [weak self] in self?.endBackground()
       }

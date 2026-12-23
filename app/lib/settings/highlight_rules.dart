@@ -97,7 +97,7 @@ class HighlightRules extends ConsumerWidget {
                   IconButton(
                     tooltip: l.highlightEdit,
                     iconSize: 16,
-                    visualDensity: VisualDensity.compact,
+                    visualDensity: OwSize.density,
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: s.highlight ? () => edit(r) : null,
                   ),
@@ -105,7 +105,7 @@ class HighlightRules extends ConsumerWidget {
                     IconButton(
                       tooltip: l.highlightRemove,
                       iconSize: 16,
-                      visualDensity: VisualDensity.compact,
+                      visualDensity: OwSize.density,
                       icon: const Icon(Icons.delete_outline),
                       onPressed: s.highlight
                           ? () => save([

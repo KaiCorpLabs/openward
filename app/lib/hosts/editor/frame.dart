@@ -436,7 +436,7 @@ class SystemBlock extends StatelessWidget {
                         key: const ValueKey('system.detect'),
                         style: TextButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 28),
+                          minimumSize: Size(0, OwSize.control(28)),
                         ),
                         onPressed: () => onChanged(null),
                         child: Text(l.systemDetectAgain),

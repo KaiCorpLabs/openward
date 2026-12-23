@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart' show touchFirst;
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
 import '../tabs/tabs.dart';
@@ -115,7 +116,8 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
     );
   }
 
-  static const _widths = [1.2, 2.6, 1.1, 0.85, 0.7];
+  // «Ejecutar…» needs more in a phone's width.
+  List<double> get _widths => [1.2, 2.6, 1.1, 0.85, touchFirst ? 1.4 : 0.7];
 
   Widget _row(BuildContext context, SnippetView s) {
     final c = context.ow.colors;
@@ -173,7 +175,8 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
               ),
             ],
             child: Container(
-              height: 28,
+              height: OwSize.control(28),
+              constraints: BoxConstraints(minWidth: OwSize.control(0)),
               padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
               alignment: Alignment.center,
               decoration: BoxDecoration(

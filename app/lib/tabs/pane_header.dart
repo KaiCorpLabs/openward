@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/match.dart';
+import '../core/platform.dart';
 import '../core/providers.dart';
 import '../hosts/sidebar.dart' show tabStatus;
 import '../terminal/keys.dart';
@@ -50,7 +51,7 @@ class PaneHeader extends ConsumerWidget {
       VoidCallback f,
     ) => PopupMenuItem(
       value: f,
-      height: 34,
+      height: OwSize.control(34),
       child: Row(
         children: [
           Expanded(child: Text(text)),
@@ -88,9 +89,9 @@ class PaneHeader extends ConsumerWidget {
         ),
       ],
     );
-    // 28 inside its line, for the controls in it.
+    // 28 inside its line, for the controls in it (more for a finger).
     return Container(
-      height: 29,
+      height: OwSize.control(28) + 1,
       padding: const EdgeInsets.only(left: OwSpace.s2, right: OwSpace.s1),
       decoration: BoxDecoration(
         color: receives
@@ -123,15 +124,15 @@ class PaneHeader extends ConsumerWidget {
                   tabs.focusActive(tab);
                 },
                 child: SizedBox(
-                  height: 28,
+                  height: OwSize.control(28),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox.square(
-                        dimension: 28,
+                        dimension: OwSize.control(28),
                         child: Checkbox(
                           value: receives,
-                          visualDensity: VisualDensity.compact,
+                          visualDensity: OwSize.density,
                           onChanged: (v) {
                             panes.setReceives(pane, v ?? false);
                             tabs.focusActive(tab);
@@ -326,7 +327,7 @@ class _PanePickerState extends ConsumerState<PanePicker> {
             env: h.environment,
             open: () => tabs.fillPane(widget.tab, widget.pane, host: h),
           ),
-      if (matches(l.localTerminal))
+      if (Device.localTerminal && matches(l.localTerminal))
         _Choice(
           section: l.thisComputer,
           title: l.localTerminal,
@@ -408,7 +409,10 @@ class _PanePickerState extends ConsumerState<PanePicker> {
                         borderRadius: BorderRadius.circular(ow.shape.radius),
                         key: ValueKey('pane.choice.${choices[i].title}'),
                         onTap: choices[i].open,
-                        child: Padding(
+                        child: Container(
+                          constraints: BoxConstraints(
+                            minHeight: OwSize.control(0),
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: OwSpace.s4,
                             vertical: OwSpace.s3,

@@ -186,14 +186,14 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
               OwPageHeader(
                 title: l.tunnels,
                 intro: l.tunnelsIntro,
-                action: Row(
-                  mainAxisSize: MainAxisSize.min,
+                action: Wrap(
+                  spacing: OwSpace.s4,
+                  runSpacing: OwSpace.s4,
                   children: [
                     OutlinedButton(
                       onPressed: _import,
                       child: Text(l.importFromSshConfig),
                     ),
-                    const SizedBox(width: 8),
                     FilledButton.icon(
                       key: const ValueKey('tunnels.new'),
                       onPressed: () => showTunnelEditor(context, ref),
@@ -359,25 +359,35 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                     ),
                   ),
                 ),
-                Row(
-                  children: [
-                    StatusDot(switch (t.state) {
-                      TunnelStateKind.open => Status.connected,
-                      TunnelStateKind.failed => Status.failed,
-                      TunnelStateKind.opening => Status.connecting,
-                      TunnelStateKind.closed => Status.idle,
-                    }, size: 8),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        stateText(l, t),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: tone),
-                      ),
-                    ),
-                    action,
-                  ],
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final state = Row(
+                      children: [
+                        StatusDot(switch (t.state) {
+                          TunnelStateKind.open => Status.connected,
+                          TunnelStateKind.failed => Status.failed,
+                          TunnelStateKind.opening => Status.connecting,
+                          TunnelStateKind.closed => Status.idle,
+                        }, size: 8),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            stateText(l, t),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: tone),
+                          ),
+                        ),
+                        if (box.maxWidth >= 140) action,
+                      ],
+                    );
+                    if (box.maxWidth >= 140) return state;
+                    // A phone's width: one over the other.
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [state, const SizedBox(height: 4), action],
+                    );
+                  },
                 ),
               ]),
               if (failed) ...[

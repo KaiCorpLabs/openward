@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -177,6 +178,52 @@ Future<Uint8List> _androidForeground(ui.Image mark, int size) async {
   return _render(recorder, size);
 }
 
+/// Android's notification icon: the mark's silhouette, in white. The status
+/// bar only looks at the alpha and paints its own color.
+Future<Uint8List> _androidStatus(ui.Image mark, int size) async {
+  final box = await _inked(mark);
+  final recorder = ui.PictureRecorder();
+  final c = Canvas(recorder)..scale(size / 24);
+  // 22 of the 24 dp, as Android asks.
+  final fitted = applyBoxFit(BoxFit.contain, box.size, const Size(22, 22));
+  c.drawImageRect(
+    mark,
+    box,
+    Alignment.center.inscribe(
+      fitted.destination,
+      const Rect.fromLTWH(1, 1, 22, 22),
+    ),
+    Paint()
+      ..filterQuality = FilterQuality.high
+      ..colorFilter = const ColorFilter.mode(
+        Color(0xFFFFFFFF),
+        BlendMode.srcIn,
+      ),
+  );
+  return _render(recorder, size);
+}
+
+/// Where an image is not transparent.
+Future<Rect> _inked(ui.Image image) async {
+  final data = (await image.toByteData())!;
+  var left = image.width, top = image.height, right = 0, bottom = 0;
+  for (var y = 0; y < image.height; y++) {
+    for (var x = 0; x < image.width; x++) {
+      if (data.getUint8((y * image.width + x) * 4 + 3) < 16) continue;
+      left = math.min(left, x);
+      right = math.max(right, x + 1);
+      top = math.min(top, y);
+      bottom = math.max(bottom, y + 1);
+    }
+  }
+  return Rect.fromLTRB(
+    left.toDouble(),
+    top.toDouble(),
+    right.toDouble(),
+    bottom.toDouble(),
+  );
+}
+
 Future<Uint8List> _render(ui.PictureRecorder recorder, int size) async {
   final picture = recorder.endRecording();
   final image = await picture.toImage(size, size);
@@ -223,6 +270,10 @@ Future<void> _phones() async {
       await _write(
         '$res/mipmap-$density/ic_launcher_monochrome.png',
         await _androidForeground(mono, (108 * k).round()),
+      );
+      await _write(
+        '$res/drawable-$density/ic_stat_openward.png',
+        await _androidStatus(mono, (24 * k).round()),
       );
     }
   } finally {

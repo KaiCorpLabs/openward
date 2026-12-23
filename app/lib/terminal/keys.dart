@@ -21,6 +21,7 @@ abstract final class Hid {
   static const escape = 0x00070029;
   static const backspace = 0x0007002A;
   static const tab = 0x0007002B;
+  static const space = 0x0007002C;
   static const home = 0x0007004A;
   static const pageUp = 0x0007004B;
   static const end = 0x0007004D;
@@ -134,6 +135,75 @@ int hidForChar(String c) {
   final code = c.toLowerCase().codeUnitAt(0);
   if (c.length == 1 && code >= 0x61 && code <= 0x7A) return Hid.a + code - 0x61;
   return 0;
+}
+
+/// Characters Ctrl makes a control of, besides the letters, as the keys of
+/// a US keyboard: the HID usage, whether it takes Shift, and the character
+/// without it. The encoder makes the control (`ctrlSeq` in libghostty-vt).
+const _ctrlKeys = <String, (int, bool, String)>{
+  ' ': (Hid.space, false, ' '),
+  '2': (0x0007001F, false, '2'),
+  '3': (0x00070020, false, '3'),
+  '4': (0x00070021, false, '4'),
+  '5': (0x00070022, false, '5'),
+  '6': (0x00070023, false, '6'),
+  '7': (0x00070024, false, '7'),
+  '8': (0x00070025, false, '8'),
+  r'\': (0x00070031, false, r'\'),
+  ']': (0x00070030, false, ']'),
+  '^': (0x00070023, true, '6'),
+  '_': (0x0007002D, true, '-'),
+  '?': (0x00070038, true, '/'),
+  '/': (0x00070038, false, '/'),
+  '~': (0x00070035, true, '`'),
+};
+
+/// A key press the key bar makes of a character: what `_sendKey` takes.
+typedef StickyKey = ({int hid, int mods, String text, int unshifted});
+
+/// What `typed` becomes with the key bar's Ctrl or Alt held ([Mods] bits):
+/// keys to press, then text to type. They go with the first character only.
+/// Null when they can do nothing with it, and so wait for another.
+///
+/// A letter goes as its key, so the encoder makes what the program asked
+/// for (Ctrl+C, Alt+B), and so do the symbols that have a control. Anything
+/// else with Alt is Esc and the character, as `meta sends escape`.
+({List<StickyKey> keys, String text})? applySticky(String typed, int mods) {
+  final first = String.fromCharCode(typed.runes.first);
+  final rest = typed.substring(first.length);
+  final letter = hidForChar(first);
+  if (letter != 0) {
+    final upper = first != first.toLowerCase();
+    final key = (
+      hid: letter,
+      mods: mods | (upper ? Mods.shift : 0),
+      text: first,
+      unshifted: first.toLowerCase().codeUnitAt(0),
+    );
+    return (keys: [key], text: rest);
+  }
+  StickyKey escape(int mods) =>
+      (hid: Hid.escape, mods: mods, text: '', unshifted: 0);
+  if (mods & Mods.ctrl != 0) {
+    // Ctrl+[ is Esc. The encoder tells them apart, for programs that ask
+    // to; a phone's keyboard has no other Esc to type.
+    if (first == '[') {
+      return (keys: [escape(mods & ~Mods.ctrl)], text: rest);
+    }
+    // Ctrl+@ is Ctrl+space: the encoder keeps the one with Shift apart.
+    final char = first == '@' ? ' ' : first;
+    if (_ctrlKeys[char] case (final hid, final shift, final plain)?) {
+      final key = (
+        hid: hid,
+        mods: mods | (shift ? Mods.shift : 0),
+        text: char,
+        unshifted: plain.codeUnitAt(0),
+      );
+      return (keys: [key], text: rest);
+    }
+  }
+  if (mods & Mods.alt != 0) return (keys: [escape(0)], text: typed);
+  return null;
 }
 
 bool isControlText(String s) =>

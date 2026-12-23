@@ -263,7 +263,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
                                   controller: _default(name),
                                   style: mono,
                                   decoration: InputDecoration(
-                                    isDense: true,
+                                    isDense: OwSize.dense,
                                     hintText: l.defaultValueOptional,
                                   ),
                                 ),

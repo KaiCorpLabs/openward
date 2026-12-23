@@ -6,18 +6,23 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.system.Os
+import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.Executors
 
 /**
  * A FragmentActivity, for BiometricPrompt (VaultKeystore). It also speaks
  * the two channels the desktop runners speak: `openward/security` (lock
  * the vault when the screen turns off, as on a system lock) and
- * `openward/sessions` (keep the open sessions alive in the background).
+ * `openward/sessions` (keep what goes on alive in the background).
  */
 class MainActivity : FlutterFragmentActivity() {
     private var security: MethodChannel? = null
@@ -26,20 +31,61 @@ class MainActivity : FlutterFragmentActivity() {
 
     /// A file being saved through the document picker, and who waits.
     private var exporting: Pair<File, MethodChannel.Result>? = null
+
+    /// Copies what is saved: a dump, or a place in the cloud, takes a while
+    /// and would freeze the window.
+    private val copies = Executors.newSingleThreadExecutor()
     private val createDocument =
         registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
-            val (file, result) = exporting ?: return@registerForActivityResult
+            val waiting = exporting
             exporting = null
-            if (uri == null) return@registerForActivityResult result.success(false)
-            try {
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    file.inputStream().use { it.copyTo(out) }
-                }
-                result.success(true)
-            } catch (e: Exception) {
-                result.error("export", e.message, null)
+            when {
+                uri == null -> waiting?.second?.success(false)
+                // Android ended the activity behind the picker, and who
+                // asked with it: the new document would stay empty.
+                waiting == null -> copies.execute { if (isEmpty(uri)) forget(uri) }
+                else -> copies.execute { export(waiting.first, uri, waiting.second) }
             }
         }
+
+    private fun export(file: File, uri: Uri, result: MethodChannel.Result) {
+        var begun = false
+        val error = try {
+            file.inputStream().use { from ->
+                val out = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("No output stream")
+                begun = true
+                out.use { from.copyTo(it) }
+            }
+            null
+        } catch (e: Exception) {
+            if (begun || isEmpty(uri)) forget(uri)
+            e
+        }
+        runOnUiThread {
+            if (error == null) result.success(true) else result.error("export", error.message, null)
+        }
+    }
+
+    /// The picker also gives a document that was there, to be replaced:
+    /// while nothing is written in it, it is still the user's. Not known
+    /// is not empty.
+    private fun isEmpty(uri: Uri): Boolean = try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    /// A document that has nothing, or half of it.
+    private fun forget(uri: Uri) {
+        try {
+            DocumentsContract.deleteDocument(contentResolver, uri)
+        } catch (e: Exception) {
+            // Where it is does not let the app delete.
+            Log.w("OpenWard", "half-saved document left", e)
+        }
+    }
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -65,6 +111,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         VaultKeystore.attach(this)
+        SessionService.resume(this)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -100,7 +147,15 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(messenger, "openward/sessions").setMethodCallHandler { call, result ->
             when (call.method) {
                 "count" -> {
-                    SessionService.update(this, (call.arguments as? Int) ?: 0)
+                    SessionService.update(
+                        this, call.argument<Int>("count") ?: 0, call.argument<String>("text") ?: "",
+                    )
+                    result.success(null)
+                }
+                // Back on the window, with something going on: as the home
+                // button. By itself, up to Android 11, it ends the activity.
+                "background" -> {
+                    moveTaskToBack(true)
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -110,7 +165,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         unregisterReceiver(screenOff)
-        if (isFinishing) SessionService.update(this, 0)
+        if (isFinishing) SessionService.update(this, 0, "")
+        copies.shutdown()
         super.onDestroy()
     }
 }

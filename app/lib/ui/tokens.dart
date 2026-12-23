@@ -1,7 +1,9 @@
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/platform.dart' show touchFirst;
 import '../terminal/palette.dart';
 
 /// The colors of the interface: one layer of a theme. Widgets take colors
@@ -307,6 +309,31 @@ abstract final class OwSpace {
   static const double s16 = 32;
   static const double s18 = 36;
   static const double s24 = 48;
+}
+
+/// Sizes of what is pressed. The desktop's are for a mouse.
+abstract final class OwSize {
+  /// The least a finger hits without looking, each way.
+  static const double touch = 44;
+
+  /// The height of a row, a button or a bar with buttons in it: `mouse`
+  /// on a desktop and, on a phone or a tablet, enough for a finger.
+  static double control(double mouse) =>
+      touchFirst ? math.max(mouse, touch) : mouse;
+
+  /// The height of a bar with Material's buttons in it, whose area is 48
+  /// for a finger, and its border.
+  static double bar(double mouse) =>
+      touchFirst ? math.max(mouse, kMinInteractiveDimension + 1) : mouse;
+
+  /// Whether a field is as low as its text. For a finger, Material makes
+  /// it 48.
+  static bool get dense => !touchFirst;
+
+  /// How tight Material's controls are. Their area is 48 at the standard
+  /// density and 40 at the compact one.
+  static VisualDensity get density =>
+      touchFirst ? VisualDensity.standard : VisualDensity.compact;
 }
 
 /// Text sizes by role, as the theme's text styles have them: a

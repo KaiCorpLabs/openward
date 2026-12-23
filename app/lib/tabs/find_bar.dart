@@ -109,7 +109,7 @@ class _FindBarState extends State<FindBar> {
                 decoration: InputDecoration(
                   hintText: l.findHint,
                   filled: false,
-                  isDense: true,
+                  isDense: OwSize.dense,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,

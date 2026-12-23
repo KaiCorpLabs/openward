@@ -274,7 +274,7 @@ class _ReconnectBannerState extends ConsumerState<ReconnectBanner> {
                 OutlinedButton(
                   onPressed: s.start,
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 28),
+                    minimumSize: Size(0, OwSize.control(28)),
                     side: BorderSide(color: c.warnLine),
                   ),
                   child: Text(l.retryNow),

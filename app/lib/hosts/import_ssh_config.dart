@@ -220,7 +220,7 @@ class _ImportPickerState extends State<ImportPicker> {
                 label: Text(l.showRest(rest)),
                 style: TextButton.styleFrom(
                   alignment: Alignment.centerLeft,
-                  minimumSize: const Size.fromHeight(38),
+                  minimumSize: Size.fromHeight(OwSize.control(38)),
                 ),
               ),
             ),

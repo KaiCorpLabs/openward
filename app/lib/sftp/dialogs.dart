@@ -249,11 +249,11 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                           child: DropdownButtonFormField<ConflictChoice>(
                             key: ValueKey('conflict.${v.ours.name}'),
                             initialValue: _choices[v.source],
-                            isDense: true,
+                            isDense: OwSize.dense,
                             isExpanded: true,
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
+                            decoration: InputDecoration(
+                              isDense: OwSize.dense,
+                              contentPadding: const EdgeInsets.symmetric(
                                 horizontal: OwSpace.s5,
                                 vertical: OwSpace.s4,
                               ),
@@ -294,7 +294,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                   OutlinedButton(
                     onPressed: () => _all(choice),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 30),
+                      minimumSize: Size(0, OwSize.control(30)),
                       padding: const EdgeInsets.symmetric(
                         horizontal: OwSpace.s5,
                       ),
@@ -588,7 +588,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                         FilteringTextInputFormatter.allow(RegExp('[0-7]')),
                         LengthLimitingTextInputFormatter(4),
                       ],
-                      decoration: const InputDecoration(isDense: true),
+                      decoration: InputDecoration(isDense: OwSize.dense),
                       onChanged: (v) {
                         if (v.length == 3 || v.length == 4) {
                           final keep = v.length == 3;

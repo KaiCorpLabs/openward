@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart' show touchFirst;
 import '../identities/identities.dart' show certificatePill;
 import '../l10n/l10n.dart';
 import '../src/rust/api/keychain.dart';
@@ -109,8 +110,9 @@ class _KeysPageState extends ConsumerState<KeysPage> {
           OwPageHeader(
             title: l.keys,
             intro: l.keysIntro,
-            action: Row(
-              mainAxisSize: MainAxisSize.min,
+            action: Wrap(
+              spacing: OwSpace.s4,
+              runSpacing: OwSpace.s4,
               children: [
                 OutlinedButton.icon(
                   key: const ValueKey('keys.import'),
@@ -119,7 +121,6 @@ class _KeysPageState extends ConsumerState<KeysPage> {
                   icon: const Icon(Icons.file_download_outlined, size: 16),
                   label: Text(l.importKeyAction),
                 ),
-                const SizedBox(width: 8),
                 FilledButton.icon(
                   key: const ValueKey('keys.new'),
                   onPressed: () async =>
@@ -183,7 +184,8 @@ class _KeysPageState extends ConsumerState<KeysPage> {
     );
   }
 
-  static const _widths = [1.5, 1.9, 0.9, 1.2, 0.8];
+  // The last one, in 320 of width, a button for a finger.
+  List<double> get _widths => [1.5, 1.9, 0.9, 1.2, touchFirst ? 0.95 : 0.8];
 
   Widget _row(BuildContext context, SshKey k) {
     final c = context.ow.colors;
@@ -298,7 +300,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
               key: ValueKey('key.copy.${k.name}'),
               tooltip: l.copyPublicKey,
               iconSize: 15,
-              visualDensity: VisualDensity.compact,
+              visualDensity: OwSize.density,
               icon: const Icon(Icons.copy_outlined),
               onPressed: () => _copy(k),
             ),
@@ -306,7 +308,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
               key: ValueKey('key.upload.${k.name}'),
               tooltip: l.installKeyAction,
               iconSize: 15,
-              visualDensity: VisualDensity.compact,
+              visualDensity: OwSize.density,
               icon: const Icon(Icons.cloud_upload_outlined),
               onPressed: () => _upload(k),
             ),
@@ -335,7 +337,11 @@ class _KeysPageState extends ConsumerState<KeysPage> {
                     (l.vaultStoreKey, () => storeKeyInVault(context, ref, k)),
                   (l.deleteEllipsis, () => deleteKey(context, ref, k)),
                 ])
-                  PopupMenuItem(value: action, height: 36, child: Text(text)),
+                  PopupMenuItem(
+                    value: action,
+                    height: OwSize.control(36),
+                    child: Text(text),
+                  ),
               ],
             ),
           ],

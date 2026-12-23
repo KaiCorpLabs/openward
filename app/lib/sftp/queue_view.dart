@@ -1,11 +1,14 @@
 // The transfer queue: a strip under the browser, the list when opened, and
 // a mark in the tab bar while anything moves.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
+import '../core/platform.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
 import '../ui/tokens.dart';
@@ -171,7 +174,7 @@ class _SmallButton extends StatelessWidget {
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 28),
+        minimumSize: Size(0, OwSize.control(28)),
         padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
         textStyle: smallButtonText(context),
         foregroundColor: accent ? c.accentText : null,
@@ -197,6 +200,14 @@ class QueueView extends ConsumerWidget {
       listenable: queue,
       builder: (context, _) {
         if (queue.jobs.isEmpty) return const SizedBox.shrink();
+        // A phone on its side, or a small one, has no height for both: the
+        // queue goes over the files.
+        if (compactLayout(context) && MediaQuery.sizeOf(context).height < 640) {
+          return _QueueStrip(
+            queue: queue,
+            onOpen: () => _showQueue(context, queue),
+          );
+        }
         return open
             ? QueuePanel(queue: queue, onHide: onToggle)
             : _QueueStrip(queue: queue, onOpen: onToggle);
@@ -205,6 +216,17 @@ class QueueView extends ConsumerWidget {
   }
 }
 
+Future<void> _showQueue(BuildContext context, TransferQueue queue) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: SizedBox(width: 760, child: QueuePanel(queue: queue)),
+      ),
+    );
+
+/// Narrower than this the queue goes in more lines: a phone's.
+const _narrowQueue = 600.0;
+
 class _QueueStrip extends StatelessWidget {
   const _QueueStrip({required this.queue, required this.onOpen});
 
@@ -212,7 +234,12 @@ class _QueueStrip extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) =>
+        _strip(context, narrow: box.maxWidth < _narrowQueue),
+  );
+
+  Widget _strip(BuildContext context, {required bool narrow}) {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
@@ -220,77 +247,91 @@ class _QueueStrip extends StatelessWidget {
         .where((j) => j.state == TransferState.running)
         .firstOrNull;
     final progress = queue.progress;
+    final bar = progress == null
+        ? null
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(ow.shape.radiusSmall),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: c.sunken,
+              color: c.accent,
+            ),
+          );
+    final now = running == null
+        ? null
+        : Text(
+            '${running.name} · ${jobStatus(l, running)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: monoStyle(context, color: c.textMuted),
+          );
+    // The button at the end of the row: what is left of it takes the
+    // rest, so the button never floats in the middle.
+    final line = Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              Icon(Icons.swap_vert, size: 16, color: c.accentText),
+              const SizedBox(width: 10),
+              Text(
+                l.transfers,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  queueSummary(l, queue.jobs),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c.textMuted),
+                ),
+              ),
+              if (bar != null && !narrow) ...[
+                const SizedBox(width: 12),
+                SizedBox(width: 200, child: bar),
+              ],
+              if (now != null && !narrow) ...[
+                const SizedBox(width: 12),
+                Flexible(flex: 2, child: now),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        _SmallButton(
+          l.showQueue,
+          key: const ValueKey('queue.open'),
+          onPressed: onOpen,
+        ),
+      ],
+    );
     return Container(
-      height: 44,
+      height: narrow ? null : 44,
       margin: const EdgeInsets.fromLTRB(OwSpace.s4, 0, OwSpace.s4, OwSpace.s4),
-      padding: const EdgeInsets.fromLTRB(OwSpace.s6, 0, OwSpace.s4, 0),
+      padding: EdgeInsets.fromLTRB(
+        OwSpace.s6,
+        0,
+        OwSpace.s4,
+        narrow && (bar != null || now != null) ? OwSpace.s4 : 0,
+      ),
       decoration: BoxDecoration(
         color: c.surface,
         border: Border.all(color: c.border),
         borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
       ),
-      // The button at the end of the row: what is left of it takes the
-      // rest, so the button never floats in the middle.
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(
+      child: narrow
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.swap_vert, size: 16, color: c.accentText),
-                const SizedBox(width: 10),
-                Text(
-                  l.transfers,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    queueSummary(l, queue.jobs),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: c.textMuted),
-                  ),
-                ),
-                if (progress != null) ...[
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 200,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        context.ow.shape.radiusSmall,
-                      ),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 6,
-                        backgroundColor: c.sunken,
-                        color: c.accent,
-                      ),
-                    ),
-                  ),
-                ],
-                if (running != null) ...[
-                  const SizedBox(width: 12),
-                  Flexible(
-                    flex: 2,
-                    child: Text(
-                      '${running.name} · ${jobStatus(l, running)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: monoStyle(context, color: c.textMuted),
-                    ),
-                  ),
-                ],
+                line,
+                ?bar,
+                if (now != null) ...[const SizedBox(height: 4), now],
               ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          _SmallButton(
-            l.showQueue,
-            key: const ValueKey('queue.open'),
-            onPressed: onOpen,
-          ),
-        ],
-      ),
+            )
+          : line,
     );
   }
 }
@@ -305,12 +346,30 @@ class QueuePanel extends StatelessWidget {
   final VoidCallback? onHide;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) =>
+        _panel(context, narrow: box.maxWidth < _narrowQueue),
+  );
+
+  Widget _panel(BuildContext context, {required bool narrow}) {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
+    final buttons = [
+      if (queue.moving > 0) _SmallButton(l.pauseAll, onPressed: queue.pauseAll),
+      if (queue.jobs.any((j) => j.finished))
+        _SmallButton(
+          l.clearFinished,
+          key: const ValueKey('queue.clear'),
+          onPressed: queue.clearFinished,
+        ),
+      if (onHide != null) _SmallButton(l.hideQueue, onPressed: onHide),
+    ];
     return Container(
-      height: 280,
+      height: math.min(
+        280,
+        MediaQuery.sizeOf(context).height - 2 * OwSpace.s24,
+      ),
       margin: const EdgeInsets.fromLTRB(OwSpace.s4, 0, OwSpace.s4, OwSpace.s4),
       decoration: BoxDecoration(
         color: c.surface,
@@ -344,28 +403,29 @@ class QueuePanel extends StatelessWidget {
                     style: TextStyle(color: c.textMuted),
                   ),
                 ),
-                if (queue.moving > 0) ...[
-                  _SmallButton(l.pauseAll, onPressed: queue.pauseAll),
-                  const SizedBox(width: 6),
-                ],
-                if (queue.jobs.any((j) => j.finished)) ...[
-                  _SmallButton(
-                    l.clearFinished,
-                    key: const ValueKey('queue.clear'),
-                    onPressed: queue.clearFinished,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                if (onHide != null)
-                  _SmallButton(l.hideQueue, onPressed: onHide),
+                if (!narrow)
+                  for (final b in buttons) ...[const SizedBox(width: 6), b],
               ],
             ),
           ),
+          if (narrow && buttons.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OwSpace.s6,
+                0,
+                OwSpace.s4,
+                OwSpace.s4,
+              ),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(spacing: 6, children: buttons),
+              ),
+            ),
           Expanded(
             child: ListView.builder(
               itemCount: queue.jobs.length,
               itemBuilder: (context, i) =>
-                  _JobRow(job: queue.jobs[i], queue: queue),
+                  _JobRow(job: queue.jobs[i], queue: queue, narrow: narrow),
             ),
           ),
         ],
@@ -375,10 +435,13 @@ class QueuePanel extends StatelessWidget {
 }
 
 class _JobRow extends StatelessWidget {
-  const _JobRow({required this.job, required this.queue});
+  const _JobRow({required this.job, required this.queue, required this.narrow});
 
   final TransferView job;
   final TransferQueue queue;
+
+  /// One thing under another instead of beside it.
+  final bool narrow;
 
   @override
   Widget build(BuildContext context) {
@@ -396,6 +459,95 @@ class _JobRow extends StatelessWidget {
         ? j.done / j.total
         : null;
     final note = jobNote(l, j);
+    final icon = Tooltip(
+      message: up ? l.upload : l.download,
+      child: Icon(
+        up ? Icons.arrow_upward : Icons.arrow_downward,
+        size: 16,
+        color: tone,
+      ),
+    );
+    final what = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          j.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w500),
+        ),
+        Text(
+          jobRoute(l, j),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: monoStyle(context, size: 12, color: c.textSubtle),
+        ),
+      ],
+    );
+    final status = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          jobStatus(l, j),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: OwText.small,
+            color: j.state == TransferState.failed ? c.danger : c.text,
+          ),
+        ),
+        if (note != null)
+          Tooltip(
+            message: note,
+            child: Text(
+              note,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: OwText.small, color: c.warn),
+            ),
+          ),
+        if (progress != null)
+          Padding(
+            padding: const EdgeInsets.only(top: OwSpace.s3),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(context.ow.shape.radiusSmall),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 4,
+                backgroundColor: c.sunken,
+                color: c.accent,
+              ),
+            ),
+          ),
+      ],
+    );
+    final buttons = Wrap(
+      spacing: 6,
+      children: [
+        if (j.moving) _SmallButton(l.pause, onPressed: () => queue.pause(j.id)),
+        if (j.state == TransferState.failed &&
+            j.error?.kind == FileErrorKind.other)
+          _SmallButton(
+            l.details,
+            onPressed: () => showErrorDetails(context, j.error!),
+          ),
+        if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty)
+          _SmallButton(
+            l.uncopiedShow,
+            onPressed: () => showUncopied(context, j),
+          ),
+        if (j.state == TransferState.paused || j.state == TransferState.failed)
+          _SmallButton(
+            l.resume,
+            accent: true,
+            onPressed: () => queue.resume(j.id),
+          ),
+        if (!j.finished)
+          _SmallButton(l.cancel, onPressed: () => queue.cancel(j.id))
+        else
+          _SmallButton(l.remove, onPressed: () => queue.remove(j.id)),
+      ],
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(
         OwSpace.s6,
@@ -407,109 +559,31 @@ class _JobRow extends StatelessWidget {
         border: Border(top: BorderSide(color: c.border)),
       ),
       child: Row(
+        crossAxisAlignment: narrow
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
-          Tooltip(
-            message: up ? l.upload : l.download,
-            child: Icon(
-              up ? Icons.arrow_upward : Icons.arrow_downward,
-              size: 16,
-              color: tone,
-            ),
-          ),
+          icon,
           const SizedBox(width: 12),
-          Expanded(
-            flex: 5,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  j.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
-                ),
-                Text(
-                  jobRoute(l, j),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: monoStyle(context, size: 12, color: c.textSubtle),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            flex: 6,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  jobStatus(l, j),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: OwText.small,
-                    color: j.state == TransferState.failed ? c.danger : c.text,
-                  ),
-                ),
-                if (note != null)
-                  Tooltip(
-                    message: note,
-                    child: Text(
-                      note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: OwText.small, color: c.warn),
-                    ),
-                  ),
-                if (progress != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: OwSpace.s3),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        context.ow.shape.radiusSmall,
-                      ),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 4,
-                        backgroundColor: c.sunken,
-                        color: c.accent,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Wrap(
-            spacing: 6,
-            children: [
-              if (j.moving)
-                _SmallButton(l.pause, onPressed: () => queue.pause(j.id)),
-              if (j.state == TransferState.failed &&
-                  j.error?.kind == FileErrorKind.other)
-                _SmallButton(
-                  l.details,
-                  onPressed: () => showErrorDetails(context, j.error!),
-                ),
-              if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty)
-                _SmallButton(
-                  l.uncopiedShow,
-                  onPressed: () => showUncopied(context, j),
-                ),
-              if (j.state == TransferState.paused ||
-                  j.state == TransferState.failed)
-                _SmallButton(
-                  l.resume,
-                  accent: true,
-                  onPressed: () => queue.resume(j.id),
-                ),
-              if (!j.finished)
-                _SmallButton(l.cancel, onPressed: () => queue.cancel(j.id))
-              else
-                _SmallButton(l.remove, onPressed: () => queue.remove(j.id)),
-            ],
-          ),
+          if (narrow)
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  what,
+                  const SizedBox(height: 4),
+                  status,
+                  Align(alignment: Alignment.centerRight, child: buttons),
+                ],
+              ),
+            )
+          else ...[
+            Expanded(flex: 5, child: what),
+            const SizedBox(width: 14),
+            Expanded(flex: 6, child: status),
+            const SizedBox(width: 12),
+            buttons,
+          ],
         ],
       ),
     );
@@ -543,14 +617,9 @@ class TransferIndicator extends ConsumerWidget {
             message: '${l.transfers}: ${queueSummary(l, queue.jobs)}',
             child: OutlinedButton.icon(
               key: const ValueKey('queue.indicator'),
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (context) => Dialog(
-                  child: SizedBox(width: 760, child: QueuePanel(queue: queue)),
-                ),
-              ),
+              onPressed: () => _showQueue(context, queue),
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 28),
+                minimumSize: Size(0, OwSize.control(28)),
                 padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
                 foregroundColor: failed ? c.danger : c.accentText,
                 backgroundColor: failed ? c.dangerSoft : c.accentSoft,

@@ -2572,6 +2572,17 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get linkSheetTitle => '¿Abrir este enlace?';
+
+  @override
+  String linkSheetMisleads(String text) {
+    return 'Cuidado: el texto dice «$text», pero lleva a otro sitio.';
+  }
+
+  @override
+  String get linkOpen => 'Abrir';
+
+  @override
   String linkNotOpened(String scheme) {
     return 'Los enlaces «$scheme:» no se abren desde el terminal.';
   }
@@ -6985,6 +6996,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get vaultBiometricAndroid => 'Huella o rostro';
+
+  @override
+  String mobileSaveFailed(String name) {
+    return 'No se ha podido guardar $name ahí.';
+  }
+
+  @override
+  String mobileSavedTo(String name) {
+    return 'Guardado: $name.';
+  }
 
   @override
   String get mobileSaveTo => 'Guardar en…';

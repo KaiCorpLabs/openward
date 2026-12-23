@@ -463,7 +463,9 @@ class _HomeState extends ConsumerState<Home> {
     );
     // Over both layouts: a phone on its side and a tablet have the window's,
     // and its sessions need keeping just the same.
-    return Device.mobile ? SessionKeeper(child: window) : window;
+    return Device.mobile
+        ? SessionKeeper(scaffold: _scaffold, child: window)
+        : window;
   }
 
   Widget _home(BuildContext context) {
@@ -504,68 +506,80 @@ class _HomeState extends ConsumerState<Home> {
         child: Announcer(
           child: Scaffold(
             backgroundColor: ow.colors.window,
-            body: Stack(
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Tab goes through the sidebar, then the tabs and what they show.
-                    if (mode == SidebarMode.open) ...[
-                      SizedBox(
-                        width: width,
+            // A tablet's own bars; a computer has none.
+            body: SafeArea(
+              top: Device.mobile,
+              bottom: Device.mobile,
+              left: Device.mobile,
+              right: Device.mobile,
+              child: Stack(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Tab goes through the sidebar, then the tabs and what they show.
+                      if (mode == SidebarMode.open) ...[
+                        SizedBox(
+                          width: width,
+                          child: FocusTraversalGroup(
+                            child: Sidebar(searchFocus: _search),
+                          ),
+                        ),
+                        _SidebarEdge(line: !ow.shape.pills),
+                      ] else if (mode == SidebarMode.rail) ...[
+                        SizedBox(
+                          width: railWidth,
+                          child: FocusTraversalGroup(
+                            child: SidebarRail(onSearch: _palette),
+                          ),
+                        ),
+                        if (!ow.shape.pills)
+                          VerticalDivider(
+                            width: 1,
+                            thickness: 1,
+                            color: ow.colors.border,
+                          ),
+                      ],
+                      Expanded(
                         child: FocusTraversalGroup(
-                          child: Sidebar(searchFocus: _search),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TabStrip(leading: _leading(mode)),
+                              Expanded(child: _content(current)),
+                              // A tablet's keyboard lacks them too.
+                              ?_keyBar(current),
+                            ],
+                          ),
                         ),
                       ),
-                      _SidebarEdge(line: !ow.shape.pills),
-                    ] else if (mode == SidebarMode.rail) ...[
-                      SizedBox(
-                        width: railWidth,
-                        child: FocusTraversalGroup(
-                          child: SidebarRail(onSearch: _palette),
-                        ),
-                      ),
-                      if (!ow.shape.pills)
-                        VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          color: ow.colors.border,
-                        ),
                     ],
-                    Expanded(
-                      child: FocusTraversalGroup(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TabStrip(leading: _leading(mode)),
-                            Expanded(child: _content(current)),
-                          ],
+                  ),
+                  if (mode == SidebarMode.hidden && !peek)
+                    const Positioned(
+                      left: 0,
+                      top: topBarHeight,
+                      bottom: 0,
+                      width: 5,
+                      child: _PeekEdge(),
+                    ),
+                  if (peek && mode != SidebarMode.open)
+                    Positioned(
+                      left: 0,
+                      top: topBarHeight,
+                      bottom: 0,
+                      width: width,
+                      child: _Peek(
+                        child: FocusTraversalGroup(
+                          child: Sidebar(
+                            searchFocus: _search,
+                            overWindow: true,
+                          ),
                         ),
                       ),
                     ),
-                  ],
-                ),
-                if (mode == SidebarMode.hidden && !peek)
-                  const Positioned(
-                    left: 0,
-                    top: topBarHeight,
-                    bottom: 0,
-                    width: 5,
-                    child: _PeekEdge(),
-                  ),
-                if (peek && mode != SidebarMode.open)
-                  Positioned(
-                    left: 0,
-                    top: topBarHeight,
-                    bottom: 0,
-                    width: width,
-                    child: _Peek(
-                      child: FocusTraversalGroup(
-                        child: Sidebar(searchFocus: _search, overWindow: true),
-                      ),
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -593,11 +607,24 @@ class _HomeState extends ConsumerState<Home> {
     null => const StartPage(),
   };
 
+  /// The system's keyboard takes part of the window. Asked here: under the
+  /// Scaffold, which makes room for it, nothing is told. Called while
+  /// building.
+  bool get _keyboardUp => MediaQuery.viewInsetsOf(context).bottom > 0;
+
+  /// Under a session, the keys that the keyboard of a phone or a tablet
+  /// lacks. Called while building.
+  Widget? _keyBar(OpenTab? current) {
+    if (!Device.mobile || current is! SessionTab) return null;
+    final session = ref.watch(tabsProvider.select((s) => s.currentSession));
+    if (session == null) return null;
+    return KeyBar(controller: session, keyboard: _keyboardUp);
+  }
+
   /// The phone's: the hosts in a drawer, the tabs behind the title, and
   /// under a session the keys its keyboard lacks.
   Widget _compact(OpenTab? current) {
     final ow = context.ow;
-    final session = ref.watch(tabsProvider.select((s) => s.currentSession));
     return CallbackShortcuts(
       bindings: _shortcuts(),
       child: KeepFocus(
@@ -620,13 +647,20 @@ class _HomeState extends ConsumerState<Home> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  MobileTopBar(
-                    onMenu: () => _scaffold.currentState?.openDrawer(),
-                    onSearch: _palette,
+                  // Typing on a phone on its side: the keyboard leaves some
+                  // 150 of its 360, all of it for the terminal and its keys.
+                  if (!(current is SessionTab &&
+                      _keyboardUp &&
+                      shortLayout(context)))
+                    MobileTopBar(
+                      onMenu: () => _scaffold.currentState?.openDrawer(),
+                      onSearch: _palette,
+                    ),
+                  Expanded(
+                    key: const ValueKey('mobile.content'),
+                    child: _content(current),
                   ),
-                  Expanded(child: _content(current)),
-                  if (current is SessionTab && session != null)
-                    KeyBar(controller: session),
+                  ?_keyBar(current),
                 ],
               ),
             ),

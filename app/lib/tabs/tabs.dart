@@ -84,7 +84,7 @@ class TabsState {
 
   final List<OpenTab> tabs;
 
-  /// Index into [tabs]; -1 when there are none.
+  /// Index into [tabs]; -1 for the start page, as when there are none.
   final int active;
 
   OpenTab? get current =>
@@ -609,9 +609,11 @@ class TabsNotifier extends Notifier<TabsState> {
     }
     var active = state.active;
     if (index < active || active >= tabs.length) active--;
+    // With the start page in front (a phone's list of tabs closes them from
+    // there), it stays.
     state = TabsState(
       tabs,
-      tabs.isEmpty ? -1 : active.clamp(0, tabs.length - 1),
+      tabs.isEmpty || state.active < 0 ? -1 : active.clamp(0, tabs.length - 1),
     );
   }
 
@@ -686,13 +688,16 @@ class TabsNotifier extends Notifier<TabsState> {
     HostView? host,
     QuickTarget? target,
     bool reuse = false,
-  }) => _start(
-    host != null
-        ? _controller(label: host.label, hostId: host.id, reuse: reuse)
-        : target != null
-        ? _controller(label: target.label, target: target)
-        : _controller(label: _localLabel),
-  );
+  }) {
+    assert(host != null || target != null || Device.localTerminal);
+    return _start(
+      host != null
+          ? _controller(label: host.label, hostId: host.id, reuse: reuse)
+          : target != null
+          ? _controller(label: target.label, target: target)
+          : _controller(label: _localLabel),
+    );
+  }
 
   /// Adds tabs put together elsewhere, after the open ones, with `front`
   /// in front.
@@ -730,13 +735,14 @@ class TabsNotifier extends Notifier<TabsState> {
   }
 
   /// Opens a session in a pane that asked: a saved host, an address, or
-  /// (neither) a local shell.
+  /// (neither) a local shell, where this device has one.
   void fillPane(
     SessionTab tab,
     Pane pane, {
     HostView? host,
     QuickTarget? target,
   }) {
+    if (host == null && target == null && !Device.localTerminal) return;
     final c = startSession(host: host, target: target);
     tab.panes.fill(pane, c);
     _refresh();

@@ -25,38 +25,51 @@ class OwPageHeader extends StatelessWidget {
   /// The intro's measure: lines a reader can follow.
   static const introWidth = 680.0;
 
+  /// Where the title and the action no longer fit side by side.
+  static const _narrow = 480.0;
+
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: introWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (intro case final intro?) ...[
-                    const SizedBox(height: 4),
-                    Text(intro, style: TextStyle(color: c.textMuted)),
-                  ],
-                ],
-              ),
+    final heading = Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: introWidth),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
             ),
-          ),
+            if (intro case final intro?) ...[
+              const SizedBox(height: 4),
+              Text(intro, style: TextStyle(color: c.textMuted)),
+            ],
+          ],
         ),
-        if (action case final action?) ...[const SizedBox(width: 16), action],
-      ],
+      ),
+    );
+    final action = this.action;
+    if (action == null) return heading;
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < _narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                const SizedBox(height: OwSpace.s4),
+                action,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: heading),
+                const SizedBox(width: 16),
+                action,
+              ],
+            ),
     );
   }
 }
@@ -170,7 +183,7 @@ class OwFilterField extends StatelessWidget {
       onChanged: onChanged,
       style: style ?? const TextStyle(fontSize: 13),
       decoration: InputDecoration(
-        isDense: true,
+        isDense: OwSize.dense,
         hintText: hint,
         hintStyle: TextStyle(fontSize: 13, color: c.textSubtle),
         prefixIcon: Icon(Icons.search, size: 16, color: c.textSubtle),
@@ -361,7 +374,7 @@ ButtonStyle compactButtonStyle(
 }) {
   final c = context.ow.colors;
   return OutlinedButton.styleFrom(
-    minimumSize: const Size(0, 28),
+    minimumSize: Size(0, OwSize.control(28)),
     visualDensity: VisualDensity.standard,
     padding: const EdgeInsets.symmetric(horizontal: 10),
     textStyle: smallButtonText(context),

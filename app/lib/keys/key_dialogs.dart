@@ -828,7 +828,7 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
               onChanged: (_) => setState(() => _selected = 0),
               onSubmitted: (_) => go(),
               decoration: InputDecoration(
-                isDense: true,
+                isDense: OwSize.dense,
                 hintText: l.installKeySearch,
                 prefixIcon: Icon(Icons.search, size: 16, color: c.textSubtle),
               ),
