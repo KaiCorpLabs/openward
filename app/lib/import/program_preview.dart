@@ -574,6 +574,15 @@ class _PreviewState extends State<_Preview> {
                         l.previewSaveKey(k.saveAs),
                         style: const TextStyle(fontSize: OwText.small),
                       ),
+                      subtitle: k.encrypted
+                          ? null
+                          : Text(
+                              l.previewKeyUnencrypted,
+                              style: TextStyle(
+                                fontSize: OwText.small,
+                                color: c.warn,
+                              ),
+                            ),
                     ),
                   ),
               ],

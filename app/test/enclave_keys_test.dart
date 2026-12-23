@@ -24,6 +24,7 @@ const key = SshKey(
   hasPublic: true,
   certificate: false,
   usedBy: [],
+  damaged: false,
 );
 
 class Core extends FakeOpenWard {

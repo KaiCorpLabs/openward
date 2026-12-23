@@ -101,6 +101,7 @@ ProgramReport _report(int hosts) => ProgramReport(
   knownHosts: 0,
   skipped: 0,
   savedKeys: const [],
+  exposedKeys: const [],
   withoutKey: const [],
   warnings: const [],
 );

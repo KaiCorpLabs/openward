@@ -312,6 +312,14 @@ impl Files {
 }
 const LOCAL_DOCUMENTS: &[&str] = &["history", "recent", "ssh_sessions"];
 const DOCUMENT_SUFFIXES: &[&str] = &[".json", ".json.tmp", ".json.bad"];
+/// Every file a document may be in.
+pub(crate) fn document_files() -> impl Iterator<Item = String> {
+    LOCAL_DOCUMENTS.iter().flat_map(|name| {
+        DOCUMENT_SUFFIXES
+            .iter()
+            .map(move |suffix| format!("{name}{suffix}"))
+    })
+}
 
 /// Leaves the file at `path` encrypted and checked, if there is one.
 fn admit(path: &Path, name: &str, key: &LocalKey) -> io::Result<()> {

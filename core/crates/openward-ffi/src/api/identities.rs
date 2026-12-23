@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::UNIX_EPOCH;
 
 use flutter_rust_bridge::frb;
-use openward_app::keys::{KeyInfo, KeyState, key_info};
+use openward_app::keys::{KeyInfo, KeyState, StoredKeys, key_info};
 use openward_app::vault::proto::{Agent, Data, Identity, ItemId, UseIdentity};
 use openward_app::vault::{Origin, Vault};
 
@@ -44,6 +44,8 @@ pub enum KeyStateKind {
     NoPublicHalf,
     /// The path names `%h`, `%r`…: one file per host.
     PerHost,
+    /// In the vault, and cannot be read.
+    Damaged,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +62,8 @@ pub struct CertView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyView {
     pub path: String,
+    /// What a key kept in the vault or in the Secure Enclave is called.
+    pub name: Option<String>,
     pub state: KeyStateKind,
     pub algorithm: Option<String>,
     pub fingerprint: Option<String>,
@@ -160,11 +164,13 @@ fn apply(spec: &IdentitySpec, i: &mut Identity) {
 fn key_view(path: &str, k: KeyInfo) -> KeyView {
     KeyView {
         path: path.to_owned(),
+        name: k.name,
         state: match k.state {
             KeyState::Found => KeyStateKind::Found,
             KeyState::Missing => KeyStateKind::Missing,
             KeyState::NoPublicHalf => KeyStateKind::NoPublicHalf,
             KeyState::PerHost => KeyStateKind::PerHost,
+            KeyState::Damaged => KeyStateKind::Damaged,
         },
         algorithm: k.algorithm,
         fingerprint: k.fingerprint,
@@ -232,61 +238,33 @@ impl OpenWard {
         }
     }
 
-    fn inspect_identity(&self, mut view: IdentityView) -> IdentityView {
+    fn inspect_identity(&self, stored: &StoredKeys, mut view: IdentityView) -> IdentityView {
+        let certificates = &view.spec.certificate_files;
         view.keys = view
             .spec
             .identity_files
             .iter()
-            .map(|p| {
-                if openward_app::enclave::reference(std::path::Path::new(p)).is_some() {
-                    return key_view(p, self.enclave_key_info(p));
-                }
-                key_view(
-                    p,
-                    key_info(self.app.local(), p, &view.spec.certificate_files),
-                )
-            })
+            .map(|p| key_view(p, key_info(self.app.local(), stored, p, certificates)))
             .collect();
         view
-    }
-
-    fn enclave_key_info(&self, path: &str) -> KeyInfo {
-        match openward_app::enclave::list(&self.app.vault())
-            .into_iter()
-            .find(|k| k.path == path)
-        {
-            Some(k) => KeyInfo {
-                state: KeyState::Found,
-                algorithm: k.algorithm,
-                fingerprint: k.fingerprint,
-                comment: k.comment,
-                certificate: None,
-            },
-            None => KeyInfo {
-                state: KeyState::Missing,
-                algorithm: None,
-                fingerprint: None,
-                comment: None,
-                certificate: None,
-            },
-        }
     }
 
     /// Every identity, by name.
     pub fn identities(&self) -> Vec<IdentityView> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            let views: Vec<_> = {
+            let (views, stored): (Vec<_>, _) = {
                 let vault = self.app.vault();
-                vault
+                let views = vault
                     .identities()
                     .into_iter()
                     .map(|(iid, i)| self.identity_view(&vault, iid, i))
-                    .collect()
+                    .collect();
+                (views, StoredKeys::of(&vault))
             };
             views
                 .into_iter()
-                .map(|view| self.inspect_identity(view))
+                .map(|view| self.inspect_identity(&stored, view))
                 .collect()
         })
         .unwrap_or_default()
@@ -296,12 +274,12 @@ impl OpenWard {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             let iid = super::vault::id(&id)?;
-            let view = {
+            let (view, stored) = {
                 let vault = self.app.vault();
                 let i = vault.identity(iid)?;
-                self.identity_view(&vault, iid, i)
+                (self.identity_view(&vault, iid, i), StoredKeys::of(&vault))
             };
-            Ok(self.inspect_identity(view))
+            Ok(self.inspect_identity(&stored, view))
         })?
     }
 
@@ -340,33 +318,11 @@ impl OpenWard {
     ) -> Result<KeyView, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            if openward_app::enclave::reference(std::path::Path::new(&path)).is_some() {
-                return key_view(&path, self.enclave_key_info(&path));
-            }
-            if openward_app::vault_keys::reference(std::path::Path::new(&path)).is_some() {
-                let found = openward_app::vault_keys::list(&self.app.vault())
-                    .into_iter()
-                    .find(|k| k.path == path);
-                let info = match found {
-                    Some(k) => openward_app::keys::KeyInfo {
-                        state: openward_app::keys::KeyState::Found,
-                        algorithm: k.algorithm,
-                        fingerprint: k.fingerprint,
-                        comment: k.comment,
-                        certificate: None,
-                    },
-                    None => openward_app::keys::KeyInfo {
-                        state: openward_app::keys::KeyState::Missing,
-                        algorithm: None,
-                        fingerprint: None,
-                        comment: None,
-                        certificate: None,
-                    },
-                };
-                key_view(&path, info)
-            } else {
-                key_view(&path, key_info(self.app.local(), &path, &certificate_files))
-            }
+            let stored = StoredKeys::of(&self.app.vault());
+            key_view(
+                &path,
+                key_info(self.app.local(), &stored, &path, &certificate_files),
+            )
         })
         .map_err(Into::into)
     }

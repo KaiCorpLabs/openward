@@ -12,8 +12,10 @@ KeyView key(
   String? algorithm = 'Ed25519',
   String? fingerprint = 'SHA256:4vQmTx9Zk0sPq2LwE1Yh7cRbNnLk2c',
   String? comment = 'ana@laptop',
+  String? name,
 }) => KeyView(
   path: path,
+  name: name,
   state: state,
   algorithm: algorithm,
   fingerprint: fingerprint,
@@ -83,6 +85,37 @@ void main() {
         identity(keys: [key('~/.ssh/gone', state: KeyStateKind.missing)]),
       ).single.path,
       '~/.ssh/gone',
+    );
+  });
+
+  /// DS-134: `vault:<id>` is not something to copy, nor to read.
+  test('a key kept in the vault goes by its name, never by its reference', () {
+    const inVault = 'vault:019a7ed0-c040-73a6-a9ca-cd0680665dce';
+    const inEnclave = 'enclave:019a7ed0-c040-73a6-a9ca-cd0680665dce';
+    final named = identity(
+      files: [inVault],
+      keys: [key(inVault, name: 'despliegue')],
+    );
+    expect(identitySummary(l, named), 'deploy · despliegue');
+    for (final path in [inVault, inEnclave]) {
+      for (final state in [KeyStateKind.missing, KeyStateKind.damaged]) {
+        final gone = key(path, state: state);
+        final i = identity(files: [path], keys: [gone], hostCount: 2);
+        expect(missingKeys(i), [gone]);
+        final said = [
+          identitySummary(l, i),
+          identityNote(l, i),
+          keyDetail(l, gone),
+          keyWarning(l, gone, i.hostCount),
+        ].join('\n');
+        expect(said, isNot(contains('019a7ed0')));
+        expect(said, isNot(contains('en este equipo')));
+        expect(said, contains('distinta'));
+      }
+    }
+    expect(
+      keyWarning(l, key('~/.ssh/gone', state: KeyStateKind.missing), 1),
+      startsWith('~/.ssh/gone no está en este equipo'),
     );
   });
 

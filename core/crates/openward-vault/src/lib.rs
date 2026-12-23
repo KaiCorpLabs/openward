@@ -19,6 +19,7 @@ mod recovery;
 mod secrets;
 mod store;
 pub use quarantine::{Damage, SetAside};
+pub use recovery::{CredentialUpdate, Credentials, PasswordCost, PasswordProof};
 pub use secrets::{Secret, SecretInfo, SecretKind};
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -121,6 +122,13 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+/// Keeps every OpenWard, this one too, from opening a vault while it lives.
+pub struct Held(#[allow(dead_code)] store::ProcessLock);
+/// Takes the lock of the vault at `path`, whether there is one or not.
+pub fn hold(path: &Path) -> Result<Held> {
+    Ok(Held(store::locking(&store::literal(path)?)?))
+}
+
 impl Vault {
     pub fn open_locked(path: &Path) -> Result<LockedVault> {
         Ok(LockedVault {
@@ -149,7 +157,7 @@ impl Vault {
         Ok(!self.is_encrypted()
             && self
                 .store
-                .metadata("plaintext_opt_in_v1")?
+                .metadata(store::PLAINTEXT_CHOSEN)?
                 .is_some_and(|v| v.as_slice() == [1]))
     }
     pub fn choose_plaintext(&self) -> Result<()> {
@@ -157,8 +165,8 @@ impl Vault {
             return Err(Error::Invalid("the vault is already encrypted"));
         }
         self.store.conn.execute(
-            "INSERT OR REPLACE INTO meta (key,value) VALUES ('plaintext_opt_in_v1',x'01')",
-            [],
+            "INSERT OR REPLACE INTO meta (key,value) VALUES (?1,x'01')",
+            [store::PLAINTEXT_CHOSEN],
         )?;
         Ok(())
     }
@@ -611,7 +619,8 @@ impl Vault {
     /// Deletes an item. What was inside a deleted group moves up to that
     /// group's parent. A host that other hosts jump through cannot be
     /// deleted until they stop using it; its tunnels go with it. The hosts
-    /// and groups that used a deleted identity go back to inheriting one.
+    /// and groups that used a deleted identity go back to inheriting one,
+    /// and a deleted SSH key is no longer one of anybody's keys.
     pub fn delete(&mut self, id: ItemId) -> Result<()> {
         let mut moved = Vec::new();
         let mut gone = vec![id];
@@ -645,6 +654,35 @@ impl Vault {
                     };
                     if settings.identity == Some(UseIdentity::Id(id)) {
                         settings.identity = None;
+                        item.rev += 1;
+                        item.body.modified = now;
+                        moved.push(item);
+                    }
+                }
+            }
+            Data::Secret(secret) => {
+                if let Some(key) = secrets::key_reference(secret.kind, id) {
+                    let now = now_ms();
+                    for item in self.items.values() {
+                        let mut item = item.clone();
+                        let settings = match &mut item.body.data {
+                            Data::Group(g) => &mut g.settings,
+                            Data::Host(h) => &mut h.settings,
+                            Data::Identity(i) => &mut i.settings,
+                            _ => continue,
+                        };
+                        let Some(files) = &mut settings.identity_files else {
+                            continue;
+                        };
+                        let before = files.len();
+                        files.retain(|f| *f != key);
+                        if files.len() == before {
+                            continue;
+                        }
+                        // With no other, it inherits them again.
+                        if files.is_empty() {
+                            settings.identity_files = None;
+                        }
                         item.rev += 1;
                         item.body.modified = now;
                         moved.push(item);

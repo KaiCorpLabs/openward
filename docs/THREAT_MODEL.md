@@ -23,12 +23,14 @@ Una grabación activa retiene solo su clave propia y continúa con la app bloque
 Una migración incompleta o corrupta conserva datos y deja la app bloqueada.
 
 [D7](../spec/vault-backup-v1.md) añade copias `.owvault` autenticadas, abiertas
-por contraseña o kit, y JSON en claro solo con aviso y contraseña actual.
+por contraseña o kit, o solo por el kit, y JSON en claro solo con aviso y contraseña actual.
 La restauración requiere un destino cifrado vacío, conserva sus propias claves
 y credenciales y rechaza conflictos, archivos alterados y cambios tras la vista
 previa. El JSON es estructuralmente validado pero no autentica su origen.
 Las copias contienen el vault; no incluyen archivos externos ni datos locales
 D6 (historial, recientes y grabaciones). Las copias antiguas mantienen sus factores.
+Una copia que se abre con contraseña permite probar contraseñas sin conexión;
+una «solo kit», no ([§5](#5-garantías-de-la-v04-con-sus-condiciones)).
 
 El [onboarding D8](../spec/vault-onboarding-v1.md) bloquea el acceso al legado
 hasta elegir cómo guardarlo. **Continuar sin cifrar** deja el perfil legible para
@@ -120,6 +122,14 @@ Las contraseñas y frases de paso pueden guardarse con consentimiento explícito
   - No se detecta volver a una copia anterior y entera del vault: sus sobres siguen siendo válidos. Tampoco que falte un ítem. La sync de la v0.5 lo detecta entre equipos, con registros firmados y cursores.
 - **Bloqueada, el núcleo no tiene nada del vault en claro.** Las sesiones abiertas siguen vivas, con sus claves de sesión en memoria, pero no se ven ni se escribe en ellas.
 - **Sin la contraseña, con el kit:** el kit (256 bits) lo abre en cualquier equipo. Quien tenga el kit tiene el vault: se guarda como la contraseña, no junto al equipo.
+- **Una copia `.owvault` es tan fuerte como lo que la abre** ([SG-106](plan/auditoria-0.4-hallazgos.md#sg-106)):
+  - la normal lleva la caja que depende solo de la contraseña. Quien la saque de una nube o de un correo puede probar contraseñas sin conexión y sin límite, al coste de Argon2id con el que se cerró. La app lo dice al exportar;
+  - la «solo kit» no lleva nada que dependa de la contraseña: sin el kit no hay nada que probar. Es la que se recomienda para lo que sale del equipo.
+- **Cambiar la contraseña o el kit no echa a quien ya entró** ([SG-110](plan/auditoria-0.4-hallazgos.md#sg-110)): se vuelven a envolver las mismas claves.
+  - Quien tenga una copia antigua de `vault.db` o un `.owvault`, y la contraseña o el kit de entonces, saca de ahí la clave del vault, que es la de hoy, y con ella abre también una copia reciente.
+  - No hay rotación de claves todavía. Lo que hay es empezar con un vault nuevo, que tiene otras, y restaurar en él una copia; la app guía ese camino y lo dice en los diálogos de contraseña y de kit.
+  - Ni eso protege lo que ya se leyó: las claves SSH y las contraseñas que guardaba el vault se cambian en los servidores.
+  - El vault anterior se queda en el disco, apartado y cifrado como estaba, hasta que se elimina desde la app.
 - **El desbloqueo rápido es tan fuerte como su sistema:**
   - Touch ID y Windows Hello requieren la autenticación del sistema configurada para ese factor. Su funcionamiento físico y firma siguen pendientes en #33. Si no están disponibles, se mantiene la contraseña; no se sustituye silenciosamente por un llavero normal. «Más tarde» es una elección separada y explícita de menor protección;
   - el llavero de Linux se abre con tu sesión, sin biometría. Cualquiera que llegue a tu sesión abierta abre también el vault. Por eso viene apagado, y la app lo explica al encenderlo ([D0-3](#11-decisiones-que-salen-de-d0)).

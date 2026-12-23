@@ -692,6 +692,12 @@ abstract class AppLocalizations {
   /// **'«{label}» se ha quedado sin clave: la suya no está en ~/.ssh.'**
   String checkWithoutKey(String label);
 
+  /// No description provided for @checkKeyExposed.
+  ///
+  /// In es, this message translates to:
+  /// **'{path}: otros usuarios de este equipo pueden leer esta clave. Cambia los permisos del archivo.'**
+  String checkKeyExposed(String path);
+
   /// No description provided for @checkedFingerprint.
   ///
   /// In es, this message translates to:
@@ -1453,6 +1459,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'La usan {who}: seguirán nombrándola y no podrán entrar con ella.'**
   String deleteKeyUsed(String who);
+
+  /// No description provided for @deleteStoredKeyBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borra del vault. No se puede deshacer: si no tienes otra copia, no podrás volver a entrar con ella.'**
+  String get deleteStoredKeyBody;
+
+  /// No description provided for @deleteStoredKeyUsed.
+  ///
+  /// In es, this message translates to:
+  /// **'La usan {who}: dejará de estar entre sus claves.'**
+  String deleteStoredKeyUsed(String who);
 
   /// No description provided for @deleteLocalBody.
   ///
@@ -2294,6 +2312,18 @@ abstract class AppLocalizations {
   /// **'Ya existe: {path}'**
   String fileExists(String path);
 
+  /// No description provided for @forgetCredentialBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borra del vault y no se puede deshacer. La próxima vez que haga falta, tendrás que escribirla.'**
+  String get forgetCredentialBody;
+
+  /// No description provided for @forgetCredentialTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Eliminar «{label}»?'**
+  String forgetCredentialTitle(String label);
+
   /// No description provided for @fileLost.
   ///
   /// In es, this message translates to:
@@ -3056,6 +3086,12 @@ abstract class AppLocalizations {
   /// **'{user} · falta su clave en este equipo'**
   String identityKeyMissingHere(String user);
 
+  /// No description provided for @identityKeyUnusable.
+  ///
+  /// In es, this message translates to:
+  /// **'{user} · su clave no se puede usar'**
+  String identityKeyUnusable(String user);
+
   /// No description provided for @identityNeedsName.
   ///
   /// In es, this message translates to:
@@ -3188,6 +3224,12 @@ abstract class AppLocalizations {
   /// **'Pega una clave privada o elige su archivo. Se guarda como un archivo nuevo en ~/.ssh; el original no cambia.'**
   String get importKeyIntro;
 
+  /// No description provided for @importKeyVaultIntro.
+  ///
+  /// In es, this message translates to:
+  /// **'Pega una clave privada o elige su archivo. Se guarda cifrada en el vault; el original no cambia.'**
+  String get importKeyVaultIntro;
+
   /// No description provided for @importLater.
   ///
   /// In es, this message translates to:
@@ -3301,6 +3343,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Clave añadida en {host}'**
   String installKeyAdded(String host);
+
+  /// No description provided for @installKeyCancelled.
+  ///
+  /// In es, this message translates to:
+  /// **'Cancelado. Si el servidor llegó a guardarla, la clave ya está puesta.'**
+  String get installKeyCancelled;
 
   /// No description provided for @installKeyFailed.
   ///
@@ -3500,6 +3548,12 @@ abstract class AppLocalizations {
   /// **'Guardada en {path}.'**
   String keyAdded(String path);
 
+  /// No description provided for @keyDamaged.
+  ///
+  /// In es, this message translates to:
+  /// **'Dañada: no se puede leer'**
+  String get keyDamaged;
+
   /// No description provided for @keyBackspace.
   ///
   /// In es, this message translates to:
@@ -3566,11 +3620,23 @@ abstract class AppLocalizations {
   /// **'{name} copiada a {path}.'**
   String keyExported(String name, String path);
 
+  /// No description provided for @keyExportedExposed.
+  ///
+  /// In es, this message translates to:
+  /// **'{name} copiada a {path}, pero otros usuarios de este equipo pueden leerla: ese disco no guarda los permisos.'**
+  String keyExportedExposed(String name, String path);
+
   /// No description provided for @keyFailed.
   ///
   /// In es, this message translates to:
   /// **'No se ha podido (más en «Detalles»).'**
   String get keyFailed;
+
+  /// No description provided for @keyFileTooBig.
+  ///
+  /// In es, this message translates to:
+  /// **'Ese archivo es demasiado grande para ser una clave.'**
+  String get keyFileTooBig;
 
   /// No description provided for @keyInKnownHosts.
   ///
@@ -6713,8 +6779,14 @@ abstract class AppLocalizations {
   /// No description provided for @previewSaveKey.
   ///
   /// In es, this message translates to:
-  /// **'Guardarla en {path}, que solo podrás leer tú'**
+  /// **'Guardarla en {path}'**
   String previewSaveKey(String path);
+
+  /// No description provided for @previewKeyUnencrypted.
+  ///
+  /// In es, this message translates to:
+  /// **'No tiene frase de paso: el archivo quedará sin cifrar.'**
+  String get previewKeyUnencrypted;
 
   /// No description provided for @previewSnippets.
   ///
@@ -7183,6 +7255,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Quitar la clave'**
   String get removeKey;
+
+  /// No description provided for @replaceFileBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya hay un archivo en {path}: se perderá lo que tiene.'**
+  String replaceFileBody(String path);
+
+  /// No description provided for @replaceFileTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Reemplazar {name}?'**
+  String replaceFileTitle(String name);
 
   /// No description provided for @removeTag.
   ///
@@ -10334,6 +10418,42 @@ abstract class AppLocalizations {
   /// **'Clave privada en el vault'**
   String get vaultStoredKey;
 
+  /// No description provided for @storedKeyAdded.
+  ///
+  /// In es, this message translates to:
+  /// **'«{name}» guardada.'**
+  String storedKeyAdded(String name);
+
+  /// No description provided for @storedKeyDamagedWarning.
+  ///
+  /// In es, this message translates to:
+  /// **'Una clave de esta identidad está dañada en el vault. {count, plural, =0{Quítala o elige una distinta antes de usarla.} =1{El host que la usa no podrá entrar hasta que la quites o elijas una distinta.} other{Los {count} hosts que la usan no podrán entrar hasta que la quites o elijas una distinta.}}'**
+  String storedKeyDamagedWarning(int count);
+
+  /// No description provided for @storedKeyMissing.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya no está en el vault'**
+  String get storedKeyMissing;
+
+  /// No description provided for @storedKeyMissingWarning.
+  ///
+  /// In es, this message translates to:
+  /// **'Una clave de esta identidad ya no está en el vault. {count, plural, =0{Crea otra o elige una distinta antes de usarla.} =1{El host que la usa no podrá entrar con ella: crea otra o elige una distinta.} other{Los {count} hosts que la usan no podrán entrar con ella: crea otra o elige una distinta.}}'**
+  String storedKeyMissingWarning(int count);
+
+  /// No description provided for @storedKeyNameInvalid.
+  ///
+  /// In es, this message translates to:
+  /// **'Ese nombre no vale: no puede estar vacío ni ser tan largo.'**
+  String get storedKeyNameInvalid;
+
+  /// No description provided for @storedKeyNameTaken.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya hay una clave guardada que se llama {name}. Elige otro nombre.'**
+  String storedKeyNameTaken(String name);
+
   /// No description provided for @vaultRememberCredential.
   ///
   /// In es, this message translates to:
@@ -10345,12 +10465,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Frase de paso del archivo, si hace falta para importarlo'**
   String get vaultImportPassphrase;
-
-  /// No description provided for @vaultSelectedKeyFile.
-  ///
-  /// In es, this message translates to:
-  /// **'Archivo seleccionado. El núcleo leerá la clave; su contenido no se carga en este campo.'**
-  String get vaultSelectedKeyFile;
 
   /// No description provided for @vaultMoveKeyExplain.
   ///
@@ -10475,26 +10589,20 @@ abstract class AppLocalizations {
   /// No description provided for @backupRestoreExplain.
   ///
   /// In es, this message translates to:
-  /// **'Restaura en un vault cifrado nuevo y vacío. Seguirá usando su propia contraseña y kit de recuperación. Los datos existentes nunca se reemplazan.'**
+  /// **'El vault seguirá usando su propia contraseña y su kit de recuperación.'**
   String get backupRestoreExplain;
 
   /// No description provided for @backupUseKit.
   ///
   /// In es, this message translates to:
-  /// **'Abrir .owvault con su kit de recuperación'**
+  /// **'Abrirla con su kit de recuperación'**
   String get backupUseKit;
 
   /// No description provided for @backupCredentialExplain.
   ///
   /// In es, this message translates to:
-  /// **'Para .owvault, escribe la contraseña o el kit que tenía al crear esa copia. Para JSON, deja este campo vacío.'**
+  /// **'Escribe la contraseña que tenía el vault cuando hiciste la copia, o usa su kit.'**
   String get backupCredentialExplain;
-
-  /// No description provided for @backupSourceCredential.
-  ///
-  /// In es, this message translates to:
-  /// **'Contraseña o kit de la copia'**
-  String get backupSourceCredential;
 
   /// No description provided for @backupPreview.
   ///
@@ -10505,7 +10613,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupNeedsEmpty.
   ///
   /// In es, this message translates to:
-  /// **'Este vault no está vacío. Usa una carpeta de datos nueva y crea allí un vault cifrado antes de restaurar.'**
+  /// **'Este vault no está vacío. Empieza con un vault nuevo para restaurar en él la copia: el de ahora se aparta entero, sin borrar nada.'**
   String get backupNeedsEmpty;
 
   /// No description provided for @backupConfirmRestore.
@@ -10543,6 +10651,186 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{items} elementos, {secrets} secretos guardados, {unreadable} elementos conservados para una versión posterior.'**
   String backupSummary(int items, int secrets, int unreadable);
+
+  /// No description provided for @backupStrength.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta copia lleva lo necesario para probar contraseñas sin conexión: es tan fuerte como tu contraseña maestra. Si vas a subirla a la nube o a enviarla, haz que solo se abra con el kit.'**
+  String get backupStrength;
+
+  /// No description provided for @backupKitOnly.
+  ///
+  /// In es, this message translates to:
+  /// **'Que solo se abra con el kit de recuperación'**
+  String get backupKitOnly;
+
+  /// No description provided for @backupKitOnlyExplain.
+  ///
+  /// In es, this message translates to:
+  /// **'Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y OpenWard 0.4.0-beta.5 y anteriores no la abren.'**
+  String get backupKitOnlyExplain;
+
+  /// No description provided for @backupExportedKitOnly.
+  ///
+  /// In es, this message translates to:
+  /// **'Copia guardada. Solo se abre con el kit de recuperación: consérvalo aparte.'**
+  String get backupExportedKitOnly;
+
+  /// No description provided for @backupOnlyKitOpens.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta copia solo se abre con el kit de recuperación que tenía su vault.'**
+  String get backupOnlyKitOpens;
+
+  /// No description provided for @backupJsonOpens.
+  ///
+  /// In es, this message translates to:
+  /// **'Es una copia en claro: no necesita contraseña ni kit.'**
+  String get backupJsonOpens;
+
+  /// No description provided for @backupExists.
+  ///
+  /// In es, this message translates to:
+  /// **'Ya hay un archivo con ese nombre y no se ha reemplazado. Elige otro nombre.'**
+  String get backupExists;
+
+  /// No description provided for @restoreCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'Restaurar una copia de OpenWard…'**
+  String get restoreCopy;
+
+  /// No description provided for @restoreCopySetup.
+  ///
+  /// In es, this message translates to:
+  /// **'Primero pondrás una contraseña a este vault y guardarás su kit. Después elegirás la copia.'**
+  String get restoreCopySetup;
+
+  /// No description provided for @vaultKeysStay.
+  ///
+  /// In es, this message translates to:
+  /// **'Esto no cambia las claves del vault: una copia antigua se sigue abriendo con la contraseña o el kit de entonces. Si crees que alguien los conoce, empieza con un vault nuevo en Ajustes → Seguridad.'**
+  String get vaultKeysStay;
+
+  /// No description provided for @startOver.
+  ///
+  /// In es, this message translates to:
+  /// **'Empezar con un vault nuevo…'**
+  String get startOver;
+
+  /// No description provided for @startOverTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Empezar con un vault nuevo'**
+  String get startOverTitle;
+
+  /// No description provided for @startOverWhy.
+  ///
+  /// In es, this message translates to:
+  /// **'Una copia solo se restaura en un vault vacío, y este tiene datos. Un vault nuevo tiene también claves nuevas: es lo que hace falta si crees que alguien ha podido leer este.'**
+  String get startOverWhy;
+
+  /// No description provided for @startOverBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuando vuelvas a abrir OpenWard, este vault se apartará entero en una carpeta, con su historial, sus recientes y sus registros. No se borra nada. Después crearás uno vacío, con su contraseña y su kit, y podrás restaurar en él una copia.'**
+  String get startOverBody;
+
+  /// No description provided for @startOverExposed.
+  ///
+  /// In es, this message translates to:
+  /// **'Las copias antiguas se siguen abriendo con la contraseña y el kit que tenían. Si alguien ha podido leer el vault, cambia también las claves SSH y las contraseñas que guardaba.'**
+  String get startOverExposed;
+
+  /// No description provided for @startOverSaveCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'Guardar una copia…'**
+  String get startOverSaveCopy;
+
+  /// No description provided for @startOverReady.
+  ///
+  /// In es, this message translates to:
+  /// **'Tengo una copia reciente y sé con qué se abre.'**
+  String get startOverReady;
+
+  /// No description provided for @startOverGo.
+  ///
+  /// In es, this message translates to:
+  /// **'Preparar el vault nuevo'**
+  String get startOverGo;
+
+  /// No description provided for @startOverPending.
+  ///
+  /// In es, this message translates to:
+  /// **'La próxima vez que abras OpenWard empezarás con un vault nuevo. Cierra la app del todo y vuelve a abrirla.'**
+  String get startOverPending;
+
+  /// No description provided for @startOverQuit.
+  ///
+  /// In es, this message translates to:
+  /// **'Cerrar OpenWard'**
+  String get startOverQuit;
+
+  /// No description provided for @startOverCancel.
+  ///
+  /// In es, this message translates to:
+  /// **'Seguir con este vault'**
+  String get startOverCancel;
+
+  /// No description provided for @startOverFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido completar: {why}.'**
+  String startOverFailed(String why);
+
+  /// No description provided for @previousVault.
+  ///
+  /// In es, this message translates to:
+  /// **'Vault anterior, apartado el {date}'**
+  String previousVault(String date);
+
+  /// No description provided for @previousVaultBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Sigue entero en su carpeta. Cuando compruebes que en este está todo, puedes eliminarlo.'**
+  String get previousVaultBody;
+
+  /// No description provided for @previousVaultDelete.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminar…'**
+  String get previousVaultDelete;
+
+  /// No description provided for @previousVaultDeleteTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Eliminar el vault apartado el {date}?'**
+  String previousVaultDeleteTitle(String date);
+
+  /// No description provided for @previousVaultDeleteBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borra del disco con su historial, sus recientes y sus registros. Solo podrás recuperar lo que tengas en una copia.'**
+  String get previousVaultDeleteBody;
+
+  /// No description provided for @errExists.
+  ///
+  /// In es, this message translates to:
+  /// **'ya hay un archivo con ese nombre'**
+  String get errExists;
+
+  /// No description provided for @backupNotKept.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha guardado la copia.'**
+  String get backupNotKept;
+
+  /// No description provided for @vaultPdfNotKept.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha guardado el PDF.'**
+  String get vaultPdfNotKept;
 
   /// No description provided for @vaultOnboardingTitle.
   ///

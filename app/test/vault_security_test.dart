@@ -9,9 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/providers.dart';
 import 'package:openward/l10n/l10n.dart';
+import 'package:openward/security/backups.dart';
 import 'package:openward/security/boundary.dart';
 import 'package:openward/security/settings.dart';
 import 'package:openward/security/onboarding.dart';
+import 'package:openward/security/start_over.dart';
 import 'package:openward/security/credentials.dart';
 import 'package:openward/src/rust/api/credentials.dart';
 import 'package:openward/src/rust/api/security.dart';
@@ -125,7 +127,7 @@ class _PrivateViewState extends State<PrivateView> {
   );
 }
 
-Widget harness(Core core) => ProviderScope(
+Widget harness(Core core, {Widget home = const PrivateView()}) => ProviderScope(
   overrides: [openWardProvider.overrideWithValue(core)],
   child: MaterialApp(
     localizationsDelegates: const [
@@ -137,7 +139,7 @@ Widget harness(Core core) => ProviderScope(
     supportedLocales: AppLocalizations.supportedLocales,
     locale: const Locale('en'),
     builder: (context, child) => VaultBoundary(child: child!),
-    home: const PrivateView(),
+    home: home,
   ),
 );
 void main() {
@@ -613,6 +615,45 @@ void main() {
       await core.securityEvents.close();
     },
   );
+  testWidgets('a copy chosen before the vault is protected waits for it', (
+    tester,
+  ) async {
+    for (final finishes in [false, true]) {
+      // With data, so what opens is the way to a new vault: no file picker.
+      final core = Core()
+        ..onboardingRequired = true
+        ..takesARestore = false;
+      core.phase(VaultPhase.legacy);
+      await tester.pumpWidget(
+        harness(core, home: const RestoreWhenReady(child: PrivateView())),
+      );
+      await tester.pumpAndSettle();
+      final restore = find.byKey(const ValueKey('vault.onboarding.restore'));
+      await tester.ensureVisible(restore);
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+      expect(find.byType(VaultSetup), findsOneWidget);
+      if (!finishes) {
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      }
+      core.onboardingRequired = false;
+      if (finishes) {
+        core.phase(VaultPhase.changing);
+        await tester.pumpAndSettle();
+      }
+      core.phase(VaultPhase.unlocked);
+      await tester.pumpAndSettle();
+      expect(find.byType(VaultSetup), findsNothing);
+      // Setting a password for its own sake restores nothing.
+      expect(
+        find.byType(StartOverDialog),
+        finishes ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await core.securityEvents.close();
+    }
+  });
   testWidgets(
     'VaultSettings hides redundant heading and pre-encryption notice, formats durations, and shows empty credentials',
     (tester) async {

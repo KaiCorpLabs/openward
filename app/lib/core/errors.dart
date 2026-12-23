@@ -35,6 +35,7 @@ String errorReason(AppLocalizations l, Object e) => switch (e) {
     VaultErrorKind.newerFormat => l.errNewerFormat,
     VaultErrorKind.openElsewhere => l.errOpenElsewhere,
     VaultErrorKind.fileChanged => l.errFileChanged,
+    VaultErrorKind.exists => l.errExists,
     VaultErrorKind.storage => l.errStorage,
     VaultErrorKind.other => l.errInternal,
   },

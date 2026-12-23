@@ -53,7 +53,9 @@ class _KeysPageState extends ConsumerState<KeysPage> {
     if (key == null) return;
     setState(() {
       _fresh = key.path;
-      _note = context.l10n.keyAdded(key.path);
+      _note = isStoredKey(key.path)
+          ? context.l10n.storedKeyAdded(key.name)
+          : context.l10n.keyAdded(key.path);
     });
     announce(context, _note!);
   }
@@ -200,9 +202,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              k.path.startsWith('enclave:') || k.path.startsWith('vault:')
-                  ? k.name
-                  : k.path,
+              isStoredKey(k.path) ? k.name : k.path,
               overflow: TextOverflow.ellipsis,
               style: monoStyle(context, size: 12, color: c.text),
             ),
@@ -230,12 +230,16 @@ class _KeysPageState extends ConsumerState<KeysPage> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(k.algorithm ?? l.unknownKeyType),
-            Text(
-              k.fingerprint ?? l.fingerprintNeedsPublic,
-              overflow: TextOverflow.ellipsis,
-              style: monoStyle(context, size: 12, color: c.textSubtle),
-            ),
+            if (k.damaged)
+              Text(l.keyDamaged, style: TextStyle(color: c.warn))
+            else ...[
+              Text(k.algorithm ?? l.unknownKeyType),
+              Text(
+                k.fingerprint ?? l.fingerprintNeedsPublic,
+                overflow: TextOverflow.ellipsis,
+                style: monoStyle(context, size: 12, color: c.textSubtle),
+              ),
+            ],
           ],
         ),
         if (k.path.startsWith('enclave:'))
@@ -296,22 +300,24 @@ class _KeysPageState extends ConsumerState<KeysPage> {
         Wrap(
           alignment: WrapAlignment.end,
           children: [
-            IconButton(
-              key: ValueKey('key.copy.${k.name}'),
-              tooltip: l.copyPublicKey,
-              iconSize: 15,
-              visualDensity: OwSize.density,
-              icon: const Icon(Icons.copy_outlined),
-              onPressed: () => _copy(k),
-            ),
-            IconButton(
-              key: ValueKey('key.upload.${k.name}'),
-              tooltip: l.installKeyAction,
-              iconSize: 15,
-              visualDensity: OwSize.density,
-              icon: const Icon(Icons.cloud_upload_outlined),
-              onPressed: () => _upload(k),
-            ),
+            if (!k.damaged) ...[
+              IconButton(
+                key: ValueKey('key.copy.${k.name}'),
+                tooltip: l.copyPublicKey,
+                iconSize: 15,
+                visualDensity: OwSize.density,
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () => _copy(k),
+              ),
+              IconButton(
+                key: ValueKey('key.upload.${k.name}'),
+                tooltip: l.installKeyAction,
+                iconSize: 15,
+                visualDensity: OwSize.density,
+                icon: const Icon(Icons.cloud_upload_outlined),
+                onPressed: () => _upload(k),
+              ),
+            ],
             PopupMenuButton<VoidCallback>(
               key: ValueKey('key.menu.${k.name}'),
               tooltip: l.moreActions,
@@ -320,19 +326,18 @@ class _KeysPageState extends ConsumerState<KeysPage> {
               onSelected: (action) => action(),
               itemBuilder: (context) => [
                 for (final (text, action) in [
-                  (l.renameEllipsis, () => renameKey(context, k)),
-                  if (!k.path.startsWith('enclave:'))
+                  if (!k.damaged)
+                    (l.renameEllipsis, () => renameKey(context, k)),
+                  if (!k.damaged && !k.path.startsWith('enclave:')) ...[
                     (
                       l.keyPassphraseEllipsis,
                       () => changeKeyPassphrase(context, k),
                     ),
-                  if (!k.path.startsWith('enclave:'))
                     (l.exportEllipsis, () => exportKey(context, ref, k)),
-                  if (!k.path.startsWith('vault:') &&
-                      !k.path.startsWith('enclave:'))
+                  ],
+                  if (!isStoredKey(k.path))
                     (revealLabel(l), () => revealKey(ref, k)),
-                  if (!k.path.startsWith('vault:') &&
-                      !k.path.startsWith('enclave:') &&
+                  if (!isStoredKey(k.path) &&
                       ref.read(securityProvider).phase == VaultPhase.unlocked)
                     (l.vaultStoreKey, () => storeKeyInVault(context, ref, k)),
                   (l.deleteEllipsis, () => deleteKey(context, ref, k)),

@@ -432,6 +432,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String checkKeyExposed(String path) {
+    return '$path: other users of this computer can read this key. Change the permissions of the file.';
+  }
+
+  @override
   String get checkedFingerprint => 'I have checked the new fingerprint';
 
   @override
@@ -910,6 +915,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String deleteKeyUsed(String who) {
     return '$who use it: they will still name it and not be able to log in with it.';
+  }
+
+  @override
+  String get deleteStoredKeyBody =>
+      'It is deleted from the vault. It cannot be undone: without another copy, you cannot log in with it again.';
+
+  @override
+  String deleteStoredKeyUsed(String who) {
+    return '$who use it: it will no longer be one of their keys.';
   }
 
   @override
@@ -1446,6 +1460,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get forgetCredentialBody =>
+      'It is deleted from the vault and cannot be undone. The next time it is needed, you will have to type it.';
+
+  @override
+  String forgetCredentialTitle(String label) {
+    return 'Delete “$label”?';
+  }
+
+  @override
   String get fileLost => 'The connection was lost.';
 
   @override
@@ -1928,6 +1951,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String identityKeyUnusable(String user) {
+    return '$user · its key cannot be used';
+  }
+
+  @override
   String get identityNeedsName => 'Give it a name.';
 
   @override
@@ -2021,6 +2049,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Paste a private key or choose its file. It is saved as a new file in ~/.ssh; the original stays as it is.';
 
   @override
+  String get importKeyVaultIntro =>
+      'Paste a private key or choose its file. It is saved encrypted in the vault; the original stays as it is.';
+
+  @override
   String get importLater => 'You can import later from the sidebar.';
 
   @override
@@ -2098,6 +2130,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String installKeyAdded(String host) {
     return 'Key added on $host';
   }
+
+  @override
+  String get installKeyCancelled =>
+      'Cancelled. If the server got to save it, the key is already there.';
 
   @override
   String installKeyFailed(String host) {
@@ -2262,6 +2298,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get keyDamaged => 'Damaged: it cannot be read';
+
+  @override
   String get keyBackspace => 'Backspace';
 
   @override
@@ -2304,7 +2343,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String keyExportedExposed(String name, String path) {
+    return '$name copied to $path, but other users of this computer can read it: that disk does not keep permissions.';
+  }
+
+  @override
   String get keyFailed => 'It could not be done (more in Details).';
+
+  @override
+  String get keyFileTooBig => 'That file is too big to be a key.';
 
   @override
   String get keyInKnownHosts => 'in ~/.ssh/known_hosts';
@@ -4308,8 +4355,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String previewSaveKey(String path) {
-    return 'Save it to $path, readable only by you';
+    return 'Save it to $path';
   }
+
+  @override
+  String get previewKeyUnencrypted =>
+      'It has no passphrase: the file will not be encrypted.';
 
   @override
   String previewSnippets(int count) {
@@ -4653,6 +4704,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removeKey => 'Remove the key';
+
+  @override
+  String replaceFileBody(String path) {
+    return 'There is a file at $path already: what it has will be lost.';
+  }
+
+  @override
+  String replaceFileTitle(String name) {
+    return 'Replace $name?';
+  }
 
   @override
   String removeTag(String tag) {
@@ -6656,14 +6717,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vaultStoredKey => 'Private key in vault';
 
   @override
+  String storedKeyAdded(String name) {
+    return '“$name” saved.';
+  }
+
+  @override
+  String storedKeyDamagedWarning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'The $count hosts that use it cannot log in until you remove it or choose a different one.',
+      one: 'The host that uses it cannot log in until you remove it or choose a different one.',
+      zero: 'Remove it or choose a different one before using it.',
+    );
+    return 'A key of this identity is damaged in the vault. $_temp0';
+  }
+
+  @override
+  String get storedKeyMissing => 'No longer in the vault';
+
+  @override
+  String storedKeyMissingWarning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'The $count hosts that use it cannot log in with it: make another or choose a different one.',
+      one: 'The host that uses it cannot log in with it: make another or choose a different one.',
+      zero: 'Make another or choose a different one before using it.',
+    );
+    return 'A key of this identity is no longer in the vault. $_temp0';
+  }
+
+  @override
+  String get storedKeyNameInvalid =>
+      'That name will not do: it cannot be empty or that long.';
+
+  @override
+  String storedKeyNameTaken(String name) {
+    return 'There is a stored key named $name already. Choose another name.';
+  }
+
+  @override
   String get vaultRememberCredential => 'Save in vault after verification';
 
   @override
   String get vaultImportPassphrase => 'File passphrase, if needed for import';
-
-  @override
-  String get vaultSelectedKeyFile =>
-      'File selected. Rust will read the key; its contents are not loaded into this field.';
 
   @override
   String get vaultMoveKeyExplain =>
@@ -6737,24 +6837,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupRestoreExplain =>
-      'Restore into a new, empty encrypted vault. Its own password and recovery kit remain in use. Existing data is never replaced.';
+      'The vault keeps its own password and recovery kit.';
 
   @override
-  String get backupUseKit => 'Open .owvault with its recovery kit';
+  String get backupUseKit => 'Open it with its recovery kit';
 
   @override
   String get backupCredentialExplain =>
-      'For .owvault, enter the password or kit used when that copy was made. For JSON, leave this field empty.';
-
-  @override
-  String get backupSourceCredential => 'Backup password or recovery kit';
+      'Enter the password the vault had when you made the backup, or use its kit.';
 
   @override
   String get backupPreview => 'Check backup';
 
   @override
   String get backupNeedsEmpty =>
-      'This vault is not empty. Use a new data folder and create an encrypted vault there before restoring.';
+      'This vault is not empty. Start with a new vault to restore the backup into it: this one is set aside whole, and nothing is deleted.';
 
   @override
   String get backupConfirmRestore =>
@@ -6779,6 +6876,116 @@ class AppLocalizationsEn extends AppLocalizations {
   String backupSummary(int items, int secrets, int unreadable) {
     return '$items items, $secrets saved secrets, $unreadable items preserved for a newer version.';
   }
+
+  @override
+  String get backupStrength =>
+      'This backup carries what it takes to try passwords offline: it is only as strong as your master password. If you will upload or send it, make it open with the kit alone.';
+
+  @override
+  String get backupKitOnly => 'Open with the recovery kit alone';
+
+  @override
+  String get backupKitOnlyExplain =>
+      'No one can try passwords on it. Without the kit it does not open, and OpenWard 0.4.0-beta.5 and earlier do not open it.';
+
+  @override
+  String get backupExportedKitOnly =>
+      'Backup saved. Only the recovery kit opens it: keep the kit somewhere else.';
+
+  @override
+  String get backupOnlyKitOpens =>
+      'Only the recovery kit its vault had opens this backup.';
+
+  @override
+  String get backupJsonOpens =>
+      'This backup is not encrypted: it needs no password or kit.';
+
+  @override
+  String get backupExists =>
+      'There is already a file with that name, and it was not replaced. Choose another name.';
+
+  @override
+  String get restoreCopy => 'Restore an OpenWard backup…';
+
+  @override
+  String get restoreCopySetup =>
+      'First you will set a password for this vault and save its kit. Then you will choose the backup.';
+
+  @override
+  String get vaultKeysStay =>
+      'This does not change the vault’s keys: an old copy still opens with the password or kit it had. If you think someone knows them, start with a new vault in Settings → Security.';
+
+  @override
+  String get startOver => 'Start with a new vault…';
+
+  @override
+  String get startOverTitle => 'Start with a new vault';
+
+  @override
+  String get startOverWhy =>
+      'A backup is only restored into an empty vault, and this one has data. A new vault also has new keys, which is what you need if you think someone may have read this one.';
+
+  @override
+  String get startOverBody =>
+      'When you open OpenWard again, this vault will be set aside whole in a folder, with its history, recent connections and logs. Nothing is deleted. Then you will create an empty one, with its own password and kit, and can restore a backup into it.';
+
+  @override
+  String get startOverExposed =>
+      'Old backups still open with the password and kit they had. If someone may have read the vault, also change the SSH keys and passwords it held.';
+
+  @override
+  String get startOverSaveCopy => 'Save a backup…';
+
+  @override
+  String get startOverReady => 'I have a recent backup and know what opens it.';
+
+  @override
+  String get startOverGo => 'Prepare the new vault';
+
+  @override
+  String get startOverPending =>
+      'The next time you open OpenWard you will start with a new vault. Quit the app and open it again.';
+
+  @override
+  String get startOverQuit => 'Quit OpenWard';
+
+  @override
+  String get startOverCancel => 'Keep this vault';
+
+  @override
+  String startOverFailed(String why) {
+    return 'Could not finish: $why.';
+  }
+
+  @override
+  String previousVault(String date) {
+    return 'Previous vault, set aside on $date';
+  }
+
+  @override
+  String get previousVaultBody =>
+      'It is still whole in its folder. Once you have checked that this one has everything, you can delete it.';
+
+  @override
+  String get previousVaultDelete => 'Delete…';
+
+  @override
+  String previousVaultDeleteTitle(String date) {
+    return 'Delete the vault set aside on $date?';
+  }
+
+  @override
+  String get previousVaultDeleteBody =>
+      'It is deleted from the disk with its history, recent connections and logs. You can only recover what you have in a backup.';
+
+  @override
+  String get errExists => 'there is already a file with that name';
+
+  @override
+  String get backupNotKept => 'The backup was not saved.';
+
+  @override
+  String get vaultPdfNotKept => 'The PDF was not saved.';
 
   @override
   String get vaultOnboardingTitle => 'Protect your vault';

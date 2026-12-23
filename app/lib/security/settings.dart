@@ -397,10 +397,18 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
                             error = null;
                           });
                           try {
-                            await saveRecoveryPdf(app);
-                          } on Object {
+                            final kept = await saveRecoveryPdf(app);
+                            if (!kept && mounted) {
+                              setState(() => error = l.vaultPdfNotKept);
+                            }
+                          } on Object catch (e) {
                             if (mounted) {
-                              setState(() => error = l.vaultPdfError);
+                              setState(
+                                () => error =
+                                    isVaultError(e, VaultErrorKind.exists)
+                                    ? l.backupExists
+                                    : l.vaultPdfError,
+                              );
                             }
                           } finally {
                             if (mounted) setState(() => busy = false);
@@ -419,9 +427,11 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
                   title: Text(l.vaultSaved),
                 ),
               ] else ...[
-                if (widget.regenerate)
-                  Text(l.vaultRotateWarning)
-                else
+                if (widget.regenerate) ...[
+                  Text(l.vaultRotateWarning),
+                  const SizedBox(height: 8),
+                  Text(l.vaultKeysStay, style: TextStyle(color: c.textMuted)),
+                ] else
                   Text(l.vaultCompatibility),
                 const SizedBox(height: 12),
                 Text(l.vaultScope),

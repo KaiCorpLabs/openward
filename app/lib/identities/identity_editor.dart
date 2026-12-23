@@ -483,7 +483,7 @@ class _KeyItem extends StatelessWidget {
     final soon = cert == null || cert.expired
         ? null
         : certificateDaysLeft(cert.validBeforeMs);
-    final missing = info.state == KeyStateKind.missing;
+    final missing = isUnusable(info);
     return Container(
       decoration: BoxDecoration(
         color: c.sunken,

@@ -41,6 +41,9 @@ class SshKey {
   /// Hosts, groups and identities that use it.
   final List<String> usedBy;
 
+  /// Kept in the vault, and cannot be read: only good to be deleted.
+  final bool damaged;
+
   const SshKey({
     required this.path,
     required this.name,
@@ -53,6 +56,7 @@ class SshKey {
     required this.certificate,
     this.certificateUntilMs,
     required this.usedBy,
+    required this.damaged,
   });
 
   @override
@@ -67,7 +71,8 @@ class SshKey {
       hasPublic.hashCode ^
       certificate.hashCode ^
       certificateUntilMs.hashCode ^
-      usedBy.hashCode;
+      usedBy.hashCode ^
+      damaged.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -84,7 +89,8 @@ class SshKey {
           hasPublic == other.hasPublic &&
           certificate == other.certificate &&
           certificateUntilMs == other.certificateUntilMs &&
-          usedBy == other.usedBy;
+          usedBy == other.usedBy &&
+          damaged == other.damaged;
 }
 
 class SshKeyFailure {

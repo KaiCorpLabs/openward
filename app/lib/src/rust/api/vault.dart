@@ -986,6 +986,9 @@ enum VaultErrorKind {
   /// A file that was shown changed before the change (`known_hosts`).
   fileChanged,
 
+  /// There is already a file with that name.
+  exists,
+
   /// The disk would not take it.
   storage,
   other,

@@ -129,20 +129,27 @@ mod tests {
                 r.get::<_, Vec<u8>>(0)
             });
         // Item API survives the migration, and device-only data cannot be backed up without a kit.
-        assert!(v.export_backup().is_err());
+        assert!(
+            v.export_backup(crate::backup::Opens::PasswordOrKit)
+                .is_err()
+        );
         assert!(v.empty_for_restore().is_err());
         let kit = RecoveryKit::generate().unwrap();
         assert!(
-            v.prepare_device_password(
-                b"wrong",
-                b"new password",
-                KdfParams::new(65536, 1).unwrap(),
-                &kit
-            )
-            .is_err()
+            v.credentials()
+                .unwrap()
+                .device_password(
+                    b"wrong",
+                    b"new password",
+                    KdfParams::new(65536, 1).unwrap(),
+                    &kit
+                )
+                .is_err()
         );
         let update = v
-            .prepare_device_password(
+            .credentials()
+            .unwrap()
+            .device_password(
                 &key,
                 b"new password",
                 KdfParams::new(65536, 1).unwrap(),
@@ -155,14 +162,21 @@ mod tests {
         assert!(v.apply_credential_update(update).is_err());
         assert!(v.is_device_only().unwrap());
         assert!(!v.has_recovery().unwrap());
-        v.verify_password(&key).unwrap();
-        assert!(v.verify_password(b"new password").is_err());
+        v.credentials().unwrap().verify_password(&key).unwrap();
+        assert!(
+            v.credentials()
+                .unwrap()
+                .verify_password(b"new password")
+                .is_err()
+        );
         v.store
             .conn
             .execute_batch("DROP TRIGGER reject_device_conversion")
             .unwrap();
         let update = v
-            .prepare_device_password(
+            .credentials()
+            .unwrap()
+            .device_password(
                 &key,
                 b"new password",
                 KdfParams::new(65536, 1).unwrap(),
@@ -184,7 +198,10 @@ mod tests {
         v.lock_in_place().unwrap();
         assert!(v.unlock_in_place(&key).is_err());
         v.unlock_in_place(b"new password").unwrap();
-        let backup = v.export_backup().unwrap().data;
+        let backup = v
+            .export_backup(crate::backup::Opens::PasswordOrKit)
+            .unwrap()
+            .data;
         v.lock_in_place().unwrap();
         v.unlock_recovery(&kit).unwrap();
         assert_eq!(v.hosts()[0].1.address, "d8.invalid");

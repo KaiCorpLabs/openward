@@ -166,7 +166,9 @@ fn every_kind_of_damage_is_set_aside() {
     assert_eq!(v.items().count(), 2);
     assert_eq!(v.set_aside().len(), 8, "{:?}", v.set_aside());
     assert_eq!(v.unreadable(), 0);
-    let export = v.export_backup().unwrap();
+    let export = v
+        .export_backup(crate::backup::Opens::PasswordOrKit)
+        .unwrap();
     assert_eq!(export.left_out, 8);
 }
 
@@ -363,11 +365,23 @@ fn the_rest_can_be_exported_and_restored() {
     let web = v
         .create(host("web", Some(team), Settings::default()))
         .unwrap();
-    assert_eq!(v.export_backup().unwrap().left_out, 0);
+    assert_eq!(
+        v.export_backup(crate::backup::Opens::PasswordOrKit)
+            .unwrap()
+            .left_out,
+        0
+    );
     damage(&v, team);
     reopen(&mut v);
-    let archive = v.export_backup().unwrap();
-    let json = v.export_json(PASSWORD, true).unwrap();
+    let archive = v
+        .export_backup(crate::backup::Opens::PasswordOrKit)
+        .unwrap();
+    let json = v
+        .export_json(
+            &v.credentials().unwrap().verify_password(PASSWORD).unwrap(),
+            true,
+        )
+        .unwrap();
     assert_eq!((archive.left_out, json.left_out), (1, 1));
     for (n, copy) in [
         Snapshot::open(&archive.data, PASSWORD, false).unwrap(),
@@ -399,12 +413,22 @@ fn an_item_with_a_bad_signature_stays_out_of_a_copy() {
     store(&v, web, &bytes);
     reopen(&mut v);
     assert!(v.host(web).is_ok() && v.set_aside().is_empty());
-    assert_eq!(v.export_backup().unwrap().left_out, 1);
+    assert_eq!(
+        v.export_backup(crate::backup::Opens::PasswordOrKit)
+            .unwrap()
+            .left_out,
+        1
+    );
     // Written again, it is signed again.
     let rev = v.get(web).unwrap().rev;
     v.update(web, rev, host("web", None, Settings::default()))
         .unwrap();
-    assert_eq!(v.export_backup().unwrap().left_out, 0);
+    assert_eq!(
+        v.export_backup(crate::backup::Opens::PasswordOrKit)
+            .unwrap()
+            .left_out,
+        0
+    );
 }
 
 /// An unencrypted vault with a row that is not an item opens as before, and

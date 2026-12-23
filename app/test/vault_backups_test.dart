@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/providers.dart';
+import 'package:openward/core/save_file.dart';
 import 'package:openward/l10n/l10n.dart';
 import 'package:openward/security/backups.dart';
 import 'package:openward/src/rust/api/backups.dart';
 import 'package:openward/src/rust/api/quarantine.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/vault.dart';
+import 'package:openward/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -18,6 +22,14 @@ class Core extends FakeOpenWard {
 
   /// How many damaged records the copy goes without.
   int leftOut = 0;
+
+  /// What the file to restore says it is, and what was written.
+  BackupFormat found = BackupFormat.encrypted;
+  BackupFormat? exported;
+
+  /// The name is there already.
+  bool taken = false;
+  bool? usedKit;
 
   /// What the core says to a password that is not the right one.
   static const wrong = VaultError(
@@ -31,12 +43,28 @@ class Core extends FakeOpenWard {
     required String password,
     required bool acknowledgePlaintext,
   }) async {
-    expect(format, BackupFormat.json);
-    expect(acknowledgePlaintext, isTrue);
-    if (password != 'current password') throw wrong;
     exports++;
+    exported = format;
+    if (format != BackupFormat.json) {
+      if (taken) {
+        throw const VaultError(
+          kind: VaultErrorKind.exists,
+          message: 'File exists (os error 17)',
+        );
+      }
+      expect(password, isEmpty);
+      return leftOut;
+    }
+    expect(acknowledgePlaintext, isTrue);
+    if (password != 'current password') {
+      exports--;
+      throw wrong;
+    }
     return leftOut;
   }
+
+  @override
+  Future<BackupFormat> vaultBackupFormat({required String path}) async => found;
 
   @override
   Future<BackupPreview> previewVaultBackup({
@@ -45,6 +73,7 @@ class Core extends FakeOpenWard {
     required bool useKit,
   }) async {
     previews++;
+    usedKit = useKit;
     if (credential == 'wrong') throw wrong;
     if (credential == 'damaged copy') {
       throw const VaultError(
@@ -53,7 +82,7 @@ class Core extends FakeOpenWard {
       );
     }
     return BackupPreview(
-      format: BackupFormat.encrypted,
+      format: found,
       items: 3,
       secrets: 1,
       unreadable: 0,
@@ -76,7 +105,11 @@ class Core extends FakeOpenWard {
   }
 }
 
-Widget harness(Core core, {BackupFormat? format}) => ProviderScope(
+Widget harness(
+  Core core, {
+  BackupFormat? format,
+  Future<bool> Function()? keep,
+}) => ProviderScope(
   overrides: [openWardProvider.overrideWithValue(core)],
   child: MaterialApp(
     localizationsDelegates: const [
@@ -92,13 +125,33 @@ Widget harness(Core core, {BackupFormat? format}) => ProviderScope(
         body: TextButton(
           onPressed: () => showDialog<void>(
             context: context,
-            builder: (_) =>
-                VaultBackupDialog(path: '/synthetic/backup', format: format),
+            builder: (_) => VaultBackupDialog(
+              path: '/synthetic/backup',
+              format: format,
+              keep: keep,
+            ),
           ),
           child: const Text('open'),
         ),
       ),
     ),
+  ),
+);
+
+/// The section of the settings.
+Widget page(Core core) => ProviderScope(
+  overrides: [openWardProvider.overrideWithValue(core)],
+  child: MaterialApp(
+    localizationsDelegates: const [
+      AppLocalizations.delegate,
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: const Locale('en'),
+    theme: materialTheme(OwThemes.grafito),
+    home: const Scaffold(body: SingleChildScrollView(child: VaultBackups())),
   ),
 );
 void main() {
@@ -251,23 +304,160 @@ void main() {
       await core.securityEvents.close();
     },
   );
-  testWidgets('backup controls are disabled for a legacy vault', (t) async {
+  testWidgets('a copy says how strong it is, and can open with the kit alone', (
+    t,
+  ) async {
+    final core = Core();
+    await t.pumpWidget(harness(core, format: BackupFormat.encrypted));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('only as strong as your master password'),
+      findsOneWidget,
+    );
+    await t.tap(find.byKey(const ValueKey('backup.kitOnly')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('backup.submit')));
+    await t.pumpAndSettle();
+    expect(core.exported, BackupFormat.kitOnly);
+    expect(
+      find.textContaining('Only the recovery kit opens it'),
+      findsOneWidget,
+    );
+    await t.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('a name that is taken says so', (t) async {
+    final core = Core()..taken = true;
+    await t.pumpWidget(harness(core, format: BackupFormat.encrypted));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('backup.submit')));
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('already a file with that name'),
+      findsOneWidget,
+    );
+    expect(core.exported, BackupFormat.encrypted);
+    await t.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('a copy whose sheet was closed is not called saved', (t) async {
     final core = Core();
     await t.pumpWidget(
-      ProviderScope(
-        overrides: [openWardProvider.overrideWithValue(core)],
-        child: MaterialApp(
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const Scaffold(body: VaultBackups()),
-        ),
-      ),
+      harness(core, format: BackupFormat.encrypted, keep: () async => false),
     );
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('backup.submit')));
+    await t.pumpAndSettle();
+    expect(find.text('The backup was not saved.'), findsOneWidget);
+    expect(find.textContaining('Backup saved'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('each copy asks only for what opens it', (t) async {
+    for (final format in BackupFormat.values) {
+      final core = Core()..found = format;
+      await t.pumpWidget(harness(core));
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('backup.withKit')),
+        format == BackupFormat.encrypted ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('backup.credential')),
+        format == BackupFormat.json ? findsNothing : findsOneWidget,
+      );
+      final check = find.byKey(const ValueKey('backup.preview'));
+      await t.ensureVisible(check);
+      await t.tap(check);
+      await t.pumpAndSettle();
+      expect(core.usedKit, format == BackupFormat.kitOnly);
+      await t.pumpWidget(const SizedBox());
+      await core.securityEvents.close();
+    }
+  });
+  testWidgets('a vault with data offers a new one instead of restoring', (
+    t,
+  ) async {
+    final core = Core()
+      ..takesARestore = false
+      ..security = SecurityView(
+        onboardingRequired: false,
+        phase: VaultPhase.unlocked,
+        autoLockSeconds: BigInt.from(900),
+        nativeEnabled: false,
+        recoveryAvailable: true,
+      );
+    await t.pumpWidget(page(core));
+    final restore = find.byKey(const ValueKey('backup.restore'));
+    expect(t.widget<OutlinedButton>(restore).onPressed, isNull);
+    await t.tap(find.byKey(const ValueKey('startOver.open')));
+    await t.pumpAndSettle();
+    // Not before there is a copy.
+    final go = find.byKey(const ValueKey('startOver.go'));
+    expect(t.widget<FilledButton>(go).onPressed, isNull);
+    await t.ensureVisible(find.byKey(const ValueKey('startOver.ready')));
+    await t.tap(find.byKey(const ValueKey('startOver.ready')));
+    await t.pump();
+    await t.tap(go);
+    await t.pumpAndSettle();
+    expect(core.nextIsNew, isTrue);
+    await t.tap(find.byKey(const ValueKey('startOver.cancel')));
+    await t.pumpAndSettle();
+    expect(core.nextIsNew, isFalse);
+    expect(find.byKey(const ValueKey('startOver.open')), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('a vault set aside is deleted only after asking', (t) async {
+    final core = Core()
+      ..security = SecurityView(
+        onboardingRequired: false,
+        phase: VaultPhase.unlocked,
+        autoLockSeconds: BigInt.from(900),
+        nativeEnabled: false,
+        recoveryAvailable: true,
+      )
+      ..previous = [
+        PreviousVaultView(
+          name: 'previous-1798000000',
+          path: '/data/previous-1798000000',
+          at: PlatformInt64Util.from(1798000000),
+        ),
+      ];
+    await t.pumpWidget(page(core));
+    expect(
+      t
+          .widget<OutlinedButton>(find.byKey(const ValueKey('backup.restore')))
+          .onPressed,
+      isNotNull,
+    );
+    await t.tap(find.text('Delete…'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(core.previous, hasLength(1));
+    await t.tap(find.text('Delete…'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('previousVault.delete')));
+    await t.pumpAndSettle();
+    expect(core.previous, isEmpty);
+    expect(find.textContaining('Previous vault'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  test('a copy has a name of its own', () {
+    expect(
+      datedName('openward', 'owvault', now: DateTime(2026, 3, 9, 7, 5)),
+      'openward-2026-03-09-0705.owvault',
+    );
+  });
+  testWidgets('backup controls are disabled for a legacy vault', (t) async {
+    final core = Core();
+    await t.pumpWidget(page(core));
     expect(core.securityState().phase, VaultPhase.legacy);
     expect(t.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
     expect(

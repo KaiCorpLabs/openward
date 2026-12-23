@@ -12,6 +12,7 @@ import '../import/import_dialog.dart';
 import '../import/programs.dart';
 import '../src/rust/api/programs.dart';
 import '../l10n/l10n.dart';
+import '../security/backups.dart';
 import '../src/rust/api/vault.dart';
 import '../terminal/keys.dart';
 import '../ui/themes.dart';
@@ -303,6 +304,11 @@ class _FirstRunState extends ConsumerState<FirstRun> {
                 TextButton(
                   onPressed: () => showImport(context, ref, sshConfig: false),
                   child: Text(l.chooseExportedFile),
+                ),
+                TextButton(
+                  key: const ValueKey('firstRun.restore'),
+                  onPressed: () => restoreCopy(context, ref),
+                  child: Text(l.restoreCopy),
                 ),
               ],
             ),

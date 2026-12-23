@@ -121,6 +121,7 @@ class _Core extends PhoneCore {
       securityKey: false,
       hasPublic: true,
       certificate: false,
+      damaged: false,
       usedBy: [],
     ),
   ];
