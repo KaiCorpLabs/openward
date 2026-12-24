@@ -2,7 +2,7 @@
 
 La app de Flutter de OpenWard, la misma para escritorio (macOS, Linux y Windows) y para teléfonos (Android e iOS: [plan, paridad y límites](../docs/plan/movil.md)). Habla con el núcleo de Rust (`core/crates/openward-ffi`) mediante flutter_rust_bridge, y lo compila y empaqueta cargokit (`rust_builder/`).
 
-> La beta de escritorio **0.4.0-beta.5** corresponde a la build 35. [Estado y paquetes](../docs/plan/estado.md) · [Notas](../docs/notas/v0.4.md) · [Guía de prueba](../docs/plan/prueba-v0.4.md)
+> La beta de escritorio **0.4.0-beta.6** corresponde a la build 36. [Estado y paquetes](../docs/plan/estado.md) · [Notas](../docs/notas/v0.4.md) · [Guía de prueba](../docs/plan/prueba-v0.4.md)
 
 ## Requisitos
 
