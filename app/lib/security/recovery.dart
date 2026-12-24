@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -12,10 +11,12 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
 import '../ui/tokens.dart';
+import 'failure.dart';
+import 'new_password.dart';
 import 'unlock.dart';
 
 /// False when it was written and went nowhere: a phone's sheet was closed.
-Future<bool> saveRecoveryPdf(OpenWard app) async {
+Future<bool> saveRecoveryPdf(OpenWard app, AppLocalizations l) async {
   final location = await chooseSave(
     datedName('openward-recovery-kit', 'pdf'),
     types: const [
@@ -24,7 +25,12 @@ Future<bool> saveRecoveryPdf(OpenWard app) async {
   );
   if (location == null) return true;
   try {
-    await app.exportPreparedRecovery(path: location.path);
+    await app.exportPreparedRecovery(
+      path: location.path,
+      spanish: l.localeName.startsWith('es'),
+      // Today where the user is, not in UTC.
+      date: DateTime.now().toIso8601String().split('T').first,
+    );
   } catch (_) {
     await location.cancel();
     rethrow;
@@ -89,14 +95,15 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
   final confirmation = TextEditingController();
   bool useKit = false;
   bool busy = false;
+
+  /// The vault would take the new one.
+  bool enough = false;
   String? error;
-  int score = 0;
-  int generation = 0;
-  Timer? debounce;
+
+  /// What the core said, when `error` does not say all of it.
+  Object? cause;
   @override
   void dispose() {
-    debounce?.cancel();
-    generation++;
     for (final controller in [authorization, password, confirmation]) {
       controller.clear();
       controller.dispose();
@@ -104,24 +111,16 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
     super.dispose();
   }
 
-  void strength(String value) {
-    final request = ++generation;
-    debounce?.cancel();
-    final app = ref.read(openWardProvider);
-    debounce = Timer(const Duration(milliseconds: 250), () async {
-      try {
-        final result = await app.passwordScore(password: value);
-        if (mounted && generation == request) setState(() => score = result);
-      } on Object {
-        if (mounted && generation == request) setState(() => score = 0);
-      }
-    });
-  }
+  bool get ready => !busy && enough && authorization.text.isNotEmpty;
 
   Future<void> change() async {
+    if (!ready) return;
     final l = context.l10n;
     if (password.text != confirmation.text) {
-      setState(() => error = l.vaultMismatch);
+      setState(() {
+        error = l.vaultMismatch;
+        cause = null;
+      });
       return;
     }
     setState(() {
@@ -143,13 +142,15 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
       }
     } on Object catch (e) {
       if (mounted) {
-        setState(
-          () => error = !isVaultError(e, VaultErrorKind.credential)
-              ? l.vaultPasswordChangeError
+        final wrong = isVaultError(e, VaultErrorKind.credential);
+        setState(() {
+          error = !wrong
+              ? l.vaultFailed(errorReason(l, e))
               : useKit
               ? l.vaultWrongKit
-              : l.vaultWrongPassword,
-        );
+              : l.vaultWrongPassword;
+          cause = wrong ? null : e;
+        });
       }
     } finally {
       if (mounted) {
@@ -163,17 +164,6 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final c = owOf(context).colors;
-    Widget field(
-      TextEditingController controller,
-      String label, {
-      int? maxLength,
-    }) => VaultSecretField(
-      controller: controller,
-      enabled: !busy,
-      label: label,
-      maxLength: maxLength,
-      onChanged: controller == password ? strength : null,
-    );
     return AlertDialog(
       title: Text(l.vaultChangePassword),
       content: SizedBox(
@@ -199,29 +189,25 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
                       }),
               ),
               const SizedBox(height: 8),
-              field(
-                authorization,
-                useKit ? l.vaultKit : l.vaultCurrentPassword,
-                maxLength: useKit ? 256 : 128,
+              VaultSecretField(
+                fieldKey: const ValueKey('vault.authorization'),
+                controller: authorization,
+                enabled: !busy,
+                label: useKit ? l.vaultKit : l.vaultCurrentPassword,
+                maxLength: useKit ? 256 : 4096,
+                counterText: '',
+                onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: 12),
-              Text(
-                l.vaultPasswordHint,
-                style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+              const SizedBox(height: OwSpace.s6),
+              NewPasswordFields(
+                label: l.vaultNewPassword,
+                password: password,
+                confirmation: confirmation,
+                enabled: !busy,
+                onEnough: (v) => setState(() => enough = v),
+                onSubmitted: change,
               ),
-              const SizedBox(height: 8),
-              field(password, l.vaultNewPassword, maxLength: 128),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(
-                value: score / 4,
-                semanticsLabel: l.vaultStrength,
-              ),
-              const SizedBox(height: 12),
-              field(confirmation, l.vaultConfirmPassword, maxLength: 128),
-              if (error != null) ...[
-                const SizedBox(height: 12),
-                Text(error!, style: TextStyle(color: c.danger)),
-              ],
+              if (error case final text?) VaultFailure(text, cause: cause),
             ],
           ),
         ),
@@ -232,8 +218,8 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
           child: Text(l.vaultCancel),
         ),
         FilledButton(
-          onPressed: busy ? null : change,
-          child: Text(busy ? l.vaultBusy : l.vaultChangePassword),
+          onPressed: ready ? change : null,
+          child: Text(busy ? l.vaultChangingPassword : l.vaultChangePassword),
         ),
       ],
     );

@@ -416,6 +416,47 @@ void main() {
       },
     );
 
+    testWidgets('session logs in the clear say what would encrypt them, and '
+        'go there (DS-131)', (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final toSecurity = find.byKey(const ValueKey('settings.logsToSecurity'));
+      for (final phase in [VaultPhase.legacy, VaultPhase.unlocked]) {
+        final core = _UiPolishCore()
+          ..security = SecurityView(
+            phase: phase,
+            onboardingRequired: false,
+            autoLockSeconds: BigInt.from(900),
+            nativeEnabled: false,
+            recoveryAvailable: true,
+          );
+        final container = fakeContainer(core);
+        container
+            .read(settingsSectionProvider.notifier)
+            .show(SettingsSection.logs);
+        await tester.pumpWidget(
+          _app(container: container, child: const SettingsPage()),
+        );
+        await tester.pumpAndSettle();
+        final clear = phase == VaultPhase.legacy;
+        expect(
+          find.textContaining('Se guardan sin cifrar'),
+          clear ? findsOneWidget : findsNothing,
+        );
+        expect(toSecurity, clear ? findsOneWidget : findsNothing);
+        if (clear) {
+          await tester.tap(toSecurity);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('settings.vaultSetup')),
+            findsOneWidget,
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets(
       'Narrow mobile viewport shows sticky preview above controls without overflow',
       (tester) async {

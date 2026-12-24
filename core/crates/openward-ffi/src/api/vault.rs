@@ -43,6 +43,27 @@ pub enum VaultErrorKind {
     FileChanged,
     /// There is already a file with that name.
     Exists,
+    /// The master password is weaker than what is asked of one.
+    WeakPassword,
+    /// The groups are not the ones of the kit that was prepared: it is
+    /// still waiting.
+    KitGroups,
+    /// The kit that was prepared is gone: start again with another.
+    SetupExpired,
+    /// This vault is from before the kit was kept: a new one comes first.
+    KitMissing,
+    /// Sessions being recorded keep the vault from being encrypted.
+    SessionsOpen,
+    /// Another change of the vault's security is in progress.
+    Busy,
+    /// The system does not give the key it keeps.
+    SystemKey,
+    /// The file is not a copy of OpenWard's, or it is damaged.
+    NotABackup,
+    /// It is not the copy that was looked at.
+    BackupChanged,
+    /// A copy goes only into an empty vault.
+    NotEmpty,
     /// The disk would not take it.
     Storage,
     Other,
@@ -58,7 +79,7 @@ pub struct VaultError {
 
 impl From<anyhow::Error> for VaultError {
     fn from(e: anyhow::Error) -> Self {
-        use openward_app::vault::Error as E;
+        use openward_app::vault::{Error as E, Refusal as R};
         let kind = if let Some(v) = e.downcast_ref::<E>() {
             match v {
                 E::Conflict { .. } => VaultErrorKind::Conflict,
@@ -69,12 +90,25 @@ impl From<anyhow::Error> for VaultError {
                 }
                 E::InUse(..) => VaultErrorKind::InUse,
                 E::Cycle => VaultErrorKind::Cycle,
+                E::Refused(why) => match why {
+                    R::WeakPassword => VaultErrorKind::WeakPassword,
+                    R::KitGroups => VaultErrorKind::KitGroups,
+                    R::SetupExpired => VaultErrorKind::SetupExpired,
+                    R::KitMissing => VaultErrorKind::KitMissing,
+                    R::SessionsOpen => VaultErrorKind::SessionsOpen,
+                    R::Busy => VaultErrorKind::Busy,
+                    R::SystemKey(_) => VaultErrorKind::SystemKey,
+                    R::NotABackup(_) => VaultErrorKind::NotABackup,
+                    R::BackupChanged => VaultErrorKind::BackupChanged,
+                    R::NotEmpty => VaultErrorKind::NotEmpty,
+                },
                 E::Invalid(_) => VaultErrorKind::Invalid,
                 E::NewerFormat(_) | E::Crypto(openward_app::vault::CryptoError::Version(_)) => {
                     VaultErrorKind::NewerFormat
                 }
                 E::OpenElsewhere => VaultErrorKind::OpenElsewhere,
                 E::Io(e) if e.kind() == std::io::ErrorKind::AlreadyExists => VaultErrorKind::Exists,
+                E::Io(e) if e.kind() == std::io::ErrorKind::NotFound => VaultErrorKind::NotFound,
                 E::Sql(_) | E::Io(_) | E::Crypto(_) | E::MigrationInstalled(_) => {
                     VaultErrorKind::Storage
                 }

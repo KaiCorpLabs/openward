@@ -128,6 +128,7 @@ fn regular(dir: &Dir, name: &std::ffi::OsStr) -> Result<(u64, u64)> {
 pub(crate) fn open_locked(input: &Path) -> Result<Store> {
     let (path, _) = path(input, true)?;
     let lock = store::locking(&path)?;
+    clean_up(&path);
     Store::encrypted(store::connect(&path, false)?, path, lock)
 }
 
@@ -288,6 +289,31 @@ fn checkpoint(source: &Connection) -> Result<()> {
     }
     Ok(())
 }
+/// How the file an installation prepares is called, next to the vault.
+const STAGE: (&str, &str) = (".openward-encrypted-", ".tmp");
+/// Deletes what an installation that was cut short left behind: a whole copy
+/// of the vault, under a password the user thinks they gave up. Only with the
+/// lock of the vault, so that nobody is writing one, and only regular files
+/// of the user's. What cannot go stays: it never keeps a vault closed.
+pub(crate) fn clean_up(path: &Path) {
+    let Some(parent) = path.parent() else { return };
+    let Ok(dir) = Dir::open_ambient_dir(parent, cap_std::ambient_authority()) else {
+        return;
+    };
+    let Ok(entries) = dir.entries() else { return };
+    for name in entries.flatten().map(|e| e.file_name()) {
+        let staged = name.to_str().is_some_and(|name| {
+            let name = ["-wal", "-shm", "-journal"]
+                .iter()
+                .find_map(|suffix| name.strip_suffix(suffix))
+                .unwrap_or(name);
+            name.starts_with(STAGE.0) && name.ends_with(STAGE.1)
+        });
+        if staged && regular(&dir, &name).is_ok() {
+            let _ = dir.remove_file(&name);
+        }
+    }
+}
 fn sync_parent(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
@@ -375,8 +401,8 @@ pub(crate) fn install_factors(
     )?;
     let private = private_metadata(source.as_ref())?;
     let stage = tempfile::Builder::new()
-        .prefix(".openward-encrypted-")
-        .suffix(".tmp")
+        .prefix(STAGE.0)
+        .suffix(STAGE.1)
         .tempfile_in(path.parent().unwrap())?;
     let mut target = store::connect(stage.path(), false)?;
     target.pragma_update(None, "synchronous", "FULL")?;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
@@ -8,7 +9,9 @@ import '../ui/tokens.dart';
 import '../ui/umbral.dart';
 import '../window/chrome.dart';
 import '../src/rust/api/security.dart';
+import '../src/rust/api/vault.dart' show VaultErrorKind;
 import 'backups.dart';
+import 'failure.dart';
 import 'settings.dart';
 import 'state.dart';
 import 'unlock.dart';
@@ -20,20 +23,32 @@ class VaultOnboarding extends ConsumerStatefulWidget {
 }
 
 class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
-  bool busy = false;
+  /// What was chosen, while it is done.
+  _Way? busy;
   bool acknowledged = false;
   String? error;
-  Future<void> choose(Future<void> Function() apply, String failure) async {
+
+  /// What the core said, when `error` does not say all of it.
+  Object? cause;
+
+  Future<void> choose(_Way way, Future<void> Function() apply) async {
     setState(() {
-      busy = true;
+      busy = way;
       error = null;
     });
     try {
       await apply();
-    } on Object {
-      if (mounted) setState(() => error = failure);
+    } on Object catch (e) {
+      if (mounted) {
+        final l = context.l10n;
+        final key = isVaultError(e, VaultErrorKind.systemKey);
+        setState(() {
+          error = key ? l.vaultDeviceError : l.vaultFailed(errorReason(l, e));
+          cause = key ? null : e;
+        });
+      }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => busy = null);
     }
   }
 
@@ -42,7 +57,7 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
     final l = context.l10n;
     final c = owOf(context).colors;
     final view = ref.watch(securityProvider);
-    final pending = busy || view.phase == VaultPhase.changing;
+    final pending = busy != null || view.phase == VaultPhase.changing;
     final app = ref.read(openWardProvider);
     final linux = app.nativeProtection() == NativeProtection.sessionKeyring;
     final topBar = customTitleBar && !ref.watch(fullScreenProvider);
@@ -93,68 +108,86 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
                                 child: Text(l.vaultResume),
                               )
                             else ...[
-                              FilledButton(
-                                key: const ValueKey('vault.onboarding.setup'),
-                                onPressed: pending
-                                    ? null
-                                    : () => showDialog<void>(
-                                        context: context,
-                                        barrierDismissible: false,
-                                        builder: (_) => const VaultSetup(),
-                                      ),
-                                child: Text(
-                                  pending ? l.vaultBusy : l.vaultEnable,
-                                ),
-                              ),
-                              OutlinedButton(
-                                key: const ValueKey(
-                                  'vault.onboarding.plaintext',
-                                ),
-                                onPressed: pending
-                                    ? null
-                                    : () => choose(
-                                        app.continueWithoutEncryption,
-                                        l.errStorage,
-                                      ),
-                                child: Text(l.vaultContinuePlaintext),
-                              ),
-                              const SizedBox(height: 24),
-                              Text(
-                                Device.mobile
-                                    ? l.vaultDeviceWarningMobile
-                                    : l.vaultDeviceWarning,
-                                style: TextStyle(color: c.textMuted),
-                              ),
-                              if (linux) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  l.vaultLinuxWarning,
-                                  style: TextStyle(color: c.textMuted),
-                                ),
-                                const SizedBox(height: 4),
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  value: acknowledged,
-                                  title: Text(l.vaultLinuxAccept),
-                                  onChanged: pending
+                              _Option(
+                                title: l.vaultOptionPassword,
+                                body: l.vaultOptionPasswordBody,
+                                recommended: true,
+                                button: FilledButton(
+                                  key: const ValueKey('vault.onboarding.setup'),
+                                  onPressed: pending
                                       ? null
-                                      : (v) => setState(
-                                          () => acknowledged = v ?? false,
+                                      : () => showDialog<void>(
+                                          context: context,
+                                          barrierDismissible: false,
+                                          builder: (_) => const VaultSetup(),
                                         ),
+                                  child: Text(l.vaultEnable),
                                 ),
-                              ],
-                              const SizedBox(height: 12),
-                              TextButton(
-                                key: const ValueKey('vault.onboarding.later'),
-                                onPressed: pending || (linux && !acknowledged)
-                                    ? null
-                                    : () => choose(
-                                        () => app.deferVaultSetup(
-                                          linuxAck: acknowledged,
+                              ),
+                              const SizedBox(height: OwSpace.s6),
+                              _Option(
+                                title: Device.mobile
+                                    ? l.vaultOptionDeviceMobile
+                                    : l.vaultOptionDevice,
+                                body: Device.mobile
+                                    ? l.vaultOptionDeviceBodyMobile
+                                    : l.vaultOptionDeviceBody,
+                                extra: linux
+                                    ? [
+                                        Text(
+                                          l.vaultLinuxWarning,
+                                          style: TextStyle(color: c.textMuted),
                                         ),
-                                        l.vaultDeviceError,
-                                      ),
-                                child: Text(l.vaultLater),
+                                        CheckboxListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          value: acknowledged,
+                                          title: Text(l.vaultLinuxAccept),
+                                          onChanged: pending
+                                              ? null
+                                              : (v) => setState(
+                                                  () =>
+                                                      acknowledged = v ?? false,
+                                                ),
+                                        ),
+                                      ]
+                                    : const [],
+                                button: OutlinedButton(
+                                  key: const ValueKey('vault.onboarding.later'),
+                                  onPressed: pending || (linux && !acknowledged)
+                                      ? null
+                                      : () => choose(
+                                          _Way.device,
+                                          () => app.deferVaultSetup(
+                                            linuxAck: acknowledged,
+                                          ),
+                                        ),
+                                  child: Text(
+                                    busy == _Way.device
+                                        ? l.vaultEncrypting
+                                        : l.vaultLater,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: OwSpace.s6),
+                              _Option(
+                                title: l.vaultPlainStatus,
+                                body: l.vaultOptionPlainBody,
+                                button: OutlinedButton(
+                                  key: const ValueKey(
+                                    'vault.onboarding.plaintext',
+                                  ),
+                                  onPressed: pending
+                                      ? null
+                                      : () => choose(
+                                          _Way.plaintext,
+                                          app.continueWithoutEncryption,
+                                        ),
+                                  child: Text(
+                                    busy == _Way.plaintext
+                                        ? l.vaultWorking
+                                        : l.vaultContinuePlaintext,
+                                  ),
+                                ),
                               ),
                               const SizedBox(height: 24),
                               TextButton(
@@ -173,14 +206,8 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
                                 ),
                               ),
                             ],
-                            if (error != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: OwSpace.s4),
-                                child: Text(
-                                  error!,
-                                  style: TextStyle(color: c.danger),
-                                ),
-                              ),
+                            if (error case final text?)
+                              VaultFailure(text, cause: cause),
                           ],
                         ),
                       ),
@@ -191,6 +218,75 @@ class _VaultOnboardingState extends ConsumerState<VaultOnboarding> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The ways to go on that this screen starts by itself.
+enum _Way { device, plaintext }
+
+/// One way to keep the vault: what it is, what follows from it, and the
+/// button that takes it. All of a kind, for them to be compared.
+class _Option extends StatelessWidget {
+  const _Option({
+    required this.title,
+    required this.body,
+    required this.button,
+    this.extra = const [],
+    this.recommended = false,
+  });
+
+  final String title;
+  final String body;
+  final Widget button;
+
+  /// What has to be known before the button is there to press.
+  final List<Widget> extra;
+  final bool recommended;
+
+  @override
+  Widget build(BuildContext context) {
+    final ow = owOf(context);
+    final c = ow.colors;
+    return Container(
+      padding: const EdgeInsets.all(OwSpace.s7),
+      decoration: BoxDecoration(
+        color: recommended ? c.accentSoft : null,
+        border: Border.all(color: recommended ? c.accent : c.border),
+        borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
+      ),
+      // The checkbox paints on it, not on what is under the box.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: OwSpace.s4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (recommended)
+                  Text(
+                    context.l10n.vaultRecommended,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.accentText,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: OwSpace.s2),
+            Text(body, style: TextStyle(color: c.textMuted)),
+            ...extra,
+            const SizedBox(height: OwSpace.s5),
+            Align(alignment: AlignmentDirectional.centerStart, child: button),
+          ],
+        ),
       ),
     );
   }

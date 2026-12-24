@@ -145,6 +145,23 @@ class FakeOpenWard extends Fake implements OpenWard {
   @override
   Future<void> cancelVaultSetup() async {}
 
+  /// Long enough is good enough: these tests are not about zxcvbn.
+  @override
+  Future<PasswordStrength> passwordStrength({required String password}) async {
+    final enough = password.length >= 12;
+    return PasswordStrength(
+      length: password.length,
+      least: 12,
+      score: enough ? 4 : 1,
+      enough: enough,
+    );
+  }
+
+  /// Of the kit in use, if the vault kept it.
+  String? kitFingerprint;
+  @override
+  String? recoveryFingerprint() => kitFingerprint;
+
   /// Whether the vault is empty, and so a copy can be restored in it.
   bool takesARestore = true;
   bool nextIsNew = false;

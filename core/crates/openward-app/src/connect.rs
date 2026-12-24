@@ -26,8 +26,8 @@ use openward_ssh::russh::MethodKind;
 use openward_ssh::russh::keys::{
     Certificate, HashAlg, PrivateKey, PublicKey, PublicKeyOrCertificate,
 };
-use openward_vault::Vault;
 use openward_vault::proto::{Data, HostKeyPolicy, ItemId};
+use openward_vault::{Doubt, Vault};
 use zeroize::Zeroizing;
 
 use crate::events::{
@@ -353,7 +353,7 @@ impl KnownTexts {
             openward: vault.known_hosts_text(),
             openssh,
             local_pins,
-            in_doubt: vault.host_keys_in_doubt(),
+            in_doubt: vault.host_keys_in_doubt().is_some(),
         }
     }
 
@@ -503,10 +503,11 @@ fn host_key_hook(hop: &Hop, ctx: &Ctx, refused: Arc<Mutex<Option<KeyRefusal>>>) 
                 algorithm: q.key.algorithm().to_string(),
                 fingerprint: q.key.fingerprint(HashAlg::Sha256).to_string(),
                 known_types,
-                in_doubt: in_doubt || q.verdict == Verdict::Unconfirmed,
+                // It was in doubt when the keys were read, if not now.
+                in_doubt: in_doubt.or((q.verdict == Verdict::Unconfirmed).then_some(Doubt::Damage)),
             };
             let accept = match (&q.verdict, policy) {
-                (Verdict::Unknown, HostKeyPolicy::AcceptNew) if !in_doubt => true,
+                (Verdict::Unknown, HostKeyPolicy::AcceptNew) if in_doubt.is_none() => true,
                 (Verdict::Unknown, HostKeyPolicy::Ask | HostKeyPolicy::AcceptNew) => {
                     matches!(ctx.ask(ask(Vec::new())).await, Answer::Accept)
                 }
@@ -1566,7 +1567,13 @@ mod trust_tests {
         };
         let in_doubt = |(trusted, asked): (bool, Vec<Prompt>)| {
             assert!(
-                matches!(&asked[..], [Prompt::HostKey { in_doubt: true, .. }]),
+                matches!(
+                    &asked[..],
+                    [Prompt::HostKey {
+                        in_doubt: Some(Doubt::Damage),
+                        ..
+                    }]
+                ),
                 "{asked:?}"
             );
             trusted
@@ -1575,7 +1582,7 @@ mod trust_tests {
         // The pin is lost: the host looks new.
         damage(None);
         let app = open();
-        assert!(app.vault().host_keys_in_doubt());
+        assert_eq!(app.vault().host_keys_in_doubt(), Some(Doubt::Damage));
         for policy in [Ask, AcceptNew] {
             assert!(!in_doubt(offer(&app, policy, "", &attacker, false)));
         }

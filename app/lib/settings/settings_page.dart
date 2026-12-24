@@ -31,6 +31,7 @@ import '../security/settings.dart';
 import '../security/state.dart';
 import 'highlight_rules.dart';
 import 'report.dart';
+import 'setting_row.dart';
 import '../window/shortcuts.dart';
 import '../window/sidebar_state.dart';
 
@@ -208,61 +209,6 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// A setting: its name and what it does on the left, the control on the
-/// right.
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.control, this.help});
-
-  final String label;
-  final Widget control;
-  final String? help;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.ow.colors;
-    // The switch or menu is named by the label and help next to it.
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: OwSpace.s5),
-        child: LayoutBuilder(
-          builder: (context, box) => Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label),
-                    if (help != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: OwSpace.s1),
-                        child: Text(
-                          help!,
-                          style: TextStyle(
-                            fontSize: OwText.small,
-                            color: c.textMuted,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 24),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.62),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: control,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _General extends ConsumerWidget {
   const _General();
 
@@ -275,7 +221,7 @@ class _General extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Row(
+        SettingRow(
           label: l.language,
           control: DropdownButton<Language>(
             style: fieldTextStyle(context),
@@ -299,7 +245,7 @@ class _General extends ConsumerWidget {
           ),
         ),
         if (isApple)
-          _Row(
+          SettingRow(
             label: l.optionAsAlt,
             help: l.optionAsAltHelp,
             control: DropdownButton<OptionAltChoice>(
@@ -320,7 +266,7 @@ class _General extends ConsumerWidget {
               ),
             ),
           ),
-        _Row(
+        SettingRow(
           label: l.readOsReleaseEverywhere,
           help: l.readOsReleaseEverywhereHelp,
           control: Switch(
@@ -332,7 +278,7 @@ class _General extends ConsumerWidget {
         ),
         const SizedBox(height: 24),
         SectionLabel(l.settingsWindow),
-        _Row(
+        SettingRow(
           label: l.sidebarSetting,
           help: '${sidebarKeys(l)} · ${l.sidebarHelp}',
           control: SegmentedButton<SidebarMode>(
@@ -357,7 +303,7 @@ class _General extends ConsumerWidget {
                 ref.read(sidebarProvider.notifier).chose(v.single),
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.sidebarOnSession,
           help: l.sidebarOnSessionHelp,
           control: SegmentedButton<SidebarOnSession>(
@@ -382,7 +328,7 @@ class _General extends ConsumerWidget {
                 notifier.update((s) => s.copyWith(sidebarOnSession: v.single)),
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.sidebarWidth,
           help: l.sidebarWidthHelp,
           control: Row(
@@ -403,7 +349,7 @@ class _General extends ConsumerWidget {
             ],
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.terminalPadding,
           help: l.terminalPaddingHelp,
           control: Row(
@@ -553,7 +499,7 @@ class _Terminal extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Row(
+        SettingRow(
           label: l.scrollback,
           help: l.scrollbackHelp,
           control: DropdownButton<int>(
@@ -569,7 +515,7 @@ class _Terminal extends ConsumerWidget {
             onChanged: (v) => notifier.update((s) => s.copyWith(scrollback: v)),
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.bellFlash,
           help: l.bellFlashHelp,
           control: Switch(
@@ -577,7 +523,7 @@ class _Terminal extends ConsumerWidget {
             onChanged: (v) => notifier.update((s) => s.copyWith(bellFlash: v)),
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.onExit,
           help: l.onExitHelp,
           control: SegmentedButton<OnExit>(
@@ -593,7 +539,7 @@ class _Terminal extends ConsumerWidget {
           ),
         ),
         if (Device.persistentLocal)
-          _Row(
+          SettingRow(
             label: l.keepLocalTerminals,
             help: canPersist
                 ? l.keepLocalTerminalsHelp
@@ -607,7 +553,7 @@ class _Terminal extends ConsumerWidget {
                   : null,
             ),
           ),
-        _Row(
+        SettingRow(
           label: l.autocomplete,
           help: s.commandHistory
               ? l.autocompleteHelp
@@ -622,7 +568,7 @@ class _Terminal extends ConsumerWidget {
         ),
         const SizedBox(height: 24),
         SectionLabel(l.settingsMouse),
-        _Row(
+        SettingRow(
           label: l.copyOnSelect,
           help: l.copyOnSelectHelp,
           control: Switch(
@@ -634,7 +580,7 @@ class _Terminal extends ConsumerWidget {
         ),
         // A mouse's: phones paste with a long press.
         if (!touchFirst)
-          _Row(
+          SettingRow(
             label: l.rightClickPaste,
             help: l.rightClickPasteHelp,
             control: Switch(
@@ -646,7 +592,7 @@ class _Terminal extends ConsumerWidget {
           ),
         const SizedBox(height: 24),
         SectionLabel(l.settingsHighlight),
-        _Row(
+        SettingRow(
           label: l.highlightOn,
           help: l.highlightOnHelp,
           control: Switch(
@@ -658,7 +604,7 @@ class _Terminal extends ConsumerWidget {
         const HighlightRules(),
         const SizedBox(height: 24),
         SectionLabel(l.settingsShortcuts),
-        _Row(
+        SettingRow(
           label: l.shortcutProfile,
           help: l.shortcutProfileHelp,
           control: SegmentedButton<ShortcutProfile>(
@@ -685,7 +631,7 @@ class _Terminal extends ConsumerWidget {
         ),
         // With ⌘ there is nothing to give: no program hears ⌘.
         if (!s.macShortcuts)
-          _Row(
+          SettingRow(
             label: l.terminalKeysFirst,
             help: l.terminalKeysFirstHelp,
             control: Switch(
@@ -746,7 +692,7 @@ class _Logs extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionLabel(l.logsSessionTitle),
-        _Row(
+        SettingRow(
           label: l.logsEverywhere,
           help: l.logsEverywhereHelp,
           control: Switch(
@@ -757,7 +703,7 @@ class _Logs extends ConsumerWidget {
         ),
         _SetIn(places: others, everywhere: s.sessionLog, library: library),
         const Divider(height: OwSpace.s10),
-        _Row(
+        SettingRow(
           label: l.logsLocalTerminals,
           help: l.logsLocalHelp,
           control: Switch(
@@ -766,7 +712,7 @@ class _Logs extends ConsumerWidget {
             onChanged: (v) => logs.set(recordLocal: v),
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.logsKeep,
           help: l.logsKeepHelp,
           control: DropdownButton<int>(
@@ -783,7 +729,7 @@ class _Logs extends ConsumerWidget {
             onChanged: (v) => logs.set(keepDays: v),
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.logsSpace,
           help: l.logsSpaceHelp,
           control: DropdownButton<int>(
@@ -822,7 +768,7 @@ class _Logs extends ConsumerWidget {
         // A folder of this device to open in Finder or Explorer; a
         // phone's is the app's own, which no file manager opens.
         if (Device.runsPrograms)
-          _Row(
+          SettingRow(
             label: l.logsFolder,
             help: app.logsDir(),
             control: OutlinedButton.icon(
@@ -846,10 +792,18 @@ class _Logs extends ConsumerWidget {
                       : l.logsEncrypted,
                 ),
               ),
+              if (phase == VaultPhase.legacy)
+                TextButton(
+                  key: const ValueKey('settings.logsToSecurity'),
+                  onPressed: () => ref
+                      .read(settingsSectionProvider.notifier)
+                      .show(SettingsSection.security),
+                  child: Text(l.logsGoToSecurity),
+                ),
             ],
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.logsDeleteAll,
           help: l.logsDeleteAllHelp(
             l.logsCount(usage.entries),
@@ -885,7 +839,7 @@ class _Logs extends ConsumerWidget {
         ),
         const SizedBox(height: OwSpace.s12),
         SectionLabel(l.logsAlsoHere),
-        _Row(
+        SettingRow(
           label: l.commandHistory,
           help: l.commandHistoryHelp(keysFor('⌘K', '${l.ctrlShiftPrefix}K')),
           control: Row(
@@ -918,7 +872,7 @@ class _Logs extends ConsumerWidget {
             ],
           ),
         ),
-        _Row(
+        SettingRow(
           label: l.recentConnections,
           help: l.recentConnectionsHelp,
           control: Row(

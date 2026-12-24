@@ -37,11 +37,19 @@ class Core extends FakeOpenWard {
   Future<void> recoverVault({required String kit}) async =>
       throw failure ?? wrongCredential;
   bool rejectDevice = false;
+
+  /// The system does not give its key, or the user said no.
+  static const noKey = VaultError(
+    kind: VaultErrorKind.systemKey,
+    message: 'the system did not provide the vault key',
+  );
   int deferred = 0;
   bool rejectPlaintext = false;
   @override
   Future<void> continueWithoutEncryption() async {
-    if (rejectPlaintext) throw StateError('write failed');
+    if (rejectPlaintext) {
+      throw const VaultError(kind: VaultErrorKind.storage, message: 'full');
+    }
     onboardingRequired = false;
     phase(VaultPhase.legacy);
   }
@@ -49,7 +57,7 @@ class Core extends FakeOpenWard {
   @override
   Future<void> deferVaultSetup({required bool linuxAck}) async {
     deferred++;
-    if (rejectDevice) throw StateError('keyring unavailable');
+    if (rejectDevice) throw noKey;
     needsPassword = true;
     onboardingRequired = false;
     phase(VaultPhase.unlocked);
@@ -57,7 +65,7 @@ class Core extends FakeOpenWard {
 
   @override
   Future<void> unlockDeviceVault() async {
-    if (rejectDevice) throw StateError('keyring unavailable');
+    if (rejectDevice) throw noKey;
     phase(VaultPhase.unlocked);
   }
 
@@ -70,8 +78,6 @@ class Core extends FakeOpenWard {
     cancelledSetup++;
   }
 
-  @override
-  Future<int> passwordScore({required String password}) async => 4;
   @override
   Future<String> prepareVault({required String password}) =>
       preparation!.future;
@@ -101,11 +107,20 @@ class Core extends FakeOpenWard {
   @override
   Future<void> unlockNative() async {
     if (native != null) await native!.future;
-    throw StateError('cancelled');
+    throw noKey;
   }
 }
 
 class LinuxCore extends Core {
+  /// Off, as it comes.
+  @override
+  SecurityView view(VaultPhase phase) => SecurityView(
+    phase: phase,
+    onboardingRequired: onboardingRequired,
+    autoLockSeconds: BigInt.from(900),
+    nativeEnabled: false,
+    recoveryAvailable: true,
+  );
   @override
   NativeProtection nativeProtection() => NativeProtection.sessionKeyring;
 }
@@ -130,6 +145,7 @@ class _PrivateViewState extends State<PrivateView> {
 Widget harness(Core core, {Widget home = const PrivateView()}) => ProviderScope(
   overrides: [openWardProvider.overrideWithValue(core)],
   child: MaterialApp(
+    theme: materialTheme(OwThemes.grafito),
     localizationsDelegates: const [
       AppLocalizations.delegate,
       GlobalMaterialLocalizations.delegate,
@@ -171,6 +187,7 @@ void main() {
             ],
             supportedLocales: AppLocalizations.supportedLocales,
             locale: const Locale('en'),
+            theme: materialTheme(OwThemes.papel),
             home: const Scaffold(
               body: SingleChildScrollView(
                 child: ColoredBox(color: Colors.white, child: VaultSettings()),
@@ -181,9 +198,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('D8 saved credential'), findsOneWidget);
+      // The switch waits for who turns it on to say they know.
+      final native = find.byKey(const ValueKey('settings.vaultNative'));
+      expect(tester.widget<Switch>(native).onChanged, isNull);
       await tester.ensureVisible(find.byType(CheckboxListTile));
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(native).onChanged, isNotNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await core.securityEvents.close();
@@ -204,6 +225,7 @@ void main() {
     await tester.tap(plain);
     await tester.pumpAndSettle();
     expect(find.text('private-content 0'), findsNothing);
+    expect(find.textContaining('the disk did not take it'), findsOneWidget);
     core.rejectPlaintext = false;
     await tester.tap(plain);
     await tester.pumpAndSettle();
@@ -221,11 +243,11 @@ void main() {
       await tester.pumpWidget(harness(core));
       await tester.pumpAndSettle();
       final later = find.byKey(const ValueKey('vault.onboarding.later'));
-      expect(tester.widget<TextButton>(later).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(later).onPressed, isNull);
       await tester.ensureVisible(find.byType(CheckboxListTile));
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
-      expect(tester.widget<TextButton>(later).onPressed, isNotNull);
+      expect(tester.widget<OutlinedButton>(later).onPressed, isNotNull);
       await tester.pumpWidget(const SizedBox());
       await core.securityEvents.close();
     },
@@ -254,6 +276,7 @@ void main() {
             ],
             supportedLocales: AppLocalizations.supportedLocales,
             locale: const Locale('en'),
+            theme: materialTheme(OwThemes.grafito),
             builder: (_, child) => MediaQuery(
               data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
               child: child!,
@@ -406,6 +429,7 @@ void main() {
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), 'strong public test password');
       await tester.enterText(fields.at(1), 'strong public test password');
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.widgetWithText(FilledButton, 'Encrypt this vault'));
       await tester.pump();
       await tester.pumpWidget(const SizedBox());
@@ -454,6 +478,128 @@ void main() {
       await core.securityEvents.close();
     },
   );
+  testWidgets('a wrong password is said aloud and leaves the keyboard in its '
+      'field (DS-111)', (tester) async {
+    final core = Core();
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('vault.password'));
+    TextField shown() => tester.widget<TextField>(field);
+    expect(shown().focusNode!.hasFocus, isTrue);
+    for (final enter in [true, false]) {
+      await tester.enterText(field, 'wrong');
+      if (enter) {
+        // As Enter does, which lets the keyboard go.
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+      } else {
+        // As a click elsewhere on a desktop does.
+        shown().focusNode!.unfocus();
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('vault.unlock')));
+      }
+      await tester.pumpAndSettle();
+      expect(
+        shown().decoration!.errorText,
+        contains('That is not the right password.'),
+      );
+      expect(shown().focusNode!.hasFocus, isTrue);
+      expect(shown().controller!.text, isEmpty);
+      expect(tester.takeAnnouncements().map((a) => a.message), [
+        contains('That is not the right password.'),
+      ]);
+    }
+    // The next letters are another try.
+    tester.testTextInput.enterText('test password');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('private-content 0'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('while it opens, the field keeps the keyboard (DS-111)', (
+    tester,
+  ) async {
+    final core = Core()..native = Completer<void>();
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Touch ID'));
+    await tester.pump();
+    final field = find.byKey(const ValueKey('vault.password'));
+    expect(tester.widget<TextField>(field).readOnly, isTrue);
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    core.native!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).readOnly, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('what is none of a password or a key says what it is', (
+    tester,
+  ) async {
+    final core = Core()
+      ..failure = const VaultError(
+        kind: VaultErrorKind.openElsewhere,
+        message: 'another process holds the vault',
+      );
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('vault.password')),
+      'test password',
+    );
+    await tester.tap(find.byKey(const ValueKey('vault.unlock')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('another OpenWard has this data open'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    expect(find.text('another process holds the vault'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Close'));
+    await tester.pumpAndSettle();
+    // It goes with what it was about.
+    await tester.tap(find.text('Use recovery kit'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('another OpenWard'), findsNothing);
+    expect(find.text('Details'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
+  testWidgets('the three ways to keep a new vault are of a kind (DS-132)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final core = LinuxCore()..onboardingRequired = true;
+    core.phase(VaultPhase.legacy);
+    await tester.pumpWidget(harness(core));
+    await tester.pumpAndSettle();
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    double bottom(Finder f) => tester.getBottomLeft(f).dy;
+    final buttons = [
+      for (final way in ['setup', 'later', 'plaintext'])
+        find.byKey(ValueKey('vault.onboarding.$way')),
+    ];
+    final titles = [
+      'With a password and a recovery kit',
+      'With this computer’s account',
+      'Not encrypted',
+    ].map(find.text).toList();
+    // Each title over its own button and under the one before.
+    for (var i = 0; i < 3; i++) {
+      expect(top(titles[i]), lessThan(top(buttons[i])));
+      if (i > 0) expect(top(titles[i]), greaterThan(bottom(buttons[i - 1])));
+    }
+    // What the keyring of Linux asks is in the keyring's.
+    final asked = find.byType(CheckboxListTile);
+    expect(top(asked), greaterThan(top(titles[1])));
+    expect(bottom(asked), lessThanOrEqualTo(top(buttons[1])));
+    expect(find.text('Recommended'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await core.securityEvents.close();
+  });
   testWidgets('a wrong kit and damaged data are told apart', (tester) async {
     final core = Core();
     await tester.pumpWidget(harness(core));
@@ -689,6 +835,19 @@ void main() {
       );
       expect(find.text('No saved credentials yet.'), findsOneWidget);
       expect(find.text('Lock now'), findsOneWidget);
+      // Which kit it is, to tell its sheet from others; none is made up for
+      // a vault that did not keep it (SG-109).
+      expect(
+        find.textContaining('Fingerprint of the current kit'),
+        findsNothing,
+      );
+      // Another kit changes nothing else of the vault: it is read again.
+      await tester.tap(find.byKey(const ValueKey('settings.vaultKit')));
+      await tester.pumpAndSettle();
+      core.kitFingerprint = 'ADBF-CC91';
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ADBF-CC91'), findsOneWidget);
       expect(find.textContaining('Ctrl+Alt+L'), findsNothing);
       expect(find.text('15 min'), findsOneWidget);
       expect(find.text('900 s'), findsNothing);

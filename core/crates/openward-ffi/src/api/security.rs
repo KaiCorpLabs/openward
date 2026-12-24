@@ -172,6 +172,17 @@ impl OpenWard {
     }
 }
 
+/// How good a master password is, and whether the vault takes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PasswordStrength {
+    /// Characters it has, and the least it has to have.
+    pub length: u32,
+    pub least: u32,
+    /// From 0, the first guess of many, to 4.
+    pub score: u8,
+    pub enough: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeProtection {
     TouchId,
@@ -214,11 +225,16 @@ impl OpenWard {
         let kit = Zeroizing::new(kit);
         Ok(self.app.security().recover(&kit)?)
     }
-    pub fn password_score(&self, password: String) -> Result<u8, VaultError> {
+    /// Of a master password being typed.
+    pub fn password_strength(&self, password: String) -> Result<PasswordStrength, VaultError> {
         let password = Zeroizing::new(password);
-        Ok(openward_app::security::VaultSession::password_score(
-            &password,
-        )?)
+        let s = openward_app::security::VaultSession::password_strength(&password)?;
+        Ok(PasswordStrength {
+            length: s.length as u32,
+            least: s.least as u32,
+            score: s.score,
+            enough: s.enough,
+        })
     }
     pub fn prepare_vault(&self, password: String) -> Result<String, VaultError> {
         let setup = self
@@ -247,11 +263,37 @@ impl OpenWard {
     pub fn prepared_recovery_qr(&self) -> Result<Vec<u8>, VaultError> {
         Ok(self.app.security().prepared_recovery_qr()?)
     }
-    pub fn export_prepared_recovery(&self, path: String) -> Result<(), VaultError> {
-        Ok(self
-            .app
-            .security()
-            .export_prepared_recovery(std::path::Path::new(&path))?)
+    /// The sheet to print, in the interface's language. `date` is today's
+    /// where the user is, as YYYY-MM-DD.
+    pub fn export_prepared_recovery(
+        &self,
+        path: String,
+        spanish: bool,
+        date: String,
+    ) -> Result<(), VaultError> {
+        use openward_app::security::SheetLanguage;
+        let language = if spanish {
+            SheetLanguage::Spanish
+        } else {
+            SheetLanguage::English
+        };
+        Ok(self.app.security().export_prepared_recovery(
+            std::path::Path::new(&path),
+            language,
+            &date,
+        )?)
+    }
+    /// Which kit opens the vault now, as its sheet says it. Not the kit, nor
+    /// anything it can be found out from.
+    #[frb(sync)]
+    pub fn recovery_fingerprint(&self) -> Option<String> {
+        let security = self.app.security();
+        access(&security.gate(), true, || {
+            security.access()?.recovery_fingerprint()
+        })
+        .and_then(|found| found)
+        .ok()
+        .flatten()
     }
     pub fn change_vault_password(
         &self,

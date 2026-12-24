@@ -111,7 +111,11 @@ class _KeysPageState extends ConsumerState<KeysPage> {
         children: [
           OwPageHeader(
             title: l.keys,
-            intro: l.keysIntro,
+            intro:
+                ref.watch(securityProvider.select((s) => s.phase)) ==
+                    VaultPhase.legacy
+                ? l.keysIntro
+                : l.keysIntroVault,
             action: Wrap(
               spacing: OwSpace.s4,
               runSpacing: OwSpace.s4,

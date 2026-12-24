@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `access`, `async_access`, `connection`, `same_owner`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 enum NativeProtection {
   touchId,
@@ -16,6 +16,38 @@ enum NativeProtection {
   biometric,
   sessionKeyring,
   unsupported,
+}
+
+/// How good a master password is, and whether the vault takes it.
+class PasswordStrength {
+  /// Characters it has, and the least it has to have.
+  final int length;
+  final int least;
+
+  /// From 0, the first guess of many, to 4.
+  final int score;
+  final bool enough;
+
+  const PasswordStrength({
+    required this.length,
+    required this.least,
+    required this.score,
+    required this.enough,
+  });
+
+  @override
+  int get hashCode =>
+      length.hashCode ^ least.hashCode ^ score.hashCode ^ enough.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PasswordStrength &&
+          runtimeType == other.runtimeType &&
+          length == other.length &&
+          least == other.least &&
+          score == other.score &&
+          enough == other.enough;
 }
 
 class SecurityView {

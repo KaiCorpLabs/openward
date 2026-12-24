@@ -1936,7 +1936,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get identitiesNoSecrets =>
-      'No passwords or passphrases are kept: they are asked for when connecting, as before. Only the public half of each key (.pub) is read.';
+      'An identity carries no passwords or passphrases: they are asked for when connecting and, with the vault encrypted, you can save them there. Of the keys that are files, only the public half (.pub) is read here.';
 
   @override
   String get identity => 'Identity';
@@ -3099,7 +3099,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsUnencrypted =>
-      'For now they are kept unencrypted, in a folder only your user can read, like the command history. Once the vault is encrypted, the logs will be encrypted with it and this note will go.';
+      'They are kept unencrypted, in a folder only your user can read, because the vault is not encrypted either. When you encrypt it, they will be encrypted with it.';
 
   @override
   String logsUsage(String size, String max, int days) {
@@ -5522,7 +5522,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get snippetNoSecrets =>
-      'It is kept without secrets, like the rest of the vault. What you type when it runs is not kept.';
+      'The command is kept as it is written. What you type when it runs is not kept.';
 
   @override
   String snippetScriptExample(String open, String close) {
@@ -6598,14 +6598,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vaultMismatch => 'Passwords do not match.';
 
   @override
-  String get vaultAuthError =>
-      'Could not unlock. Check your password or kit, or use the password if the system does not authorize access. Your vault is preserved.';
-
-  @override
-  String get vaultSetupError =>
-      'Could not complete setup. Check password strength (12–128 characters) and kit confirmation. Restart setup if you closed the dialog.';
-
-  @override
   String get vaultNativeError =>
       'System protection is unavailable or was cancelled. You can keep using your password.';
 
@@ -6631,9 +6623,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vaultNativeEnable => 'Enable system unlock';
-
-  @override
-  String get vaultNativeDisable => 'Disable system unlock';
 
   @override
   String get vaultAutoLock => 'Auto-lock after inactivity';
@@ -6692,10 +6681,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get vaultPasswordChanged =>
       'Password changed. Your recovery kit still works.';
-
-  @override
-  String get vaultPasswordChangeError =>
-      'Password unchanged. Check the authorization and choose a strong password. For a vault created with an earlier version, regenerate its kit with the current password first, or authorize with the existing kit.';
 
   @override
   String get vaultRotateWarning =>
@@ -6870,8 +6855,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Restore the checked data into this empty vault.';
 
   @override
-  String get backupFailed =>
-      'Could not complete the operation. Check the credential, file version and integrity, destination permissions and free space. Existing data has not been replaced.';
+  String backupFailed(String why) {
+    return 'Could not finish: $why. What you already had is unchanged.';
+  }
 
   @override
   String get backupExported =>
@@ -7004,7 +6990,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vaultOnboardingBody =>
-      'You can encrypt the vault with a master password and recovery kit, or use it unencrypted. Anyone who can read your profile can read its unencrypted data. You can turn encryption on later in Settings → Security.';
+      'Choose how your hosts, keys and credentials are kept here.';
 
   @override
   String get vaultContinuePlaintext => 'Continue without encryption';
@@ -7409,4 +7395,186 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get editDamaged =>
       'It cannot be edited: it depends on a damaged record of the vault. See which they are in Settings → Security.';
+
+  @override
+  String get errWeakPassword =>
+      'the password is easier to guess than the vault allows';
+
+  @override
+  String get errKitGroups => 'those are not this kit’s groups';
+
+  @override
+  String get errSetupExpired =>
+      'the kit that had been prepared is no longer good';
+
+  @override
+  String get errKitMissing =>
+      'this vault is from a version that did not keep its kit; regenerate it first with the current password, or authorize the change with the one you have';
+
+  @override
+  String get errSessionsOpen =>
+      'open sessions are being recorded; close them first';
+
+  @override
+  String get errBusy => 'another change to the vault is in progress';
+
+  @override
+  String get errSystemKey => 'the system did not hand over the key it keeps';
+
+  @override
+  String get errNotABackup =>
+      'the file is not an OpenWard backup, or it is damaged';
+
+  @override
+  String get errBackupChanged => 'the backup is no longer the one you checked';
+
+  @override
+  String get errNotEmpty => 'this vault already has data';
+
+  @override
+  String vaultFailed(String why) {
+    return 'Could not finish: $why.';
+  }
+
+  @override
+  String get vaultStrengthLeast => 'minimum';
+
+  @override
+  String vaultStrengthShort(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n characters short of the minimum.',
+      one: '1 character short of the minimum.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vaultStrengthWeak =>
+      'Easy to guess: not enough yet. Make it longer or less predictable.';
+
+  @override
+  String get vaultStrengthGood => 'Good: this is enough.';
+
+  @override
+  String get vaultStrengthStrong => 'Very strong.';
+
+  @override
+  String get vaultKitGroupsWrong =>
+      'Those are not groups 3 and 12 of this kit. Compare them with the sheet and try again.';
+
+  @override
+  String get vaultSetupExpired =>
+      'That kit is no longer good. Throw away the sheet you have just saved and start again: the next one will be different.';
+
+  @override
+  String get vaultOldKitWorks => 'Your previous kit still works.';
+
+  @override
+  String get vaultPreparingKit => 'Preparing the kit…';
+
+  @override
+  String get vaultEncrypting => 'Encrypting the vault…';
+
+  @override
+  String get vaultActivatingKit => 'Activating the kit…';
+
+  @override
+  String get vaultChangingPassword => 'Changing the password…';
+
+  @override
+  String get vaultWorking => 'One moment…';
+
+  @override
+  String get vaultLockSection => 'Locking';
+
+  @override
+  String get vaultNativeSection => 'System unlock';
+
+  @override
+  String get vaultLockAction => 'Lock';
+
+  @override
+  String get vaultChangeAction => 'Change…';
+
+  @override
+  String get vaultRegenerateAction => 'Regenerate…';
+
+  @override
+  String get vaultPasswordHelp => 'Your kit still works after you change it.';
+
+  @override
+  String vaultKitHelp(String fingerprint) {
+    return 'It opens the vault if you forget the password. Fingerprint of the current kit: $fingerprint; compare it with the one on your sheet (those from OpenWard 0.4.0-beta.5 and earlier do not have it).';
+  }
+
+  @override
+  String get vaultKitPurpose =>
+      'It opens the vault if you forget the password.';
+
+  @override
+  String get vaultPlainStatus => 'Not encrypted';
+
+  @override
+  String get backupEncryptedHelp =>
+      'Encrypted: the vault’s password or its kit opens it.';
+
+  @override
+  String get backupJsonHelp =>
+      'Not encrypted: whoever reads the file reads the keys and passwords too.';
+
+  @override
+  String get backupRestoreHelp =>
+      'Only into an empty vault, which keeps its own password and kit.';
+
+  @override
+  String get backupRestoreAction => 'Restore…';
+
+  @override
+  String get vaultRecommended => 'Recommended';
+
+  @override
+  String get vaultOptionPassword => 'With a password and a recovery kit';
+
+  @override
+  String get vaultOptionPasswordBody =>
+      'Only your password opens it. The kit gives it back to you if you forget it or change computers.';
+
+  @override
+  String get vaultOptionDevice => 'With this computer’s account';
+
+  @override
+  String get vaultOptionDeviceMobile => 'With this phone’s protection';
+
+  @override
+  String get vaultOptionDeviceBody =>
+      'Your system session opens it, with no password. If you lose its keyring, you lose the vault. You can set the password and the kit later.';
+
+  @override
+  String get vaultOptionDeviceBodyMobile =>
+      'Unlocking the phone opens it. If you delete the app or change phones, you lose the vault. You can set the password and the kit later.';
+
+  @override
+  String get vaultOptionPlainBody =>
+      'Whoever can read your user’s files can read your data too. You can encrypt it later in Settings → Security.';
+
+  @override
+  String hostKeyInDoubtNewerBody(String where) {
+    return 'The vault has records of a newer version of OpenWard that this one cannot read, and one of them could be the key of $where or its revocation. Update OpenWard, or compare the fingerprint with the one the server’s administrator gives you.';
+  }
+
+  @override
+  String get keysIntroVault =>
+      'The keys in ~/.ssh, which stay there, and the ones you keep encrypted in the vault. Here you can make keys, bring in the ones you have and put the public half on a server.';
+
+  @override
+  String get logsGoToSecurity => 'Go to Security';
+
+  @override
+  String get vaultSection => 'Vault';
+
+  @override
+  String get vaultNativeUnsupported =>
+      'This device offers no protection that OpenWard can use.';
 }

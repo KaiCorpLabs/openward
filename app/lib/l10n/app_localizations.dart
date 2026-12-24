@@ -3065,7 +3065,7 @@ abstract class AppLocalizations {
   /// No description provided for @identitiesNoSecrets.
   ///
   /// In es, this message translates to:
-  /// **'No se guardan contraseñas ni frases de paso: se piden al conectar, como hasta ahora. De cada clave solo se lee su parte pública (.pub).'**
+  /// **'Una identidad no lleva contraseñas ni frases de paso: se piden al conectar y, con el vault cifrado, ahí puedes guardarlas. De las claves que son archivos solo se lee aquí la parte pública (.pub).'**
   String get identitiesNoSecrets;
 
   /// No description provided for @identity.
@@ -4799,7 +4799,7 @@ abstract class AppLocalizations {
   /// No description provided for @logsUnencrypted.
   ///
   /// In es, this message translates to:
-  /// **'De momento se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, igual que el historial de comandos. Cuando el vault vaya cifrado, los registros irán cifrados con él y esta nota desaparecerá.'**
+  /// **'Se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, porque el vault tampoco está cifrado. Cuando lo cifres, se cifrarán con él.'**
   String get logsUnencrypted;
 
   /// No description provided for @logsUsage.
@@ -8573,7 +8573,7 @@ abstract class AppLocalizations {
   /// No description provided for @snippetNoSecrets.
   ///
   /// In es, this message translates to:
-  /// **'Se guarda sin secretos, como el resto del vault. Lo que escribas al ejecutarlo no se guarda.'**
+  /// **'El comando se guarda tal como está escrito. Lo que escribas al ejecutarlo no se guarda.'**
   String get snippetNoSecrets;
 
   /// No description provided for @snippetScriptExample.
@@ -10196,18 +10196,6 @@ abstract class AppLocalizations {
   /// **'Las contraseñas no coinciden.'**
   String get vaultMismatch;
 
-  /// No description provided for @vaultAuthError.
-  ///
-  /// In es, this message translates to:
-  /// **'No se ha podido desbloquear. Comprueba la contraseña o el kit, o usa la contraseña si el sistema no autoriza el acceso. El vault se conserva.'**
-  String get vaultAuthError;
-
-  /// No description provided for @vaultSetupError.
-  ///
-  /// In es, this message translates to:
-  /// **'No se ha podido completar. Comprueba la contraseña (12–128 caracteres y robusta) y la confirmación del kit. Reinicia la configuración si has cerrado el diálogo.'**
-  String get vaultSetupError;
-
   /// No description provided for @vaultNativeError.
   ///
   /// In es, this message translates to:
@@ -10255,12 +10243,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Activar desbloqueo del sistema'**
   String get vaultNativeEnable;
-
-  /// No description provided for @vaultNativeDisable.
-  ///
-  /// In es, this message translates to:
-  /// **'Desactivar desbloqueo del sistema'**
-  String get vaultNativeDisable;
 
   /// No description provided for @vaultAutoLock.
   ///
@@ -10363,12 +10345,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Contraseña cambiada. El kit sigue siendo válido.'**
   String get vaultPasswordChanged;
-
-  /// No description provided for @vaultPasswordChangeError.
-  ///
-  /// In es, this message translates to:
-  /// **'No se cambió la contraseña. Comprueba la autorización y elige una contraseña fuerte. Si el vault se creó con una versión anterior, regenera primero el kit con la contraseña actual, o autoriza el cambio con el kit existente.'**
-  String get vaultPasswordChangeError;
 
   /// No description provided for @vaultRotateWarning.
   ///
@@ -10631,8 +10607,8 @@ abstract class AppLocalizations {
   /// No description provided for @backupFailed.
   ///
   /// In es, this message translates to:
-  /// **'No se pudo completar la operación. Revisa la credencial, versión e integridad del archivo, permisos del destino y espacio libre. Los datos existentes no se han reemplazado.'**
-  String get backupFailed;
+  /// **'No se ha podido completar: {why}. Lo que ya tenías sigue igual.'**
+  String backupFailed(String why);
 
   /// No description provided for @backupExported.
   ///
@@ -10847,7 +10823,7 @@ abstract class AppLocalizations {
   /// No description provided for @vaultOnboardingBody.
   ///
   /// In es, this message translates to:
-  /// **'Puedes cifrar el vault con una contraseña maestra y un kit de recuperación, o usarlo en claro. Sin cifrado, quien pueda leer tu perfil podrá leer tus datos. Puedes activar el cifrado después en Ajustes → Seguridad.'**
+  /// **'Elige cómo se guardan aquí tus hosts, tus claves y tus credenciales.'**
   String get vaultOnboardingBody;
 
   /// No description provided for @vaultContinuePlaintext.
@@ -11467,6 +11443,306 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'No se puede editar: depende de un registro dañado del vault. Mira cuáles son en Ajustes → Seguridad.'**
   String get editDamaged;
+
+  /// No description provided for @errWeakPassword.
+  ///
+  /// In es, this message translates to:
+  /// **'la contraseña es más fácil de adivinar de lo que admite el vault'**
+  String get errWeakPassword;
+
+  /// No description provided for @errKitGroups.
+  ///
+  /// In es, this message translates to:
+  /// **'esos no son los grupos de este kit'**
+  String get errKitGroups;
+
+  /// No description provided for @errSetupExpired.
+  ///
+  /// In es, this message translates to:
+  /// **'el kit que se había preparado ya no vale'**
+  String get errSetupExpired;
+
+  /// No description provided for @errKitMissing.
+  ///
+  /// In es, this message translates to:
+  /// **'este vault es de una versión que no guardaba el kit; regenéralo antes con la contraseña actual, o autoriza el cambio con el que tienes'**
+  String get errKitMissing;
+
+  /// No description provided for @errSessionsOpen.
+  ///
+  /// In es, this message translates to:
+  /// **'hay sesiones abiertas que se están registrando; ciérralas antes'**
+  String get errSessionsOpen;
+
+  /// No description provided for @errBusy.
+  ///
+  /// In es, this message translates to:
+  /// **'hay otro cambio del vault en marcha'**
+  String get errBusy;
+
+  /// No description provided for @errSystemKey.
+  ///
+  /// In es, this message translates to:
+  /// **'el sistema no ha entregado la clave que guarda'**
+  String get errSystemKey;
+
+  /// No description provided for @errNotABackup.
+  ///
+  /// In es, this message translates to:
+  /// **'el archivo no es una copia de OpenWard, o está dañado'**
+  String get errNotABackup;
+
+  /// No description provided for @errBackupChanged.
+  ///
+  /// In es, this message translates to:
+  /// **'la copia ya no es la que comprobaste'**
+  String get errBackupChanged;
+
+  /// No description provided for @errNotEmpty.
+  ///
+  /// In es, this message translates to:
+  /// **'este vault ya tiene datos'**
+  String get errNotEmpty;
+
+  /// No description provided for @vaultFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido completar: {why}.'**
+  String vaultFailed(String why);
+
+  /// No description provided for @vaultStrengthLeast.
+  ///
+  /// In es, this message translates to:
+  /// **'mínimo'**
+  String get vaultStrengthLeast;
+
+  /// No description provided for @vaultStrengthShort.
+  ///
+  /// In es, this message translates to:
+  /// **'{n, plural, =1{Falta 1 carácter para el mínimo.} other{Faltan {n} caracteres para el mínimo.}}'**
+  String vaultStrengthShort(int n);
+
+  /// No description provided for @vaultStrengthWeak.
+  ///
+  /// In es, this message translates to:
+  /// **'Fácil de adivinar: todavía no vale. Hazla más larga o menos previsible.'**
+  String get vaultStrengthWeak;
+
+  /// No description provided for @vaultStrengthGood.
+  ///
+  /// In es, this message translates to:
+  /// **'Buena: ya vale.'**
+  String get vaultStrengthGood;
+
+  /// No description provided for @vaultStrengthStrong.
+  ///
+  /// In es, this message translates to:
+  /// **'Muy buena.'**
+  String get vaultStrengthStrong;
+
+  /// No description provided for @vaultKitGroupsWrong.
+  ///
+  /// In es, this message translates to:
+  /// **'Esos no son los grupos 3 y 12 de este kit. Compáralos con la hoja y vuelve a intentarlo.'**
+  String get vaultKitGroupsWrong;
+
+  /// No description provided for @vaultSetupExpired.
+  ///
+  /// In es, this message translates to:
+  /// **'Ese kit ya no vale. Tira la hoja que has guardado y empieza de nuevo: el siguiente será otro.'**
+  String get vaultSetupExpired;
+
+  /// No description provided for @vaultOldKitWorks.
+  ///
+  /// In es, this message translates to:
+  /// **'Tu kit de antes sigue funcionando.'**
+  String get vaultOldKitWorks;
+
+  /// No description provided for @vaultPreparingKit.
+  ///
+  /// In es, this message translates to:
+  /// **'Preparando el kit…'**
+  String get vaultPreparingKit;
+
+  /// No description provided for @vaultEncrypting.
+  ///
+  /// In es, this message translates to:
+  /// **'Cifrando el vault…'**
+  String get vaultEncrypting;
+
+  /// No description provided for @vaultActivatingKit.
+  ///
+  /// In es, this message translates to:
+  /// **'Activando el kit…'**
+  String get vaultActivatingKit;
+
+  /// No description provided for @vaultChangingPassword.
+  ///
+  /// In es, this message translates to:
+  /// **'Cambiando la contraseña…'**
+  String get vaultChangingPassword;
+
+  /// No description provided for @vaultWorking.
+  ///
+  /// In es, this message translates to:
+  /// **'Un momento…'**
+  String get vaultWorking;
+
+  /// No description provided for @vaultLockSection.
+  ///
+  /// In es, this message translates to:
+  /// **'Bloqueo'**
+  String get vaultLockSection;
+
+  /// No description provided for @vaultNativeSection.
+  ///
+  /// In es, this message translates to:
+  /// **'Desbloqueo del sistema'**
+  String get vaultNativeSection;
+
+  /// No description provided for @vaultLockAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Bloquear'**
+  String get vaultLockAction;
+
+  /// No description provided for @vaultChangeAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Cambiar…'**
+  String get vaultChangeAction;
+
+  /// No description provided for @vaultRegenerateAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Regenerar…'**
+  String get vaultRegenerateAction;
+
+  /// No description provided for @vaultPasswordHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'El kit sigue valiendo cuando la cambias.'**
+  String get vaultPasswordHelp;
+
+  /// No description provided for @vaultKitHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de OpenWard 0.4.0-beta.5 y anteriores no la llevan).'**
+  String vaultKitHelp(String fingerprint);
+
+  /// No description provided for @vaultKitPurpose.
+  ///
+  /// In es, this message translates to:
+  /// **'Abre el vault si olvidas la contraseña.'**
+  String get vaultKitPurpose;
+
+  /// No description provided for @vaultPlainStatus.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin cifrar'**
+  String get vaultPlainStatus;
+
+  /// No description provided for @backupEncryptedHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Cifrada: se abre con la contraseña o el kit del vault.'**
+  String get backupEncryptedHelp;
+
+  /// No description provided for @backupJsonHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin cifrar: quien lea el archivo lee también las claves y contraseñas.'**
+  String get backupJsonHelp;
+
+  /// No description provided for @backupRestoreHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Solo en un vault vacío, que conserva su contraseña y su kit.'**
+  String get backupRestoreHelp;
+
+  /// No description provided for @backupRestoreAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Restaurar…'**
+  String get backupRestoreAction;
+
+  /// No description provided for @vaultRecommended.
+  ///
+  /// In es, this message translates to:
+  /// **'Recomendado'**
+  String get vaultRecommended;
+
+  /// No description provided for @vaultOptionPassword.
+  ///
+  /// In es, this message translates to:
+  /// **'Con contraseña y kit de recuperación'**
+  String get vaultOptionPassword;
+
+  /// No description provided for @vaultOptionPasswordBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Solo se abre con tu contraseña. El kit te lo devuelve si la olvidas o cambias de equipo.'**
+  String get vaultOptionPasswordBody;
+
+  /// No description provided for @vaultOptionDevice.
+  ///
+  /// In es, this message translates to:
+  /// **'Con la cuenta de este equipo'**
+  String get vaultOptionDevice;
+
+  /// No description provided for @vaultOptionDeviceMobile.
+  ///
+  /// In es, this message translates to:
+  /// **'Con la protección de este teléfono'**
+  String get vaultOptionDeviceMobile;
+
+  /// No description provided for @vaultOptionDeviceBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se abre con tu sesión del sistema, sin contraseña. Si pierdes su llavero, pierdes el vault. Podrás crear la contraseña y el kit después.'**
+  String get vaultOptionDeviceBody;
+
+  /// No description provided for @vaultOptionDeviceBodyMobile.
+  ///
+  /// In es, this message translates to:
+  /// **'Se abre al desbloquear el teléfono. Si borras la app o cambias de teléfono, pierdes el vault. Podrás crear la contraseña y el kit después.'**
+  String get vaultOptionDeviceBodyMobile;
+
+  /// No description provided for @vaultOptionPlainBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Quien pueda leer los archivos de tu usuario leerá también tus datos. Podrás cifrarlo después en Ajustes → Seguridad.'**
+  String get vaultOptionPlainBody;
+
+  /// No description provided for @hostKeyInDoubtNewerBody.
+  ///
+  /// In es, this message translates to:
+  /// **'El vault tiene registros de una versión más nueva de OpenWard que esta no sabe leer, y uno de ellos podría ser la clave de {where} o su revocación. Actualiza OpenWard, o compara la huella con la que te dé quien administra el servidor.'**
+  String hostKeyInDoubtNewerBody(String where);
+
+  /// No description provided for @keysIntroVault.
+  ///
+  /// In es, this message translates to:
+  /// **'Las claves de ~/.ssh, que se quedan ahí, y las que guardas cifradas en el vault. Aquí puedes crear claves, traer las que tengas y subir la parte pública a un servidor.'**
+  String get keysIntroVault;
+
+  /// No description provided for @logsGoToSecurity.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a Seguridad'**
+  String get logsGoToSecurity;
+
+  /// No description provided for @vaultSection.
+  ///
+  /// In es, this message translates to:
+  /// **'Vault'**
+  String get vaultSection;
+
+  /// No description provided for @vaultNativeUnsupported.
+  ///
+  /// In es, this message translates to:
+  /// **'Este equipo no ofrece una protección que OpenWard pueda usar.'**
+  String get vaultNativeUnsupported;
 }
 
 class _AppLocalizationsDelegate

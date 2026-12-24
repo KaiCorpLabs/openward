@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart';
 import '../core/providers.dart';
 import '../core/settings.dart';
 import '../home.dart';
@@ -35,8 +36,16 @@ class _VaultHomeState extends ConsumerState<VaultHome> {
   Widget build(BuildContext context) {
     final view = ref.watch(securityProvider);
     opened |= vaultVisible(view);
-    final reminder = ref.watch(vaultNeedsPasswordProvider);
+    // On its side, a phone with its keyboard up has room for a few lines of
+    // the session and no more: the notices wait for it to go.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final room =
+        !Device.mobile ||
+        keyboard == 0 ||
+        MediaQuery.sizeOf(context).height - keyboard > 320;
+    final reminder = room && ref.watch(vaultNeedsPasswordProvider);
     final damaged =
+        room &&
         ref.watch(quarantineProvider).isNotEmpty &&
         !ref.watch(quarantineSeenProvider);
     return opened

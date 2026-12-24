@@ -18,6 +18,7 @@ import '../src/rust/api/quarantine.dart';
 import '../tabs/tabs.dart';
 import '../ui/confirm.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import '../window/chrome.dart';
 import 'state.dart';
 import 'unlock.dart' show owOf;
@@ -371,23 +372,26 @@ class QuarantineSection extends ConsumerWidget {
     final n = ref.watch(quarantineProvider).length;
     if (n == 0) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: OwSpace.s8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l.quarantineTitle(n),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(l.quarantineBody),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            key: const ValueKey('settings.quarantine'),
-            onPressed: () => showQuarantine(context),
-            child: Text(l.review),
-          ),
-        ],
+      padding: const EdgeInsets.only(top: OwSpace.s4),
+      child: Callout(
+        tone: Tone.warn,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l.quarantineTitle(n),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: OwSpace.s3),
+            Text(l.quarantineBody),
+            const SizedBox(height: OwSpace.s6),
+            OutlinedButton(
+              key: const ValueKey('settings.quarantine'),
+              onPressed: () => showQuarantine(context),
+              child: Text(l.review),
+            ),
+          ],
+        ),
       ),
     );
   }

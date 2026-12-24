@@ -75,7 +75,7 @@ void main() {
       tester,
       const SingleChildScrollView(child: VaultSettings()),
     );
-    await tester.tap(find.text(l.vaultLock));
+    await tester.tap(find.byKey(const ValueKey('settings.vaultLock')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text(l.keyFailed), findsOneWidget);

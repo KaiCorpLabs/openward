@@ -174,7 +174,13 @@ abstract class OpenWard implements RustOpaqueInterface {
     required LogFormat format,
   });
 
-  Future<void> exportPreparedRecovery({required String path});
+  /// The sheet to print, in the interface's language. `date` is today's
+  /// where the user is, as YYYY-MM-DD.
+  Future<void> exportPreparedRecovery({
+    required String path,
+    required bool spanish,
+    required String date,
+  });
 
   /// Returns how many records are not in the copy: the ones set aside,
   /// and any other that does not verify.
@@ -432,7 +438,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// after these.
   Future<void> orderFavorites({required List<String> ids});
 
-  Future<int> passwordScore({required String password});
+  /// Of a master password being typed.
+  Future<PasswordStrength> passwordStrength({required String password});
 
   void pauseTransfer({required BigInt id});
 
@@ -492,6 +499,10 @@ abstract class OpenWard implements RustOpaqueInterface {
   int reconnectAttempts();
 
   Future<void> recoverVault({required String kit});
+
+  /// Which kit opens the vault now, as its sheet says it. Not the kit, nor
+  /// anything it can be found out from.
+  String? recoveryFingerprint();
 
   /// Takes it off the list (cancelling it if it was not finished).
   void removeTransfer({required BigInt id});

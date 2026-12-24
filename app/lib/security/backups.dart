@@ -12,7 +12,10 @@ import '../keys/keys.dart';
 import '../src/rust/api/backups.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
+import '../settings/setting_row.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart';
+import 'failure.dart';
 import 'quarantine.dart';
 import 'settings.dart';
 import 'start_over.dart';
@@ -127,41 +130,48 @@ class VaultBackups extends ConsumerWidget {
     final restores =
         unlocked && ref.read(openWardProvider).vaultTakesARestore();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l.backupTitle, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 6),
-        Text(l.backupScope, style: TextStyle(color: c.textMuted)),
-        if (!unlocked) ...[
-          const SizedBox(height: 8),
-          Text(
-            l.backupUnlockFirst,
-            style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+        SectionLabel(l.backupTitle),
+        const SizedBox(height: OwSpace.s4),
+        Text(
+          unlocked ? l.backupScope : l.backupUnlockFirst,
+          style: TextStyle(
+            fontSize: OwText.small,
+            height: 1.4,
+            color: c.textMuted,
           ),
-        ],
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton(
-              onPressed: unlocked
-                  ? () => openBackup(context, format: BackupFormat.encrypted)
-                  : null,
-              child: Text(l.backupExportEncrypted),
-            ),
-            OutlinedButton(
-              onPressed: unlocked
-                  ? () => openBackup(context, format: BackupFormat.json)
-                  : null,
-              child: Text(l.backupExportJson),
-            ),
-            OutlinedButton(
-              key: const ValueKey('backup.restore'),
-              onPressed: restores ? () => openBackup(context) : null,
-              child: Text(l.backupRestore),
-            ),
-          ],
+        ),
+        SettingRow(
+          label: l.backupExportEncrypted,
+          help: l.backupEncryptedHelp,
+          control: OutlinedButton(
+            key: const ValueKey('backup.export'),
+            onPressed: unlocked
+                ? () => openBackup(context, format: BackupFormat.encrypted)
+                : null,
+            child: Text(l.exportEllipsis),
+          ),
+        ),
+        SettingRow(
+          label: l.backupExportJson,
+          help: l.backupJsonHelp,
+          control: OutlinedButton(
+            key: const ValueKey('backup.exportJson'),
+            onPressed: unlocked
+                ? () => openBackup(context, format: BackupFormat.json)
+                : null,
+            child: Text(l.exportEllipsis),
+          ),
+        ),
+        SettingRow(
+          label: l.backupRestore,
+          help: l.backupRestoreHelp,
+          control: OutlinedButton(
+            key: const ValueKey('backup.restore'),
+            onPressed: restores ? () => openBackup(context) : null,
+            child: Text(l.backupRestoreAction),
+          ),
         ),
         StartOverSection(unlocked: unlocked, needed: unlocked && !restores),
       ],
@@ -195,6 +205,9 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
   BackupFormat? found;
   BackupPreview? preview;
   String? error;
+
+  /// What the core said, when `error` does not say all of it.
+  Object? cause;
   bool get restoring => widget.format == null;
   bool get plaintext => widget.format == BackupFormat.json;
   bool get useKit => withKit || found == BackupFormat.kitOnly;
@@ -213,20 +226,23 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
           .vaultBackupFormat(path: widget.path);
       if (mounted) setState(() => found = format);
     } on Object catch (e) {
-      if (mounted) setState(() => error = reason(context.l10n, e));
+      if (mounted) setState(() => fail(context.l10n, e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  String reason(AppLocalizations l, Object e) =>
-      isVaultError(e, VaultErrorKind.exists)
-      ? l.backupExists
-      : !isVaultError(e, VaultErrorKind.credential)
-      ? l.backupFailed
-      : useKit
-      ? l.vaultWrongKit
-      : l.vaultWrongPassword;
+  void fail(AppLocalizations l, Object e) {
+    cause = null;
+    if (isVaultError(e, VaultErrorKind.exists)) {
+      error = l.backupExists;
+    } else if (isVaultError(e, VaultErrorKind.credential)) {
+      error = useKit ? l.vaultWrongKit : l.vaultWrongPassword;
+    } else {
+      error = l.backupFailed(errorReason(l, e));
+      cause = e;
+    }
+  }
 
   @override
   void dispose() {
@@ -298,8 +314,10 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
         }
       }
     } on Object catch (e) {
-      if (!mounted) return showLateError(l.backupFailed, e);
-      setState(() => error = reason(l, e));
+      if (!mounted) {
+        return showLateError(l.backupFailed(errorReason(l, e)), e);
+      }
+      setState(() => fail(l, e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -453,10 +471,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
                       : (v) => setState(() => ack = v ?? false),
                 ),
               ],
-              if (error != null) ...[
-                const SizedBox(height: 12),
-                Text(error!, style: TextStyle(color: c.danger)),
-              ],
+              if (error case final text?) VaultFailure(text, cause: cause),
               if (busy) ...[
                 const SizedBox(height: 12),
                 const LinearProgressIndicator(),

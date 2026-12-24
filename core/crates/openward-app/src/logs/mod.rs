@@ -307,13 +307,9 @@ impl Logs {
         Ok(logs)
     }
 
-    pub(crate) fn before_encrypt(&self) -> std::io::Result<()> {
-        if !lock(&self.inner).open.is_empty() {
-            return Err(std::io::Error::other(
-                "close active sessions before encrypting the vault",
-            ));
-        }
-        Ok(())
+    /// Whether some session is being recorded now.
+    pub(crate) fn recording(&self) -> bool {
+        !lock(&self.inner).open.is_empty()
     }
     pub(crate) fn lock_private(&self) {
         let _files = lock(&self.files);

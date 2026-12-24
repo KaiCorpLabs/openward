@@ -62,7 +62,7 @@ class Core extends FakeOpenWard {
 PromptView prompt(
   PromptKind kind, {
   List<QuestionView> questions = const [],
-  bool inDoubt = false,
+  HostKeyDoubt? inDoubt,
 }) => PromptView(
   id: BigInt.one,
   kind: kind,
@@ -146,12 +146,26 @@ void main() {
     expect(find.textContaining('damaged records'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
-      harness(controller, prompt(PromptKind.hostKey, inDoubt: true)),
+      harness(
+        controller,
+        prompt(PromptKind.hostKey, inDoubt: HostKeyDoubt.damage),
+      ),
     );
     // Not «the first time»: it may not be.
     expect(find.text('First connection to fixture'), findsNothing);
     expect(find.textContaining('damaged records'), findsOneWidget);
     expect(find.textContaining('its revocation'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    // With nothing damaged, it is not said to be: only this version is old.
+    await tester.pumpWidget(
+      harness(
+        controller,
+        prompt(PromptKind.hostKey, inDoubt: HostKeyDoubt.newerVersion),
+      ),
+    );
+    expect(find.text('First connection to fixture'), findsNothing);
+    expect(find.textContaining('damaged records'), findsNothing);
+    expect(find.textContaining('Update OpenWard'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
     await core.securityEvents.close();

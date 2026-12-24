@@ -77,8 +77,8 @@ class Core extends FakeOpenWard {
     if (credential == 'wrong') throw wrong;
     if (credential == 'damaged copy') {
       throw const VaultError(
-        kind: VaultErrorKind.storage,
-        message: 'authentication failed',
+        kind: VaultErrorKind.notABackup,
+        message: 'the file is not a backup: authentication failed',
       );
     }
     return BackupPreview(
@@ -221,10 +221,15 @@ void main() {
     expect(find.text('That is not the right password.'), findsOneWidget);
     await t.enterText(field, 'damaged copy');
     await t.ensureVisible(check);
+    await t.pumpAndSettle();
     await t.tap(check);
     await t.pumpAndSettle();
     expect(find.text('That is not the right password.'), findsNothing);
-    expect(find.textContaining('file version and integrity'), findsOneWidget);
+    expect(
+      find.textContaining('not an OpenWard backup, or it is damaged'),
+      findsOneWidget,
+    );
+    expect(find.text('Details'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await core.securityEvents.close();
   });
@@ -459,13 +464,9 @@ void main() {
     final core = Core();
     await t.pumpWidget(page(core));
     expect(core.securityState().phase, VaultPhase.legacy);
-    expect(t.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
-    expect(
-      t
-          .widgetList<OutlinedButton>(find.byType(OutlinedButton))
-          .every((b) => b.onPressed == null),
-      isTrue,
-    );
+    final buttons = t.widgetList<OutlinedButton>(find.byType(OutlinedButton));
+    expect(buttons, hasLength(3));
+    expect(buttons.every((b) => b.onPressed == null), isTrue);
     await t.pumpWidget(const SizedBox());
     await core.securityEvents.close();
   });

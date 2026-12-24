@@ -200,6 +200,15 @@ impl RecoveryKit {
         h.update(self.0.as_ref());
         h.finalize()[..4].try_into().unwrap()
     }
+    /// Tells one kit from another, on its sheet and in Settings. It says
+    /// nothing about the secret, which is 256 random bits.
+    pub fn fingerprint(&self) -> String {
+        let mut h = Sha256::new();
+        h.update(b"openward recovery kit fingerprint v1\0");
+        h.update(self.0.as_ref());
+        let [a, b, c, d] = h.finalize()[..4].try_into().unwrap();
+        format!("{a:02X}{b:02X}-{c:02X}{d:02X}")
+    }
     pub fn text(&self) -> Zeroizing<String> {
         use std::fmt::Write;
         // As long as it gets: growing would leave part of a kit behind.

@@ -18,7 +18,7 @@ mod quarantine;
 mod recovery;
 mod secrets;
 mod store;
-pub use quarantine::{Damage, SetAside};
+pub use quarantine::{Damage, Doubt, SetAside};
 pub use recovery::{CredentialUpdate, Credentials, PasswordCost, PasswordProof};
 pub use secrets::{Secret, SecretInfo, SecretKind};
 
@@ -78,7 +78,37 @@ pub enum Error {
     #[error("item {0} is used as a jump host by other hosts")]
     InUse(ItemId, Vec<ItemId>),
     #[error("{0}")]
+    Refused(#[from] Refusal),
+    #[error("{0}")]
     Invalid(&'static str),
+}
+
+/// What was asked cannot be done yet, and whoever asked can put it right:
+/// the app says which it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    #[error("choose a stronger master password (at least 12 characters)")]
+    WeakPassword,
+    #[error("the groups are not the ones of the recovery kit")]
+    KitGroups,
+    /// Cancelled, locked meanwhile or tried too often.
+    #[error("the recovery kit that was prepared is gone; start again")]
+    SetupExpired,
+    #[error("regenerate the recovery kit before changing this older vault password")]
+    KitMissing,
+    #[error("close active sessions before encrypting the vault")]
+    SessionsOpen,
+    #[error("another change of the vault's security is in progress")]
+    Busy,
+    /// The system does not give the key it keeps, and why.
+    #[error("{0}")]
+    SystemKey(&'static str),
+    #[error("not a backup of OpenWard, or a damaged one: {0}")]
+    NotABackup(&'static str),
+    #[error("backup changed after preview")]
+    BackupChanged,
+    #[error("restore requires a new empty encrypted vault")]
+    NotEmpty,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -86,9 +116,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct Vault {
     store: store::Store,
     items: HashMap<ItemId, Item>,
-    /// Rows this version cannot read: a newer item type or a newer
-    /// envelope. They stay in storage untouched.
-    unreadable: usize,
+    /// What this version cannot read: a newer item type or a newer
+    /// envelope. It stays in storage untouched.
+    newer: HashSet<ItemId>,
     /// Those of them whose type cannot be told either.
     unknown: usize,
     /// Rows that do not open. They stay in storage untouched.
@@ -217,7 +247,7 @@ impl Vault {
     }
     fn set_index(&mut self, index: Index) {
         self.items = index.items;
-        self.unreadable = index.unreadable;
+        self.newer = index.newer;
         self.unknown = index.unknown;
         self.aside = index.aside;
     }
@@ -255,7 +285,7 @@ impl Vault {
         Self {
             store,
             items: index.items,
-            unreadable: index.unreadable,
+            newer: index.newer,
             unknown: index.unknown,
             aside: index.aside,
             device: Settings::default(),
@@ -287,14 +317,14 @@ impl Vault {
         }
     }
 
-    /// A new item cannot take the place of one there is, nor of one that
-    /// was set aside.
+    /// A new item cannot take the place of one there is, whether or not it
+    /// can be read.
     fn taken(&self, id: ItemId) -> bool {
-        self.items.contains_key(&id) || self.is_set_aside(id)
+        self.items.contains_key(&id) || self.newer.contains(&id) || self.is_set_aside(id)
     }
 
     pub fn unreadable(&self) -> usize {
-        self.unreadable
+        self.newer.len()
     }
 
     pub fn get(&self, id: ItemId) -> Option<&Item> {
@@ -558,24 +588,31 @@ impl Vault {
     }
 
     /// Replaces several items' data, each from the revision its change was
-    /// made from: all in one transaction, or none.
+    /// made from: all in one transaction, or none. Each has to hold with the
+    /// others as they will be.
     pub fn update_all(&mut self, changes: Vec<(ItemId, u64, Data)>) -> Result<()> {
-        let now = now_ms();
-        let mut changed = Vec::with_capacity(changes.len());
-        for (id, rev, data) in changes {
-            let current = self.item(id)?;
-            if current.rev != rev {
+        let incoming: HashMap<ItemId, &Data> = changes.iter().map(|(id, _, d)| (*id, d)).collect();
+        if incoming.len() != changes.len() {
+            return Err(Error::Invalid("duplicate item id"));
+        }
+        for (id, rev, data) in &changes {
+            let current = self.item(*id)?;
+            if current.rev != *rev {
                 return Err(Error::Conflict {
-                    id,
-                    expected: rev,
+                    id: *id,
+                    expected: *rev,
                     current: current.rev,
                 });
             }
             if current.body.data.kind() != data.kind() {
-                return Err(wrong_type(id, current.body.data.kind(), &data));
+                return Err(wrong_type(*id, current.body.data.kind(), data));
             }
-            self.validate(id, &data, &HashMap::new())?;
-            let mut item = current.clone();
+            self.validate(*id, data, &incoming)?;
+        }
+        let now = now_ms();
+        let mut changed = Vec::with_capacity(changes.len());
+        for (id, _, data) in changes {
+            let mut item = self.item(id)?.clone();
             item.rev += 1;
             item.body.modified = now;
             item.body.data = data;
@@ -1089,10 +1126,13 @@ impl Vault {
             .get(&id)
             .map(|i| references(&i.body.data))
             .unwrap_or_default();
+        well_formed(data)?;
         self.validate_references(id, data, incoming, |other| had.contains(&other))
     }
 
-    /// As [`Self::validate`]; `may_miss` says which items may not exist.
+    /// That `data` leaves the vault consistent: what it refers to is of the
+    /// right type, no group is inside itself, nothing is over its size.
+    /// `may_miss` says which items may not exist.
     fn validate_references(
         &self,
         id: ItemId,
@@ -1137,9 +1177,6 @@ impl Vault {
         };
         match data {
             Data::Host(h) => {
-                if h.label.trim().is_empty() || h.address.trim().is_empty() {
-                    return Err(Error::Invalid("a host needs a label and an address"));
-                }
                 if let Some(g) = h.group {
                     expect(g, "group")?;
                 }
@@ -1147,9 +1184,6 @@ impl Vault {
                 check_route(&h.settings)
             }
             Data::Group(g) => {
-                if g.name.trim().is_empty() {
-                    return Err(Error::Invalid("a group needs a name"));
-                }
                 // Walk up from the new parent; reaching `id` means a loop.
                 let mut next = g.parent;
                 let mut steps = 0;
@@ -1170,73 +1204,67 @@ impl Vault {
                 check_identity(&g.settings)?;
                 check_route(&g.settings)
             }
-            Data::Identity(i) => {
-                if i.label.trim().is_empty() {
-                    return Err(Error::Invalid("an identity needs a name"));
-                }
-                let mut set = Vec::new();
-                Settings::default().overlay(&i.settings, |f| set.push(f));
-                if set.iter().any(|f| !IDENTITY_FIELDS.contains(f)) {
-                    return Err(Error::Invalid(
-                        "an identity sets only a user, keys, certificates and an agent",
-                    ));
-                }
-                Ok(())
-            }
-            Data::Snippet(s) => {
-                if s.label.trim().is_empty() || s.script.trim().is_empty() {
-                    return Err(Error::Invalid("a snippet needs a name and a command"));
-                }
-                Ok(())
-            }
-            // Its hosts are not checked: a host deleted later leaves a pane
-            // that asks what to open.
-            Data::Workspace(w) => {
-                if w.name.trim().is_empty() || w.tabs.is_empty() {
-                    return Err(Error::Invalid("a workspace needs a name and a tab"));
-                }
-                Ok(())
-            }
-            Data::KnownHost(k) => {
-                if !k.is_well_formed() {
-                    return Err(Error::Invalid(
-                        "a known host needs patterns and a key, on one line",
-                    ));
-                }
-                Ok(())
-            }
-            Data::PortForward(f) => {
-                if f.label.trim().is_empty() {
-                    return Err(Error::Invalid("a tunnel needs a name"));
-                }
-                if f.listen_port == 0 {
-                    return Err(Error::Invalid("a tunnel needs a port to listen on"));
-                }
-                let dest = f.dest_host.as_deref().is_some_and(|h| !h.trim().is_empty())
-                    && f.dest_port.is_some_and(|p| p > 0);
-                match (f.kind, dest) {
-                    (ForwardKind::Dynamic, _) => {}
-                    (_, false) => return Err(Error::Invalid("a tunnel needs a destination")),
-                    _ => {}
-                }
-                expect(f.host, "host")
-            }
+            Data::PortForward(f) => expect(f.host, "host"),
             Data::Secret(s) => {
                 if !self.is_encrypted() {
                     return Err(Error::Invalid("encrypt the vault before storing secrets"));
                 }
-                if s.label.len() > 1024
-                    || s.binding.len() > 8192
-                    || s.value.is_empty()
-                    || s.value.len() > 1024 * 1024
-                {
+                if s.label.len() > 1024 || s.binding.len() > 8192 || s.value.len() > 1024 * 1024 {
                     return Err(Error::Invalid("invalid credential size"));
                 }
+                Ok(())
+            }
+            // The hosts of a workspace are not checked: one deleted later
+            // leaves a pane that asks what to open.
+            Data::Identity(_) | Data::Snippet(_) | Data::Workspace(_) | Data::KnownHost(_) => {
                 Ok(())
             }
             Data::Unsupported => Err(Error::Invalid("unsupported items cannot be written")),
         }
     }
+}
+
+/// What an item needs to be written today, by itself. One that is already
+/// there, or in a copy, may be from before some of these rules: it still
+/// reads, and whoever uses it looks at it.
+fn well_formed(data: &Data) -> Result<()> {
+    let blank = |text: &str| text.trim().is_empty();
+    let why = match data {
+        Data::Host(h) if blank(&h.label) || blank(&h.address) => {
+            "a host needs a label and an address"
+        }
+        Data::Group(g) if blank(&g.name) => "a group needs a name",
+        Data::Identity(i) if blank(&i.label) => "an identity needs a name",
+        Data::Identity(i) => {
+            let mut set = Vec::new();
+            Settings::default().overlay(&i.settings, |f| set.push(f));
+            if set.iter().all(|f| IDENTITY_FIELDS.contains(f)) {
+                return Ok(());
+            }
+            "an identity sets only a user, keys, certificates and an agent"
+        }
+        Data::Snippet(s) if blank(&s.label) || blank(&s.script) => {
+            "a snippet needs a name and a command"
+        }
+        Data::Workspace(w) if blank(&w.name) || w.tabs.is_empty() => {
+            "a workspace needs a name and a tab"
+        }
+        Data::KnownHost(k) if !k.is_well_formed() => {
+            "a known host needs patterns and a key, on one line"
+        }
+        Data::PortForward(f) if blank(&f.label) => "a tunnel needs a name",
+        Data::PortForward(f) if f.listen_port == 0 => "a tunnel needs a port to listen on",
+        Data::PortForward(f)
+            if f.kind != ForwardKind::Dynamic
+                && (f.dest_host.as_deref().is_none_or(blank)
+                    || f.dest_port.is_none_or(|p| p == 0)) =>
+        {
+            "a tunnel needs a destination"
+        }
+        Data::Secret(s) if s.value.is_empty() => "invalid credential size",
+        _ => return Ok(()),
+    };
+    Err(Error::Invalid(why))
 }
 
 /// What [`Vault::identity_use_preview`] says of a host.

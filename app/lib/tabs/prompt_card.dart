@@ -77,7 +77,9 @@ class _PromptCardState extends State<PromptCard> {
 
   String _title(AppLocalizations l) => switch (_p.kind) {
     PromptKind.hostKey when _otherType => l.hostKeyOtherTypeTitle(_p.label),
-    PromptKind.hostKey when _p.inDoubt => l.hostKeyInDoubtTitle(_p.label),
+    PromptKind.hostKey when _p.inDoubt != null => l.hostKeyInDoubtTitle(
+      _p.label,
+    ),
     PromptKind.hostKey => l.firstConnectionTo(_p.label),
     PromptKind.passphrase => l.passphraseTitle,
     PromptKind.securityKeyPin => l.securityKeyPinTitle,
@@ -99,6 +101,11 @@ class _PromptCardState extends State<PromptCard> {
     switch (_p.kind) {
       case PromptKind.hostKey:
         final where = _p.port == 22 ? _p.host : '${_p.host}:${_p.port}';
+        final doubt = switch (_p.inDoubt) {
+          HostKeyDoubt.damage => l.hostKeyInDoubtBody(where),
+          HostKeyDoubt.newerVersion => l.hostKeyInDoubtNewerBody(where),
+          null => null,
+        };
         return [
           Text(
             _otherType
@@ -107,17 +114,12 @@ class _PromptCardState extends State<PromptCard> {
                     _p.knownTypes.join(', '),
                     _p.algorithm,
                   )
-                : _p.inDoubt
-                ? l.hostKeyInDoubtBody(where)
-                : l.hostKeyUnknownBody(where),
+                : doubt ?? l.hostKeyUnknownBody(where),
             style: const TextStyle(height: 1.45),
           ),
-          if (_otherType && _p.inDoubt) ...[
+          if (_otherType && doubt != null) ...[
             const SizedBox(height: 12),
-            Text(
-              l.hostKeyInDoubtBody(where),
-              style: const TextStyle(height: 1.45),
-            ),
+            Text(doubt, style: const TextStyle(height: 1.45)),
           ],
           const SizedBox(height: 12),
           Container(

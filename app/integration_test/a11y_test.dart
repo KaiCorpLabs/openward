@@ -27,6 +27,7 @@ import 'package:openward/app.dart';
 import 'package:openward/core/providers.dart';
 import 'package:openward/core/rust_init.dart';
 import 'package:openward/core/settings.dart';
+import 'package:openward/settings/settings_page.dart';
 import 'package:openward/home/recent.dart';
 import 'package:openward/hosts/sidebar.dart';
 import 'package:openward/import/program_preview.dart';
@@ -802,13 +803,72 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       await audit('save a workspace');
       await close();
 
+      // Protected: what the setup says of a password, the kit and its
+      // groups, wrong ones too; then the lock screen, after a wrong
+      // password. With no session being recorded, which the core asks for.
+      while (container.read(tabsProvider).tabs.isNotEmpty) {
+        tabs.closeCurrent();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      tabs.openPage(PageKind.settings);
+      container
+          .read(settingsSectionProvider.notifier)
+          .show(SettingsSection.security);
+      await tester.pump(const Duration(milliseconds: 400));
+      Finder named(String key) => find.byKey(ValueKey(key));
+      Future<void> until(Finder f) async {
+        for (var i = 0; f.evaluate().isEmpty; i++) {
+          if (i == 600) fail('never shown: $f');
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      const password = 'Marzipan-Conductor-Fjord-87!';
+      await tapOn(named('settings.vaultSetup'));
+      await until(named('vault.newPassword'));
+      await tester.enterText(named('vault.newPassword'), 'corta');
+      await tester.pump(const Duration(milliseconds: 400));
+      await audit('protect the vault: a short password');
+      await tester.enterText(named('vault.newPassword'), password);
+      await tester.enterText(named('vault.confirmPassword'), password);
+      // The strength, asked a moment later, moves the fields; a small
+      // window scrolls to the one in use, and nothing is pressed meanwhile.
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await audit('protect the vault: a good one');
+      await tapOn(named('vault.setup.next'));
+      await until(named('vault.kitSaved'));
+      await audit('protect the vault: the kit');
+      final kit = tester.widget<Text>(named('vault.kitText')).data!.split('-');
+      await tapOn(named('vault.kitSaved'));
+      await tapOn(named('vault.setup.next'));
+      await until(named('vault.group3'));
+      await tester.enterText(named('vault.group3'), '0000');
+      await tester.enterText(named('vault.group12'), '0000');
+      await tester.pump();
+      await tapOn(named('vault.setup.next'));
+      await until(find.text(l.vaultKitGroupsWrong));
+      await audit('protect the vault: other groups');
+      await tester.enterText(named('vault.group3'), kit[3]);
+      await tester.enterText(named('vault.group12'), kit[12]);
+      await tester.pump();
+      await tapOn(named('vault.setup.next'));
+      await until(named('settings.vaultKit'));
+      await audit('settings: security, protected');
+      await app.lockVault();
+      await until(named('vault.password'));
+      await tester.enterText(named('vault.password'), 'not this one');
+      await tapOn(named('vault.unlock'));
+      await until(find.textContaining(l.vaultWrongPassword));
+      await audit('locked, after a wrong password');
+      await _shot(tester, '39-locked');
+
       final report = problems.join('\n');
       // Also in a file, to read the whole list when it fails.
       File(
         '${Directory.systemTemp.path}/openward-a11y-${_looks.indexOf(look)}.txt',
       ).writeAsStringSync(report);
-      tabs.closeCurrent();
-      await tester.pump(const Duration(milliseconds: 300));
       semantics.dispose();
       expect(problems, isEmpty, reason: report);
     } finally {

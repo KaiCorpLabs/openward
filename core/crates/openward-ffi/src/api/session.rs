@@ -12,6 +12,7 @@ use openward_app::events::{
     Stage, Trust,
 };
 use openward_app::terminal::{self, Terminal};
+use openward_app::vault::Doubt;
 use openward_app::{Answer, Event, EventSink, Failure, Prompt};
 use zeroize::Zeroizing;
 
@@ -207,9 +208,18 @@ pub struct PromptView {
     /// for the host. Empty for a new host; otherwise the server did not
     /// offer the key that is known.
     pub known_types: Vec<String>,
-    /// With [`PromptKind::HostKey`]: records of the vault are damaged, and
-    /// one could be this host's key, its change or its revocation.
-    pub in_doubt: bool,
+    /// With [`PromptKind::HostKey`]: records of the vault cannot be read,
+    /// and one could be this host's key, its change or its revocation.
+    pub in_doubt: Option<HostKeyDoubt>,
+}
+
+/// Why the vault cannot tell whether a host key is the usual one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostKeyDoubt {
+    /// Some record is damaged.
+    Damage,
+    /// Some record is of a newer version of OpenWard.
+    NewerVersion,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -563,7 +573,10 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
             algorithm,
             fingerprint,
             known_types,
-            in_doubt,
+            in_doubt: in_doubt.map(|doubt| match doubt {
+                Doubt::Damage => HostKeyDoubt::Damage,
+                Doubt::NewerVersion => HostKeyDoubt::NewerVersion,
+            }),
             ..v
         },
         Prompt::Passphrase { key, retry } => PromptView {

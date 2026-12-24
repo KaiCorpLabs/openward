@@ -10,10 +10,14 @@ import '../history/history.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart' show VaultErrorKind;
+import '../settings/setting_row.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import 'state.dart';
 import 'credentials.dart';
 import 'backups.dart';
+import 'failure.dart';
+import 'new_password.dart';
 import 'quarantine.dart';
 import 'recovery.dart';
 import 'unlock.dart';
@@ -31,6 +35,7 @@ String _formatAutoLock(AppLocalizations l, int seconds) {
   return rem == 0 ? l.durationMinutes(minutes) : l.durationMinSec(minutes, rem);
 }
 
+/// Settings › Security, with the rows of the other sections.
 class VaultSettings extends ConsumerStatefulWidget {
   const VaultSettings({super.key});
   @override
@@ -41,6 +46,10 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
   bool busy = false;
   bool linuxAck = false;
   String? error;
+
+  /// What the core said, when `error` does not say all of it.
+  Object? cause;
+
   Future<void> native(bool enable) async {
     setState(() {
       busy = true;
@@ -53,181 +62,246 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
       } else {
         await app.disableNative();
       }
-    } on Object {
-      if (mounted) setState(() => error = context.l10n.vaultNativeError);
+    } on Object catch (e) {
+      if (mounted) {
+        final l = context.l10n;
+        // The system's own refusal, or the user's when it asked.
+        final system = isVaultError(e, VaultErrorKind.systemKey);
+        setState(() {
+          error = system
+              ? l.vaultNativeError
+              : l.vaultFailed(errorReason(l, e));
+          cause = system ? null : e;
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
+  Future<void> open(Widget dialog) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => dialog,
+    );
+    // Another kit has another fingerprint, which no event tells.
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final c = owOf(context).colors;
     final view = ref.watch(securityProvider);
     final app = ref.read(openWardProvider);
-    final nativeKind = app.nativeProtection();
     final deviceOnly = app.vaultNeedsPassword();
-    final autoLockOptions = {
-      0,
-      60,
-      300,
-      900,
-      1800,
-      3600,
-      view.autoLockSeconds.toInt(),
-    }.toList()..sort();
+    final legacy = view.phase == VaultPhase.legacy;
     return Material(
       type: MaterialType.transparency,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l.vaultScope),
+          SectionLabel(l.vaultSection),
+          if (legacy || deviceOnly)
+            _unfinished(l, deviceOnly: deviceOnly)
+          else
+            ..._protected(l, view),
           const QuarantineSection(),
-          if (view.phase == VaultPhase.legacy || deviceOnly) ...[
-            const SizedBox(height: 12),
-            Text(l.vaultCloseSessions),
-            const SizedBox(height: 12),
-            Text(
-              deviceOnly
-                  ? (Device.mobile
-                        ? l.vaultDeviceWarningMobile
-                        : l.vaultDeviceWarning)
-                  : l.vaultLegacy,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                barrierDismissible: false,
-                builder: (_) => const VaultSetup(),
-              ),
-              child: Text(deviceOnly ? l.vaultFinishSetup : l.vaultEnable),
-            ),
-            if (view.phase != VaultPhase.legacy) const SizedBox(height: 24),
-          ],
-          if (view.phase != VaultPhase.legacy) ...[
+          const SizedBox(height: OwSpace.s4),
+          _Note(l.vaultScope),
+          if (!legacy) ...[
+            const SizedBox(height: OwSpace.s12),
+            SectionLabel(l.vaultLockSection),
+            ..._locking(l, view),
             if (!deviceOnly) ...[
-              const SizedBox(height: 16),
-              Text(
-                view.recoveryAvailable
-                    ? l.vaultProtectedStatus
-                    : l.vaultMissingKitStatus,
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => const VaultPasswordChange(),
-                    ),
-                    child: Text(l.vaultChangePassword),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => const VaultSetup(regenerate: true),
-                    ),
-                    child: Text(l.vaultRegenerateKit),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: OwSpace.s12),
+              SectionLabel(l.vaultNativeSection),
+              ..._native(l, view, app.nativeProtection()),
             ],
+            const SizedBox(height: OwSpace.s12),
             const StoredCredentials(),
-            const SizedBox(height: 24),
-            Text(l.vaultSessions),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () {
-                ref.read(historyProvider.notifier).flush();
-                unawaited(
-                  runAction(
-                    context,
-                    app.lockVault,
-                    failed: (l, _) => l.keyFailed,
-                  ),
-                );
-              },
-              child: Text(l.vaultLock),
-            ),
-            const SizedBox(height: 24),
-            DropdownButtonFormField<int>(
-              initialValue: view.autoLockSeconds.toInt(),
-              decoration: InputDecoration(labelText: l.vaultAutoLock),
-              items: [
-                for (final n in autoLockOptions)
-                  DropdownMenuItem(
-                    value: n,
-                    child: Text(_formatAutoLock(l, n)),
-                  ),
-              ],
-              onChanged: (n) async {
-                if (n == null) return;
-                try {
-                  await app.setAutoLock(seconds: BigInt.from(n));
-                } on Object {
-                  if (mounted) setState(() => error = l.errStorage);
-                }
-              },
-            ),
-            if (!deviceOnly) ...[
-              const SizedBox(height: 24),
-              Text(
-                nativeLabel(l, nativeKind),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 6),
-              Text(l.vaultNativeExplain),
-              if (nativeKind == NativeProtection.sessionKeyring) ...[
-                const SizedBox(height: 8),
-                Text(l.vaultLinuxWarning),
-                const SizedBox(height: 4),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: linuxAck,
-                  title: Text(l.vaultLinuxAccept),
-                  onChanged: busy
-                      ? null
-                      : (v) => setState(() => linuxAck = v ?? false),
-                ),
-              ],
-              const SizedBox(height: 12),
-              if (nativeKind != NativeProtection.unsupported)
-                OutlinedButton(
-                  onPressed:
-                      busy ||
-                          (!view.nativeEnabled &&
-                              nativeKind == NativeProtection.sessionKeyring &&
-                              !linuxAck)
-                      ? null
-                      : () => native(!view.nativeEnabled),
-                  child: Text(
-                    view.nativeEnabled
-                        ? l.vaultNativeDisable
-                        : l.vaultNativeEnable,
-                  ),
-                ),
-            ],
           ],
+          if (error case final text?) VaultFailure(text, cause: cause),
           if (!deviceOnly) ...[
-            const SizedBox(height: 24),
+            const SizedBox(height: OwSpace.s12),
             const VaultBackups(),
-          ],
-          if (error != null) ...[
-            const SizedBox(height: 12),
-            Text(error!, style: TextStyle(color: c.danger)),
           ],
         ],
       ),
     );
   }
+
+  /// What is left to do for the vault to be the user's alone.
+  Widget _unfinished(AppLocalizations l, {required bool deviceOnly}) => Padding(
+    padding: const EdgeInsets.only(top: OwSpace.s4),
+    child: Callout(
+      tone: Tone.warn,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            deviceOnly
+                ? (Device.mobile
+                      ? l.vaultDeviceReminderMobile
+                      : l.vaultDeviceReminder)
+                : l.vaultPlainStatus,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: OwSpace.s3),
+          Text(
+            deviceOnly
+                ? (Device.mobile
+                      ? l.vaultDeviceWarningMobile
+                      : l.vaultDeviceWarning)
+                : l.vaultLegacy,
+          ),
+          const SizedBox(height: OwSpace.s3),
+          Text(l.vaultCloseSessions),
+          const SizedBox(height: OwSpace.s6),
+          FilledButton(
+            key: const ValueKey('settings.vaultSetup'),
+            onPressed: () => open(const VaultSetup()),
+            child: Text(deviceOnly ? l.vaultFinishSetup : l.vaultEnable),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  List<Widget> _protected(AppLocalizations l, SecurityView view) {
+    final kit = view.recoveryAvailable
+        ? ref.read(openWardProvider).recoveryFingerprint()
+        : null;
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: OwSpace.s5),
+        child: Text(
+          view.recoveryAvailable
+              ? l.vaultProtectedStatus
+              : l.vaultMissingKitStatus,
+        ),
+      ),
+      SettingRow(
+        label: l.vaultPassword,
+        help: l.vaultPasswordHelp,
+        control: OutlinedButton(
+          key: const ValueKey('settings.vaultPassword'),
+          onPressed: () => open(const VaultPasswordChange()),
+          child: Text(l.vaultChangeAction),
+        ),
+      ),
+      SettingRow(
+        label: l.vaultKit,
+        help: kit == null ? l.vaultKitPurpose : l.vaultKitHelp(kit),
+        control: OutlinedButton(
+          key: const ValueKey('settings.vaultKit'),
+          onPressed: () => open(const VaultSetup(regenerate: true)),
+          child: Text(l.vaultRegenerateAction),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _locking(AppLocalizations l, SecurityView view) {
+    final app = ref.read(openWardProvider);
+    final now = view.autoLockSeconds.toInt();
+    final choices = {0, 60, 300, 900, 1800, 3600, now}.toList()..sort();
+    return [
+      SettingRow(
+        label: l.vaultLock,
+        help: l.vaultSessions,
+        control: OutlinedButton.icon(
+          key: const ValueKey('settings.vaultLock'),
+          onPressed: () {
+            ref.read(historyProvider.notifier).flush();
+            unawaited(
+              runAction(context, app.lockVault, failed: (l, _) => l.keyFailed),
+            );
+          },
+          icon: const Icon(Icons.lock_outline, size: 16),
+          label: Text(l.vaultLockAction),
+        ),
+      ),
+      SettingRow(
+        label: l.vaultAutoLock,
+        control: DropdownButton<int>(
+          key: const ValueKey('settings.vaultAutoLock'),
+          style: fieldTextStyle(context),
+          value: now,
+          items: [
+            for (final n in choices)
+              DropdownMenuItem(value: n, child: Text(_formatAutoLock(l, n))),
+          ],
+          onChanged: (n) {
+            if (n == null) return;
+            unawaited(
+              runAction(
+                context,
+                () => app.setAutoLock(seconds: BigInt.from(n)),
+              ),
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _native(
+    AppLocalizations l,
+    SecurityView view,
+    NativeProtection kind,
+  ) {
+    if (kind == NativeProtection.unsupported) {
+      return [_Note(l.vaultNativeUnsupported)];
+    }
+    // The keyring of Linux may give the key without asking: it is on only
+    // for who has said they know.
+    final asks = kind == NativeProtection.sessionKeyring && !view.nativeEnabled;
+    return [
+      SettingRow(
+        label: nativeLabel(l, kind),
+        help: l.vaultNativeExplain,
+        control: Switch(
+          key: const ValueKey('settings.vaultNative'),
+          value: view.nativeEnabled,
+          onChanged: busy || (asks && !linuxAck) ? null : native,
+        ),
+      ),
+      if (asks) ...[
+        Text(l.vaultLinuxWarning),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: linuxAck,
+          title: Text(l.vaultLinuxAccept),
+          onChanged: busy ? null : (v) => setState(() => linuxAck = v ?? false),
+        ),
+      ],
+    ];
+  }
 }
+
+/// What a section says besides its settings.
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: OwText.small,
+        height: 1.4,
+        color: owOf(context).colors.textMuted,
+      ),
+    ),
+  );
+}
+
+/// Where the setup is: a password, the kit to save, and two of its groups
+/// to prove it was.
+enum _Step { password, kit, confirm }
 
 class VaultSetup extends ConsumerStatefulWidget {
   const VaultSetup({this.regenerate = false, super.key});
@@ -241,16 +315,33 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
   final confirmation = TextEditingController();
   final group3 = TextEditingController();
   final group12 = TextEditingController();
+  final groupFocus = FocusNode();
+  _Step step = _Step.password;
   String? kit;
   List<int>? qr;
-  String? error;
   bool saved = false;
-  bool confirming = false;
-  bool busy = false;
-  int score = 0;
-  int generation = 0;
-  Timer? debounce;
+
+  /// The vault would take the password typed.
+  bool enough = false;
+
+  /// What it is doing, in words, while it is.
+  String? doing;
+  String? error;
+
+  /// What the core said, when `error` does not say all of it.
+  Object? cause;
   late final Future<void> Function() cancelSetup;
+
+  bool get busy => doing != null;
+  bool get ready =>
+      !busy &&
+      switch (step) {
+        _Step.password => widget.regenerate ? password.text.isNotEmpty : enough,
+        _Step.kit => saved,
+        _Step.confirm =>
+          group3.text.trim().isNotEmpty && group12.text.trim().isNotEmpty,
+      };
+
   @override
   void initState() {
     super.initState();
@@ -259,94 +350,144 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
 
   @override
   void dispose() {
-    debounce?.cancel();
-    generation++;
     for (final c in [password, confirmation, group3, group12]) {
       c.clear();
       c.dispose();
     }
+    groupFocus.dispose();
     kit = null;
     qr = null;
     unawaited(cancelSetup());
     super.dispose();
   }
 
-  void strength(String value) {
-    final request = ++generation;
-    debounce?.cancel();
-    debounce = Timer(const Duration(milliseconds: 250), () async {
-      try {
-        final result = await ref
-            .read(openWardProvider)
-            .passwordScore(password: value);
-        if (mounted && request == generation) setState(() => score = result);
-      } on Object {
-        if (mounted && request == generation) setState(() => score = 0);
-      }
+  /// Runs `task` while the dialog says `what`.
+  Future<void> run(String what, Future<void> Function() task) async {
+    setState(() {
+      doing = what;
+      error = null;
+      cause = null;
     });
+    try {
+      await task();
+    } on Object catch (e) {
+      if (mounted) setState(() => fail(e));
+    } finally {
+      if (mounted) setState(() => doing = null);
+    }
   }
 
-  Future<void> advance() async {
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    final app = ref.read(openWardProvider);
-    try {
-      if (confirming) {
-        await app.completeVaultSetup(
-          group3: group3.text,
-          group12: group12.text,
-        );
-        if (mounted) Navigator.of(context).pop();
-      } else if (kit != null) {
+  /// Says what failed, and goes back where it can go on from.
+  void fail(Object e) {
+    final l = context.l10n;
+    if (isVaultError(e, VaultErrorKind.credential)) {
+      error = l.vaultWrongPassword;
+    } else if (isVaultError(e, VaultErrorKind.kitGroups)) {
+      // The kit is still waiting: only they have to be typed again.
+      error = l.vaultKitGroupsWrong;
+      // Once the field takes the keyboard again.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) groupFocus.requestFocus();
+      });
+    } else if (isVaultError(e, VaultErrorKind.setupExpired)) {
+      startAgain();
+      error = widget.regenerate
+          ? '${l.vaultSetupExpired} ${l.vaultOldKitWorks}'
+          : l.vaultSetupExpired;
+    } else {
+      error = l.vaultFailed(errorReason(l, e));
+      cause = e;
+    }
+  }
+
+  /// There is no kit prepared: another needs the password again.
+  void startAgain() {
+    for (final c in [password, confirmation, group3, group12]) {
+      c.clear();
+    }
+    step = _Step.password;
+    kit = null;
+    qr = null;
+    saved = false;
+    enough = false;
+  }
+
+  void advance() {
+    if (!ready) return;
+    final l = context.l10n;
+    switch (step) {
+      case _Step.password:
+        if (!widget.regenerate && password.text != confirmation.text) {
+          setState(() {
+            error = l.vaultMismatch;
+            cause = null;
+          });
+        } else {
+          unawaited(run(l.vaultPreparingKit, prepare));
+        }
+      case _Step.kit:
         setState(() {
           kit = null;
           qr = null;
-          confirming = true;
+          error = null;
+          step = _Step.confirm;
         });
-      } else if (!widget.regenerate && password.text != confirmation.text) {
-        setState(() => error = context.l10n.vaultMismatch);
-      } else {
-        final text = widget.regenerate
-            ? await app.prepareRecoveryKit(password: password.text)
-            : await app.prepareVault(password: password.text);
-        if (!mounted) {
-          await app.cancelVaultSetup();
-          return;
-        }
-        final modules = await app.preparedRecoveryQr();
-        if (!mounted) {
-          // Cancellation may reach a worker before prepare starts. Clear again
-          // after completion so no abandoned password/kit remains prepared.
-          await app.cancelVaultSetup();
-          return;
-        }
-        password.clear();
-        confirmation.clear();
-        setState(() {
-          kit = text;
-          qr = modules;
-        });
-      }
-    } on Object catch (e) {
-      if (mounted) {
-        setState(
-          () => error = isVaultError(e, VaultErrorKind.credential)
-              ? context.l10n.vaultWrongPassword
-              : context.l10n.vaultSetupError,
+      case _Step.confirm:
+        unawaited(
+          run(
+            widget.regenerate ? l.vaultActivatingKit : l.vaultEncrypting,
+            () async {
+              await ref
+                  .read(openWardProvider)
+                  .completeVaultSetup(
+                    group3: group3.text,
+                    group12: group12.text,
+                  );
+              if (mounted) Navigator.of(context).pop();
+            },
+          ),
         );
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> prepare() async {
+    final app = ref.read(openWardProvider);
+    final text = widget.regenerate
+        ? await app.prepareRecoveryKit(password: password.text)
+        : await app.prepareVault(password: password.text);
+    if (!mounted) return app.cancelVaultSetup();
+    final modules = await app.preparedRecoveryQr();
+    // Cancellation may reach a worker before prepare starts. Clear again
+    // after completion so no abandoned password/kit remains prepared.
+    if (!mounted) return app.cancelVaultSetup();
+    password.clear();
+    confirmation.clear();
+    setState(() {
+      kit = text;
+      qr = modules;
+      step = _Step.kit;
+    });
+  }
+
+  Future<void> savePdf() async {
+    final l = context.l10n;
+    try {
+      final kept = await saveRecoveryPdf(ref.read(openWardProvider), l);
+      if (!kept && mounted) setState(() => error = l.vaultPdfNotKept);
+    } on Object catch (e) {
+      if (isVaultError(e, VaultErrorKind.setupExpired)) rethrow;
+      if (!mounted) return;
+      final taken = isVaultError(e, VaultErrorKind.exists);
+      setState(() {
+        error = taken ? l.backupExists : l.vaultPdfError;
+        cause = taken ? null : e;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final c = owOf(context).colors;
-    final app = ref.read(openWardProvider);
     return AlertDialog(
       title: Text(widget.regenerate ? l.vaultRegenerateKit : l.vaultEnable),
       content: SizedBox(
@@ -356,126 +497,12 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (confirming) ...[
-                TextField(
-                  controller: group3,
-                  obscureText: true,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  maxLength: 4,
-                  decoration: InputDecoration(labelText: l.vaultGroup3),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: group12,
-                  obscureText: true,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  maxLength: 4,
-                  decoration: InputDecoration(labelText: l.vaultGroup12),
-                ),
-              ] else if (kit case final text?) ...[
-                Text(l.vaultKitWarning),
-                const SizedBox(height: 8),
-                Text(l.vaultKitCopies),
-                const SizedBox(height: 16),
-                Text(
-                  text,
-                  style: const TextStyle(fontFamily: 'monospace', height: 1.8),
-                ),
-                if (qr case final modules?) ...[
-                  const SizedBox(height: 16),
-                  RecoveryQr(modules: modules),
-                ],
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          setState(() {
-                            busy = true;
-                            error = null;
-                          });
-                          try {
-                            final kept = await saveRecoveryPdf(app);
-                            if (!kept && mounted) {
-                              setState(() => error = l.vaultPdfNotKept);
-                            }
-                          } on Object catch (e) {
-                            if (mounted) {
-                              setState(
-                                () => error =
-                                    isVaultError(e, VaultErrorKind.exists)
-                                    ? l.backupExists
-                                    : l.vaultPdfError,
-                              );
-                            }
-                          } finally {
-                            if (mounted) setState(() => busy = false);
-                          }
-                        },
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: Text(l.vaultSavePdf),
-                ),
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: saved,
-                  onChanged: busy
-                      ? null
-                      : (v) => setState(() => saved = v ?? false),
-                  title: Text(l.vaultSaved),
-                ),
-              ] else ...[
-                if (widget.regenerate) ...[
-                  Text(l.vaultRotateWarning),
-                  const SizedBox(height: 8),
-                  Text(l.vaultKeysStay, style: TextStyle(color: c.textMuted)),
-                ] else
-                  Text(l.vaultCompatibility),
-                const SizedBox(height: 12),
-                Text(l.vaultScope),
-                if (!widget.regenerate) ...[
-                  const SizedBox(height: 8),
-                  Text(l.vaultCloseSessions),
-                ],
-                const SizedBox(height: 16),
-                if (!widget.regenerate) ...[
-                  Text(
-                    l.vaultPasswordHint,
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: c.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                VaultSecretField(
-                  controller: password,
-                  enabled: !busy,
-                  maxLength: 128,
-                  label: l.vaultPassword,
-                  onChanged: strength,
-                ),
-                if (!widget.regenerate) ...[
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: score / 4,
-                    semanticsLabel: l.vaultStrength,
-                  ),
-                  const SizedBox(height: 12),
-                  VaultSecretField(
-                    controller: confirmation,
-                    enabled: !busy,
-                    maxLength: 128,
-                    label: l.vaultConfirmPassword,
-                  ),
-                ],
-              ],
-              if (error != null) ...[
-                const SizedBox(height: 12),
-                Text(error!, style: TextStyle(color: c.danger)),
-              ],
+              ...switch (step) {
+                _Step.password => _password(l),
+                _Step.kit => _kit(l),
+                _Step.confirm => _groups(l),
+              },
+              if (error case final text?) VaultFailure(text, cause: cause),
             ],
           ),
         ),
@@ -486,22 +513,116 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
           child: Text(l.vaultCancel),
         ),
         FilledButton(
-          onPressed: busy || (kit != null && !saved) ? null : advance,
+          key: const ValueKey('vault.setup.next'),
+          onPressed: ready ? advance : null,
           child: Text(
-            busy
-                ? l.vaultBusy
-                : confirming
-                ? widget.regenerate
-                      ? l.vaultConfirmReplacement
-                      : l.vaultConfirmKit
-                : kit != null
-                ? l.vaultKitContinue
-                : widget.regenerate
-                ? l.vaultRegenerateKit
-                : l.vaultEnable,
+            doing ??
+                switch (step) {
+                  _Step.password =>
+                    widget.regenerate ? l.vaultRegenerateKit : l.vaultEnable,
+                  _Step.kit => l.vaultKitContinue,
+                  _Step.confirm =>
+                    widget.regenerate
+                        ? l.vaultConfirmReplacement
+                        : l.vaultConfirmKit,
+                },
           ),
         ),
       ],
     );
   }
+
+  List<Widget> _password(AppLocalizations l) => [
+    if (widget.regenerate) ...[
+      Text(l.vaultRotateWarning),
+      const SizedBox(height: 8),
+      Text(
+        l.vaultKeysStay,
+        style: TextStyle(color: owOf(context).colors.textMuted),
+      ),
+    ] else
+      Text(l.vaultCompatibility),
+    const SizedBox(height: 12),
+    Text(l.vaultScope),
+    if (!widget.regenerate) ...[
+      const SizedBox(height: 8),
+      Text(l.vaultCloseSessions),
+    ],
+    const SizedBox(height: 16),
+    if (widget.regenerate)
+      VaultSecretField(
+        fieldKey: const ValueKey('vault.authorization'),
+        controller: password,
+        enabled: !busy,
+        maxLength: 4096,
+        counterText: '',
+        label: l.vaultCurrentPassword,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => advance(),
+      )
+    else
+      NewPasswordFields(
+        label: l.vaultPassword,
+        password: password,
+        confirmation: confirmation,
+        enabled: !busy,
+        onEnough: (v) => setState(() => enough = v),
+        onSubmitted: advance,
+      ),
+  ];
+
+  List<Widget> _kit(AppLocalizations l) => [
+    Text(l.vaultKitWarning),
+    const SizedBox(height: 8),
+    Text(l.vaultKitCopies),
+    const SizedBox(height: 16),
+    Text(
+      kit ?? '',
+      key: const ValueKey('vault.kitText'),
+      style: const TextStyle(fontFamily: 'monospace', height: 1.8),
+    ),
+    if (qr case final modules?) ...[
+      const SizedBox(height: 16),
+      RecoveryQr(modules: modules),
+    ],
+    const SizedBox(height: 16),
+    OutlinedButton.icon(
+      onPressed: busy ? null : () => run(l.vaultWorking, savePdf),
+      icon: const Icon(Icons.picture_as_pdf_outlined),
+      label: Text(l.vaultSavePdf),
+    ),
+    const SizedBox(height: 8),
+    CheckboxListTile(
+      key: const ValueKey('vault.kitSaved'),
+      contentPadding: EdgeInsets.zero,
+      value: saved,
+      onChanged: busy ? null : (v) => setState(() => saved = v ?? false),
+      title: Text(l.vaultSaved),
+    ),
+  ];
+
+  List<Widget> _groups(AppLocalizations l) => [
+    VaultSecretField(
+      fieldKey: const ValueKey('vault.group3'),
+      controller: group3,
+      focusNode: groupFocus,
+      autofocus: true,
+      enabled: !busy,
+      maxLength: 4,
+      counterText: '',
+      label: l.vaultGroup3,
+      onChanged: (_) => setState(() {}),
+    ),
+    const SizedBox(height: 12),
+    VaultSecretField(
+      fieldKey: const ValueKey('vault.group12'),
+      controller: group12,
+      enabled: !busy,
+      maxLength: 4,
+      counterText: '',
+      label: l.vaultGroup12,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => advance(),
+    ),
+  ];
 }

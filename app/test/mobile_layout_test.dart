@@ -5,6 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/platform.dart';
 import 'package:openward/core/settings.dart';
+import 'package:openward/security/boundary.dart';
+import 'package:openward/security/onboarding.dart';
+import 'package:openward/security/quarantine.dart';
+import 'package:openward/src/rust/api/quarantine.dart';
 import 'package:openward/tabs/status_bar.dart';
 import 'package:openward/tabs/tab_strip.dart';
 import 'package:openward/tabs/tabs.dart';
@@ -108,6 +112,48 @@ void main() {
     expect(lastLine(tester), lessThanOrEqualTo(landscape.height - 210 - 52));
     await endPhone(tester);
   });
+
+  testWidgets(
+    'on its side, the notices of the vault give way to the keyboard',
+    (tester) async {
+      core
+        ..needsPassword = true
+        ..damaged = const [
+          QuarantineView(
+            key: 'row:a',
+            kind: QuarantineKind.record,
+            damage: DamageKind.unauthenticated,
+            name: 'a',
+          ),
+        ];
+      await startPhone(tester, ref, size: landscape, home: const VaultHome());
+      await tester.pump(const Duration(milliseconds: 100));
+      ref.read(tabsProvider.notifier).openHost(phoneHost('h1', 'web-1'));
+      await tester.pump(const Duration(milliseconds: 100));
+      final pane = tester.state(find.byType(TerminalPane));
+      expect(find.byType(VaultReminder), findsOneWidget);
+      expect(find.byType(QuarantineNotice), findsOneWidget);
+      await raiseKeyboard(tester, 210);
+      expect(find.byType(VaultReminder), findsNothing);
+      expect(find.byType(QuarantineNotice), findsNothing);
+      // With them, no line was left.
+      expect(
+        tester.widget<TerminalGrid>(find.byType(TerminalGrid)).rows,
+        greaterThanOrEqualTo(4),
+      );
+      expect(tester.state(find.byType(TerminalPane)), same(pane));
+      // They were not closed: only put off.
+      await raiseKeyboard(tester, 0);
+      expect(find.byType(VaultReminder), findsOneWidget);
+      expect(find.byType(QuarantineNotice), findsOneWidget);
+      expect(tester.state(find.byType(TerminalPane)), same(pane));
+      // Upright there is room for both.
+      await turnPhone(tester, portrait);
+      await raiseKeyboard(tester, 300);
+      expect(find.byType(VaultReminder), findsOneWidget);
+      await endPhone(tester);
+    },
+  );
 
   testWidgets('upright, the keyboard takes no bar away', (tester) async {
     await startPhone(tester, ref);
