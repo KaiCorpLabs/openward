@@ -1,6 +1,6 @@
 # Lanzamiento: Community local y beta de pago
 
-- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`. La versión y la distribución se actualizaron el 23 de diciembre, con la beta de escritorio `0.4.0-beta.5+35`. [Estado y procedencia de los paquetes](estado.md).
+- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`. La versión y la distribución se actualizaron el 24 de diciembre, con la beta de escritorio `0.4.0-beta.6+36`. [Estado y procedencia de los paquetes](estado.md).
 - **Referencias vigentes:** [estado y evidencia](estado.md), [plan Community](community.md), [ADR-010](../adr/ADR-010-monorepo-go-supabase.md), [móvil](movil.md) y [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67).
 - **Historia:** propuesta del 2026-11-10. Las estimaciones antiguas (~18 semanas, después 3,5 para el motor sin backends propios) no son una fecha ni el trabajo restante. Se conservan las dos semanas de uso y las puertas físicas, de recuperación y auditoría.
 
@@ -12,17 +12,17 @@ La secuencia anterior de Community de escritorio, móvil y después cobro queda 
 
 El cliente Flutter, el núcleo Rust y el servidor Go mínimo comparten el repositorio previsto en el ADR-010. Supabase gestionado proporciona identidad y datos. La integración de Go y el despliegue del servicio siguen pendientes.
 
-## Estado de la beta 5
+## Estado de la beta 6
 
 | Nivel | Estado verificado |
 |---|---|
 | **Integrado en main** | Cliente local, configuración de seguridad con cifrado opcional desde [#87](https://github.com/KaiCorpLabs/openward/pull/87), copias, recuperación y base móvil de [#69](https://github.com/KaiCorpLabs/openward/pull/69). |
-| **CI de main** | La [CI de la beta 5](https://github.com/KaiCorpLabs/openward/actions/runs/51359213408) pasó 11 trabajos; el del núcleo en macOS se canceló por falta de máquinas y había pasado en [la de #108](https://github.com/KaiCorpLabs/openward/actions/runs/51345372611). La matriz SSH completa se ejecuta en Linux. Las pruebas de hardware y uso real siguen abiertas. [Ejecuciones y alcance](estado.md#qué-se-puede-probar). |
+| **CI de main** | La [CI de la beta 6](https://github.com/KaiCorpLabs/openward/actions/runs/51557292659) pasó sus 13 trabajos, incluido el que crea el borrador de la release. La matriz SSH completa se ejecuta en Linux. Las pruebas de hardware y uso real siguen abiertas. [Ejecuciones y alcance](estado.md#qué-se-puede-probar). |
 | **Probado localmente** | Motor de sync, Go, lógica de suscripciones y UX de cuenta/sync en copias aisladas; recorrido entre dos vaults y ensayos de simulador/emulador. Conexión Go real de lectura a Supabase con TLS verificado. No está integrado en main; falta CI completa del último árbol y conciliación con main actual. |
 | **Aplicado en Supabase** | Proyecto de producción, 11 tablas privadas con RLS habilitada/forzada y sin lectura para clientes `anon`/`authenticated`, login backend limitado y helper privado de sesión. No equivale a servicio desplegado ni aislamiento ante backend comprometido. |
 | **Bloqueado en el último ensayo** | Auth real, logout/revocación alojados con JWT vigente: falta identidad sintética con custodia segura y acceso al Dashboard; el Mac estaba bloqueado. API cerrada `design_pending`; no se han repetido esas pruebas durante esta revisión. |
 | **Pendiente de producto/seguridad** | Onboarding alojado, posesión/enrolamiento, recuperación remota, exclusión criptográfica, checkout real, operación, firma/distribución, dispositivos físicos y auditoría. #33/#37 conservan sus puertas personales y físicas. |
-| **Distribución** | La beta 5 está en la [primera release pública](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.5) de este repositorio, para macOS, Windows y Linux, y en el [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.5). Siguen sin firma de desarrollador ni notarización. [Versiones y commits de los paquetes](estado.md#procedencia-de-la-beta-5). |
+| **Distribución** | La beta 6 está en las [releases](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.6) de este repositorio, para macOS, Windows y Linux, y en el [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.6). Siguen sin firma de desarrollador ni notarización. [Versiones y commits de los paquetes](estado.md#procedencia-de-la-beta-6). |
 
 ## Prioridad 1: sin esto no se lanza
 

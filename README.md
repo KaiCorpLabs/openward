@@ -2,14 +2,14 @@
 
 **Cliente SSH con SFTP, túneles y terminales persistentes. Funciona en local y sin cuenta.**
 
-## Beta de escritorio 0.4.0-beta.5
+## Beta de escritorio 0.4.0-beta.6
 
-La [build 35](docs/notas/v0.4.md) corrige los catorce fallos altos de la [auditoría de la 0.4](docs/plan/auditoria-0.4.md), repartidos entre túneles, vault, SFTP, importación, terminal y móvil. Si usaste una beta anterior, [revisa tus túneles](docs/notas/v0.4.md#revisa-tus-túneles): editar uno importado podía abrirlo a la red, y esta versión no corrige los que ya quedaron así. Consulta la [guía de prueba](docs/plan/prueba-v0.4.md) antes de migrar un perfil.
+La [build 36](docs/notas/v0.4.md) mejora el bloqueo, la contraseña y el kit, las copias del vault y las claves SSH. Es el hito Q2 de la [auditoría de la 0.4](docs/plan/auditoria-0.4.md). [No se puede volver a la beta 5](docs/notas/v0.4.md#no-se-puede-volver-a-la-beta-5): un vault que protejas con esta versión, o al que le crees o cambies aquí la contraseña, no se abre con las anteriores. Si usaste la beta 4 o una anterior, [revisa tus túneles](docs/notas/v0.4.md#revisa-tus-túneles): editar uno importado podía abrirlo a la red, y actualizar no corrige los que ya quedaron así. Consulta la [guía de prueba](docs/plan/prueba-v0.4.md) antes de migrar un perfil.
 
-| Plataforma | Disponibilidad al 23 de diciembre de 2026 |
+| Plataforma | Disponibilidad al 24 de diciembre de 2026 |
 |---|---|
-| macOS | [Tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap#openward), o el DMG de la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.5). Vale para Apple Silicon e Intel. Va firmada ad hoc: macOS bloquea la primera apertura de cada versión. |
-| Linux y Windows | En la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.5): `.tar.gz` para Linux (x86_64 y arm64) y `.zip` para Windows x64. No llevan firma de desarrollador; se comprueban con `SHA256SUMS`. En Linux también se pueden compilar con `make package-linux`. |
+| macOS | [Tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap#openward), o el DMG de la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.6). Vale para Apple Silicon e Intel. Va firmada ad hoc: macOS bloquea la primera apertura de cada versión. |
+| Linux y Windows | En la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.6): `.tar.gz` para Linux (x86_64 y arm64) y `.zip` para Windows x64. No llevan firma de desarrollador; se comprueban con `SHA256SUMS`. En Linux también se pueden compilar con `make package-linux`. |
 | Android e iOS | El [cliente móvil](docs/plan/movil.md) está integrado. Faltan pruebas en dispositivos físicos, firma y distribución en tiendas. |
 
 > [!WARNING]
