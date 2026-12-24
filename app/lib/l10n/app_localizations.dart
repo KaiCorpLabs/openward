@@ -10874,6 +10874,66 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsLockTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Bloquear no cierra lo que estabas editando'**
+  String get newsLockTitle;
+
+  /// No description provided for @newsLockBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Un editor a medias vuelve con lo escrito al desbloquear. Solo se cierra lo que enseña o pide un secreto. El bloqueo automático cuenta también el tiempo suspendido.'**
+  String get newsLockBody;
+
+  /// No description provided for @newsPasswordTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Tu contraseña, desde cualquier teclado'**
+  String get newsPasswordTitle;
+
+  /// No description provided for @newsPasswordBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con OpenWard 0.4.0-beta.5 ni con versiones anteriores.'**
+  String get newsPasswordBody;
+
+  /// No description provided for @newsKitCopyTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Copias que solo abre el kit'**
+  String get newsKitCopyTitle;
+
+  /// No description provided for @newsKitCopyBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Para subir una copia a la nube o enviarla: solo la abre el kit, y no lleva nada con lo que probar contraseñas. Y si tu vault con contraseña y kit ya tiene datos, Ajustes › Seguridad te lleva a uno nuevo donde restaurar una copia, sin borrar el de ahora.'**
+  String get newsKitCopyBody;
+
+  /// No description provided for @newsKitTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Saber qué hoja del kit vale'**
+  String get newsKitTitle;
+
+  /// No description provided for @newsKitBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Las hojas nuevas llevan la fecha y una huella corta, y Ajustes › Seguridad dice cuál es la del kit en uso. Si te equivocas al confirmarlo, puedes corregirlo con la misma hoja.'**
+  String get newsKitBody;
+
+  /// No description provided for @newsStoredKeysTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Claves SSH guardadas en el vault'**
+  String get newsStoredKeysTitle;
+
+  /// No description provided for @newsStoredKeysBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Identidades las reconoce, y al borrar una se quita de los hosts, grupos e identidades que la usaban. Subir una a un servidor deja lo demás de authorized_keys como estaba.'**
+  String get newsStoredKeysBody;
+
   /// No description provided for @newsTunnelScopeTitle.
   ///
   /// In es, this message translates to:

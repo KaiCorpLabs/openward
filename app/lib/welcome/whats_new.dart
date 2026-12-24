@@ -25,8 +25,11 @@ import '../window/shortcuts.dart';
 /// the session logs, 0.3.4-beta.1 Telnet and serial ports, Mosh, security
 /// keys, the terminal's options, suggestions, and snippets on several hosts,
 /// 0.4.0-beta.5 where each tunnel listens, damaged records set aside, copies
-/// that say what they left out and reconnecting with the vault locked.
-const newsVersion = '0.4.0-beta.5';
+/// that say what they left out and reconnecting with the vault locked,
+/// 0.4.0-beta.6 editors that outlive a lock, a password any keyboard opens (in
+/// vaults earlier versions do not), backups only the kit opens, the kit's sheet
+/// and stored keys.
+const newsVersion = '0.4.0-beta.6';
 
 /// Who updated and has not seen this release's news yet.
 bool shouldShowNews(Settings s) => s.welcomed && s.seenNews != newsVersion;
@@ -51,10 +54,15 @@ class _WhatsNew extends StatelessWidget {
     String keys(String apple, String other) => macShortcuts ? apple : other;
     // Marked new: what came after who saw the news before.
     final items = [
-      (Icons.swap_horiz, l.newsTunnelScopeTitle, l.newsTunnelScopeBody, true),
-      (Icons.healing, l.newsDamagedTitle, l.newsDamagedBody, true),
-      (Icons.folder_outlined, l.newsCopiesTitle, l.newsCopiesBody, true),
-      (Icons.wifi_tethering, l.newsAwaitTitle, l.newsAwaitBody, true),
+      (Icons.lock_clock, l.newsLockTitle, l.newsLockBody, true),
+      (Icons.password, l.newsPasswordTitle, l.newsPasswordBody, true),
+      (Icons.save_outlined, l.newsKitCopyTitle, l.newsKitCopyBody, true),
+      (Icons.fact_check_outlined, l.newsKitTitle, l.newsKitBody, true),
+      (Icons.key_outlined, l.newsStoredKeysTitle, l.newsStoredKeysBody, true),
+      (Icons.swap_horiz, l.newsTunnelScopeTitle, l.newsTunnelScopeBody, false),
+      (Icons.healing, l.newsDamagedTitle, l.newsDamagedBody, false),
+      (Icons.folder_outlined, l.newsCopiesTitle, l.newsCopiesBody, false),
+      (Icons.wifi_tethering, l.newsAwaitTitle, l.newsAwaitBody, false),
       (Icons.terminal, l.newsScreenTitle, l.newsScreenBody, false),
       (Icons.desktop_windows, l.newsDesktopTitle, l.newsDesktopBody, false),
       (Icons.lock_outline, l.newsVaultTitle, l.newsVaultBody, false),

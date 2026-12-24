@@ -7021,6 +7021,41 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsLockTitle => 'Locking no longer closes what you were editing';
+
+  @override
+  String get newsLockBody =>
+      'A half-done editor comes back with what you typed when you unlock. Only what shows or asks for a secret is closed. Automatic lock also counts the time the computer sleeps.';
+
+  @override
+  String get newsPasswordTitle => 'Your password, from any keyboard';
+
+  @override
+  String get newsPasswordBody =>
+      'A password with accented letters opens the vault even if another system types them differently. In exchange, a vault protected here, or whose password was changed here, does not open in OpenWard 0.4.0-beta.5 or earlier.';
+
+  @override
+  String get newsKitCopyTitle => 'Backups only the kit opens';
+
+  @override
+  String get newsKitCopyBody =>
+      'For a backup you upload or send: only the kit opens it, and it carries nothing to try passwords on. And if your vault with a password and kit already has data, Settings › Security takes you to a new one to restore a backup in, without deleting the current one.';
+
+  @override
+  String get newsKitTitle => 'Know which kit sheet is the good one';
+
+  @override
+  String get newsKitBody =>
+      'New sheets have their date and a short fingerprint, and Settings › Security says which one is in use. If you get it wrong when confirming, you can correct it with the same sheet.';
+
+  @override
+  String get newsStoredKeysTitle => 'SSH keys stored in the vault';
+
+  @override
+  String get newsStoredKeysBody =>
+      'Identities recognizes them, and deleting one removes it from the hosts, groups and identities that used it. Putting one on a server leaves the rest of authorized_keys as it was.';
+
+  @override
   String get newsTunnelScopeTitle =>
       'Check which network your tunnels listen on';
 
