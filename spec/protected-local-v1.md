@@ -161,7 +161,10 @@ retry, discard and a deletion that fails half way,
 transaction failure preserving a key source and references, phrase changes,
 secret redaction/persistence/deletion and format3 reopening. Real SSH fixtures
 exercise consent, failed answers, password/PAM reuse, forgetting and vault-key
-passphrase reuse. The generated FFI integration exercises key creation/import/
+passphrase reuse. A data folder written by the code of the 0.4.0-beta.5 tag, with
+its history and a recording, is kept in
+`openward-app/tests/fixtures` and opened as it is by `released_files.rs`; `make.sh`
+there says how it was made. The generated FFI integration exercises key creation/import/
 copy/move/export, ciphertext files, blocked handles, recovery/password change
 preserving local data, and deletion. Flutter tests cover opt-in prompts,
 excluded challenges and discarded UI projections without filesystem fallback.

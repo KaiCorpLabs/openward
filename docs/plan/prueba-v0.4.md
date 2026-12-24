@@ -49,6 +49,9 @@ Con el perfil de prueba, nunca con el único perfil real.
 - Al elegir contraseña, Home no aparece hasta confirmar los dos grupos
   solicitados del kit. Cancelar, contraseña débil o confirmación errónea dejan
   el onboarding cerrado. Guardar el kit en un medio independiente, probar QR/PDF.
+  Con un grupo mal escrito, la app lo dice y deja corregirlo sin otro kit.
+- La hoja del kit sale en el idioma de la app, con tildes, fecha y huella; la
+  huella es la misma que dice Ajustes → Seguridad. Imprimirla y leer su QR.
 - Perfil 0.3: comparar todos los datos tras migrar; cerrar y reabrir, comprobar
   historial/recientes y reproducir una grabación antigua. El vault debe arrancar
   bloqueado. Los archivos auxiliares deben abrirse solo tras desbloquearlo.
@@ -63,6 +66,8 @@ Con el perfil de prueba, nunca con el único perfil real.
 ## Ajustes › Seguridad
 
 - Contraseña incorrecta y cancelación del sistema mantienen el vault bloqueado.
+  El error sale bajo el campo, se puede volver a escribir sin hacer clic y
+  VoiceOver, Narrador u Orca lo leen.
   Cambiar contraseña exige la actual o el kit; la antigua deja de abrir la copia
   actual. Regenerar kit exige contraseña y confirmación; comprobar el kit nuevo.
 - Bloquear con el botón, ⌘L / Ctrl+Alt+L, inactividad y suspensión. No deben

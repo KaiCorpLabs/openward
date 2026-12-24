@@ -42,6 +42,12 @@ changes only after commit. An invalid file, changed preview, stale lock epoch,
 occupied destination or disk failure leaves destination data intact. Unknown items
 are counted as unreadable and retained; they are never omitted silently.
 
+What an item has to have to be written today (a name, a well-formed host key, a
+port) is not asked of the ones in a copy: an old one that lacks it comes back as it
+was, and whoever uses it looks at it, as in the vault it came from. What would leave
+the destination inconsistent still stops the restore: a reference to an item of
+another type, a group inside itself, a value over its size limit.
+
 ## Rows left out
 
 Approved 2026-12-22. A vault with damaged rows can be copied: the copy has every
