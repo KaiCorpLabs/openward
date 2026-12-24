@@ -59,5 +59,5 @@ flutter {
 dependencies {
     // The fingerprint or face prompt that unlocks the vault's key in the
     // Keystore (VaultKeystore.kt).
-    implementation("androidx.biometric:biometric:1.4.0")
+    implementation("androidx.biometric:biometric:1.1.0")
 }
