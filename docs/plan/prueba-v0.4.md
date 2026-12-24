@@ -1,6 +1,6 @@
-# Guía de pruebas · 0.4.0-beta.5
+# Guía de pruebas · 0.4.0-beta.6
 
-Candidata build 35. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build 36. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -11,14 +11,43 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 1. Instalar el artefacto de la CI del commit de la PR, comprobando su procedencia
    en el trabajo App de cada sistema. En macOS el snapshot incluye el commit
    en su nombre y `.commit`; Linux/Windows quedan ligados al artefacto y run.
-   Para actualizar desde la beta.4 instalada con el tap en macOS, ejecutar
+   Para actualizar desde la beta.5 instalada con el tap en macOS, ejecutar
    `brew update` y `brew upgrade --cask kaicorplabs/tap/openward`. Comprobar
-   con `brew list --cask --versions openward` que figura `0.4.0-beta.5`.
+   con `brew list --cask --versions openward` que figura `0.4.0-beta.6`.
 2. Crear una copia externa privada del perfil 0.3 y un perfil de prueba separado.
    `OPENWARD_DATA` permite elegir este último al arrancar la app. Usar solo una
    instancia por perfil. No compartir un perfil entre versiones.
 3. Preparar un host de pruebas. Anotar recuentos y contenido de hosts, grupos,
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
+
+## Lo nuevo de la beta 6
+
+Con el perfil de prueba, nunca con el único perfil real. Un vault cifrado aquí, o
+con la contraseña cambiada aquí, ya no se abre con la beta 5, que dirá que quizá esté
+dañado.
+
+- **Vault de la beta 5.** Abrir con esta versión una copia de un perfil cifrado por
+  la beta 5: se desbloquea con la contraseña, con el kit y con el desbloqueo del
+  sistema, y están todos los datos, el historial y las grabaciones.
+- **Contraseña con tildes.** Crear un vault con una contraseña que lleve tildes o
+  eñes, exportar una copia `.owvault` y restaurarla en otro sistema, en un vault
+  vacío: **Comprobar copia** acepta la contraseña de origen escrita con ese teclado.
+  El vault de destino conserva la suya.
+- **Copia «solo kit» y vault nuevo.** En Ajustes → Seguridad, **Empezar con un vault
+  nuevo…**: **Guardar una copia…** con «Que solo se abra con el kit de
+  recuperación», marcar «Tengo una copia reciente…», **Preparar el vault nuevo** y
+  **Cerrar OpenWard**. Al volver a abrir, **Restaurar una copia de OpenWard…** en la
+  primera pantalla pide antes la contraseña y el kit del vault nuevo, y después la
+  copia, que se abre con el kit de origen. El vault anterior sigue en Ajustes hasta
+  que se elimina. Este camino no se ha hecho todavía a mano en la app.
+- **Bloquear a medias.** Bloquear con un editor de host a medio escribir y con una
+  transferencia en marcha: al desbloquear siguen los dos.
+- **Claves.** Guardar una clave en el vault y usarla en una identidad: sale con su
+  tipo. Borrarla: deja de estar en la identidad. Subir otra a un servidor con
+  líneas propias en `authorized_keys` y comprobar que siguen iguales.
+- **Hoja del kit.** Al crear el vault o con **Regenerar…**, **Guardar PDF para
+  imprimir…**, imprimirla y leer su QR. Después de confirmar los grupos 3 y 12, su
+  huella es la que dice Ajustes → Seguridad.
 
 ## Lo nuevo de la beta 5
 

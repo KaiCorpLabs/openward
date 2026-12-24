@@ -7049,6 +7049,41 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
 
   @override
+  String get newsLockTitle => 'Bloquear no cierra lo que estabas editando';
+
+  @override
+  String get newsLockBody =>
+      'Un editor a medias vuelve con lo escrito al desbloquear. Solo se cierra lo que enseña o pide un secreto. El bloqueo automático cuenta también el tiempo suspendido.';
+
+  @override
+  String get newsPasswordTitle => 'Tu contraseña, desde cualquier teclado';
+
+  @override
+  String get newsPasswordBody =>
+      'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con OpenWard 0.4.0-beta.5 ni con versiones anteriores.';
+
+  @override
+  String get newsKitCopyTitle => 'Copias que solo abre el kit';
+
+  @override
+  String get newsKitCopyBody =>
+      'Para subir una copia a la nube o enviarla: solo la abre el kit, y no lleva nada con lo que probar contraseñas. Y si tu vault con contraseña y kit ya tiene datos, Ajustes › Seguridad te lleva a uno nuevo donde restaurar una copia, sin borrar el de ahora.';
+
+  @override
+  String get newsKitTitle => 'Saber qué hoja del kit vale';
+
+  @override
+  String get newsKitBody =>
+      'Las hojas nuevas llevan la fecha y una huella corta, y Ajustes › Seguridad dice cuál es la del kit en uso. Si te equivocas al confirmarlo, puedes corregirlo con la misma hoja.';
+
+  @override
+  String get newsStoredKeysTitle => 'Claves SSH guardadas en el vault';
+
+  @override
+  String get newsStoredKeysBody =>
+      'Identidades las reconoce, y al borrar una se quita de los hosts, grupos e identidades que la usaban. Subir una a un servidor deja lo demás de authorized_keys como estaba.';
+
+  @override
   String get newsTunnelScopeTitle => 'Mira en qué red escuchan tus túneles';
 
   @override
