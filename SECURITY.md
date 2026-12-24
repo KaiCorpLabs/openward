@@ -18,6 +18,8 @@ Incluye, si puedes:
 - Coordinación de la divulgación: publicamos el aviso cuando hay una corrección disponible, o a los 90 días si no la hay, salvo acuerdo distinto.
 - Te mencionamos en el aviso si quieres.
 
+**Si ya se está aprovechando, o crees que alguien ha alterado OpenWard o sus descargas, dilo en la primera línea.** Esos casos se miran en cuanto se leen y no esperan a los plazos de arriba: avisamos a los usuarios aunque no haya corrección y, si procede, a las autoridades ([procedimiento](docs/dev/avisos-de-vulnerabilidades.md)).
+
 ## Versiones con soporte
 
 | Versión | Correcciones de seguridad |
