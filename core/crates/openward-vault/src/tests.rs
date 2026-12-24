@@ -909,3 +909,55 @@ fn several_changes_all_or_none() {
         (Some(0), Some(1))
     );
 }
+
+/// DT-157: each change is looked at next to the others, not next to what
+/// they replace.
+#[test]
+fn several_changes_are_checked_together() {
+    let mut v = Vault::open_in_memory().unwrap();
+    let group = |name: &str, parent| {
+        Data::Group(Group {
+            name: name.into(),
+            parent,
+            ..Group::default()
+        })
+    };
+    let a = v.create(group("a", None)).unwrap();
+    let b = v.create(group("b", None)).unwrap();
+    let crossed = v.update_all(vec![
+        (a, 1, group("a", Some(b))),
+        (b, 1, group("b", Some(a))),
+    ]);
+    assert!(matches!(crossed, Err(Error::Cycle)), "{crossed:?}");
+    let twice = v.update_all(vec![(a, 1, group("a2", None)), (a, 1, group("a3", None))]);
+    assert!(matches!(twice, Err(Error::Invalid(_))), "{twice:?}");
+    assert_eq!((v.get(a).unwrap().rev, v.get(b).unwrap().rev), (1, 1));
+    // One that only holds with the other: b leaves a as a goes under it.
+    v.update_all(vec![(b, 1, group("b", Some(a)))]).unwrap();
+    v.update_all(vec![(a, 1, group("a", Some(b))), (b, 2, group("b", None))])
+        .unwrap();
+    assert_eq!(v.group(a).unwrap().parent, Some(b));
+}
+
+/// DT-123: `fsync` leaves it in the drive's cache on Apple's systems.
+#[cfg(target_vendor = "apple")]
+#[test]
+fn what_is_saved_reaches_the_drive_and_not_only_its_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.db");
+    let full = |v: &Vault| {
+        ["fullfsync", "checkpoint_fullfsync"].map(|name| {
+            v.store
+                .conn()
+                .pragma_query_value::<i64, _>(None, name, |r| r.get(0))
+                .unwrap()
+        })
+    };
+    let v = Vault::open(&path).unwrap();
+    assert_eq!(full(&v), [1, 1]);
+    drop(v);
+    let params = openward_crypto::password::KdfParams::new(65536, 1).unwrap();
+    let locked = Vault::migrate_encrypted(&path, b"public password", params).unwrap();
+    let v = locked.unlock(b"public password").unwrap();
+    assert_eq!(full(&v), [1, 1]);
+}

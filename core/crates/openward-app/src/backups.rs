@@ -2,7 +2,7 @@
 use crate::{
     App,
     vault::{
-        self,
+        self, Refusal,
         backup::{Opens, Snapshot},
     },
 };
@@ -55,16 +55,39 @@ fn read(
     use_kit: bool,
 ) -> vault::Result<(Snapshot, Format, String)> {
     let bytes = Zeroizing::new(
-        crate::protected::read_optional(path, openward_crypto::backup::MAX_ARCHIVE)?
-            .ok_or(vault::Error::Invalid("backup file is missing"))?,
+        crate::protected::read_optional(path, openward_crypto::backup::MAX_ARCHIVE)
+            .map_err(|e| match e.get_ref() {
+                Some(e) if e.is::<crate::protected::Damage>() => {
+                    Refusal::NotABackup("not a regular file, or too big").into()
+                }
+                _ => vault::Error::from(e),
+            })?
+            .ok_or(std::io::Error::from(std::io::ErrorKind::NotFound))?,
     );
     let hash = digest(&bytes);
-    let format = kind(&bytes)?;
+    let format = kind(&bytes).map_err(not_a_backup)?;
     let snapshot = match format {
-        Format::Encrypted | Format::KitOnly => Snapshot::open(&bytes, credential, use_kit)?,
-        Format::Json => Snapshot::parse(&bytes)?,
-    };
+        Format::Encrypted | Format::KitOnly => Snapshot::open(&bytes, credential, use_kit),
+        Format::Json => Snapshot::parse(&bytes),
+    }
+    .map_err(not_a_backup)?;
     Ok((snapshot, format, hash))
+}
+/// What is wrong with the file, told apart from what is wrong with the
+/// password, with its version or with this computer.
+fn not_a_backup(e: vault::Error) -> vault::Error {
+    use openward_crypto::Error as Crypto;
+    match e {
+        vault::Error::Invalid(why) => Refusal::NotABackup(why).into(),
+        vault::Error::Crypto(
+            Crypto::Limit
+            | Crypto::Encoding
+            | Crypto::Context
+            | Crypto::Signature
+            | Crypto::Authentication,
+        ) => Refusal::NotABackup("its contents do not verify").into(),
+        e => e,
+    }
 }
 /// Whether the file is a copy OpenWard made, encrypted or not as this one: a
 /// vault in use, a link or somebody else's file is not.
@@ -196,7 +219,7 @@ impl App {
         let epoch = gate.ticket()?;
         let (snapshot, _, digest) = read(path, credential.as_bytes(), use_kit)?;
         if expected_digest != digest {
-            return Err(vault::Error::Invalid("backup changed after preview"));
+            return Err(Refusal::BackupChanged.into());
         }
         // Let go of it before asking for the gate, which always comes first.
         // Applying checks that nothing changed in between.

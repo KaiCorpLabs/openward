@@ -1,7 +1,7 @@
 //! Rewrapping changes only credential records, atomically. Item ciphertext and
 //! account/device/vault keys remain unchanged. Prepared updates contain no keys.
 use crate::{
-    Error, Result, Vault,
+    Error, Refusal, Result, Vault,
     factors::{NATIVE, RECOVERY},
     store::CRYPTO,
 };
@@ -170,9 +170,7 @@ impl Credentials {
             (self.open_kit(&kit)?, kit)
         } else {
             let keys = self.open(authorization)?;
-            let cache = self.cache.as_ref().ok_or(Error::Invalid(
-                "regenerate the recovery kit before changing this older vault password",
-            ))?;
+            let cache = self.cache.as_ref().ok_or(Refusal::KitMissing)?;
             let kit = open_local_kit(cache, &self.header, &keys)?;
             // A cache copied from another generation of the kit cannot preserve
             // stale access. Validate against the active local recovery wrapper.
@@ -218,6 +216,23 @@ pub struct PasswordCost {
 }
 
 impl Vault {
+    /// The fingerprint of the kit that opens this vault now, to tell which
+    /// of the sheets on paper it is. None if there is no kit, or none that
+    /// can be read (a vault from before the kit was kept).
+    pub fn recovery_fingerprint(&self) -> Result<Option<String>> {
+        let keys = self.store.keys.as_ref().ok_or(Error::Locked)?;
+        let credentials = self.credentials()?;
+        let Some(cache) = &credentials.cache else {
+            return Ok(None);
+        };
+        let Ok(kit) = open_local_kit(cache, &credentials.header, keys) else {
+            return Ok(None);
+        };
+        Ok(credentials
+            .open_kit(&kit)
+            .is_ok()
+            .then(|| kit.fingerprint()))
+    }
     pub fn credentials(&self) -> Result<Credentials> {
         if self.is_locked() {
             return Err(Error::Locked);

@@ -8,6 +8,7 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -157,12 +158,23 @@ void main() {
     );
     try {
       const password = 'Meteor-7-Parchment-Unfurl-Quartz-92!';
-      expect(
-        await app.passwordScore(password: password),
-        greaterThanOrEqualTo(3),
+      final weak = await app.passwordStrength(password: 'password1');
+      expect((weak.length, weak.least, weak.enough), (9, 12, false));
+      final strong = await app.passwordStrength(password: password);
+      expect(strong.enough, isTrue);
+      expect(strong.score, greaterThanOrEqualTo(3));
+      // What the meter calls weak the core does not take, and says so.
+      await expectLater(
+        app.prepareVault(password: 'password1'),
+        throwsA(isVault(VaultErrorKind.weakPassword)),
       );
       final kit = await app.prepareVault(password: password);
       final groups = kit.split('-');
+      // A slip does not cost the kit (SG-109).
+      await expectLater(
+        app.completeVaultSetup(group3: groups[3], group12: 'ZZZZ'),
+        throwsA(isVault(VaultErrorKind.kitGroups)),
+      );
       await app.completeVaultSetup(group3: groups[3], group12: groups[12]);
       expect(app.securityState().phase, VaultPhase.unlocked);
       expect(app.securityState().recoveryAvailable, isTrue);
@@ -244,13 +256,20 @@ void main() {
         final qr = await app.preparedRecoveryQr();
         expect(qr, isNotEmpty);
         final pdf = '${dir.path}/recovery.pdf';
-        await app.exportPreparedRecovery(path: pdf);
-        expect(await File(pdf).readAsString(), startsWith('%PDF-1.4'));
-        await expectLater(
-          app.exportPreparedRecovery(path: pdf),
-          throwsA(isA<VaultError>()),
+        Future<void> save(bool spanish) => app.exportPreparedRecovery(
+          path: pdf,
+          spanish: spanish,
+          date: '2026-12-24',
         );
+        await save(true);
+        // With accents, which are not UTF-8 in it.
+        final sheet = latin1.decode(await File(pdf).readAsBytes());
+        expect(sheet, startsWith('%PDF-1.4'));
+        await expectLater(save(false), throwsA(isVault(VaultErrorKind.exists)));
+        expect(app.recoveryFingerprint(), isNull);
         await app.completeVaultSetup(group3: groups[3], group12: groups[12]);
+        // The settings say which kit it is as its sheet does.
+        expect(sheet, contains(app.recoveryFingerprint()!));
         await expectLater(
           app.changeVaultPassword(
             authorization: 'wrong',

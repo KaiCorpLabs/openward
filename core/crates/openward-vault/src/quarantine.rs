@@ -10,7 +10,7 @@
 //! and [`Vault::host_keys_in_doubt`] says that a trusted or revoked host key
 //! may be missing.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use openward_proto::{Body, Data, DecodeError, Item, ItemId, Jump, Route, Settings, UseIdentity};
 
@@ -24,6 +24,15 @@ pub enum Damage {
     /// It has the shape of one, but this vault's key did not write it, or
     /// not for that place.
     Unauthenticated,
+}
+
+/// Why a host key trusted or revoked may be missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Doubt {
+    /// Some row was set aside.
+    Damage,
+    /// A newer version wrote some row, and this one cannot tell what it is.
+    NewerVersion,
 }
 
 /// A row set aside. Only what the database says of it: nothing it holds.
@@ -41,9 +50,9 @@ pub struct SetAside {
 enum Read {
     Item(Box<Item>),
     /// Of a type of a newer version: it stays as it is.
-    Unsupported,
+    Unsupported(ItemId),
     /// Authentic, but not even its type can be told.
-    Unknown,
+    Unknown(ItemId),
     SetAside(SetAside),
 }
 
@@ -51,8 +60,8 @@ enum Read {
 #[derive(Default)]
 pub(crate) struct Index {
     pub items: HashMap<ItemId, Item>,
-    /// Rows a newer version wrote.
-    pub unreadable: usize,
+    /// What a newer version wrote.
+    pub newer: HashSet<ItemId>,
     /// Those of them whose type cannot be told either.
     pub unknown: usize,
     pub aside: Vec<SetAside>,
@@ -72,9 +81,11 @@ impl Index {
             Read::Item(item) => {
                 self.items.insert(item.id, *item);
             }
-            Read::Unsupported => self.unreadable += 1,
-            Read::Unknown => {
-                self.unreadable += 1;
+            Read::Unsupported(id) => {
+                self.newer.insert(id);
+            }
+            Read::Unknown(id) => {
+                self.newer.insert(id);
                 self.unknown += 1;
             }
             Read::SetAside(row) => self.aside.push(row),
@@ -102,16 +113,16 @@ fn read(store: &mut store::Store, row: store::Row) -> Result<Read> {
         // Authentic: what this version cannot decode, a newer one wrote.
         Ok(Some(clear)) => match Body::from_cbor(&clear) {
             Ok(body) => body,
-            Err(_) => return Ok(Read::Unknown),
+            Err(_) => return Ok(Read::Unknown(id)),
         },
         Ok(None) => match openward_proto::envelope::open(envelope) {
             Ok(body) => body,
-            Err(DecodeError::Version(_)) => return Ok(Read::Unknown),
+            Err(DecodeError::Version(_)) => return Ok(Read::Unknown(id)),
             Err(DecodeError::Cbor(_)) => {
                 let newer = openward_crypto::plaintext::legacy_body(envelope)
                     .is_ok_and(|raw| ciborium::from_reader::<AnyMap, _>(raw).is_ok());
                 if newer {
-                    return Ok(Read::Unknown);
+                    return Ok(Read::Unknown(id));
                 }
                 return aside(Damage::Malformed);
             }
@@ -123,7 +134,7 @@ fn read(store: &mut store::Store, row: store::Row) -> Result<Read> {
         Err(_) => return aside(Damage::Unauthenticated),
     };
     if body.data == Data::Unsupported {
-        return Ok(Read::Unsupported);
+        return Ok(Read::Unsupported(id));
     }
     Ok(Read::Item(Box::new(Item {
         id,
@@ -174,10 +185,16 @@ impl Vault {
         self.aside.iter().any(|a| a.id == Some(id))
     }
 
-    /// Some row could be a host key trusted or revoked, and cannot be read:
-    /// a host that looks new may be one whose key changed.
-    pub fn host_keys_in_doubt(&self) -> bool {
-        !self.aside.is_empty() || self.unknown > 0
+    /// Why some row could be a host key trusted or revoked, and cannot be
+    /// read: a host that looks new may be one whose key changed.
+    pub fn host_keys_in_doubt(&self) -> Option<Doubt> {
+        if !self.aside.is_empty() {
+            Some(Doubt::Damage)
+        } else if self.unknown > 0 {
+            Some(Doubt::NewerVersion)
+        } else {
+            None
+        }
     }
 
     /// Reads the rows set aside again; returns how many opened.
@@ -191,9 +208,9 @@ impl Vault {
                 index.add(read(&mut self.store, row)?);
             }
         }
-        let opened = index.items.len() + index.unreadable;
+        let opened = index.items.len() + index.newer.len();
         self.items.extend(index.items);
-        self.unreadable += index.unreadable;
+        self.newer.extend(index.newer);
         self.unknown += index.unknown;
         self.aside = index.aside;
         if opened > 0 {
@@ -208,7 +225,8 @@ impl Vault {
     /// What was filed under a discarded item is left as if it had been
     /// deleted: hosts and groups go up to the top level and back to
     /// inheriting their identity, a host's tunnels go with it. If a row did
-    /// not even say what it was, so is whatever is nowhere now. A route that
+    /// not even say what it was, so is whatever is nowhere now: what a newer
+    /// version wrote is somewhere, and only cannot be read here. A route that
     /// jumps through it stays as it is, and fails: going straight to the
     /// target instead is not for us to choose.
     pub fn discard_set_aside(&mut self, rows: &[i64]) -> Result<usize> {

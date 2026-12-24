@@ -9,15 +9,33 @@ local desktop feature; no server or sync backend is contacted.
 - Setup requires a random 256-bit kit and re-entry of groups 3 and 12 before the
   staged encrypted database is installed. The D4 `OWRK1` text/checksum remains
   compatible. QR encodes the complete text, without a URL or device information.
-- A bilingual single-page A4 PDF contains the same text and a vector QR with a
-  quiet border. It can be printed using an ordinary PDF viewer. Rust writes a
-  new private file atomically without replacing an existing file or symlink.
-  The sheet warns that the kit must first be confirmed, that it opens a local
-  vault copy without a password, and that a kit is not a backup of the data.
+- Groups that are not the kit's are said to be, and the same kit goes on waiting:
+  its sheet may already be on paper. After five wrong tries, a lock or a
+  cancellation it is gone, and the app goes back to the password and says that the
+  sheet of that kit is worth nothing. The five are for slips, not a defence: whoever
+  is confirming has the whole kit in front of them.
+- Whatever would stop the encryption (sessions being recorded) is said before
+  there is a kit to save, and checked again on confirming.
+- A single-page A4 PDF contains the same text and a vector QR with a quiet border,
+  in the language of the app (Spanish or English), with the date it was made on and
+  the kit's fingerprint. Its text is Latin-1 over the fonts every PDF reader has.
+  Rust writes a new private file atomically without replacing an existing file or
+  symlink. The sheet warns that the kit must first be confirmed, that it opens a
+  local vault copy without a password, and that a kit is not a backup of the data.
+- The **fingerprint** tells one kit from another: Settings → Security says the one of
+  the kit in use, to compare with a sheet. It is the first 4 bytes of
+  SHA-256(`"openward recovery kit fingerprint v1\0"` ‖ the 32-byte secret), in
+  uppercase hex as `XXXX-XXXX`. The secret is 256 random bits, so it says nothing
+  about it. Sheets from 0.4.0-beta.5 and earlier do not carry it, and a vault that
+  did not keep its kit has none to show.
 - Settings → Security changes the password after re-authenticating with the
   current password **or** the active kit. An already unlocked/biometric session
   alone is insufficient. A new password follows setup's 12–128 Unicode-character
-  and zxcvbn score ≥3 policy; existing passwords still unlock normally.
+  and zxcvbn score ≥3 policy; existing passwords still unlock normally. As it is
+  typed, the app says how many characters are missing or that it is easy to guess,
+  and does not let go on until it is enough; the core decides, there and again on
+  saving. What the core refuses comes back as a reason of a kind (`VaultErrorKind`),
+  which the app words, with the core's own text under “Details”.
 - Password change preserves account/device/vault keys, generation, item bytes,
   and the kit. The native factor is removed in the same database transaction;
   the user can enable it again. OS cleanup happens after commit and can leave

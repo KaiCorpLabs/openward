@@ -10,10 +10,12 @@ import '../l10n/l10n.dart';
 import '../ui/themes.dart';
 import '../ui/tokens.dart';
 import '../ui/umbral.dart';
+import '../ui/announcer.dart';
 import '../window/chrome.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/security.dart';
 import '../src/rust/api/vault.dart';
+import 'failure.dart';
 import 'state.dart';
 
 /// Returns the active [OwTheme], falling back to the matching default theme
@@ -33,6 +35,7 @@ class VaultSecretField extends StatefulWidget {
     required this.controller,
     required this.label,
     this.enabled = true,
+    this.focusNode,
     this.autofocus = false,
     this.maxLength,
     this.counterText,
@@ -44,6 +47,7 @@ class VaultSecretField extends StatefulWidget {
   final TextEditingController controller;
   final String label;
   final bool enabled;
+  final FocusNode? focusNode;
   final bool autofocus;
   final int? maxLength;
   final String? counterText;
@@ -63,6 +67,7 @@ class _VaultSecretFieldState extends State<VaultSecretField> {
     return TextField(
       key: widget.fieldKey,
       controller: widget.controller,
+      focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       enabled: widget.enabled,
       obscureText: obscure,
@@ -100,12 +105,17 @@ class VaultUnlock extends ConsumerStatefulWidget {
 
 class _VaultUnlockState extends ConsumerState<VaultUnlock> {
   final password = TextEditingController();
+  final focus = FocusNode();
   bool kit = false;
   bool obscure = true;
   bool pending = false;
   String? error;
+
+  /// What the core said, when `error` does not say all of it.
+  Object? cause;
   @override
   void dispose() {
+    focus.dispose();
     password.clear();
     password.dispose();
     super.dispose();
@@ -116,6 +126,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
     setState(() {
       pending = true;
       error = null;
+      cause = null;
     });
     final app = ref.read(openWardProvider);
     try {
@@ -129,10 +140,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
         await app.unlockVault(password: password.text);
       }
     } on Object catch (failure) {
-      if (mounted) {
-        final text = _why(app, failure, native: native);
-        setState(() => error = text);
-      }
+      if (mounted) _fail(app, failure, native: native);
     } finally {
       if (mounted) {
         password.clear();
@@ -144,22 +152,44 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
     }
   }
 
+  /// Says why, aloud too, and gives the keyboard back to the field: the
+  /// button or a click elsewhere took it, and the next key is another try.
+  void _fail(OpenWard app, Object failure, {required bool native}) {
+    final why = _why(app, failure, native: native);
+    setState(() {
+      error =
+          why ?? context.l10n.vaultFailed(errorReason(context.l10n, failure));
+      cause = why == null ? failure : null;
+    });
+    if (MediaQuery.supportsAnnounceOf(context)) announce(context, error!);
+    focus.requestFocus();
+  }
+
   /// What the vault said: a password that is not the right one is not data
   /// that is damaged, and neither is a system that does not hand its key.
-  String _why(OpenWard app, Object failure, {required bool native}) {
+  /// Null if it is none of what this screen knows.
+  String? _why(OpenWard app, Object failure, {required bool native}) {
     final l = context.l10n;
-    if (isVaultError(failure, VaultErrorKind.storage)) {
-      return l.vaultLocalDataError;
+    final kind = failure is VaultError ? failure.kind : null;
+    switch (kind) {
+      case VaultErrorKind.storage || VaultErrorKind.notFound:
+        return l.vaultLocalDataError;
+      // A key the system gives and does not open the vault is not the one
+      // that was put there.
+      case VaultErrorKind.systemKey || VaultErrorKind.credential
+          when app.vaultNeedsPassword():
+        return l.vaultDeviceError;
+      case VaultErrorKind.systemKey || VaultErrorKind.credential when native:
+        return l.vaultNativeError;
+      case VaultErrorKind.credential when kit:
+        return l.vaultWrongKit;
+      case VaultErrorKind.credential:
+        return ref.read(securityProvider).recoveryAvailable
+            ? '${l.vaultWrongPassword} ${l.vaultWrongPasswordTryKit}'
+            : l.vaultWrongPassword;
+      default:
+        return null;
     }
-    if (app.vaultNeedsPassword()) return l.vaultDeviceError;
-    if (native) return l.vaultNativeError;
-    if (!isVaultError(failure, VaultErrorKind.credential)) {
-      return l.vaultAuthError;
-    }
-    if (kit) return l.vaultWrongKit;
-    return ref.read(securityProvider).recoveryAvailable
-        ? '${l.vaultWrongPassword} ${l.vaultWrongPasswordTryKit}'
-        : l.vaultWrongPassword;
   }
 
   @override
@@ -241,15 +271,19 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                               TextField(
                                 key: const ValueKey('vault.password'),
                                 controller: password,
+                                focusNode: focus,
                                 autofocus: true,
                                 obscureText: obscure,
                                 enableSuggestions: false,
                                 autocorrect: false,
                                 maxLength: kit ? 256 : 4096,
-                                enabled: !busy,
+                                // Disabled, it would let the keyboard go.
+                                readOnly: busy,
                                 decoration: InputDecoration(
                                   labelText: kit ? l.vaultKit : l.vaultPassword,
                                   counterText: '',
+                                  errorText: error,
+                                  errorMaxLines: 6,
                                   suffixIcon: IconButton(
                                     key: const ValueKey(
                                       'vault.password.visibility',
@@ -275,6 +309,11 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                                 ),
                                 onSubmitted: (_) => unlock(),
                               ),
+                              if (cause case final cause?)
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: DetailsButton(cause),
+                                ),
                               const SizedBox(height: 16),
                               FilledButton(
                                 key: const ValueKey('vault.unlock'),
@@ -308,6 +347,7 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                                             kit = !kit;
                                             obscure = true;
                                             error = null;
+                                            cause = null;
                                           });
                                         },
                                   child: Text(
@@ -322,14 +362,9 @@ class _VaultUnlockState extends ConsumerState<VaultUnlock> {
                                 style: TextStyle(color: c.textMuted),
                               ),
                             ],
-                            if (error != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: OwSpace.s4),
-                                child: Text(
-                                  error!,
-                                  style: TextStyle(color: c.danger),
-                                ),
-                              ),
+                            // With a field, it is said under it.
+                            if (error case final text? when deviceOnly)
+                              VaultFailure(text, cause: cause),
                           ],
                         ),
                       ),

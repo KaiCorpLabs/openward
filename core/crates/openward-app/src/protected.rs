@@ -1051,18 +1051,16 @@ mod tests {
         )
         .unwrap();
         let session = app.logs().begin(begin()).unwrap();
-        let setup = app
-            .security()
-            .prepare_setup(Zeroizing::new(
-                "Meteor-7-Parchment-Unfurl-Quartz-92!".into(),
+        // Told before there is a kit to save.
+        let refused = app.security().prepare_setup(Zeroizing::new(
+            "Meteor-7-Parchment-Unfurl-Quartz-92!".into(),
+        ));
+        assert!(matches!(
+            refused.map(drop),
+            Err(crate::vault::Error::Refused(
+                crate::vault::Refusal::SessionsOpen
             ))
-            .unwrap();
-        let groups: Vec<_> = setup.kit.split('-').collect();
-        assert!(
-            app.security()
-                .complete_setup(groups[3], groups[12])
-                .is_err()
-        );
+        ));
         assert_eq!(
             app.security().status().phase,
             crate::security::Phase::Legacy

@@ -93,7 +93,10 @@ struct ProtectedResources {
 }
 impl security::Protected for ProtectedResources {
     fn before_encrypt(&self) -> vault::Result<()> {
-        self.logs.before_encrypt()?;
+        // What they are writing would stay in the clear.
+        if self.logs.recording() {
+            return Err(vault::Refusal::SessionsOpen.into());
+        }
         Ok(())
     }
     /// The keys, and the barrier that keeps older versions from writing

@@ -395,6 +395,7 @@ fn process_crashes_leave_a_readable_original_or_a_complete_encrypted_vault() {
             .status()
             .unwrap();
         assert!(!status.success());
+        assert_eq!(staged(dir.path()).is_empty(), phase == "Installed");
         if phase == "Installed" {
             no_marker(dir.path());
             assert_eq!(
@@ -410,9 +411,86 @@ fn process_crashes_leave_a_readable_original_or_a_complete_encrypted_vault() {
                 Vault::open(&path).unwrap().host(id).unwrap().address,
                 MARKER
             );
+            assert!(staged(dir.path()).is_empty(), "{phase}");
             drop(Vault::migrate_encrypted(&path, PASSWORD, params()).unwrap());
             no_marker(dir.path());
         }
+    }
+}
+
+/// What an installation is preparing, by its name.
+fn staged(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.starts_with(".openward-encrypted-"))
+        .collect()
+}
+/// DT-155: a copy of the whole vault, under a password that was given up.
+#[test]
+fn what_an_interrupted_installation_left_goes_when_the_vault_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.db");
+    let put = |name: &str| {
+        let file = dir.path().join(name);
+        std::fs::write(&file, b"left behind").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+    };
+    let remains = |vault: &str| {
+        for name in [
+            ".openward-encrypted-a1.tmp",
+            ".openward-encrypted-a1.tmp-journal",
+            ".openward-encrypted-b2.tmp-wal",
+            ".openward-encrypted-b2.tmp-shm",
+        ] {
+            put(name);
+        }
+        assert_eq!(staged(dir.path()).len(), 6, "{vault}");
+    };
+    // Whatever only looks like it is somebody else's.
+    let others = [
+        "openward-encrypted-a1.tmp",
+        ".openward-encrypted-a1.tmp.keep",
+        ".openward-encrypted-.owvault",
+    ];
+    for name in others {
+        put(name);
+    }
+    std::fs::create_dir(dir.path().join("folder")).unwrap();
+    remains("in the clear");
+    // Not while somebody may still be writing it.
+    let held = crate::hold(&path).unwrap();
+    assert!(Vault::open(&path).is_err());
+    assert_eq!(staged(dir.path()).len(), 6);
+    drop(held);
+    drop(Vault::open(&path).unwrap());
+    assert_eq!(staged(dir.path()).len(), 2);
+
+    drop(Vault::migrate_encrypted(&path, PASSWORD, params()).unwrap());
+    remains("encrypted");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        dir.path().join("folder"),
+        dir.path().join(".openward-encrypted-link.tmp"),
+    )
+    .unwrap();
+    std::fs::create_dir(dir.path().join(".openward-encrypted-dir.tmp")).unwrap();
+    // One that cannot go never keeps the vault closed.
+    drop(Vault::open_encrypted(&path, PASSWORD).unwrap());
+    let left = staged(dir.path());
+    assert!(
+        !left
+            .iter()
+            .any(|n| n.contains("-a1.tmp-") || n.contains("-b2"))
+    );
+    assert!(left.iter().any(|n| n.contains("-dir")));
+    assert!(dir.path().join("folder").is_dir());
+    for name in others {
+        assert!(dir.path().join(name).exists(), "{name}");
     }
 }
 

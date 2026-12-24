@@ -1,7 +1,7 @@
 //! Lossless data backups. Restore re-encrypts under the destination's own
 //! account/device/vault keys, and never replaces a populated vault.
 use crate::{
-    Error, Result, Vault,
+    Error, Refusal, Result, Vault,
     proto::{Body, Data, Item, ItemId},
     store::PRIVATE,
 };
@@ -59,7 +59,7 @@ pub struct Import {
     rows: Vec<(ItemId, u64, Vec<u8>)>,
     metadata: Vec<u8>,
     items: HashMap<ItemId, Item>,
-    unreadable: usize,
+    newer: HashSet<ItemId>,
     unknown: usize,
     clock: u64,
 }
@@ -305,9 +305,7 @@ impl Vault {
             .query_row("SELECT count(*) FROM items", [], |r| r.get(0))?;
         let meta = self.store.private_metadata()?;
         if count != 0 || !crate::migration::metadata_is_empty(&meta)? {
-            return Err(Error::Invalid(
-                "restore requires a new empty encrypted vault",
-            ));
+            return Err(Refusal::NotEmpty.into());
         }
         Ok(())
     }
@@ -321,7 +319,8 @@ impl Vault {
             .collect();
         // A copy made without some damaged rows still refers to them: those
         // references stay as they are, and fail when they are used. What is
-        // in the copy must be of the right type.
+        // in the copy must be of the right type. Nor does one item written
+        // under older rules keep the others out: it comes back as it was.
         for (id, data) in &incoming {
             self.validate_references(*id, data, &incoming, |_| true)?;
         }
@@ -330,7 +329,7 @@ impl Vault {
         let mut clock = self.store.clock;
         let mut rows = Vec::new();
         let mut items = HashMap::new();
-        let mut unreadable = 0;
+        let mut newer = HashSet::new();
         let mut unknown = 0;
         for (id, revision, raw, body) in snapshot.rows {
             clock = crate::migration::next_clock(clock)?;
@@ -373,7 +372,7 @@ impl Vault {
                     },
                 );
             } else {
-                unreadable += 1;
+                newer.insert(id);
                 unknown += usize::from(Body::from_cbor(&raw).is_err());
             }
         }
@@ -410,7 +409,7 @@ impl Vault {
             rows,
             metadata,
             items,
-            unreadable,
+            newer,
             unknown,
             clock,
         })
@@ -458,7 +457,7 @@ impl Vault {
         }
         tx.commit()?;
         self.items = import.items;
-        self.unreadable = import.unreadable;
+        self.newer = import.newer;
         self.unknown = import.unknown;
         self.store.clock = import.clock;
         if let Some(wake) = &self.on_change {
@@ -534,6 +533,73 @@ mod tests {
         with("plaintext_opt_in_v1").empty_for_restore().unwrap();
         // Anything else is somebody's.
         assert!(with("device_defaults").empty_for_restore().is_err());
+    }
+    /// DT-124: the rules an item has to meet today are for what is written
+    /// today. A copy brings back what there was; what would leave the vault
+    /// inconsistent still stops it.
+    #[test]
+    fn a_copy_with_items_of_older_rules_comes_back_whole() {
+        use crate::proto::{Group, KnownHost};
+        let dir = tempfile::tempdir().unwrap();
+        let (mut source, kit) = fixture(&dir.path().join("source.db"));
+        let item = |data| Item {
+            id: ItemId::new(),
+            rev: 1,
+            body: Body {
+                created: 1,
+                modified: 1,
+                data,
+            },
+        };
+        let web = source
+            .create(Data::Host(Host {
+                label: "web".into(),
+                address: "web.invalid".into(),
+                ..Default::default()
+            }))
+            .unwrap();
+        // As a version that did not check them could leave them.
+        let old = [
+            item(Data::KnownHost(KnownHost {
+                hosts: "old.invalid".into(),
+                key: "ssh-ed25519 AAAA  with spaces".into(),
+                ..Default::default()
+            })),
+            item(Data::Group(Group {
+                name: " ".into(),
+                ..Default::default()
+            })),
+        ];
+        source.store.write(&old, &[]).unwrap();
+        let copy = source.export_backup(Opens::PasswordOrKit).unwrap().data;
+        let open = |copy: &[u8]| Snapshot::open(copy, kit.text().as_bytes(), true).unwrap();
+        let (mut target, _) = fixture(&dir.path().join("target.db"));
+        let import = target.prepare_restore(open(&copy)).unwrap();
+        target.apply_restore(import).unwrap();
+        assert_eq!(target.host(web).unwrap().label, "web");
+        for i in &old {
+            assert_eq!(target.get(i.id).unwrap().body, i.body);
+        }
+        // It is not used to connect here either, and it can be put right.
+        assert!(target.known_hosts_text().is_empty());
+
+        // A group inside itself, through another.
+        let ids = [ItemId::new(), ItemId::new()];
+        let circle = [0, 1].map(|n| Item {
+            id: ids[n],
+            ..item(Data::Group(Group {
+                name: "g".into(),
+                parent: Some(ids[1 - n]),
+                ..Default::default()
+            }))
+        });
+        source.store.write(&circle, &[]).unwrap();
+        let copy = source.export_backup(Opens::PasswordOrKit).unwrap().data;
+        let (target, _) = fixture(&dir.path().join("other.db"));
+        assert!(matches!(
+            target.prepare_restore(open(&copy)),
+            Err(Error::Cycle)
+        ));
     }
     #[test]
     fn portable_copy_restores_with_either_factor_under_new_destination_keys() {

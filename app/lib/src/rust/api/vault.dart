@@ -989,6 +989,37 @@ enum VaultErrorKind {
   /// There is already a file with that name.
   exists,
 
+  /// The master password is weaker than what is asked of one.
+  weakPassword,
+
+  /// The groups are not the ones of the kit that was prepared: it is
+  /// still waiting.
+  kitGroups,
+
+  /// The kit that was prepared is gone: start again with another.
+  setupExpired,
+
+  /// This vault is from before the kit was kept: a new one comes first.
+  kitMissing,
+
+  /// Sessions being recorded keep the vault from being encrypted.
+  sessionsOpen,
+
+  /// Another change of the vault's security is in progress.
+  busy,
+
+  /// The system does not give the key it keeps.
+  systemKey,
+
+  /// The file is not a copy of OpenWard's, or it is damaged.
+  notABackup,
+
+  /// It is not the copy that was looked at.
+  backupChanged,
+
+  /// A copy goes only into an empty vault.
+  notEmpty,
+
   /// The disk would not take it.
   storage,
   other,

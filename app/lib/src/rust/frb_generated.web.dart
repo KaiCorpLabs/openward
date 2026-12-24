@@ -244,6 +244,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HealthView dco_decode_box_autoadd_health_view(dynamic raw);
 
   @protected
+  HostKeyDoubt dco_decode_box_autoadd_host_key_doubt(dynamic raw);
+
+  @protected
   HostSpec dco_decode_box_autoadd_host_spec(dynamic raw);
 
   @protected
@@ -461,6 +464,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HostDetail dco_decode_host_detail(dynamic raw);
+
+  @protected
+  HostKeyDoubt dco_decode_host_key_doubt(dynamic raw);
 
   @protected
   HostSpec dco_decode_host_spec(dynamic raw);
@@ -793,6 +799,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HealthView? dco_decode_opt_box_autoadd_health_view(dynamic raw);
 
   @protected
+  HostKeyDoubt? dco_decode_opt_box_autoadd_host_key_doubt(dynamic raw);
+
+  @protected
   HostSpec? dco_decode_opt_box_autoadd_host_spec(dynamic raw);
 
   @protected
@@ -917,6 +926,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ParityKind dco_decode_parity_kind(dynamic raw);
+
+  @protected
+  PasswordStrength dco_decode_password_strength(dynamic raw);
 
   @protected
   PersistenceKind dco_decode_persistence_kind(dynamic raw);
@@ -1370,6 +1382,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HealthView sse_decode_box_autoadd_health_view(SseDeserializer deserializer);
 
   @protected
+  HostKeyDoubt sse_decode_box_autoadd_host_key_doubt(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HostSpec sse_decode_box_autoadd_host_spec(SseDeserializer deserializer);
 
   @protected
@@ -1623,6 +1640,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HostDetail sse_decode_host_detail(SseDeserializer deserializer);
+
+  @protected
+  HostKeyDoubt sse_decode_host_key_doubt(SseDeserializer deserializer);
 
   @protected
   HostSpec sse_decode_host_spec(SseDeserializer deserializer);
@@ -2023,6 +2043,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  HostKeyDoubt? sse_decode_opt_box_autoadd_host_key_doubt(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HostSpec? sse_decode_opt_box_autoadd_host_spec(SseDeserializer deserializer);
 
   @protected
@@ -2205,6 +2230,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ParityKind sse_decode_parity_kind(SseDeserializer deserializer);
+
+  @protected
+  PasswordStrength sse_decode_password_strength(SseDeserializer deserializer);
 
   @protected
   PersistenceKind sse_decode_persistence_kind(SseDeserializer deserializer);
@@ -2723,6 +2751,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_host_key_doubt(
+    HostKeyDoubt self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_host_spec(
     HostSpec self,
     SseSerializer serializer,
@@ -3072,6 +3106,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_host_detail(HostDetail self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_host_key_doubt(HostKeyDoubt self, SseSerializer serializer);
 
   @protected
   void sse_encode_host_spec(HostSpec self, SseSerializer serializer);
@@ -3579,6 +3616,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_host_key_doubt(
+    HostKeyDoubt? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_host_spec(
     HostSpec? self,
     SseSerializer serializer,
@@ -3811,6 +3854,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_parity_kind(ParityKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_password_strength(
+    PasswordStrength self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_persistence_kind(

@@ -6,7 +6,9 @@ import '../l10n/l10n.dart';
 import '../src/rust/api/credentials.dart';
 import '../src/rust/api/security.dart';
 import '../ui/confirm.dart';
+import '../settings/setting_row.dart';
 import '../ui/tokens.dart';
+import '../ui/widgets.dart';
 import 'state.dart';
 import 'unlock.dart';
 
@@ -35,18 +37,19 @@ class StoredCredentials extends ConsumerWidget {
           error: (_, _) =>
               Text(l.errStorage, style: TextStyle(color: c.danger)),
           data: (entries) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                l.vaultSavedCredentials,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 6),
+              SectionLabel(l.vaultSavedCredentials),
+              const SizedBox(height: OwSpace.s4),
               Text(
                 l.vaultCredentialExplain,
-                style: TextStyle(color: c.textMuted),
+                style: TextStyle(
+                  fontSize: OwText.small,
+                  height: 1.4,
+                  color: c.textMuted,
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: OwSpace.s4),
               if (entries.isEmpty)
                 Container(
                   width: double.infinity,
@@ -69,15 +72,12 @@ class StoredCredentials extends ConsumerWidget {
                 )
               else
                 for (final entry in entries)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(entry.label),
-                    subtitle: Text(
-                      entry.kind == CredentialKind.password
-                          ? l.vaultCredentialPassword
-                          : l.vaultCredentialPassphrase,
-                    ),
-                    trailing: IconButton(
+                  SettingRow(
+                    label: entry.label,
+                    help: entry.kind == CredentialKind.password
+                        ? l.vaultCredentialPassword
+                        : l.vaultCredentialPassphrase,
+                    control: IconButton(
                       style: IconButton.styleFrom(
                         minimumSize: const Size(40, 40),
                       ),

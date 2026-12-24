@@ -1938,7 +1938,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get identitiesNoSecrets =>
-      'No se guardan contraseñas ni frases de paso: se piden al conectar, como hasta ahora. De cada clave solo se lee su parte pública (.pub).';
+      'Una identidad no lleva contraseñas ni frases de paso: se piden al conectar y, con el vault cifrado, ahí puedes guardarlas. De las claves que son archivos solo se lee aquí la parte pública (.pub).';
 
   @override
   String get identity => 'Identidad';
@@ -3106,7 +3106,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logsUnencrypted =>
-      'De momento se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, igual que el historial de comandos. Cuando el vault vaya cifrado, los registros irán cifrados con él y esta nota desaparecerá.';
+      'Se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, porque el vault tampoco está cifrado. Cuando lo cifres, se cifrarán con él.';
 
   @override
   String logsUsage(String size, String max, int days) {
@@ -5541,7 +5541,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get snippetNoSecrets =>
-      'Se guarda sin secretos, como el resto del vault. Lo que escribas al ejecutarlo no se guarda.';
+      'El comando se guarda tal como está escrito. Lo que escribas al ejecutarlo no se guarda.';
 
   @override
   String snippetScriptExample(String open, String close) {
@@ -6625,14 +6625,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultMismatch => 'Las contraseñas no coinciden.';
 
   @override
-  String get vaultAuthError =>
-      'No se ha podido desbloquear. Comprueba la contraseña o el kit, o usa la contraseña si el sistema no autoriza el acceso. El vault se conserva.';
-
-  @override
-  String get vaultSetupError =>
-      'No se ha podido completar. Comprueba la contraseña (12–128 caracteres y robusta) y la confirmación del kit. Reinicia la configuración si has cerrado el diálogo.';
-
-  @override
   String get vaultNativeError =>
       'La protección del sistema no está disponible o se ha cancelado. Puedes seguir usando la contraseña.';
 
@@ -6658,9 +6650,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get vaultNativeEnable => 'Activar desbloqueo del sistema';
-
-  @override
-  String get vaultNativeDisable => 'Desactivar desbloqueo del sistema';
 
   @override
   String get vaultAutoLock => 'Bloqueo automático por inactividad';
@@ -6719,10 +6708,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get vaultPasswordChanged =>
       'Contraseña cambiada. El kit sigue siendo válido.';
-
-  @override
-  String get vaultPasswordChangeError =>
-      'No se cambió la contraseña. Comprueba la autorización y elige una contraseña fuerte. Si el vault se creó con una versión anterior, regenera primero el kit con la contraseña actual, o autoriza el cambio con el kit existente.';
 
   @override
   String get vaultRotateWarning =>
@@ -6899,8 +6884,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Restaurar los datos comprobados en este vault vacío.';
 
   @override
-  String get backupFailed =>
-      'No se pudo completar la operación. Revisa la credencial, versión e integridad del archivo, permisos del destino y espacio libre. Los datos existentes no se han reemplazado.';
+  String backupFailed(String why) {
+    return 'No se ha podido completar: $why. Lo que ya tenías sigue igual.';
+  }
 
   @override
   String get backupExported =>
@@ -7033,7 +7019,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get vaultOnboardingBody =>
-      'Puedes cifrar el vault con una contraseña maestra y un kit de recuperación, o usarlo en claro. Sin cifrado, quien pueda leer tu perfil podrá leer tus datos. Puedes activar el cifrado después en Ajustes → Seguridad.';
+      'Elige cómo se guardan aquí tus hosts, tus claves y tus credenciales.';
 
   @override
   String get vaultContinuePlaintext => 'Continuar sin cifrar';
@@ -7435,4 +7421,184 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get editDamaged =>
       'No se puede editar: depende de un registro dañado del vault. Mira cuáles son en Ajustes → Seguridad.';
+
+  @override
+  String get errWeakPassword =>
+      'la contraseña es más fácil de adivinar de lo que admite el vault';
+
+  @override
+  String get errKitGroups => 'esos no son los grupos de este kit';
+
+  @override
+  String get errSetupExpired => 'el kit que se había preparado ya no vale';
+
+  @override
+  String get errKitMissing =>
+      'este vault es de una versión que no guardaba el kit; regenéralo antes con la contraseña actual, o autoriza el cambio con el que tienes';
+
+  @override
+  String get errSessionsOpen =>
+      'hay sesiones abiertas que se están registrando; ciérralas antes';
+
+  @override
+  String get errBusy => 'hay otro cambio del vault en marcha';
+
+  @override
+  String get errSystemKey => 'el sistema no ha entregado la clave que guarda';
+
+  @override
+  String get errNotABackup =>
+      'el archivo no es una copia de OpenWard, o está dañado';
+
+  @override
+  String get errBackupChanged => 'la copia ya no es la que comprobaste';
+
+  @override
+  String get errNotEmpty => 'este vault ya tiene datos';
+
+  @override
+  String vaultFailed(String why) {
+    return 'No se ha podido completar: $why.';
+  }
+
+  @override
+  String get vaultStrengthLeast => 'mínimo';
+
+  @override
+  String vaultStrengthShort(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Faltan $n caracteres para el mínimo.',
+      one: 'Falta 1 carácter para el mínimo.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vaultStrengthWeak =>
+      'Fácil de adivinar: todavía no vale. Hazla más larga o menos previsible.';
+
+  @override
+  String get vaultStrengthGood => 'Buena: ya vale.';
+
+  @override
+  String get vaultStrengthStrong => 'Muy buena.';
+
+  @override
+  String get vaultKitGroupsWrong =>
+      'Esos no son los grupos 3 y 12 de este kit. Compáralos con la hoja y vuelve a intentarlo.';
+
+  @override
+  String get vaultSetupExpired =>
+      'Ese kit ya no vale. Tira la hoja que has guardado y empieza de nuevo: el siguiente será otro.';
+
+  @override
+  String get vaultOldKitWorks => 'Tu kit de antes sigue funcionando.';
+
+  @override
+  String get vaultPreparingKit => 'Preparando el kit…';
+
+  @override
+  String get vaultEncrypting => 'Cifrando el vault…';
+
+  @override
+  String get vaultActivatingKit => 'Activando el kit…';
+
+  @override
+  String get vaultChangingPassword => 'Cambiando la contraseña…';
+
+  @override
+  String get vaultWorking => 'Un momento…';
+
+  @override
+  String get vaultLockSection => 'Bloqueo';
+
+  @override
+  String get vaultNativeSection => 'Desbloqueo del sistema';
+
+  @override
+  String get vaultLockAction => 'Bloquear';
+
+  @override
+  String get vaultChangeAction => 'Cambiar…';
+
+  @override
+  String get vaultRegenerateAction => 'Regenerar…';
+
+  @override
+  String get vaultPasswordHelp => 'El kit sigue valiendo cuando la cambias.';
+
+  @override
+  String vaultKitHelp(String fingerprint) {
+    return 'Abre el vault si olvidas la contraseña. Huella del kit en uso: $fingerprint; compárala con la de tu hoja (las de OpenWard 0.4.0-beta.5 y anteriores no la llevan).';
+  }
+
+  @override
+  String get vaultKitPurpose => 'Abre el vault si olvidas la contraseña.';
+
+  @override
+  String get vaultPlainStatus => 'Sin cifrar';
+
+  @override
+  String get backupEncryptedHelp =>
+      'Cifrada: se abre con la contraseña o el kit del vault.';
+
+  @override
+  String get backupJsonHelp =>
+      'Sin cifrar: quien lea el archivo lee también las claves y contraseñas.';
+
+  @override
+  String get backupRestoreHelp =>
+      'Solo en un vault vacío, que conserva su contraseña y su kit.';
+
+  @override
+  String get backupRestoreAction => 'Restaurar…';
+
+  @override
+  String get vaultRecommended => 'Recomendado';
+
+  @override
+  String get vaultOptionPassword => 'Con contraseña y kit de recuperación';
+
+  @override
+  String get vaultOptionPasswordBody =>
+      'Solo se abre con tu contraseña. El kit te lo devuelve si la olvidas o cambias de equipo.';
+
+  @override
+  String get vaultOptionDevice => 'Con la cuenta de este equipo';
+
+  @override
+  String get vaultOptionDeviceMobile => 'Con la protección de este teléfono';
+
+  @override
+  String get vaultOptionDeviceBody =>
+      'Se abre con tu sesión del sistema, sin contraseña. Si pierdes su llavero, pierdes el vault. Podrás crear la contraseña y el kit después.';
+
+  @override
+  String get vaultOptionDeviceBodyMobile =>
+      'Se abre al desbloquear el teléfono. Si borras la app o cambias de teléfono, pierdes el vault. Podrás crear la contraseña y el kit después.';
+
+  @override
+  String get vaultOptionPlainBody =>
+      'Quien pueda leer los archivos de tu usuario leerá también tus datos. Podrás cifrarlo después en Ajustes → Seguridad.';
+
+  @override
+  String hostKeyInDoubtNewerBody(String where) {
+    return 'El vault tiene registros de una versión más nueva de OpenWard que esta no sabe leer, y uno de ellos podría ser la clave de $where o su revocación. Actualiza OpenWard, o compara la huella con la que te dé quien administra el servidor.';
+  }
+
+  @override
+  String get keysIntroVault =>
+      'Las claves de ~/.ssh, que se quedan ahí, y las que guardas cifradas en el vault. Aquí puedes crear claves, traer las que tengas y subir la parte pública a un servidor.';
+
+  @override
+  String get logsGoToSecurity => 'Ir a Seguridad';
+
+  @override
+  String get vaultSection => 'Vault';
+
+  @override
+  String get vaultNativeUnsupported =>
+      'Este equipo no ofrece una protección que OpenWard pueda usar.';
 }

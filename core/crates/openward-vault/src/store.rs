@@ -20,7 +20,14 @@ pub(crate) fn connect(path: &Path, create: bool) -> Result<Connection> {
     if create {
         flags |= OpenFlags::SQLITE_OPEN_CREATE;
     }
-    Ok(Connection::open_with_flags(path, flags)?)
+    let conn = Connection::open_with_flags(path, flags)?;
+    // There, `fsync` alone leaves it in the drive's cache: a power cut right
+    // after saving could lose it, or tear a page.
+    if cfg!(target_vendor = "apple") {
+        conn.pragma_update(None, "fullfsync", true)?;
+        conn.pragma_update(None, "checkpoint_fullfsync", true)?;
+    }
+    Ok(conn)
 }
 pub(crate) struct ProcessLock(std::fs::File);
 impl Drop for ProcessLock {
@@ -119,6 +126,7 @@ impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let path = literal(path)?;
         let lock = locking(&path)?;
+        crate::migration::clean_up(&path);
         #[cfg(unix)]
         if !path.exists() {
             use std::os::unix::fs::OpenOptionsExt;

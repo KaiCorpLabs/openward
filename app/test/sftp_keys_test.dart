@@ -162,7 +162,7 @@ void main() {
             algorithm: '',
             fingerprint: '',
             key: '',
-            inDoubt: false,
+            inDoubt: null,
             name: '',
             instructions: '',
             questions: const [],

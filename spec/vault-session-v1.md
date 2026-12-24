@@ -127,11 +127,18 @@ the gate, which is closed meanwhile, so nobody can be holding a lease.
 
 Setup accepts 12–128 Unicode characters and zxcvbn score ≥3, displays strength,
 requires the repeated password and presents a fresh 256-bit recovery kit. The
-user must save it and confirm groups 3 and 12 after the full kit is hidden.
+user must save it and confirm groups 3 and 12 after the full kit is hidden; wrong
+ones can be given again, as [recovery-v1](recovery-v1.md#user-contract) says.
 No clipboard copy of the kit is offered. Closing/cancelling setup drops its
 pending Rust secrets. The kit wrapper is serialized, authenticated and inserted
 inside the staged migration transaction before the atomic installation point.
 There is no interval with a newly encrypted vault but no recovery wrapper.
+
+Encrypting lets go of the file and opens it again. Whatever fails, the session ends
+in a phase with a way out: back as it was, if nothing was installed; locked, if the
+file does not open again. Then there is no vault in hand, no copy or change is
+offered, and each try to unlock opens the file first. If it turns out that nothing
+was installed, the vault is in the clear as before and the user is asked to go on.
 
 An **OWLU** record is exactly 174 bytes: `OWLU` + version, purpose byte,
 32-byte context digest, random 24-byte nonce, 112-byte XChaCha20-Poly1305

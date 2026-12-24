@@ -71,7 +71,11 @@ same-volume atomic replacement; it has no portable directory-fsync equivalent.
 Before replacement an error leaves the original logically readable (checkpointing
 may change its physical bytes). After replacement, reopen/sync errors are reported
 as `MigrationInstalled`, so callers reopen the encrypted file instead of retrying
-as plaintext. Abrupt exits can leave an encrypted staging file; retry is safe.
+as plaintext. An abrupt exit can leave an encrypted staging file, sealed with a
+password that never came into use. The next opening of the vault, or the next
+installation, deletes the ones in its folder: only regular files with the staging
+name, and only while holding the vault's lock, so none that is being written. One
+that cannot be deleted keeps nothing closed. Retry is safe.
 The process lock coordinates OpenWard instances; same-user tools deliberately
 ignoring it are outside this coordination contract.
 
@@ -81,6 +85,15 @@ SSD blocks, filesystem snapshots or pre-existing external backups. Historical
 backups are not deleted implicitly. Locking consumes the unlocked Vault and drops
 its index and key owners; LockedVault contains neither. D6 still owns the broader
 audit of typed secret copies and derived data outside the vault.
+
+## Durability
+
+Transactions are `synchronous=FULL`. On macOS and iOS `fsync` alone leaves the data in
+the drive's cache, so there the connection also sets `fullfsync` and
+`checkpoint_fullfsync`: a change that was reported as saved survives a power cut.
+Measured on 2026-12-24 on an Apple Silicon Mac, in release mode: saving one item goes
+from 0.07 to 4.0 ms (median; p95 4.5 ms), and importing 2,000 hosts, which is one
+transaction, from 28 to 34 ms.
 
 ## Rows set aside
 
@@ -115,7 +128,9 @@ the chosen rows in one transaction, after reading them again and keeping any tha
 opens. In the same transaction what referred to them is left as if they had been
 deleted: hosts and groups move to the top level and inherit their identity, and a
 host's tunnels go with it. If a discarded row had no readable item id, the same
-is done with references that point to no row. A route that jumps through a
+is done with references that point to no row. What a newer version wrote is a row
+like any other: it cannot be read here, but it is there, and what refers to it is
+left alone. A route that jumps through a
 discarded host is left as it is, and fails: connecting straight to the target is
 not a choice to make for the user.
 
@@ -144,7 +159,10 @@ trusted as usual:
 | Changed, or revoked | Refused | Refused |
 
 Answering yes pins the key, so each host is asked about once. The question says
-that a damaged record could be the key of that host or its revocation. The doubt
+why there is a doubt: that a damaged record could be the key of that host or its
+revocation, or that a record of a newer version could. With both, it is the damage
+that is told, and only then does Settings → Security offer something to do; the
+other ends by updating the app. The doubt
 ends when nothing is left aside. Discarding also ends it, which is why its
 confirmation warns that a host whose key was lost becomes a new one.
 

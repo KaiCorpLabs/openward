@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub use openward_ssh::known_hosts::CertProblem;
+use openward_vault::Doubt;
 pub use openward_vault::proto::Protocol;
 use tokio::sync::oneshot;
 use zeroize::Zeroizing;
@@ -171,10 +172,10 @@ pub enum Prompt {
         /// new host. Otherwise the server did not offer the key that is
         /// known, which may be someone else answering.
         known_types: Vec<String>,
-        /// Records of the vault do not open, and one could be this host's:
-        /// its key known, changed or revoked. A key trusted elsewhere
-        /// (`~/.ssh/known_hosts`, a CA) is asked about then, too.
-        in_doubt: bool,
+        /// Records of the vault cannot be read, and one could be this
+        /// host's: its key known, changed or revoked. A key trusted
+        /// elsewhere (`~/.ssh/known_hosts`, a CA) is asked about then, too.
+        in_doubt: Option<Doubt>,
     },
     Passphrase {
         key: String,

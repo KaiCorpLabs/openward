@@ -52,7 +52,7 @@ PromptView question() => PromptView(
   questions: const [],
   retry: false,
   knownTypes: const [],
-  inDoubt: false,
+  inDoubt: null,
 );
 
 SshKey sshKey(String name) => SshKey(

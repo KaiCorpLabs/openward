@@ -2,11 +2,11 @@
 //! connections outlive locking; access to their UI is separately gated.
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use openward_vault::{Error, Result, Vault};
+use openward_vault::{Error, Refusal, Result, Vault};
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -14,9 +14,12 @@ pub mod device;
 pub mod native;
 mod recovery_document;
 
+pub use recovery_document::SheetLanguage;
+
 /// Resources that must be authenticated before publishing an unlocked frame.
 /// Implementations must not re-enter the vault/session from these callbacks.
 pub trait Protected: Send + Sync {
+    /// Whether the vault can be encrypted now. Nothing changes yet.
     fn before_encrypt(&self) -> Result<()> {
         Ok(())
     }
@@ -212,29 +215,65 @@ struct Setup {
     kind: SetupKind,
     password: zeroize::Zeroizing<String>,
     kit: openward_crypto::unlock::RecoveryKit,
+    /// Times the groups were not the kit's.
+    missed: AtomicU32,
 }
+impl Setup {
+    fn new(
+        kind: SetupKind,
+        password: zeroize::Zeroizing<String>,
+        kit: openward_crypto::unlock::RecoveryKit,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            kind,
+            password,
+            kit,
+            missed: AtomicU32::new(0),
+        })
+    }
+}
+/// How many times the groups of a kit can be given wrong. It is a check of
+/// the sheet, not of a secret: enough for a slip or two.
+const KIT_TRIES: u32 = 5;
 pub struct SetupView {
     pub kit: zeroize::Zeroizing<String>,
     pub confirm_groups: [usize; 2],
 }
 
-/// Characters and zxcvbn's score, of what the key comes from: an accent
-/// typed as two code points is still one character.
-fn measure(password: &str) -> Result<(usize, u8)> {
+/// How good a master password is, and whether it is good enough: who asks
+/// for one says it as it is typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Strength {
+    /// How many characters it has, and how many it has to have.
+    pub length: usize,
+    pub least: usize,
+    /// zxcvbn's, from 0 to 4.
+    pub score: u8,
+    pub enough: bool,
+}
+const LEAST_LENGTH: usize = 12;
+const LEAST_SCORE: u8 = 3;
+
+/// Of what the key comes from: an accent typed as two code points is still
+/// one character.
+fn measure(password: &str) -> Result<Strength> {
     let normal = openward_crypto::password::normalize(password.as_bytes());
     let normal = std::str::from_utf8(&normal).unwrap_or(password);
     let length = normal.chars().count();
     if length > 128 {
         return Err(Error::Invalid("password exceeds 128 characters"));
     }
-    Ok((length, u8::from(zxcvbn::zxcvbn(normal, &[]).score())))
+    let score = u8::from(zxcvbn::zxcvbn(normal, &[]).score());
+    Ok(Strength {
+        length,
+        least: LEAST_LENGTH,
+        score,
+        enough: length >= LEAST_LENGTH && score >= LEAST_SCORE,
+    })
 }
 fn require_strong(password: &str) -> Result<()> {
-    let (length, score) = measure(password)?;
-    if length < 12 || score < 3 {
-        return Err(Error::Invalid(
-            "choose a stronger master password (at least 12 characters)",
-        ));
+    if !measure(password)?.enough {
+        return Err(Refusal::WeakPassword.into());
     }
     Ok(())
 }
@@ -249,7 +288,10 @@ pub struct VaultSession {
     recovery_available: AtomicBool,
     needs_password: AtomicBool,
     operation: Mutex<()>,
-    setup: Mutex<Option<Setup>>,
+    setup: Mutex<Option<Arc<Setup>>>,
+    /// The vault in hand is not the one at `path`: that one was let go of to
+    /// encrypt it, and did not open again.
+    detached: AtomicBool,
     /// The cost of the password was looked at in this run.
     reviewed: AtomicBool,
     activity: Mutex<Moment>,
@@ -292,6 +334,7 @@ impl VaultSession {
             needs_password: AtomicBool::new(needs_password),
             operation: Mutex::new(()),
             setup: Mutex::new(None),
+            detached: AtomicBool::new(false),
             reviewed: AtomicBool::new(false),
             activity: Mutex::new(Moment::now()),
             wake: Mutex::new(None),
@@ -308,10 +351,7 @@ impl VaultSession {
         Ok(())
     }
     pub fn continue_without_encryption(&self) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("setup is still in progress"))?;
+        let _busy = self.exclusive()?;
         let access = self.gate.control_read()?;
         if self.status().phase != Phase::Legacy || !self.onboarding_required() {
             return Err(Error::Invalid(
@@ -362,7 +402,7 @@ impl VaultSession {
     }
     pub fn access(&self) -> Result<MutexGuard<'_, Vault>> {
         let vault = self.guard();
-        if self.onboarding_required() || vault.is_locked() {
+        if self.onboarding_required() || vault.is_locked() || self.detached() {
             return Err(Error::Locked);
         }
         Ok(vault)
@@ -447,11 +487,40 @@ impl VaultSession {
         self.notify();
         Ok(())
     }
+    /// One change of the vault's security at a time; the next is told.
+    fn exclusive(&self) -> Result<MutexGuard<'_, ()>> {
+        Ok(self.operation.try_lock().map_err(|_| Refusal::Busy)?)
+    }
+    fn detached(&self) -> bool {
+        self.detached.load(Ordering::Acquire)
+    }
+    /// Takes the vault at `path` again, if it had been let go of.
+    fn reattach(&self, vault: &mut Vault) -> Result<()> {
+        if !self.detached() {
+            return Ok(());
+        }
+        let mut opened = Vault::open_session(&self.path)?;
+        let needs_password = opened.is_device_only()?;
+        self.bind_vault_waker(&mut opened);
+        self.needs_password.store(needs_password, Ordering::Release);
+        // As when starting: a damaged kit does not keep the vault closed.
+        self.recovery_available
+            .store(opened.has_recovery().unwrap_or(false), Ordering::Release);
+        *vault = opened;
+        self.detached.store(false, Ordering::Release);
+        Ok(())
+    }
+    /// What is closed: an encrypted vault, or one in the clear that waits
+    /// for the user to go on.
+    fn closed(&self, vault: &Vault) -> Phase {
+        if vault.is_encrypted() || self.detached() {
+            Phase::Locked
+        } else {
+            Phase::LegacyPaused
+        }
+    }
     fn authenticate(&self, operation: impl FnOnce(&mut Vault) -> Result<()>) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
+        let _busy = self.exclusive()?;
         let epoch = self.gate.epoch();
         if self.status().phase == Phase::Unlocked {
             self.notify();
@@ -463,7 +532,9 @@ impl VaultSession {
         self.phase(Phase::Changing);
         self.notify();
         let mut vault = self.guard();
-        let result = operation(&mut vault);
+        let result = self
+            .reattach(&mut vault)
+            .and_then(|()| operation(&mut vault));
         self.finish_auth(epoch, &mut vault, result)
     }
     fn finish_auth(&self, epoch: u64, vault: &mut Vault, result: Result<()>) -> Result<()> {
@@ -482,8 +553,9 @@ impl VaultSession {
             for resource in self.resources() {
                 resource.lock();
             }
-            vault.lock_in_place()?;
-            self.phase(Phase::Locked);
+            // Whatever happened, it ends in a phase the user can get out of.
+            let _ = vault.lock_in_place();
+            self.phase(self.closed(vault));
             result.and(Err(Error::Locked))
         };
         self.notify();
@@ -549,10 +621,7 @@ impl VaultSession {
         self.authenticate(|v| v.unlock_recovery(&kit))
     }
     pub fn unlock_native(&self, store: &dyn native::Store) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
+        let _busy = self.exclusive()?;
         let epoch = self.gate.epoch();
         if self.status().phase == Phase::Unlocked {
             return Ok(());
@@ -576,10 +645,7 @@ impl VaultSession {
     }
     pub fn enable_native(&self, store: &dyn native::Store, linux_ack: bool) -> Result<()> {
         self.require_password()?;
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
+        let _busy = self.exclusive()?;
         let epoch = self.gate.ticket()?;
         if store.kind() == native::Kind::SessionKeyring && !linux_ack {
             return Err(Error::Invalid(
@@ -619,10 +685,7 @@ impl VaultSession {
         }
     }
     pub fn disable_native(&self, store: &dyn native::Store) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
+        let _busy = self.exclusive()?;
         let _access = self.gate.read()?;
         let id = {
             let mut v = self.guard();
@@ -638,14 +701,11 @@ impl VaultSession {
         }
         Ok(())
     }
-    pub fn password_score(password: &str) -> Result<u8> {
-        Ok(measure(password)?.1)
+    pub fn password_strength(password: &str) -> Result<Strength> {
+        measure(password)
     }
     pub fn prepare_setup(&self, password: zeroize::Zeroizing<String>) -> Result<SetupView> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
+        let _busy = self.exclusive()?;
         let access = self.gate.control_read()?;
         let kind = if self.status().phase == Phase::Legacy {
             SetupKind::Migration
@@ -658,13 +718,16 @@ impl VaultSession {
             return Err(Error::Invalid("the vault is already encrypted"));
         };
         require_strong(&password)?;
+        // Said before there is a kit to save, not once it is on paper.
+        if matches!(kind, SetupKind::Migration) {
+            for resource in self.resources() {
+                resource.before_encrypt()?;
+            }
+        }
         let kit = openward_crypto::unlock::RecoveryKit::generate()?;
         let text = kit.text();
-        *self.setup.lock().unwrap_or_else(|e| e.into_inner()) = Some(Setup {
-            kind,
-            password,
-            kit,
-        });
+        *self.setup.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(Setup::new(kind, password, kit));
         Ok(SetupView {
             kit: text,
             confirm_groups: [3, 12],
@@ -676,31 +739,45 @@ impl VaultSession {
     pub fn complete_setup(&self, group3: &str, group12: &str) -> Result<()> {
         self.complete_setup_using(group3, group12, &device::System)
     }
+    /// Puts the prepared kit into use, if the groups are its. Until then, and
+    /// if anything fails that leaves the vault as it was, the kit goes on
+    /// waiting: its sheet may already be on paper.
     pub fn complete_setup_using(
         &self,
         group3: &str,
         group12: &str,
         store: &dyn native::Store,
     ) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
-        let setup = self
-            .setup
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
-            .ok_or(Error::Invalid("restart vault setup"))?;
+        let _busy = self.exclusive()?;
+        let setup = self.prepared()?;
         let text = setup.kit.text();
         let groups: Vec<_> = text.split('-').collect();
         if !groups[3].eq_ignore_ascii_case(group3.trim())
             || !groups[12].eq_ignore_ascii_case(group12.trim())
         {
-            return Err(Error::Invalid(
-                "recovery kit confirmation did not match; restart setup",
-            ));
+            if setup.missed.fetch_add(1, Ordering::AcqRel) + 1 >= KIT_TRIES {
+                self.cancel_setup();
+                return Err(Refusal::SetupExpired.into());
+            }
+            return Err(Refusal::KitGroups.into());
         }
+        let result = self.apply_setup(&setup, store);
+        let waiting = match setup.kind {
+            SetupKind::Migration => self.status().phase == Phase::Legacy,
+            SetupKind::Rotation(epoch) | SetupKind::Device { epoch, .. } => {
+                self.gate.control_read().is_ok_and(|a| a.epoch() == epoch)
+            }
+        };
+        if result.is_ok() || !waiting {
+            self.cancel_setup();
+        }
+        result
+    }
+    fn prepared(&self) -> Result<Arc<Setup>> {
+        let setup = self.setup.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(setup.clone().ok_or(Refusal::SetupExpired)?)
+    }
+    fn apply_setup(&self, setup: &Setup, store: &dyn native::Store) -> Result<()> {
         if let SetupKind::Device { epoch, ref id } = setup.kind {
             // Fresh OS-session proof; no access lease across native interaction.
             let key = store.read(id).map_err(device_error)?;
@@ -739,16 +816,13 @@ impl VaultSession {
             return Ok(());
         }
         let (params, _) = openward_crypto::password::calibrate()?;
-        self.install_legacy(setup.password.as_bytes(), || {
+        self.install_legacy(setup.password.as_bytes(), false, || {
             Vault::migrate_with_recovery(&self.path, setup.password.as_bytes(), params, &setup.kit)
         })
     }
     /// Optional device protection for a vault without a master password.
     pub fn defer_setup(&self, store: &dyn native::Store, linux_ack: bool) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("setup is already in progress"))?;
+        let _busy = self.exclusive()?;
         if self.status().phase != Phase::Legacy {
             return Err(Error::Locked);
         }
@@ -772,7 +846,7 @@ impl VaultSession {
             return Err(device_error(native::Error::Unavailable));
         }
         self.cancel_setup();
-        let result = self.install_legacy(key.as_ref(), || {
+        let result = self.install_legacy(key.as_ref(), true, || {
             Vault::migrate_device(&self.path, key.as_ref(), &id)
         });
         // Never delete the only key after an encrypted installation, even if reopening failed.
@@ -782,18 +856,21 @@ impl VaultSession {
         result
     }
     pub fn unlock_device(&self, store: &dyn native::Store) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
+        let _busy = self.exclusive()?;
         if self.status().phase == Phase::Unlocked {
             return Ok(());
         }
         let epoch = self.gate.epoch();
-        let id = self
-            .guard()
-            .device_id()?
-            .ok_or(Error::Invalid("device protection is not enabled"))?;
+        let id = {
+            let mut vault = self.guard();
+            self.reattach(&mut vault)?;
+            if !vault.is_encrypted() {
+                self.phase(self.closed(&vault));
+                self.notify();
+            }
+            vault.device_id()?
+        }
+        .ok_or(Error::Invalid("device protection is not enabled"))?;
         self.phase(Phase::Changing);
         self.notify();
         let key = store.read(&id).map_err(device_error);
@@ -809,6 +886,7 @@ impl VaultSession {
     fn install_legacy(
         &self,
         password: &[u8],
+        device_only: bool,
         install: impl FnOnce() -> Result<openward_vault::LockedVault>,
     ) -> Result<()> {
         let epoch = self.gate.epoch();
@@ -821,6 +899,8 @@ impl VaultSession {
         if self.gate.epoch() != epoch {
             return Err(Error::Locked);
         }
+        // What takes its place meanwhile, before there is anything to undo.
+        let nothing = Vault::open_in_memory()?;
         // Revoke all old async results before replacing the on-disk authority.
         if !self
             .gate
@@ -832,24 +912,19 @@ impl VaultSession {
         self.phase(Phase::Changing);
         self.notify();
         let mut vault = self.guard();
-        drop(std::mem::replace(&mut *vault, Vault::open_in_memory()?));
-        let installed = install();
+        drop(std::mem::replace(&mut *vault, nothing));
+        self.detached.store(true, Ordering::Release);
         // Release migration's retained process lock before opening the same path.
-        let result = installed.map(drop);
-        let opened = Vault::open_session(&self.path);
-        match opened {
-            Ok(v) => *vault = v,
-            Err(e) => {
-                self.phase(Phase::Locked);
-                self.notify();
-                return Err(e);
-            }
+        let result = install().map(drop);
+        if let Err(e) = self.reattach(&mut vault) {
+            // Closed, with what opens it at hand: that tries again.
+            self.needs_password.store(device_only, Ordering::Release);
+            self.recovery_available
+                .store(!device_only, Ordering::Release);
+            self.phase(Phase::Locked);
+            self.notify();
+            return Err(e);
         }
-        self.bind_vault_waker(&mut vault);
-        self.needs_password
-            .store(vault.is_device_only()?, Ordering::Release);
-        self.recovery_available
-            .store(vault.has_recovery()?, Ordering::Release);
         if !vault.is_encrypted() {
             // A pre-install failure restores the original complete plaintext vault.
             if self.gate.open(install_epoch) {
@@ -867,10 +942,7 @@ impl VaultSession {
     /// unlocked session. The old kit stays active until confirmation commits.
     pub fn prepare_recovery(&self, password: zeroize::Zeroizing<String>) -> Result<SetupView> {
         self.require_password()?;
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
+        let _busy = self.exclusive()?;
         let epoch = self.gate.ticket()?;
         let credentials = self.guard().credentials()?;
         credentials.verify_password(password.as_bytes())?;
@@ -880,11 +952,8 @@ impl VaultSession {
         if access.epoch() != epoch {
             return Err(Error::Locked);
         }
-        *self.setup.lock().unwrap_or_else(|e| e.into_inner()) = Some(Setup {
-            kind: SetupKind::Rotation(epoch),
-            password,
-            kit,
-        });
+        *self.setup.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(Setup::new(SetupKind::Rotation(epoch), password, kit));
         Ok(SetupView {
             kit: text,
             confirm_groups: [3, 12],
@@ -897,10 +966,7 @@ impl VaultSession {
         password: &str,
         store: &dyn native::Store,
     ) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("authentication is already in progress"))?;
+        let _busy = self.exclusive()?;
         self.require_password()?;
         let epoch = self.gate.ticket()?;
         require_strong(password)?;
@@ -934,24 +1000,20 @@ impl VaultSession {
     /// merely because biometrics previously opened the vault.
     pub fn prepared_recovery_qr(&self) -> Result<Vec<u8>> {
         let _access = self.gate.control_read()?;
-        let pending = self.setup.lock().unwrap_or_else(|e| e.into_inner());
-        let setup = pending
-            .as_ref()
-            .ok_or(Error::Invalid("prepare a recovery kit first"))?;
-        recovery_document::qr(&setup.kit)
+        recovery_document::qr(&self.prepared()?.kit)
     }
-    pub fn export_prepared_recovery(&self, path: &Path) -> Result<()> {
+    /// `date`: today's where the user is, as YYYY-MM-DD.
+    pub fn export_prepared_recovery(
+        &self,
+        path: &Path,
+        language: SheetLanguage,
+        date: &str,
+    ) -> Result<()> {
         let epoch = self.gate.control_read()?.epoch();
         if path.extension().and_then(|s| s.to_str()) != Some("pdf") {
             return Err(Error::Invalid("choose a new .pdf file"));
         }
-        let document = {
-            let pending = self.setup.lock().unwrap_or_else(|e| e.into_inner());
-            let setup = pending
-                .as_ref()
-                .ok_or(Error::Invalid("prepare a recovery kit first"))?;
-            recovery_document::pdf(&setup.kit)?
-        };
+        let document = recovery_document::pdf(&self.prepared()?.kit, language, date)?;
         let parent = path.parent().ok_or(Error::Invalid("invalid PDF path"))?;
         let mut file = tempfile::NamedTempFile::new_in(parent)?;
         use std::io::Write;
@@ -966,10 +1028,7 @@ impl VaultSession {
         Ok(())
     }
     pub fn resume_legacy(&self) -> Result<()> {
-        let _busy = self
-            .operation
-            .try_lock()
-            .map_err(|_| Error::Invalid("setup is still in progress"))?;
+        let _busy = self.exclusive()?;
         if self.status().phase != Phase::LegacyPaused || self.guard().is_encrypted() {
             return Err(Error::Invalid("not a paused plaintext vault"));
         }
@@ -998,7 +1057,7 @@ impl VaultSession {
         let mut v = self.guard();
         if v.is_encrypted() {
             v.lock_in_place()?;
-        } else {
+        } else if self.closed(&v) == Phase::LegacyPaused {
             self.phase(Phase::LegacyPaused);
             self.notify();
         }
@@ -1031,21 +1090,19 @@ impl VaultSession {
 }
 
 fn device_error(_: native::Error) -> Error {
-    Error::Invalid(
+    Refusal::SystemKey(
         "device key unavailable; unlock the original OS keyring or finish password setup before moving the vault",
     )
+    .into()
 }
 fn native_error(error: native::Error) -> Error {
-    match error {
-        native::Error::Cancelled => Error::Invalid("native authentication cancelled"),
-        native::Error::Unavailable => {
-            Error::Invalid("native authentication unavailable; use your password")
-        }
-        native::Error::Missing => Error::Invalid("native unlock key missing; use your password"),
-        native::Error::Failed(_) => {
-            Error::Invalid("native authentication failed; use your password")
-        }
-    }
+    Refusal::SystemKey(match error {
+        native::Error::Cancelled => "native authentication cancelled",
+        native::Error::Unavailable => "native authentication unavailable; use your password",
+        native::Error::Missing => "native unlock key missing; use your password",
+        native::Error::Failed(_) => "native authentication failed; use your password",
+    })
+    .into()
 }
 
 impl Drop for VaultSession {
@@ -1369,13 +1426,11 @@ mod factor_tests {
     fn changing_the_password_never_waits_in_a_circle() {
         let (_dir, s) = session();
         s.unlock(b"public test password").unwrap();
-        s.setup.lock().unwrap().replace(Setup {
-            kind: SetupKind::Rotation(s.gate.epoch()),
-            password: zeroize::Zeroizing::new("public test password".into()),
-            kit: openward_crypto::unlock::RecoveryKit::from_secret(zeroize::Zeroizing::new(
-                [7; 32],
-            )),
-        });
+        s.setup.lock().unwrap().replace(Setup::new(
+            SetupKind::Rotation(s.gate.epoch()),
+            zeroize::Zeroizing::new("public test password".into()),
+            openward_crypto::unlock::RecoveryKit::from_secret(zeroize::Zeroizing::new([7; 32])),
+        ));
         let done = Arc::new(AtomicBool::new(false));
         let reads = Arc::new(AtomicU64::new(0));
         for idle in [false, true] {
@@ -1468,13 +1523,8 @@ mod factor_tests {
                 .is_err()
         );
         assert!(s.needs_password());
+        // The same kit: its sheet may be on paper by now.
         store.fail.store(false, Ordering::Release);
-        let pending = s
-            .prepare_setup(zeroize::Zeroizing::new(
-                "D8-Conductor-Marzipan-Fjord-87!".into(),
-            ))
-            .unwrap();
-        let groups: Vec<_> = pending.kit.split('-').collect();
         s.complete_setup_using(groups[3], groups[12], &store)
             .unwrap();
         assert!(!s.needs_password());
@@ -1544,9 +1594,10 @@ mod factor_tests {
         let groups: Vec<_> = pending.kit.split('-').collect();
         assert!(!s.prepared_recovery_qr().unwrap().is_empty());
         let pdf = dir.path().join("kit.pdf");
-        s.export_prepared_recovery(&pdf).unwrap();
+        let export = || s.export_prepared_recovery(&pdf, SheetLanguage::Spanish, "2026-12-24");
+        export().unwrap();
         assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-1.4"));
-        assert!(s.export_prepared_recovery(&pdf).is_err());
+        assert!(export().is_err());
         s.lock().unwrap();
         assert!(s.complete_setup(groups[3], groups[12]).is_err());
         assert!(s.recover(&pending.kit).is_err());
@@ -1555,13 +1606,18 @@ mod factor_tests {
             .prepare_recovery(zeroize::Zeroizing::new("public test password".into()))
             .unwrap();
         let groups: Vec<_> = pending.kit.split('-').collect();
-        assert!(s.complete_setup("WRNG", groups[12]).is_err());
-        assert!(s.prepared_recovery_qr().is_err());
-        let pending = s
-            .prepare_recovery(zeroize::Zeroizing::new("public test password".into()))
-            .unwrap();
-        let groups: Vec<_> = pending.kit.split('-').collect();
+        assert!(matches!(
+            s.complete_setup("WRNG", groups[12]),
+            Err(Error::Refused(Refusal::KitGroups))
+        ));
         s.complete_setup(groups[3], groups[12]).unwrap();
+        assert!(s.prepared_recovery_qr().is_err());
+        // The one of the sheet is the one that opens it.
+        let kit = openward_crypto::unlock::RecoveryKit::parse(&pending.kit).unwrap();
+        assert_eq!(
+            s.access().unwrap().recovery_fingerprint().unwrap(),
+            Some(kit.fingerprint())
+        );
         let store = FakeStore::new(Kind::TouchId);
         s.enable_native(&store, false).unwrap();
         const NEXT: &str = "Meteor-7-Parchment-Unfurl-Quartz-92!";
@@ -1721,5 +1777,181 @@ mod factor_tests {
         assert!(s.complete_setup(groups[3], groups[12]).is_err());
         assert_eq!(s.status().phase, Phase::Legacy);
         assert!(!s.guard().is_encrypted());
+    }
+
+    const STRONG: &str = "Meteor-7-Parchment-Unfurl-Quartz-92!";
+    fn plain() -> (tempfile::TempDir, VaultSession) {
+        let dir = tempfile::tempdir().unwrap();
+        let s = VaultSession::open(&dir.path().join("vault.db")).unwrap();
+        s.access()
+            .unwrap()
+            .create(openward_vault::proto::Data::Host(
+                openward_vault::proto::Host {
+                    label: "kept".into(),
+                    address: "kept.invalid".into(),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+        (dir, s)
+    }
+    fn hosts(s: &VaultSession) -> usize {
+        s.access().unwrap().hosts().len()
+    }
+    /// SG-109: a slip in the groups lost the kit, with its sheet already on
+    /// paper.
+    #[test]
+    fn a_slip_in_the_groups_does_not_cost_the_kit() {
+        let (_dir, s) = plain();
+        let prepare = || {
+            s.prepare_setup(zeroize::Zeroizing::new(STRONG.into()))
+                .unwrap()
+                .kit
+        };
+        let kit = prepare();
+        let groups: Vec<_> = kit.split('-').collect();
+        for _ in 1..KIT_TRIES {
+            assert!(matches!(
+                s.complete_setup(groups[3], "WRNG"),
+                Err(Error::Refused(Refusal::KitGroups))
+            ));
+            assert!(s.prepared_recovery_qr().is_ok());
+        }
+        // Not forever: whoever keeps guessing does not have the sheet.
+        for _ in 0..2 {
+            assert!(matches!(
+                s.complete_setup("WRNG", groups[12]),
+                Err(Error::Refused(Refusal::SetupExpired))
+            ));
+        }
+        assert!(matches!(
+            s.complete_setup(groups[3], groups[12]),
+            Err(Error::Refused(Refusal::SetupExpired))
+        ));
+        assert_eq!(s.status().phase, Phase::Legacy);
+        let kit = prepare();
+        let groups: Vec<_> = kit.split('-').collect();
+        assert!(s.complete_setup("", "").is_err());
+        s.complete_setup(&groups[3].to_lowercase(), groups[12])
+            .unwrap();
+        assert!(s.prepared_recovery_qr().is_err());
+        s.lock().unwrap();
+        s.recover(&kit).unwrap();
+        assert_eq!(hosts(&s), 1);
+    }
+    struct Recording(AtomicBool);
+    impl Protected for Recording {
+        fn before_encrypt(&self) -> Result<()> {
+            if self.0.load(Ordering::Acquire) {
+                return Err(Refusal::SessionsOpen.into());
+            }
+            Ok(())
+        }
+        fn unlock(&self, _: &Vault) -> Result<()> {
+            Ok(())
+        }
+        fn lock(&self) {}
+    }
+    /// SG-109: open sessions were only told at the end, and cost the kit too.
+    #[test]
+    fn open_sessions_are_told_before_there_is_a_kit_and_never_lose_it() {
+        let (_dir, s) = plain();
+        let recording = Arc::new(Recording(AtomicBool::new(true)));
+        s.protect(Arc::clone(&recording) as Arc<dyn Protected>);
+        let prepare = || s.prepare_setup(zeroize::Zeroizing::new(STRONG.into()));
+        assert!(matches!(
+            prepare().map(drop),
+            Err(Error::Refused(Refusal::SessionsOpen))
+        ));
+        recording.0.store(false, Ordering::Release);
+        let kit = prepare().unwrap().kit;
+        let groups: Vec<_> = kit.split('-').collect();
+        // One that came back on its own in the meantime.
+        recording.0.store(true, Ordering::Release);
+        assert!(matches!(
+            s.complete_setup(groups[3], groups[12]),
+            Err(Error::Refused(Refusal::SessionsOpen))
+        ));
+        assert_eq!(s.status().phase, Phase::Legacy);
+        recording.0.store(false, Ordering::Release);
+        s.complete_setup(groups[3], groups[12]).unwrap();
+        assert_eq!(hosts(&s), 1);
+    }
+    /// SG-122: whatever fails once the vault was let go of, the session ends
+    /// in a phase that the user can get out of.
+    #[test]
+    fn a_vault_that_does_not_open_again_is_locked_until_it_does() {
+        let password = STRONG.as_bytes();
+        let params = openward_crypto::password::KdfParams::new(65536, 1).unwrap();
+        let locked = |s: &VaultSession| {
+            assert_eq!(s.status().phase, Phase::Locked);
+            assert!(matches!(s.access(), Err(Error::Locked)));
+            assert!(s.gate.read().is_err());
+        };
+        // Encrypted, and somebody else takes it before it opens again.
+        let (_dir, s) = plain();
+        let mut held = None;
+        let failed = s.install_legacy(password, false, || {
+            drop(Vault::migrate_encrypted(s.path(), password, params)?);
+            held = Some(openward_vault::hold(s.path())?);
+            Err(Error::MigrationInstalled("test".into()))
+        });
+        assert!(matches!(failed, Err(Error::OpenElsewhere)), "{failed:?}");
+        locked(&s);
+        // It is not taken for an empty vault in the clear.
+        s.lock().unwrap();
+        locked(&s);
+        assert!(s.resume_legacy().is_err());
+        assert!(s.unlock(password).is_err());
+        locked(&s);
+        drop(held);
+        assert!(s.unlock(b"wrong password").is_err());
+        locked(&s);
+        s.unlock(password).unwrap();
+        assert_eq!(hosts(&s), 1);
+
+        // The same with the system's key.
+        let (_dir, s) = plain();
+        let store = FakeStore::new(Kind::SessionKeyring);
+        let id = format!(
+            "{}{}",
+            s.guard().device_namespace().unwrap(),
+            "0".repeat(32)
+        );
+        let key = store.create(&id).unwrap();
+        let mut held = None;
+        let failed = s.install_legacy(key.as_ref(), true, || {
+            drop(Vault::migrate_device(s.path(), key.as_ref(), &id)?);
+            held = Some(openward_vault::hold(s.path())?);
+            Err(Error::MigrationInstalled("test".into()))
+        });
+        assert!(failed.is_err() && s.needs_password());
+        assert!(s.unlock_device(&store).is_err());
+        locked(&s);
+        drop(held);
+        s.unlock_device(&store).unwrap();
+        assert_eq!(hosts(&s), 1);
+
+        // Not encrypted after all: it waits for the user, whole.
+        for device in [false, true] {
+            let (_dir, s) = plain();
+            let mut held = None;
+            let failed = s.install_legacy(password, device, || {
+                held = Some(openward_vault::hold(s.path())?);
+                Err(Error::Invalid("test"))
+            });
+            assert!(failed.is_err());
+            locked(&s);
+            drop(held);
+            if device {
+                assert!(s.unlock_device(&store).is_err());
+            } else {
+                assert!(s.unlock(password).is_err());
+            }
+            assert_eq!(s.status().phase, Phase::LegacyPaused);
+            assert!(!s.needs_password());
+            s.resume_legacy().unwrap();
+            assert_eq!(hosts(&s), 1);
+        }
     }
 }

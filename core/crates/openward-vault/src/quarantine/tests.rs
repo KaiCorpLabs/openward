@@ -98,7 +98,7 @@ fn a_damaged_row_does_not_keep_the_vault_closed() {
     let mut v = encrypted(&dir.path().join("vault.db"));
     let healthy = v.create(host("web", None, Settings::default())).unwrap();
     let lost = v.create(host("db", None, Settings::default())).unwrap();
-    assert!(!v.host_keys_in_doubt());
+    assert_eq!(v.host_keys_in_doubt(), None);
     let bytes = damage(&v, lost);
     reopen(&mut v);
 
@@ -112,7 +112,7 @@ fn a_damaged_row_does_not_keep_the_vault_closed() {
         (aside.id, aside.damage, aside.bytes),
         (Some(lost), Damage::Unauthenticated, bytes.len() as u64)
     );
-    assert!(v.host_keys_in_doubt());
+    assert_eq!(v.host_keys_in_doubt(), Some(Doubt::Damage));
 
     // Working on the rest leaves it byte for byte as it was.
     let rev = v.get(healthy).unwrap().rev;
@@ -282,7 +282,7 @@ fn nothing_goes_on_without_what_was_set_aside() {
     // changed for one that goes straight to the target.
     let numbers: Vec<i64> = v.set_aside().iter().map(|a| a.row).collect();
     assert_eq!(v.discard_set_aside(&numbers).unwrap(), 3);
-    assert!(v.set_aside().is_empty() && !v.host_keys_in_doubt());
+    assert!(v.set_aside().is_empty() && v.host_keys_in_doubt().is_none());
     assert_eq!(v.host(grouped).unwrap().group, None);
     assert!(v.effective(grouped).is_ok());
     assert_eq!(v.host(named).unwrap().settings.identity, None);
@@ -338,7 +338,7 @@ fn a_row_that_opens_again_comes_back_and_is_never_discarded() {
     damage(&v, pin);
     damage(&v, web);
     reopen(&mut v);
-    assert!(v.known_hosts().is_empty() && v.host_keys_in_doubt());
+    assert!(v.known_hosts().is_empty() && v.host_keys_in_doubt().is_some());
     assert_eq!(v.retry_set_aside().unwrap(), 0);
     assert_eq!(v.set_aside().len(), 2);
 
@@ -450,9 +450,134 @@ fn a_malformed_row_of_an_unencrypted_vault_is_set_aside() {
     let mut v = Vault::open(&path).unwrap();
     assert_eq!((v.set_aside().len(), v.unreadable()), (1, 0));
     assert_eq!(v.set_aside()[0].damage, Damage::Malformed);
-    assert!(v.host_keys_in_doubt());
+    assert_eq!(v.host_keys_in_doubt(), Some(Doubt::Damage));
     let numbers = [v.set_aside()[0].row];
     assert_eq!(v.discard_set_aside(&numbers).unwrap(), 1);
-    assert!(!v.host_keys_in_doubt());
+    assert_eq!(v.host_keys_in_doubt(), None);
     assert_eq!(v.known_hosts().len(), 1);
+}
+
+/// Puts in `id` what a newer version would write: authentic, and not for
+/// this one to read.
+fn from_a_newer_version(v: &Vault, id: ItemId, body: ciborium::Value) {
+    use openward_crypto::{
+        envelope::{Envelope, Header},
+        plaintext,
+    };
+    let (header, keys) = (
+        v.store.header.as_ref().unwrap(),
+        v.store.keys.as_ref().unwrap(),
+    );
+    let mut raw = Vec::new();
+    ciborium::into_writer(&body, &mut raw).unwrap();
+    let sealed = Envelope::seal(
+        Header {
+            vault: header.vault_id(),
+            item: *id.as_bytes(),
+            device: header.device_id(),
+            key_gen: header.generation(),
+            parents: vec![],
+        },
+        &plaintext::snapshot(&raw, v.store.clock).unwrap(),
+        &keys.vault,
+        keys.device.signer(),
+    )
+    .unwrap()
+    .to_bytes();
+    store(v, id, &sealed);
+}
+/// Of a type this version does not know.
+fn unknown_type() -> ciborium::Value {
+    ciborium::Value::Map(vec![
+        ("type".into(), "from_the_future".into()),
+        ("created".into(), 1.into()),
+        ("modified".into(), 1.into()),
+    ])
+}
+/// Written in a way that not even its type can be told.
+fn unknown_shape() -> ciborium::Value {
+    ciborium::Value::Map(vec![("kind".into(), 7.into())])
+}
+
+/// What a newer version wrote is there, and only this one cannot read it:
+/// discarding something else does not take it for lost.
+#[test]
+fn discarding_a_row_without_a_name_spares_what_refers_to_a_newer_version_s() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = encrypted(&dir.path().join("vault.db"));
+    let team = v.create(group("team", None)).unwrap();
+    let ops = v.create(identity("ops")).unwrap();
+    let web = v
+        .create(host(
+            "web",
+            Some(team),
+            Settings {
+                identity: Some(UseIdentity::Id(ops)),
+                ..Settings::default()
+            },
+        ))
+        .unwrap();
+    let bastion = v
+        .create(host("bastion", None, Settings::default()))
+        .unwrap();
+    let tunnel = v
+        .create(Data::PortForward(PortForward {
+            label: "db".into(),
+            host: bastion,
+            kind: ForwardKind::Dynamic,
+            listen_port: 1080,
+            listen_address: None,
+            dest_host: None,
+            dest_port: None,
+            autostart: false,
+            source: None,
+            imported: None,
+            extra: Default::default(),
+        }))
+        .unwrap();
+    let nameless = v.create(host("lost", None, Settings::default())).unwrap();
+    from_a_newer_version(&v, team, unknown_type());
+    from_a_newer_version(&v, ops, unknown_type());
+    from_a_newer_version(&v, bastion, unknown_shape());
+    v.store
+        .conn()
+        .execute(
+            "UPDATE items SET item_id = x'00' WHERE item_id = ?1",
+            params![nameless.as_bytes()],
+        )
+        .unwrap();
+    reopen(&mut v);
+    assert_eq!((v.unreadable(), v.set_aside().len()), (3, 1));
+
+    let row = v.set_aside()[0].row;
+    assert_eq!(v.discard_set_aside(&[row]).unwrap(), 1);
+    let kept = v.host(web).unwrap();
+    assert_eq!(kept.group, Some(team));
+    assert_eq!(kept.settings.identity, Some(UseIdentity::Id(ops)));
+    assert!(v.get(tunnel).is_some());
+    // Nor does a new item take the place of one of them.
+    assert!(v.create_all(vec![(team, group("no", None))]).is_err());
+    reopen(&mut v);
+    assert_eq!((v.unreadable(), rows(&v)), (3, 5));
+}
+
+/// A key of a newer version may be missing from the ones that are read, so
+/// there is a doubt; but nothing is damaged.
+#[test]
+fn the_doubt_says_whether_it_is_damage_or_a_newer_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = encrypted(&dir.path().join("vault.db"));
+    let web = v.create(host("web", None, Settings::default())).unwrap();
+    let other = v.create(host("other", None, Settings::default())).unwrap();
+    assert_eq!(v.host_keys_in_doubt(), None);
+    // Its type can be told, and it is not a host key.
+    from_a_newer_version(&v, web, unknown_type());
+    reopen(&mut v);
+    assert_eq!(v.host_keys_in_doubt(), None);
+    from_a_newer_version(&v, web, unknown_shape());
+    reopen(&mut v);
+    assert_eq!(v.host_keys_in_doubt(), Some(Doubt::NewerVersion));
+    damage(&v, other);
+    reopen(&mut v);
+    assert_eq!(v.host_keys_in_doubt(), Some(Doubt::Damage));
 }

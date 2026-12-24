@@ -1561,7 +1561,7 @@
     }
   },
   "identitiesIntro": "Usuario, claves y agente con un nombre, para usarlos en varios hosts y grupos. Cambiar una identidad cambia todos los que la usan.",
-  "identitiesNoSecrets": "No se guardan contraseñas ni frases de paso: se piden al conectar, como hasta ahora. De cada clave solo se lee su parte pública (.pub).",
+  "identitiesNoSecrets": "Una identidad no lleva contraseñas ni frases de paso: se piden al conectar y, con el vault cifrado, ahí puedes guardarlas. De las claves que son archivos solo se lee aquí la parte pública (.pub).",
   "identity": "Identidad",
   "identityEditorHint": "Usuario, claves y agente con un nombre, para usarlos en varios hosts.",
   "identityKeyMissingHere": "{user} · falta su clave en este equipo",
@@ -2458,7 +2458,7 @@
   "logsSpace": "Espacio máximo",
   "logsSpaceHelp": "Al llegar, se borran primero los más antiguos sin guardar.",
   "logsToday": "Hoy",
-  "logsUnencrypted": "De momento se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, igual que el historial de comandos. Cuando el vault vaya cifrado, los registros irán cifrados con él y esta nota desaparecerá.",
+  "logsUnencrypted": "Se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, porque el vault tampoco está cifrado. Cuando lo cifres, se cifrarán con él.",
   "logsUsage": "{size} de {max} · se guardan {days} días",
   "@logsUsage": {
     "placeholders": {
@@ -4057,7 +4057,7 @@
   "snippetEditorHint": "Comandos que envías a un terminal; lo que va entre llaves se pregunta.",
   "snippetNeedsCommand": "Escribe el comando.",
   "snippetNeedsName": "Ponle un nombre.",
-  "snippetNoSecrets": "Se guarda sin secretos, como el resto del vault. Lo que escribas al ejecutarlo no se guarda.",
+  "snippetNoSecrets": "El comando se guarda tal como está escrito. Lo que escribas al ejecutarlo no se guarda.",
   "snippetScriptExample": "sudo systemctl restart {open}servicio{close}",
   "@snippetScriptExample": {
     "placeholders": {
@@ -4924,8 +4924,6 @@
   "vaultConfirmKit": "Confirmar kit y cifrar",
   "vaultConfirmPassword": "Repetir contraseña",
   "vaultMismatch": "Las contraseñas no coinciden.",
-  "vaultAuthError": "No se ha podido desbloquear. Comprueba la contraseña o el kit, o usa la contraseña si el sistema no autoriza el acceso. El vault se conserva.",
-  "vaultSetupError": "No se ha podido completar. Comprueba la contraseña (12–128 caracteres y robusta) y la confirmación del kit. Reinicia la configuración si has cerrado el diálogo.",
   "vaultNativeError": "La protección del sistema no está disponible o se ha cancelado. Puedes seguir usando la contraseña.",
   "vaultTouchId": "Touch ID",
   "vaultHello": "Windows Hello",
@@ -4934,7 +4932,6 @@
   "vaultLinuxWarning": "En Linux, el llavero puede liberar la clave con la sesión abierta sin pedir otra autenticación. Actívalo solo si aceptas esa protección.",
   "vaultLinuxAccept": "Acepto usar la protección de mi sesión",
   "vaultNativeEnable": "Activar desbloqueo del sistema",
-  "vaultNativeDisable": "Desactivar desbloqueo del sistema",
   "vaultAutoLock": "Bloqueo automático por inactividad",
   "vaultNever": "Nunca",
   "vaultSessions": "Las sesiones siguen conectadas. Su contenido y entrada permanecen bloqueados hasta desbloquear.",
@@ -4952,7 +4949,6 @@
   "vaultNewPassword": "Contraseña nueva",
   "vaultChangeExplain": "Autoriza el cambio con la contraseña actual o el kit. Se conservan los datos y el kit; tendrás que volver a activar el desbloqueo nativo.",
   "vaultPasswordChanged": "Contraseña cambiada. El kit sigue siendo válido.",
-  "vaultPasswordChangeError": "No se cambió la contraseña. Comprueba la autorización y elige una contraseña fuerte. Si el vault se creó con una versión anterior, regenera primero el kit con la contraseña actual, o autoriza el cambio con el kit existente.",
   "vaultRotateWarning": "La contraseña actual es necesaria. El kit anterior seguirá funcionando hasta confirmar el nuevo. Guarda la nueva hoja antes de confirmar.",
   "vaultKitCopies": "El kit no contiene tus datos. Conserva una copia cifrada del vault. La regeneración no invalida los kits de copias antiguas.",
   "vaultSavePdf": "Guardar PDF para imprimir…",
@@ -5024,7 +5020,14 @@
   "backupPreview": "Comprobar copia",
   "backupNeedsEmpty": "Este vault no está vacío. Empieza con un vault nuevo para restaurar en él la copia: el de ahora se aparta entero, sin borrar nada.",
   "backupConfirmRestore": "Restaurar los datos comprobados en este vault vacío.",
-  "backupFailed": "No se pudo completar la operación. Revisa la credencial, versión e integridad del archivo, permisos del destino y espacio libre. Los datos existentes no se han reemplazado.",
+  "backupFailed": "No se ha podido completar: {why}. Lo que ya tenías sigue igual.",
+  "@backupFailed": {
+    "placeholders": {
+      "why": {
+        "type": "String"
+      }
+    }
+  },
   "backupExported": "Copia guardada. Conserva su contraseña o kit de recuperación por separado.",
   "backupRestored": "Vault restaurado. Comprueba los hosts y claves antes de conectar.",
   "backupSave": "Guardar copia",
@@ -5094,7 +5097,7 @@
   "backupNotKept": "No se ha guardado la copia.",
   "vaultPdfNotKept": "No se ha guardado el PDF.",
   "vaultOnboardingTitle": "Protege tu vault",
-  "vaultOnboardingBody": "Puedes cifrar el vault con una contraseña maestra y un kit de recuperación, o usarlo en claro. Sin cifrado, quien pueda leer tu perfil podrá leer tus datos. Puedes activar el cifrado después en Ajustes → Seguridad.",
+  "vaultOnboardingBody": "Elige cómo se guardan aquí tus hosts, tus claves y tus credenciales.",
   "vaultContinuePlaintext": "Continuar sin cifrar",
   "vaultLater": "Cifrar con la cuenta de este dispositivo",
   "vaultDeviceWarning": "Protección temporal: cifrado con una clave del llavero de esta cuenta del sistema. Quien acceda a esa cuenta podrá desbloquearlo. Mover o perder el llavero puede impedir recuperar el vault. Crea una contraseña y guarda el kit para recuperarlo en otro equipo y hacer copias.",
@@ -5295,5 +5298,83 @@
       }
     }
   },
-  "editDamaged": "No se puede editar: depende de un registro dañado del vault. Mira cuáles son en Ajustes → Seguridad."
+  "editDamaged": "No se puede editar: depende de un registro dañado del vault. Mira cuáles son en Ajustes → Seguridad.",
+  "errWeakPassword": "la contraseña es más fácil de adivinar de lo que admite el vault",
+  "errKitGroups": "esos no son los grupos de este kit",
+  "errSetupExpired": "el kit que se había preparado ya no vale",
+  "errKitMissing": "este vault es de una versión que no guardaba el kit; regenéralo antes con la contraseña actual, o autoriza el cambio con el que tienes",
+  "errSessionsOpen": "hay sesiones abiertas que se están registrando; ciérralas antes",
+  "errBusy": "hay otro cambio del vault en marcha",
+  "errSystemKey": "el sistema no ha entregado la clave que guarda",
+  "errNotABackup": "el archivo no es una copia de OpenWard, o está dañado",
+  "errBackupChanged": "la copia ya no es la que comprobaste",
+  "errNotEmpty": "este vault ya tiene datos",
+  "vaultFailed": "No se ha podido completar: {why}.",
+  "@vaultFailed": {
+    "placeholders": {
+      "why": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultStrengthLeast": "mínimo",
+  "vaultStrengthShort": "{n, plural, =1{Falta 1 carácter para el mínimo.} other{Faltan {n} caracteres para el mínimo.}}",
+  "@vaultStrengthShort": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "vaultStrengthWeak": "Fácil de adivinar: todavía no vale. Hazla más larga o menos previsible.",
+  "vaultStrengthGood": "Buena: ya vale.",
+  "vaultStrengthStrong": "Muy buena.",
+  "vaultKitGroupsWrong": "Esos no son los grupos 3 y 12 de este kit. Compáralos con la hoja y vuelve a intentarlo.",
+  "vaultSetupExpired": "Ese kit ya no vale. Tira la hoja que has guardado y empieza de nuevo: el siguiente será otro.",
+  "vaultOldKitWorks": "Tu kit de antes sigue funcionando.",
+  "vaultPreparingKit": "Preparando el kit…",
+  "vaultEncrypting": "Cifrando el vault…",
+  "vaultActivatingKit": "Activando el kit…",
+  "vaultChangingPassword": "Cambiando la contraseña…",
+  "vaultWorking": "Un momento…",
+  "vaultLockSection": "Bloqueo",
+  "vaultNativeSection": "Desbloqueo del sistema",
+  "vaultLockAction": "Bloquear",
+  "vaultChangeAction": "Cambiar…",
+  "vaultRegenerateAction": "Regenerar…",
+  "vaultPasswordHelp": "El kit sigue valiendo cuando la cambias.",
+  "vaultKitHelp": "Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de OpenWard 0.4.0-beta.5 y anteriores no la llevan).",
+  "@vaultKitHelp": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "vaultKitPurpose": "Abre el vault si olvidas la contraseña.",
+  "vaultPlainStatus": "Sin cifrar",
+  "backupEncryptedHelp": "Cifrada: se abre con la contraseña o el kit del vault.",
+  "backupJsonHelp": "Sin cifrar: quien lea el archivo lee también las claves y contraseñas.",
+  "backupRestoreHelp": "Solo en un vault vacío, que conserva su contraseña y su kit.",
+  "backupRestoreAction": "Restaurar…",
+  "vaultRecommended": "Recomendado",
+  "vaultOptionPassword": "Con contraseña y kit de recuperación",
+  "vaultOptionPasswordBody": "Solo se abre con tu contraseña. El kit te lo devuelve si la olvidas o cambias de equipo.",
+  "vaultOptionDevice": "Con la cuenta de este equipo",
+  "vaultOptionDeviceMobile": "Con la protección de este teléfono",
+  "vaultOptionDeviceBody": "Se abre con tu sesión del sistema, sin contraseña. Si pierdes su llavero, pierdes el vault. Podrás crear la contraseña y el kit después.",
+  "vaultOptionDeviceBodyMobile": "Se abre al desbloquear el teléfono. Si borras la app o cambias de teléfono, pierdes el vault. Podrás crear la contraseña y el kit después.",
+  "vaultOptionPlainBody": "Quien pueda leer los archivos de tu usuario leerá también tus datos. Podrás cifrarlo después en Ajustes → Seguridad.",
+  "hostKeyInDoubtNewerBody": "El vault tiene registros de una versión más nueva de OpenWard que esta no sabe leer, y uno de ellos podría ser la clave de {where} o su revocación. Actualiza OpenWard, o compara la huella con la que te dé quien administra el servidor.",
+  "@hostKeyInDoubtNewerBody": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "keysIntroVault": "Las claves de ~/.ssh, que se quedan ahí, y las que guardas cifradas en el vault. Aquí puedes crear claves, traer las que tengas y subir la parte pública a un servidor.",
+  "logsGoToSecurity": "Ir a Seguridad",
+  "vaultSection": "Vault",
+  "vaultNativeUnsupported": "Este equipo no ofrece una protección que OpenWard pueda usar."
 }
