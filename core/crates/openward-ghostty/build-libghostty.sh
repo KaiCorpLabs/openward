@@ -87,36 +87,79 @@ if ! $bindings && built &&
   exit 0
 fi
 
-# Zig's own HTTP client fails on some hosts where curl does not: on the
-# Windows runners, GitHub's archives end in `HttpConnectionClosing`. When
-# the build stops on a package it could not fetch, curl gets that one,
-# `zig fetch` files it under its hash, and the build goes again.
-build() {
-  local log tmp where file line url tried=" "
-  log="$(mktemp)"
-  tmp="$(mktemp -d)"
-  while true; do
-    if (cd "$src" && zig build "${flags[@]}" --prefix "$out") 2>&1 | tee "$log"; then
-      rm -rf "$log" "$tmp"
-      return 0
+# Zig 0.17.1 breaks when it downloads several packages at once from Ghostty's
+# server: a TLS error on some networks (codeberg.org/ziglang/zig/issues/37557),
+# a segmentation fault on the macOS runners since 2026-12-24, a closed
+# connection on the Windows ones. So curl gets the packages the library needs
+# and leaves them in Zig's cache, as `<hash>.tar.gz` with a `<hash>/` inside.
+# Zig takes them from there and checks each hash before it uses them.
+#
+# One that is missing here, after moving to another Ghostty, Zig downloads
+# itself: add it. `<build.zig.zon> <name>`, for its URL and its hash.
+packages=(
+  # Zig would clone this one with git, for translate_c. Same hash.
+  "build.zig.zon aro"
+  "build.zig.zon uucode"
+  "pkg/translate-c/build.zig.zon translate_c"
+  "pkg/highway/build.zig.zon highway"
+  "pkg/wuffs/build.zig.zon wuffs"
+)
+
+# A field of a dependency: `field <build.zig.zon> <name> <url|hash>`.
+field() {
+  awk -v name=".$2" -v field=".$3" '
+    { sub(/\r$/, "") }
+    $1 == name && $3 == ".{" { inside = 1; next }
+    inside && $1 == field { split($0, part, "\""); print part[2]; exit }
+    inside && /^ *},/ { exit }
+  ' "$src/$1"
+}
+
+# Zig's cache, a Unix path also on Windows.
+zig_cache="$(zig env | sed -nE 's/^ *\.global_cache_dir = "(.*)",.*$/\1/p')"
+if command -v cygpath >/dev/null; then
+  zig_cache="$(cygpath -u "${zig_cache//\\\\/\\}")"
+fi
+[[ -n "$zig_cache" ]] || { echo "error: \`zig env\` does not say where its cache is" >&2; exit 1; }
+
+fetched=()
+fetch_packages() {
+  local package file name url hash packed tmp
+  mkdir -p "$zig_cache/p"
+  for package in "${packages[@]}"; do
+    file="${package% *}"
+    name="${package#* }"
+    url="$(field "$file" "$name" url)"
+    hash="$(field "$file" "$name" hash)"
+    if [[ -z "$url" || -z "$hash" ]]; then
+      echo "error: no $name in Ghostty's $file: review \`packages\` in $0" >&2
+      return 1
     fi
-    # `<dir>/build.zig.zon:<line>:<col>: error: …` points at the URL.
-    where="$(sed -nE 's/^(.*build\.zig\.zon):([0-9]+):[0-9]+: error: .*/\1|\2/p' "$log" | head -1)"
-    [[ -n "$where" ]] || return 1
-    file="${where%|*}"
-    line="${where##*|}"
-    if command -v cygpath >/dev/null; then file="$(cygpath -u "$file")"; fi
-    url="$(sed -n "${line}p" "$file" | grep -oE 'https?://[^"]+' | head -1)"
-    # Not a URL, or one already fetched this way: a real failure.
-    [[ -n "$url" && "$tried" != *" $url "* ]] || return 1
-    tried+="$url "
-    echo "libghostty-vt: Zig could not fetch $url; fetching it with curl" >&2
-    curl -fsSL --retry 5 --retry-all-errors -o "$tmp/${url##*/}" "$url"
-    (cd "$src" && zig fetch "$tmp/${url##*/}")
+    packed="$zig_cache/p/$hash.tar.gz"
+    [[ -f "$packed" ]] && continue
+    tmp="$(mktemp -d)"
+    curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$tmp/archive" "$url"
+    mkdir "$tmp/$hash"
+    tar -xf "$tmp/archive" -C "$tmp/$hash" --strip-components=1
+    # Without it macOS's tar adds `._*` files, and the hash is another.
+    COPYFILE_DISABLE=1 tar -czf "$tmp/packed" -C "$tmp" "$hash"
+    # In place only when whole: another build may be reading the cache.
+    mv "$tmp/packed" "$packed.$$"
+    mv "$packed.$$" "$packed"
+    rm -rf "$tmp"
+    fetched+=("$packed")
   done
 }
 
+build() {
+  (cd "$src" && zig build "${flags[@]}" --prefix "$out") && return 0
+  # One that came wrong would stop every build after this one.
+  rm -f ${fetched[@]+"${fetched[@]}"}
+  return 1
+}
+
 rm -rf "$out"
+fetch_packages
 build
 echo "$key" > "$out/.build-key"
 echo "libghostty-vt: $out"

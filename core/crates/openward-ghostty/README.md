@@ -38,6 +38,10 @@ Zig mete su `compiler_rt` en la librería estática y, enlazada con `-force_load
 ./build-libghostty.sh --bindings
 ```
 
+## Paquetes de Ghostty
+
+Los baja `curl`, no Zig: el script los deja en la caché de Zig, que comprueba el hash de cada uno. Zig 0.17.1 falla al bajar varios a la vez del servidor de Ghostty ([ziglang/zig#37557](https://codeberg.org/ziglang/zig/issues/37557)). Al cambiar `GHOSTTY_COMMIT`, hay que repasar la lista `packages` de `build-libghostty.sh`: la dirección y el hash salen de Ghostty, pero un paquete nuevo hay que añadirlo.
+
 ## Licencias
 
 `src/sys.rs` deriva de las cabeceras de `libghostty-vt` (Ghostty, © Mitchell Hashimoto y colaboradores de Ghostty, [licencia MIT](https://github.com/ghostty-org/ghostty/blob/main/LICENSE)). La librería se enlaza de forma estática y también es MIT. El resto del crate tiene todos los derechos reservados, como el repositorio ([LICENSE](../../../LICENSE)).
