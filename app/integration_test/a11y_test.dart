@@ -16,6 +16,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show kPrimaryButton, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -513,8 +514,17 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
         await tester.pump(const Duration(milliseconds: 400));
       }
 
+      // On macOS a text field leaves Escape to the system, which answers
+      // by cancelling. A key sent from here never gets to the system, so
+      // its answer is given instead: a dialog left open covers what the
+      // walk opens next.
       Future<void> close() async {
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        final editing = primaryFocus?.context
+            ?.findAncestorStateOfType<EditableTextState>();
+        final handled = await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        if (!handled && defaultTargetPlatform == TargetPlatform.macOS) {
+          editing?.performSelector('cancelOperation:');
+        }
         await tester.pump(const Duration(milliseconds: 400));
       }
 
