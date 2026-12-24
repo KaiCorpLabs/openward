@@ -88,6 +88,8 @@ skip = [
     "dashmap@^5", "hashbrown@^0.14", "miniz_oxide@^0.8",
     # cap-std's (fs-set-times, winx, io-extras) and keyring.
     "io-lifetimes@^2", "windows-sys@^0.59", "windows-sys@^0.60",
+    # The windows crates, chrono and backtrace; jni is on the new one.
+    "windows-link@^0.2",
     # alacritty_terminal, only for the spikes.
     "base64@^0.22",
     # ctap-hid-fido2 (pad).
