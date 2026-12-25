@@ -501,6 +501,7 @@
   "conflictFile": "Fichero",
   "conflictFolder": "carpeta",
   "conflictIn": "En ",
+  "conflictLink": "enlace",
   "conflictMerge": "las dos carpetas se juntan",
   "conflictMixed": "una carpeta y un fichero no se reemplazan",
   "conflictReplace": "{count, plural, other{Reemplazar {count}}}",

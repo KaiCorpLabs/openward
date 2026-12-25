@@ -204,6 +204,7 @@
   "conflictFile": "File",
   "conflictFolder": "folder",
   "conflictIn": "In ",
+  "conflictLink": "link",
   "conflictMerge": "the folders are merged",
   "conflictMixed": "a folder and a file cannot replace each other",
   "conflictReplace": "{count, plural, other{Replace {count}}}",

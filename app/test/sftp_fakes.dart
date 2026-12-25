@@ -62,6 +62,14 @@ class FakeServer extends Fake implements SftpBrowser {
   final folders = <String>{'/home/demo'};
   int _clock = 1000;
 
+  /// Nothing can be asked of it any more: as with the core's, that is a
+  /// mistake of the app's and no error of a file.
+  bool _gone = false;
+
+  void _use() {
+    if (_gone) throw StateError('the browser was disposed of');
+  }
+
   /// Thrown by whatever is asked, while set.
   FileError? down;
 
@@ -107,10 +115,14 @@ class FakeServer extends Fake implements SftpBrowser {
       throw down ?? FileError(kind: kind, path: path, message: '');
 
   @override
-  Future<String> home() async => '/home/demo';
+  Future<String> home() async {
+    _use();
+    return '/home/demo';
+  }
 
   @override
   Future<List<FileEntry>> list({required String path}) async {
+    _use();
     if (slow[path] case final wait?) await wait.future;
     if (down != null || denied.contains(path)) {
       _fail(FileErrorKind.denied, path);
@@ -126,6 +138,7 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<FileEntry?> stat({required String path}) async {
+    _use();
     final first = onStat;
     onStat = null;
     first?.call();
@@ -135,12 +148,14 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<void> mkdir({required String path}) async {
+    _use();
     if (_exists(path)) _fail(FileErrorKind.exists, path);
     folders.add(path);
   }
 
   @override
   Future<void> rename({required String from, required String to}) async {
+    _use();
     renamed.add((from, to));
     if (!_exists(from)) _fail(FileErrorKind.notFound, from);
     if (_exists(to)) _fail(FileErrorKind.exists, to);
@@ -158,6 +173,7 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<void> remove({required List<String> paths}) async {
+    _use();
     removed.addAll(paths);
     for (final path in paths) {
       if (!_exists(path)) _fail(FileErrorKind.notFound, path);
@@ -173,6 +189,7 @@ class FakeServer extends Fake implements SftpBrowser {
     required List<String> sources,
     required String destDir,
   }) async {
+    _use();
     await looking?.future;
     return conflictList;
   }
@@ -181,10 +198,10 @@ class FakeServer extends Fake implements SftpBrowser {
   void close() {}
 
   @override
-  void dispose() {}
+  void dispose() => _gone = true;
 
   @override
-  bool get isDisposed => false;
+  bool get isDisposed => _gone;
 }
 
 class SftpOpenWard extends FakeOpenWard {

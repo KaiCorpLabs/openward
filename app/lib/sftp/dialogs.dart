@@ -43,7 +43,12 @@ Future<Map<String, ConflictChoice>?> askConflicts(
 /// A folder where there is a file, or a file where there is a folder. The
 /// core does not put one in the other's place: it is left out, or goes next
 /// to it.
-bool _mixed(ConflictView c) => c.ours.isDir != c.theirs.isDir;
+bool _mixed(ConflictView c) =>
+    c.ours.isDir != c.theirs.isDir && !(c.ours.isDir && _blind(c.theirs));
+
+/// A link in this computer: where it leads is not said, and if that is a
+/// folder, another one can go into it.
+bool _blind(FileEntry e) => e.kind == FileKind.link && !e.linkDir;
 
 /// What can be done with a row. Only a folder has files newer and older.
 List<ConflictChoice> _choicesOf(ConflictView c) => [
@@ -56,8 +61,8 @@ List<ConflictChoice> _choicesOf(ConflictView c) => [
 /// What a row suggests: replace what is older, leave the rest; two folders
 /// merge, replacing only older files.
 ConflictChoice suggestedChoice(ConflictView c) {
-  if (_mixed(c)) return ConflictChoice.skip;
-  if (c.ours.isDir) return ConflictChoice.newer;
+  if (c.ours.isDir && c.theirs.isDir) return ConflictChoice.newer;
+  if (c.ours.isDir || c.theirs.isDir) return ConflictChoice.skip;
   final ours = c.ours.modified, theirs = c.theirs.modified;
   if (ours != null && theirs != null && ours > theirs) {
     return ConflictChoice.replace;
@@ -129,10 +134,13 @@ class _ConflictDialogState extends State<_ConflictDialog> {
     final small = TextStyle(fontSize: OwText.small, color: c.textMuted);
     String side(FileEntry e) => e.isDir
         ? l.conflictFolder
-        : '${formatSize(l, e.size)} · ${formatDate(l, e.modified)}';
+        : '${_blind(e) ? l.conflictLink : formatSize(l, e.size)}'
+              ' · ${formatDate(l, e.modified)}';
     (String, Color) verdict(ConflictView v) {
       if (_mixed(v)) return (l.conflictMixed, c.textMuted);
-      if (v.ours.isDir) return (l.conflictMerge, c.textMuted);
+      if (v.ours.isDir) {
+        return (v.theirs.isDir ? l.conflictMerge : '', c.textMuted);
+      }
       final ours = v.ours.modified, theirs = v.theirs.modified;
       if (ours == null || theirs == null) return ('', c.textMuted);
       if (ours > theirs) return (l.conflictYoursNewer, c.accentText);

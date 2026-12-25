@@ -607,7 +607,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     }
   }
 
+  /// With no folder on view there is nowhere to make one.
   Future<void> _newFolder(String dir) async {
+    if (dir.isEmpty) return;
     final l = context.l10n;
     final name = await askName(context, title: l.newFolder, action: l.create);
     if (name == null) return;
@@ -684,11 +686,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     extentOffset: _path.text.length,
   );
 
+  /// The latest path sent: only its answer is for what is in the field.
+  int _sent = 0;
+
   Future<void> _goToTyped(String typed) async {
     final dir = _pane.resolve(typed);
     if (dir.isEmpty) return _stopTyping();
+    final sent = ++_sent;
     final opened = await _pane.open(dir);
-    if (!mounted || !_typing) return;
+    if (!mounted || !_typing || sent != _sent) return;
     switch (opened) {
       case Opened.listed:
         _stopTyping();
@@ -760,10 +766,16 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   VoidCallback? _unsaid;
 
   /// Says the row with the cursor to a screen reader, and `counting` how many
-  /// are selected: the focus is on the whole list, and does not move.
+  /// are selected: the focus is on the whole list, and does not move. If the
+  /// filter leaves none, that.
   void _sayCursor({required bool counting}) {
+    if (!WidgetsBinding.instance.semanticsEnabled) return;
+    if (_pane.visible.isEmpty && _pane.filter.isNotEmpty) {
+      return announce(context, context.l10n.noMatches(_pane.filter));
+    }
     final name = _pane.cursor;
-    if (name == null || !WidgetsBinding.instance.semanticsEnabled) return;
+    // The cursor stays on a file that no longer shows.
+    if (name == null || _pane.indexOf(name) < 0) return;
     final shown = visibleName(name);
     final count = _pane.selected.length;
     announce(
@@ -1062,7 +1074,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         item(
           l.newFolder,
           keys('⌘⇧N', '${l.ctrlShiftPrefix}N'),
-          () => _newFolder(dir),
+          dir.isEmpty ? null : () => _newFolder(dir),
         ),
         // On a phone, the way to type one.
         item(

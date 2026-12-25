@@ -672,6 +672,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get conflictIn => 'En ';
 
   @override
+  String get conflictLink => 'enlace';
+
+  @override
   String get conflictMerge => 'las dos carpetas se juntan';
 
   @override

@@ -443,6 +443,23 @@ void main() {
     });
   });
 
+  testWidgets('a closed tab asks nothing more of its server', (tester) async {
+    await open(tester);
+    await ready(tester);
+    final wait = app.server.slow['/home/demo/private'] = Completer();
+    app.server.denied.add('/home/demo/private');
+    final going = c.remote.open('/home/demo/private');
+    // A copy into the folder on view ends: it is to be listed again.
+    await c.remote.refreshAt('/home/demo');
+    container.read(tabsProvider.notifier).closeConnection(c);
+    await tester.pumpWidget(sftpApp(container, const Text('elsewhere')));
+    expect(c.isDisposed, isTrue);
+    wait.complete();
+    expect(await going, Opened.failed);
+    // And another one, or what was asked in a question.
+    await c.remote.refreshAt('/home/demo');
+  });
+
   testWidgets('a name that hides something is marked in the questions', (
     tester,
   ) async {
@@ -562,6 +579,27 @@ void main() {
       expect(c.remote.path, isEmpty);
       await press(tester, LogicalKeyboardKey.keyC, pathKeys);
       expect(copied, isEmpty);
+    }, variant: _here);
+
+    testWidgets('and there is nowhere to make one', (tester) async {
+      await open(tester);
+      app.server.denied.add('/home/demo');
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      final keys = [
+        isApple ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.shiftLeft,
+      ];
+      final name = find.byKey(const ValueKey('name.field'));
+      await press(tester, LogicalKeyboardKey.keyN, keys);
+      expect(name, findsNothing);
+      app.server.denied.clear();
+      await c.remote.goHome();
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.keyN, keys);
+      expect(name, findsOneWidget);
     }, variant: _here);
 
     testWidgets('hidden files come and go', (tester) async {
@@ -785,6 +823,20 @@ void main() {
       expect(said(tester), ['there.txt']);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
       expect(said(tester), ['zeta⟨RLO⟩fdp.exe']);
+    });
+
+    testWidgets('or that there is none to reach', (tester) async {
+      await open(tester);
+      await ready(tester);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(c.local.cursor, 'docs');
+      final filter = find.byKey(const ValueKey('local.filter'));
+      await tester.enterText(filter, 'zz');
+      await tester.pumpAndSettle();
+      expect(find.text('Nada coincide con «zz»'), findsOneWidget);
+      said(tester);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(said(tester), ['Nada coincide con «zz»']);
     });
 
     testWidgets('and with none, nothing is said', semanticsEnabled: false, (
@@ -1023,6 +1075,35 @@ void main() {
       expect(field, findsOneWidget);
       expect(fieldOf(tester, field).controller.text, '/nope');
       expect(fieldOf(tester, field).focusNode.hasPrimaryFocus, isTrue);
+    }, variant: _here);
+
+    testWidgets('and says why, though copies end meanwhile', (tester) async {
+      await remote(tester);
+      await ready(tester);
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      await ask(tester);
+      final wait = app.server.slow['/nope'] = Completer();
+      await go(tester, '/nope');
+      app.server.write('/home/demo/new.txt', 'x');
+      await c.remote.refreshAt('/home/demo');
+      said(tester);
+      final again = app.server.slow['/home/demo'] = Completer();
+      wait.complete();
+      await tester.pumpAndSettle();
+      // Another one, with the folder on its way to be listed for the first.
+      unawaited(c.remote.refreshAt('/home/demo'));
+      again.complete();
+      await tester.pumpAndSettle();
+      expect(row(Side.remote, 'new.txt'), findsOneWidget);
+      expect(find.text('No existe: /nope'), findsOneWidget);
+      expect(said(tester), ['No existe: /nope']);
+      final text = fieldOf(tester, field).controller;
+      expect(text.selection.textInside(text.text), '/nope');
+      // It is no more than that way's: listed again, it goes.
+      await c.remote.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('No existe: /nope'), findsNothing);
     }, variant: _here);
 
     testWidgets('stays when the connection, back, lists where it was', (
@@ -1264,6 +1345,43 @@ void main() {
       expect(all('Reemplazar'), findsNothing);
       expect(all('Solo si el mío es más nuevo'), findsNothing);
       expect(all('Mantener los dos'), findsOneWidget);
+    }, variant: _here);
+
+    testWidgets('a folder can go into the one a link here leads to', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server.write('/home/demo/proj/app.log', 'x');
+      await ready(tester);
+      // Of a link in this computer the core does not say where it leads.
+      app.server.conflictList = [
+        ConflictView(
+          source: '/home/demo/proj',
+          ours: fileEntry('proj', kind: FileKind.dir, modified: 100),
+          theirs: fileEntry('proj', kind: FileKind.link, size: 0, modified: 50),
+        ),
+      ];
+      c.focus(Side.remote);
+      c.remote.click('proj');
+      await tester.pumpAndSettle();
+      await withCommand(tester, LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      final choices = tester.widget<DropdownButton<ConflictChoice>>(
+        find.descendant(
+          of: find.byKey(const ValueKey('conflict.proj')),
+          matching: find.byType(DropdownButton<ConflictChoice>),
+        ),
+      );
+      expect([for (final i in choices.items!) i.value], ConflictChoice.values);
+      expect(choices.value, ConflictChoice.skip, reason: 'it may be a file');
+      expect(find.textContaining('fichero no se'), findsNothing);
+      expect(find.textContaining('enlace · '), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Reemplazar'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: go, matching: find.text('Reemplazar 1')),
+        findsOneWidget,
+      );
     }, variant: _here);
 
     testWidgets('replaced, it goes without a word', (tester) async {
