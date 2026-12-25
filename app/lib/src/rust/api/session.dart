@@ -224,6 +224,10 @@ class ConnectedView {
 
   /// The shell goes over Mosh (SSH only started it).
   final bool mosh;
+
+  /// The server can use this computer's agent, and so the user's keys,
+  /// while the shell is open.
+  final bool agentForward;
   final String host;
   final int port;
   final String kex;
@@ -244,6 +248,7 @@ class ConnectedView {
     this.user,
     required this.protocol,
     required this.mosh,
+    this.agentForward = false,
     required this.host,
     required this.port,
     required this.kex,
@@ -262,6 +267,7 @@ class ConnectedView {
       user.hashCode ^
       protocol.hashCode ^
       mosh.hashCode ^
+      agentForward.hashCode ^
       host.hashCode ^
       port.hashCode ^
       kex.hashCode ^
@@ -282,6 +288,7 @@ class ConnectedView {
           user == other.user &&
           protocol == other.protocol &&
           mosh == other.mosh &&
+          agentForward == other.agentForward &&
           host == other.host &&
           port == other.port &&
           kex == other.kex &&

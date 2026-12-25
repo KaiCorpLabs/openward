@@ -131,6 +131,9 @@ pub struct Connected {
     /// The shell goes over Mosh: SSH only started it (its fields are those
     /// of that SSH connection).
     pub mosh: bool,
+    /// The server can use this computer's agent while the shell is open.
+    /// Never over Mosh, which does not carry it.
+    pub agent_forward: bool,
     /// The target, as the vault has it.
     pub host: String,
     pub port: u16,

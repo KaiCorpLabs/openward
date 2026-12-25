@@ -41,27 +41,25 @@ Future<void> importFromProgram(
   }
   if (!context.mounted) return;
   var read = await _read(context, container, path, program);
-  if (read?.failure?.kind == ReadFailureKind.termiusUnconfirmed) {
+  if (read?.$1.failure?.kind == ReadFailureKind.termiusUnconfirmed) {
     // Dropped or picked by hand, and it is Termius's: nothing was read.
     if (!context.mounted || !await confirmTermius(context)) return;
     if (!context.mounted) return;
     read = await _read(context, container, path, ProgramKind.termius);
   }
   if (read == null) return;
-  if (!context.mounted) return read.data?.dispose();
-  final app = container.read(openWardProvider);
-  final data = read.data;
-  if (data == null) {
-    await showReadFailure(context, read.failure!);
+  final (ProgramRead(:data, :failure), preview) = read;
+  if (!context.mounted) return data?.dispose();
+  if (data == null || preview == null) {
+    await showReadFailure(context, failure!);
     return;
   }
-  final ProgramPreview preview;
+  final app = container.read(openWardProvider);
   ProgramReport? report;
   var groupName = '';
   // What it read (keys and passphrases too) goes once this is done,
   // imported or not, instead of waiting for the collector.
   try {
-    preview = app.previewProgram(data: data);
     Future<void>? running;
     Future<void> bring(ProgramChoice choice) async {
       report = await app.importProgramSelection(data: data, choice: choice);
@@ -93,10 +91,11 @@ Future<void> importFromProgram(
   await showProgramReport(context, preview, done, groupName);
 }
 
-/// What there is at `path`, read behind a dialog that says so; Termius's
-/// data only when `program` says that it is, which is after asking. Null if
-/// it failed and that has been told.
-Future<ProgramRead?> _read(
+/// What there is at `path`, and what importing it would bring, worked out
+/// behind a dialog that says so; Termius's data only when `program` says
+/// that it is, which is after asking. Null if it failed and that has been
+/// told.
+Future<(ProgramRead, ProgramPreview?)?> _read(
   BuildContext context,
   ProviderContainer container,
   String path,
@@ -106,18 +105,32 @@ Future<ProgramRead?> _read(
   final app = container.read(openWardProvider);
   final key = container.read(termiusKeyProvider);
   final confirmed = program == ProgramKind.termius;
-  final ProgramRead read;
+  Future<(ProgramRead, ProgramPreview?)> work() async {
+    final read = await (key == null
+        ? app.readProgram(path: path, termiusConfirmed: confirmed)
+        : app.readProgramWithKey(
+            path: path,
+            termiusKey: key,
+            termiusConfirmed: confirmed,
+          ));
+    final data = read.data;
+    if (data == null) return (read, null);
+    // Locked meanwhile, what it read waits for the vault to open.
+    await vaultInView(container);
+    try {
+      return (read, await app.previewProgram(data: data));
+    } catch (_) {
+      data.dispose();
+      rethrow;
+    }
+  }
+
+  final (ProgramRead, ProgramPreview?) found;
   try {
-    read = await withProgress(
+    found = await withProgress(
       context,
       program == null ? l.readingFile : l.readingProgram(programName(program)),
-      key == null
-          ? app.readProgram(path: path, termiusConfirmed: confirmed)
-          : app.readProgramWithKey(
-              path: path,
-              termiusKey: key,
-              termiusConfirmed: confirmed,
-            ),
+      work(),
     );
   } catch (e) {
     // The vault locked while it read, say: told where it is seen.
@@ -125,9 +138,8 @@ Future<ProgramRead?> _read(
     showLateError(importErrorText(l, e), e);
     return null;
   }
-  // Locked meanwhile, what it read waits for it to open.
   await vaultInView(container);
-  return read;
+  return found;
 }
 
 /// Runs `future` behind a dialog that says what is going on.

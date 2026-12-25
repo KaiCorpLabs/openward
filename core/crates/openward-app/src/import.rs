@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use openward_import::ssh_config::{self, SshConfig, Warning};
 use openward_vault::Vault;
 use openward_vault::proto::{
-    Data, ForwardKind, Group, Host, ItemId, Jump, PortForward, Route, Source,
+    Agent, Data, ForwardKind, Group, Host, ItemId, Jump, PortForward, Route, Source,
 };
 
 /// The group imported hosts go to, at the top level.
@@ -31,6 +31,10 @@ pub struct Report {
     pub skipped: usize,
     /// Tunnels created.
     pub tunnels: usize,
+    /// Of those created, the hosts that forward the agent: their servers
+    /// can use the user's keys. The file is the user's own, so it is
+    /// honoured, and said.
+    pub agent_forwards: usize,
     pub warnings: Vec<Warning>,
 }
 
@@ -48,6 +52,13 @@ pub struct Preview {
     pub existing: bool,
     /// Tunnels it would bring that are not in the vault yet.
     pub tunnels: usize,
+    /// It would forward the agent to its server.
+    pub agent_forward: bool,
+}
+
+/// Whether the host gives its server the use of the agent.
+fn forwards_agent(h: &Host) -> bool {
+    h.settings.agent_forward == Some(true) && h.settings.agent != Some(Agent::Off)
 }
 
 /// What [`ssh_config`] would bring in, in the file's order.
@@ -85,6 +96,7 @@ pub fn preview(vault: &Vault, config: &SshConfig) -> Vec<Preview> {
                 .filter(|f| labels.get(&f.host) == Some(&h.label.as_str()))
                 .filter(|f| !have.contains(&tunnel_key(f)))
                 .count(),
+            agent_forward: forwards_agent(h),
         })
         .collect()
 }
@@ -137,6 +149,7 @@ pub fn ssh_config(
         ));
     }
     let mut skipped = 0;
+    let mut agent_forwards = 0;
     let kept: HashSet<ItemId> = imported.hosts.iter().map(|(id, _)| *id).collect();
     let mut have = existing_tunnels(vault);
     let mut tunnels = 0;
@@ -156,6 +169,7 @@ pub fn ssh_config(
             continue;
         }
         host.group = Some(group);
+        agent_forwards += usize::from(forwards_agent(&host));
         if let Some(Route::Jump(jumps)) = &mut host.settings.route {
             for jump in jumps {
                 if let Jump::Host(target) = jump
@@ -176,6 +190,7 @@ pub fn ssh_config(
         created,
         skipped,
         tunnels,
+        agent_forwards,
         warnings: imported.warnings,
     })
 }
@@ -401,6 +416,50 @@ mod tests {
         assert_eq!((third.created, third.tunnels), (0, 0));
         assert_eq!(vault.port_forwards().len(), 3);
         assert!(preview_tunnels(&vault, &file, &paths) == 0);
+    }
+
+    /// The preview says which hosts forward the agent, and the report how
+    /// many of those that came in now: not one that was here already, nor
+    /// one without an agent to forward.
+    #[test]
+    fn the_report_counts_the_hosts_that_forward_the_agent() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::create_dir_all(&paths.ssh_dir).unwrap();
+        let file = paths.user_config();
+        let mut vault = Vault::open_in_memory().unwrap();
+        std::fs::write(&file, "Host old\n  ForwardAgent yes\n").unwrap();
+        let first = ssh_config(&mut vault, &SshConfig::load(&file, &paths), None).unwrap();
+        assert_eq!((first.created, first.agent_forwards), (1, 1));
+
+        std::fs::write(
+            &file,
+            "Host old\n  User ops\n\
+             Host web db\n  User ops\n\
+             Host alone\n  ForwardAgent no\n\
+             Host closed\n  IdentityAgent none\n\
+             Host *\n  ForwardAgent yes\n",
+        )
+        .unwrap();
+        let config = SshConfig::load(&file, &paths);
+        let forwards: Vec<_> = preview(&vault, &config)
+            .into_iter()
+            .map(|p| (p.alias, p.agent_forward))
+            .collect();
+        let expected = [
+            ("old", true),
+            ("web", true),
+            ("db", true),
+            ("alone", false),
+            ("closed", false),
+        ];
+        assert_eq!(forwards, expected.map(|(alias, on)| (alias.to_owned(), on)));
+
+        let second = ssh_config(&mut vault, &config, Some(&["web".into()])).unwrap();
+        assert_eq!((second.created, second.agent_forwards), (1, 1));
+        let third = ssh_config(&mut vault, &config, None).unwrap();
+        assert_eq!((third.created, third.skipped), (3, 2));
+        assert_eq!(third.agent_forwards, 1, "only db");
     }
 
     /// DT-101: `Host *` with a `ProxyJump` also reaches the bastion it

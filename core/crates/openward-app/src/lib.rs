@@ -442,6 +442,7 @@ impl App {
                         user: None,
                         protocol: Protocol::Serial,
                         mosh: false,
+                        agent_forward: false,
                         host: path.clone(),
                         port: 0,
                         kex: String::new(),
@@ -1223,6 +1224,7 @@ async fn telnet_session(
         user: None,
         protocol: Protocol::Telnet,
         mosh: false,
+        agent_forward: false,
         host: target.address.clone(),
         port: target.port,
         kex: String::new(),
@@ -1362,6 +1364,7 @@ async fn mosh_session(
     };
     let mut connected = live.connected.clone();
     connected.mosh = true;
+    connected.agent_forward = false;
     sink.send(Event::Connected(connected));
     // The connection stays while the first packets may still not come:
     // without them, the session goes on over it.

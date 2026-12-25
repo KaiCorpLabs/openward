@@ -241,6 +241,7 @@ pub struct ReconnectingView {
     pub reason: FailureView,
 }
 
+#[frb(non_opaque)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConnectedView {
     /// Account actually used by the connection; not mutable saved settings.
@@ -250,6 +251,10 @@ pub struct ConnectedView {
     pub protocol: super::vault::ProtocolKind,
     /// The shell goes over Mosh (SSH only started it).
     pub mosh: bool,
+    /// The server can use this computer's agent, and so the user's keys,
+    /// while the shell is open.
+    #[frb(default = "false")]
+    pub agent_forward: bool,
     pub host: String,
     pub port: u16,
     pub kex: String,
@@ -699,6 +704,7 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
             user,
             protocol,
             mosh,
+            agent_forward,
             host,
             port,
             kex,
@@ -720,6 +726,7 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
                 user,
                 protocol: super::vault::ProtocolKind::of(protocol),
                 mosh,
+                agent_forward,
                 host,
                 port,
                 kex,
@@ -1405,12 +1412,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn connected_view_preserves_the_effective_account_and_unknown_accounts() {
-        for user in [Some("ops"), Some("root"), None] {
+    fn connected_view_preserves_the_effective_account_and_the_forwarded_agent() {
+        for (user, agent_forward) in [(Some("ops"), true), (Some("root"), false), (None, false)] {
             let event = Event::Connected(Connected {
                 user: user.map(str::to_owned),
                 protocol: openward_app::events::Protocol::Ssh,
                 mosh: false,
+                agent_forward,
                 host: "server.example".into(),
                 port: 22,
                 kex: String::new(),
@@ -1422,7 +1430,9 @@ mod tests {
                 hops: 1,
                 connect_ms: 0.0,
             });
-            assert_eq!(event_view(event).connected.unwrap().user.as_deref(), user);
+            let view = event_view(event).connected.unwrap();
+            assert_eq!(view.user.as_deref(), user);
+            assert_eq!(view.agent_forward, agent_forward);
         }
     }
 }

@@ -409,6 +409,9 @@ class ImportPreview {
   /// Tunnels (its forwards) it would bring that are not in OpenWard yet.
   final int tunnels;
 
+  /// It would forward the agent: its server could use the user's keys.
+  final bool agentForward;
+
   const ImportPreview({
     required this.alias,
     required this.address,
@@ -417,6 +420,7 @@ class ImportPreview {
     required this.jumps,
     required this.existing,
     required this.tunnels,
+    this.agentForward = false,
   });
 
   @override
@@ -427,7 +431,8 @@ class ImportPreview {
       port.hashCode ^
       jumps.hashCode ^
       existing.hashCode ^
-      tunnels.hashCode;
+      tunnels.hashCode ^
+      agentForward.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -440,7 +445,8 @@ class ImportPreview {
           port == other.port &&
           jumps == other.jumps &&
           existing == other.existing &&
-          tunnels == other.tunnels;
+          tunnels == other.tunnels &&
+          agentForward == other.agentForward;
 }
 
 class ImportReport {
@@ -448,6 +454,9 @@ class ImportReport {
   final int created;
   final int skipped;
   final int tunnels;
+
+  /// Of those created, the hosts that forward the agent.
+  final int agentForwards;
   final List<ImportWarning> warnings;
 
   const ImportReport({
@@ -455,6 +464,7 @@ class ImportReport {
     required this.created,
     required this.skipped,
     required this.tunnels,
+    this.agentForwards = 0,
     required this.warnings,
   });
 
@@ -464,6 +474,7 @@ class ImportReport {
       created.hashCode ^
       skipped.hashCode ^
       tunnels.hashCode ^
+      agentForwards.hashCode ^
       warnings.hashCode;
 
   @override
@@ -475,6 +486,7 @@ class ImportReport {
           created == other.created &&
           skipped == other.skipped &&
           tunnels == other.tunnels &&
+          agentForwards == other.agentForwards &&
           warnings == other.warnings;
 }
 

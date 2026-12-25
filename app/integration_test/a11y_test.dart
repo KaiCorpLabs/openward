@@ -662,9 +662,8 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
         termiusKey: List.filled(32, 0x42),
         termiusConfirmed: true,
       );
-      unawaited(
-        showProgramPreview(sidebar, app.previewProgram(data: termius.data!)),
-      );
+      final preview = await app.previewProgram(data: termius.data!);
+      unawaited(showProgramPreview(sidebar, preview));
       await audit('import: what comes');
       await close();
 

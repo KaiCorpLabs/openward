@@ -5568,15 +5568,16 @@ fn wire__crate__api__app__OpenWard_prepared_recovery_qr_impl(
     )
 }
 fn wire__crate__api__app__OpenWard_preview_program_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "OpenWard_preview_program",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -5595,31 +5596,35 @@ fn wire__crate__api__app__OpenWard_preview_program_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProgramData>,
             >>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::vault::VaultError>((move || {
-                let mut api_that_guard = None;
-                let mut api_data_guard = None;
-                let decode_indices_ =
-                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_that, 0, false,
-                        ),
-                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                            &api_data, 1, false,
-                        ),
-                    ]);
-                for i in decode_indices_ {
-                    match i {
-                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                        1 => api_data_guard = Some(api_data.lockable_decode_sync_ref()),
-                        _ => unreachable!(),
+            move |context| {
+                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                    let mut api_that_guard = None;
+                    let mut api_data_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_data, 1, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            1 => api_data_guard = Some(api_data.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
                     }
-                }
-                let api_that_guard = api_that_guard.unwrap();
-                let api_data_guard = api_data_guard.unwrap();
-                let output_ok =
-                    crate::api::app::OpenWard::preview_program(&*api_that_guard, &*api_data_guard)?;
-                std::result::Result::Ok(output_ok)
-            })())
+                    let api_that_guard = api_that_guard.unwrap();
+                    let api_data_guard = api_data_guard.unwrap();
+                    let output_ok = crate::api::app::OpenWard::preview_program(
+                        &*api_that_guard,
+                        &*api_data_guard,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -12715,6 +12720,7 @@ impl SseDecode for crate::api::session::ConnectedView {
         let mut var_user = <Option<String>>::sse_decode(deserializer);
         let mut var_protocol = <crate::api::vault::ProtocolKind>::sse_decode(deserializer);
         let mut var_mosh = <bool>::sse_decode(deserializer);
+        let mut var_agentForward = <bool>::sse_decode(deserializer);
         let mut var_host = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
         let mut var_kex = <String>::sse_decode(deserializer);
@@ -12730,6 +12736,7 @@ impl SseDecode for crate::api::session::ConnectedView {
             user: var_user,
             protocol: var_protocol,
             mosh: var_mosh,
+            agent_forward: var_agentForward,
             host: var_host,
             port: var_port,
             kex: var_kex,
@@ -13292,6 +13299,7 @@ impl SseDecode for crate::api::vault::ImportPreview {
         let mut var_jumps = <Vec<String>>::sse_decode(deserializer);
         let mut var_existing = <bool>::sse_decode(deserializer);
         let mut var_tunnels = <u32>::sse_decode(deserializer);
+        let mut var_agentForward = <bool>::sse_decode(deserializer);
         return crate::api::vault::ImportPreview {
             alias: var_alias,
             address: var_address,
@@ -13300,6 +13308,7 @@ impl SseDecode for crate::api::vault::ImportPreview {
             jumps: var_jumps,
             existing: var_existing,
             tunnels: var_tunnels,
+            agent_forward: var_agentForward,
         };
     }
 }
@@ -13311,12 +13320,14 @@ impl SseDecode for crate::api::vault::ImportReport {
         let mut var_created = <u32>::sse_decode(deserializer);
         let mut var_skipped = <u32>::sse_decode(deserializer);
         let mut var_tunnels = <u32>::sse_decode(deserializer);
+        let mut var_agentForwards = <u32>::sse_decode(deserializer);
         let mut var_warnings = <Vec<crate::api::vault::ImportWarning>>::sse_decode(deserializer);
         return crate::api::vault::ImportReport {
             group_id: var_groupId,
             created: var_created,
             skipped: var_skipped,
             tunnels: var_tunnels,
+            agent_forwards: var_agentForwards,
             warnings: var_warnings,
         };
     }
@@ -16943,6 +16954,9 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
+        106 => {
+            wire__crate__api__app__OpenWard_preview_program_impl(port, ptr, rust_vec_len, data_len)
+        }
         107 => wire__crate__api__app__OpenWard_preview_ssh_config_impl(
             port,
             ptr,
@@ -17168,7 +17182,6 @@ fn pde_ffi_dispatcher_sync_impl(
         90 => wire__crate__api__app__OpenWard_native_protection_impl(ptr, rust_vec_len, data_len),
         101 => wire__crate__api__app__OpenWard_pause_transfer_impl(ptr, rust_vec_len, data_len),
         102 => wire__crate__api__app__OpenWard_pause_transfers_impl(ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__app__OpenWard_preview_program_impl(ptr, rust_vec_len, data_len),
         109 => wire__crate__api__app__OpenWard_previous_vaults_impl(ptr, rust_vec_len, data_len),
         112 => {
             wire__crate__api__app__OpenWard_read_local_document_impl(ptr, rust_vec_len, data_len)
@@ -17651,6 +17664,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::ConnectedView {
             self.user.into_into_dart().into_dart(),
             self.protocol.into_into_dart().into_dart(),
             self.mosh.into_into_dart().into_dart(),
+            self.agent_forward.into_into_dart().into_dart(),
             self.host.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
             self.kex.into_into_dart().into_dart(),
@@ -18325,6 +18339,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::ImportPreview {
             self.jumps.into_into_dart().into_dart(),
             self.existing.into_into_dart().into_dart(),
             self.tunnels.into_into_dart().into_dart(),
+            self.agent_forward.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -18348,6 +18363,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::ImportReport {
             self.created.into_into_dart().into_dart(),
             self.skipped.into_into_dart().into_dart(),
             self.tunnels.into_into_dart().into_dart(),
+            self.agent_forwards.into_into_dart().into_dart(),
             self.warnings.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -21451,6 +21467,7 @@ impl SseEncode for crate::api::session::ConnectedView {
         <Option<String>>::sse_encode(self.user, serializer);
         <crate::api::vault::ProtocolKind>::sse_encode(self.protocol, serializer);
         <bool>::sse_encode(self.mosh, serializer);
+        <bool>::sse_encode(self.agent_forward, serializer);
         <String>::sse_encode(self.host, serializer);
         <u16>::sse_encode(self.port, serializer);
         <String>::sse_encode(self.kex, serializer);
@@ -21903,6 +21920,7 @@ impl SseEncode for crate::api::vault::ImportPreview {
         <Vec<String>>::sse_encode(self.jumps, serializer);
         <bool>::sse_encode(self.existing, serializer);
         <u32>::sse_encode(self.tunnels, serializer);
+        <bool>::sse_encode(self.agent_forward, serializer);
     }
 }
 
@@ -21913,6 +21931,7 @@ impl SseEncode for crate::api::vault::ImportReport {
         <u32>::sse_encode(self.created, serializer);
         <u32>::sse_encode(self.skipped, serializer);
         <u32>::sse_encode(self.tunnels, serializer);
+        <u32>::sse_encode(self.agent_forwards, serializer);
         <Vec<crate::api::vault::ImportWarning>>::sse_encode(self.warnings, serializer);
     }
 }

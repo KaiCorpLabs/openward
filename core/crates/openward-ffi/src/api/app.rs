@@ -621,6 +621,7 @@ impl OpenWard {
                     jumps: p.jumps,
                     existing: p.existing,
                     tunnels: p.tunnels as u32,
+                    agent_forward: p.agent_forward,
                 })
                 .collect()
         })
@@ -645,6 +646,7 @@ impl OpenWard {
                 created: report.created as u32,
                 skipped: report.skipped as u32,
                 tunnels: report.tunnels as u32,
+                agent_forwards: report.agent_forwards as u32,
                 warnings: report.warnings.into_iter().map(warning).collect(),
             })
         })?

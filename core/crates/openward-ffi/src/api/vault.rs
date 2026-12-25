@@ -1085,6 +1085,7 @@ pub struct ImportWarning {
 }
 
 /// One alias as an import would bring it.
+#[frb(non_opaque)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportPreview {
     pub alias: String,
@@ -1098,14 +1099,21 @@ pub struct ImportPreview {
     pub existing: bool,
     /// Tunnels (its forwards) it would bring that are not in OpenWard yet.
     pub tunnels: u32,
+    /// It would forward the agent: its server could use the user's keys.
+    #[frb(default = "false")]
+    pub agent_forward: bool,
 }
 
+#[frb(non_opaque)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportReport {
     pub group_id: String,
     pub created: u32,
     pub skipped: u32,
     pub tunnels: u32,
+    /// Of those created, the hosts that forward the agent.
+    #[frb(default = "0")]
+    pub agent_forwards: u32,
     pub warnings: Vec<ImportWarning>,
 }
 

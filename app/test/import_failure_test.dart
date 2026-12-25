@@ -38,13 +38,16 @@ ProgramItem _item(String label, {String? unsupported}) => ProgramItem(
 );
 
 class _Core extends FakeOpenWard {
-  _Core({this.termius = false, this.failure});
+  _Core({this.termius = false, this.failure, this.previewFails});
 
   /// What is there is Termius's.
   final bool termius;
 
   /// Why it cannot be read, asked or not.
   final ReadFailure? failure;
+
+  /// What stops the preview of what was read.
+  final Exception? previewFails;
 
   final data = _Data();
 
@@ -76,23 +79,26 @@ class _Core extends FakeOpenWard {
   }
 
   @override
-  ProgramPreview previewProgram({required ProgramData data}) => ProgramPreview(
-    program: ProgramKind.putty,
-    items: [
-      _item('web-1'),
-      _item('web-2'),
-      _item('colores', unsupported: noAddress),
-    ],
-    identities: 0,
-    newIdentities: 0,
-    newTunnels: 0,
-    newSnippets: 0,
-    newKnownHosts: 0,
-    keys: const [],
-    warnings: const [],
-    passwords: 0,
-    passphrases: 0,
-  );
+  Future<ProgramPreview> previewProgram({required ProgramData data}) async {
+    if (previewFails case final why?) throw why;
+    return ProgramPreview(
+      program: ProgramKind.putty,
+      items: [
+        _item('web-1'),
+        _item('web-2'),
+        _item('colores', unsupported: noAddress),
+      ],
+      identities: 0,
+      newIdentities: 0,
+      newTunnels: 0,
+      newSnippets: 0,
+      newKnownHosts: 0,
+      keys: const [],
+      warnings: const [],
+      passwords: 0,
+      passphrases: 0,
+    );
+  }
 
   @override
   Future<ProgramReport> importProgramSelection({
@@ -117,32 +123,37 @@ const _refused = ProgramImportError(
   message: '«web-2»: a host needs a label and an address',
 );
 
-ProgramReport _report(int hosts) => ProgramReport(
-  hosts: hosts,
-  groups: 1,
-  identities: 0,
-  tunnels: 0,
-  snippets: 0,
-  knownHosts: 0,
-  skipped: 0,
-  savedKeys: const [],
-  exposedKeys: const [],
-  withoutKey: const [],
-  warnings: const [],
-);
+ProgramReport _report(int hosts, {List<String> savedKeys = const []}) =>
+    ProgramReport(
+      hosts: hosts,
+      groups: 1,
+      identities: 0,
+      tunnels: 0,
+      snippets: 0,
+      knownHosts: 0,
+      skipped: 0,
+      savedKeys: savedKeys,
+      exposedKeys: const [],
+      withoutKey: const [],
+      warnings: const [],
+    );
 
 void main() {
   final es = lookupAppLocalizations(const Locale('es'));
 
+  /// Of the last one opened.
+  late ProviderContainer container;
+
   Future<(_Core, Future<void>)> open(
     WidgetTester tester, [
     _Core? given,
+    ProgramKind? program,
   ]) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final core = given ?? _Core();
-    final container = fakeContainer(core);
+    container = fakeContainer(core);
     late BuildContext root;
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -163,7 +174,12 @@ void main() {
         ),
       ),
     );
-    final done = importFromProgram(root, container, path: '/tmp/putty.reg');
+    final done = importFromProgram(
+      root,
+      container,
+      path: '/tmp/putty.reg',
+      program: program,
+    );
     await tester.pumpAndSettle();
     return (core, done);
   }
@@ -261,6 +277,21 @@ void main() {
     await tester.tap(find.text(es.cancel));
     await tester.pumpAndSettle();
     await done;
+    expect(core.data.disposed, 1);
+  });
+
+  testWidgets('a preview that fails is told, and what was read goes', (
+    tester,
+  ) async {
+    final core = _Core(
+      previewFails: const VaultError(
+        kind: VaultErrorKind.locked,
+        message: 'locked',
+      ),
+    );
+    final (_, done) = await open(tester, core);
+    await done;
+    expect(find.byType(EditorFrame), findsNothing);
     expect(core.data.disposed, 1);
   });
 

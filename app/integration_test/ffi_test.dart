@@ -1072,7 +1072,7 @@ Host db
     final read = await app.readProgram(path: csv.path, termiusConfirmed: false);
     final data = read.data!;
     expect(data.program, ProgramKind.csv);
-    final preview = app.previewProgram(data: data);
+    final preview = await app.previewProgram(data: data);
     final hosts = [
       for (final i in preview.items)
         if (!i.isGroup) i,
@@ -1094,12 +1094,9 @@ Host db
       path: csv.path,
       termiusConfirmed: false,
     );
+    final seen = await app.previewProgram(data: again.data!);
     expect(
-      app
-          .previewProgram(data: again.data!)
-          .items
-          .where((i) => !i.isGroup)
-          .every((i) => i.existing),
+      seen.items.where((i) => !i.isGroup).every((i) => i.existing),
       isTrue,
     );
   });

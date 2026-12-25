@@ -1086,6 +1086,57 @@ fn an_agent_that_will_not_sign_is_passed_over() {
     assert_eq!(prompts.len(), 1, "{prompts:?}");
 }
 
+/// Gives `host` an agent of the test's own, forwarded to it or not.
+#[cfg(unix)]
+fn with_agent(f: &Fixture, host: ItemId, forward: bool) {
+    let socket = f._dir.path().join("agent.sock");
+    if !socket.exists() {
+        test_agent(&socket, vec![], false);
+    }
+    let mut vault = f.app.vault();
+    let Data::Host(mut h) = vault.get(host).unwrap().body.data.clone() else {
+        unreachable!()
+    };
+    h.settings.agent = Some(Agent::Socket(socket.display().to_string()));
+    h.settings.agent_forward = Some(forward);
+    vault.update(host, 1, Data::Host(h)).unwrap();
+}
+
+/// A session says whether its server can use the agent, and that is what
+/// the server finds.
+#[cfg(unix)]
+#[test]
+fn a_session_says_whether_the_agent_goes_with_it() {
+    let f = Fixture::new(servers!());
+    for forward in [true, false] {
+        let host = bastion_host(&f, None);
+        with_agent(&f, host, forward);
+        let (term, rx) = f.connect(host, |_| Answer::Cancel);
+        let (connected, _) = first_shell(&rx);
+        assert_eq!(connected.agent_forward, forward);
+        term.text("echo \"agent:${SSH_AUTH_SOCK:+here}.\"\n");
+        wait_for(&term, if forward { "agent:here." } else { "agent:." });
+    }
+}
+
+/// Mosh does not carry the agent; the shell over SSH that follows when it
+/// cannot be used does.
+#[cfg(unix)]
+#[test]
+fn over_mosh_the_agent_does_not_go() {
+    let f = Fixture::new(servers!());
+    if !has_mosh_client() {
+        return eprintln!("skipped: no mosh-client here");
+    }
+    let host = mosh_host(&f, "s2-openssh-9.2", 22092);
+    with_agent(&f, host, true);
+    let (_term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (over_mosh, _) = first_shell(&rx);
+    assert!(over_mosh.mosh && !over_mosh.agent_forward);
+    let (over_ssh, _) = first_shell(&rx);
+    assert!(!over_ssh.mosh && over_ssh.agent_forward);
+}
+
 /// A server that hangs up after too many keys (`MaxAuthTries`) failed the
 /// login: no network failure, to be tried again offering them all.
 #[cfg(unix)]
