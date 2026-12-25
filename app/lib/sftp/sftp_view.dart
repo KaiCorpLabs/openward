@@ -44,10 +44,14 @@ double _rowHeightIn(BuildContext context) =>
 
 /// What is dragged from one side to the other.
 class FileDrag {
-  const FileDrag(this.from, this.paths);
+  FileDrag(this.from, List<String> Function() paths) : _paths = paths;
 
   final Side from;
-  final List<String> paths;
+  final List<String> Function() _paths;
+
+  /// Worked out once, as the drag starts: every row on view has its own
+  /// ready, and the selection may be thousands.
+  late final List<String> paths = _paths();
 }
 
 class SftpView extends StatefulWidget {
@@ -232,7 +236,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   void _ensureVisible() {
     final name = _pane.cursor;
     if (name == null || !_scroll.hasClients) return;
-    final i = _pane.visible.indexWhere((e) => e.name == name);
+    final i = _pane.indexOf(name);
     if (i < 0) return;
     final row = _rowHeightIn(context);
     final top = i * row;
@@ -1137,6 +1141,28 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
   }
 
+  FileDrag _dragOf(List<FileEntry> entries) {
+    final dir = _pane.path;
+    return FileDrag(
+      widget.side,
+      () => [for (final e in entries) _at(dir, e.name)],
+    );
+  }
+
+  /// The drag of all that is selected, the same for each of its rows.
+  FileDrag _dragSelection() {
+    final entries = _pane.selection;
+    if (_selectionDrag case (final of, final dir, final drag)
+        when identical(of, entries) && dir == _pane.path) {
+      return drag;
+    }
+    final drag = _dragOf(entries);
+    _selectionDrag = (entries, _pane.path, drag);
+    return drag;
+  }
+
+  (List<FileEntry>, String, FileDrag)? _selectionDrag;
+
   Widget _row(FileEntry e) {
     final ow = context.ow;
     final c = ow.colors;
@@ -1228,9 +1254,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         ],
       ),
     );
-    final paths = selected
-        ? [for (final s in pane.selection) pane.pathOf(s.name)]
-        : [pane.pathOf(e.name)];
+    final drag = selected ? _dragSelection() : _dragOf([e]);
     return Listener(
       key: ValueKey('${widget.side.name}.row.${e.name}'),
       onPointerDown: (d) => _pointerDown(e, d),
@@ -1247,10 +1271,16 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         // Nothing else here wants the press: a plain Draggable would take
         // it at once and flash its badge on every click.
         child: MoveDraggable<FileDrag>(
-          data: FileDrag(widget.side, paths),
+          data: drag,
           dragAnchorStrategy: pointerDragAnchorStrategy,
-          onDragStarted: pane.keepSelection,
-          feedback: _DragBadge(count: paths.length, name: e.shownName),
+          onDragStarted: () {
+            drag.paths;
+            pane.keepSelection();
+          },
+          feedback: _DragBadge(
+            count: selected ? pane.selection.length : 1,
+            name: e.shownName,
+          ),
           child: row,
         ),
       ),

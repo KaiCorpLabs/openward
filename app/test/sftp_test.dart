@@ -186,6 +186,53 @@ void main() {
     },
   );
 
+  /// A letter in the filter goes over what is in order; it does not sort
+  /// the folder again. The times are printed: they are what the finding was
+  /// about, and no limit in them would hold on every machine.
+  test('the order is worked out once, not per letter', () async {
+    for (final n in [10000, 50000]) {
+      final pane = FilePane(
+        Side.remote,
+        FakeFiles({
+          '/big': [
+            for (var i = 0; i < n; i++)
+              entry('file-${(i * 7919) % n}.log', size: i),
+          ],
+        }),
+      );
+      await pane.open('/big');
+      Duration time(void Function() work) {
+        final watch = Stopwatch()..start();
+        work();
+        return watch.elapsed;
+      }
+
+      final first = time(() => pane.visible);
+      final letters = time(() {
+        for (var i = 1; i <= 10; i++) {
+          pane.setFilter('file-9.log'.substring(0, i));
+          pane.visible;
+        }
+      });
+      expect(pane.visible.single.name, 'file-9.log');
+      pane.setFilter('');
+      pane.selectAll();
+      final keys = time(() {
+        for (var i = 0; i < 100; i++) {
+          pane.moveCursor(1);
+          pane.selection;
+        }
+      });
+      debugPrint(
+        '$n files: sorted in ${first.inMilliseconds} ms, ten letters in '
+        '${letters.inMilliseconds} ms, 100 arrows in ${keys.inMilliseconds} '
+        'ms',
+      );
+      expect(letters, lessThan(first));
+      expect(keys, lessThan(first));
+    }
+  });
+
   /// Open a slow folder, then a quick one: when the slow one answers, the
   /// view stays on the quick one.
   test('a folder that answers late does not take the view back', () async {
@@ -287,6 +334,32 @@ void main() {
       expect(pane.selected, {'Alpha.txt', 'beta.log'});
       pane.selectAll();
       expect(pane.selected.length, 5);
+    });
+
+    test('the selection is of what shows, in its order', () {
+      pane.toggleHidden();
+      pane.selectAll();
+      expect([for (final e in pane.selection) e.name], names());
+      expect(pane.selection, hasLength(6));
+      // Filtered out, they are not copied or deleted; back, they are.
+      pane.setFilter('txt');
+      expect(
+        [for (final e in pane.selection) e.name],
+        ['Alpha.txt', 'zeta.txt'],
+      );
+      expect(pane.indexOf('zeta.txt'), 1);
+      expect(pane.indexOf('.env'), -1);
+      pane.setFilter('');
+      pane.toggleHidden();
+      expect(pane.selection, hasLength(5));
+      pane.sort(SortBy.size);
+      expect([for (final e in pane.selection) e.name], names());
+      expect(pane.indexOf('zeta.txt'), names().indexOf('zeta.txt'));
+      // A range from a row that no longer shows is a click.
+      pane.click('beta.log');
+      pane.setFilter('txt');
+      pane.click('zeta.txt', range: true);
+      expect(pane.selected, {'zeta.txt'});
     });
 
     test('a press within the selection keeps it until released', () {

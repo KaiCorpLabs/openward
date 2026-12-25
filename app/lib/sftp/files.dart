@@ -1,5 +1,6 @@
 import 'dart:collection';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -177,19 +178,43 @@ class FilePane extends ChangeNotifier {
 
   /// What shows, after the filter and the hidden files, sorted with folders
   /// first. Worked out again only when the listing or how it shows changes:
-  /// rows, keys and the footer ask for it many times a frame.
+  /// rows, keys and the footer ask for it many times a frame. A letter in
+  /// the filter goes over what is already in order.
   List<FileEntry> get visible {
-    final key = (entries, filter, showHidden, sortBy, ascending);
+    final all = _inOrder;
+    final key = (filter, showHidden);
     final cached = _visible;
-    if (cached != null && key == _visibleOf) return cached;
+    if (cached != null && identical(all, _visibleFrom) && key == _visibleAs) {
+      return cached;
+    }
     final f = filter.toLowerCase();
-    final out = [
-      for (final e in entries)
+    _visibleFrom = all;
+    _visibleAs = key;
+    _rowsByName = null;
+    return _visible = [
+      for (final e in all)
         if ((showHidden || !e.hidden) &&
             (f.isEmpty || e.name.toLowerCase().contains(f)))
           e,
     ];
-    final names = {for (final e in out) e.name: NaturalName(e.name)};
+  }
+
+  List<FileEntry>? _visible;
+  List<FileEntry>? _visibleFrom;
+  Object? _visibleAs;
+
+  /// Every entry, sorted. The names, split once per listing, are most of
+  /// the work: another order keeps them.
+  List<FileEntry> get _inOrder {
+    final key = (sortBy, ascending);
+    final listed = identical(entries, _sortedFrom);
+    final cached = _sorted;
+    if (cached != null && listed && key == _sortedAs) return cached;
+    if (!listed) {
+      _sortedFrom = entries;
+      _names = {for (final e in entries) e.name: NaturalName(e.name)};
+    }
+    final names = _names;
     int byName(FileEntry a, FileEntry b) =>
         names[a.name]!.compareTo(names[b.name]!);
     int by(FileEntry a, FileEntry b) => switch (sortBy) {
@@ -197,18 +222,31 @@ class FilePane extends ChangeNotifier {
       SortBy.size => a.size.compareTo(b.size),
       SortBy.modified => (a.modified ?? 0).compareTo(b.modified ?? 0),
     };
-    out.sort((a, b) {
-      if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
-      final c = by(a, b);
-      final r = ascending ? c : -c;
-      return r != 0 ? r : byName(a, b);
-    });
-    _visibleOf = key;
-    return _visible = out;
+    _sortedAs = key;
+    return _sorted = [...entries]
+      ..sort((a, b) {
+        if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
+        final c = by(a, b);
+        final r = ascending ? c : -c;
+        return r != 0 ? r : byName(a, b);
+      });
   }
 
-  List<FileEntry>? _visible;
-  Object? _visibleOf;
+  List<FileEntry>? _sorted;
+  List<FileEntry>? _sortedFrom;
+  Object? _sortedAs;
+  Map<String, NaturalName> _names = const {};
+
+  /// The row of `name` among the [visible]; -1 if it does not show.
+  int indexOf(String name) {
+    final shown = visible;
+    final rows = _rowsByName ??= {
+      for (var i = 0; i < shown.length; i++) shown[i].name: i,
+    };
+    return rows[name] ?? -1;
+  }
+
+  Map<String, int>? _rowsByName;
 
   /// The selected entries, in the order they show.
   List<FileEntry> get selection {
@@ -221,10 +259,11 @@ class FilePane extends ChangeNotifier {
     }
     _selectionOf = shown;
     _selectionVersion = selected.version;
-    return _selection = [
-      for (final e in shown)
-        if (selected.contains(e.name)) e,
-    ];
+    final rows = [
+      for (final name in selected)
+        if (indexOf(name) case final i when i >= 0) i,
+    ]..sort();
+    return _selection = [for (final i in rows) shown[i]];
   }
 
   List<FileEntry>? _selection;
@@ -324,13 +363,14 @@ class FilePane extends ChangeNotifier {
 
   /// A click: just this row, or toggled (⌘), or a range from the last (⇧).
   void click(String name, {bool toggle = false, bool range = false}) {
-    final names = [for (final e in visible) e.name];
     final anchor = _anchor;
-    if (range && anchor != null && names.contains(anchor)) {
-      final a = names.indexOf(anchor), b = names.indexOf(name);
+    final a = range && anchor != null ? indexOf(anchor) : -1;
+    final b = a < 0 ? -1 : indexOf(name);
+    if (b >= 0) {
+      final rows = visible.getRange(math.min(a, b), math.max(a, b) + 1);
       selected
         ..clear()
-        ..addAll(names.sublist(a < b ? a : b, (a < b ? b : a) + 1));
+        ..addAll([for (final e in rows) e.name]);
     } else if (toggle) {
       if (!selected.remove(name)) selected.add(name);
       _anchor = name;
@@ -373,14 +413,16 @@ class FilePane extends ChangeNotifier {
 
   /// Arrow keys: moves the keyboard row, extending the selection with ⇧.
   void moveCursor(int delta, {bool extend = false}) {
-    final names = [for (final e in visible) e.name];
-    if (names.isEmpty) return;
-    final at = cursor == null ? -1 : names.indexOf(cursor!);
-    final next = at < 0
-        ? (delta > 0 ? 0 : names.length - 1)
-        : (at + delta).clamp(0, names.length - 1);
-    click(names[next], range: extend);
-    if (!extend) _anchor = names[next];
+    final last = visible.length - 1;
+    if (last < 0) return;
+    final at = switch (cursor) {
+      final name? => indexOf(name),
+      null => -1,
+    };
+    final next = at < 0 ? (delta > 0 ? 0 : last) : (at + delta).clamp(0, last);
+    final name = visible[next].name;
+    click(name, range: extend);
+    if (!extend) _anchor = name;
   }
 
   void selectAll() {
