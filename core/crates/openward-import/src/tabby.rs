@@ -12,8 +12,7 @@ use std::path::{Path, PathBuf};
 use openward_proto::{
     FlowControl, ForwardKind, Parity, Protocol, Proxy, ProxyServer, SerialLine, Settings,
 };
-use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser};
-use yaml_rust2::scanner::Marker;
+use yaml_rust2::parser::{Event, Parser};
 use yaml_rust2::{Yaml, YamlLoader};
 
 use crate::bundle::{Bundle, Group, Host, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind};
@@ -41,57 +40,80 @@ pub fn sniff(text: &str) -> bool {
 
 /// The most nodes a configuration may have, aliases expanded.
 const MAX_NODES: u64 = 1_000_000;
+/// How deep a configuration may nest; Tabby's own goes six levels down.
+const MAX_DEPTH: usize = 64;
 
-/// How many nodes the YAML loader would build. It copies what an alias
-/// points to, so a few lines of aliases of aliases can stand for billions:
-/// counted from the events first, in one pass.
-fn expanded_nodes(text: &str) -> Result<u64, String> {
-    #[derive(Default)]
-    struct Count {
-        nodes: u64,
-        open: Vec<(usize, u64)>,
-        anchored: HashMap<usize, u64>,
+/// Checks that the file is not made to exhaust the app, before the YAML
+/// loader sees it: how many nodes it would build, or why it is refused.
+///
+/// The loader calls itself at every level, and copies what an alias points
+/// to: a line of `- - - …` can run out of stack, and a few lines of aliases
+/// of aliases stand for billions of nodes. So both are counted from the
+/// parser's events, which come one by one.
+fn check(text: &str) -> Result<u64, String> {
+    /// A sequence or mapping not closed yet.
+    struct Open {
+        anchor: usize,
+        /// The nodes before it.
+        before: u64,
+        /// The levels inside it so far.
+        levels: usize,
     }
-    impl MarkedEventReceiver for Count {
-        fn on_event(&mut self, ev: Event, _: Marker) {
-            match ev {
-                Event::Scalar(_, _, anchor, _) => {
-                    self.nodes += 1;
-                    if anchor > 0 {
-                        self.anchored.insert(anchor, 1);
-                    }
+    let mut parser = Parser::new_from_str(text);
+    let mut nodes: u64 = 0;
+    let mut open: Vec<Open> = Vec::new();
+    // What each anchor stands for: its nodes and its levels.
+    let mut anchored: HashMap<usize, (u64, usize)> = HashMap::new();
+    loop {
+        // The levels it has below the ones still open.
+        let levels = match parser.next_token().map_err(|e| e.to_string())?.0 {
+            Event::StreamEnd => return Ok(nodes),
+            Event::Scalar(_, _, anchor, _) => {
+                nodes += 1;
+                if anchor > 0 {
+                    anchored.insert(anchor, (1, 0));
                 }
-                Event::SequenceStart(anchor, _) | Event::MappingStart(anchor, _) => {
-                    self.open.push((anchor, self.nodes));
-                    self.nodes += 1;
-                }
-                Event::SequenceEnd | Event::MappingEnd => {
-                    if let Some((anchor, start)) = self.open.pop()
-                        && anchor > 0
-                    {
-                        self.anchored.insert(anchor, self.nodes - start);
-                    }
-                }
-                Event::Alias(id) => {
-                    let size = self.anchored.get(&id).copied().unwrap_or(1);
-                    self.nodes = self.nodes.saturating_add(size);
-                }
-                _ => {}
+                0
             }
+            Event::SequenceStart(anchor, _) | Event::MappingStart(anchor, _) => {
+                open.push(Open {
+                    anchor,
+                    before: nodes,
+                    levels: 0,
+                });
+                nodes += 1;
+                0
+            }
+            Event::SequenceEnd | Event::MappingEnd => {
+                let Some(closed) = open.pop() else { continue };
+                let levels = closed.levels + 1;
+                if closed.anchor > 0 {
+                    anchored.insert(closed.anchor, (nodes - closed.before, levels));
+                }
+                levels
+            }
+            Event::Alias(id) => {
+                let (size, levels) = anchored.get(&id).copied().unwrap_or((1, 0));
+                nodes = nodes.saturating_add(size);
+                levels
+            }
+            _ => 0,
+        };
+        if open.len() + levels > MAX_DEPTH {
+            return Err("nested too deep".into());
+        }
+        if nodes > MAX_NODES {
+            return Err("too many nodes once its aliases are expanded".into());
+        }
+        if let Some(parent) = open.last_mut() {
+            parent.levels = parent.levels.max(levels);
         }
     }
-    let mut count = Count::default();
-    Parser::new_from_str(text)
-        .load(&mut count, true)
-        .map_err(|e| e.to_string())?;
-    Ok(count.nodes)
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
     let text = text::decode(bytes);
-    if expanded_nodes(&text)? > MAX_NODES {
-        return Err("too many nodes once its aliases are expanded".into());
-    }
+    check(&text)?;
     let docs = YamlLoader::load_from_str(&text).map_err(|e| e.to_string())?;
     let doc = docs.first().ok_or("an empty file")?;
     if doc["encrypted"].as_bool() == Some(true) {
@@ -348,13 +370,39 @@ mod tests {
             bomb.push_str(&format!("{name}: &{name} [{refs}]\n"));
         }
         bomb.push_str("profiles: []\nversion: 1\n");
-        assert!(expanded_nodes(&bomb).unwrap() > MAX_NODES);
         let err = parse(bomb.as_bytes()).unwrap_err();
         assert!(err.contains("aliases"), "{err}");
 
         let fine = "base: &base {type: ssh}\nprofiles:\n  - <<: *base\n    name: a\n  - name: b\n    options: *base\nversion: 1\n";
-        assert!(expanded_nodes(fine).unwrap() < 40);
+        assert!(check(fine).unwrap() < 40);
         assert!(parse(fine.as_bytes()).is_ok());
+    }
+
+    /// The levels an alias brings count too: a few lines of them nest as
+    /// deep as anyone likes.
+    #[test]
+    fn nesting_has_a_limit() {
+        let nested = |n: usize, inside: &str| format!("{}{inside}{}", "[".repeat(n), "]".repeat(n));
+        // Inside the mapping, which is the first level.
+        let at = |n: usize| format!("profiles: {}\nversion: 1\n", nested(n - 1, "a"));
+        assert!(parse(at(MAX_DEPTH).as_bytes()).is_ok());
+        let err = parse(at(MAX_DEPTH + 1).as_bytes()).unwrap_err();
+        assert!(err.contains("deep"), "{err}");
+        // As blocks, and closed again before the next.
+        let block = |n: usize| {
+            let one = format!("  - {}a\n", "- ".repeat(n - 2));
+            format!("profiles:\n{}version: 1\n", one.repeat(3))
+        };
+        assert!(parse(block(MAX_DEPTH).as_bytes()).is_ok());
+        assert!(parse(block(MAX_DEPTH + 1).as_bytes()).is_err());
+
+        let aliases = |n: usize| {
+            let (first, second) = (nested(n, "x"), nested(n, "*a"));
+            format!("a: &a {first}\nb: &b {second}\nprofiles: *b\nversion: 1\n")
+        };
+        assert!(parse(aliases(30).as_bytes()).is_ok());
+        let err = parse(aliases(40).as_bytes()).unwrap_err();
+        assert!(err.contains("deep"), "{err}");
     }
 
     const CONFIG: &str = r#"version: 8
