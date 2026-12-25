@@ -106,13 +106,15 @@ fn deep_nesting_does_not_overflow() {
         "]".repeat(deep)
     );
     let _ = tabby::parse(yaml.as_bytes());
-    let yaml = format!(
-        "profiles:\n{}",
-        (0..deep)
-            .map(|i| format!("{}- a\n", " ".repeat(i % 2000)))
-            .collect::<String>()
-    );
-    let _ = tabby::parse(yaml.as_bytes());
+    // In a line, on its own line, and as the key of a key of a key: a
+    // block opens at each mark, with nothing to stop it.
+    for yaml in [
+        format!("profiles: {}a\nversion: 1\n", "- ".repeat(deep)),
+        format!("profiles:\n{}a\nversion: 1\n", "- ".repeat(deep)),
+        format!("{}a\n", "? ".repeat(deep)),
+    ] {
+        assert!(tabby::parse(yaml.as_bytes()).is_err());
+    }
 
     let xml = format!(
         "<?xml version=\"1.0\"?><VanDyke>{}{}</VanDyke>",
