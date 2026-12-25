@@ -65,11 +65,12 @@ class _Core extends FakeOpenWard {
 
   /// How many times the keys of ~/.ssh were asked for.
   var keyReads = 0;
+  List<SshKey> keyList = const [];
 
   @override
   Future<List<SshKey>> keys() async {
     keyReads++;
-    return const [];
+    return keyList;
   }
 
   @override
@@ -419,6 +420,43 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(core.keyReads, 2);
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    await done;
+  });
+
+  /// Brought alone it changes what was here and had no key: the report says
+  /// whose it is now.
+  testWidgets('a key saved says who uses it now', (tester) async {
+    SshKey key(String name, List<String> usedBy) => SshKey(
+      path: '~/.ssh/$name',
+      name: name,
+      encrypted: true,
+      securityKey: false,
+      hasPublic: true,
+      certificate: false,
+      usedBy: usedBy,
+      damaged: false,
+    );
+    final (core, done) = await open(tester);
+    core.keyList = [
+      key('mine', const ['db']),
+      key('putty-ops', const []),
+      key('putty-web', const ['bastion', 'deploy', 'web-9']),
+    ];
+    frame(tester).onSave();
+    await tester.pump();
+    core.answers.last.complete(
+      _report(0, savedKeys: const ['~/.ssh/putty-ops', '~/.ssh/putty-web']),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(es.madeKey('~/.ssh/putty-ops')), findsOneWidget);
+    expect(find.text(es.madeKey('~/.ssh/putty-web')), findsOneWidget);
+    expect(find.byIcon(Icons.link), findsOneWidget);
+    expect(
+      find.text(es.madeKeyUsers(3, es.namesAndMore('bastion, deploy', 1))),
+      findsOneWidget,
+    );
     await tester.tap(find.byType(FilledButton).last);
     await tester.pumpAndSettle();
     await done;

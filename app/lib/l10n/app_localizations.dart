@@ -4940,6 +4940,12 @@ abstract class AppLocalizations {
   /// **'Clave guardada en {path}'**
   String madeKey(String path);
 
+  /// No description provided for @madeKeyUsers.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Ahora la usa {names}} other{Ahora la usan {names}}}'**
+  String madeKeyUsers(int count, String names);
+
   /// No description provided for @madeKnownHosts.
   ///
   /// In es, this message translates to:
@@ -4949,7 +4955,7 @@ abstract class AppLocalizations {
   /// No description provided for @madeSkipped.
   ///
   /// In es, this message translates to:
-  /// **'{count, plural, =1{1 host ya estaba de antes y se ha dejado como estaba} other{{count} hosts ya estaban de antes y se han dejado como estaban}}'**
+  /// **'{count, plural, =1{1 host ya estaba de antes y conserva tus cambios} other{{count} hosts ya estaban de antes y conservan tus cambios}}'**
   String madeSkipped(int count);
 
   /// No description provided for @madeSnippets.
@@ -6853,6 +6859,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =0{No está en ~/.ssh.} =1{No está en ~/.ssh. Sin ella, quien la usa se queda sin clave.} other{No está en ~/.ssh. Sin ella, los {count} que la usan se quedan sin clave.}}'**
   String previewKeyMissing(int count);
+
+  /// No description provided for @previewKeyReaches.
+  ///
+  /// In es, this message translates to:
+  /// **'La usarán también los que ya trajiste y se quedaron sin clave.'**
+  String get previewKeyReaches;
 
   /// No description provided for @previewKeys.
   ///

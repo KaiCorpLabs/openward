@@ -89,13 +89,34 @@ Future<void> importFromProgram(
   container.read(libraryProvider.notifier).refresh();
   container.read(snippetsProvider.notifier).refresh();
   container.read(tunnelBoardProvider).refresh();
-  // The vault told of its change before these files were in their place, so
-  // whoever read the keys then has not seen them.
-  if (done.savedKeys.isNotEmpty && container.read(keysProvider.exists)) {
+  final users = await _usersOf(container, done.savedKeys);
+  if (!context.mounted) return;
+  await showProgramReport(context, preview, done, groupName, keyUsers: users);
+}
+
+/// Who uses each of the keys just saved, by its path: also what was here
+/// before and had none. They are read again for it: the vault told of its
+/// change before these files were in their place, so whoever read the keys
+/// then has not seen them.
+Future<Map<String, List<String>>> _usersOf(
+  ProviderContainer container,
+  List<String> saved,
+) async {
+  if (saved.isEmpty || !vaultOpen(container.read(openWardProvider))) {
+    return const {};
+  }
+  if (container.read(keysProvider.exists)) {
     container.read(keysProvider.notifier).refresh();
   }
-  if (!context.mounted) return;
-  await showProgramReport(context, preview, done, groupName);
+  try {
+    return {
+      for (final k in await container.read(keysProvider.future))
+        if (saved.contains(k.path)) k.path: k.usedBy,
+    };
+  } catch (_) {
+    // The report does without: the keys' page says what is wrong.
+    return const {};
+  }
 }
 
 /// What there is at `path`, and what importing it would bring, worked out

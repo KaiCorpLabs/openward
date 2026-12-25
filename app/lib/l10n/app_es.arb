@@ -2537,6 +2537,17 @@
       }
     }
   },
+  "madeKeyUsers": "{count, plural, =1{Ahora la usa {names}} other{Ahora la usan {names}}}",
+  "@madeKeyUsers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "madeKnownHosts": "{count, plural, =1{1 clave de host de confianza, en Biblioteca › Hosts conocidos} other{{count} claves de host de confianza, en Biblioteca › Hosts conocidos}}",
   "@madeKnownHosts": {
     "placeholders": {
@@ -2545,7 +2556,7 @@
       }
     }
   },
-  "madeSkipped": "{count, plural, =1{1 host ya estaba de antes y se ha dejado como estaba} other{{count} hosts ya estaban de antes y se han dejado como estaban}}",
+  "madeSkipped": "{count, plural, =1{1 host ya estaba de antes y conserva tus cambios} other{{count} hosts ya estaban de antes y conservan tus cambios}}",
   "@madeSkipped": {
     "placeholders": {
       "count": {
@@ -3262,6 +3273,7 @@
       }
     }
   },
+  "previewKeyReaches": "La usarán también los que ya trajiste y se quedaron sin clave.",
   "previewKeys": "Claves",
   "previewKnownHosts": "{count, plural, =1{1 host conocido} other{{count} hosts conocidos}}",
   "@previewKnownHosts": {

@@ -34,7 +34,10 @@ ProgramItem _host(
   completes: completes,
 );
 
-ProgramPreview _preview(List<ProgramItem> items) => ProgramPreview(
+ProgramPreview _preview(
+  List<ProgramItem> items, [
+  List<ProgramKey> keys = const [],
+]) => ProgramPreview(
   program: ProgramKind.termius,
   group: 'Termius',
   items: items,
@@ -43,7 +46,7 @@ ProgramPreview _preview(List<ProgramItem> items) => ProgramPreview(
   newTunnels: items.fold(0, (sum, i) => sum + i.tunnels),
   newSnippets: 0,
   newKnownHosts: 0,
-  keys: const [],
+  keys: keys,
   warnings: const [],
   passwords: 0,
   passphrases: 0,
@@ -167,6 +170,49 @@ void main() {
     frame(tester).onSave();
     await tester.pumpAndSettle();
     expect(choices.single.hosts, ['id-web', 'id-api']);
+  });
+
+  /// It goes to what is here and was left without it, which is not in the
+  /// list of what comes.
+  testWidgets('a key says that it reaches what was brought before', (
+    tester,
+  ) async {
+    const key = ProgramKey(
+      id: 'k1',
+      label: 'deploy',
+      saveAs: '~/.ssh/termius-deploy',
+      usedBy: 1,
+      encrypted: true,
+    );
+    Future<ProgramChoice?> open(ProgramItem host, {required bool again}) async {
+      ProgramChoice? choice;
+      await show(
+        tester,
+        (context) => unawaited(
+          showProgramPreview(
+            context,
+            _preview([host], const [key]),
+            onImport: (c) async => choice = c,
+          ),
+        ),
+      );
+      expect(
+        find.text(es.previewKeyReaches),
+        again ? findsOneWidget : findsNothing,
+      );
+      expect(frame(tester).saveEnabled, !again);
+      await tester.tap(find.text(es.previewSaveKey('~/.ssh/termius-deploy')));
+      await tester.pumpAndSettle();
+      expect(frame(tester).saveEnabled, isTrue, reason: 'the key alone counts');
+      frame(tester).onSave();
+      await tester.pumpAndSettle();
+      return choice;
+    }
+
+    final alone = await open(_host('web', existing: true), again: true);
+    expect(alone?.hosts, isEmpty);
+    expect(alone?.saveKeys, ['k1']);
+    await open(_host('new'), again: false);
   });
 
   /// The report of an import that brought no hosts.

@@ -54,6 +54,9 @@ class _PreviewState extends State<_Preview> {
   );
   late final PreviewTree _tree = PreviewTree(_p.items, _p.warnings);
 
+  /// Some of it is here from before.
+  late final bool _again = _p.items.any((i) => i.existing);
+
   /// The rows on show, by position in the tree.
   late List<int> _visible = _tree.visible(_closed);
   final Set<String> _saveKeys = {};
@@ -611,6 +614,14 @@ class _PreviewState extends State<_Preview> {
                       : l.previewKeyMissing(k.usedBy),
                   style: TextStyle(fontSize: OwText.small, color: c.textMuted),
                 ),
+                if (found == null && _again)
+                  Text(
+                    l.previewKeyReaches,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.textMuted,
+                    ),
+                  ),
                 if (found == null)
                   Padding(
                     padding: const EdgeInsets.only(top: OwSpace.s2),

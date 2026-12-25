@@ -3210,6 +3210,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String madeKeyUsers(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$names use it now',
+      one: '$names uses it now',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String madeKnownHosts(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3225,8 +3236,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count hosts were there from before and were left as they were',
-      one: '1 host was there from before and was left as it was',
+      other: '$count hosts were there from before and keep your changes',
+      one: '1 host was there from before and keeps your changes',
     );
     return '$_temp0';
   }
@@ -4387,6 +4398,10 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get previewKeyReaches =>
+      'What you brought before and was left without a key will use it too.';
 
   @override
   String get previewKeys => 'Keys';
