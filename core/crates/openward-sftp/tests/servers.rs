@@ -2334,6 +2334,59 @@ async fn a_folder_goes_on_after_the_connection_drops() {
     s.done().await;
 }
 
+/// A paused upload goes on from what the server had answered for, however
+/// little it was; from less if the server has less now.
+#[tokio::test]
+async fn an_upload_resumes_from_what_was_confirmed() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "confirmed").await;
+    let local = tempfile::tempdir().unwrap();
+    let data = pattern(16 << 20, 17);
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    for (name, then) in [("kept", ""), ("cut", "&& truncate -s 1M")] {
+        let file = local.path().join(name);
+        std::fs::write(&file, &data).unwrap();
+        let t = transfers();
+        let id = t.add(
+            link(&remote),
+            Request {
+                direction: Direction::Upload,
+                source: path_str(&file),
+                dest_dir: s.dir.clone(),
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        until_bytes(&t, id, 2 << 20).await;
+        t.pause(id);
+        // The writes under way when it paused still land in the part.
+        let (part, size) = at_rest(async || {
+            let part = s.parts("").await.pop().unwrap();
+            let size = s.entry(&part).await.unwrap().size;
+            (part, size)
+        })
+        .await;
+        assert!(size < data.len() as u64, "paused too late to tell");
+        let then = if then.is_empty() {
+            String::new()
+        } else {
+            format!("{then} '{part}'")
+        };
+        s.sh(&format!(
+            "dd if=/dev/zero of='{part}' bs=1024 count=1 conv=notrunc 2>/dev/null {then}"
+        ))
+        .await;
+        t.resume(id);
+        let done = t.wait(id).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        let got = s.cat(name).await;
+        assert_eq!(got.len(), data.len());
+        assert!(got[..1024] == [0u8; 1024], "{name}: went on from the part");
+        assert!(got[1024..] == data[1024..], "{name}");
+    }
+    s.done().await;
+}
+
 /// A part left in a folder the job made itself is found when the job goes
 /// on: only the run that made a folder knows it holds nothing.
 #[tokio::test]

@@ -8,9 +8,10 @@
 //! goes on from where it was. The part's name says which file it is a copy
 //! of, as it was then (its path, size and date): a part of anything else (a
 //! browser's `name.part`, an older version of the file) is never resumed
-//! nor deleted. Uploads rewrite the last [`RESUME_OVERLAP`] bytes they had
-//! sent, in case the end of what the server wrote was not what it
-//! acknowledged. Copies keep the date the file had.
+//! nor deleted. An upload goes on from what the server had answered for: a
+//! part can be longer, and have holes there. Of a part that another job left
+//! that is not known, and the last [`RESUME_OVERLAP`] bytes are written
+//! again. Copies keep the date the file had.
 //!
 //! A job copies [`FILES_AT_ONCE`] of its files at once: with many small
 //! ones, what each costs is mostly waiting for the server's answers. A
@@ -75,8 +76,9 @@ use names::{local_join, namable, parent_rel, part_name, rel_join, split_name};
 const PARALLEL: usize = 2;
 /// Files (and folders) of one job being copied at once.
 pub const FILES_AT_ONCE: usize = 8;
-/// Bytes rewritten before where an upload stopped.
-pub const RESUME_OVERLAP: u64 = 16 << 20;
+/// Bytes rewritten before the end of a part that another job left on the
+/// server: past them, it was all answered for.
+pub const RESUME_OVERLAP: u64 = pipe::MAX_WINDOW;
 /// How many of the things a job left out it names ([`JobView::uncopied_why`]);
 /// it counts them all. Whoever shows the queue asks for it often.
 pub const UNCOPIED_SHOWN: usize = 200;
@@ -291,7 +293,11 @@ async fn close_written(path: &str, handle: Open, sent: Result<()>) -> Result<()>
 /// The `.part` being written, to delete when the job is cancelled.
 #[derive(Clone)]
 enum Part {
-    Remote(String),
+    Remote {
+        path: String,
+        /// Up to where the server answered for all of it.
+        confirmed: Arc<AtomicU64>,
+    },
     Local(Arc<LocalRoot>, PathBuf),
 }
 
@@ -563,7 +569,7 @@ impl Transfers {
 
 async fn delete_part(link: &Link, part: Part) {
     match part {
-        Part::Remote(path) => {
+        Part::Remote { path, .. } => {
             if let Some(remote) = link.get() {
                 let _ = remote.remove_file(&path).await;
             }
@@ -1042,20 +1048,14 @@ impl JobRun<'_> {
     }
 
     /// Notes the `.part` item `i` is about to write, for a cancel to
-    /// delete. Fails if the job stopped meanwhile: no part is made that a
-    /// cancel did not see.
-    fn hold(&self, i: usize, part: Part) -> Result<()> {
-        let running = with_job(self.inner, self.id, |j| {
-            let running = j.view.state == JobState::Running;
-            if running {
-                j.parts.insert(i, part);
-            }
-            running
-        });
-        match running {
-            Some(true) => Ok(()),
-            _ => Err(Error::Other("stopped".into())),
-        }
+    /// delete; the one an earlier run of the job wrote. Fails if the job
+    /// stopped meanwhile: no part is made that a cancel did not see.
+    fn hold(&self, i: usize, part: Part) -> Result<Option<Part>> {
+        with_job(self.inner, self.id, |j| {
+            (j.view.state == JobState::Running).then(|| j.parts.insert(i, part))
+        })
+        .flatten()
+        .ok_or_else(|| Error::Other("stopped".into()))
     }
 
     /// Notes that item `i` is about to be written over `dest` where it is;
@@ -1276,8 +1276,20 @@ impl JobRun<'_> {
         let size = source.size;
         let had = had.map(|e| e.size).filter(|&s| s <= size);
         let part = part_of(&dest, &source);
-        self.hold(i, Part::Remote(part.clone()))?;
-        let offset = had.map_or(0, |s| s.saturating_sub(RESUME_OVERLAP));
+        let confirmed = Arc::new(AtomicU64::new(0));
+        let ours = Part::Remote {
+            path: part.clone(),
+            confirmed: Arc::clone(&confirmed),
+        };
+        let before = self.hold(i, ours)?;
+        let offset = had.map_or(0, |had| match &before {
+            // Unless the server lost it since.
+            Some(Part::Remote { path, confirmed }) if *path == part => {
+                confirmed.load(Ordering::Relaxed).min(had)
+            }
+            _ => had.saturating_sub(RESUME_OVERLAP),
+        });
+        confirmed.store(offset, Ordering::Relaxed);
         // A replaced file keeps its permissions; a new one gets ours.
         let mode = existing
             .as_ref()
@@ -1307,7 +1319,7 @@ impl JobRun<'_> {
             here: &self.local.display(src),
             progress: self.progress,
         };
-        let sent = pipe::upload(&copying, &mut file, offset..size).await;
+        let sent = pipe::upload(&copying, &mut file, offset..size, &confirmed).await;
         close_written(&dest, handle, sent).await?;
         // Its size is not asked back: every byte from `offset` to `size` was
         // acknowledged, on a part that had at least `offset` bytes and at
@@ -1355,7 +1367,7 @@ impl JobRun<'_> {
             here: &self.local.display(src),
             progress: self.progress,
         };
-        let sent = pipe::upload(&copying, file, 0..size).await;
+        let sent = pipe::upload(&copying, file, 0..size, &AtomicU64::new(0)).await;
         close_written(dest, handle, sent).await?;
         // Its date, where the server lets us set it on someone else's file.
         let _ = remote.set_attrs(dest, None, source.modified).await;

@@ -4,7 +4,7 @@
 //! (Dropbear's 24 KiB window) is not given more than it answers before the
 //! request timeout.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::SeekFrom;
 use std::ops::Range;
 use std::path::Path;
@@ -23,7 +23,9 @@ use crate::{Error, Result};
 
 const MIN_WINDOW: u64 = 512 << 10;
 pub(crate) const START_WINDOW: u64 = 1 << 20;
-const MAX_WINDOW: u64 = 32 << 20;
+/// Also how far past what is not answered yet anything is written, so that
+/// what a cut leaves is whole up to there.
+pub(crate) const MAX_WINDOW: u64 = 32 << 20;
 /// What the window holds: this much time at the measured speed.
 const WINDOW_TIME: f64 = 2.0;
 /// Before this, the speed says little: keep the starting window.
@@ -50,10 +52,13 @@ pub(crate) struct Copying<'a> {
 }
 
 /// Sends `local`, from where `range` starts to its end, to the server.
+/// `confirmed` says, as it goes, up to where it answered for everything: it
+/// may answer a block and not one before it.
 pub(crate) async fn upload(
     c: &Copying<'_>,
     local: &mut tokio::fs::File,
     range: Range<u64>,
+    confirmed: &AtomicU64,
 ) -> Result<()> {
     let Range { start: offset, end } = range;
     let unread = |e: std::io::Error| match e.kind() {
@@ -63,12 +68,16 @@ pub(crate) async fn upload(
     };
     local.seek(SeekFrom::Start(offset)).await.map_err(unread)?;
     let chunk = u64::from(c.remote.write_len);
-    let mut set: JoinSet<Result<u64>> = JoinSet::new();
+    // Each says which block it was.
+    let mut set: JoinSet<Result<Range<u64>>> = JoinSet::new();
     let (mut at, mut in_flight, mut answered) = (offset, 0u64, 0u64);
+    // Those answered after one that has not been: where they start and end.
+    let mut ahead = BTreeMap::new();
+    let mut whole = offset;
     let started = Instant::now();
     loop {
         let cap = window(answered, started.elapsed());
-        while at < end && in_flight < cap {
+        while at < end && in_flight < cap && at + chunk <= whole + MAX_WINDOW {
             let n = chunk.min(end - at);
             let mut buf = vec![0u8; n as usize];
             local.read_exact(&mut buf).await.map_err(unread)?;
@@ -77,7 +86,7 @@ pub(crate) async fn upload(
             set.spawn(async move {
                 raw.write(handle, at, buf)
                     .await
-                    .map(|_| n)
+                    .map(|_| at..at + n)
                     .map_err(|e| Error::sftp(&path, e))
             });
             at += n;
@@ -85,7 +94,13 @@ pub(crate) async fn upload(
         }
         match set.join_next().await {
             None => return Ok(()),
-            Some(Ok(Ok(n))) => {
+            Some(Ok(Ok(block))) => {
+                let n = block.end - block.start;
+                ahead.insert(block.start, block.end);
+                while let Some(end) = ahead.remove(&whole) {
+                    whole = end;
+                }
+                confirmed.store(whole, Ordering::Relaxed);
                 in_flight -= n;
                 answered += n;
                 c.progress.fetch_add(n, Ordering::Relaxed);
@@ -197,8 +212,8 @@ mod tests {
     }
 
     /// Uploads to `fake`, whose requests expire after a second, what `source`
-    /// has: how it went.
-    async fn send(fake: &Fake, source: &Path, len: u64) -> Result<()> {
+    /// has: how it went, and up to where it was confirmed.
+    async fn send(fake: &Fake, source: &Path, len: u64) -> (Result<()>, u64) {
         let mut file = tokio::fs::File::open(source).await.unwrap();
         let remote = fake.remote(1).await;
         let handle = remote.open_write("/there", true, None).await.unwrap();
@@ -209,7 +224,9 @@ mod tests {
             here: source,
             progress: &AtomicU64::new(0),
         };
-        upload(&copying, &mut file, 0..len).await
+        let confirmed = AtomicU64::new(0);
+        let sent = upload(&copying, &mut file, 0..len, &confirmed).await;
+        (sent, confirmed.into_inner())
     }
 
     /// A file to send, in a folder of its own, and what it has.
@@ -225,8 +242,26 @@ mod tests {
     #[tokio::test]
     async fn a_source_that_shrinks_names_the_local_file() {
         let (_dir, path, data) = source(100 << 10);
-        let sent = send(&Fake::default(), &path, data.len() as u64 + 1).await;
+        let (sent, _) = send(&Fake::default(), &path, data.len() as u64 + 1).await;
         assert_eq!(sent, Err(Error::Changed(path.display().to_string())));
+    }
+
+    /// What a server never answers for is not left far behind: a part that is
+    /// gone on from a window before its end has no hole.
+    #[tokio::test]
+    async fn nothing_is_written_far_past_what_is_not_answered() {
+        let fake = Fake::default();
+        let hole = 5 * (32 << 10);
+        fake.state().unanswered = Some(hole);
+        let (_dir, path, data) = source(48 << 20);
+        let sent = send(&fake, &path, data.len() as u64).await;
+        assert_eq!(sent, (Err(Error::Lost), hole));
+        let written = fake.state().files["/there"].len() as u64;
+        assert!(written <= hole + MAX_WINDOW, "{written}");
+        assert!(
+            written > hole + MAX_WINDOW / 2,
+            "the rest was not held back"
+        );
     }
 
     /// Answers that come one after another, the last of them long after its
@@ -237,7 +272,8 @@ mod tests {
         let fake = Fake::default();
         fake.state().write_takes = Duration::from_millis(100);
         let (_dir, path, data) = source(40 * (32 << 10));
-        assert_eq!(send(&fake, &path, data.len() as u64).await, Ok(()));
+        let len = data.len() as u64;
+        assert_eq!(send(&fake, &path, len).await, (Ok(()), len));
         assert!(fake.state().files["/there"] == data);
     }
 
@@ -247,7 +283,7 @@ mod tests {
         fake.state().silent_from = Some(4);
         let (_dir, path, data) = source(1 << 20);
         let started = Instant::now();
-        let sent = send(&fake, &path, data.len() as u64).await;
+        let (sent, _) = send(&fake, &path, data.len() as u64).await;
         assert_eq!(sent, Err(Error::Lost));
         assert!(started.elapsed() < Duration::from_secs(5));
     }

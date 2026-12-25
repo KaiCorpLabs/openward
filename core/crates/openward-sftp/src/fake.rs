@@ -17,6 +17,8 @@ pub(crate) struct State {
     pub(crate) write_takes: Duration,
     /// From this write on, none is answered.
     pub(crate) silent_from: Option<usize>,
+    /// The write that starts here is not done nor answered.
+    pub(crate) unanswered: Option<u64>,
     /// Writes that came.
     pub(crate) writes: usize,
 }
@@ -99,8 +101,14 @@ impl Handler for Fake {
         if silent {
             std::future::pending::<()>().await;
         }
-        tokio::time::sleep(takes).await;
+        if !takes.is_zero() {
+            tokio::time::sleep(takes).await;
+        }
         let mut state = self.state();
+        if state.unanswered == Some(offset) {
+            // One nobody waits for: it answers one request after another.
+            return Ok(status(u32::MAX));
+        }
         let file = state.files.get_mut(&path).ok_or(StatusCode::NoSuchFile)?;
         let end = offset as usize + data.len();
         if file.len() < end {
