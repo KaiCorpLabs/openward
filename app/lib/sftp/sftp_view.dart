@@ -301,7 +301,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       // The system would run it, and the server wrote it.
       final run = await confirmAction(
         context,
-        title: l.openRunsTitle(visibleName(e.name)),
+        title: l.openRunsTitle(e.shownName),
         body: l.openRunsBody(type),
         action: l.openRunsAction,
         danger: true,
@@ -313,7 +313,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final edits = _c.edits;
     await _run(() async {
       await edits.open(_at(dir, e.name), e, opener!);
-      if (mounted) announce(context, l.openRemoteFollowing(e.name));
+      if (mounted) announce(context, l.openRemoteFollowing(e.shownName));
     });
   }
 
@@ -395,13 +395,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<void> _saveTo(FileEntry e, String dir) => _busy(() async {
     try {
       if (await exportFile(_at(dir, e.name)) && mounted) {
-        _show(context.l10n.mobileSavedTo(visibleName(e.name)));
+        _show(context.l10n.mobileSavedTo(e.shownName));
       }
     } on PlatformException catch (error) {
       if (!mounted) return;
       showErrorNotice(
         ScaffoldMessenger.of(context),
-        context.l10n.mobileSaveFailed(visibleName(e.name)),
+        context.l10n.mobileSaveFailed(e.shownName),
         error,
       );
     }
@@ -429,7 +429,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final name = await askName(
       context,
-      title: l.renameTitle(e.name),
+      title: l.renameTitle(e.shownName),
       action: l.rename,
       initial: e.name,
     );
@@ -638,7 +638,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       items: [
         if (selection.isNotEmpty) ...[
           item(
-            _remote ? l.downloadTo(to) : l.uploadToHost(_c.label),
+            _remote ? l.downloadTo(visibleName(to)) : l.uploadToHost(_c.label),
             '',
             connected && to.isNotEmpty
                 ? () => _copyEntries(selection, dir, to: to)
@@ -889,7 +889,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                           horizontal: OwSpace.s1,
                         ),
                         child: Text(
-                          crumbs[i].$1,
+                          visibleName(crumbs[i].$1),
                           style: monoStyle(
                             context,
                             color: i == crumbs.length - 1
@@ -1188,7 +1188,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      '→ ${e.linkTarget}',
+                      '→ ${visibleName(e.linkTarget!)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: monoStyle(context, size: 12, color: c.info),
@@ -1250,7 +1250,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           data: FileDrag(widget.side, paths),
           dragAnchorStrategy: pointerDragAnchorStrategy,
           onDragStarted: pane.keepSelection,
-          feedback: _DragBadge(count: paths.length, name: e.name),
+          feedback: _DragBadge(count: paths.length, name: e.shownName),
           child: row,
         ),
       ),
@@ -1318,7 +1318,8 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final where = _remote ? '${_c.label}:${_pane.path}' : _pane.path;
+    final path = visibleName(_pane.path);
+    final where = _remote ? '${_c.label}:$path' : path;
     return IgnorePointer(
       child: Container(
         margin: const EdgeInsets.all(OwSpace.s2),

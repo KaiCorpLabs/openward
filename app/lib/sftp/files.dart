@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/platform.dart';
 import '../src/rust/api/sftp.dart';
+import '../terminal/visible_text.dart' show visibleName;
 
 /// The two sides of the browser.
 enum Side { local, remote }
@@ -134,6 +135,10 @@ extension FileEntryX on FileEntry {
   bool get isDir => kind == FileKind.dir || linkDir;
 
   bool get hidden => name.startsWith('.');
+
+  /// Its name to read, with what it would hide written out: whoever wrote
+  /// the file chose it.
+  String get shownName => visibleName(name);
 }
 
 /// One side of the browser: where it is, what is there, what is selected

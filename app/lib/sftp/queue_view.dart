@@ -11,6 +11,7 @@ import '../core/errors.dart';
 import '../core/platform.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
+import '../terminal/visible_text.dart' show visibleName;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'dialogs.dart';
@@ -148,7 +149,7 @@ String jobRoute(AppLocalizations l, TransferView j) {
   final from = up ? _parent(j.source) : '${j.host}:${_parent(j.source)}';
   final to = up ? '${j.host}:${j.destDir}' : j.destDir;
   final what = j.isDir ? '${l.jobFolder(j.files)} ' : '';
-  return '$what$from → $to';
+  return visibleName('$what$from → $to');
 }
 
 String _parent(String path) {
@@ -261,7 +262,7 @@ class _QueueStrip extends StatelessWidget {
     final now = running == null
         ? null
         : Text(
-            '${running.name} · ${jobStatus(l, running)}',
+            '${running.shownName} · ${jobStatus(l, running)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: monoStyle(context, color: c.textMuted),
@@ -458,7 +459,10 @@ class _JobRow extends StatelessWidget {
     final progress = j.state == TransferState.running && j.total > 0
         ? j.done / j.total
         : null;
-    final note = jobNote(l, j);
+    final note = switch (jobNote(l, j)) {
+      final text? => visibleName(text),
+      null => null,
+    };
     final icon = Tooltip(
       message: up ? l.upload : l.download,
       child: Icon(
@@ -471,7 +475,7 @@ class _JobRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          j.name,
+          j.shownName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w500),

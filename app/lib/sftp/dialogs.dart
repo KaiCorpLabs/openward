@@ -138,7 +138,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                 children: [
                   TextSpan(text: l.conflictIn),
                   TextSpan(
-                    text: widget.dest,
+                    text: visibleName(widget.dest),
                     style: monoStyle(context, color: c.text),
                   ),
                   TextSpan(
@@ -207,7 +207,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                               const SizedBox(width: 8),
                               Flexible(
                                 child: Text(
-                                  v.ours.name,
+                                  v.ours.shownName,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w500,
@@ -517,7 +517,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
         color: c.textMuted,
       ),
       scrollable: true,
-      title: Text(l.permissionsOf(e.name)),
+      title: Text(l.permissionsOf(e.shownName)),
       content: SizedBox(
         width: 480,
         child: Column(
@@ -770,7 +770,7 @@ Future<bool> confirmDelete(
     context,
     icon: Icons.delete_outline,
     title: entries.length == 1
-        ? l.deleteOne(entries.first.name)
+        ? l.deleteOne(entries.first.shownName)
         : l.deleteMany(entries.length),
     body: host == null ? l.deleteLocalBody : l.deleteRemoteBody(host),
     action: l.delete,
@@ -795,17 +795,20 @@ Future<bool> askChangedThere(RemoteEdit e) async {
 }
 
 /// A file error in words.
-String fileErrorText(AppLocalizations l, FileError e) => switch (e.kind) {
-  FileErrorKind.locked => l.vaultLocked,
-  FileErrorKind.notFound => l.fileNotFound(e.path),
-  FileErrorKind.denied => l.fileDenied(e.path),
-  FileErrorKind.exists => l.fileExists(e.path),
-  FileErrorKind.lost => l.fileLost,
-  FileErrorKind.changed => l.fileChanged(e.path),
-  FileErrorKind.broken => l.fileBroken(e.path),
-  FileErrorKind.outside => l.fileOutside(e.path),
-  FileErrorKind.special => l.fileSpecial(e.path),
-  FileErrorKind.badName => l.fileBadName(e.path),
-  // The core's words are in «Detalles».
-  FileErrorKind.other => l.fileOther,
-};
+String fileErrorText(AppLocalizations l, FileError e) {
+  final path = visibleName(e.path);
+  return switch (e.kind) {
+    FileErrorKind.locked => l.vaultLocked,
+    FileErrorKind.notFound => l.fileNotFound(path),
+    FileErrorKind.denied => l.fileDenied(path),
+    FileErrorKind.exists => l.fileExists(path),
+    FileErrorKind.lost => l.fileLost,
+    FileErrorKind.changed => l.fileChanged(path),
+    FileErrorKind.broken => l.fileBroken(path),
+    FileErrorKind.outside => l.fileOutside(path),
+    FileErrorKind.special => l.fileSpecial(path),
+    FileErrorKind.badName => l.fileBadName(path),
+    // The core's words are in «Detalles».
+    FileErrorKind.other => l.fileOther,
+  };
+}
