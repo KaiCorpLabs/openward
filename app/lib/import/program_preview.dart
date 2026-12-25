@@ -79,8 +79,12 @@ class _PreviewState extends State<_Preview> {
     return out;
   }();
   Iterable<ProgramItem> get _hosts => _p.items.where((i) => !i.isGroup);
-  Iterable<ProgramItem> get _pickable =>
-      _hosts.where((h) => !h.existing && h.unsupported == null);
+  Iterable<ProgramItem> get _pickable => _hosts.where(_open);
+
+  /// Something of it can come: it is new, or it was brought before and has
+  /// more now.
+  bool _open(ProgramItem h) =>
+      h.unsupported == null && (!h.existing || h.completes || h.tunnels > 0);
 
   ProgramItem? _byLabel(String label) =>
       _hosts.where((h) => h.label == label).firstOrNull;
@@ -105,7 +109,15 @@ class _PreviewState extends State<_Preview> {
 
   void _pick(ProgramItem h, bool on) {
     setState(() {
-      if (on) {
+      if (h.existing) {
+        // It is here already, and so are its jumps: only what it brings
+        // comes or not.
+        if (on) {
+          _picked.add(h.id);
+        } else {
+          _picked.remove(h.id);
+        }
+      } else if (on) {
         // And what it jumps through.
         final queue = [h];
         while (queue.isNotEmpty) {
@@ -122,7 +134,10 @@ class _PreviewState extends State<_Preview> {
           _picked.remove(gone.id);
           queue.addAll(
             _hosts.where(
-              (o) => _picked.contains(o.id) && o.jumps.contains(gone.label),
+              (o) =>
+                  !o.existing &&
+                  _picked.contains(o.id) &&
+                  o.jumps.contains(gone.label),
             ),
           );
         }
@@ -131,7 +146,7 @@ class _PreviewState extends State<_Preview> {
   }
 
   bool? _state(Iterable<ProgramItem> hosts) {
-    final open = hosts.where((h) => !h.existing && h.unsupported == null);
+    final open = hosts.where(_open);
     if (open.isEmpty) return false;
     final n = open.where((h) => _picked.contains(h.id)).length;
     return n == 0
@@ -143,7 +158,7 @@ class _PreviewState extends State<_Preview> {
 
   void _pickAll(Iterable<ProgramItem> hosts, bool on) {
     for (final h in hosts.toList()) {
-      if (!h.existing && h.unsupported == null) _pick(h, on);
+      if (_open(h)) _pick(h, on);
     }
   }
 
@@ -215,16 +230,23 @@ class _PreviewState extends State<_Preview> {
     final c = ow.colors;
     final hosts = _hosts.length;
     final groups = _p.items.where((i) => i.isGroup).length;
-    final extras =
-        _p.newSnippets + _p.newTunnels + _p.newIdentities + _knownHosts.length;
-    final canImport = _picked.isNotEmpty || extras > 0;
+    final picked = _hosts.where((h) => _picked.contains(h.id));
+    final fresh = picked.where((h) => !h.existing).length;
+    final tunnels = picked.fold(0, (sum, h) => sum + h.tunnels);
+    // Snippets always come, and a key can be saved for what came without
+    // it; an identity alone, only with who uses it.
+    final canImport =
+        _picked.isNotEmpty ||
+        _saveKeys.isNotEmpty ||
+        _p.newSnippets > 0 ||
+        _knownHosts.isNotEmpty;
     return EditorFrame(
       title: l.previewTitle(programName(_p.program)),
       subtitle: l.previewSubtitle(hosts, groups),
       error: _error,
       errorCause: _cause,
       onSave: _import,
-      saveLabel: l.importN(_picked.length),
+      saveLabel: l.importN(fresh),
       saveEnabled: canImport && !_importing,
       children: [
         Row(
@@ -258,11 +280,16 @@ class _PreviewState extends State<_Preview> {
           spacing: 6,
           runSpacing: 6,
           children: [
-            Pill(l.previewHostsOf(_picked.length, _pickable.length)),
+            Pill(
+              l.previewHostsOf(
+                fresh,
+                _pickable.where((h) => !h.existing).length,
+              ),
+            ),
             if (_p.identities > 0)
               Pill(l.previewIdentities(_p.identities), tone: PillTone.neutral),
-            if (_p.newTunnels > 0)
-              Pill(l.previewTunnels(_p.newTunnels), tone: PillTone.neutral),
+            if (tunnels > 0)
+              Pill(l.previewTunnels(tunnels), tone: PillTone.neutral),
             if (_p.newSnippets > 0)
               Pill(l.previewSnippets(_p.newSnippets), tone: PillTone.neutral),
             if (_p.newKnownHosts > 0)
@@ -378,11 +405,9 @@ class _PreviewState extends State<_Preview> {
         context,
         depth: _depth(i),
         value: _state(under),
-        onChanged:
-            _state(under) == false &&
-                under.every((h) => h.existing || h.unsupported != null)
-            ? null
-            : (_) => _pickAll(under, _state(under) != true),
+        onChanged: under.any(_open)
+            ? (_) => _pickAll(under, _state(under) != true)
+            : null,
         title: i.label,
         group: true,
         open: !closed,
@@ -392,7 +417,7 @@ class _PreviewState extends State<_Preview> {
         badges: [if (i.existing) l.alreadyImported],
       );
     }
-    final open = !i.existing && i.unsupported == null;
+    final open = _open(i);
     return _row(
       context,
       depth: _depth(i),
@@ -407,6 +432,8 @@ class _PreviewState extends State<_Preview> {
       mono: i.unsupported == null,
       badges: [
         if (i.existing) l.alreadyImported,
+        if (i.completes) l.previewCompletes,
+        if (i.incomplete && i.unsupported == null) l.previewIncomplete,
         if (!i.existing && i.jumps.isNotEmpty) l.jumpsVia(i.jumps.join(' → ')),
         if (i.tunnels > 0) l.bringsTunnels(i.tunnels),
         for (final t in i.tags) t,
