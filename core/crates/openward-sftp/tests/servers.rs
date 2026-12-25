@@ -1564,7 +1564,8 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
             "port {port}"
         );
         assert_eq!((up.uncopied, up.files_done, up.skipped), (4, 4, 0));
-        assert_eq!(up.done, up.total, "port {port}");
+        // The bytes of the four, not of what was left out.
+        assert_eq!((up.done, up.total), (12, 12), "port {port}");
         for (rel, data) in [
             ("sub/ok", "ok"),
             ("last", "last"),
@@ -1608,7 +1609,7 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
             "port {port}"
         );
         assert_eq!((down.uncopied, down.files_done), (5, 4));
-        assert_eq!(down.done, down.total, "port {port}");
+        assert_eq!((down.done, down.total), (12, 12), "port {port}");
         let got = back.path().join("far");
         assert_eq!(std::fs::read(got.join("sub/ok")).unwrap(), b"ok");
         assert_eq!(std::fs::read(got.join("inside")).unwrap(), b"ok");
@@ -1660,6 +1661,44 @@ async fn a_name_with_no_room_for_a_suffix_copies_both_ways() {
     }
 }
 
+/// A file that says it has no bytes may have them: the system's own do not
+/// know their size.
+#[tokio::test]
+async fn a_file_that_declares_no_size_is_copied_whole() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "no-size").await;
+    s.sh("touch empty").await;
+    let (t, l) = (transfers(), link(&s.remote));
+    let back = tempfile::tempdir().unwrap();
+    let mut got = Vec::new();
+    for source in ["/proc/cpuinfo".to_owned(), join(&s.dir, "empty")] {
+        let down = copy(
+            &t,
+            &l,
+            Direction::Download,
+            &source,
+            path_str(back.path()),
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!(down.state, JobState::Done, "{:?}", down.error);
+        let name = source.rsplit('/').next().unwrap();
+        let data = std::fs::read(back.path().join(name)).unwrap();
+        assert_eq!((down.done, down.total), (data.len() as u64, down.done));
+        got.push(String::from_utf8(data).unwrap());
+    }
+    // How fast each goes changes; which there are does not.
+    let cpus = |text: &str| -> Vec<String> {
+        let lines = text.lines().filter(|l| l.starts_with("processor"));
+        lines.map(str::to_owned).collect()
+    };
+    let there = s.ssh.exec("cat /proc/cpuinfo").await.unwrap();
+    assert!(!cpus(&got[0]).is_empty());
+    assert_eq!(cpus(&got[0]), cpus(&there.text()));
+    assert_eq!(got[1], "");
+    s.done().await;
+}
+
 /// What was left out stays so when the job goes on after a stop, once.
 /// What is not one thing's fault still fails the job: the connection, the
 /// folder chosen to copy into.
@@ -1700,6 +1739,7 @@ async fn resuming_does_not_trip_on_what_was_left_out() {
     let done = t.wait(id).await.unwrap();
     assert_eq!(done.state, JobState::Done, "{:?}", done.error);
     assert_eq!((done.files_done, done.uncopied), (1, 2));
+    assert_eq!((done.done, done.total), (48 << 20, 48 << 20));
     assert_eq!(
         done.uncopied_why,
         [

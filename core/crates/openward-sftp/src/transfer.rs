@@ -249,7 +249,7 @@ pub struct JobView {
     pub incomplete: Vec<String>,
     /// What there is to know of what was copied.
     pub notes: Vec<Note>,
-    /// Bytes; 0 until counted.
+    /// Bytes of what is copied; 0 until counted.
     pub total: u64,
     pub done: u64,
     /// Bytes per second, while running.
@@ -311,6 +311,9 @@ struct Job {
     next: usize,
     /// Items after `next` already finished: they finish out of order.
     ahead: BTreeSet<usize>,
+    /// The bytes of the finished items that were not those listed: none, of
+    /// what was left out.
+    sizes: BTreeMap<usize, u64>,
     /// The name it takes at the destination (another with `KeepBoth`).
     dest_name: Option<String>,
     /// Bytes done, updated while running.
@@ -400,6 +403,7 @@ impl Transfers {
             items: None,
             next: 0,
             ahead: BTreeSet::new(),
+            sizes: BTreeMap::new(),
             dest_name: None,
             progress: Arc::new(AtomicU64::new(0)),
             parts: BTreeMap::new(),
@@ -638,6 +642,7 @@ struct Snapshot {
     items: Option<Arc<Vec<Item>>>,
     next: usize,
     ahead: BTreeSet<usize>,
+    sizes: BTreeMap<usize, u64>,
     dest_name: Option<String>,
     progress: Arc<AtomicU64>,
     directories: Arc<Directories>,
@@ -658,6 +663,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
         items: j.items.clone(),
         next: j.next,
         ahead: j.ahead.clone(),
+        sizes: j.sizes.clone(),
         dest_name: j.dest_name.clone(),
         progress: Arc::clone(&j.progress),
         directories: Arc::clone(&j.directories),
@@ -743,7 +749,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
     let finished = |i: usize| i < s.next || s.ahead.contains(&i);
     let base = (items.iter().enumerate())
         .filter(|&(i, _)| finished(i))
-        .map(|(_, item)| item.size)
+        .map(|(i, item)| s.sizes.get(&i).copied().unwrap_or(item.size))
         .sum();
     s.progress.store(base, Ordering::Relaxed);
     let pace = Mutex::new(Pace::new(Instant::now()));
@@ -840,8 +846,7 @@ enum Done {
     Dir { made: bool },
     /// Left as it was, by the conflict choice.
     Skipped,
-    /// Copied, with `size` bytes as it was then (counted in the progress as
-    /// they went).
+    /// Copied, with `size` bytes as it was then (in the progress already).
     Copied { size: u64, note: Option<Note> },
     /// It cannot be copied, and the rest goes on without it.
     LeftOut(Error),
@@ -979,17 +984,18 @@ impl JobRun<'_> {
         }
     }
 
-    /// Counts item `i` as finished: in the job's progress (by the size it
-    /// was listed with, as its total), its files and where to go on from. A
-    /// folder left out takes with it all it holds, none of it started yet.
+    /// Counts item `i` as finished: in the job's bytes, its files and where
+    /// to go on from. A folder left out takes with it all it holds, none of
+    /// it started yet.
     fn settle<'a>(&self, i: usize, items: &'a [Item], done: Done, flow: &mut Flow<'a>) {
         let item = &items[i];
         flow.weight -= weight(item);
+        // What has other bytes than those listed, and how many.
+        let mut sizes = Vec::new();
         let mut below = Vec::new();
-        let counted = match done {
+        match done {
             Done::Dir { made } => {
                 flow.dirs.insert(&item.rel, Some(made));
-                0
             }
             Done::LeftOut(_) => {
                 if item.dir {
@@ -998,27 +1004,27 @@ impl JobRun<'_> {
                     below.extend(
                         (i + 1..items.len()).filter(|&k| items[k].rel.starts_with(&inside)),
                     );
-                    let size = below.iter().map(|&k| items[k].size).sum();
-                    self.progress.fetch_add(size, Ordering::Relaxed);
                     flow.out.extend(&below);
                 }
-                0
+                sizes.extend(below.iter().chain([&i]).map(|&k| (k, 0)));
             }
-            Done::Skipped => 0,
-            Done::Copied { size, .. } => size,
-        };
-        if item.size >= counted {
-            self.progress
-                .fetch_add(item.size - counted, Ordering::Relaxed);
-        } else {
-            self.progress
-                .fetch_sub(counted - item.size, Ordering::Relaxed);
+            // It was there already.
+            Done::Skipped => {
+                self.progress.fetch_add(item.size, Ordering::Relaxed);
+            }
+            Done::Copied { size, .. } => sizes.push((i, size)),
         }
         with_job(self.inner, self.id, |j| {
             let part = j.parts.remove(&i);
             mark_finished(&mut j.next, &mut j.ahead, i);
             for k in below {
                 mark_finished(&mut j.next, &mut j.ahead, k);
+            }
+            for (k, size) in sizes {
+                if size != items[k].size {
+                    j.view.total = j.view.total - items[k].size + size;
+                    j.sizes.insert(k, size);
+                }
             }
             match done {
                 Done::Copied { note, .. } => {
@@ -1446,7 +1452,7 @@ impl JobRun<'_> {
             pace: self.pace,
         };
         let got = (self.download_part(i, &copying, &part, current.mode, size)).await;
-        let (file, mut kept) = got.map_err(to_dest)?;
+        let (file, size, mut kept) = got.map_err(to_dest)?;
         // What the disk does not take of them is no reason to have no copy.
         kept = kept.and(set_local_mode(&file, current.mode).unwrap_or(Kept::NotAll));
         if let Some(t) = source.modified.and_then(|t| u64::try_from(t).ok())
@@ -1464,7 +1470,9 @@ impl JobRun<'_> {
     }
 
     /// Writes what `c` copies into `part`, going on from what the part has,
-    /// until it has `size` bytes.
+    /// until it has `size` bytes; how many it has, as one that says it is
+    /// empty is read to its end. Any other is what it was when it was
+    /// opened: one that grows is not chased.
     async fn download_part(
         &self,
         i: usize,
@@ -1472,7 +1480,7 @@ impl JobRun<'_> {
         part: &Path,
         mode: Option<u32>,
         size: u64,
-    ) -> Result<(std::fs::File, Kept)> {
+    ) -> Result<(std::fs::File, u64, Kept)> {
         self.hold(i, Part::Local(Arc::clone(self.local), part.to_owned()))?;
         let local_err = |e: std::io::Error| Error::local(c.here, &e);
         // Made here, not on a thread of its own: once the job has stopped,
@@ -1486,7 +1494,12 @@ impl JobRun<'_> {
             .await
             .map_err(local_err)?;
         self.progress.fetch_add(offset, Ordering::Relaxed);
-        pipe::download(c, &mut file, offset..size).await?;
+        let size = if size == 0 {
+            pipe::download_to_end(c, &mut file).await?
+        } else {
+            pipe::download(c, &mut file, offset..size).await?;
+            size
+        };
         tokio::io::AsyncWriteExt::flush(&mut file)
             .await
             .map_err(local_err)?;
@@ -1495,7 +1508,7 @@ impl JobRun<'_> {
         if file.metadata().map_err(local_err)?.len() != size {
             return Err(Error::Changed(c.there.to_owned()));
         }
-        Ok((file, kept))
+        Ok((file, size, kept))
     }
 }
 

@@ -254,6 +254,29 @@ pub(crate) async fn download(
     }
 }
 
+/// Writes into `local` what the server gives until it says there is no more;
+/// how much it was. For a file that says it is empty, and may not be: those
+/// of `/proc` do not know their size.
+pub(crate) async fn download_to_end(c: &Copying<'_>, local: &mut tokio::fs::File) -> Result<u64> {
+    let mut pace = Pace::new(Instant::now());
+    let mut at = 0;
+    loop {
+        let read = (c.remote.raw).ask(|raw| raw.read(c.handle.id(), at, c.remote.read_len));
+        let data = match read.await {
+            Ok(d) if d.data.is_empty() => return Ok(at),
+            Ok(d) => d.data,
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::Eof => return Ok(at),
+            Err(e) => return Err(Error::sftp(c.there, e)),
+        };
+        local
+            .write_all(&data)
+            .await
+            .map_err(|e| Error::local(c.here, &e))?;
+        at += data.len() as u64;
+        c.copied(&mut pace, data.len() as u64);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
