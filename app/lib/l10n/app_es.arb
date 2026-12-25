@@ -4715,7 +4715,7 @@
       }
     }
   },
-  "warnBrokenTunnel": "El túnel {tunnel} no tiene destino o puerto y no se ha traído.",
+  "warnBrokenTunnel": "El túnel {tunnel} no se ha traído: le falta el destino o el puerto, o no se ha podido leer entero.",
   "@warnBrokenTunnel": {
     "placeholders": {
       "tunnel": {
@@ -4891,7 +4891,7 @@
       }
     }
   },
-  "warnValue": "{host}: el valor «{value}» de {field} no es válido y no se ha traído.",
+  "warnValue": "{host}: no se ha traído {field}, porque «{value}» no es un valor válido.",
   "@warnValue": {
     "placeholders": {
       "host": {
@@ -4905,6 +4905,22 @@
       }
     }
   },
+  "warnFolderLeftOut": "La carpeta «{folder}» se ha dejado fuera: su nombre es muy largo o está dentro de demasiadas. Lo que tenía queda en la de encima.",
+  "@warnFolderLeftOut": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "valueAddress": "la dirección",
+  "valueDataBits": "el número de bits de datos",
+  "valueFlowControl": "el control de flujo",
+  "valueForwarding": "un reenvío de puertos",
+  "valueParity": "la paridad",
+  "valuePort": "el puerto",
+  "valueSpeed": "la velocidad",
+  "valueStopBits": "el número de bits de parada",
   "welcomeNoConfig": "No hemos encontrado hosts en ~/.ssh/config. Podrás añadirlos a mano en un momento.",
   "welcomeTitle": "Te damos la bienvenida a OpenWard",
   "whatsNew": "Qué hay de nuevo",

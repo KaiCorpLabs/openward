@@ -6456,7 +6456,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String warnBrokenTunnel(String tunnel) {
-    return 'El túnel $tunnel no tiene destino o puerto y no se ha traído.';
+    return 'El túnel $tunnel no se ha traído: le falta el destino o el puerto, o no se ha podido leer entero.';
   }
 
   @override
@@ -6573,8 +6573,37 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String warnValue(String host, String field, String value) {
-    return '$host: el valor «$value» de $field no es válido y no se ha traído.';
+    return '$host: no se ha traído $field, porque «$value» no es un valor válido.';
   }
+
+  @override
+  String warnFolderLeftOut(String folder) {
+    return 'La carpeta «$folder» se ha dejado fuera: su nombre es muy largo o está dentro de demasiadas. Lo que tenía queda en la de encima.';
+  }
+
+  @override
+  String get valueAddress => 'la dirección';
+
+  @override
+  String get valueDataBits => 'el número de bits de datos';
+
+  @override
+  String get valueFlowControl => 'el control de flujo';
+
+  @override
+  String get valueForwarding => 'un reenvío de puertos';
+
+  @override
+  String get valueParity => 'la paridad';
+
+  @override
+  String get valuePort => 'el puerto';
+
+  @override
+  String get valueSpeed => 'la velocidad';
+
+  @override
+  String get valueStopBits => 'el número de bits de parada';
 
   @override
   String get welcomeNoConfig =>

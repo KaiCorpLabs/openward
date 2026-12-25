@@ -279,6 +279,34 @@ String featureName(AppLocalizations l, ProgramWarning w) => switch (w.missing) {
   null => w.detail,
 };
 
+/// What a program's file calls a setting, in words; as it is, if it is one
+/// that the importers do not name yet.
+String valueName(AppLocalizations l, String field) => switch (field) {
+  'port' || 'PortNumber' || '[SSH2] Port' => l.valuePort,
+  'hostname' => l.valueAddress,
+  'speed' => l.valueSpeed,
+  'parity' || 'SerialParity' || '[Serial] Parity' => l.valueParity,
+  'SerialDataBits' || '[Serial] Data Bits' => l.valueDataBits,
+  'SerialStopHalfbits' || '[Serial] Stop Bits' => l.valueStopBits,
+  'SerialFlowControl' => l.valueFlowControl,
+  'PortForwardings' => l.valueForwarding,
+  _ => field,
+};
+
+/// `detail` is `field=value`.
+String _badValue(AppLocalizations l, String who, String detail) {
+  final at = detail.indexOf('=');
+  final field = at < 0 ? detail : detail.substring(0, at);
+  final value = at < 0 ? '' : detail.substring(at + 1);
+  return switch (field) {
+    'folder' => l.warnFolderLeftOut(who.isEmpty ? value : who),
+    // A row of a sheet without an address: nothing of it came.
+    'hostname' when value.isEmpty => l.checkNoAddress(who),
+    _ when value.isEmpty => l.warnFeature(who, valueName(l, field)),
+    _ => l.warnValue(who, valueName(l, field), value),
+  };
+}
+
 String warningText(AppLocalizations l, ProgramWarning w) {
   final who = w.subject ?? '';
   return switch (w.kind) {
@@ -293,14 +321,7 @@ String warningText(AppLocalizations l, ProgramWarning w) {
       who.isEmpty
           ? l.warnFeatureGeneral(featureName(l, w))
           : l.warnFeature(who, featureName(l, w)),
-    ProgramWarningKind.badValue => () {
-      final i = w.detail.indexOf('=');
-      return l.warnValue(
-        who,
-        i < 0 ? w.detail : w.detail.substring(0, i),
-        i < 0 ? '' : w.detail.substring(i + 1),
-      );
-    }(),
+    ProgramWarningKind.badValue => _badValue(l, who, w.detail),
     ProgramWarningKind.shared => l.warnShared(int.tryParse(w.detail) ?? 0),
     ProgramWarningKind.hostChain => l.warnHostChain,
     ProgramWarningKind.incomplete => l.warnIncomplete(who),

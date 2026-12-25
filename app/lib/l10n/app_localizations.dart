@@ -9953,7 +9953,7 @@ abstract class AppLocalizations {
   /// No description provided for @warnBrokenTunnel.
   ///
   /// In es, this message translates to:
-  /// **'El túnel {tunnel} no tiene destino o puerto y no se ha traído.'**
+  /// **'El túnel {tunnel} no se ha traído: le falta el destino o el puerto, o no se ha podido leer entero.'**
   String warnBrokenTunnel(String tunnel);
 
   /// No description provided for @warnDenied.
@@ -10079,8 +10079,62 @@ abstract class AppLocalizations {
   /// No description provided for @warnValue.
   ///
   /// In es, this message translates to:
-  /// **'{host}: el valor «{value}» de {field} no es válido y no se ha traído.'**
+  /// **'{host}: no se ha traído {field}, porque «{value}» no es un valor válido.'**
   String warnValue(String host, String field, String value);
+
+  /// No description provided for @warnFolderLeftOut.
+  ///
+  /// In es, this message translates to:
+  /// **'La carpeta «{folder}» se ha dejado fuera: su nombre es muy largo o está dentro de demasiadas. Lo que tenía queda en la de encima.'**
+  String warnFolderLeftOut(String folder);
+
+  /// No description provided for @valueAddress.
+  ///
+  /// In es, this message translates to:
+  /// **'la dirección'**
+  String get valueAddress;
+
+  /// No description provided for @valueDataBits.
+  ///
+  /// In es, this message translates to:
+  /// **'el número de bits de datos'**
+  String get valueDataBits;
+
+  /// No description provided for @valueFlowControl.
+  ///
+  /// In es, this message translates to:
+  /// **'el control de flujo'**
+  String get valueFlowControl;
+
+  /// No description provided for @valueForwarding.
+  ///
+  /// In es, this message translates to:
+  /// **'un reenvío de puertos'**
+  String get valueForwarding;
+
+  /// No description provided for @valueParity.
+  ///
+  /// In es, this message translates to:
+  /// **'la paridad'**
+  String get valueParity;
+
+  /// No description provided for @valuePort.
+  ///
+  /// In es, this message translates to:
+  /// **'el puerto'**
+  String get valuePort;
+
+  /// No description provided for @valueSpeed.
+  ///
+  /// In es, this message translates to:
+  /// **'la velocidad'**
+  String get valueSpeed;
+
+  /// No description provided for @valueStopBits.
+  ///
+  /// In es, this message translates to:
+  /// **'el número de bits de parada'**
+  String get valueStopBits;
 
   /// No description provided for @welcomeNoConfig.
   ///

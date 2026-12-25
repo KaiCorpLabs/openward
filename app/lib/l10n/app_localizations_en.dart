@@ -6429,7 +6429,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String warnBrokenTunnel(String tunnel) {
-    return 'The tunnel $tunnel has no destination or port and did not come along.';
+    return 'The tunnel $tunnel did not come along: it lacks a destination or a port, or could not be read in full.';
   }
 
   @override
@@ -6545,8 +6545,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String warnValue(String host, String field, String value) {
-    return '$host: the value “$value” of $field is not valid and did not come along.';
+    return '$host: $field did not come along, because “$value” is not a valid value.';
   }
+
+  @override
+  String warnFolderLeftOut(String folder) {
+    return 'The folder “$folder” was left out: its name is too long, or it is inside too many others. What it had is in the one above.';
+  }
+
+  @override
+  String get valueAddress => 'the address';
+
+  @override
+  String get valueDataBits => 'the number of data bits';
+
+  @override
+  String get valueFlowControl => 'the flow control';
+
+  @override
+  String get valueForwarding => 'a port forwarding';
+
+  @override
+  String get valueParity => 'the parity';
+
+  @override
+  String get valuePort => 'the port';
+
+  @override
+  String get valueSpeed => 'the speed';
+
+  @override
+  String get valueStopBits => 'the number of stop bits';
 
   @override
   String get welcomeNoConfig =>
