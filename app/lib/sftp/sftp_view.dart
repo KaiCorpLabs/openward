@@ -679,12 +679,20 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<void> _goToTyped(String typed) async {
     final dir = _pane.resolve(typed);
     if (dir.isEmpty) return _stopTyping();
-    await _pane.open(dir);
+    final opened = await _pane.open(dir);
     if (!mounted || !_typing) return;
-    if (_pane.error == null) return _stopTyping();
-    // It stays, to be mended; the list says what is wrong with it.
-    _selectPath();
-    _pathFocus.requestFocus();
+    switch (opened) {
+      case Opened.listed:
+        _stopTyping();
+      // Sent again, or the connection came back: what is typed is still to
+      // be answered, or to be sent once more.
+      case Opened.superseded:
+        break;
+      // It stays, to be mended; the list says what is wrong with it.
+      case Opened.failed:
+        _selectPath();
+        _pathFocus.requestFocus();
+    }
   }
 
   void _stopTyping() {

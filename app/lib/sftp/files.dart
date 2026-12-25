@@ -131,6 +131,18 @@ class RemoteFileSystem implements FileSystem {
 
 enum SortBy { name, size, modified }
 
+/// What came of [FilePane.open].
+enum Opened {
+  /// The folder is on view.
+  listed,
+
+  /// Something else was opened meanwhile: that is what shows, or will.
+  superseded,
+
+  /// It could not be listed, and [FilePane.error] says why.
+  failed,
+}
+
 extension FileEntryX on FileEntry {
   /// Opens like a folder: a directory or a link to one.
   bool get isDir => kind == FileKind.dir || linkDir;
@@ -304,18 +316,27 @@ class FilePane extends ChangeNotifier {
   /// Lists `dir` and shows it. A folder that cannot be listed leaves the
   /// one shown, with the error. Only the latest call shows: an answer that
   /// comes late does not take the view back.
-  Future<void> open(String dir, {bool keepSelection = false}) async {
+  Future<Opened> open(String dir, {bool keepSelection = false}) =>
+      _open(dir, keepSelection: keepSelection);
+
+  /// As [open]; `why`, if given, is the error that stays on view.
+  Future<Opened> _open(
+    String dir, {
+    required bool keepSelection,
+    FileError? why,
+  }) async {
     final asked = ++_opening;
     _going = dir;
     loading = true;
     _notify();
     try {
       final list = await fs.list(dir);
-      if (asked != _opening) return;
+      if (asked != _opening) return Opened.superseded;
       final same = dir == path;
       path = dir;
       entries = list;
-      error = null;
+      error = why;
+      _stale = false;
       if (!same || !keepSelection) {
         selected.clear();
         cursor = null;
@@ -326,9 +347,15 @@ class FilePane extends ChangeNotifier {
         selected.retainWhere(names.contains);
         if (cursor != null && !names.contains(cursor)) cursor = null;
       }
+      return Opened.listed;
     } on FileError catch (e) {
-      if (asked != _opening) return;
-      error = e;
+      if (asked != _opening) return Opened.superseded;
+      error = why ?? e;
+      if (!_stale) return Opened.failed;
+      // Nobody left after all, and what was done here does not show yet.
+      _stale = false;
+      final again = await _open(path, keepSelection: true, why: e);
+      return again == Opened.superseded ? again : Opened.failed;
     } finally {
       if (asked == _opening) {
         _going = null;
@@ -344,14 +371,21 @@ class FilePane extends ChangeNotifier {
   /// The folder being opened, until it answers.
   String? _going;
 
+  /// The folder on view was to be listed again, and was not, with another
+  /// one on its way.
+  bool _stale = false;
+
   Future<void> refresh() =>
       path.isEmpty ? Future.value() : open(path, keepSelection: true);
 
   /// Lists `dir` again if it is the one on view and nobody is leaving it:
   /// showing what a question or a copy did there must not undo a way
-  /// elsewhere.
-  Future<void> refreshAt(String dir) =>
-      path == dir && (_going ?? dir) == dir ? refresh() : Future.value();
+  /// elsewhere. If that way leads nowhere, it is listed then.
+  Future<void> refreshAt(String dir) async {
+    if (path != dir || dir.isEmpty) return;
+    if ((_going ?? dir) == dir) return refresh();
+    _stale = true;
+  }
 
   /// The folder above; selects the one it came from.
   Future<void> up() async {
