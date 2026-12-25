@@ -2764,7 +2764,7 @@ mod tests {
         assert_eq!((failed.name.as_str(), failed.sources), ("x", 6));
         assert_eq!((failed.files, failed.is_dir), (5, false));
         let missing = Error::NotFound(missing);
-        assert_eq!(failed.uncopied_why, [missing.clone()]);
+        assert_eq!(failed.uncopied_why, std::slice::from_ref(&missing));
         // While it was stopped one is replaced, and another goes away.
         fake.state().refuse_open = false;
         std::fs::rename(dir.path().join("w"), dir.path().join("z")).unwrap();

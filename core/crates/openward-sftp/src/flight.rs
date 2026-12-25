@@ -91,7 +91,12 @@ mod tests {
             async move {
                 most.fetch_max(now.fetch_add(1, Ordering::Relaxed) + 1, Ordering::Relaxed);
                 // Every other one is answered before the one asked before it.
-                tokio::time::sleep(Duration::from_millis(if k % 2 == 0 { 20 } else { 1 })).await;
+                tokio::time::sleep(Duration::from_millis(if k.is_multiple_of(2) {
+                    20
+                } else {
+                    1
+                }))
+                .await;
                 now.fetch_sub(1, Ordering::Relaxed);
                 if k == 70 { Err(Error::Lost) } else { Ok(k) }
             }
