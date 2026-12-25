@@ -1494,6 +1494,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String fileNotText(String path) {
+    return 'El nombre no es texto válido y no se puede copiar; cámbialo en el origen: $path';
+  }
+
+  @override
   String get fileOther => 'Algo ha fallado con el archivo (más en «Detalles»).';
 
   @override

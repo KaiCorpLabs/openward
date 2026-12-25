@@ -446,6 +446,7 @@
   "fileLost": "The connection was lost.",
   "fileName": "File",
   "fileNotFound": "Not found: {path}",
+  "fileNotText": "The name is not valid text and cannot be copied; rename it at the source: {path}",
   "fileOther": "Something went wrong with the file (more in Details).",
   "fileOutside": "Link out of the folder: {path}",
   "fileQuota": "Your disk quota is used up: {path}",

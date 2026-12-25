@@ -448,6 +448,12 @@ void main() {
         fileErrorText(es, fault(FileErrorKind.badName, '/srv/a:b')),
         'Nombre no admitido en el destino: /srv/a:b',
       );
+      // What is wrong with one that is not text is at its source.
+      expect(
+        fileErrorText(es, fault(FileErrorKind.badName, '/srv/caf\u{FFFD}')),
+        'El nombre no es texto válido y no se puede copiar; cámbialo en el '
+        'origen: /srv/caf\u{FFFD}',
+      );
       for (final (kind, said) in [
         (
           FileErrorKind.folderLink,

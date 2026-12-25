@@ -1493,6 +1493,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String fileNotText(String path) {
+    return 'The name is not valid text and cannot be copied; rename it at the source: $path';
+  }
+
+  @override
   String get fileOther =>
       'Something went wrong with the file (more in Details).';
 

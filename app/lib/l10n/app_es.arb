@@ -1283,6 +1283,14 @@
       }
     }
   },
+  "fileNotText": "El nombre no es texto válido y no se puede copiar; cámbialo en el origen: {path}",
+  "@fileNotText": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "fileOther": "Algo ha fallado con el archivo (más en «Detalles»).",
   "fileOutside": "Enlace hacia fuera de la carpeta: {path}",
   "@fileOutside": {
