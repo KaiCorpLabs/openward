@@ -9,23 +9,57 @@ use crate::{Error, Result, is_name, join, takes_name};
 /// The suffix of a file being written.
 pub const PART: &str = ".part";
 
+/// The most bytes a file system takes in a name, with few exceptions.
+const NAME_MAX: usize = 255;
+
 /// Where a copy of `source` (with this size and date) writes `dest` until
-/// it is whole: `dest.ow-<id>.part`, the id naming the source as it is.
+/// it is whole: beside it, under its [`part_name`].
 pub fn part_path(dest: &str, source: &str, size: u64, modified: Option<i64>) -> String {
-    format!("{dest}{}", part_suffix(source, size, modified))
+    let (dir, file) = dest.split_at(dest.rfind('/').map_or(0, |k| k + 1));
+    format!("{dir}{}", part_name(file, source, size, modified))
 }
 
-pub(super) fn part_suffix(source: &str, size: u64, modified: Option<i64>) -> String {
-    // FNV-1a: the same in every version, so a part outlives an upgrade.
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    let bytes = source
+/// The name `file` is written under until it is whole: `file.ow-<id>.part`,
+/// the id naming the source as it is. Where that would be too long,
+/// `.ow-<id>.part`, the id naming `file` too: two of them in a folder are
+/// not taken for one.
+pub(super) fn part_name(file: &str, source: &str, size: u64, modified: Option<i64>) -> String {
+    let copied = source
         .bytes()
         .chain(size.to_le_bytes())
         .chain(modified.unwrap_or(i64::MIN).to_le_bytes());
-    for b in bytes {
-        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    let h = fnv(copied.clone());
+    let name = format!("{file}.ow-{:08x}{PART}", (h ^ (h >> 32)) as u32);
+    if name.len() <= NAME_MAX {
+        return name;
     }
-    format!(".ow-{:08x}{PART}", (h ^ (h >> 32)) as u32)
+    format!(
+        ".ow-{:016x}{PART}",
+        fnv(file.bytes().chain([0]).chain(copied))
+    )
+}
+
+/// FNV-1a: the same in every version, so a part outlives an upgrade.
+fn fnv(bytes: impl Iterator<Item = u8>) -> u64 {
+    bytes.fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// `name` in two, for a number between them: before its extension, and the
+/// extension with its dot. A folder has none, and `.tar.gz` is one.
+pub(super) fn split_name(name: &str, dir: bool) -> (&str, &str) {
+    let dot = match name.rfind('.') {
+        Some(dot) if dot > 0 && !dir => dot,
+        _ => return (name, ""),
+    };
+    let tar = dot.checked_sub(4).filter(|&k| {
+        k > 0
+            && name
+                .get(k..dot)
+                .is_some_and(|t| t.eq_ignore_ascii_case(".tar"))
+    });
+    name.split_at(tar.unwrap_or(dot))
 }
 
 /// The folder `rel` is in, relative to the job's (`""` is the copied item
@@ -167,6 +201,41 @@ mod tests {
         assert_ne!(mine, part("/home/me/big.bin", 10, Some(1_700_000_001)));
         assert_ne!(mine, part("/home/you/big.bin", 10, Some(1_700_000_000)));
         assert_ne!(mine, part("/home/me/big.bin", 10, None));
-        assert_eq!(part_suffix("a", 1, None), ".ow-3a363c90.part");
+        assert_eq!(part_path("", "a", 1, None), ".ow-3a363c90.part");
+    }
+
+    /// A name that leaves no room for the suffix is written under a short
+    /// one, which tells apart two files copied from the same place.
+    #[test]
+    fn parts_of_long_names_fit() {
+        let part = |file: &str| part_path(&format!("/srv/{file}"), "/home/me/x", 10, None);
+        let (fits, long) = ("n".repeat(238), "n".repeat(239));
+        assert_eq!(part(&fits).len(), "/srv/".len() + NAME_MAX);
+        assert!(part(&fits).starts_with(&format!("/srv/{fits}.ow-")));
+        let short = part(&long);
+        assert_eq!(short.len(), "/srv/.ow-0123456789abcdef.part".len());
+        assert!(short.starts_with("/srv/.ow-") && short.ends_with(PART));
+        assert_eq!(short, part(&long));
+        assert_ne!(short, part(&format!("{long}n")));
+        // Bytes count, not characters.
+        assert!(part(&"ñ".repeat(120)).starts_with("/srv/.ow-"));
+    }
+
+    #[test]
+    fn keep_both_names() {
+        for (name, dir, split) in [
+            ("report.pdf", false, ("report", ".pdf")),
+            ("backup.tar.gz", false, ("backup", ".tar.gz")),
+            ("a.TAR.XZ", false, ("a", ".TAR.XZ")),
+            ("a.b.tar", false, ("a.b", ".tar")),
+            ("v1.2", true, ("v1.2", "")),
+            ("v1.2", false, ("v1", ".2")),
+            (".bashrc", false, (".bashrc", "")),
+            (".tar.gz", false, (".tar", ".gz")),
+            ("añotar.gz", false, ("añotar", ".gz")),
+            ("Makefile", false, ("Makefile", "")),
+        ] {
+            assert_eq!(split_name(name, dir), split, "{name}");
+        }
     }
 }

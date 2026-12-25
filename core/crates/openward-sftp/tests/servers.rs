@@ -1525,7 +1525,7 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
         std::fs::write(tree.join("sub/ok"), b"ok").unwrap();
         std::fs::write(tree.join("last"), b"last").unwrap();
         std::fs::write(tree.join("denied"), b"unreadable").unwrap();
-        // It fits, but not with what a part adds to it.
+        // It fits, but not with what a part usually adds to it.
         std::fs::write(tree.join(&long), b"long").unwrap();
         symlink("missing", tree.join("broken")).unwrap();
         symlink("sub/ok", tree.join("inside")).unwrap();
@@ -1556,17 +1556,21 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
                 "broken broken",
                 "denied denied",
                 "denied shut",
-                "name nnnnnnnn",
                 "special topipe"
             ],
             "port {port}"
         );
-        assert_eq!((up.uncopied, up.files_done, up.skipped), (5, 3, 0));
+        assert_eq!((up.uncopied, up.files_done, up.skipped), (4, 4, 0));
         assert_eq!(up.done, up.total, "port {port}");
-        for (rel, data) in [("sub/ok", "ok"), ("last", "last"), ("inside", "ok")] {
+        for (rel, data) in [
+            ("sub/ok", "ok"),
+            ("last", "last"),
+            ("inside", "ok"),
+            (&long, "long"),
+        ] {
             assert_eq!(s.cat(&format!("tree/{rel}")).await, data.as_bytes());
         }
-        assert_eq!(s.files_below("tree").await, 3, "port {port}");
+        assert_eq!(s.files_below("tree").await, 4, "port {port}");
         assert!(s.parts_below("tree").await.is_empty());
         assert!(s.entry("tree/shut").await.is_none(), "no empty stand-in");
 
@@ -1595,20 +1599,60 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
                 "broken broken",
                 "denied denied",
                 "denied shut",
-                "name nnnnnnnn",
                 "special dev",
                 "special topipe"
             ],
             "port {port}"
         );
-        assert_eq!((down.uncopied, down.files_done), (6, 3));
+        assert_eq!((down.uncopied, down.files_done), (5, 4));
         assert_eq!(down.done, down.total, "port {port}");
         let got = back.path().join("far");
         assert_eq!(std::fs::read(got.join("sub/ok")).unwrap(), b"ok");
         assert_eq!(std::fs::read(got.join("inside")).unwrap(), b"ok");
         assert_eq!(std::fs::read(got.join("last")).unwrap(), b"last");
-        assert_eq!(std::fs::read_dir(&got).unwrap().count(), 3, "port {port}");
+        assert_eq!(std::fs::read(got.join(&long)).unwrap(), b"long");
+        assert_eq!(std::fs::read_dir(&got).unwrap().count(), 4, "port {port}");
         s.sh("chmod 700 far/shut").await;
+        s.done().await;
+    }
+}
+
+/// A file whose name is as long as a name can be, by itself.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_name_with_no_room_for_a_suffix_copies_both_ways() {
+    let fx = servers!();
+    for port in ALL {
+        let s = server(&fx, port, "long-name").await;
+        let local = tempfile::tempdir().unwrap();
+        let long = "n".repeat(255);
+        std::fs::write(local.path().join(&long), b"long").unwrap();
+        let (t, l) = (transfers(), link(&s.remote));
+        let up = copy(
+            &t,
+            &l,
+            Direction::Upload,
+            path_str(&local.path().join(&long)),
+            &s.dir,
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!(up.state, JobState::Done, "port {port}: {:?}", up.error);
+        assert_eq!(s.cat(&long).await, b"long", "port {port}");
+        assert!(s.parts("").await.is_empty(), "port {port}");
+        let back = tempfile::tempdir().unwrap();
+        let down = copy(
+            &t,
+            &l,
+            Direction::Download,
+            join(&s.dir, &long),
+            path_str(back.path()),
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!(down.state, JobState::Done, "port {port}: {:?}", down.error);
+        assert_eq!(std::fs::read(back.path().join(&long)).unwrap(), b"long");
+        assert!(local_parts(back.path()).is_empty(), "port {port}");
         s.done().await;
     }
 }

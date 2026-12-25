@@ -61,7 +61,7 @@ mod names;
 
 use folders::{Directories, DirectoryDest};
 pub use names::{PART, part_path};
-use names::{local_join, namable, parent_rel, part_suffix, rel_join};
+use names::{local_join, namable, parent_rel, part_name, rel_join, split_name};
 
 /// Jobs running at once.
 const PARALLEL: usize = 2;
@@ -710,7 +710,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
             let exists = dest_exists(&remote, up, &req.dest_dir, &name, &local).await?;
             let name = match (exists, req.on_conflict) {
                 (true, OnConflict::KeepBoth) => {
-                    free_name(&remote, up, &req.dest_dir, &name, &local).await?
+                    free_name(&remote, up, &req.dest_dir, &name, top_dir, &local).await?
                 }
                 (true, OnConflict::Skip) if top_dir => {
                     let files = items.iter().filter(|i| !i.dir).count() as u32;
@@ -1138,18 +1138,17 @@ async fn dest_exists(
     }
 }
 
-/// `name (1).ext`, `name (2).ext`… whichever is free.
+/// `name (1).ext`, `name (2).ext`… whichever is free; `is_dir` if it is a
+/// folder's.
 async fn free_name(
     remote: &Remote,
     up: bool,
     dir: &str,
     name: &str,
+    is_dir: bool,
     local: &LocalRoot,
 ) -> Result<String> {
-    let (stem, ext) = match name.rfind('.') {
-        Some(i) if i > 0 => (&name[..i], &name[i..]),
-        _ => (name, ""),
-    };
+    let (stem, ext) = split_name(name, is_dir);
     for n in 1.. {
         let candidate = format!("{stem} ({n}){ext}");
         if !dest_exists(remote, up, dir, &candidate, local).await? {
@@ -1406,9 +1405,8 @@ impl JobRun<'_> {
             return Ok(Done::Skipped);
         }
         let size = source.size;
-        let mut part = dest.as_os_str().to_owned();
-        part.push(part_suffix(src, size, source.modified));
-        let part = PathBuf::from(part);
+        let file = dest.file_name().unwrap_or_default().to_string_lossy();
+        let part = dest.with_file_name(part_name(&file, src, size, source.modified));
         let got = self
             .download_part(i, current.mode, src, &handle.handle, &part, size)
             .await;
