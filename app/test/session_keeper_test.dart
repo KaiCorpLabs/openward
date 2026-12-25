@@ -126,6 +126,7 @@ void main() {
       direction: TransferDirection.upload,
       name: 'copia.tar.gz',
       source: '/data/copia.tar.gz',
+      sources: 1,
       destDir: '/srv',
       host: 'web-1',
       isDir: false,

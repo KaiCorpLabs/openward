@@ -265,6 +265,14 @@
     }
   },
   "cancelled": "Cancelado.",
+  "checkingCopy": "{count, plural, =1{Comprobando si ya está en el destino…} other{Comprobando si {count} elementos ya están en el destino…}}",
+  "@checkingCopy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cannotConnect": "No se ha podido conectar con {label}",
   "@cannotConnect": {
     "placeholders": {
@@ -806,6 +814,14 @@
       }
     }
   },
+  "deleteNotText": "Dentro hay un nombre que no es texto válido y no se puede eliminar desde aquí: {path}",
+  "@deleteNotText": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "deleteOne": "¿Eliminar {name}?",
   "@deleteOne": {
     "placeholders": {
@@ -822,6 +838,14 @@
       }
     }
   },
+  "deleteStopped": "{count, plural, =0{Cancelado: no se ha eliminado nada.} =1{Cancelado: 1 elemento ya eliminado.} other{Cancelado: {count} elementos ya eliminados.}}",
+  "@deleteStopped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "deleteWorkspaceBody": "Solo se elimina la distribución guardada: los hosts, y lo que esté abierto, se quedan.",
   "deleteWorkspaceTitle": "¿Eliminar «{name}»?",
   "@deleteWorkspaceTitle": {
@@ -833,6 +857,19 @@
   },
   "deletedHost": "(host eliminado)",
   "deletedIdentity": "(identidad eliminada)",
+  "deletingDone": "Eliminado.",
+  "deletingPlain": "Eliminando…",
+  "deletingProgress": "Eliminando… {done} de {found} encontrados",
+  "@deletingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "found": {
+        "type": "int"
+      }
+    }
+  },
   "destination": "Destino",
   "details": "Detalles",
   "discardChanges": "Descartar",
@@ -1363,6 +1400,15 @@
       }
     }
   },
+  "nameNotText": "El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.",
+  "namesNotText": "{count, plural, =1{Se deja 1 elemento: su nombre no es texto válido.} other{Se dejan {count} elementos: sus nombres no son texto válido.}}",
+  "@namesNotText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "fileOther": "Algo ha fallado con el archivo (más en «Detalles»).",
   "fileOutside": "Enlace hacia fuera de la carpeta: {path}",
   "@fileOutside": {
@@ -1878,6 +1924,23 @@
       }
     }
   },
+  "listingPartial": "{count, plural, =1{Listado a medias: 1 elemento} other{Listado a medias: {count} elementos}}",
+  "@listingPartial": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listingSoFar": "{count, plural, =1{1 elemento por ahora…} other{{count} elementos por ahora…}}",
+  "@listingSoFar": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listingStop": "Parar",
   "itsPort": "Su puerto",
   "jobCancelled": "Cancelada",
   "jobCounting": "Contando…",
@@ -1925,6 +1988,17 @@
       },
       "total": {
         "type": "String"
+      }
+    }
+  },
+  "jobManyNames": "{name} y {more} más",
+  "@jobManyNames": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "more": {
+        "type": "int"
       }
     }
   },
@@ -3257,6 +3331,17 @@
   "@permApplied": {
     "placeholders": {
       "count": {
+        "type": "int"
+      }
+    }
+  },
+  "permProgress": "Cambiando permisos… {done} de {found} encontrados",
+  "@permProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "found": {
         "type": "int"
       }
     }

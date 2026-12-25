@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
@@ -9,9 +10,16 @@ import 'package:path_provider/path_provider.dart';
 import '../core/platform.dart';
 import '../src/rust/api/sftp.dart';
 import '../terminal/visible_text.dart' show visibleName;
+import 'file_task.dart';
+
+export 'file_task.dart';
 
 /// The two sides of the browser.
 enum Side { local, remote }
+
+/// Part of a listing: more entries or, with `links`, links that came before,
+/// now with where they lead: each takes the place of the one of its name.
+typedef Listed = ({List<FileEntry> entries, bool links});
 
 /// One side's file operations. Errors are [FileError]s.
 abstract class FileSystem {
@@ -20,7 +28,9 @@ abstract class FileSystem {
 
   /// Where browsing starts.
   Future<String> home();
-  Future<List<FileEntry>> list(String dir);
+
+  /// What is in `dir`, as it comes. No more is asked for once nobody listens.
+  Stream<Listed> list(String dir);
 
   /// Effective target metadata, following an explicitly selected root link.
   Future<FileEntry?> stat(String path);
@@ -28,14 +38,18 @@ abstract class FileSystem {
 
   /// Never over something that exists.
   Future<void> rename(String from, String to);
-  Future<void> remove(List<String> paths);
 
-  /// Returns how many entries changed.
+  /// Deletes them with all they hold. `task`, if given, follows it, and stops
+  /// it: then it fails, and so it does with the first error.
+  Future<void> remove(List<String> paths, {FileTask? task});
+
+  /// Returns how many entries changed. `task` as in [remove].
   Future<int> chmod(
     String path,
     int mode, {
     required bool recursive,
     bool preserveSpecial = true,
+    FileTask? task,
   });
 }
 
@@ -59,7 +73,10 @@ class LocalFileSystem implements FileSystem {
   }
 
   @override
-  Future<List<FileEntry>> list(String dir) => localList(path: dir);
+  Stream<Listed> list(String dir) =>
+      localList(path: dir)
+          .asStream()
+          .map((entries) => (entries: entries, links: false));
 
   @override
   Future<FileEntry?> stat(String path) => localStat(path: path);
@@ -72,7 +89,8 @@ class LocalFileSystem implements FileSystem {
       localRename(from: from, to: to);
 
   @override
-  Future<void> remove(List<String> paths) => localRemove(paths: paths);
+  Future<void> remove(List<String> paths, {FileTask? task}) =>
+      localRemove(paths: paths);
 
   @override
   Future<int> chmod(
@@ -80,6 +98,7 @@ class LocalFileSystem implements FileSystem {
     int mode, {
     required bool recursive,
     bool preserveSpecial = true,
+    FileTask? task,
   }) async => (await localChmod(
     path: path,
     mode: mode,
@@ -100,7 +119,43 @@ class RemoteFileSystem implements FileSystem {
   Future<String> home() => browser.home();
 
   @override
-  Future<List<FileEntry>> list(String dir) => browser.list(path: dir);
+  Stream<Listed> list(String dir) {
+    late final FileWork work;
+    StreamSubscription<ListBatch>? from;
+    late final StreamController<Listed> parts;
+    parts = StreamController(
+      onListen: () {
+        work = browser.work();
+        var over = false;
+        from = browser
+            .list(path: dir, work: work)
+            .listen(
+              (batch) {
+                if (batch.entries.isNotEmpty) {
+                  parts.add((entries: batch.entries, links: batch.links));
+                }
+                if (batch.error case final error?) parts.addError(error);
+                over |= batch.done || batch.error != null;
+              },
+              onError: parts.addError,
+              onDone: () {
+                // Cut short, it is not all there is.
+                if (!over) {
+                  parts.addError(
+                    FileError(kind: FileErrorKind.lost, path: dir, message: ''),
+                  );
+                }
+                unawaited(parts.close());
+              },
+            );
+      },
+      onCancel: () {
+        work.cancel();
+        return from?.cancel();
+      },
+    );
+    return parts.stream;
+  }
 
   @override
   Future<FileEntry?> stat(String path) => browser.stat(path: path);
@@ -113,7 +168,11 @@ class RemoteFileSystem implements FileSystem {
       browser.rename(from: from, to: to);
 
   @override
-  Future<void> remove(List<String> paths) => browser.remove(paths: paths);
+  Future<void> remove(List<String> paths, {FileTask? task}) => withWork(
+    browser,
+    task,
+    (work) => browser.remove(paths: paths, work: work),
+  );
 
   @override
   Future<int> chmod(
@@ -121,11 +180,17 @@ class RemoteFileSystem implements FileSystem {
     int mode, {
     required bool recursive,
     bool preserveSpecial = true,
-  }) async => (await browser.chmod(
-    path: path,
-    mode: mode,
-    recursive: recursive,
-    preserveSpecial: preserveSpecial,
+    FileTask? task,
+  }) async => (await withWork(
+    browser,
+    task,
+    (work) => browser.chmod(
+      path: path,
+      mode: mode,
+      recursive: recursive,
+      preserveSpecial: preserveSpecial,
+      work: work,
+    ),
   )).toInt();
 }
 
@@ -133,10 +198,12 @@ enum SortBy { name, size, modified }
 
 /// What came of [FilePane.open].
 enum Opened {
-  /// The folder is on view.
+  /// The folder is on view: all of it or, with [FilePane.partial], what came
+  /// before it was stopped or failed.
   listed,
 
-  /// Something else was opened meanwhile: that is what shows, or will.
+  /// Something else was opened meanwhile: that is what shows, or will. Or it
+  /// was stopped before anything came, and the view stays where it was.
   superseded,
 
   /// It could not be listed, and [FilePane.error] says why.
@@ -152,6 +219,79 @@ extension FileEntryX on FileEntry {
   /// Its name to read, with what it would hide written out: whoever wrote
   /// the file chose it.
   String get shownName => visibleName(name);
+}
+
+/// How a listing ends.
+enum _End { whole, failed, stopped, superseded }
+
+/// A listing under way: what has come of it, and how it ends.
+class _Listing {
+  _Listing(this.dir);
+
+  final String dir;
+
+  /// All that has come: a new list with each part, as what is worked out of
+  /// it goes by which one it is.
+  List<FileEntry> entries = const [];
+
+  /// The links whose target is not known yet.
+  final Set<String> unfollowed = {};
+
+  /// What has come is on view.
+  bool shown = false;
+
+  /// Why it failed.
+  FileError? error;
+
+  final _ended = Completer<_End>();
+  StreamSubscription<Listed>? _from;
+  Map<String, int>? _rows;
+
+  /// Takes `parts` to the end; `onPart` is called after each one.
+  Future<_End> take(Stream<Listed> parts, {required void Function() onPart}) {
+    _from = parts.listen(
+      (part) {
+        _add(part);
+        onPart();
+      },
+      onError: (Object e, StackTrace trace) {
+        if (e is FileError) {
+          error = e;
+          leave(_End.failed);
+        } else if (!_ended.isCompleted) {
+          _ended.completeError(e, trace);
+        }
+      },
+      onDone: () => leave(_End.whole),
+    );
+    return _ended.future;
+  }
+
+  void _add(Listed part) {
+    if (!part.links) {
+      entries = [...entries, ...part.entries];
+      _rows = null;
+      for (final e in part.entries) {
+        if (e.kind == FileKind.link) unfollowed.add(e.name);
+      }
+      return;
+    }
+    final rows = _rows ??= {
+      for (var i = 0; i < entries.length; i++) entries[i].name: i,
+    };
+    entries = [...entries];
+    for (final e in part.entries) {
+      if (rows[e.name] case final i?) entries[i] = e;
+      unfollowed.remove(e.name);
+    }
+  }
+
+  /// Ends it here: the rest is not asked for.
+  void leave(_End how) {
+    if (_ended.isCompleted) return;
+    _ended.complete(how);
+    unawaited(_from?.cancel());
+  }
 }
 
 /// One side of the browser: where it is, what is there, what is selected
@@ -171,6 +311,20 @@ class FilePane extends ChangeNotifier {
   List<FileEntry> entries = const [];
   bool loading = false;
 
+  /// The folder on view was not listed to its end: there may be more.
+  bool partial = false;
+
+  /// Its [entries] are still coming.
+  bool get coming => _listing?.shown ?? false;
+
+  /// A listing can be [stop]ped, and there is something to stay with.
+  bool get canStop => _listing != null && path.isNotEmpty;
+
+  /// Whether it is known where `name`, a link, leads: that is asked once the
+  /// rest has come. Of anything else it always is.
+  bool isFollowed(String name) => !_unfollowed.contains(name);
+  Set<String> _unfollowed = const {};
+
   /// Why the folder could not be listed.
   FileError? error;
 
@@ -185,6 +339,24 @@ class FilePane extends ChangeNotifier {
   String? cursor;
   String? _anchor;
   bool _disposed = false;
+
+  /// What is being asked of many files of this side.
+  final List<FileTask> tasks = [];
+
+  bool doing(FileTaskKind kind) => tasks.any((t) => t.kind == kind);
+
+  /// Does `op`, with `task` on view until it ends.
+  Future<T> during<T>(FileTask task, Future<T> Function() op) async {
+    tasks.add(task);
+    _notify();
+    try {
+      return await op();
+    } finally {
+      task.end();
+      tasks.remove(task);
+      _notify();
+    }
+  }
 
   p.Context get paths => fs.paths;
 
@@ -224,7 +396,11 @@ class FilePane extends ChangeNotifier {
     if (cached != null && listed && key == _sortedAs) return cached;
     if (!listed) {
       _sortedFrom = entries;
-      _names = {for (final e in entries) e.name: NaturalName(e.name)};
+      // One that comes in parts keeps those of the parts before.
+      final before = _names;
+      _names = {
+        for (final e in entries) e.name: before[e.name] ?? NaturalName(e.name),
+      };
     }
     final names = _names;
     int byName(FileEntry a, FileEntry b) =>
@@ -295,8 +471,7 @@ class FilePane extends ChangeNotifier {
   /// Shows the home folder. Where it is has to be asked, and that too may
   /// come late: what was opened meanwhile stays.
   Future<void> goHome() async {
-    final asked = ++_opening;
-    _going = null;
+    final asked = _leave();
     _why = null;
     loading = true;
     error = null;
@@ -314,69 +489,152 @@ class FilePane extends ChangeNotifier {
     }
   }
 
-  /// Lists `dir` and shows it. A folder that cannot be listed leaves the
-  /// one shown, with the error. Only the latest call shows: an answer that
-  /// comes late does not take the view back.
-  Future<Opened> open(String dir, {bool keepSelection = false}) =>
-      _open(dir, keepSelection: keepSelection);
+  /// Lists `dir` and shows it as it comes, the name `select` with the
+  /// keyboard once it is there. A folder that cannot be listed leaves the one
+  /// shown, with the error. Only the latest call shows: an answer that comes
+  /// late does not take the view back. `onView` is called when what is on
+  /// view is this one, which may be long before it ends.
+  Future<Opened> open(
+    String dir, {
+    bool keepSelection = false,
+    String? select,
+    VoidCallback? onView,
+  }) =>
+      _open(dir, keepSelection: keepSelection, select: select, onView: onView);
 
   /// As [open]; `why`, if given, is the error that stays on view.
   Future<Opened> _open(
     String dir, {
     required bool keepSelection,
+    String? select,
+    VoidCallback? onView,
     FileError? why,
   }) async {
-    final asked = ++_opening;
-    _going = dir;
+    if (_disposed) return Opened.failed;
+    final asked = _leave();
+    final listing = _listing = _Listing(dir);
     _why = why;
     loading = true;
     _notify();
-    try {
-      final list = await fs.list(dir);
-      if (asked != _opening) return Opened.superseded;
-      final same = dir == path;
-      path = dir;
-      entries = list;
-      error = why;
-      _stale = false;
-      if (!same || !keepSelection) {
-        selected.clear();
-        cursor = null;
-        _anchor = null;
-        filter = '';
-      } else {
-        final names = {for (final e in list) e.name};
+    // Listed again, a folder changes at once when it ends: its rows would go
+    // and come back, and the scroll with them. Another one takes the place of
+    // the one on view as soon as there is something of it to see.
+    final again = dir == path;
+
+    void show() {
+      if (!listing.shown) {
+        listing.shown = true;
+        if (!again) {
+          _stale = false;
+          _wanted = select;
+        }
+        if (!again || !keepSelection) {
+          selected.clear();
+          cursor = null;
+          _anchor = null;
+          filter = '';
+        }
+        path = dir;
+        error = why;
+        partial = false;
+        _unfollowed = listing.unfollowed;
+        onView?.call();
+      }
+      entries = listing.entries;
+      if (again && keepSelection) {
+        final names = {for (final e in entries) e.name};
         selected.retainWhere(names.contains);
         if (cursor != null && !names.contains(cursor)) cursor = null;
       }
-      return Opened.listed;
-    } on FileError catch (e) {
-      if (asked != _opening) return Opened.superseded;
-      error = why ?? e;
-      if (_stale && !_disposed) {
-        // Nobody left after all, and what was done here does not show yet.
-        _stale = false;
-        await _open(path, keepSelection: true, why: e);
-      }
-      return Opened.failed;
-    } finally {
+      _selectWanted();
+    }
+
+    final _End end;
+    try {
+      end = await listing.take(
+        fs.list(dir),
+        onPart: () {
+          if (again || asked != _opening) return;
+          show();
+          _notify();
+        },
+      );
+    } catch (_) {
+      // Nothing of files: a mistake of the app's.
       if (asked == _opening) {
-        _going = null;
-        _why = null;
+        _listing = null;
         loading = false;
         _notify();
       }
+      rethrow;
     }
+    if (_disposed) return Opened.failed;
+    if (asked != _opening) return Opened.superseded;
+    switch (end) {
+      case _End.whole:
+        // Of an empty one no part came.
+        if (!listing.shown) show();
+        listing.unfollowed.clear();
+      case _End.failed || _End.stopped when listing.shown:
+        partial = true;
+        error = listing.error ?? why;
+      case _End.failed:
+        error = why ?? listing.error;
+      case _End.stopped || _End.superseded:
+        break;
+    }
+    final opened = listing.shown
+        ? Opened.listed
+        : end == _End.failed
+        ? Opened.failed
+        : Opened.superseded;
+    _listing = null;
+    _why = null;
+    loading = false;
+    // Something was done in the folder on view since it was asked for, and it
+    // may not show. Whoever stopped its listing does not want another.
+    final stopped = end == _End.stopped && dir == path;
+    if (_stale && !stopped) {
+      _stale = false;
+      await _open(
+        path,
+        keepSelection: true,
+        why: opened == Opened.listed ? why : error,
+      );
+    } else {
+      _stale = false;
+      _wanted = null;
+      _notify();
+    }
+    return opened;
   }
+
+  /// Ends the listing under way, if there is one: only the latest shows.
+  /// Returns what tells the next one.
+  int _leave() {
+    final listing = _listing;
+    _listing = null;
+    if (listing != null) {
+      // Its folder may stay on view, with what came.
+      if (listing.shown) partial = true;
+      listing.leave(_End.superseded);
+    }
+    return ++_opening;
+  }
+
+  /// Asks for no more of the listing under way. What has come of the folder on
+  /// view stays, and so does that folder if nothing came of another.
+  void stop() => _listing?.leave(_End.stopped);
 
   /// The latest [open] or [goHome], to tell late answers.
   int _opening = 0;
 
-  /// The folder being opened, until it answers.
-  String? _going;
+  /// The latest [open], until it ends.
+  _Listing? _listing;
 
-  /// The folder on view was to be listed again, and was not, with another
-  /// one on its way.
+  /// The folder on view is to be listed again when the listing under way
+  /// ends: something was done there meanwhile. If that one is of another
+  /// folder, only if it leads nowhere.
   bool _stale = false;
 
   /// Why nobody left, while the folder on view is listed again after that:
@@ -387,30 +645,37 @@ class FilePane extends ChangeNotifier {
       ? Future.value()
       : _open(path, keepSelection: true, why: _why);
 
-  /// Lists `dir` again if it is the one on view and nobody is leaving it:
+  /// Lists `dir` again if it is the one on view, and then selects `select`:
   /// showing what a question or a copy did there must not undo a way
-  /// elsewhere. If that way leads nowhere, it is listed then. With the tab
-  /// closed there is nobody to show it to, nor a server to ask.
-  Future<void> refreshAt(String dir) async {
+  /// elsewhere, nor begin a long listing again each time. While there is one
+  /// under way it waits for it to end, and is not needed if that takes the
+  /// view elsewhere. With the tab closed there is nobody to show it to, nor a
+  /// server to ask.
+  Future<void> refreshAt(String dir, {String? select}) async {
     if (_disposed || path != dir || dir.isEmpty) return;
-    if ((_going ?? dir) == dir) return refresh();
+    _wanted = select ?? _wanted;
+    if (_listing == null) return refresh();
     _stale = true;
+  }
+
+  /// The name to select once it is listed, unless another is before.
+  String? _wanted;
+
+  void _selectWanted() {
+    final name = _wanted;
+    if (name == null || !entries.any((e) => e.name == name)) return;
+    _wanted = null;
+    selected
+      ..clear()
+      ..add(name);
+    cursor = _anchor = name;
   }
 
   /// The folder above; selects the one it came from.
   Future<void> up() async {
-    final from = path;
     final parent = paths.dirname(path);
-    if (parent == path) return;
-    await open(parent);
-    final name = paths.basename(from);
-    if (entries.any((e) => e.name == name)) {
-      selected
-        ..clear()
-        ..add(name);
-      cursor = _anchor = name;
-      _notify();
-    }
+    if (path.isEmpty || parent == path) return;
+    await open(parent, select: paths.basename(path));
   }
 
   Future<void> enter(FileEntry e) => open(pathOf(e.name));
@@ -458,6 +723,7 @@ class FilePane extends ChangeNotifier {
       _anchor = name;
     }
     cursor = name;
+    _wanted = null;
     _notify();
   }
 
@@ -474,6 +740,7 @@ class FilePane extends ChangeNotifier {
     }
     _pressed = name;
     cursor = name;
+    _wanted = null;
     _notify();
   }
 
@@ -506,6 +773,7 @@ class FilePane extends ChangeNotifier {
     selected
       ..clear()
       ..addAll(visible.map((e) => e.name));
+    _wanted = null;
     _notify();
   }
 
@@ -550,9 +818,17 @@ class FilePane extends ChangeNotifier {
     return out;
   }
 
+  /// What was being asked of its files stops: with the tab closed nobody
+  /// waits for it, nor sees how far it got.
   @override
   void dispose() {
     _disposed = true;
+    _leave();
+    for (final task in tasks) {
+      task
+        ..cancel()
+        ..end();
+    }
     super.dispose();
   }
 }

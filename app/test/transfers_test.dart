@@ -15,6 +15,7 @@ TransferView _job(
   direction: TransferDirection.upload,
   name: 'file$id',
   source: '/tmp/file$id',
+  sources: 1,
   destDir: '/srv',
   host: 'web-1',
   isDir: false,

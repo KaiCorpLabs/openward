@@ -3252,7 +3252,7 @@ Host db
     expect(await size(), there);
     expect(c.edits.unsaved, hasLength(1));
 
-    await c.browser.remove(paths: [remote]);
+    await c.browser.remove(paths: [remote], work: c.browser.work());
     container.read(tabsProvider.notifier).close(0);
     await _settle(tester);
   });
@@ -3431,7 +3431,7 @@ Host db
     await onFiles(Side.remote);
     await _until(
       tester,
-      () => c.queue.jobs.length == 3 && c.queue.jobs.every((j) => j.finished),
+      () => c.queue.jobs.length == 2 && c.queue.jobs.every((j) => j.finished),
       'the copies done',
     );
     for (var i = 0; i < 4 && !within('transfer queue'); i++) {
@@ -3454,7 +3454,10 @@ Host db
     await press(LogicalKeyboardKey.enter);
     await _until(tester, () => c.queue.jobs.isEmpty, 'the queue empty');
 
-    await c.browser.remove(paths: ['/home/demo/$folder']);
+    await c.browser.remove(
+      paths: ['/home/demo/$folder'],
+      work: c.browser.work(),
+    );
     container.read(tabsProvider.notifier).close(0);
     await _settle(tester);
   });
@@ -3640,9 +3643,11 @@ Host db
       final copy = app.transfer(
         browser: c.browser,
         direction: TransferDirection.upload,
-        source: big.path,
+        sources: [
+          TransferSource(path: big.path, onConflict: ConflictChoice.replace),
+        ],
         destDir: '/home/demo',
-        onConflict: ConflictChoice.replace,
+        interactive: false,
       );
       app.pauseTransfer(id: copy);
       final queue = container.read(transferQueueProvider)..poke();

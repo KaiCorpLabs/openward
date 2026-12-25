@@ -187,12 +187,11 @@ void main() {
       );
       expect(app.hosts(), isEmpty);
       expect(terminal.screenText(), isEmpty);
-      await expectLater(
-        browser.list(path: '/'),
-        throwsA(
-          isA<FileError>().having((e) => e.kind, 'kind', FileErrorKind.locked),
-        ),
-      );
+      final listed = await browser
+          .list(path: '/', work: browser.work())
+          .toList();
+      expect(listed.single.entries, isEmpty);
+      expect(listed.single.error?.kind, FileErrorKind.locked);
       final serial = await app
           .openSerial(
             session: terminal,

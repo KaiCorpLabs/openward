@@ -25,11 +25,13 @@ FileEntry fileEntry(
   FileKind kind = FileKind.file,
   int size = 1,
   int? modified,
+  bool garbled = false,
+  bool linkDir = false,
 }) => FileEntry(
   name: name,
-  garbled: false,
+  garbled: garbled,
   kind: kind,
-  linkDir: false,
+  linkDir: linkDir,
   size: size,
   modified: modified,
 );
@@ -53,6 +55,27 @@ class LocalSideApi extends Fake implements RustLibApi {
     required String from,
     required String to,
   }) async => File(from).renameSync(to);
+}
+
+/// What follows a long operation: [done] of [found], as the test says.
+class FakeWork extends Fake implements FileWork {
+  bool cancelled = false;
+  int done = 0;
+  int found = 0;
+
+  @override
+  void cancel() => cancelled = true;
+
+  @override
+  WorkProgress progress() => WorkProgress(done: done, found: found);
+
+  /// The core's answer to whoever stopped it.
+  void check() {
+    if (!cancelled) return;
+    // The core's own error type, which is neither.
+    // ignore: only_throw_errors
+    throw const FileError(kind: FileErrorKind.cancelled, path: '', message: '');
+  }
 }
 
 /// A server in memory: the text of its files, when each was last written,
@@ -88,6 +111,30 @@ class FakeServer extends Fake implements SftpBrowser {
   /// It takes until then to look.
   Completer<void>? looking;
 
+  /// It takes until then to delete.
+  Completer<void>? deleting;
+
+  /// Folders of which only so many entries come at first, and the rest once
+  /// [slow] says.
+  final first = <String, int>{};
+
+  /// Whose names are not text.
+  final garbled = <String>{};
+
+  /// Links, and where they lead: said after the rest, once [slow] says.
+  final links = <String, String>{};
+
+  /// What is being asked, or was, the latest at the end.
+  final works = <FakeWork>[];
+
+  @override
+  FileWork work() {
+    _use();
+    final work = FakeWork();
+    works.add(work);
+    return work;
+  }
+
   /// What was asked for, in order.
   final removed = <String>[];
   final renamed = <(String, String)>[];
@@ -100,13 +147,23 @@ class FakeServer extends Fake implements SftpBrowser {
       [...files.keys, ...folders].any((p) => p.startsWith('$path/')) ||
       folders.contains(path);
 
-  bool _exists(String path) => files.containsKey(path) || isFolder(path);
+  bool _exists(String path) =>
+      files.containsKey(path) || links.containsKey(path) || isFolder(path);
 
   FileEntry _entry(String path) {
     final name = path.split('/').last;
     final file = files[path];
-    if (file == null) return fileEntry(name, kind: FileKind.dir);
-    return fileEntry(name, size: file.$1.length, modified: file.$2);
+    final garbled = this.garbled.contains(path);
+    if (links.containsKey(path)) return fileEntry(name, kind: FileKind.link);
+    if (file == null) {
+      return fileEntry(name, kind: FileKind.dir, garbled: garbled);
+    }
+    return fileEntry(
+      name,
+      size: file.$1.length,
+      modified: file.$2,
+      garbled: garbled,
+    );
   }
 
   Never _fail(FileErrorKind kind, String path) =>
@@ -121,16 +178,52 @@ class FakeServer extends Fake implements SftpBrowser {
   }
 
   @override
-  Future<List<FileEntry>> list({required String path}) async {
+  Stream<ListBatch> list({
+    required String path,
+    required FileWork work,
+  }) async* {
     _use();
-    if (slow[path] case final wait?) await wait.future;
+    ListBatch part(
+      List<FileEntry> entries, {
+      bool links = false,
+      bool done = false,
+    }) => ListBatch(entries: entries, links: links, done: done);
+    try {
+      final first = this.first[path] ?? 0;
+      if (first > 0) yield part(_inside(path).take(first).toList());
+      if (slow[path] case final wait?) await wait.future;
+      (work as FakeWork).check();
+      final rest = _inside(path);
+      yield part(rest.skip(first).toList());
+      yield part([
+        for (final e in rest)
+          if (e.kind == FileKind.link)
+            fileEntry(
+              e.name,
+              kind: FileKind.link,
+              linkDir: isFolder(links['$path/${e.name}']!),
+            ),
+      ], links: true);
+      yield part(const [], done: true);
+    } on FileError catch (error) {
+      yield ListBatch(
+        entries: const [],
+        links: false,
+        done: false,
+        error: error,
+      );
+    }
+  }
+
+  List<FileEntry> _inside(String dir) {
+    final path = links[dir] ?? dir;
     if (down != null || denied.contains(path)) {
       _fail(FileErrorKind.denied, path);
     }
     if (!isFolder(path)) _fail(FileErrorKind.notFound, path);
     final root = path == '/' ? '/' : '$path/';
     final names = {
-      for (final p in [...folders, ...files.keys])
+      for (final p in [...folders, ...files.keys, ...links.keys])
         if (p.startsWith(root)) p.substring(root.length).split('/').first,
     };
     return [for (final name in names) _entry('$root$name')];
@@ -143,7 +236,8 @@ class FakeServer extends Fake implements SftpBrowser {
     onStat = null;
     first?.call();
     if (down != null) _fail(FileErrorKind.lost, path);
-    return _exists(path) ? _entry(path) : null;
+    final target = links[path] ?? path;
+    return _exists(target) ? _entry(target) : null;
   }
 
   @override
@@ -172,9 +266,14 @@ class FakeServer extends Fake implements SftpBrowser {
   }
 
   @override
-  Future<void> remove({required List<String> paths}) async {
+  Future<void> remove({
+    required List<String> paths,
+    required FileWork work,
+  }) async {
     _use();
     removed.addAll(paths);
+    await deleting?.future;
+    (work as FakeWork).check();
     for (final path in paths) {
       if (!_exists(path)) _fail(FileErrorKind.notFound, path);
       bool inside(String p) => p == path || p.startsWith('$path/');
@@ -188,9 +287,11 @@ class FakeServer extends Fake implements SftpBrowser {
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
+    required FileWork work,
   }) async {
     _use();
     await looking?.future;
+    (work as FakeWork).check();
     return conflictList;
   }
 
@@ -209,6 +310,10 @@ class SftpOpenWard extends FakeOpenWard {
 
   /// Done once the next copy is queued.
   void Function()? onTransfer;
+
+  /// What was to be copied, and what was answered about it, a list for each
+  /// transfer.
+  final asked = <List<TransferSource>>[];
 
   /// How the copies end, with nothing copied; done, unless told.
   TransferState? ends;
@@ -236,15 +341,19 @@ class SftpOpenWard extends FakeOpenWard {
   BigInt transfer({
     required SftpBrowser browser,
     required TransferDirection direction,
-    required String source,
+    required List<TransferSource> sources,
     required String destDir,
-    required ConflictChoice onConflict,
+    required bool interactive,
   }) {
-    calls.add('${direction.name} $source');
     final id = BigInt.from(++_ids);
-    final name = source.split(Platform.pathSeparator).last.split('/').last;
+    String nameOf(String path) =>
+        path.split(Platform.pathSeparator).last.split('/').last;
     final error = server.down;
-    if (error == null && ends == null) {
+    asked.add(sources);
+    for (final TransferSource(path: source) in sources) {
+      calls.add('${direction.name} $source');
+      if (error != null || ends != null) continue;
+      final name = nameOf(source);
       // [LocalSideApi]'s files are on no disk.
       if (direction == TransferDirection.upload) {
         final file = File(source);
@@ -254,18 +363,20 @@ class SftpOpenWard extends FakeOpenWard {
         File('$destDir/$name').writeAsStringSync(server.text(source)!);
       }
     }
+    final count = sources.length;
     transferList = [
       ...transferList,
       TransferView(
         id: id,
         direction: direction,
-        name: name,
-        source: source,
+        name: nameOf(sources.first.path),
+        source: sources.first.path,
+        sources: count,
         destDir: destDir,
         host: 'web-1',
         isDir: false,
-        files: 1,
-        filesDone: error == null ? 1 : 0,
+        files: count,
+        filesDone: error == null ? count : 0,
         skipped: 0,
         uncopied: 0,
         uncopiedWhy: const [],

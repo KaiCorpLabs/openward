@@ -14,6 +14,7 @@ TransferView _job(int id, TransferState state, {String? name}) => TransferView(
   direction: TransferDirection.upload,
   name: name ?? 'copia-de-seguridad-2026-12-23.tar.gz',
   source: '/data/user/0/files/copia-de-seguridad-2026-12-23.tar.gz',
+  sources: 1,
   destDir: '/srv/copias/diarias',
   host: 'web-1.produccion',
   isDir: false,

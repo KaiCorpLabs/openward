@@ -572,6 +572,12 @@ abstract class AppLocalizations {
   /// **'Cancelado.'**
   String get cancelled;
 
+  /// No description provided for @checkingCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Comprobando si ya está en el destino…} other{Comprobando si {count} elementos ya están en el destino…}}'**
+  String checkingCopy(int count);
+
   /// No description provided for @cannotConnect.
   ///
   /// In es, this message translates to:
@@ -1532,6 +1538,12 @@ abstract class AppLocalizations {
   /// **'¿Eliminar {count} elementos?'**
   String deleteMany(int count);
 
+  /// No description provided for @deleteNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'Dentro hay un nombre que no es texto válido y no se puede eliminar desde aquí: {path}'**
+  String deleteNotText(String path);
+
   /// No description provided for @deleteOne.
   ///
   /// In es, this message translates to:
@@ -1543,6 +1555,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Se eliminan en {host}. En el servidor no hay papelera: no se puede deshacer.'**
   String deleteRemoteBody(String host);
+
+  /// No description provided for @deleteStopped.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =0{Cancelado: no se ha eliminado nada.} =1{Cancelado: 1 elemento ya eliminado.} other{Cancelado: {count} elementos ya eliminados.}}'**
+  String deleteStopped(int count);
 
   /// No description provided for @deleteWorkspaceBody.
   ///
@@ -1567,6 +1585,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'(identidad eliminada)'**
   String get deletedIdentity;
+
+  /// No description provided for @deletingDone.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminado.'**
+  String get deletingDone;
+
+  /// No description provided for @deletingPlain.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminando…'**
+  String get deletingPlain;
+
+  /// No description provided for @deletingProgress.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminando… {done} de {found} encontrados'**
+  String deletingProgress(int done, int found);
 
   /// No description provided for @destination.
   ///
@@ -2425,6 +2461,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'El nombre no es texto válido y no se puede copiar; cámbialo en el origen: {path}'**
   String fileNotText(String path);
+
+  /// No description provided for @nameNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.'**
+  String get nameNotText;
+
+  /// No description provided for @namesNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Se deja 1 elemento: su nombre no es texto válido.} other{Se dejan {count} elementos: sus nombres no son texto válido.}}'**
+  String namesNotText(int count);
 
   /// No description provided for @fileOther.
   ///
@@ -3524,6 +3572,24 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 elemento} other{{count} elementos}}'**
   String itemCount(int count);
 
+  /// No description provided for @listingPartial.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Listado a medias: 1 elemento} other{Listado a medias: {count} elementos}}'**
+  String listingPartial(int count);
+
+  /// No description provided for @listingSoFar.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 elemento por ahora…} other{{count} elementos por ahora…}}'**
+  String listingSoFar(int count);
+
+  /// No description provided for @listingStop.
+  ///
+  /// In es, this message translates to:
+  /// **'Parar'**
+  String get listingStop;
+
   /// No description provided for @itsPort.
   ///
   /// In es, this message translates to:
@@ -3577,6 +3643,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Se cortó la conexión con {done} de {total} copiados'**
   String jobLost(String done, String total);
+
+  /// No description provided for @jobManyNames.
+  ///
+  /// In es, this message translates to:
+  /// **'{name} y {more} más'**
+  String jobManyNames(String name, int more);
 
   /// No description provided for @jobNoteNotKept.
   ///
@@ -6601,6 +6673,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{Permisos cambiados en 1 elemento} other{Permisos cambiados en {count} elementos}}'**
   String permApplied(int count);
+
+  /// No description provided for @permProgress.
+  ///
+  /// In es, this message translates to:
+  /// **'Cambiando permisos… {done} de {found} encontrados'**
+  String permProgress(int done, int found);
 
   /// No description provided for @permBefore.
   ///

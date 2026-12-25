@@ -342,6 +342,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cancelled => 'Cancelado.';
 
   @override
+  String checkingCopy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Comprobando si $count elementos ya están en el destino…',
+      one: 'Comprobando si ya está en el destino…',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String cannotConnect(String label) {
     return 'No se ha podido conectar con $label';
   }
@@ -1003,6 +1014,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String deleteNotText(String path) {
+    return 'Dentro hay un nombre que no es texto válido y no se puede eliminar desde aquí: $path';
+  }
+
+  @override
   String deleteOne(String name) {
     return '¿Eliminar $name?';
   }
@@ -1010,6 +1026,18 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String deleteRemoteBody(String host) {
     return 'Se eliminan en $host. En el servidor no hay papelera: no se puede deshacer.';
+  }
+
+  @override
+  String deleteStopped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Cancelado: $count elementos ya eliminados.',
+      one: 'Cancelado: 1 elemento ya eliminado.',
+      zero: 'Cancelado: no se ha eliminado nada.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1026,6 +1054,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get deletedIdentity => '(identidad eliminada)';
+
+  @override
+  String get deletingDone => 'Eliminado.';
+
+  @override
+  String get deletingPlain => 'Eliminando…';
+
+  @override
+  String deletingProgress(int done, int found) {
+    return 'Eliminando… $done de $found encontrados';
+  }
 
   @override
   String get destination => 'Destino';
@@ -1571,6 +1610,21 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String fileNotText(String path) {
     return 'El nombre no es texto válido y no se puede copiar; cámbialo en el origen: $path';
+  }
+
+  @override
+  String get nameNotText =>
+      'El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.';
+
+  @override
+  String namesNotText(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Se dejan $count elementos: sus nombres no son texto válido.',
+      one: 'Se deja 1 elemento: su nombre no es texto válido.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2303,6 +2357,31 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String listingPartial(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Listado a medias: $count elementos',
+      one: 'Listado a medias: 1 elemento',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String listingSoFar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count elementos por ahora…',
+      one: '1 elemento por ahora…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listingStop => 'Parar';
+
+  @override
   String get itsPort => 'Su puerto';
 
   @override
@@ -2343,6 +2422,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String jobLost(String done, String total) {
     return 'Se cortó la conexión con $done de $total copiados';
+  }
+
+  @override
+  String jobManyNames(String name, int more) {
+    return '$name y $more más';
   }
 
   @override
@@ -4285,6 +4369,11 @@ class AppLocalizationsEs extends AppLocalizations {
       one: 'Permisos cambiados en 1 elemento',
     );
     return '$_temp0';
+  }
+
+  @override
+  String permProgress(int done, int found) {
+    return 'Cambiando permisos… $done de $found encontrados';
   }
 
   @override

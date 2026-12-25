@@ -1488,6 +1488,300 @@ void main() {
     });
   });
 
+  group('what takes long', () {
+    /// Time for it to say so.
+    Future<void> wait(WidgetTester tester) =>
+        tester.pump(const Duration(milliseconds: 300));
+    Finder at(String key) => find.byKey(ValueKey(key));
+
+    /// Copies what is selected. Not until it settles: from a moment on what
+    /// says that it goes on never does.
+    Future<void> copy(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+    }
+
+    testWidgets('a copy being checked cannot be started again', (tester) async {
+      await open(tester);
+      await ready(tester);
+      final looking = app.server.looking = Completer();
+      c.local.selectAll();
+      await tester.pumpAndSettle();
+      await copy(tester);
+      expect(c.checking, isTrue);
+      expect(at('task.checking'), findsNothing, reason: 'it may be short');
+      await wait(tester);
+      expect(
+        find.text('Comprobando si 2 elementos ya están en el destino…'),
+        findsOneWidget,
+      );
+      // The key, the button, a drop, and those of the other side.
+      await copy(tester);
+      for (final side in Side.values) {
+        c.pane(side).selectAll();
+        await tester.pump();
+        final button = tester.widget<OutlinedButton>(at('${side.name}.copy'));
+        expect(button.onPressed, isNull, reason: side.name);
+      }
+      final drag = await tester.startGesture(
+        tester.getCenter(row(Side.local, 'here.txt')),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(10, 0));
+      await tester.pump();
+      await drag.moveTo(tester.getCenter(row(Side.remote, 'two.txt')));
+      await tester.pump();
+      await drag.up();
+      await tester.pump();
+      looking.complete();
+      await tester.pumpAndSettle();
+      expect(c.checking, isFalse);
+      expect(app.asked, hasLength(1), reason: 'one transfer for them all');
+      expect(app.calls, [
+        'upload ${c.local.pathOf('docs')}',
+        'upload ${c.local.pathOf('here.txt')}',
+      ]);
+      // Nothing was there, and nobody was asked: the core is told so.
+      expect([for (final s in app.asked.single) s.onConflict], [null, null]);
+      expect(at('task.checking'), findsNothing);
+      // And now another.
+      c.local.click('here.txt');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(app.asked, hasLength(2));
+    }, variant: _here);
+
+    testWidgets('stopped while it is checked, nothing is copied', (
+      tester,
+    ) async {
+      await open(tester);
+      await ready(tester);
+      final looking = app.server.looking = Completer();
+      c.local.click('here.txt');
+      await tester.pumpAndSettle();
+      await copy(tester);
+      await wait(tester);
+      final work = app.server.works.last;
+      await tester.tap(at('task.checking.cancel'));
+      await tester.pump();
+      expect(work.cancelled, isTrue);
+      looking.complete();
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(c.checking, isFalse);
+    });
+
+    testWidgets('what was answered goes with each', (tester) async {
+      await open(tester);
+      await ready(tester);
+      app.server.conflictList = [
+        ConflictView(
+          source: c.local.pathOf('here.txt'),
+          ours: fileEntry('here.txt', modified: 100),
+          theirs: fileEntry('here.txt', modified: 50),
+        ),
+      ];
+      c.local.selectAll();
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(c.checking, isTrue, reason: 'until it is answered');
+      await tester.tap(at('conflict.go'));
+      await tester.pumpAndSettle();
+      expect(
+        {for (final s in app.asked.single) s.path: s.onConflict},
+        {
+          c.local.pathOf('docs'): null,
+          c.local.pathOf('here.txt'): ConflictChoice.replace,
+        },
+      );
+    });
+
+    /// Deletes what is selected on the server, which takes its time.
+    Future<FakeWork> delete(WidgetTester tester) async {
+      await open(tester);
+      await ready(tester);
+      app.server.deleting = Completer();
+      c.focus(Side.remote);
+      c.remote.click('there.txt');
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.delete);
+      await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+      await wait(tester);
+      await wait(tester);
+      expect(find.text('Eliminando…'), findsOneWidget);
+      return app.server.works.last
+        ..done = 3
+        ..found = 10;
+    }
+
+    testWidgets('deleting shows how far it is, and stops', (tester) async {
+      final work = await delete(tester);
+      await wait(tester);
+      expect(find.text('Eliminando… 3 de 10 encontrados'), findsOneWidget);
+      // The rest goes on meanwhile, but for another one.
+      c.remote.click('two.txt');
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing);
+      work.done = 4;
+      await tester.tap(at('task.deleting.cancel'));
+      await tester.pump();
+      expect(work.cancelled, isTrue);
+      expect(at('task.deleting.cancel'), findsNothing);
+      app.server.deleting!.complete();
+      await tester.pumpAndSettle();
+      expect(at('task.deleting'), findsNothing);
+      expect(
+        find.text('Cancelado: 4 elementos ya eliminados.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('and with its tab', (tester) async {
+      final work = await delete(tester);
+      container.read(tabsProvider.notifier).closeConnection(c);
+      await tester.pumpWidget(sftpApp(container, const Text('elsewhere')));
+      expect(work.cancelled, isTrue);
+      app.server.deleting!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a big folder can be used, and stopped, while it comes', (
+      tester,
+    ) async {
+      await open(tester);
+      for (var i = 0; i < 5; i++) {
+        app.server.write('/home/demo/big/file$i', 'x');
+      }
+      await ready(tester);
+      app.server
+        ..first['/home/demo/big'] = 2
+        ..slow['/home/demo/big'] = Completer();
+      final going = c.remote.open('/home/demo/big');
+      await tester.pump();
+      await tester.pump();
+      expect(row(Side.remote, 'file1'), findsOneWidget);
+      expect(find.text('2 elementos por ahora…'), findsNothing);
+      await wait(tester);
+      expect(find.text('2 elementos por ahora…'), findsOneWidget);
+      await tester.tap(at('remote.stop'));
+      await tester.pump();
+      expect(await going, Opened.listed);
+      await tester.pump();
+      expect(app.server.works.last.cancelled, isTrue);
+      expect(at('remote.stop'), findsNothing);
+      expect(find.text('Listado a medias: 2 elementos'), findsOneWidget);
+      app.server.slow.clear();
+      await tester.tap(at('remote.reload'));
+      await tester.pumpAndSettle();
+      expect(row(Side.remote, 'file4'), findsOneWidget);
+      expect(at('remote.reload'), findsNothing);
+    });
+
+    testWidgets('a path typed is there with the first of its files', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server.write('/srv/a', 'x');
+      app.server.write('/srv/b', 'x');
+      await ready(tester);
+      app.server
+        ..first['/srv'] = 1
+        ..slow['/srv'] = Completer();
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      await tester.tap(at('remote.path.free'));
+      await tester.pumpAndSettle();
+      await tester.enterText(at('remote.path'), '/srv');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump();
+      expect(c.remote.coming, isTrue);
+      expect(at('remote.path'), findsNothing);
+      expect(onList(), isTrue);
+      // The next one is not closed by what is left of that.
+      await tester.tap(at('remote.path.free'));
+      await tester.pump();
+      app.server.slow['/srv']!.complete();
+      await tester.pumpAndSettle();
+      expect(c.remote.loading, isFalse);
+      expect(at('remote.path'), findsOneWidget);
+    }, variant: _here);
+
+    testWidgets('a link not followed yet is asked about, not copied', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server
+        ..write('/srv/logs/app.log', 'x')
+        ..write('/srv/file', 'x')
+        ..links['/srv/current'] = '/srv/logs'
+        ..links['/srv/note'] = '/srv/file';
+      await ready(tester);
+      app.server
+        ..first['/srv'] = 10
+        ..slow['/srv'] = Completer();
+      unawaited(c.remote.open('/srv'));
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      expect(c.remote.isFollowed('current'), isFalse);
+      c.remote.click('note');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(app.calls, ['download /srv/note']);
+      c.remote.click('current');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(c.remote.path, '/srv/current');
+      expect(app.calls, hasLength(1));
+    }, variant: _here);
+
+    testWidgets('what has no text for a name is left where it is', (
+      tester,
+    ) async {
+      const why =
+          'El nombre no es texto válido: no se puede abrir, copiar, '
+          'renombrar ni eliminar desde aquí.';
+      await open(tester);
+      app.server
+        ..write('/home/demo/caf\u{FFFD}', 'x')
+        ..garbled.add('/home/demo/caf\u{FFFD}');
+      await ready(tester);
+      c.focus(Side.remote);
+      c.remote.click('caf\u{FFFD}');
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(why), findsOneWidget);
+      for (final key in [
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.f2,
+        LogicalKeyboardKey.delete,
+      ]) {
+        await press(tester, key);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text(why), findsOneWidget, reason: key.keyLabel);
+        appMessenger.currentState!.clearSnackBars();
+        await tester.pumpAndSettle();
+      }
+      // With others, they go.
+      c.remote.selectAll();
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(app.calls, [
+        'download /home/demo/there.txt',
+        'download /home/demo/two.txt',
+      ]);
+      expect(
+        find.text('Se deja 1 elemento: su nombre no es texto válido.'),
+        findsOneWidget,
+      );
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(find.text('¿Eliminar 2 elementos?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+      await tester.pumpAndSettle();
+      expect(app.server.removed, [
+        '/home/demo/there.txt',
+        '/home/demo/two.txt',
+      ]);
+    }, variant: _here);
+  });
+
   testWidgets('the selected rows share one drag, with all of them', (
     tester,
   ) async {

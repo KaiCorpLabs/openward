@@ -410,7 +410,10 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
   bool _numericValid = true;
   bool _preserveSpecial = true;
   bool _recursive = false;
-  bool _busy = false;
+
+  /// The change being made, until it ends.
+  FileTask? _task;
+  bool get _busy => _task != null;
   String? _error;
 
   /// Behind [_error], for «Detalles» when the core's words say more.
@@ -473,8 +476,9 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
 
   Future<void> _apply() async {
     if (_loading || _effective?.mode == null || !_numericValid || _busy) return;
+    final task = FileTask(FileTaskKind.permissions, 1);
     setState(() {
-      _busy = true;
+      _task = task;
       _error = null;
       _cause = null;
     });
@@ -484,20 +488,35 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
         _mode,
         recursive: _recursive,
         preserveSpecial: _preserveSpecial,
+        task: task,
       );
       if (mounted) Navigator.pop(context, n);
     } on FileError catch (e) {
       if (!mounted) return;
+      // Whoever stopped it is told how many it had changed.
+      if (e.kind == FileErrorKind.cancelled) {
+        return Navigator.pop(context, task.done);
+      }
       setState(() {
-        _busy = false;
+        _task = null;
         _error = fileErrorText(context.l10n, e);
         _cause = e;
       });
+    } finally {
+      task.end();
     }
+  }
+
+  /// Out of here: what is being changed stops first, if it can.
+  void _cancel() {
+    final task = _task;
+    if (task == null || !task.canCancel) return Navigator.pop(context);
+    task.cancel();
   }
 
   @override
   void dispose() {
+    _task?.cancel();
     _octal.dispose();
     super.dispose();
   }
@@ -558,7 +577,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       letterSpacing: 0.5,
       color: c.textSubtle,
     );
-    return AlertDialog(
+    final dialog = AlertDialog(
       icon: Icon(
         dir ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
         color: c.textMuted,
@@ -687,6 +706,19 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                 style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
               ),
             ],
+            if (_task case final task? when _recursive) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(minHeight: 2),
+              const SizedBox(height: 6),
+              ListenableBuilder(
+                listenable: task,
+                builder: (context, _) => Text(
+                  task.found == 0 ? '' : l.permProgress(task.done, task.found),
+                  key: const ValueKey('perm.progress'),
+                  style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+                ),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!, style: TextStyle(color: c.danger)),
@@ -700,10 +732,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
         ),
       ),
       actions: [
-        OutlinedButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.cancel),
-        ),
+        OutlinedButton(onPressed: _cancel, child: Text(l.cancel)),
         FilledButton(
           onPressed:
               _busy || _loading || _effective?.mode == null || !_numericValid
@@ -712,6 +741,14 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
           child: Text(l.apply),
         ),
       ],
+    );
+    // Esc and a press outside are its Cancel.
+    return PopScope(
+      canPop: !_busy,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _cancel();
+      },
+      child: dialog,
     );
   }
 }
@@ -871,6 +908,7 @@ String fileErrorText(AppLocalizations l, FileError e) {
     FileErrorKind.full => l.fileFull(path),
     FileErrorKind.readOnly => l.fileReadOnly(path),
     FileErrorKind.quota => l.fileQuota(path),
+    FileErrorKind.cancelled => l.cancelled,
     // The core's words are in «Detalles».
     FileErrorKind.other => l.fileOther,
   };
