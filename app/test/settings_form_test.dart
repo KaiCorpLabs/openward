@@ -287,6 +287,84 @@ void main() {
     expect(f.errorOn('environment'), isNull);
   });
 
+  /// The protocol was changed, and with it went the rows they are in.
+  test('what has no row does not stop it, and is saved as it was', () {
+    const was = SettingsSpec(
+      port: 2222,
+      route: RouteKind.jump,
+      jumps: [JumpSpec(address: 'bastion.example.com', port: 22)],
+      agent: AgentKind.socket,
+      agentSocket: '/tmp/agent.sock',
+      proxy: ProxyKind.http,
+      proxyHost: 'proxy.example.com',
+      proxyPort: 3128,
+      env: [EnvVar(name: 'LANG', value: 'C')],
+      serial: SerialLineSpec(
+        baud: 9600,
+        dataBits: 8,
+        parity: ParityKind.none,
+        stopBits: 1,
+        flow: FlowKind.none,
+      ),
+    );
+    List<Object?> kept(SettingsSpec s) => [
+      s.port,
+      s.route,
+      s.jumps,
+      s.proxyCommand,
+      s.agent,
+      s.agentSocket,
+      s.proxy,
+      s.proxyHost,
+      s.proxyPort,
+      s.env,
+      s.serial?.baud,
+    ];
+    final wrong = <String, (void Function(SettingsForm), Set<ProtocolKind>)>{
+      'port': (
+        (f) => f.port.text = '70000',
+        {ProtocolKind.ssh, ProtocolKind.telnet},
+      ),
+      'route': (
+        (f) => f.jumps.clear(),
+        {ProtocolKind.ssh, ProtocolKind.telnet},
+      ),
+      'command': (
+        (f) => f.route = RouteKind.command,
+        {ProtocolKind.ssh, ProtocolKind.telnet},
+      ),
+      'proxy': (
+        (f) => f.proxyHost.text = '',
+        {ProtocolKind.ssh, ProtocolKind.telnet},
+      ),
+      'socket': ((f) => f.socket.text = ' ', {ProtocolKind.ssh}),
+      'env': ((f) => f.env.text = 'LANG', {ProtocolKind.ssh}),
+      'serial': (
+        (f) => f.serial = const SerialLineSpec(
+          baud: 0,
+          dataBits: 8,
+          parity: ParityKind.none,
+          stopBits: 1,
+          flow: FlowKind.none,
+        ),
+        {ProtocolKind.serial},
+      ),
+    };
+    for (final MapEntry(key: field, value: (spoil, shown)) in wrong.entries) {
+      final f = SettingsForm(was);
+      addTearDown(f.dispose);
+      f.update(() => spoil(f));
+      for (final p in ProtocolKind.values) {
+        expect(
+          f.validate(l, protocol: p)?.field,
+          shown.contains(p) ? field : isNull,
+          reason: '$field, $p',
+        );
+      }
+      expect(kept(f.toSpec()), kept(was), reason: field);
+    }
+  });
+
   test('whoever shows it is told of each change; the signature follows', () {
     final f = SettingsForm(const SettingsSpec());
     addTearDown(f.dispose);

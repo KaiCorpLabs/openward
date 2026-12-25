@@ -41,6 +41,23 @@ List<EnvVar>? parseEnv(String text) {
   ];
 }
 
+/// A line break of any kind as `\n`: a file may have the others.
+String _lines(String text) => text.replaceAll(RegExp(r'\r\n?'), '\n');
+
+/// Whether `v`, whose value has a line break in it, is still in `text`: its
+/// name, and under it the rest of the value. Read as text, each line of it
+/// would be another variable, or none.
+bool _spills(EnvVar v, String text) {
+  final value = _lines(v.value);
+  final at = value.indexOf('\n');
+  return at >= 0 &&
+      RegExp(
+        '^[ \\t]*${RegExp.escape(v.name)}[ \\t]*='
+        '[^\\n]*${RegExp.escape(value.substring(at))}\$',
+        multiLine: true,
+      ).hasMatch(_lines(text));
+}
+
 /// What stops an editor from saving, and the field it is on.
 typedef FieldProblem = ({String field, String text});
 
@@ -144,6 +161,9 @@ class SettingsForm extends ChangeNotifier {
   /// The variables sent to the server, as [envText]; none if it is empty,
   /// as with [certificates].
   final TextEditingController env;
+
+  /// What [env] was written from: the item's own, or what it inherited.
+  late List<EnvVar>? _envFrom = original.env;
 
   /// The server can use this device's agent, and so the user's keys.
   bool? agentForward;
@@ -318,7 +338,8 @@ class SettingsForm extends ChangeNotifier {
       case 'term':
         term.text = inherited.term ?? defaultTerm;
       case 'env':
-        env.text = envText(inherited.env);
+        _envFrom = inherited.env;
+        env.text = envText(_envFrom);
       case 'agent_forward':
         agentForward = inherited.agentForward ?? false;
       case 'identities_only':
@@ -396,6 +417,7 @@ class SettingsForm extends ChangeNotifier {
       case 'term':
         term.clear();
       case 'env':
+        _envFrom = null;
         env.clear();
       case 'agent_forward':
         agentForward = null;
@@ -475,18 +497,40 @@ class SettingsForm extends ChangeNotifier {
       setHere.contains('proxy') &&
       (proxy == ProxyKind.http || proxy == ProxyKind.socks5);
 
-  /// What stops it from saving, and on which field; null if nothing.
-  FieldProblem? validate(AppLocalizations l) {
+  /// What is wrong with a field, whether it shows or not. One that does not
+  /// is saved as it was: see [validate] and [toSpec].
+  bool get _badPort {
     final p = port.text.trim();
-    if (setHere.contains('port') && p.isNotEmpty) {
-      final n = int.tryParse(p);
-      if (n == null || n < 1 || n > 65535) {
-        return (field: 'port', text: l.portRange);
-      }
-    }
-    if (agent == AgentKind.socket && socket.text.trim().isEmpty) {
-      return (field: 'socket', text: l.missingSocket);
-    }
+    return setHere.contains('port') && p.isNotEmpty && !_isPort(p);
+  }
+
+  bool get _badSocket =>
+      agent == AgentKind.socket && socket.text.trim().isEmpty;
+  bool get _badRoute =>
+      (route == RouteKind.jump && jumps.isEmpty) ||
+      (route == RouteKind.command && command.text.trim().isEmpty);
+  bool get _badProxy =>
+      proxyServer &&
+      (proxyHost.text.trim().isEmpty || !_isPort(proxyPort.text.trim()));
+  bool get _badEnv => setHere.contains('env') && _env == null;
+  bool get _badSerial => setHere.contains('serial') && (serial?.baud ?? 0) < 1;
+
+  static bool _isPort(String text) {
+    final n = int.tryParse(text);
+    return n != null && n >= 1 && n <= 65535;
+  }
+
+  /// What stops it from saving, and on which field; null if nothing. Only
+  /// what `protocol`, the one in force, has a row for: nobody could put
+  /// right what is not on show.
+  FieldProblem? validate(
+    AppLocalizations l, {
+    ProtocolKind protocol = ProtocolKind.ssh,
+  }) {
+    final ssh = protocol == ProtocolKind.ssh;
+    final network = protocol != ProtocolKind.serial;
+    if (network && _badPort) return (field: 'port', text: l.portRange);
+    if (ssh && _badSocket) return (field: 'socket', text: l.missingSocket);
     if (identityChoice == IdentityChoice.use && identityId.isEmpty) {
       return (field: 'identity', text: l.pickIdentity);
     }
@@ -495,34 +539,40 @@ class SettingsForm extends ChangeNotifier {
         envName.trim().isEmpty) {
       return (field: 'environment', text: l.envNeedsName);
     }
-    if (route == RouteKind.jump && jumps.isEmpty) {
-      return (field: 'route', text: l.missingJump);
+    if (network && _badRoute) {
+      return route == RouteKind.jump
+          ? (field: 'route', text: l.missingJump)
+          : (field: 'command', text: l.missingProxyCommand);
     }
-    if (route == RouteKind.command && command.text.trim().isEmpty) {
-      return (field: 'command', text: l.missingProxyCommand);
+    if (network && _badProxy) return (field: 'proxy', text: l.missingProxy);
+    if (ssh && _badEnv) {
+      final spilled = _spilled;
+      return (
+        field: 'env',
+        text: spilled == null ? l.envVarsInvalid : l.envVarSpills(spilled.name),
+      );
     }
-    if (proxyServer) {
-      final n = int.tryParse(proxyPort.text.trim());
-      if (proxyHost.text.trim().isEmpty || n == null || n < 1 || n > 65535) {
-        return (field: 'proxy', text: l.missingProxy);
-      }
-    }
-    if (setHere.contains('env') && _env == null) {
-      return (field: 'env', text: l.envVarsInvalid);
-    }
-    if (setHere.contains('serial') && (serial?.baud ?? 0) < 1) {
+    if (!network && _badSerial) {
       return (field: 'serial', text: l.serialBaudMissing);
     }
     return null;
   }
 
   /// The variables, or null if they are not written as such. Untouched,
-  /// those there were: one with a line break in it does not fit in a line.
-  List<EnvVar>? get _env =>
-      original.env != null && env.text == envText(original.env)
-      ? original.env
+  /// those there were: one with a line break in it does not fit in a line,
+  /// and with any of them edited it can only be taken away.
+  List<EnvVar>? get _env => _envFrom != null && env.text == envText(_envFrom)
+      ? _envFrom
+      : _spilled != null
+      ? null
       : parseEnv(env.text);
 
+  /// The first of those there were that the text, edited, would break up.
+  EnvVar? get _spilled =>
+      _envFrom?.where((v) => _spills(v, env.text)).firstOrNull;
+
+  /// As it is saved. What is wrong and has no row to put it right in (see
+  /// [validate]) stays as it was: a port that is not one is not «inherit».
   SettingsSpec toSpec() {
     String? text(String field, TextEditingController c) =>
         setHere.contains(field) && c.text.trim().isNotEmpty
@@ -535,11 +585,37 @@ class SettingsForm extends ChangeNotifier {
     final files = setHere.contains('identity_files')
         ? paths(keys)
         : const <String>[];
-    final r = setHere.contains('route') ? route : null;
-    final a = setHere.contains('agent') ? agent : null;
+    final was = original;
+    final (agentKind, agentSocket) = _badSocket
+        ? (was.agent, was.agentSocket)
+        : switch (setHere.contains('agent') ? agent : null) {
+            AgentKind.socket => (AgentKind.socket, socket.text.trim()),
+            final kind => (kind, ''),
+          };
+    final (routeKind, hops, through) = _badRoute
+        ? (was.route, was.jumps, was.proxyCommand)
+        : switch (setHere.contains('route') ? route : null) {
+            RouteKind.jump => (RouteKind.jump, jumps, ''),
+            RouteKind.command => (
+              RouteKind.command,
+              const <JumpSpec>[],
+              command.text.trim(),
+            ),
+            final kind => (kind, const <JumpSpec>[], ''),
+          };
+    final (proxyKind, server, at, account) = _badProxy
+        ? (was.proxy, was.proxyHost, was.proxyPort, was.proxyUser)
+        : proxyServer
+        ? (
+            proxy,
+            proxyHost.text.trim(),
+            int.parse(proxyPort.text.trim()),
+            proxyUser.text.trim(),
+          )
+        : (setHere.contains('proxy') ? proxy : null, '', 0, '');
     return SettingsSpec(
       user: text('user', user),
-      port: int.tryParse(text('port', port) ?? ''),
+      port: _badPort ? was.port : int.tryParse(text('port', port) ?? ''),
       identityFiles: files.isEmpty ? null : files,
       certificateFiles: setHere.contains('certificate_files')
           ? paths(certificates)
@@ -547,15 +623,15 @@ class SettingsForm extends ChangeNotifier {
       identitiesOnly: setHere.contains('identities_only')
           ? identitiesOnly
           : null,
-      agent: a,
-      agentSocket: a == AgentKind.socket ? socket.text.trim() : '',
-      route: r,
-      jumps: r == RouteKind.jump ? jumps : const [],
-      proxyCommand: r == RouteKind.command ? command.text.trim() : '',
-      proxy: setHere.contains('proxy') ? proxy : null,
-      proxyHost: proxyServer ? proxyHost.text.trim() : '',
-      proxyPort: proxyServer ? int.tryParse(proxyPort.text.trim()) ?? 0 : 0,
-      proxyUser: proxyServer ? proxyUser.text.trim() : '',
+      agent: agentKind,
+      agentSocket: agentSocket,
+      route: routeKind,
+      jumps: hops,
+      proxyCommand: through,
+      proxy: proxyKind,
+      proxyHost: server,
+      proxyPort: at,
+      proxyUser: account,
       keepaliveSecs: setHere.contains('keepalive_secs') ? keepalive : null,
       connectTimeoutSecs: setHere.contains('connect_timeout_secs')
           ? connectTimeout
@@ -566,7 +642,11 @@ class SettingsForm extends ChangeNotifier {
           : null,
       sessionLog: setHere.contains('session_log') ? sessionLog : null,
       term: text('term', term),
-      env: setHere.contains('env') ? _env : null,
+      env: _badEnv
+          ? was.env
+          : setHere.contains('env')
+          ? _env
+          : null,
       hostKeyPolicy: setHere.contains('host_key_policy') ? policy : null,
       legacyHostKeys: setHere.contains('legacy_host_keys')
           ? legacyHostKeys
@@ -579,7 +659,11 @@ class SettingsForm extends ChangeNotifier {
       environmentColor: envMark?.color ?? '',
       readOsRelease: setHere.contains('read_os_release') ? readOsRelease : null,
       protocol: setHere.contains('protocol') ? protocol : null,
-      serial: setHere.contains('serial') ? serial : null,
+      serial: _badSerial
+          ? was.serial
+          : setHere.contains('serial')
+          ? serial
+          : null,
       mosh: setHere.contains('mosh') ? mosh : null,
       moshServer: text('mosh_server', moshServer),
       encoding: setHere.contains('encoding') ? encoding : null,

@@ -1290,7 +1290,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                   helperText: l.envVarsHelp,
                   helperMaxLines: 3,
                   errorText: f.errorOn('env'),
-                  errorMaxLines: 2,
+                  errorMaxLines: 4,
                 ),
               ),
             ),
