@@ -3112,6 +3112,304 @@ mod tests {
         assert_eq!(fake.state().files.len(), 1, "no parts left");
     }
 
+    /// Waits until `is` says so, or ten seconds.
+    async fn soon(is: impl Fn() -> bool) -> bool {
+        let wait = async {
+            while !is() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        (tokio::time::timeout(Duration::from_secs(10), wait).await).is_ok()
+    }
+
+    /// A file saved again while it is being copied, or while its copy is
+    /// stopped, and asked for again: that copy has the file as it was, and
+    /// does not put it back later.
+    #[tokio::test]
+    async fn what_was_saved_meanwhile_is_copied_again() {
+        for stopped in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let (paths, _) = files(dir.path(), &["file"]);
+            let fake = Fake::default();
+            fake.state().write_takes = Duration::from_millis(10);
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let replace = || upload(&[&paths[0]], OnConflict::Replace);
+            let first = t.add(Arc::clone(&link), replace());
+            writing(&fake).await;
+            if stopped {
+                t.pause(first);
+            }
+            // As programs save: another file with its name.
+            let new = dir.path().join("new");
+            std::fs::write(&new, b"saved again").unwrap();
+            std::fs::rename(&new, &paths[0]).unwrap();
+            let second = t.wait(t.add(Arc::clone(&link), replace())).await.unwrap();
+            assert_eq!(second.state, JobState::Done, "{:?}", second.error);
+            let saved = || fake.state().files["/there/file"] == b"saved again";
+            assert!(saved(), "stopped: {stopped}");
+            t.resume(first);
+            let first = t.wait(first).await.unwrap();
+            assert_eq!(first.state, JobState::Done, "{:?}", first.error);
+            assert!(saved(), "stopped: {stopped}, once it goes on");
+            assert!(soon(|| fake.state().files.len() == 1).await, "parts left");
+        }
+    }
+
+    /// Two things with one name, to one folder: whichever ends first, or goes
+    /// on last, there stays what was asked for last.
+    #[tokio::test]
+    async fn what_was_asked_for_last_is_what_stays() {
+        let directions = [Direction::Upload, Direction::Download];
+        for (direction, stopped) in directions.iter().flat_map(|d| [(*d, false), (*d, true)]) {
+            let up = direction == Direction::Upload;
+            let dir = tempfile::tempdir().unwrap();
+            // The second one takes less.
+            let (paths, big) = files(dir.path(), &["a/x", "b/x", "to/none"]);
+            std::fs::write(&paths[1], b"last").unwrap();
+            let fake = Fake::default();
+            {
+                let mut state = fake.state();
+                state.files.insert("/a/x".into(), big);
+                state.files.insert("/b/x".into(), b"last".to_vec());
+                state.write_takes = Duration::from_millis(10);
+                state.read_takes = Duration::from_millis(10);
+            }
+            let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+            let (browser, (open, _)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+            link.set_kept(browser, Arc::new(()), open);
+            let to = dir.path().join("to");
+            let add = |n: usize| {
+                let (source, dest_dir) = if up {
+                    (paths[n].clone(), "/there".to_owned())
+                } else {
+                    (["/a/x", "/b/x"][n].to_owned(), to.display().to_string())
+                };
+                let mut request = Request::one(direction, source, dest_dir, OnConflict::Replace);
+                // On another channel, it does not wait behind the first.
+                request.interactive = n == 1;
+                t.add(Arc::clone(&link), request)
+            };
+            let first = add(0);
+            assert!(soon(|| t.jobs()[0].done > 0).await);
+            if stopped {
+                t.pause(first);
+            }
+            let second = t.wait(add(1)).await.unwrap();
+            assert_eq!(second.state, JobState::Done, "{:?}", second.error);
+            t.resume(first);
+            let first = t.wait(first).await.unwrap();
+            assert_eq!(first.state, JobState::Done, "{:?}", first.error);
+            let there = if up {
+                fake.state().files["/there/x"].clone()
+            } else {
+                std::fs::read(to.join("x")).unwrap()
+            };
+            let last = there == b"last";
+            assert!(
+                last,
+                "{direction:?}, stopped: {stopped}: the first one is there"
+            );
+        }
+    }
+
+    /// Paused while it waits for its connection, a copy does not go on by
+    /// itself when that is back.
+    #[tokio::test]
+    async fn what_waits_for_its_connection_can_be_paused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, _) = files(dir.path(), &["one", "two", "three"]);
+        let fake = Fake::default();
+        let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+        let _watch = link.watch();
+        let ids: Vec<u64> = (paths.iter())
+            .map(|path| t.add(Arc::clone(&link), upload(&[path], OnConflict::Unasked)))
+            .collect();
+        for &id in &ids {
+            assert_eq!(t.wait(id).await.unwrap().error, Some(Error::Lost));
+        }
+        let waits = |j: &JobView| j.waits == Some(Wait::Connection);
+        assert!(t.jobs().iter().all(waits));
+        let paused = |j: &JobView| {
+            (j.state, &j.error, j.ended_at, j.waits) == (JobState::Paused, &None, None, None)
+        };
+        t.pause(ids[0]);
+        assert!(paused(&t.jobs()[0]), "{:?}", t.jobs()[0]);
+        t.pause_all();
+        assert!(t.jobs().iter().all(paused), "{:?}", t.jobs());
+        link.set(Some(fake.remote(Duration::from_secs(5)).await));
+        t.link_is_back(&link);
+        assert!(t.jobs().iter().all(paused), "{:?}", t.jobs());
+        t.resume(ids[1]);
+        let done = t.wait(ids[1]).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        assert!(paused(&t.jobs()[0]) && paused(&t.jobs()[2]));
+    }
+
+    /// A file that nobody lets it write does not stop the rest of what was
+    /// chosen. One it had begun to write over does: only the job says that it
+    /// is half written.
+    #[tokio::test]
+    async fn a_file_that_refuses_does_not_stop_the_others() {
+        for begun in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let (paths, data) = files(dir.path(), &["a", "b", "c"]);
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let fake = Fake::default();
+            {
+                let mut state = fake.state();
+                state.files.insert("/there/b".into(), b"theirs".to_vec());
+                state.others.insert("/there/b".into());
+                state.refuse_others = true;
+            }
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let id = t.add(link, upload(&paths, OnConflict::Replace));
+            if begun {
+                with_job(&t.inner, id, |j| j.over.insert(1, "/there/b".into()));
+            }
+            let ended = t.wait(id).await.unwrap();
+            let denied = Error::Denied("/there/b".into());
+            assert_eq!(fake.state().files["/there/b"], b"theirs");
+            if begun {
+                assert_eq!((ended.state, ended.error), (JobState::Failed, Some(denied)));
+                assert_eq!(ended.incomplete, ["/there/b"]);
+                continue;
+            }
+            assert_eq!(ended.state, JobState::Done, "{:?}", ended.error);
+            assert_eq!((ended.files_done, ended.uncopied_why), (2, vec![denied]));
+            assert!(ended.incomplete.is_empty());
+            let state = fake.state();
+            assert_eq!(state.files.len(), 3, "{:?}", state.files.keys());
+            assert!(state.files["/there/a"] == data && state.files["/there/c"] == data);
+        }
+    }
+
+    /// The connection may be cut once a copy has its name and before that is
+    /// answered: one that keeps both does not make another for it.
+    #[tokio::test]
+    async fn a_copy_that_keeps_both_is_made_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, data) = files(dir.path(), &["file"]);
+        let fake = Fake::default();
+        (fake.state().files).insert("/there/file".into(), b"theirs".to_vec());
+        fake.state().mute_after_rename = true;
+        let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+        link.set(Some(fake.remote(Duration::from_millis(300)).await));
+        let id = t.add(
+            Arc::clone(&link),
+            upload(&[&paths[0]], OnConflict::KeepBoth),
+        );
+        assert_eq!(t.wait(id).await.unwrap().error, Some(Error::Lost));
+        let writes = fake.state().writes;
+        link.set(Some(fake.remote(Duration::from_secs(5)).await));
+        t.link_is_back(&link);
+        let done = t.wait(id).await.unwrap();
+        assert_eq!((done.state, done.files_done), (JobState::Done, 1));
+        assert_eq!(done.done, done.total);
+        let state = fake.state();
+        let there: Vec<&str> = state.files.keys().map(String::as_str).collect();
+        assert_eq!(there, ["/there/file", "/there/file (1)"]);
+        assert!(state.files["/there/file (1)"] == data);
+        assert_eq!(state.writes, writes, "sent once");
+    }
+
+    /// Opens sessions with `fake` for the copies of a link; and those it has
+    /// opened.
+    fn another(fake: &Fake) -> (Opener, Arc<Mutex<Vec<std::sync::Weak<Remote>>>>) {
+        let opened = Arc::new(Mutex::new(Vec::new()));
+        let (fake, all) = (fake.clone(), Arc::clone(&opened));
+        let open: Opener = Arc::new(move || {
+            let (fake, all) = (fake.clone(), Arc::clone(&all));
+            Box::pin(async move {
+                let remote = fake.remote(Duration::from_secs(5)).await;
+                lock(&all).push(Arc::downgrade(&remote));
+                Ok(remote)
+            })
+        });
+        (open, opened)
+    }
+
+    /// What deletes a part goes after what makes it, on the same channel: on
+    /// another one it might come first, and nobody would know of the part.
+    #[tokio::test]
+    async fn a_part_made_after_the_cancel_goes_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, _) = files(dir.path(), &["file"]);
+        let fake = Fake::default();
+        let hold = Arc::new(tokio::sync::Semaphore::new(0));
+        fake.state().hold_open = Some(Arc::clone(&hold));
+        let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+        let (browser, (open, _)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+        link.set_kept(Arc::clone(&browser), Arc::new(()), open);
+        let id = t.add(link, upload(&[&paths[0]], OnConflict::Replace));
+        assert!(soon(|| fake.state().opens == 1).await);
+        t.cancel(id);
+        // Time for an order to come first, on the other channel.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        hold.add_permits(1);
+        // The channel answers again: what was opened on it is there.
+        assert!(soon(|| hold.available_permits() == 0).await);
+        let gone = || fake.state().files.is_empty() && lock(&t.inner.doomed).is_empty();
+        assert!(soon(gone).await, "{:?}", fake.state().files.keys());
+        // Not before it was made.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(gone(), "{:?}", fake.state().files.keys());
+    }
+
+    /// A server gives only so many channels: the one of the copies goes when
+    /// there is nothing more to copy, and not between one copy and the next.
+    #[tokio::test]
+    async fn the_channel_of_the_copies_is_given_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = ["a", "b", "c", "d", "e", "f"];
+        let (paths, _) = files(dir.path(), &names);
+        let fake = Fake::default();
+        fake.state().write_takes = Duration::from_millis(1);
+        let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+        let (browser, (open, opened)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+        link.set_kept(Arc::clone(&browser), Arc::new(()), open);
+        let add = |n: usize| t.add(Arc::clone(&link), upload(&[&paths[n]], OnConflict::Unasked));
+        let count = || lock(&opened).len();
+        let held = || (lock(&opened).iter()).any(|remote| remote.strong_count() > 0);
+        for id in [add(0), add(1), add(2)] {
+            assert_eq!(t.wait(id).await.unwrap().state, JobState::Done);
+        }
+        assert_eq!(count(), 1, "one for them all");
+        assert!(soon(|| !held()).await, "nothing is being copied");
+        assert!(
+            link.get()
+                .is_some_and(|remote| Arc::ptr_eq(&remote, &browser))
+        );
+        // Stopped, it is not copying either; nor cancelled.
+        fake.state().write_takes = Duration::from_millis(20);
+        for (n, stop) in [(3, true), (4, false)] {
+            let id = add(n);
+            let writes = fake.state().writes;
+            assert!(soon(|| fake.state().writes > writes).await);
+            assert!(held());
+            if stop {
+                t.pause(id)
+            } else {
+                t.cancel(id)
+            }
+            assert!(soon(|| !held()).await, "{n}");
+        }
+        // One that was refused is not asked for with each copy.
+        let asked = Arc::new(AtomicU64::new(0));
+        let refuse: Opener = {
+            let asked = Arc::clone(&asked);
+            Arc::new(move || {
+                asked.fetch_add(1, Ordering::Relaxed);
+                Box::pin(async { Err(Error::Other("no more sessions".into())) })
+            })
+        };
+        link.set_kept(browser, Arc::new(()), refuse);
+        for n in [3, 5, 4] {
+            std::fs::write(&paths[n], b"again").unwrap();
+            assert_eq!(t.wait(add(n)).await.unwrap().state, JobState::Done);
+        }
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
+    }
+
     /// Cancelling a copy leaves its part to another of the same file that
     /// waited for it, or deletes it: one asked for while that is under way
     /// does not go on from what is being deleted.
