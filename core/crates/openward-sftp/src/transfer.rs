@@ -1541,6 +1541,19 @@ impl JobRun<'_> {
                     .await?);
             }
         }
+        // Between being seen and being opened the part may have been deleted (a
+        // job that had it too was cancelled), and this be a new one: going on
+        // where that ended would leave a hole, and every write acknowledged.
+        let offset = if offset == 0 {
+            0
+        } else {
+            match remote.stat_handle(&part, &handle).await {
+                Ok(now) if Some(now.size) >= had => offset,
+                Err(Error::Lost) => return Err(Error::Lost.into()),
+                _ => 0,
+            }
+        };
+        confirmed.store(offset, Ordering::Relaxed);
         self.progress.fetch_add(offset, Ordering::Relaxed);
         let copying = Copying {
             remote,
@@ -2140,6 +2153,56 @@ mod tests {
                     "{direction:?}: {name}"
                 );
             }
+        }
+    }
+
+    /// A part that another job deletes just before this one opens it is begun
+    /// again: gone on from, it would have a hole that nothing tells.
+    #[tokio::test]
+    async fn a_part_deleted_before_it_is_opened_leaves_no_hole() {
+        for deleted in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let source = dir.path().join("file");
+            let data: Vec<u8> = (0..100_000).map(|n| (n % 251) as u8 + 1).collect();
+            std::fs::write(&source, &data).unwrap();
+            let fake = Fake::default();
+            fake.state().refuse_open = true;
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let id = t.add(
+                link,
+                Request {
+                    direction: Direction::Upload,
+                    source: source.display().to_string(),
+                    dest_dir: "/there".into(),
+                    on_conflict: OnConflict::Replace,
+                },
+            );
+            assert_eq!(t.wait(id).await.unwrap().state, JobState::Failed);
+            // As if it had stopped with most of it there, and marked: only a
+            // part that is gone on from keeps the mark.
+            let part = with_job(&t.inner, id, |j| j.parts[&0].clone()).unwrap();
+            let Part::Remote { path, confirmed } = part else {
+                panic!("a download's part");
+            };
+            confirmed.store(90_000, Ordering::Relaxed);
+            let mut sent = data[..90_000].to_vec();
+            sent[0] = 0;
+            {
+                let mut state = fake.state();
+                state.refuse_open = false;
+                state.files.insert(path.clone(), sent);
+                state.deleted_on_open = deleted.then_some(path);
+            }
+            t.resume(id);
+            let done = t.wait(id).await.unwrap();
+            assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+            assert_eq!((done.done, done.total), (100_000, 100_000));
+            let mut wanted = data;
+            if !deleted {
+                wanted[0] = 0;
+            }
+            let same = fake.state().files["/there/file"] == wanted;
+            assert!(same, "deleted: {deleted}");
         }
     }
 
