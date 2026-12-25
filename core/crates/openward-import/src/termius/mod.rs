@@ -123,7 +123,7 @@ fn read_within(
     if keys.is_empty() {
         return Err(Error::NoKey);
     }
-    let key = zeroize::Zeroizing::new(if has_encrypted(&db) {
+    let key = zeroize::Zeroizing::new(if encrypted(&db).next().is_some() {
         pick_key(&db, &keys).ok_or(Error::WrongKey)?
     } else {
         keys[0]
@@ -151,17 +151,22 @@ fn read_within(
     Ok(bundle)
 }
 
-fn has_encrypted(db: &idb::Idb) -> bool {
-    db.databases.iter().any(|d| {
-        d.stores.values().any(|s| {
-            db.records(d, Some(s)).iter().any(|r| match &r.value {
-                Value::Object(f) => f
-                    .values()
-                    .any(|v| v.as_str().is_some_and(crypto::is_encrypted)),
-                _ => false,
-            })
+/// The encrypted fields that this computer's key is to open.
+fn encrypted(db: &idb::Idb) -> impl Iterator<Item = &str> {
+    let stores = db
+        .databases
+        .iter()
+        .flat_map(|d| d.stores.values().map(move |s| (d, s)));
+    stores
+        .flat_map(move |(d, s)| db.records(d, Some(s)))
+        .filter(|r| !model::is_shared(&r.value))
+        .filter_map(|r| match &r.value {
+            Value::Object(fields) => Some(fields.values()),
+            _ => None,
         })
-    })
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|s| crypto::is_encrypted(s))
 }
 
 /// What kind of value a field holds, without the value.
@@ -215,23 +220,12 @@ fn json_kind(v: &serde_json::Value) -> &'static str {
     }
 }
 
-/// The first of `keys` that opens one of the encrypted fields.
+/// The first of `keys` that opens any of the encrypted fields: one that
+/// does not open may be damaged, and says nothing of the key.
 pub fn pick_key(db: &idb::Idb, keys: &[[u8; 32]]) -> Option<[u8; 32]> {
-    let sample = db.databases.iter().find_map(|d| {
-        d.stores.values().find_map(|s| {
-            db.records(d, Some(s)).iter().find_map(|r| match &r.value {
-                Value::Object(f) => f.values().find_map(|v| {
-                    v.as_str()
-                        .filter(|s| crypto::is_encrypted(s))
-                        .map(str::to_owned)
-                }),
-                _ => None,
-            })
-        })
-    })?;
-    keys.iter()
+    encrypted(db)
+        .find_map(|field| keys.iter().find(|k| crypto::decrypt(k, field).is_ok()))
         .copied()
-        .find(|k| crypto::decrypt(k, &sample).is_ok())
 }
 
 fn kind(v: &Value) -> Kind {
@@ -331,6 +325,59 @@ pub fn shape(leveldb: &Path, keys: &[[u8; 32]]) -> std::io::Result<Shape> {
 mod tests {
     use super::*;
     use budget::Budget;
+    use fixture::{KEY, enc, object, text};
+
+    /// Encrypted, and not with [`KEY`].
+    fn sealed(text: &str) -> Value {
+        Value::String(crypto::encrypt(&[7; 32], &[1; 24], text))
+    }
+
+    /// Which record comes first is not known, so none can speak for all.
+    #[test]
+    fn one_field_that_does_not_open_does_not_refuse_the_key() {
+        let shared = || {
+            object(vec![
+                ("encrypted_with", text("team")),
+                ("label", sealed("x")),
+            ])
+        };
+        let good = || object(vec![("label", enc("web"))]);
+        let damaged = || object(vec![("label", sealed("x"))]);
+        let partly = object(vec![("address", sealed("x")), ("label", enc("web"))]);
+        let wrong = [1; 32];
+        for hosts in [
+            vec![shared(), good()],
+            vec![damaged(), good()],
+            vec![partly],
+        ] {
+            let db = idb::Idb::of(vec![("hosts", hosts)]);
+            assert_eq!(pick_key(&db, &[KEY]), Some(KEY));
+            assert_eq!(pick_key(&db, &[wrong, KEY]), Some(KEY));
+            assert_eq!(pick_key(&db, &[wrong]), None);
+        }
+        let later = vec![("groups", vec![damaged()]), ("hosts", vec![good()])];
+        assert_eq!(pick_key(&idb::Idb::of(later), &[KEY]), Some(KEY));
+        let none = idb::Idb::of(vec![("hosts", vec![shared(), damaged()])]);
+        assert_eq!(pick_key(&none, &[KEY]), None);
+    }
+
+    /// Nothing of it can come, and that is said; not that the key is wrong.
+    #[test]
+    fn data_of_a_shared_vault_alone_is_not_a_wrong_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let leveldb = dir.path().join("IndexedDB/file__0.indexeddb.leveldb");
+        std::fs::create_dir_all(&leveldb).unwrap();
+        let shared = object(vec![
+            ("encrypted_with", text("team")),
+            ("label", sealed("x")),
+        ]);
+        fixture::write(&leveldb, &[("hosts", vec![(1, fixture::stored(&shared))])]);
+        std::fs::write(leveldb.join("CURRENT"), "").unwrap();
+        let b = read(dir.path(), Some(vec![KEY])).unwrap();
+        assert!(b.hosts.is_empty());
+        let said = crate::bundle::WarningKind::Shared { count: 1 };
+        assert_eq!(b.warnings, [crate::bundle::Warning::general(said)]);
+    }
 
     /// Wherever it runs out: reading the data, or making the bundle.
     #[test]

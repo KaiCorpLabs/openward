@@ -77,6 +77,12 @@ struct Trouble {
     shared: usize,
 }
 
+/// Whether it is an item of a shared vault: those are encrypted with the
+/// team's key.
+pub(super) fn is_shared(record: &Value) -> bool {
+    record.get("encrypted_with").is_some_and(|e| !e.is_unset())
+}
+
 impl<'a> Table<'a> {
     fn new(
         db: &'a Idb,
@@ -109,8 +115,7 @@ impl<'a> Table<'a> {
             if v.get("status").and_then(Value::as_str) == Some("deleted") {
                 continue;
             }
-            // Items of a shared vault are encrypted with the team's key.
-            if v.get("encrypted_with").is_some_and(|e| !e.is_unset()) {
+            if is_shared(v) {
                 trouble.shared += 1;
                 lost.extend(
                     v.get("local_id")

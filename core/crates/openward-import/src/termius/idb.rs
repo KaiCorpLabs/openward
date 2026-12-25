@@ -52,6 +52,31 @@ pub struct Idb {
 }
 
 impl Idb {
+    /// These tables, each with its records in this order: read from a
+    /// folder, they come in any.
+    #[cfg(test)]
+    pub(super) fn of(tables: Vec<(&str, Vec<Value>)>) -> Self {
+        let mut out = Self {
+            databases: Vec::new(),
+            records: HashMap::new(),
+            lost: HashMap::new(),
+            unreadable: BTreeMap::new(),
+        };
+        for (id, (name, values)) in (1..).zip(tables) {
+            out.databases.push(Database {
+                id,
+                name: name.into(),
+                stores: [(1, name.into())].into(),
+            });
+            let records = (1u32..).zip(values).map(|(n, value)| Record {
+                key: Key::Number(n.into()),
+                value,
+            });
+            out.records.insert((id, 1), records.collect());
+        }
+        out
+    }
+
     pub fn database(&self, name: &str) -> Option<&Database> {
         self.databases.iter().find(|d| d.name == name)
     }
