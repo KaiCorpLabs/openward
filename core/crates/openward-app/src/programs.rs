@@ -18,7 +18,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use openward_import::bundle::{self, Bundle, JumpRef, KeyRef, Program, Warning, WarningKind};
+use openward_import::bundle::{
+    self, Bundle, JumpRef, KeyRef, Names, Program, Warning, WarningKind,
+};
 use openward_ssh::keyfile::{self, decode_secret_key};
 use openward_ssh::russh::keys::HashAlg;
 use openward_ssh::russh::keys::ssh_key::PublicKey;
@@ -256,18 +258,46 @@ pub struct KnownHostPreview {
     pub fingerprint: String,
 }
 
-/// Items of `program` already in the vault, by type and program id, each
-/// of the ones it goes by.
+/// The items of one kind in the vault, by what their program calls them.
+#[derive(Default)]
+struct Index {
+    own: HashMap<String, ItemId>,
+    /// By [`Names::local`], for what is read without a name of its own.
+    local: HashMap<String, ItemId>,
+}
+
+impl Index {
+    /// `found` if what was read has the item under its own name: then
+    /// whatever has its number on this computer now is another one. Of two
+    /// items with one name, the first.
+    fn add(&mut self, names: Names, id: ItemId, found: bool) {
+        self.own.entry(names.own.to_owned()).or_insert(id);
+        if let Some(local) = names.local.filter(|_| !found) {
+            self.local.entry(local.to_owned()).or_insert(id);
+        }
+    }
+
+    fn get(&self, names: Names) -> Option<ItemId> {
+        let other = || match names.local {
+            // One that came before it had a name of its own.
+            Some(local) => self.own.get(local),
+            None => self.local.get(names.own),
+        };
+        self.own.get(names.own).or_else(other).copied()
+    }
+}
+
+/// Items of `program` already in the vault, by type and program id.
 struct Existing {
     program: Program,
-    groups: HashMap<String, ItemId>,
-    hosts: HashMap<String, ItemId>,
-    identities: HashMap<String, ItemId>,
-    snippets: HashSet<String>,
+    groups: Index,
+    hosts: Index,
+    identities: Index,
+    snippets: Index,
     /// As [`tunnel_id`] makes them.
-    tunnels: HashSet<String>,
+    tunnels: Index,
     known: HashSet<(String, String)>,
-    known_ids: HashSet<String>,
+    known_ids: Index,
     /// The hosts, groups and identities that came incomplete.
     incomplete: HashSet<ItemId>,
     /// Of those, the ones whose group could not be read.
@@ -276,18 +306,22 @@ struct Existing {
 }
 
 impl Existing {
-    fn new(vault: &Vault, program: Program) -> Self {
-        let mine = |i: &Option<Imported>| {
+    fn new(vault: &Vault, read: &Read) -> Self {
+        let program = read.program;
+        let b = &read.bundle;
+        fn mine(i: &Option<Imported>, program: Program) -> Option<&str> {
             let i = i.as_ref().filter(|i| i.from == program.id())?;
-            Some(i.id.clone())
-        };
-        let names = |i: &Option<Imported>| -> Vec<String> {
-            let Some(id) = mine(i) else {
-                return Vec::new();
-            };
-            bundle::alternatives(program, &id)
-                .map(str::to_owned)
-                .collect()
+            Some(&i.id)
+        }
+        // The names of what was read, of each kind.
+        fn own<'a>(ids: impl Iterator<Item = &'a String>, program: Program) -> HashSet<&'a str> {
+            ids.map(|id| bundle::names(program, id).own).collect()
+        }
+        let index = |index: &mut Index, read: &HashSet<&str>, id, i: &Option<Imported>| {
+            if let Some(name) = mine(i, program) {
+                let names = bundle::names(program, name);
+                index.add(names, id, read.contains(names.own));
+            }
         };
         let mut incomplete = HashSet::new();
         let mut unplaced = HashSet::new();
@@ -302,70 +336,73 @@ impl Existing {
                 unplaced.insert(id);
             }
         };
-        // Of two items with one id, the first.
         let mut top = None;
-        let mut groups = HashMap::new();
+        let mut groups = Index::default();
+        let read_groups = own(b.groups.iter().map(|g| &g.id), program);
         for (id, g) in vault.groups() {
-            if mine(&g.imported).as_deref() == Some(TOP) {
+            if mine(&g.imported, program) == Some(TOP) {
                 top = Some(id);
                 continue;
             }
             note(id, &g.imported);
-            for name in names(&g.imported) {
-                groups.entry(name).or_insert(id);
-            }
+            index(&mut groups, &read_groups, id, &g.imported);
         }
-        let mut hosts = HashMap::new();
+        let mut hosts = Index::default();
+        let read_hosts = own(b.hosts.iter().map(|h| &h.id), program);
         for (id, h) in vault.hosts() {
             note(id, &h.imported);
-            for name in names(&h.imported) {
-                hosts.entry(name).or_insert(id);
-            }
+            index(&mut hosts, &read_hosts, id, &h.imported);
         }
-        let mut identities = HashMap::new();
+        let mut identities = Index::default();
+        let read_identities = own(b.identities.iter().map(|i| &i.id), program);
         for (id, i) in vault.identities() {
             note(id, &i.imported);
-            for name in names(&i.imported) {
-                identities.entry(name).or_insert(id);
-            }
+            index(&mut identities, &read_identities, id, &i.imported);
+        }
+        let mut snippets = Index::default();
+        let read_snippets = own(b.snippets.iter().map(|s| &s.id), program);
+        for (id, s) in vault.snippets() {
+            index(&mut snippets, &read_snippets, id, &s.imported);
         }
         // A tunnel's id has its host's inside.
-        let mut tunnels = HashSet::new();
-        for (_, f) in vault.port_forwards() {
-            let Some(id) = mine(&f.imported) else {
+        let mut tunnels = Index::default();
+        for (id, f) in vault.port_forwards() {
+            let Some(name) = mine(&f.imported, program) else {
                 continue;
             };
-            let mut parts = id.rsplitn(3, '#');
-            if let (Some(port), Some(kind), Some(host)) = (parts.next(), parts.next(), parts.next())
-            {
-                for name in bundle::alternatives(program, host) {
-                    tunnels.insert(format!("{name}#{kind}#{port}"));
-                }
-            }
-            tunnels.insert(id);
+            let mut parts = name.rsplitn(3, '#');
+            let (port, kind, host) = (parts.next(), parts.next(), parts.next());
+            let (Some(port), Some(kind), Some(host)) = (port, kind, host) else {
+                tunnels.add(bundle::names(program, name), id, false);
+                continue;
+            };
+            let host = bundle::names(program, host);
+            let of = |host: &str| format!("{host}#{kind}#{port}");
+            let (own, local) = (of(host.own), host.local.map(of));
+            let names = Names {
+                own: &own,
+                local: local.as_deref(),
+            };
+            tunnels.add(names, id, read_hosts.contains(host.own));
         }
-        let trusted: Vec<&KnownHost> = vault
-            .known_hosts()
-            .into_iter()
-            .map(|(_, k)| k)
-            .filter(|k| k.usable_for_connections())
-            .collect();
+        let mut known = HashSet::new();
+        let mut known_ids = Index::default();
+        let read_known = own(b.known_hosts.iter().map(|k| &k.id), program);
+        for (id, k) in vault.known_hosts() {
+            if k.usable_for_connections() {
+                known.insert((k.hosts.clone(), k.key.clone()));
+                index(&mut known_ids, &read_known, id, &k.imported);
+            }
+        }
         Self {
             program,
             groups,
             hosts,
             identities,
-            snippets: vault
-                .snippets()
-                .into_iter()
-                .flat_map(|(_, s)| names(&s.imported))
-                .collect(),
+            snippets,
             tunnels,
-            known: trusted
-                .iter()
-                .map(|k| (k.hosts.clone(), k.key.clone()))
-                .collect(),
-            known_ids: trusted.iter().flat_map(|k| names(&k.imported)).collect(),
+            known,
+            known_ids,
             incomplete,
             unplaced,
             top,
@@ -373,21 +410,17 @@ impl Existing {
     }
 
     fn group(&self, id: &str) -> Option<ItemId> {
-        bundle::alternatives(self.program, id).find_map(|x| self.groups.get(x).copied())
+        self.groups.get(bundle::names(self.program, id))
     }
 
     fn identity(&self, id: &str) -> Option<ItemId> {
-        bundle::alternatives(self.program, id).find_map(|x| self.identities.get(x).copied())
+        self.identities.get(bundle::names(self.program, id))
     }
 
-    /// The ids a host may be known by: its own, and the one an earlier
-    /// version gave it.
-    fn names<'a>(&self, h: &'a bundle::Host) -> impl Iterator<Item = &'a str> {
-        bundle::alternatives(self.program, &h.id).chain(h.former.as_deref())
-    }
-
+    /// By its id, or by the one an earlier version gave it.
     fn host(&self, h: &bundle::Host) -> Option<ItemId> {
-        self.names(h).find_map(|x| self.hosts.get(x).copied())
+        let known = |id: &str| self.hosts.get(bundle::names(self.program, id));
+        known(&h.id).or_else(|| known(h.former.as_deref()?))
     }
 
     /// The host in the vault that came incomplete, if `h` is it, whole.
@@ -405,17 +438,28 @@ impl Existing {
     /// Whether a tunnel of `h` came before. By what it was then: the user
     /// may have changed its port or moved it since.
     fn tunnel(&self, h: &bundle::Host, t: &bundle::Tunnel) -> bool {
-        self.names(h)
-            .any(|x| self.tunnels.contains(&tunnel_id(x, t)))
+        let known = |id: &str| {
+            let host = bundle::names(self.program, id);
+            let own = tunnel_id(host.own, t);
+            let local = host.local.map(|h| tunnel_id(h, t));
+            let names = Names {
+                own: &own,
+                local: local.as_deref(),
+            };
+            self.tunnels.get(names).is_some()
+        };
+        known(&h.id) || h.former.as_deref().is_some_and(known)
     }
 
     fn snippet(&self, id: &str) -> bool {
-        bundle::alternatives(self.program, id).any(|x| self.snippets.contains(x))
+        let names = bundle::names(self.program, id);
+        self.snippets.get(names).is_some()
     }
 
     fn known_host(&self, k: &bundle::KnownHost) -> bool {
+        let names = bundle::names(self.program, &k.id);
         self.known.contains(&(k.hosts.clone(), k.key.clone()))
-            || bundle::alternatives(self.program, &k.id).any(|x| self.known_ids.contains(x))
+            || self.known_ids.get(names).is_some()
     }
 }
 
@@ -426,7 +470,7 @@ fn tunnel_id(host: &str, t: &bundle::Tunnel) -> String {
 
 pub fn preview(vault: &Vault, read: &Read) -> Preview {
     let b = &read.bundle;
-    let have = Existing::new(vault, read.program);
+    let have = Existing::new(vault, read);
     let by_id: HashMap<&str, &bundle::Host> = b.hosts.iter().map(|h| (h.id.as_str(), h)).collect();
     let users: HashMap<&str, &str> = b
         .identities
@@ -655,7 +699,7 @@ pub fn apply(
 ) -> Result<Report, Error> {
     let b = &read.bundle;
     let program = read.program;
-    let have = Existing::new(vault, program);
+    let have = Existing::new(vault, read);
     let imported = |id: &str| Some(Imported::new(program.id(), id));
     // The same, of what may not have been read whole.
     let imported_as = |id: &str, incomplete: bool, unplaced: bool| {
@@ -2193,6 +2237,114 @@ mod tests {
         let report = apply(&mut vault, &local, &synced, &all(&synced)).unwrap();
         assert_eq!(report.tunnels, 0);
         assert_eq!(vault.port_forwards().len(), 1);
+    }
+
+    /// This computer's number for a host goes to another one when Termius
+    /// numbers them again: its server's is what tells them apart.
+    #[test]
+    fn a_host_with_the_number_another_had_is_not_that_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        // Every kind of item, by the ids of two of each.
+        let with = |ids: &[&str]| {
+            let some = bundle();
+            let mut b = Bundle::default();
+            for id in ids {
+                let tail = id.replace(['|', ':'], "-");
+                b.groups.push(bundle::Group {
+                    id: (*id).into(),
+                    name: format!("group {tail}"),
+                    ..Default::default()
+                });
+                b.identities.push(bundle::Identity {
+                    id: (*id).into(),
+                    label: format!("identity {tail}"),
+                    user: Some("deploy".into()),
+                    ..Default::default()
+                });
+                b.hosts.push(bundle::Host {
+                    id: (*id).into(),
+                    label: format!("host {tail}"),
+                    address: format!("{tail}.example.com"),
+                    group: Some((*id).into()),
+                    identity: Some((*id).into()),
+                    ..Default::default()
+                });
+                b.tunnels.push(Tunnel {
+                    host: (*id).into(),
+                    ..some.tunnels[0].clone()
+                });
+                b.snippets.push(bundle::Snippet {
+                    id: (*id).into(),
+                    label: format!("snippet {tail}"),
+                    script: "uptime".into(),
+                });
+                b.known_hosts.push(bundle::KnownHost {
+                    id: (*id).into(),
+                    hosts: format!("{tail}.example.com"),
+                    ..some.known_hosts[0].clone()
+                });
+            }
+            read(Program::Termius, b, &local)
+        };
+        let everything = |read: &Read| Choice {
+            known_hosts: vec!["0".into(), "1".into()],
+            ..all(read)
+        };
+        for (before, now, new) in [
+            // Synced, and numbered again.
+            ("id:9|local:5", ["id:9|local:7", "id:12|local:5"], 1),
+            // The other one is not synced yet.
+            ("id:9|local:5", ["id:9|local:7", "local:5"], 1),
+            // Before either was: the number is all there is.
+            ("local:5", ["local:7", "id:9|local:5"], 1),
+            // The one that was here is gone, and its number with another.
+            ("id:9|local:5", ["id:11|local:7", "id:12|local:5"], 2),
+        ] {
+            let mut vault = Vault::open_in_memory().unwrap();
+            let first = with(&[before]);
+            apply(&mut vault, &local, &first, &everything(&first)).unwrap();
+            let (was, _) = vault.hosts()[0];
+
+            let second = with(&now);
+            let seen = preview(&vault, &second);
+            let hosts = seen.items.iter().filter(|i| !i.is_group);
+            assert_eq!(hosts.filter(|i| !i.existing).count(), new, "{now:?}");
+            let counts = (
+                seen.new_identities,
+                seen.new_tunnels,
+                seen.new_snippets,
+                seen.new_known_hosts,
+            );
+            assert_eq!(counts, (new, new, new, new), "{now:?}");
+            let r = apply(&mut vault, &local, &second, &everything(&second)).unwrap();
+            assert_eq!((r.hosts, r.groups, r.identities), (new, new, new));
+            assert_eq!((r.tunnels, r.snippets, r.known_hosts), (new, new, new));
+            // Each with its own, and the first one's as they were.
+            let tunnels = vault.port_forwards();
+            for (id, host) in vault.hosts() {
+                assert_eq!(tunnels.iter().filter(|(_, t)| t.host == id).count(), 1);
+                let tail = host.label.strip_prefix("host ").unwrap();
+                let group = vault.group(host.group.unwrap()).unwrap();
+                assert_eq!(group.name, format!("group {tail}"));
+                let Some(UseIdentity::Id(i)) = host.settings.identity else {
+                    panic!("{host:?}");
+                };
+                let label = format!("identity {tail}");
+                assert!(
+                    vault
+                        .identities()
+                        .iter()
+                        .any(|(id, x)| *id == i && x.label == label)
+                );
+            }
+            assert!(vault.hosts().iter().any(|(id, _)| *id == was));
+            // And once.
+            assert_eq!(preview(&vault, &second).new_tunnels, 0);
+            let r = apply(&mut vault, &local, &second, &everything(&second)).unwrap();
+            assert_eq!((r.hosts, r.tunnels, r.skipped), (0, 0, 2));
+            assert_eq!((r.groups, r.snippets, r.known_hosts), (0, 0, 0));
+        }
     }
 
     /// One picked host's id, and no more.

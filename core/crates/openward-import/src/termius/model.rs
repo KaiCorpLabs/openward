@@ -355,7 +355,7 @@ impl Row<'_> {
 
 /// The id of a bundle item: `id:…|local:…` once synced, so an item first
 /// imported with only its local id is still recognized; see
-/// [`crate::bundle::alternatives`].
+/// [`crate::bundle::names`].
 fn both(row: &Row) -> String {
     match (row.id, row.local_id) {
         (Some(id), Some(l)) => format!("id:{id}|local:{l}"),

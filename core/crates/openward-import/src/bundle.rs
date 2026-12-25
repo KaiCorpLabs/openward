@@ -410,12 +410,31 @@ pub(crate) fn folder_left_out(name: &str) -> Warning {
     )
 }
 
-/// The ids an item of `program` goes by. Termius's are `id:…|local:…`
-/// (its server's, this computer's), and the first only comes once it is
-/// synced: any of them names the item.
-pub fn alternatives(program: Program, id: &str) -> impl Iterator<Item = &str> {
-    let several = program == Program::Termius;
-    id.split(move |c| several && c == '|')
+/// What an item of a program is told from the others by; see [`names`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Names<'a> {
+    /// What decides.
+    pub own: &'a str,
+    /// What it also goes by, for where the other is not known.
+    pub local: Option<&'a str>,
+}
+
+/// The names in the id of an item of `program`. Termius's are
+/// `id:…|local:…`: its server's number, which only comes once the item is
+/// synced, and this computer's, which another install gives to another
+/// item. So the first one decides, and the second counts when either side
+/// has nothing else.
+pub fn names(program: Program, id: &str) -> Names<'_> {
+    match id.split_once('|') {
+        Some((own, local)) if program == Program::Termius => Names {
+            own,
+            local: Some(local),
+        },
+        _ => Names {
+            own: id,
+            local: None,
+        },
+    }
 }
 
 impl Warning {
