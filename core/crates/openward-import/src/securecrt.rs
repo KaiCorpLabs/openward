@@ -32,6 +32,12 @@ enum Val {
 
 type Session = BTreeMap<String, Val>;
 
+/// Whether these values are a session's, and not a folder's or those of a
+/// file that is something else.
+fn is_session(s: &Session) -> bool {
+    matches!(s.get("Is Session"), Some(Val::Number(1))) || s.contains_key("Hostname")
+}
+
 /// Whether the text is SecureCRT's XML export.
 pub fn sniff_xml(text: &str) -> bool {
     text.contains("<VanDyke")
@@ -69,9 +75,7 @@ pub fn from_xml(bytes: &[u8]) -> Result<Bundle, String> {
                 let s = values.pop().unwrap_or_default();
                 let in_sessions = path.first().is_some_and(|p| p == "Sessions")
                     || path.get(1).is_some_and(|p| p == "Sessions");
-                let is_session = matches!(s.get("Is Session"), Some(Val::Number(1)))
-                    || s.contains_key("Hostname");
-                if in_sessions && is_session {
+                if in_sessions && is_session(&s) {
                     // The path inside `Sessions`.
                     let start = path
                         .iter()
@@ -163,38 +167,62 @@ fn attr(e: &quick_xml::events::BytesStart, name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Sessions from a `Sessions` folder of `.ini` files.
-pub fn from_dir(dir: &Path) -> io::Result<Bundle> {
-    let mut sessions = Vec::new();
-    walk(dir, &mut Vec::new(), &mut 0, &mut sessions)?;
-    Ok(bundle(sessions))
+/// Sessions from a `Sessions` folder of `.ini` files; none if no `.ini` in
+/// it is one.
+pub fn from_dir(dir: &Path) -> io::Result<Option<Bundle>> {
+    let mut walk = Walk::default();
+    walk.dir(dir, &mut Vec::new())?;
+    if walk.found.is_empty() {
+        return Ok(None);
+    }
+    let mut out = bundle(walk.found);
+    out.unread_files(walk.unread);
+    Ok(Some(out))
 }
 
-fn walk(
-    dir: &Path,
-    path: &mut Vec<String>,
-    seen: &mut usize,
-    out: &mut Vec<(Vec<String>, Session)>,
-) -> io::Result<()> {
-    for entry in crate::files::entries(dir, seen)? {
-        let name = entry.name;
-        if entry.dir {
-            if path.len() < crate::files::MAX_DEPTH {
-                path.push(name);
-                walk(&entry.path, path, seen, out)?;
-                path.pop();
+#[derive(Default)]
+struct Walk {
+    /// Entries of all the folders so far.
+    seen: usize,
+    found: Vec<(Vec<String>, Session)>,
+    /// Files and folders that could not be read.
+    unread: usize,
+}
+
+impl Walk {
+    fn dir(&mut self, dir: &Path, path: &mut Vec<String>) -> io::Result<()> {
+        for entry in crate::files::entries(dir, &mut self.seen)? {
+            let name = entry.name;
+            if entry.dir {
+                if path.len() < crate::files::MAX_DEPTH {
+                    path.push(name);
+                    if self.dir(&entry.path, path).is_err() {
+                        self.unread += 1;
+                    }
+                    path.pop();
+                }
+            } else if let Some(stem) = name.strip_suffix(".ini") {
+                if stem == "__FolderData__" {
+                    continue;
+                }
+                let bytes = match crate::files::read_session(&entry.path) {
+                    Ok(Some(bytes)) => bytes,
+                    Ok(None) => continue,
+                    Err(_) => {
+                        self.unread += 1;
+                        continue;
+                    }
+                };
+                let session = parse_ini(&text::decode(&bytes));
+                if is_session(&session) {
+                    let mut full = path.clone();
+                    full.push(stem.to_owned());
+                    self.found.push((full, session));
+                }
             }
-        } else if let Some(stem) = name.strip_suffix(".ini") {
-            if stem == "__FolderData__" {
-                continue;
-            }
-            let s = parse_ini(&text::decode(&crate::files::read(&entry.path)?));
-            let mut full = path.clone();
-            full.push(stem.to_owned());
-            out.push((full, s));
         }
+        Ok(())
     }
-    Ok(())
 }
 
 fn parse_ini(text: &str) -> Session {
@@ -645,7 +673,7 @@ mod tests {
             "S:\"x\"=y\r\n",
         )
         .unwrap();
-        let b = from_dir(dir.path()).unwrap();
+        let b = from_dir(dir.path()).unwrap().unwrap();
         assert_eq!(b.hosts.len(), 1);
         let web = &b.hosts[0];
         assert_eq!(web.settings.port, None);

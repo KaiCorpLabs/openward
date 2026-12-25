@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 
 /// The largest file read, far above any configuration or Termius table.
 pub const MAX_FILE: u64 = 64 << 20;
+/// The largest file taken for a session: they are a few KB each, and the
+/// folder dropped may be one of downloads.
+pub const MAX_SESSION: u64 = 1 << 20;
 /// How deep a folder of sessions is walked.
 pub const MAX_DEPTH: usize = 16;
 /// How many entries a folder of sessions may have, all levels counted.
@@ -16,18 +19,41 @@ pub const MAX_ENTRIES: usize = 20_000;
 
 /// A regular file (or a symlink to one), up to [`MAX_FILE`].
 pub fn read(path: &Path) -> io::Result<Vec<u8>> {
-    if !fs::metadata(path)?.is_file() {
+    read_up_to(path, MAX_FILE)
+}
+
+/// A file that may be a session; none if it cannot be one, larger than
+/// [`MAX_SESSION`] or not a regular file.
+pub fn read_session(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match read_up_to(path, MAX_SESSION) {
+        Err(e)
+            if [io::ErrorKind::FileTooLarge, io::ErrorKind::InvalidInput].contains(&e.kind()) =>
+        {
+            Ok(None)
+        }
+        read => read.map(Some),
+    }
+}
+
+fn read_up_to(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    let too_large = || {
+        io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            format!("larger than {} MB", max >> 20),
+        )
+    };
+    let about = fs::metadata(path)?;
+    if !about.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
     }
+    if about.len() > max {
+        return Err(too_large());
+    }
     let mut out = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_FILE + 1)
-        .read_to_end(&mut out)?;
-    if out.len() as u64 > MAX_FILE {
-        return Err(io::Error::new(
-            io::ErrorKind::FileTooLarge,
-            format!("larger than {} MB", MAX_FILE >> 20),
-        ));
+    // It may have grown, or not say its size.
+    fs::File::open(path)?.take(max + 1).read_to_end(&mut out)?;
+    if out.len() as u64 > max {
+        return Err(too_large());
     }
     Ok(out)
 }
@@ -90,6 +116,14 @@ mod tests {
             .set_len(MAX_FILE + 1)
             .unwrap();
         assert_eq!(read(&big).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
+
+        assert_eq!(read_session(&small).unwrap().unwrap(), b"Host a\n");
+        assert_eq!(read_session(&big).unwrap(), None);
+        fs::write(&big, vec![b'a'; MAX_SESSION as usize + 1]).unwrap();
+        assert_eq!(read_session(&big).unwrap(), None);
+        assert!(read(&big).is_ok());
+        assert_eq!(read_session(dir.path()).unwrap(), None);
+        assert!(read_session(&dir.path().join("none")).is_err());
     }
 
     #[cfg(unix)]

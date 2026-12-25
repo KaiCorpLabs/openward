@@ -370,6 +370,18 @@ impl Warning {
 }
 
 impl Bundle {
+    /// Says how many of a folder's files could not be read, now that it is
+    /// known to be of sessions.
+    pub(crate) fn unread_files(&mut self, count: usize) {
+        if count > 0 {
+            self.warnings
+                .push(Warning::general(WarningKind::Unreadable {
+                    count,
+                    why: "session files".into(),
+                }));
+        }
+    }
+
     /// Settles what the vault would refuse, whatever the importer: the
     /// import is all or nothing, and one bad item must not stop the rest.
     /// A host without an address stays in the preview as one that cannot

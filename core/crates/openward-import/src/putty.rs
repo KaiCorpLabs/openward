@@ -125,56 +125,97 @@ pub fn from_reg(bytes: &[u8]) -> Result<(Program, Bundle), String> {
 }
 
 /// Sessions from a folder: PuTTY's `sessions` (Unix), or KiTTY's portable
-/// `Sessions`, whose subfolders become groups.
-pub fn from_dir(dir: &Path, _program: Program) -> io::Result<Bundle> {
-    let mut sessions = Vec::new();
-    let mut folders: HashMap<String, Vec<String>> = HashMap::new();
-    walk(dir, &mut Vec::new(), &mut 0, &mut sessions, &mut folders)?;
-    Ok(bundle(sessions, &folders))
+/// `Sessions`, whose subfolders become groups. None if no file in it is
+/// one.
+pub fn from_dir(dir: &Path) -> io::Result<Option<(Program, Bundle)>> {
+    let mut walk = Walk::default();
+    walk.dir(dir, &mut Vec::new())?;
+    if walk.found.is_empty() {
+        return Ok(None);
+    }
+    let program = if walk.kitty {
+        Program::Kitty
+    } else {
+        Program::Putty
+    };
+    let mut out = bundle(walk.found, &walk.folders);
+    out.unread_files(walk.unread);
+    Ok(Some((program, out)))
 }
 
-fn walk(
-    dir: &Path,
-    path: &mut Vec<String>,
-    seen: &mut usize,
-    sessions: &mut Vec<(String, Session)>,
-    folders: &mut HashMap<String, Vec<String>>,
-) -> io::Result<()> {
-    for entry in crate::files::entries(dir, seen)? {
-        let name = entry.name;
-        if name.starts_with('.') {
-            continue;
-        }
-        if entry.dir {
-            if path.len() < crate::files::MAX_DEPTH {
-                path.push(unescape(&name));
-                walk(&entry.path, path, seen, sessions, folders)?;
-                path.pop();
+#[derive(Default)]
+struct Walk {
+    /// Entries of all the folders so far.
+    seen: usize,
+    found: Vec<(String, Session)>,
+    folders: HashMap<String, Vec<String>>,
+    /// Whether any session is written KiTTY's way.
+    kitty: bool,
+    /// Files and folders that could not be read.
+    unread: usize,
+}
+
+impl Walk {
+    fn dir(&mut self, dir: &Path, path: &mut Vec<String>) -> io::Result<()> {
+        for entry in crate::files::entries(dir, &mut self.seen)? {
+            let name = entry.name;
+            if name.starts_with('.') {
+                continue;
             }
-            continue;
-        }
-        let Ok(bytes) = crate::files::read(&entry.path) else {
-            continue;
-        };
-        let name = unescape(name.strip_suffix(".ktx").unwrap_or(&name));
-        let mut session = Session::new();
-        for line in text::decode(&bytes).lines() {
-            let line = line.trim_end_matches('\r');
-            // KiTTY: `Key\value\`, the value %-escaped.
-            if let Some(rest) = line.strip_suffix('\\')
-                && let Some((k, v)) = rest.split_once('\\')
-            {
-                session.insert(k.to_owned(), Val::Text(unescape(v)));
-            } else if let Some((k, v)) = line.split_once('=') {
-                session.insert(k.to_owned(), Val::Text(v.to_owned()));
+            if entry.dir {
+                if path.len() < crate::files::MAX_DEPTH {
+                    path.push(unescape(&name));
+                    if self.dir(&entry.path, path).is_err() {
+                        self.unread += 1;
+                    }
+                    path.pop();
+                }
+                continue;
             }
+            let bytes = match crate::files::read_session(&entry.path) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => continue,
+                Err(_) => {
+                    self.unread += 1;
+                    continue;
+                }
+            };
+            let Some((session, kitty)) = parse_file(&text::decode(&bytes)) else {
+                continue;
+            };
+            self.kitty |= kitty;
+            let name = unescape(name.strip_suffix(".ktx").unwrap_or(&name));
+            if !path.is_empty() {
+                self.folders.insert(name.clone(), path.clone());
+            }
+            self.found.push((name, session));
         }
-        if !path.is_empty() {
-            folders.insert(name.clone(), path.clone());
-        }
-        sessions.push((name, session));
+        Ok(())
     }
-    Ok(())
+}
+
+/// A session's file, and whether it is written KiTTY's way. None if it has
+/// neither an address nor a protocol: an empty one counts, a serial
+/// session has no address.
+fn parse_file(text: &str) -> Option<(Session, bool)> {
+    const OWN: [&str; 2] = ["HostName", "Protocol"];
+    let mut session = Session::new();
+    let mut kitty = false;
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        // KiTTY: `Key\value\`, the value %-escaped.
+        if let Some(rest) = line.strip_suffix('\\')
+            && let Some((k, v)) = rest.split_once('\\')
+        {
+            kitty |= OWN.contains(&k);
+            session.insert(k.to_owned(), Val::Text(unescape(v)));
+        } else if let Some((k, v)) = line.split_once('=') {
+            session.insert(k.to_owned(), Val::Text(v.to_owned()));
+        }
+    }
+    OWN.iter()
+        .any(|k| session.contains_key(*k))
+        .then_some((session, kitty))
 }
 
 /// `%XX` escapes, as PuTTY writes session names (and KiTTY values).
@@ -695,7 +736,8 @@ mod tests {
             "HostName\\web.example.com\\\nUserName\\deploy\\\nProtocol\\ssh\\\n",
         )
         .unwrap();
-        let b = from_dir(dir.path(), Program::Kitty).unwrap();
+        let (program, b) = from_dir(dir.path()).unwrap().unwrap();
+        assert_eq!(program, Program::Kitty);
         assert_eq!(b.groups.len(), 1);
         assert_eq!(b.groups[0].name, "Prod");
         let web = b.hosts.iter().find(|h| h.label == "web").unwrap();
@@ -726,7 +768,7 @@ mod tests {
         ] {
             fs::write(dir.path().join(name), text).unwrap();
         }
-        let b = from_dir(dir.path(), Program::Putty).unwrap();
+        let (_, b) = from_dir(dir.path()).unwrap().unwrap();
         let logins: Vec<_> = b
             .hosts
             .iter()
@@ -752,7 +794,7 @@ mod tests {
             "HostName=db.example.com\nPortForwardings=L5432=localhost:postgresql,Lhttp=web:80,,D1080=,L8080=web:80\n",
         )
         .unwrap();
-        let b = from_dir(dir.path(), Program::Putty).unwrap();
+        let (_, b) = from_dir(dir.path()).unwrap().unwrap();
         let ports: Vec<_> = b.tunnels.iter().map(|t| t.listen_port).collect();
         assert_eq!(ports, [1080, 8080]);
         let said: Vec<_> = b
@@ -782,7 +824,7 @@ mod tests {
             "HostName=old.example.com\nX11Forward=1\nProxyMethod=1\nProxyHost=socks.example.com\n",
         )
         .unwrap();
-        let b = from_dir(dir.path(), Program::Putty).unwrap();
+        let (_, b) = from_dir(dir.path()).unwrap().unwrap();
         let missing: Vec<_> = b
             .warnings
             .iter()

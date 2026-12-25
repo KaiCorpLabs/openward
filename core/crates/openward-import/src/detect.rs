@@ -147,12 +147,13 @@ fn read_any(path: &Path, termius_keys: Option<Vec<[u8; 32]>>) -> Result<(Program
                 .map(|b| (Program::Termius, b))
                 .map_err(Error::Termius);
         }
-        let sessions = if path.join("Sessions").is_dir() {
-            path.join("Sessions")
-        } else {
-            path.to_owned()
-        };
-        return read_sessions_dir(&sessions);
+        // The folder of the sessions, or the program's, which has it
+        // inside: SecureCRT's and KiTTY's `Sessions`, PuTTY's `sessions`.
+        let sessions = ["Sessions", "sessions"]
+            .iter()
+            .map(|name| path.join(name))
+            .find(|dir| dir.is_dir());
+        return read_sessions_dir(sessions.as_deref().unwrap_or(path));
     }
     let bytes = crate::files::read(path).map_err(Error::Io)?;
     let text = crate::text::decode(&bytes);
@@ -182,54 +183,15 @@ fn read_any(path: &Path, termius_keys: Option<Vec<[u8; 32]>>) -> Result<(Program
 }
 
 /// A folder of session files: SecureCRT's `.ini` files, or PuTTY's (or
-/// portable KiTTY's) one file per session.
+/// portable KiTTY's) one file per session. Each reader says whether what
+/// it finds is its own: a `desktop.ini` or a `randomseed` proves nothing.
 fn read_sessions_dir(dir: &Path) -> Result<(Program, Bundle), Error> {
-    let mut files = Vec::new();
-    collect(dir, 0, &mut 0, &mut files);
-    if files.is_empty() {
-        return Err(Error::NotRecognized);
+    if let Some(bundle) = securecrt::from_dir(dir).map_err(Error::Io)? {
+        return Ok((Program::SecureCrt, bundle));
     }
-    if files
-        .iter()
-        .any(|f| f.extension().is_some_and(|e| e == "ini"))
-    {
-        return securecrt::from_dir(dir)
-            .map(|b| (Program::SecureCrt, b))
-            .map_err(Error::Io);
-    }
-    let sample = crate::files::read(&files[0])
-        .map(|b| crate::text::decode(&b))
-        .unwrap_or_default();
-    let program = if sample.lines().any(|l| l.starts_with("HostName\\")) {
-        Program::Kitty
-    } else if sample
-        .lines()
-        .any(|l| l.starts_with("HostName=") || l.starts_with("Protocol="))
-    {
-        Program::Putty
-    } else {
-        return Err(Error::NotRecognized);
-    };
-    putty::from_dir(dir, program)
-        .map(|b| (program, b))
-        .map_err(Error::Io)
-}
-
-fn collect(dir: &Path, depth: usize, seen: &mut usize, out: &mut Vec<PathBuf>) {
-    if depth > crate::files::MAX_DEPTH {
-        return;
-    }
-    let Ok(entries) = crate::files::entries(dir, seen) else {
-        return;
-    };
-    for e in entries {
-        if e.dir {
-            collect(&e.path, depth + 1, seen, out);
-        } else if !e.name.starts_with('.') {
-            out.push(e.path);
-        }
-    }
-    out.sort();
+    putty::from_dir(dir)
+        .map_err(Error::Io)?
+        .ok_or(Error::NotRecognized)
 }
 
 #[cfg(test)]
@@ -293,6 +255,97 @@ mod tests {
         fs::create_dir(&sessions).unwrap();
         fs::write(sessions.join("box"), "HostName=box.example.com\n").unwrap();
         assert_eq!(read(&sessions, None).unwrap().0, Program::Putty);
+    }
+
+    /// Windows leaves a `desktop.ini` in any folder, and SecureCRT keeps
+    /// its own `Global.ini` and the like beside the sessions.
+    #[test]
+    fn an_unrelated_ini_is_not_a_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = |name: &str, files: &[(&str, &str)]| {
+            let folder = dir.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            for (file, text) in files {
+                fs::write(folder.join(file), text).unwrap();
+            }
+            folder
+        };
+        let desktop = ("desktop.ini", "[.ShellClassInfo]\r\nIconIndex=0\r\n");
+        let global = (
+            "Global.ini",
+            "D:\"Is Session\"=00000000\r\nS:\"Editor\"=vi\r\n",
+        );
+        let names = |b: Bundle| b.hosts.into_iter().map(|h| h.label).collect::<Vec<_>>();
+
+        let putty = folder("putty", &[desktop, ("box", "HostName=box.example.com\n")]);
+        let (program, b) = read(&putty, None).unwrap();
+        assert_eq!((program, names(b)), (Program::Putty, vec!["box".into()]));
+
+        let nothing = folder("nothing", &[desktop, ("notes.txt", "hello")]);
+        assert!(matches!(read(&nothing, None), Err(Error::NotRecognized)));
+
+        let crt = folder(
+            "crt",
+            &[
+                desktop,
+                global,
+                ("web.ini", "S:\"Hostname\"=web.example.com\r\n"),
+            ],
+        );
+        let (program, b) = read(&crt, None).unwrap();
+        assert_eq!(
+            (program, names(b)),
+            (Program::SecureCrt, vec!["web".into()])
+        );
+    }
+
+    #[test]
+    fn a_putty_folder_is_recognized_from_its_root() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("randomseed"), [0u8, 159, 146, 150]).unwrap();
+        fs::write(dir.path().join("sshhostkeys"), "rsa2@22:a 0x1,0x2\n").unwrap();
+        fs::create_dir(dir.path().join("sessions")).unwrap();
+        fs::write(
+            dir.path().join("sessions/box"),
+            "HostName=box.example.com\n",
+        )
+        .unwrap();
+        let (program, b) = read(dir.path(), None).unwrap();
+        assert_eq!(program, Program::Putty);
+        assert_eq!(b.hosts.len(), 1);
+        assert_eq!(b.hosts[0].label, "box");
+        assert_eq!(b.hosts[0].group, None);
+    }
+
+    /// One file nobody may open is said, and the others come.
+    #[cfg(unix)]
+    #[test]
+    fn a_session_that_cannot_be_read_does_not_stop_the_rest() {
+        use crate::bundle::{Warning, WarningKind};
+        use std::os::unix::fs::PermissionsExt;
+        for (name, text) in [
+            ("web.ini", "S:\"Hostname\"=web.example.com\n"),
+            ("web", "HostName=web.example.com\n"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(dir.path().join(name), text).unwrap();
+            let closed = dir.path().join(format!("a-{name}"));
+            fs::write(&closed, text).unwrap();
+            fs::set_permissions(&closed, fs::Permissions::from_mode(0)).unwrap();
+            // Root reads everything: nothing to see there.
+            if fs::read(&closed).is_ok() {
+                return;
+            }
+            let (_, b) = read(dir.path(), None).unwrap();
+            assert_eq!(b.hosts.len(), 1);
+            assert_eq!(
+                b.warnings,
+                [Warning::general(WarningKind::Unreadable {
+                    count: 1,
+                    why: "session files".into()
+                })]
+            );
+        }
     }
 
     /// AM-8: whatever the program, a file read here brings no agent
