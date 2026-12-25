@@ -291,6 +291,30 @@ void main() {
     expect([for (final e in pane.visible) e.name], ['older.txt']);
   });
 
+  test('what it did not list again is, if the way elsewhere fails', () async {
+    final files = SlowFiles({
+      '/home/demo': [entry('gone.txt'), entry('kept.txt')],
+    });
+    final pane = FilePane(Side.remote, files);
+    await pane.open('/home/demo');
+    pane.click('kept.txt');
+    final going = pane.open('/slow');
+    // As when a question over it is answered, or a copy into it ends.
+    files.tree['/home/demo'] = [entry('kept.txt'), entry('new.txt')];
+    await pane.refreshAt('/home/demo');
+    files.slow.complete();
+    await going;
+    expect(pane.path, '/home/demo');
+    expect([for (final e in pane.visible) e.name], ['kept.txt', 'new.txt']);
+    expect(pane.selected, {'kept.txt'});
+    expect(pane.error?.path, '/slow', reason: 'why it is still here');
+    expect(pane.loading, isFalse);
+    // Once is enough.
+    files.tree['/home/demo'] = [];
+    await pane.open('/nope');
+    expect(pane.visible, hasLength(2));
+  });
+
   test('a path typed on Windows goes by its rules', () {
     final pane = FilePane(Side.local, WindowsFiles())
       ..homePath = r'C:\Users\ana'
@@ -298,6 +322,9 @@ void main() {
     for (final (typed, path) in [
       (r'D:\copias', r'D:\copias'),
       ('D:/copias', r'D:\copias'),
+      // A drive alone, as it is written there to change to it.
+      ('D:', r'D:\'),
+      (' d: ', r'd:\'),
       (r'~\dist', r'C:\Users\ana\dist'),
       ('~/dist', r'C:\Users\ana\dist'),
       (r'..\fotos', r'C:\Users\ana\fotos'),
@@ -731,6 +758,27 @@ void main() {
         jobRoute(es, job(dir: '/Users/ana/$name')),
         '/Users/ana/$shown → web-1:/var/www/app',
       );
+    });
+
+    testWidgets('in whose a file is', (tester) async {
+      const file = FileEntry(
+        name: 'run.sh',
+        kind: FileKind.file,
+        linkDir: false,
+        size: 0,
+        mode: 0x1ed,
+        owner: name,
+        group: name,
+      );
+      await _showPermissions(
+        tester,
+        FakeFiles({
+          '/srv': [file],
+        }),
+        selected: file,
+      );
+      expect(find.textContaining(shown, findRichText: true), findsNWidgets(2));
+      expect(find.textContaining('\u202E', findRichText: true), findsNothing);
     });
 
     testWidgets('in the queue', (tester) async {

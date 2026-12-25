@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:openward/core/errors.dart' show appNavigator;
+import 'package:openward/core/errors.dart' show appMessenger, appNavigator;
 import 'package:openward/l10n/l10n.dart';
 import 'package:openward/sftp/sftp_controller.dart';
 import 'package:openward/src/rust/api/session.dart';
@@ -46,6 +46,12 @@ class LocalSideApi extends Fake implements RustLibApi {
   @override
   Future<List<FileEntry>> crateApiSftpLocalList({required String path}) async =>
       tree[path] ?? const [];
+
+  @override
+  Future<void> crateApiSftpLocalRename({
+    required String from,
+    required String to,
+  }) async => File(from).renameSync(to);
 }
 
 /// A server in memory: the text of its files, when each was last written,
@@ -69,6 +75,9 @@ class FakeServer extends Fake implements SftpBrowser {
 
   /// What [conflicts] finds there already.
   List<ConflictView> conflictList = const [];
+
+  /// It takes until then to look.
+  Completer<void>? looking;
 
   /// What was asked for, in order.
   final removed = <String>[];
@@ -162,7 +171,10 @@ class FakeServer extends Fake implements SftpBrowser {
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
-  }) async => conflictList;
+  }) async {
+    await looking?.future;
+    return conflictList;
+  }
 
   @override
   void close() {}
@@ -282,11 +294,13 @@ SftpController openSftpTab(ProviderContainer container) {
   return (container.read(tabsProvider).current! as SftpTab).controller;
 }
 
-/// `child` in an app of its own, with the navigator the questions use.
+/// `child` in an app of its own, with the navigator the questions use and
+/// where the notices of what is not on view go.
 Widget sftpApp(ProviderContainer container, Widget child) =>
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
+        scaffoldMessengerKey: appMessenger,
         navigatorKey: appNavigator,
         locale: const Locale('es'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
