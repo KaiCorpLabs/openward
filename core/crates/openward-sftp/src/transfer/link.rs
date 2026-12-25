@@ -4,9 +4,10 @@
 //! the browser's, all that a copy has on its way (up to
 //! [`MAX_WINDOW`](crate::pipe::MAX_WINDOW)) would be ahead of the next folder
 //! that someone opens. Both share the line, so while someone browses the
-//! copies have little on their way ([`Link::browsed`]). The channel is opened with the first copy and closed
-//! once none is left, so that a browser that only looks costs the server
-//! nothing more; one that gives no other has everything on the one there is.
+//! copies have little on their way ([`Link::browsed`]). The channel is opened
+//! with the first copy and closed a little after the last, so that a browser
+//! that only looks costs the server nothing more; one that gives no other has
+//! everything on the one there is.
 //!
 //! A link is of one server, as one person: what is left on it was asked about
 //! what there was in that one, and goes on by itself when it has a connection
@@ -207,9 +208,9 @@ impl Link {
         }
     }
 
-    /// No copy is queued: their channel closes once nobody holds it, and the
-    /// next of them opens another. If there was none but the browser's, it is
-    /// not asked for again.
+    /// No copy has been queued for a while: their channel closes once nobody
+    /// holds it, and the next of them opens another. If there was none but the
+    /// browser's, it is not asked for again.
     pub(super) fn copies_ended(&self) {
         if let Some(c) = &mut *lock(&self.connection)
             && (c.copies.get()).is_some_and(|own| !Arc::ptr_eq(own, &c.remote))

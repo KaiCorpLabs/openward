@@ -111,6 +111,10 @@ const ASKS_AT_ONCE: usize = 32;
 /// How often a job looks whether another has finished with a file that both
 /// would write.
 const BUSY_WAIT: Duration = Duration::from_millis(100);
+/// How long a connection keeps the channel of its copies with none to do.
+/// Given back, it takes a while to close: a copy that is stopped and goes on
+/// at once would find that the server lets in no more.
+const COPIES_IDLE: Duration = Duration::from_secs(5);
 /// Bytes rewritten before the end of a part that another job left on the
 /// server: past them, it was all answered for.
 pub const RESUME_OVERLAP: u64 = pipe::MAX_WINDOW;
@@ -433,6 +437,8 @@ struct Inner {
     next_id: AtomicU64,
     /// How many jobs have started.
     started: AtomicU64,
+    /// [`COPIES_IDLE`], or what a test says.
+    idle: Duration,
 }
 
 /// The queue, shared by every browser: closing one leaves its transfers
@@ -455,6 +461,10 @@ fn now_secs() -> u64 {
 impl Transfers {
     /// Jobs run on `runtime`.
     pub fn new(runtime: Handle) -> Self {
+        Self::with_idle(runtime, COPIES_IDLE)
+    }
+
+    fn with_idle(runtime: Handle, idle: Duration) -> Self {
         Self {
             inner: Arc::new(Inner {
                 runtime,
@@ -462,6 +472,7 @@ impl Transfers {
                 doomed: Mutex::default(),
                 next_id: AtomicU64::new(1),
                 started: AtomicU64::new(0),
+                idle,
             }),
         }
     }
@@ -566,7 +577,7 @@ impl Transfers {
             j.view.error = None;
             j.view.ended_at = None;
             let link = Arc::clone(&j.link);
-            give_back(&jobs, &link);
+            give_back(&self.inner, &jobs, &link);
         }
         drop(jobs);
         pump(&self.inner);
@@ -615,7 +626,7 @@ impl Transfers {
             j.view.ended_at = Some(now_secs());
             let link = Arc::clone(&j.link);
             let parts = doom(&self.inner, &mut jobs, id, parts);
-            give_back(&jobs, &link);
+            give_back(&self.inner, &jobs, &link);
             if !parts.is_empty() || !directories.is_empty() {
                 self.inner.runtime.spawn(async move {
                     // Once the job has stopped: nothing it had under way
@@ -1138,18 +1149,36 @@ fn stopped() -> Error {
     Error::Other("stopped".into())
 }
 
-/// Closes the channel that `link` has for its copies if none is running or
-/// about to: a server lets in only so many, and the next browser may need it.
-/// Decided with the jobs locked, for one that starts not to lose it.
-fn give_back(jobs: &[Job], link: &Arc<Link>) {
-    let copying = jobs.iter().any(|j| {
+/// Whether some copy of `link`'s queue is running or about to.
+fn copying(jobs: &[Job], link: &Arc<Link>) -> bool {
+    jobs.iter().any(|j| {
         matches!(j.view.state, JobState::Queued | JobState::Running)
             && !j.request.interactive
             && Arc::ptr_eq(&j.link, link)
-    });
-    if !copying {
-        link.copies_ended();
+    })
+}
+
+/// Closes the channel that `link` has for its copies if none begins in a
+/// while: a server lets in only so many, and the next browser may need it.
+/// Decided with the jobs locked, for one that starts not to lose it.
+fn give_back(inner: &Arc<Inner>, jobs: &[Job], link: &Arc<Link>) {
+    if copying(jobs, link) {
+        return;
     }
+    let (idle, last) = (inner.idle, link.turn.load(Ordering::Relaxed));
+    // Not to keep a connection that nobody else has.
+    let (task_inner, task_link) = (Arc::downgrade(inner), Arc::downgrade(link));
+    inner.runtime.spawn(async move {
+        tokio::time::sleep(idle).await;
+        let (Some(inner), Some(link)) = (task_inner.upgrade(), task_link.upgrade()) else {
+            return;
+        };
+        let jobs = lock(&inner.jobs);
+        // If another one went meanwhile, its own end sees to it.
+        if link.turn.load(Ordering::Relaxed) == last && !copying(&jobs, &link) {
+            link.copies_ended();
+        }
+    });
 }
 
 /// Starts waiting jobs while there is room.
@@ -1208,7 +1237,7 @@ fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
         let parts = doom(inner, &mut jobs, id, parts);
         delete_all(inner, parts, local);
         if let Some(link) = link {
-            give_back(&jobs, &link);
+            give_back(inner, &jobs, &link);
         }
     }
     pump(inner);
@@ -3738,8 +3767,9 @@ mod tests {
         assert!(gone(), "{:?}", fake.state().files.keys());
     }
 
-    /// A server gives only so many channels: the one of the copies goes when
-    /// there is nothing more to copy, and not between one copy and the next.
+    /// A server gives only so many channels: the one of the copies goes a
+    /// little after there is nothing more to copy, and not between one copy and
+    /// the next.
     #[tokio::test]
     async fn the_channel_of_the_copies_is_given_back() {
         let dir = tempfile::tempdir().unwrap();
@@ -3747,7 +3777,8 @@ mod tests {
         let (paths, _) = files(dir.path(), &names);
         let fake = Fake::default();
         fake.state().write_takes = Duration::from_millis(1);
-        let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+        let t = Transfers::with_idle(Handle::current(), Duration::from_millis(50));
+        let link = Link::new("fake");
         let (browser, (open, opened)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
         link.set_kept(Arc::clone(&browser), Arc::new(()), open);
         let add = |n: usize| t.add(Arc::clone(&link), upload(&[&paths[n]], OnConflict::Unasked));
