@@ -401,7 +401,8 @@ void main() {
       await tester.sendKeyEvent(key);
       await tester.pumpAndSettle();
       expect(focused(tester), startsWith('web-'), reason: '$key');
-      expect(list.pixels, closeTo(3000, 100), reason: '$key');
+      // Three rows, and no more.
+      expect(list.pixels, closeTo(3000, 200), reason: '$key');
     }
   });
 

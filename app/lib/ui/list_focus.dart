@@ -82,19 +82,27 @@ class ListFocus {
         return;
       }
     }
-    _focus(to);
+    unawaited(_focus(to));
   }
 
-  /// The keyboard to it, and it into view, whichever side it was out by.
-  void _focus(FocusNode to) {
+  /// The keyboard to it, and it into view.
+  Future<void> _focus(FocusNode to) async {
     // Next in line, before it: see [_edge].
     if (_side(to) == 0) _edge.requestFocus();
     to.requestFocus();
+    _show(to);
+    // Past rows that were not built, how far it was is a guess until now.
+    await WidgetsBinding.instance.endOfFrame;
+    if (to.hasPrimaryFocus) _show(to);
+  }
+
+  /// Into view, whichever side it is out by.
+  void _show(FocusNode node) {
     for (final side in const [
       ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     ]) {
-      unawaited(Scrollable.ensureVisible(to.context!, alignmentPolicy: side));
+      unawaited(Scrollable.ensureVisible(node.context!, alignmentPolicy: side));
     }
   }
 
@@ -116,10 +124,13 @@ class ListFocus {
             for (final n in _list.traversalDescendants)
               if (!had.contains(n) && built.overlaps(n.rect)) n,
           ]);
-          if (more.isNotEmpty) return _focus(back ? more.last : more.first);
+          if (more.isNotEmpty) {
+            unawaited(_focus(back ? more.last : more.first));
+            return;
+          }
         }
       }
-      if (past.context?.mounted ?? false) _focus(past);
+      if (past.context?.mounted ?? false) unawaited(_focus(past));
     } finally {
       _looking = false;
     }
