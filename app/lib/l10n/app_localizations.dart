@@ -1094,6 +1094,12 @@ abstract class AppLocalizations {
   /// **'las dos carpetas se juntan'**
   String get conflictMerge;
 
+  /// No description provided for @conflictMixed.
+  ///
+  /// In es, this message translates to:
+  /// **'una carpeta y un fichero no se reemplazan'**
+  String get conflictMixed;
+
   /// No description provided for @conflictReplace.
   ///
   /// In es, this message translates to:

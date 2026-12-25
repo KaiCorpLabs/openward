@@ -204,6 +204,7 @@
   "conflictFolder": "folder",
   "conflictIn": "In ",
   "conflictMerge": "the folders are merged",
+  "conflictMixed": "a folder and a file cannot replace each other",
   "conflictReplace": "{count, plural, other{Replace {count}}}",
   "conflictRest": "{count, plural, =1{. The other one is copied now. Choose what to do with each:} other{. The other {count} are copied now. Choose what to do with each:}}",
   "conflictSame": "same size and date",

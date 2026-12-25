@@ -501,6 +501,7 @@
   "conflictFolder": "carpeta",
   "conflictIn": "En ",
   "conflictMerge": "las dos carpetas se juntan",
+  "conflictMixed": "una carpeta y un fichero no se reemplazan",
   "conflictReplace": "{count, plural, other{Reemplazar {count}}}",
   "@conflictReplace": {
     "placeholders": {

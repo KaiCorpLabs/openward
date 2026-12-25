@@ -40,11 +40,24 @@ Future<Map<String, ConflictChoice>?> askConflicts(
   );
 }
 
+/// A folder where there is a file, or a file where there is a folder. The
+/// core does not put one in the other's place: it is left out, or goes next
+/// to it.
+bool _mixed(ConflictView c) => c.ours.isDir != c.theirs.isDir;
+
+/// What can be done with a row. Only a folder has files newer and older.
+List<ConflictChoice> _choicesOf(ConflictView c) => [
+  if (!_mixed(c)) ConflictChoice.replace,
+  ConflictChoice.skip,
+  if (!_mixed(c) && c.ours.isDir) ConflictChoice.newer,
+  ConflictChoice.keepBoth,
+];
+
 /// What a row suggests: replace what is older, leave the rest; two folders
 /// merge, replacing only older files.
 ConflictChoice suggestedChoice(ConflictView c) {
-  if (c.ours.isDir && c.theirs.isDir) return ConflictChoice.newer;
-  if (c.ours.isDir != c.theirs.isDir) return ConflictChoice.skip;
+  if (_mixed(c)) return ConflictChoice.skip;
+  if (c.ours.isDir) return ConflictChoice.newer;
   final ours = c.ours.modified, theirs = c.theirs.modified;
   if (ours != null && theirs != null && ours > theirs) {
     return ConflictChoice.replace;
@@ -85,13 +98,20 @@ class _ConflictDialogState extends State<_ConflictDialog> {
     for (final c in widget.conflicts) c.source: suggestedChoice(c),
   };
 
+  /// The same for all; a row that does not have it goes by its dates, or is
+  /// left out.
   void _all(ConflictChoice choice) => setState(() {
     for (final c in widget.conflicts) {
-      _choices[c.source] = choice == ConflictChoice.newer
-          ? (c.ours.isDir ? ConflictChoice.newer : suggestedChoice(c))
-          : choice;
+      _choices[c.source] = _choicesOf(c).contains(choice)
+          ? choice
+          : suggestedChoice(c);
     }
   });
+
+  /// What there is for all: with none to replace, only what is left.
+  Iterable<ConflictChoice> get _forAll => widget.conflicts.every(_mixed)
+      ? _choicesOf(widget.conflicts.first)
+      : ConflictChoice.values;
 
   String _label(AppLocalizations l, ConflictChoice c) => switch (c) {
     ConflictChoice.replace => l.choiceReplace,
@@ -111,7 +131,8 @@ class _ConflictDialogState extends State<_ConflictDialog> {
         ? l.conflictFolder
         : '${formatSize(l, e.size)} · ${formatDate(l, e.modified)}';
     (String, Color) verdict(ConflictView v) {
-      if (v.ours.isDir && v.theirs.isDir) return (l.conflictMerge, c.textMuted);
+      if (_mixed(v)) return (l.conflictMixed, c.textMuted);
+      if (v.ours.isDir) return (l.conflictMerge, c.textMuted);
       final ours = v.ours.modified, theirs = v.theirs.modified;
       if (ours == null || theirs == null) return ('', c.textMuted);
       if (ours > theirs) return (l.conflictYoursNewer, c.accentText);
@@ -272,20 +293,18 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                               ),
                             ),
                             items: [
-                              for (final choice in ConflictChoice.values)
-                                if (choice != ConflictChoice.newer ||
-                                    v.ours.isDir)
-                                  DropdownMenuItem(
-                                    value: choice,
-                                    child: Text(
-                                      _label(l, choice),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: OwText.body,
-                                      ),
+                              for (final choice in _choicesOf(v))
+                                DropdownMenuItem(
+                                  value: choice,
+                                  child: Text(
+                                    _label(l, choice),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: OwText.body,
                                     ),
                                   ),
+                                ),
                             ],
                             onChanged: (choice) =>
                                 setState(() => _choices[v.source] = choice!),
@@ -303,7 +322,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(l.forAll, style: small),
-                for (final choice in ConflictChoice.values)
+                for (final choice in _forAll)
                   OutlinedButton(
                     onPressed: () => _all(choice),
                     style: OutlinedButton.styleFrom(

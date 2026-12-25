@@ -672,6 +672,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get conflictMerge => 'las dos carpetas se juntan';
 
   @override
+  String get conflictMixed => 'una carpeta y un fichero no se reemplazan';
+
+  @override
   String conflictReplace(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

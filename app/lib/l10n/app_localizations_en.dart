@@ -671,6 +671,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conflictMerge => 'the folders are merged';
 
   @override
+  String get conflictMixed => 'a folder and a file cannot replace each other';
+
+  @override
   String conflictReplace(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
