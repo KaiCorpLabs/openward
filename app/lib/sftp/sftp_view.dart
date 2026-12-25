@@ -764,10 +764,16 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   VoidCallback? _unsaid;
 
   /// Says the row with the cursor to a screen reader, and `counting` how many
-  /// are selected: the focus is on the whole list, and does not move.
+  /// are selected: the focus is on the whole list, and does not move. If the
+  /// filter leaves none, that.
   void _sayCursor({required bool counting}) {
+    if (!WidgetsBinding.instance.semanticsEnabled) return;
+    if (_pane.visible.isEmpty && _pane.filter.isNotEmpty) {
+      return announce(context, context.l10n.noMatches(_pane.filter));
+    }
     final name = _pane.cursor;
-    if (name == null || !WidgetsBinding.instance.semanticsEnabled) return;
+    // The cursor stays on a file that no longer shows.
+    if (name == null || _pane.indexOf(name) < 0) return;
     final shown = visibleName(name);
     final count = _pane.selected.length;
     announce(
