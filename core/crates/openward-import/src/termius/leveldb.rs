@@ -26,7 +26,24 @@ pub fn read(dir: &Path) -> io::Result<Vec<Entry>> {
     read_with_budget(dir, &mut Budget::default())
 }
 
+/// The attempts share `budget`, which still bounds the whole.
 pub(super) fn read_with_budget(dir: &Path, budget: &mut Budget) -> io::Result<Vec<Entry>> {
+    settled(|| read_once(dir, budget))
+}
+
+/// Termius may be writing: a file that comes or goes between listing the
+/// folder and reading it is a newer state, read again from the start.
+fn settled<T>(mut read: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut again = 2;
+    loop {
+        match read() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound && again > 0 => again -= 1,
+            done => return done,
+        }
+    }
+}
+
+fn read_once(dir: &Path, budget: &mut Budget) -> io::Result<Vec<Entry>> {
     let files = live_files(dir, budget)?;
     let mut newest: HashMap<Vec<u8>, (u64, Option<Vec<u8>>)> = HashMap::new();
     let mut keep = |key: Vec<u8>, seq: u64, value: Option<Vec<u8>>| match newest.get(&key) {
@@ -83,6 +100,10 @@ struct Files {
 /// The table files the manifest lists as live, and the logs from its log
 /// number on. Without a manifest (a copy without `CURRENT`, say), every
 /// table and log in the folder.
+///
+/// The folder is listed first and the manifest read after: what changes in
+/// between shows as a file the manifest counts on and the list lacks, which
+/// is an error ([`settled`] reads again) and never data left out unsaid.
 fn live_files(dir: &Path, budget: &mut Budget) -> io::Result<Files> {
     let mut tables = Vec::new();
     let mut logs = Vec::new();
@@ -118,12 +139,24 @@ fn live_files(dir: &Path, budget: &mut Budget) -> io::Result<Files> {
         let manifest = dir.join(name.trim());
         let bytes = budget.read(&manifest)?;
         let version = manifest_version(&bytes, budget).map_err(|e| bad(&manifest, e))?;
+        let missing = |what: &str, n: u64| {
+            io::Error::new(io::ErrorKind::NotFound, format!("{what} {n:06} is missing"))
+        };
         tables.retain(|(n, _)| version.files.contains(n));
+        let listed: BTreeSet<u64> = tables.iter().map(|(n, _)| *n).collect();
+        if let Some(n) = version.files.difference(&listed).next() {
+            return Err(missing("table", *n));
+        }
         let from = match version.prev_log {
             Some(prev) if prev != 0 => prev.min(version.log),
             _ => version.log,
         };
+        let before = logs.len();
         logs.retain(|(n, _)| *n >= from);
+        // Only older ones: the log was changed for a new one meanwhile.
+        if logs.is_empty() && before > 0 {
+            return Err(missing("log", from));
+        }
     }
     Ok(Files {
         tables: tables.into_iter().map(|(_, p)| p).collect(),
@@ -525,6 +558,113 @@ mod tests {
         block.extend(0u32.to_le_bytes());
         block.extend(1u32.to_le_bytes());
         block
+    }
+
+    /// A table file, not compressed, with values put in at these sequence
+    /// numbers.
+    fn make_table(entries: &[(&[u8], u64, &[u8])]) -> Vec<u8> {
+        let entries: Vec<_> = entries
+            .iter()
+            .map(|(key, seq, value)| {
+                let mut key = key.to_vec();
+                key.extend(((seq << 8) | u64::from(VALUE)).to_le_bytes());
+                (key, value.to_vec())
+            })
+            .collect();
+        let data = make_block(&entries);
+        let mut handle = vec![0];
+        varint(data.len(), &mut handle);
+        let index = make_block(&[(b"z".to_vec(), handle)]);
+        let mut file = data;
+        file.extend([0; 5]); // no compression, then a checksum
+        let mut footer = vec![0, 0]; // no metaindex
+        varint(file.len(), &mut footer);
+        varint(index.len(), &mut footer);
+        footer.resize(40, 0);
+        footer.extend(TABLE_MAGIC.to_le_bytes());
+        file.extend(index);
+        file.extend([0; 5]);
+        file.extend(footer);
+        file
+    }
+
+    /// `CURRENT` and a manifest that counts on this log and these tables.
+    fn write_manifest(dir: &Path, log: u8, tables: &[u8]) {
+        let mut edit = vec![2, log];
+        for n in tables {
+            edit.extend([7, 0, *n, 10, 1, b'a', 1, b'z']);
+        }
+        fs::write(dir.join("MANIFEST-000002"), record(1, &edit)).unwrap();
+        fs::write(dir.join("CURRENT"), "MANIFEST-000002\n").unwrap();
+    }
+
+    /// DT-145: Termius moved on between the list of files and the manifest.
+    #[test]
+    fn a_table_the_manifest_names_and_is_not_there_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        write_manifest(dir.path(), 5, &[4, 7]);
+        fs::write(
+            dir.path().join("000004.ldb"),
+            make_table(&[(b"old", 1, b"1")]),
+        )
+        .unwrap();
+        fs::write(dir.path().join("000005.log"), b"").unwrap();
+        let err = read(dir.path()).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        assert!(err.to_string().contains("000007"), "{err}");
+
+        // The same with the log: there is only one that no longer counts.
+        write_manifest(dir.path(), 6, &[4]);
+        let err = read(dir.path()).unwrap_err();
+        assert!(err.to_string().contains("log 000006"), "{err}");
+        fs::write(dir.path().join("000006.log"), b"").unwrap();
+        assert_eq!(read(dir.path()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_table_that_appears_meanwhile_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        write_manifest(dir.path(), 5, &[4, 7]);
+        let table = |n: u8, key: &[u8]| {
+            let file = dir.path().join(format!("{n:06}.ldb"));
+            fs::write(file, make_table(&[(key, n.into(), b"1")])).unwrap();
+        };
+        table(4, b"old");
+        let mut budget = Budget::default();
+        let mut times = 0;
+        let mut entries = settled(|| {
+            times += 1;
+            if times == 2 {
+                table(7, b"new");
+            }
+            read_once(dir.path(), &mut budget)
+        })
+        .unwrap();
+        assert_eq!(times, 2);
+        entries.sort();
+        assert_eq!(
+            entries,
+            [
+                (b"new".to_vec(), b"1".to_vec()),
+                (b"old".to_vec(), b"1".to_vec())
+            ]
+        );
+    }
+
+    #[test]
+    fn other_errors_are_not_tried_again() {
+        let tries = |kind: io::ErrorKind| {
+            let mut times = 0;
+            let failed: io::Result<()> = settled(|| {
+                times += 1;
+                Err(kind.into())
+            });
+            assert_eq!(failed.unwrap_err().kind(), kind);
+            times
+        };
+        assert_eq!(tries(io::ErrorKind::InvalidData), 1);
+        assert_eq!(tries(io::ErrorKind::PermissionDenied), 1);
+        assert_eq!(tries(io::ErrorKind::NotFound), 3, "and no more");
     }
 
     #[test]
