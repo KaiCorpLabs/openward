@@ -469,11 +469,10 @@ impl LocalRoot {
         Ok((file, meta.len(), Kept::All))
     }
 
+    /// Puts a whole part in the place of `dest`, at once: on Windows too, a
+    /// rename replaces the file there. If it cannot be, that one stays.
     pub(crate) fn install(&self, part: &Path, dest: &Path) -> Result<()> {
         let dir = self.directory()?;
-        if cfg!(windows) && self.exists(dest)? {
-            dir.remove_file(dest).map_err(|e| self.error(dest, e))?;
-        }
         dir.rename(part, dir, dest).map_err(|e| self.error(part, e))
     }
 
@@ -637,6 +636,32 @@ mod tests {
             b"first second"
         );
         assert!(!root.exists(part).unwrap());
+        // Over a file that is there.
+        std::fs::write(dir.path().join(part), b"second").unwrap();
+        root.install(part, Path::new("file")).unwrap();
+        assert_eq!(std::fs::read(dir.path().join("file")).unwrap(), b"second");
+        assert!(!root.exists(part).unwrap());
+    }
+
+    /// Another program has the part open, as an antivirus does.
+    #[cfg(windows)]
+    #[test]
+    fn a_part_that_cannot_move_leaves_the_old_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        std::fs::write(at("file"), b"old").unwrap();
+        std::fs::write(at("file.part"), b"new").unwrap();
+        let root = LocalRoot::destination(dir.path()).unwrap();
+        let install = || root.install(Path::new("file.part"), Path::new("file"));
+        let mut options = std::fs::File::options();
+        let held = options.read(true).share_mode(0).open(at("file.part"));
+        let held = held.unwrap();
+        assert!(install().is_err());
+        assert_eq!(std::fs::read(at("file")).unwrap(), b"old");
+        drop(held);
+        install().unwrap();
+        assert_eq!(std::fs::read(at("file")).unwrap(), b"new");
     }
 
     #[test]

@@ -275,6 +275,8 @@ pub enum Note {
     /// A folder that was there is private, and its source is not: the copy
     /// left it as it was.
     StillPrivate(String),
+    /// What was replaced could not be deleted, and stays with this name.
+    SetAside(String),
 }
 
 /// One file or folder of a job, relative to the job's own (`""` is the
@@ -934,7 +936,7 @@ enum Done {
     Copied {
         size: u64,
         there: Option<String>,
-        note: Option<Note>,
+        notes: Vec<Note>,
     },
     /// It cannot be copied, and the rest goes on without it.
     LeftOut(Error),
@@ -992,7 +994,7 @@ impl JobView {
         let same = (self.notes.iter()).filter(|n| std::mem::discriminant(*n) == kind);
         let shown = match note {
             Note::NotKept(_) => 1,
-            Note::StillPrivate(_) => UNCOPIED_SHOWN,
+            Note::StillPrivate(_) | Note::SetAside(_) => UNCOPIED_SHOWN,
         };
         if same.count() < shown {
             self.notes.push(note);
@@ -1125,10 +1127,10 @@ impl JobRun<'_> {
                 }
             }
             match done {
-                Done::Copied { note, .. } => {
+                Done::Copied { notes, .. } => {
                     j.over.remove(&i);
                     j.view.files_done += 1;
-                    note.into_iter().for_each(|n| j.view.note(n));
+                    notes.into_iter().for_each(|n| j.view.note(n));
                 }
                 Done::Skipped => j.view.skipped += 1,
                 Done::Dir { note, .. } => note.into_iter().for_each(|n| j.view.note(n)),
@@ -1389,6 +1391,10 @@ impl JobRun<'_> {
             {
                 return Ok(Done::Skipped);
             }
+            // A file does not take a folder's place.
+            if existing.as_ref().is_some_and(Entry::is_dir) {
+                return Err(Error::Exists(dest).into());
+            }
             had = part_there.map_err(to_dest)?;
             // A link stays a link: what is replaced is the file it leads to.
             if link && existing.is_some() {
@@ -1450,11 +1456,16 @@ impl JobRun<'_> {
         // so "only if newer" means something next time.
         let kept = remote.keep_attrs(&part, mode, source.modified).await;
         let kept = kept.map_err(|e| e.of(&dest))?;
-        (remote.rename(&part, &dest, true).await).map_err(|e| e.of(&dest))?;
+        let aside = remote.rename(&part, &dest, true).await;
+        let aside = aside.map_err(|e| e.of(&dest))?;
+        let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(dest.clone()));
         Ok(Done::Copied {
             size,
-            note: (kept == Kept::NotAll).then(|| Note::NotKept(dest.clone())),
             there: Some(dest),
+            notes: not_kept
+                .into_iter()
+                .chain(aside.map(Note::SetAside))
+                .collect(),
         })
     }
 
@@ -1498,7 +1509,7 @@ impl JobRun<'_> {
         Ok(Done::Copied {
             size,
             there: Some(dest.to_owned()),
-            note: None,
+            notes: Vec::new(),
         })
     }
 
@@ -1534,6 +1545,11 @@ impl JobRun<'_> {
                 || (self.req.on_conflict == OnConflict::Newer && e.kind == Kind::Link))
         {
             return Ok(Done::Skipped);
+        }
+        // A file does not take a folder's place.
+        if existing.as_ref().is_some_and(Entry::is_dir) {
+            let shown = self.local.display(dest).display().to_string();
+            return Err(Error::Exists(shown).into());
         }
         let metadata = |source: &Entry| Item {
             mode: source.mode,
@@ -1590,10 +1606,11 @@ impl JobRun<'_> {
         drop(file);
         let shown = || display.display().to_string();
         (self.local.install(&part, dest)).map_err(|e| e.of(&shown()))?;
+        let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(shown()));
         Ok(Done::Copied {
             size,
             there: None,
-            note: (kept == Kept::NotAll).then(|| Note::NotKept(shown())),
+            notes: not_kept.into_iter().collect(),
         })
     }
 

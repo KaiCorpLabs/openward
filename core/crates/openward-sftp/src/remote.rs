@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use russh_sftp::client::rawsession::Limits;
 use russh_sftp::protocol::{FileAttributes, OpenFlags, StatusCode};
@@ -15,7 +15,7 @@ use crate::flight::InFlight;
 use crate::modes::{Kept, Modes, applied};
 use crate::open::Open;
 use crate::raw::Raw;
-use crate::{Error, Result, is_name, join};
+use crate::{Error, Result, file_name, is_name, join};
 
 /// How many links of a listing are asked about at once: a directory of
 /// thousands of them (`/usr/lib`, `node_modules/.bin`) no longer queues
@@ -51,6 +51,75 @@ pub struct Remote {
     pub(crate) read_len: u32,
     pub(crate) write_len: u32,
     home: String,
+}
+
+/// Whether `ours` and `theirs` may be the same thing, that its server finds
+/// by both names because it does not tell their case.
+fn may_be_one(from: &str, ours: Entry, to: &str, theirs: Entry) -> bool {
+    let named = Entry {
+        name: ours.name.clone(),
+        ..theirs
+    };
+    crate::parent(from) == crate::parent(to)
+        && crate::differ_in_case(file_name(from), file_name(to))
+        && ours == named
+}
+
+/// Where to put `path` out of its place, beside it.
+fn aside(path: &str, suffix: &str) -> String {
+    join(
+        &crate::parent(path),
+        &crate::name_aside(file_name(path), suffix),
+    )
+}
+
+/// Renames `from` to `to`, that nothing has: a server refuses if it does.
+async fn rename_to_free(raw: &Raw, from: &str, to: &str) -> Result<()> {
+    (raw.ask(|raw| raw.rename(from, to)).await)
+        .map(|_| ())
+        .map_err(|e| Error::sftp(from, e))
+}
+
+/// Puts back in `path` what was moved to `aside`, as `why` the rest could not
+/// be. If it cannot be either, `why` says where it is.
+async fn put_back(raw: &Raw, aside: &str, path: &str, why: Error) -> Error {
+    match rename_to_free(raw, aside, path).await {
+        Ok(()) => why,
+        Err(_) if why == Error::Lost => why,
+        Err(_) => Error::Other(format!("{why}; what was at {path} is now {aside}")),
+    }
+}
+
+/// Puts `from` in the place of the file `to` of a server that does not
+/// replace: the old one is set aside, not deleted, until the new one is in
+/// its place, and comes back if it cannot be. The name it has if it could
+/// not be deleted.
+async fn replace(raw: &Raw, from: &str, to: &str) -> Result<Option<String>> {
+    let aside = aside(to, "old");
+    rename_to_free(raw, to, &aside).await?;
+    if let Err(e) = rename_to_free(raw, from, to).await {
+        return Err(put_back(raw, &aside, to, e).await);
+    }
+    let removed = raw.ask(|raw| raw.remove(aside.as_str())).await;
+    Ok(removed.is_err().then_some(aside))
+}
+
+/// Renames `from` to `to`, which differ in case and look the same. Whether
+/// they were one is seen by what is left with `from` out of the way.
+async fn change_case(raw: &Raw, from: &str, to: &str) -> Result<()> {
+    let aside = aside(from, "tmp");
+    rename_to_free(raw, from, &aside).await?;
+    let renamed = match raw.ask(|raw| raw.lstat(to)).await {
+        Ok(_) => Err(Error::Exists(to.to_owned())),
+        Err(e) => match Error::sftp(to, e) {
+            Error::NotFound(_) => rename_to_free(raw, &aside, to).await,
+            e => Err(e),
+        },
+    };
+    match renamed {
+        Ok(()) => Ok(()),
+        Err(e) => Err(put_back(raw, &aside, from, e).await),
+    }
 }
 
 impl Remote {
@@ -261,7 +330,7 @@ impl Remote {
         };
         match r {
             Ok(a) => Ok(Some(Entry::remote(
-                crate::file_name(path).to_owned(),
+                file_name(path).to_owned(),
                 "",
                 &a.attrs,
             ))),
@@ -383,9 +452,12 @@ impl Remote {
         }
     }
 
-    /// Renames `from` to `to`. With `overwrite`, an existing `to` is
-    /// replaced, at once where the server can (`posix-rename`).
-    pub async fn rename(&self, from: &str, to: &str, overwrite: bool) -> Result<()> {
+    /// Renames `from` to `to`. With `overwrite`, a file replaces the one at
+    /// `to`, at once where the server can (`posix-rename`); never a folder.
+    /// Without it nothing is replaced, but a name can change only its case
+    /// on a server that finds a file by both. Returns the name that what was
+    /// replaced has now, if it could not be deleted.
+    pub async fn rename(&self, from: &str, to: &str, overwrite: bool) -> Result<Option<String>> {
         if overwrite && self.posix_rename {
             let mut data = Vec::with_capacity(8 + from.len() + to.len());
             for s in [from, to] {
@@ -399,7 +471,7 @@ impl Remote {
                 .map_err(|e| Error::sftp(to, e))?;
             return match reply {
                 russh_sftp::protocol::Packet::Status(s) if s.status_code == StatusCode::Ok => {
-                    Ok(())
+                    Ok(None)
                 }
                 russh_sftp::protocol::Packet::Status(s) => {
                     Err(Error::sftp(to, russh_sftp::client::error::Error::Status(s)))
@@ -407,36 +479,24 @@ impl Remote {
                 _ => Err(Error::Other(format!("{to}: unexpected answer to rename"))),
             };
         }
-        let rename = |from: String, to: String| async move {
-            self.raw
-                .ask(|raw| raw.rename(from.clone(), to))
-                .await
-                .map(|_| ())
-                .map_err(|e| Error::sftp(&from, e))
+        let Some(theirs) = self.lstat(to).await? else {
+            return rename_to_free(&self.raw, from, to).await.map(|()| None);
         };
-        if self.lstat(to).await?.is_none() {
-            return rename(from.into(), to.into()).await;
-        }
-        if !overwrite {
-            return Err(Error::Exists(to.to_owned()));
-        }
-        // Without `posix-rename`: the old one is set aside, not deleted,
-        // until the new one is in its place, and comes back if it cannot be.
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let aside = format!("{to}.ow-{nanos:x}.old");
-        rename(to.into(), aside.clone()).await?;
-        match rename(from.into(), to.into()).await {
-            Ok(()) => {
-                let _ = self.remove_file(&aside).await;
-                Ok(())
-            }
-            Err(e) => {
-                let _ = rename(aside, to.into()).await;
-                Err(e)
-            }
-        }
+        let ours = self.lstat(from).await?;
+        let ours = ours.ok_or_else(|| Error::NotFound(from.to_owned()))?;
+        let exists = || Error::Exists(to.to_owned());
+        let (raw, from, to) = (Arc::clone(&self.raw), from.to_owned(), to.to_owned());
+        // It takes more than one step, and between them nothing has the name
+        // asked for: in a task of its own, that ends whatever becomes of who
+        // waits for it (a paused job).
+        let steps = if overwrite && ours.kind != Kind::Dir && theirs.kind != Kind::Dir {
+            tokio::spawn(async move { replace(&raw, &from, &to).await })
+        } else if !overwrite && may_be_one(&from, ours, &to, theirs) {
+            tokio::spawn(async move { change_case(&raw, &from, &to).await.map(|()| None) })
+        } else {
+            return Err(exists());
+        };
+        steps.await.map_err(|e| Error::Other(e.to_string()))?
     }
 
     pub async fn remove_file(&self, path: &str) -> Result<()> {
@@ -773,11 +833,7 @@ impl Remote {
             .ask(|raw| raw.fstat(handle.id()))
             .await
             .map_err(|e| Error::sftp(path, e))?;
-        Ok(Entry::remote(
-            crate::file_name(path).to_owned(),
-            "",
-            &attrs.attrs,
-        ))
+        Ok(Entry::remote(file_name(path).to_owned(), "", &attrs.attrs))
     }
 
     /// Opens `path` for writing, created with `mode` if new; `truncate`

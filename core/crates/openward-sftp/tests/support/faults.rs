@@ -19,7 +19,9 @@ const VERSION: u8 = 2;
 const WRITE: u8 = 6;
 const SETSTAT: u8 = 9;
 const FSETSTAT: u8 = 10;
+const REMOVE: u8 = 13;
 const MKDIR: u8 = 14;
+const RENAME: u8 = 18;
 const STATUS: u8 = 101;
 const NAME: u8 = 104;
 const ATTRS: u8 = 105;
@@ -55,8 +57,13 @@ impl Hold {
         Self::of(MKDIR, path)
     }
 
+    /// The rename that would take `path` somewhere else.
+    pub fn rename(path: String) -> (Self, oneshot::Receiver<()>, oneshot::Sender<()>) {
+        Self::of(RENAME, path)
+    }
+
     /// With it, what says that the request came and what lets it go.
-    pub fn of(kind: u8, path: String) -> (Self, oneshot::Receiver<()>, oneshot::Sender<()>) {
+    fn of(kind: u8, path: String) -> (Self, oneshot::Receiver<()>, oneshot::Sender<()>) {
         let (entered, came) = oneshot::channel();
         let (go, release) = oneshot::channel();
         let hold = Self {
@@ -77,6 +84,8 @@ pub struct Faults {
     /// What the server says of its files comes without their permissions.
     pub hide_modes: bool,
     pub no_posix_rename: bool,
+    /// What was moved out of its place to replace it cannot be deleted.
+    pub keep_old: bool,
     /// Up to this many writes are kept and sent on last first; 0, none.
     pub reverse_writes: usize,
     /// The first write that covers this offset is lost: the server never
@@ -197,6 +206,14 @@ async fn pass_on(
             let hold = faults.hold.take().unwrap();
             let _ = hold.entered.send(());
             let _ = hold.release.await;
+        }
+        let old = |path: &[u8]| path.ends_with(b".old");
+        if faults.keep_old && kind == REMOVE && string(&packet, 5).is_some_and(old) {
+            // A plain "failure".
+            if answers.send(status(&packet, 4)).await.is_err() {
+                return;
+            }
+            continue;
         }
         if matches!(kind, SETSTAT | FSETSTAT) {
             let code = match faults.setstat {

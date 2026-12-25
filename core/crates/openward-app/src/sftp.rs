@@ -129,7 +129,7 @@ impl Sftp {
 
     /// Never over something that exists.
     pub async fn rename(&self, from: String, to: String) -> Result<(), SftpError> {
-        self.on_remote(|r| async move { r.rename(&from, &to, false).await })
+        self.on_remote(|r| async move { r.rename(&from, &to, false).await.map(|_| ()) })
             .await
     }
 

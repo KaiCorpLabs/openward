@@ -10,6 +10,8 @@
 //! window, like Dropbear), and it keeps what listings say of owners. The
 //! channel comes from `openward-ssh` (`Session::sftp`).
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 pub mod entry;
 pub mod local;
 pub mod remote;
@@ -202,6 +204,27 @@ pub(crate) fn is_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
 }
 
+/// The most bytes a file system takes in a name, with few exceptions.
+pub(crate) const NAME_MAX: usize = 255;
+
+/// A name nobody has, for what is called `name` while it is out of its place.
+pub(crate) fn name_aside(name: &str, suffix: &str) -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mark = format!(".ow-{nanos:x}.{suffix}");
+    if name.len() + mark.len() <= NAME_MAX {
+        format!("{name}{mark}")
+    } else {
+        mark
+    }
+}
+
+/// Whether two names differ, and only in upper and lower case.
+pub(crate) fn differ_in_case(a: &str, b: &str) -> bool {
+    a != b && a.to_lowercase() == b.to_lowercase()
+}
+
 /// Whether a file here can take `name`; `windows` if here is Windows, where
 /// some characters and names mean something else.
 pub(crate) fn takes_name(name: &str, windows: bool) -> bool {
@@ -265,6 +288,16 @@ mod tests {
         for bad in ["", ".", "..", "../../.zshrc", "a/b", "/etc", "a\0b"] {
             assert!(!is_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn names_for_what_is_out_of_its_place() {
+        let aside = name_aside("notes.txt", "old");
+        assert!(aside.starts_with("notes.txt.ow-") && aside.ends_with(".old"));
+        let aside = name_aside(&"n".repeat(250), "old");
+        assert!(aside.starts_with(".ow-") && aside.ends_with(".old"));
+        assert!(differ_in_case("Año.txt", "AÑO.txt"));
+        assert!(!differ_in_case("a", "a") && !differ_in_case("a", "b"));
     }
 
     #[test]

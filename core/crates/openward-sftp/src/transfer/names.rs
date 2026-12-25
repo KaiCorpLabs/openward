@@ -4,13 +4,10 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::entry::Entry;
-use crate::{Error, Result, is_name, join, takes_name};
+use crate::{Error, NAME_MAX, Result, is_name, join, takes_name};
 
 /// The suffix of a file being written.
 pub const PART: &str = ".part";
-
-/// The most bytes a file system takes in a name, with few exceptions.
-const NAME_MAX: usize = 255;
 
 /// Where a copy of `source` (with this size and date) writes `dest` until
 /// it is whole: beside it, under its [`part_name`].

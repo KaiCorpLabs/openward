@@ -54,12 +54,52 @@ pub fn mkdir(path: &Path) -> Result<()> {
     std::fs::create_dir(path).map_err(err(path))
 }
 
-/// Renames `from` to `to`, never over something that exists.
+/// Renames `from` to `to`, never over something that exists. Where upper
+/// and lower case are the same (Windows, a Mac, a FAT disk) `readme` can
+/// become `README`, though it is found by both names.
 pub fn rename(from: &Path, to: &Path) -> Result<()> {
-    if to.symlink_metadata().is_ok() {
+    let Ok(there) = to.symlink_metadata() else {
+        return std::fs::rename(from, to).map_err(err(from));
+    };
+    if !may_be_one(from, to, &there) {
         return Err(Error::Exists(to.display().to_string()));
     }
-    std::fs::rename(from, to).map_err(err(from))
+    // Through another name: whether the two were one is seen by what is left
+    // (two hard links are not), and some disks take the change of case alone
+    // for no change.
+    let name = from.file_name().unwrap_or_default().to_string_lossy();
+    let aside = from.with_file_name(crate::name_aside(&name, "tmp"));
+    std::fs::rename(from, &aside).map_err(err(from))?;
+    let renamed = if to.symlink_metadata().is_ok() {
+        Err(Error::Exists(to.display().to_string()))
+    } else {
+        std::fs::rename(&aside, to).map_err(err(from))
+    };
+    if renamed.is_err() {
+        // If not even that can be, it says where it is.
+        std::fs::rename(&aside, from).map_err(err(&aside))?;
+    }
+    renamed
+}
+
+/// Whether `from` may be what `to` leads to, `there`, by another name.
+#[cfg(unix)]
+fn may_be_one(from: &Path, to: &Path, there: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    from != to
+        && (from.symlink_metadata())
+            .is_ok_and(|ours| (ours.dev(), ours.ino()) == (there.dev(), there.ino()))
+}
+
+#[cfg(not(unix))]
+fn may_be_one(from: &Path, to: &Path, _: &std::fs::Metadata) -> bool {
+    let name = |path: &Path| {
+        path.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    from.parent() == to.parent() && crate::differ_in_case(&name(from), &name(to))
 }
 
 /// Removes a file, a link (not what it points to) or a directory with
@@ -384,6 +424,48 @@ mod tests {
         );
         remove(&root.join("a")).unwrap();
         assert!(stat(&root.join("a")).unwrap().is_none());
+    }
+
+    /// Where case does not tell names apart (Windows, a Mac, a FAT disk) as
+    /// where it does.
+    #[test]
+    fn a_name_can_change_only_its_case() {
+        let mut disks = vec![tempfile::tempdir().unwrap()];
+        if let Some(fat) = std::env::var_os("OPENWARD_FAT_DIR").filter(|v| !v.is_empty()) {
+            disks.push(tempfile::tempdir_in(fat).unwrap());
+        }
+        for disk in &disks {
+            let at = |name: &str| disk.path().join(name);
+            std::fs::write(at("readme.md"), b"text").unwrap();
+            std::fs::create_dir(at("folder")).unwrap();
+            std::fs::write(at("folder/in"), b"in").unwrap();
+            rename(&at("readme.md"), &at("README.md")).unwrap();
+            rename(&at("folder"), &at("Folder")).unwrap();
+            let mut names: Vec<_> = (list(disk.path()).unwrap().into_iter())
+                .map(|e| e.name)
+                .collect();
+            names.sort();
+            assert_eq!(names, ["Folder", "README.md"], "{disk:?}");
+            assert_eq!(std::fs::read(at("README.md")).unwrap(), b"text");
+            assert_eq!(std::fs::read(at("Folder/in")).unwrap(), b"in");
+        }
+    }
+
+    /// Two names of one file are two names.
+    #[cfg(unix)]
+    #[test]
+    fn a_hard_link_is_not_a_change_of_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let (one, two) = (dir.path().join("one"), dir.path().join("two"));
+        std::fs::write(&one, b"text").unwrap();
+        std::fs::hard_link(&one, &two).unwrap();
+        let exists = Err(Error::Exists(two.display().to_string()));
+        assert_eq!(rename(&one, &two), exists);
+        let mut names: Vec<_> = (list(dir.path()).unwrap().into_iter())
+            .map(|e| e.name)
+            .collect();
+        names.sort();
+        assert_eq!(names, ["one", "two"]);
     }
 
     /// Not on a Mac: its disks take only text.

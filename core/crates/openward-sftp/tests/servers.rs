@@ -2859,6 +2859,194 @@ fn not_kept(view: &openward_sftp::JobView, root: &str) -> bool {
     }
 }
 
+/// Every name in a test's folder of the server, sorted.
+#[cfg(unix)]
+async fn names(s: &Server) -> Vec<String> {
+    let list = s.remote.list(&s.dir).await.unwrap();
+    let mut names: Vec<_> = list.into_iter().map(|e| e.name).collect();
+    names.sort();
+    names
+}
+
+/// A server that does not replace when it renames takes three steps, and
+/// leaves the same: the new file, and nothing else.
+#[cfg(unix)]
+#[tokio::test]
+async fn replacing_works_without_posix_rename() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "no-posix-rename").await;
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("notes.txt");
+    std::fs::write(&file, b"new").unwrap();
+    for keep_old in [false, true] {
+        s.sh("printf old > notes.txt && chmod 640 notes.txt").await;
+        let faults = Faults {
+            no_posix_rename: true,
+            keep_old,
+            ..Faults::default()
+        };
+        let through = faulty(&s.ssh, faults).await;
+        let (t, l) = (transfers(), link(&through.remote));
+        let up = Direction::Upload;
+        let done = copy(&t, &l, up, path_str(&file), &s.dir, OnConflict::Replace).await;
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        assert_eq!(s.cat("notes.txt").await, b"new");
+        assert_eq!(s.entry("notes.txt").await.unwrap().mode, Some(0o640));
+        let names = names(&s).await;
+        if keep_old {
+            // It could not be deleted: it says which it is.
+            let [old, new] = &names[..] else {
+                panic!("{names:?}")
+            };
+            let (old, new) = if new == "notes.txt" {
+                (old, new)
+            } else {
+                (new, old)
+            };
+            assert_eq!(new, "notes.txt");
+            assert_eq!(s.cat(old).await, b"old");
+            assert_eq!(done.notes, [Note::SetAside(join(&s.dir, old))]);
+        } else {
+            assert_eq!(names, ["notes.txt"]);
+            assert!(done.notes.is_empty(), "{:?}", done.notes);
+        }
+    }
+    s.done().await;
+}
+
+/// What has the name of a file to copy and is a folder stays, with all it
+/// holds, on the server and here.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_does_not_take_a_folders_place() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "folder-there").await;
+    s.sh("mkdir notes && printf keep > notes/keep && printf file > file")
+        .await;
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("notes");
+    std::fs::write(&file, b"new").unwrap();
+    let notes = join(&s.dir, "notes");
+    for no_posix_rename in [false, true] {
+        let faults = Faults {
+            no_posix_rename,
+            ..Faults::default()
+        };
+        let through = faulty(&s.ssh, faults).await;
+        let (t, l) = (transfers(), link(&through.remote));
+        let up = Direction::Upload;
+        let failed = copy(&t, &l, up, path_str(&file), &s.dir, OnConflict::Replace).await;
+        assert_eq!(
+            (failed.state, failed.error),
+            (JobState::Failed, Some(Error::Exists(notes.clone())))
+        );
+        // Nor by a rename that would replace.
+        let renamed = through.remote.rename(&join(&s.dir, "file"), &notes, true);
+        assert!(renamed.await.is_err());
+        assert_eq!(names(&s).await, ["file", "notes"]);
+        assert_eq!(s.cat("notes/keep").await, b"keep");
+    }
+    let back = tempfile::tempdir().unwrap();
+    let there = back.path().join("file");
+    std::fs::create_dir(&there).unwrap();
+    std::fs::write(there.join("keep"), b"keep").unwrap();
+    let (t, l) = (transfers(), link(&s.remote));
+    let failed = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "file"),
+        path_str(back.path()),
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(
+        (failed.state, failed.error),
+        (JobState::Failed, Some(Error::Exists(path_str(&there))))
+    );
+    assert_eq!(std::fs::read(there.join("keep")).unwrap(), b"keep");
+    assert_eq!(std::fs::read_dir(back.path()).unwrap().count(), 1);
+    s.done().await;
+}
+
+/// Between setting the old file aside and putting the new one there, nothing
+/// has the name: a job stopped then does not leave it so.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_pause_between_the_two_renames_loses_nothing() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "between-renames").await;
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("notes.txt");
+    std::fs::write(&file, b"new").unwrap();
+    let ours = openward_sftp::local::stat(&file).unwrap().unwrap();
+    let dest = join(&s.dir, "notes.txt");
+    let part = part_path(&dest, &path_str(&file), ours.size, ours.modified);
+    for cancel in [false, true] {
+        s.sh("printf old > notes.txt").await;
+        let (hold, entered, release) = Hold::rename(part.clone());
+        let faults = Faults {
+            no_posix_rename: true,
+            hold: Some(hold),
+            ..Faults::default()
+        };
+        let through = faulty(&s.ssh, faults).await;
+        let t = transfers();
+        let id = t.add(
+            link(&through.remote),
+            Request {
+                direction: Direction::Upload,
+                source: path_str(&file),
+                dest_dir: s.dir.clone(),
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        let came = tokio::time::timeout(Duration::from_secs(10), entered);
+        came.await.unwrap().unwrap();
+        assert!(s.entry("notes.txt").await.is_none(), "it is set aside");
+        if cancel {
+            t.cancel(id);
+        } else {
+            t.pause(id);
+        }
+        release.send(()).unwrap();
+        let wanted = vec!["notes.txt".to_owned()];
+        assert_eq!(in_time(&wanted, async || names(&s).await).await, wanted);
+        assert_eq!(s.cat("notes.txt").await, b"new");
+    }
+    s.done().await;
+}
+
+/// Where the server does not tell upper from lower case, a name can change
+/// only that; where it does, two such names are two files.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_servers_name_can_change_only_its_case() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "case").await;
+    // Alike but for their names.
+    s.sh("touch -d 2020-01-01 readme.md README.md").await;
+    let (from, to) = (join(&s.dir, "readme.md"), join(&s.dir, "README.md"));
+    assert_eq!(
+        s.remote.rename(&from, &to, false).await,
+        Err(Error::Exists(to))
+    );
+    assert_eq!(names(&s).await, ["README.md", "readme.md"]);
+    let Some(fat) = fat("case").await else { return };
+    std::fs::write(fat.here.join("readme.md"), b"text").unwrap();
+    std::fs::create_dir(fat.here.join("folder")).unwrap();
+    for (from, to) in [("readme.md", "README.md"), ("folder", "Folder")] {
+        let at = |name| join(&fat.there, name);
+        let renamed = s.remote.rename(&at(from), &at(to), false).await;
+        assert_eq!(renamed, Ok(None), "{from}");
+    }
+    let list = s.remote.list(&fat.there).await.unwrap();
+    let mut names: Vec<_> = list.into_iter().map(|e| e.name).collect();
+    names.sort();
+    assert_eq!(names, ["Folder", "README.md"]);
+    s.done().await;
+}
+
 /// A server that refuses to change permissions and dates (some
 /// devices, gateways to other storage) takes files and folders all the same.
 #[cfg(unix)]
