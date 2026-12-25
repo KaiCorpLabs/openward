@@ -2698,4 +2698,117 @@ mod tests {
             assert_eq!(parent, Some(if inside { top } else { company }));
         }
     }
+
+    /// As each program writes them, the sessions of someone who imported
+    /// them, added a tunnel there and imports them again.
+    #[test]
+    fn every_importer_brings_a_new_tunnel_the_second_time() {
+        fn each(ports: &[u16], one: impl Fn(u16) -> String, between: &str) -> String {
+            let all: Vec<_> = ports.iter().map(|p| one(*p)).collect();
+            all.join(between)
+        }
+        fn reg(ports: &[u16]) -> String {
+            format!(
+                "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\web]\r\n\"HostName\"=\"web.example.com\"\r\n\"PortForwardings\"=\"{}\"\r\n",
+                each(ports, |p| format!("D{p}"), ",")
+            )
+        }
+        fn kitty(ports: &[u16]) -> String {
+            let ports = each(ports, |p| format!("D{p}"), ",");
+            format!("HostName\\web.example.com\\\nPortForwardings\\{ports}\\\n")
+        }
+        fn securecrt(ports: &[u16]) -> String {
+            format!(
+                "S:\"Hostname\"=web.example.com\r\nS:\"Protocol Name\"=SSH2\r\nZ:\"Port Forward Table V2\"={:08x}\r\n{}",
+                ports.len(),
+                each(ports, |p| format!(" proxy|{p}|1|socks,|0||\r\n"), "")
+            )
+        }
+        fn securecrt_xml(ports: &[u16]) -> String {
+            format!(
+                "<?xml version=\"1.0\"?><VanDyke version=\"3.0\"><key name=\"Sessions\"><key name=\"web\"><string name=\"Hostname\">web.example.com</string><array name=\"Port Forward Table V2\">{}</array></key></key></VanDyke>",
+                each(
+                    ports,
+                    |p| format!("<string>proxy|{p}|1|socks,|0||</string>"),
+                    ""
+                )
+            )
+        }
+        fn tabby(ports: &[u16]) -> String {
+            format!(
+                "version: 8\nprofiles:\n  - id: ssh:custom:web:1\n    type: ssh\n    name: web\n    options:\n      host: web.example.com\n      forwardedPorts: [{}]\n",
+                each(ports, |p| format!("{{type: Dynamic, port: {p}}}"), ", ")
+            )
+        }
+        let written: [(&str, &str, fn(&[u16]) -> String); 5] = [
+            ("putty.reg", "", reg),
+            ("kitty", "Sessions/Prod/web", kitty),
+            ("securecrt", "Sessions/Prod/web.ini", securecrt),
+            ("securecrt.xml", "", securecrt_xml),
+            ("config.yaml", "", tabby),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let from_text = |name: &str, inside: &str, text: String| {
+            let path = dir.path().join(name);
+            let file = if inside.is_empty() {
+                path.clone()
+            } else {
+                path.join(inside)
+            };
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+            read_file(&path, &local)
+        };
+        // Termius's has no text of its own: from what its reader gives.
+        let termius = |ports: &[u16]| {
+            let mut b = bundle();
+            b.hosts.truncate(1);
+            b.snippets.clear();
+            b.tunnels = ports
+                .iter()
+                .map(|p| Tunnel {
+                    host: "h1".into(),
+                    label: format!("SOCKS {p}"),
+                    kind: ForwardKind::Dynamic,
+                    listen_address: None,
+                    listen_port: *p,
+                    dest_host: None,
+                    dest_port: None,
+                    autostart: false,
+                })
+                .collect();
+            read(Program::Termius, b, &local)
+        };
+        let mut all_reads = vec![("termius", termius(&[1111]), termius(&[1111, 2222]))];
+        for (name, inside, text) in written {
+            let first = from_text(name, inside, text(&[1111]));
+            let second = from_text(name, inside, text(&[1111, 2222]));
+            all_reads.push((name, first, second));
+        }
+        for (name, first, second) in all_reads {
+            let mut vault = Vault::open_in_memory().unwrap();
+            let r = apply(&mut vault, &local, &first, &all(&first)).unwrap();
+            assert_eq!((r.hosts, r.tunnels), (1, 1), "{name}");
+
+            let p = preview(&vault, &second);
+            let host = p.items.iter().find(|i| !i.is_group).unwrap();
+            assert!(host.existing, "{name}");
+            assert_eq!((host.tunnels, p.new_tunnels), (1, 1), "{name}");
+            let r = apply(&mut vault, &local, &second, &all(&second)).unwrap();
+            assert_eq!((r.hosts, r.groups, r.tunnels), (0, 0, 1), "{name}");
+            assert_eq!(vault.hosts().len(), 1, "{name}");
+            let mut ports: Vec<_> = vault
+                .port_forwards()
+                .iter()
+                .map(|(_, f)| f.listen_port)
+                .collect();
+            ports.sort_unstable();
+            assert_eq!(ports, [1111, 2222], "{name}");
+
+            assert_eq!(preview(&vault, &second).new_tunnels, 0, "{name}");
+            let r = apply(&mut vault, &local, &second, &all(&second)).unwrap();
+            assert_eq!((r.hosts, r.tunnels), (0, 0), "{name}");
+        }
+    }
 }
