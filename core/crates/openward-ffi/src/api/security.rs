@@ -346,9 +346,12 @@ mod tests {
             first.transfer(
                 &browser,
                 super::super::sftp::TransferDirection::Download,
-                "untrusted-source".into(),
+                vec![super::super::sftp::TransferSource {
+                    path: "untrusted-source".into(),
+                    on_conflict: Some(super::super::sftp::ConflictChoice::Skip),
+                }],
                 a.path().display().to_string(),
-                super::super::sftp::ConflictChoice::Skip
+                false,
             ),
             0
         );
