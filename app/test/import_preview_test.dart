@@ -75,10 +75,11 @@ void main() {
   /// window; not settled.
   Future<List<ProgramChoice>> open(
     WidgetTester tester,
-    ProgramPreview preview,
-  ) async {
+    ProgramPreview preview, {
+    Size size = const Size(1280, 1000),
+  }) async {
     final choices = <ProgramChoice>[];
-    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     late BuildContext root;
@@ -88,6 +89,14 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('es'),
+        // The test font is twice as wide as a real one.
+        builder: size.width > 600
+            ? null
+            : (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(0.5)),
+                child: child!,
+              ),
         home: Scaffold(
           body: Builder(
             builder: (context) {
@@ -257,6 +266,49 @@ void main() {
     expect(line(es.warnMosh('db')), findsNothing);
     expect(line(es.warnMosh('gone')), findsOneWidget);
     expect(line(es.warnShared(2)), findsOneWidget);
+  });
+
+  testWidgets('on a phone nothing of a row is cut', (tester) async {
+    const phone = Size(360, 780);
+    ProgramItem host(String label, List<String> tags) => ProgramItem(
+      id: 'h-$label',
+      isGroup: false,
+      label: label,
+      address: 'deploy@$label.example.com',
+      parent: 'g-sede',
+      existing: false,
+      jumps: const ['bastion'],
+      tunnels: 2,
+      tags: tags,
+    );
+    final long = 'web-${'muy-' * 30}largo';
+    await open(
+      tester,
+      _preview(
+        [
+          _group('sede'),
+          host('web-produccion-01', const ['web', 'producción', 'madrid']),
+          host(long, const []),
+        ],
+        [_mosh('h-web-produccion-01', 'web')],
+      ),
+      size: phone,
+    );
+    // One that did not fit would fail by itself.
+    await tester.pumpAndSettle();
+    for (final said in [
+      es.previewWarnings(1),
+      es.bringsTunnels(2),
+      'madrid',
+      long,
+    ]) {
+      for (final e in find.text(said).evaluate()) {
+        final at = tester.getRect(find.byElementPredicate((x) => x == e));
+        expect(at.left, greaterThanOrEqualTo(0), reason: said);
+        expect(at.right, lessThanOrEqualTo(phone.width), reason: said);
+      }
+      expect(find.text(said), findsWidgets, reason: said);
+    }
   });
 
   testWidgets('many warnings are a few, and all of them if asked', (

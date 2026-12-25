@@ -483,42 +483,68 @@ class _PreviewState extends State<_Preview> {
               padding: const EdgeInsets.only(right: OwSpace.s3),
               child: Icon(Icons.folder_outlined, size: 15, color: c.textSubtle),
             ),
-          Flexible(
-            flex: 0,
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: header || group ? FontWeight.w600 : FontWeight.w500,
-                color: enabled || header ? c.text : c.textMuted,
+          Expanded(
+            // On a phone what is said of it goes under it: cut, a warning
+            // would not be seen.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: OwSpace.s1),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: OwSpace.s3,
+                runSpacing: OwSpace.s1,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: header || group
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: enabled || header ? c.text : c.textMuted,
+                          ),
+                        ),
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: mono
+                                ? monoStyle(context, size: 12)
+                                : TextStyle(
+                                    fontSize: OwText.small,
+                                    color: c.textSubtle,
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (warnings > 0 || badges.isNotEmpty)
+                    Wrap(
+                      spacing: OwSpace.s3,
+                      runSpacing: OwSpace.s1,
+                      children: [
+                        if (warnings > 0)
+                          Pill(
+                            l.previewWarnings(warnings),
+                            tone: PillTone.warm,
+                          ),
+                        for (final b in badges) Pill(b, tone: PillTone.neutral),
+                      ],
+                    ),
+                ],
               ),
             ),
           ),
-          if (subtitle != null) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mono
-                    ? monoStyle(context, size: 12)
-                    : TextStyle(fontSize: OwText.small, color: c.textSubtle),
-              ),
-            ),
-          ] else
-            const Spacer(),
-          if (warnings > 0)
-            Padding(
-              padding: const EdgeInsets.only(left: OwSpace.s3),
-              child: Pill(l.previewWarnings(warnings), tone: PillTone.warm),
-            ),
-          for (final b in badges)
-            Padding(
-              padding: const EdgeInsets.only(left: OwSpace.s3),
-              child: Pill(b, tone: PillTone.neutral),
-            ),
           if (trailing != null)
             Padding(
               padding: const EdgeInsets.only(left: OwSpace.s4),
