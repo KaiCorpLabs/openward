@@ -1128,6 +1128,8 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Quitar las fallidas'));
       expect(app.calls, ['clear failed']);
+      app.transferList = [];
+      await tester.pump(const Duration(milliseconds: 260));
     });
 
     testWidgets('with what the names of a server hide written out', (

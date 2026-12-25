@@ -323,6 +323,9 @@ class SftpOpenWard extends FakeOpenWard {
   final sftpEvents = StreamController<SessionEvent>();
 
   @override
+  int reconnectAttempts() => 5;
+
+  @override
   SftpBrowser sftp() => server;
 
   @override

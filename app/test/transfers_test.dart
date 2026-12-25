@@ -103,6 +103,9 @@ void main() {
       q.poke();
       expect(q.moving, 1);
     }
+    app.transferList = [];
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(q.jobs, isEmpty);
   });
 
   testWidgets('with the vault locked it is not taken for empty, and goes on '
