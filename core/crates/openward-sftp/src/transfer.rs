@@ -82,7 +82,7 @@ use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
 use crate::modes::Kept;
 use crate::open::Open;
-use crate::pipe::{Copying, Pace};
+use crate::pipe::{Browsed, Copying, Pace};
 use crate::raw::Raw;
 use crate::remote::{Remote, remove_on};
 use crate::transfer_local::{LocalId, LocalRoot};
@@ -1246,14 +1246,20 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
     };
     let (nth, remote) = session.ok_or(Error::Lost)?;
     with_job(inner, id, |j| j.session = Some(nth));
-    let result = run_on(&remote, inner, id).await;
+    let browsed = || link.browsed(&remote, Instant::now());
+    let result = run_on(&remote, &browsed, inner, id).await;
     if result == Err(Error::Lost) {
         link.forget_copies(&remote);
     }
     result
 }
 
-async fn run_on(remote: &Arc<Remote>, inner: &Arc<Inner>, id: u64) -> Result<()> {
+async fn run_on(
+    remote: &Arc<Remote>,
+    browsed: Browsed<'_>,
+    inner: &Arc<Inner>,
+    id: u64,
+) -> Result<()> {
     let Some(s) = with_job(inner, id, |j| Snapshot {
         request: Arc::clone(&j.request),
         items: j.items.clone(),
@@ -1323,6 +1329,7 @@ async fn run_on(remote: &Arc<Remote>, inner: &Arc<Inner>, id: u64) -> Result<()>
         req,
         progress: &s.progress,
         pace: &pace,
+        browsed,
         directories: &s.directories,
     };
     let mut flight = InFlight::default();
@@ -1331,6 +1338,7 @@ async fn run_on(remote: &Arc<Remote>, inner: &Arc<Inner>, id: u64) -> Result<()>
         out: HashSet::new(),
         weight: 0,
         pace: &pace,
+        browsed,
     };
     // Where everything goes, in lower case, to tell twins: names that a
     // server, or this machine, may take for the same.
@@ -1394,6 +1402,7 @@ struct Flow<'a> {
     weight: u64,
     /// How fast this run goes.
     pace: &'a Mutex<Pace>,
+    browsed: Browsed<'a>,
 }
 
 impl Flow<'_> {
@@ -1403,7 +1412,7 @@ impl Flow<'_> {
     /// speed measured lately), so a slow server is not given much more than
     /// it answers. Alone, any item goes.
     fn room(&self, in_flight: usize, weight: u64) -> bool {
-        let budget = lock(self.pace).window(Instant::now());
+        let budget = lock(self.pace).room(Instant::now(), (self.browsed)());
         in_flight == 0 || (in_flight < FILES_AT_ONCE && self.weight + weight <= budget)
     }
 }
@@ -1505,6 +1514,7 @@ struct JobRun<'a> {
     req: &'a Request,
     progress: &'a AtomicU64,
     pace: &'a Mutex<Pace>,
+    browsed: Browsed<'a>,
     directories: &'a Arc<Directories>,
 }
 
@@ -2177,6 +2187,7 @@ impl JobRun<'_> {
             here: &local.display(src),
             progress: self.progress,
             pace: self.pace,
+            browsed: self.browsed,
         };
         let sent = send(&copying, &mut file, offset..size, &confirmed).await;
         let size = close_written(&dest, handle, sent).await?;
@@ -2247,6 +2258,7 @@ impl JobRun<'_> {
             here: src,
             progress: self.progress,
             pace: self.pace,
+            browsed: self.browsed,
         };
         let sent = send(&copying, file, 0..source.size, &AtomicU64::new(0)).await;
         let size = close_written(dest, handle, sent).await?;
@@ -2360,6 +2372,7 @@ impl JobRun<'_> {
             here: &display,
             progress: self.progress,
             pace: self.pace,
+            browsed: self.browsed,
         };
         (self.hold(i, Part::Local(part.clone()), place, outdone, local)).await?;
         let got = (self.download_part(local, &copying, &part, current.mode, size)).await;
@@ -3816,6 +3829,7 @@ mod tests {
             out: HashSet::new(),
             weight: 0,
             pace: &pace,
+            browsed: &|| None,
         };
         let small = 4 << 10;
         let big = pipe::START_WINDOW;
@@ -3835,5 +3849,12 @@ mod tests {
         assert!(flow.room(0, big));
         flow.weight = 7 * small;
         assert!(flow.room(7, small));
+        // With somebody browsing, a quarter of a second of what it does.
+        *lock(&pace) = in_a_second(10 << 20);
+        flow.weight = 2 * big;
+        assert!(flow.room(2, big));
+        flow.browsed = &|| Some(Duration::ZERO);
+        assert!(!flow.room(2, big));
+        assert!(flow.room(2, small));
     }
 }

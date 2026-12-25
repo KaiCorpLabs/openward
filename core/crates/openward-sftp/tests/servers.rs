@@ -4424,10 +4424,11 @@ fn opener(ssh: Session) -> Opener {
 }
 
 /// DT-115: a folder opened while something big is copied over a line of
-/// 4 MiB/s does not wait for all that the copy has on its way, as it goes on
-/// another channel of the same connection.
+/// 4 MiB/s does not wait, at each request, for all that the copy has on its
+/// way: that goes on another channel of the same connection, and is little
+/// while somebody browses.
 #[tokio::test]
-async fn browsing_does_not_wait_behind_a_big_upload() {
+async fn browsing_does_not_wait_behind_a_big_copy() {
     let fx = servers!();
     let s = server(&fx, OPENSSH, "behind").await;
     s.sh("mkdir small to0 to1 && touch small/a small/b && truncate -s 96M there.bin")
@@ -4472,24 +4473,23 @@ async fn browsing_does_not_wait_behind_a_big_upload() {
             let t = transfers();
             let request = Request::one(direction, source.clone(), dest_dir, OnConflict::Unasked);
             let id = t.add(Arc::clone(&l), request);
-            // Until the copy has as much under way as it will have.
-            until_bytes(&t, id, 12 << 20).await;
+            // Until the copy has as much under way as it will have: nobody
+            // has browsed for the 8 seconds that this takes.
+            until_bytes(&t, id, 32 << 20).await;
             let behind = listing().await;
+            let next = listing().await;
             assert_eq!(view(&t, id).state, JobState::Running);
             t.cancel(id);
             far.cut();
             drop(held);
             let channels = if apart { "two channels" } else { "one channel" };
             measured(&format!(
-                "listing behind {direction:?}, {channels}: {behind:?} ({alone:?} with no copy)"
+                "listing behind {direction:?}, {channels}: {behind:?}, the next one \
+                 {next:?} ({alone:?} with no copy)"
             ));
             took.push(behind);
         }
-        // What a download has on its way is in the server and the line, for
-        // both channels alike: it is only measured.
-        if direction == Direction::Upload {
-            assert!(took[1] * 2 < took[0], "{took:?}");
-        }
+        assert!(took[1] * 2 < took[0], "{direction:?}: {took:?}");
     }
     s.done().await;
 }
@@ -4533,6 +4533,10 @@ async fn browsing_leaves_a_copy_its_speed() {
                 let (ssh, browsing) = far.remote(&fx, &Sent::default()).await;
                 let l = link(&browsing);
                 l.set_kept(Arc::clone(&browsing), Arc::new(()), opener(ssh));
+                if !browsed {
+                    // What was asked to connect is long past.
+                    tokio::time::sleep(Duration::from_secs(6)).await;
+                }
                 let t = transfers();
                 let on = OnConflict::Unasked;
                 let request = Request::one(direction, source.clone(), dest_dir, on);

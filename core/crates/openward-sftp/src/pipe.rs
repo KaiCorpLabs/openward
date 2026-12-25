@@ -3,6 +3,12 @@
 //! seconds' worth, so a far server gets enough to stay busy and a slow one
 //! (Dropbear's 24 KiB window), or one that has become slow, is not given
 //! much more than it answers.
+//!
+//! All of it is ahead of whatever else goes over the same line, on another
+//! channel too: opening a folder takes some four requests, one after another,
+//! and each would wait those two seconds. While somebody browses the window
+//! is of a quarter of a second, and what a round trip takes besides: enough
+//! for the copy to go on as fast.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::SeekFrom;
@@ -27,11 +33,48 @@ pub(crate) const START_WINDOW: u64 = 1 << 20;
 /// what a cut leaves is whole up to there.
 pub(crate) const MAX_WINDOW: u64 = 32 << 20;
 /// What the window holds: this much time at the measured speed.
-const WINDOW_TIME: f64 = 2.0;
+const WINDOW_TIME: Duration = Duration::from_secs(2);
+/// The same while somebody browses, and some round trips more.
+const BROWSED_TIME: Duration = Duration::from_millis(250);
+const BROWSED_MIN: u64 = 64 << 10;
+/// How many round trips more, for a file: with one it would only keep the
+/// speed it has.
+const FILE_TRIPS: u32 = 2;
+/// And for files that go together: each has several with nothing to send, to
+/// be opened, closed and renamed.
+const FILES_TRIPS: u32 = 10;
 /// Before this, the speed says little: keep the starting window.
 const SETTLE: Duration = Duration::from_millis(250);
 /// How far back the speed is measured.
 const RECENT: Duration = Duration::from_secs(5);
+
+/// Whether somebody browses on the line of a copy: if so, how long a round
+/// trip takes.
+pub(crate) type Browsed<'a> = &'a (dyn Fn() -> Option<Duration> + Sync);
+
+/// How much may be on its way at a given speed.
+#[derive(Clone, Copy)]
+struct Ahead {
+    time: Duration,
+    least: u64,
+}
+
+impl Ahead {
+    /// With somebody who browses at `browsed` from the server, `trips` round
+    /// trips besides.
+    fn new(browsed: Option<Duration>, trips: u32) -> Self {
+        match browsed {
+            Some(trip) => Self {
+                time: (BROWSED_TIME + trip * trips).min(WINDOW_TIME),
+                least: BROWSED_MIN,
+            },
+            None => Self {
+                time: WINDOW_TIME,
+                least: MIN_WINDOW,
+            },
+        }
+    }
+}
 
 /// How fast answers have been coming.
 pub(crate) struct Pace {
@@ -67,23 +110,28 @@ impl Pace {
     }
 
     /// How many bytes may be on their way.
-    pub(crate) fn window(&mut self, now: Instant) -> u64 {
+    fn window(&mut self, now: Instant, ahead: Ahead) -> u64 {
         self.forget(now);
         let elapsed = now.saturating_duration_since(self.started);
         if self.recent.is_empty() && elapsed >= RECENT {
-            return MIN_WINDOW;
+            return ahead.least;
         }
-        window(self.bytes, elapsed.min(RECENT))
+        window(self.bytes, elapsed.min(RECENT), ahead)
+    }
+
+    /// How many bytes the files that go together may have on their way.
+    pub(crate) fn room(&mut self, now: Instant, browsed: Option<Duration>) -> u64 {
+        self.window(now, Ahead::new(browsed, FILES_TRIPS))
     }
 }
 
 /// The window for `bytes` answered in `elapsed`.
-fn window(bytes: u64, elapsed: Duration) -> u64 {
+fn window(bytes: u64, elapsed: Duration, ahead: Ahead) -> u64 {
     if elapsed < SETTLE || bytes == 0 {
         return START_WINDOW;
     }
     let rate = bytes as f64 / elapsed.as_secs_f64();
-    ((rate * WINDOW_TIME) as u64).clamp(MIN_WINDOW, MAX_WINDOW)
+    ((rate * ahead.time.as_secs_f64()) as u64).clamp(ahead.least, MAX_WINDOW)
 }
 
 /// The two ends of a copy.
@@ -97,6 +145,7 @@ pub(crate) struct Copying<'a> {
     pub(crate) progress: &'a AtomicU64,
     /// Of all that is being copied along with this.
     pub(crate) pace: &'a Mutex<Pace>,
+    pub(crate) browsed: Browsed<'a>,
 }
 
 impl Copying<'_> {
@@ -108,6 +157,23 @@ impl Copying<'_> {
         all.answered(now, bytes);
         drop(all);
         self.progress.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    /// How much this file, whose pace is `pace`, may have on its way now, and
+    /// how much of it a request takes: `chunk`, or less.
+    fn window(&self, pace: &mut Pace, chunk: u32) -> (u64, u64) {
+        let (now, chunk) = (Instant::now(), u64::from(chunk));
+        let browsed = (self.browsed)();
+        let ahead = Ahead::new(browsed, FILE_TRIPS);
+        let own = pace.window(now, ahead);
+        if browsed.is_none() {
+            return (own, chunk);
+        }
+        // One that starts does not know its speed, but that of the others.
+        let all = (self.pace.lock().unwrap_or_else(PoisonError::into_inner)).window(now, ahead);
+        let cap = own.min(all);
+        // With one request at a time, the line is idle until the next.
+        (cap, chunk.min(cap / 4))
     }
 }
 
@@ -127,7 +193,6 @@ pub(crate) async fn upload(
         _ => Error::local(c.here, &e),
     };
     local.seek(SeekFrom::Start(offset)).await.map_err(unread)?;
-    let chunk = u64::from(c.remote.write_len);
     // Each says which block it was.
     let mut set: JoinSet<Result<Range<u64>>> = JoinSet::new();
     let (mut at, mut in_flight) = (offset, 0u64);
@@ -136,7 +201,7 @@ pub(crate) async fn upload(
     let mut whole = offset;
     let mut pace = Pace::new(Instant::now());
     loop {
-        let cap = pace.window(Instant::now());
+        let (cap, chunk) = c.window(&mut pace, c.remote.write_len);
         while at < end && in_flight < cap && at + chunk <= whole + MAX_WINDOW {
             let n = chunk.min(end - at);
             let mut buf = vec![0u8; n as usize];
@@ -224,14 +289,13 @@ pub(crate) async fn download(
     range: Range<u64>,
 ) -> Result<()> {
     let Range { start: offset, end } = range;
-    let chunk = c.remote.read_len;
     let mut reads = Reads(VecDeque::new());
     let (mut next, mut written, mut in_flight) = (offset, offset, 0u64);
     let mut pace = Pace::new(Instant::now());
     loop {
-        let cap = pace.window(Instant::now());
+        let (cap, chunk) = c.window(&mut pace, c.remote.read_len);
         while next < end && in_flight < cap {
-            let n = (u64::from(chunk)).min(end - next) as u32;
+            let n = chunk.min(end - next) as u32;
             let (raw, at) = (Arc::clone(&c.remote.raw), next);
             let handle = c.handle.id().to_owned();
             reads.0.push_back((
@@ -305,15 +369,39 @@ mod tests {
     use super::*;
     use crate::fake::Fake;
 
+    const ALONE: Ahead = Ahead {
+        time: WINDOW_TIME,
+        least: MIN_WINDOW,
+    };
+
     #[test]
     fn the_window_follows_the_speed() {
+        let window = |bytes, millis| window(bytes, Duration::from_millis(millis), ALONE);
         // Too early to tell.
-        assert_eq!(window(10 << 20, Duration::from_millis(100)), START_WINDOW);
+        assert_eq!(window(10 << 20, 100), START_WINDOW);
         // 10 MiB/s: two seconds' worth.
-        assert_eq!(window(10 << 20, Duration::from_secs(1)), 20 << 20);
+        assert_eq!(window(10 << 20, 1000), 20 << 20);
         // Very slow and very fast stay within bounds.
-        assert_eq!(window(1000, Duration::from_secs(1)), MIN_WINDOW);
-        assert_eq!(window(1 << 30, Duration::from_secs(1)), MAX_WINDOW);
+        assert_eq!(window(1000, 1000), MIN_WINDOW);
+        assert_eq!(window(1 << 30, 1000), MAX_WINDOW);
+    }
+
+    /// Somebody who browses waits for little, and a copy to a far server has
+    /// more than what a round trip takes, or it would go slower and slower.
+    #[test]
+    fn the_window_is_small_while_somebody_browses() {
+        let window = |rate, trip, trips| {
+            let ahead = Ahead::new(Some(Duration::from_millis(trip)), trips);
+            window(rate, Duration::from_secs(1), ahead)
+        };
+        assert_eq!(window(8 << 20, 0, FILE_TRIPS), 2 << 20);
+        assert_eq!(window(100 << 10, 0, FILE_TRIPS), BROWSED_MIN);
+        for trip in [20, 100, 400] {
+            let takes = (8 << 20) * trip / 1000;
+            assert!(window(8 << 20, trip, FILE_TRIPS) > 2 * takes, "{trip} ms");
+        }
+        // Never more than with nobody there.
+        assert_eq!(window(8 << 20, 5000, FILES_TRIPS), 16 << 20);
     }
 
     /// After a fast start, the window is that of the speed there is.
@@ -322,17 +410,17 @@ mod tests {
         let start = Instant::now();
         let at = |secs| start + Duration::from_secs(secs);
         let mut pace = Pace::new(start);
-        assert_eq!(pace.window(start), START_WINDOW);
+        assert_eq!(pace.window(start, ALONE), START_WINDOW);
         for s in 1..=600 {
             pace.answered(at(s), 20 << 20);
         }
-        assert_eq!(pace.window(at(600)), MAX_WINDOW);
+        assert_eq!(pace.window(at(600), ALONE), MAX_WINDOW);
         for s in 601..=605 {
             pace.answered(at(s), 300 << 10);
         }
-        assert_eq!(pace.window(at(605)), 600 << 10);
+        assert_eq!(pace.window(at(605), ALONE), 600 << 10);
         // It says nothing for a while.
-        assert_eq!(pace.window(at(620)), MIN_WINDOW);
+        assert_eq!(pace.window(at(620), ALONE), MIN_WINDOW);
     }
 
     /// Uploads to `fake`, which may say nothing for a second, the `len` bytes
@@ -349,6 +437,7 @@ mod tests {
             here: source,
             progress: &AtomicU64::new(0),
             pace: &Mutex::new(Pace::new(Instant::now())),
+            browsed: &|| None,
         };
         let confirmed = AtomicU64::new(0);
         let sent = if len == 0 {

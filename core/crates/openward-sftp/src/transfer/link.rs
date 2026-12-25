@@ -3,7 +3,8 @@
 //! Queued copies go over a channel of their own of the same connection. On
 //! the browser's, all that a copy has on its way (up to
 //! [`MAX_WINDOW`](crate::pipe::MAX_WINDOW)) would be ahead of the next folder
-//! that someone opens. The channel is opened with the first copy and closed
+//! that someone opens. Both share the line, so while someone browses the
+//! copies have little on their way ([`Link::browsed`]). The channel is opened with the first copy and closed
 //! once none is left, so that a browser that only looks costs the server
 //! nothing more; one that gives no other has everything on the one there is.
 //!
@@ -17,7 +18,7 @@ use std::pin::Pin;
 use std::ptr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::OnceCell;
 
@@ -161,6 +162,18 @@ impl Link {
         (lock(&self.connection).as_ref()).map(|c| (c.nth, Arc::clone(&c.remote)))
     }
 
+    /// Whether someone browses at `now` while a copy goes on `on`: how long a
+    /// round trip takes then. On the browser's own, what the copy asks would
+    /// count too.
+    pub(super) fn browsed(&self, on: &Arc<Remote>, now: Instant) -> Option<Duration> {
+        let connection = lock(&self.connection);
+        let browser = &connection.as_ref()?.remote;
+        if Arc::ptr_eq(browser, on) {
+            return None;
+        }
+        browser.raw.in_use(now)
+    }
+
     /// The session of the queued copies, opened if there is none yet. If it
     /// does not open (a server that lets one in only once, a connection that
     /// has all the channels it may), it is the browser's until the next
@@ -243,6 +256,33 @@ mod tests {
                 Ok(remote().await)
             })
         })
+    }
+
+    /// The copies leave room for whoever browses, and only then.
+    #[tokio::test]
+    async fn someone_browses_until_a_little_after_the_last_answer() {
+        let (link, fake) = (Link::new("a"), Fake::default());
+        let (browser, other) = (fake.remote(Duration::from_secs(5)).await, remote().await);
+        let later = || Instant::now() + Duration::from_secs(60);
+        assert_eq!(link.browsed(&other, Instant::now()), None);
+        link.set(Some(Arc::clone(&browser)));
+        assert!(link.browsed(&other, Instant::now()).is_some());
+        assert_eq!(link.browsed(&other, later()), None, "long ago");
+        assert_eq!(link.browsed(&browser, Instant::now()), None, "its own");
+        // The server takes its time to answer.
+        let answer = Arc::new(tokio::sync::Semaphore::new(0));
+        fake.state().hold_open = Some(Arc::clone(&answer));
+        let asked = tokio::spawn({
+            let browser = Arc::clone(&browser);
+            async move { browser.open_write("/x", true, None).await }
+        });
+        while fake.state().opens == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert!(link.browsed(&other, later()).is_some());
+        answer.add_permits(1);
+        asked.await.unwrap().unwrap().close("/x").await.unwrap();
+        assert_eq!(link.browsed(&other, later()), None);
     }
 
     #[tokio::test]
