@@ -14892,6 +14892,17 @@ impl SseDecode for Option<crate::api::session::ClosedView> {
     }
 }
 
+impl SseDecode for Option<crate::api::sftp::ConflictChoice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::sftp::ConflictChoice>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::session::ConnectedView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16646,7 +16657,8 @@ impl SseDecode for crate::api::sftp::TransferSource {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_path = <String>::sse_decode(deserializer);
-        let mut var_onConflict = <crate::api::sftp::ConflictChoice>::sse_decode(deserializer);
+        let mut var_onConflict =
+            <Option<crate::api::sftp::ConflictChoice>>::sse_decode(deserializer);
         return crate::api::sftp::TransferSource {
             path: var_path,
             on_conflict: var_onConflict,
@@ -23518,6 +23530,16 @@ impl SseEncode for Option<crate::api::session::ClosedView> {
     }
 }
 
+impl SseEncode for Option<crate::api::sftp::ConflictChoice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::sftp::ConflictChoice>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::session::ConnectedView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -24946,7 +24968,7 @@ impl SseEncode for crate::api::sftp::TransferSource {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.path, serializer);
-        <crate::api::sftp::ConflictChoice>::sse_encode(self.on_conflict, serializer);
+        <Option<crate::api::sftp::ConflictChoice>>::sse_encode(self.on_conflict, serializer);
     }
 }
 

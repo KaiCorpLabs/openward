@@ -181,6 +181,9 @@ impl Handler for Fake {
 
     async fn rename(&mut self, id: u32, from: String, to: String) -> Result<Status, StatusCode> {
         let mut state = self.state();
+        if state.files.contains_key(&to) {
+            return Err(StatusCode::Failure);
+        }
         let file = state.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
         state.files.insert(to, file);
         Ok(status(id))

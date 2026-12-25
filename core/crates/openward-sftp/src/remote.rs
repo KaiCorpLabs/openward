@@ -628,6 +628,22 @@ impl Remote {
         steps.await.map_err(|e| Error::Other(e.to_string()))?
     }
 
+    /// Renames `from` to `to`, where there was nothing the last time it was
+    /// looked at: what has come to be there since stays.
+    pub(crate) async fn rename_new(&self, from: &str, to: &str) -> Result<()> {
+        // Servers with `posix-rename` refuse the plain one by themselves, all
+        // at once. Of the others it is not known.
+        if !self.posix_rename {
+            return self.rename(from, to, false).await.map(|_| ());
+        }
+        match rename_to_free(&self.raw, from, to).await {
+            Err(e) if e != Error::Lost && self.lstat(to).await?.is_some() => {
+                Err(Error::Exists(to.to_owned()))
+            }
+            renamed => renamed,
+        }
+    }
+
     pub async fn remove_file(&self, path: &str) -> Result<()> {
         self.raw
             .ask(|raw| raw.remove(path))

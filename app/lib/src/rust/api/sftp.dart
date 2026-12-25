@@ -345,9 +345,12 @@ enum TransferNoteKind {
 /// A file or folder to copy, and what to do if there is one already.
 class TransferSource {
   final String path;
-  final ConflictChoice onConflict;
 
-  const TransferSource({required this.path, required this.onConflict});
+  /// None if nothing was there, and nobody was asked: whatever comes to be
+  /// there before the copy ends stays.
+  final ConflictChoice? onConflict;
+
+  const TransferSource({required this.path, this.onConflict});
 
   @override
   int get hashCode => path.hashCode ^ onConflict.hashCode;

@@ -122,6 +122,10 @@ pub enum OnConflict {
     Newer,
     /// Copy under a free name: `name (1).ext`.
     KeepBoth,
+    /// Nothing was there, so nobody was asked. What has come to be there since
+    /// stays, and what was to be copied is left out: between the question and
+    /// the copy there may be a long queue, or a connection that was cut.
+    Unasked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1598,6 +1602,40 @@ impl JobRun<'_> {
         self.choice(item) == OnConflict::KeepBoth && item.rel.is_empty() && !item.dir
     }
 
+    /// What becomes of item `i`, that nobody was asked about, with `there` in
+    /// its place, called `dest`: it is left out. Unless an earlier run of the
+    /// job put it there, and the connection was cut before it was told so.
+    fn unasked(
+        &self,
+        i: usize,
+        there: &Entry,
+        source: &Entry,
+        dest: String,
+        up: bool,
+    ) -> std::result::Result<Done, Fault> {
+        let begun = with_job(self.inner, self.id, |j| j.parts.contains_key(&i));
+        if begun != Some(true) || !is_copy_of(there, source) {
+            return Err(Fault::Item(Error::Exists(dest)));
+        }
+        self.progress.fetch_add(source.size, Ordering::Relaxed);
+        Ok(Done::Copied {
+            size: source.size,
+            there: up.then_some(dest),
+            notes: Vec::new(),
+        })
+    }
+
+    /// What became of the folder `item`, now at `dest`. One that was there and
+    /// nobody was asked about is left out, with all that would go into it.
+    /// Below the first, what is there is looked at file by file.
+    fn merged(&self, item: &Item, folder: Done, dest: String) -> std::result::Result<Done, Fault> {
+        let found = matches!(folder, Done::Dir { made: false, .. });
+        if found && item.rel.is_empty() && self.choice(item) == OnConflict::Unasked {
+            return Err(Fault::Item(Error::Exists(dest)));
+        }
+        Ok(folder)
+    }
+
     /// The name the source of `item` takes at the destination. One that keeps
     /// both gets it here, when its turn comes.
     async fn dest_name(&self, item: &Item, local: &LocalRoot) -> Result<String> {
@@ -1736,7 +1774,7 @@ fn same_name(a: &str, b: &str) -> bool {
 /// Whether `existing` stays, by the conflict choice.
 fn keep_existing(on_conflict: OnConflict, existing: &Entry, item: &Item) -> bool {
     match on_conflict {
-        OnConflict::Skip => true,
+        OnConflict::Skip | OnConflict::Unasked => true,
         OnConflict::Newer if existing.kind == Kind::Link => true,
         OnConflict::Newer => match (item.modified, existing.modified) {
             (Some(ours), Some(theirs)) => ours <= theirs,
@@ -1744,6 +1782,15 @@ fn keep_existing(on_conflict: OnConflict, existing: &Entry, item: &Item) -> bool
         },
         OnConflict::Replace | OnConflict::KeepBoth => false,
     }
+}
+
+/// Whether what is there is the whole copy of `source`: its date is the last
+/// thing a part gets before its name.
+fn is_copy_of(existing: &Entry, source: &Entry) -> bool {
+    existing.kind == Kind::File
+        && existing.size == source.size
+        && existing.modified.is_some()
+        && existing.modified == source.modified
 }
 
 fn download_existing(
@@ -1791,7 +1838,7 @@ impl JobRun<'_> {
             if !source.is_dir() {
                 return Err(Error::Changed(name).into());
             }
-            return self
+            let made = self
                 .directory(
                     i,
                     local,
@@ -1800,7 +1847,8 @@ impl JobRun<'_> {
                     fresh,
                 )
                 .await
-                .map_err(to_dest);
+                .map_err(to_dest)?;
+            return self.merged(item, made, dest.to_owned());
         }
         // The validated source handle is acquired before any remote write or
         // truncation, including the ownership-preserving fallback.
@@ -1815,6 +1863,11 @@ impl JobRun<'_> {
             let part = part_of(&dest, &source);
             let (there, part_there) = tokio::join!(remote.lstat(&dest), remote.lstat(&part));
             let there = there.map_err(to_dest)?.filter(|_| !self.keeps_both(item));
+            if let Some(there) = &there
+                && self.choice(item) == OnConflict::Unasked
+            {
+                return self.unasked(i, there, &source, dest.clone(), true);
+            }
             let link = there.as_ref().is_some_and(|e| e.kind == Kind::Link);
             existing = if link {
                 remote.stat(&dest).await?
@@ -1898,7 +1951,15 @@ impl JobRun<'_> {
         if let Some(name) = self.name_now(item, local).await? {
             dest = join(&self.req.dest_dir, &name);
         }
-        let aside = remote.rename(&part, &dest, true).await;
+        // In a folder that is only ours there is nothing to look out for.
+        let aside = if !fresh && self.choice(item) == OnConflict::Unasked {
+            match remote.rename_new(&part, &dest).await {
+                Err(e @ Error::Exists(_)) => return Err(Fault::Item(e)),
+                renamed => renamed.map(|()| None),
+            }
+        } else {
+            remote.rename(&part, &dest, true).await
+        };
         let aside = aside.map_err(|e| e.of(&dest))?;
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(dest.clone()));
         Ok(Done::Copied {
@@ -1976,7 +2037,7 @@ impl JobRun<'_> {
             if !source.is_dir() {
                 return Err(Error::Changed(src.to_owned()).into());
             }
-            return self
+            let made = self
                 .directory(
                     i,
                     local,
@@ -1985,9 +2046,17 @@ impl JobRun<'_> {
                     false,
                 )
                 .await
-                .map_err(to_dest);
+                .map_err(to_dest)?;
+            return self.merged(item, made, local.display(dest).display().to_string());
         }
         let existing = existing.filter(|_| !self.keeps_both(item));
+        let shown = |dest: &Path| local.display(dest).display().to_string();
+        if let Some(there) = &existing
+            && on_conflict == OnConflict::Unasked
+        {
+            let source = source().await?;
+            return self.unasked(i, there, &source, shown(dest), false);
+        }
         if let Some(e) = &existing
             && (on_conflict == OnConflict::Skip
                 || (on_conflict == OnConflict::Newer && e.kind == Kind::Link))
@@ -2011,8 +2080,7 @@ impl JobRun<'_> {
         }
         // A file does not take a folder's place.
         if existing.as_ref().is_some_and(Entry::is_dir) {
-            let shown = local.display(dest).display().to_string();
-            return Err(Error::Exists(shown).into());
+            return Err(Error::Exists(shown(dest)).into());
         }
         let handle = remote.open_read(src).await.map_err(Fault::source)?;
         let source = (remote.stat_handle(src, &handle).await).map_err(Fault::source)?;
@@ -2057,9 +2125,11 @@ impl JobRun<'_> {
         let another = another.map(|name| local_join(Path::new(""), &name));
         let another = another.transpose()?;
         let dest = another.as_deref().unwrap_or(dest);
-        let shown = || local.display(dest).display().to_string();
-        (local.install(&part, dest)).map_err(|e| e.of(&shown()))?;
-        let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(shown()));
+        if on_conflict == OnConflict::Unasked && local.exists(dest)? {
+            return Err(Fault::Item(Error::Exists(shown(dest))));
+        }
+        (local.install(&part, dest)).map_err(|e| e.of(&shown(dest)))?;
+        let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(shown(dest)));
         Ok(Done::Copied {
             size,
             there: None,
@@ -2528,6 +2598,125 @@ mod tests {
             let gone = tokio::time::timeout(Duration::from_secs(10), gone).await;
             assert!(gone.is_ok(), "{direction:?}: nobody deleted it");
         }
+    }
+
+    /// What nobody was asked about, as it was not there, is not replaced: not
+    /// if it comes while the copy waits, or is stopped, or is under way.
+    #[tokio::test]
+    async fn what_came_since_nobody_was_asked_stays() {
+        for direction in [Direction::Upload, Direction::Download] {
+            let up = direction == Direction::Upload;
+            let dir = tempfile::tempdir().unwrap();
+            let fake = Fake::default();
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let put = |on_server: bool, name: &str, data: &[u8]| {
+                if on_server {
+                    (fake.state().files).insert(format!("/{name}"), data.to_vec());
+                } else {
+                    std::fs::write(dir.path().join(name), data).unwrap();
+                }
+            };
+            let get = |on_server: bool, name: &str| {
+                if on_server {
+                    fake.state().files.get(&format!("/{name}")).cloned()
+                } else {
+                    std::fs::read(dir.path().join(name)).ok()
+                }
+            };
+            let path = |on_server: bool, name: &str| {
+                if on_server {
+                    format!("/{name}")
+                } else {
+                    dir.path().join(name).display().to_string()
+                }
+            };
+            std::fs::create_dir(dir.path().join("to")).unwrap();
+            let add = |names: &[&str]| {
+                let request = Request {
+                    direction,
+                    sources: (names.iter())
+                        .map(|name| Source {
+                            path: path(!up, name),
+                            on_conflict: OnConflict::Unasked,
+                        })
+                        .collect(),
+                    dest_dir: path(up, "to"),
+                    interactive: false,
+                };
+                t.add(Arc::clone(&link), request)
+            };
+            for name in ["a", "b", "c"] {
+                put(!up, name, b"ours");
+            }
+            // Nothing comes: it is copied.
+            let id = add(&["a"]);
+            assert_eq!(t.wait(id).await.unwrap().state, JobState::Done);
+            assert_eq!(get(up, "to/a").unwrap(), b"ours");
+            // It stops, and when it goes on there is something.
+            fake.state().refuse_open = true;
+            let id = add(&["b"]);
+            assert_eq!(t.wait(id).await.unwrap().state, JobState::Failed);
+            fake.state().refuse_open = false;
+            put(up, "to/b", b"theirs");
+            t.resume(id);
+            let failed = t.wait(id).await.unwrap();
+            let exists = |name: &str| {
+                let to = path(up, "to");
+                Error::Exists(if up {
+                    join(&to, name)
+                } else {
+                    Path::new(&to).join(name).display().to_string()
+                })
+            };
+            assert_eq!(
+                (failed.state, failed.error),
+                (JobState::Failed, Some(exists("b"))),
+                "{direction:?}"
+            );
+            // Of several, only that one is left out.
+            let id = add(&["b", "c"]);
+            let done = t.wait(id).await.unwrap();
+            assert_eq!((done.state, done.files_done), (JobState::Done, 1));
+            assert_eq!(done.uncopied_why, [exists("b")]);
+            assert_eq!(get(up, "to/b").unwrap(), b"theirs");
+            assert_eq!(get(up, "to/c").unwrap(), b"ours");
+        }
+        // It comes while it is being written.
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, _) = files(dir.path(), &["file"]);
+        let fake = Fake::default();
+        fake.state().write_takes = Duration::from_millis(10);
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let id = t.add(link, upload(&[&paths[0]], OnConflict::Unasked));
+        writing(&fake).await;
+        (fake.state().files).insert("/there/file".into(), b"theirs".to_vec());
+        let failed = t.wait(id).await.unwrap();
+        let exists = Error::Exists("/there/file".into());
+        assert_eq!(
+            (failed.state, failed.error),
+            (JobState::Failed, Some(exists))
+        );
+        assert_eq!(fake.state().files["/there/file"], b"theirs");
+    }
+
+    /// The connection may be cut once a copy has its name and before that is
+    /// answered: it is not somebody else's.
+    #[test]
+    fn a_whole_copy_is_told_from_what_came_since() {
+        let ours = entry(Some(100));
+        assert!(is_copy_of(&ours, &ours));
+        assert!(!is_copy_of(&entry(Some(101)), &ours));
+        assert!(!is_copy_of(&entry(None), &entry(None)), "it cannot be told");
+        let longer = Entry {
+            size: 2,
+            ..ours.clone()
+        };
+        assert!(!is_copy_of(&longer, &ours));
+        let folder = Entry {
+            kind: Kind::Dir,
+            ..ours.clone()
+        };
+        assert!(!is_copy_of(&folder, &ours));
     }
 
     /// Cancelling a copy leaves its part to another that will go on from it,

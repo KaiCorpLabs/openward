@@ -10537,6 +10537,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ConflictChoice dco_decode_box_autoadd_conflict_choice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_conflict_choice(raw);
+  }
+
+  @protected
   ConnectedView dco_decode_box_autoadd_connected_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_connected_view(raw);
@@ -12080,6 +12086,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ConflictChoice? dco_decode_opt_box_autoadd_conflict_choice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_conflict_choice(raw);
+  }
+
+  @protected
   ConnectedView? dco_decode_opt_box_autoadd_connected_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_connected_view(raw);
@@ -13171,7 +13183,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
     return TransferSource(
       path: dco_decode_String(arr[0]),
-      onConflict: dco_decode_conflict_choice(arr[1]),
+      onConflict: dco_decode_opt_box_autoadd_conflict_choice(arr[1]),
     );
   }
 
@@ -13835,6 +13847,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ClosedView sse_decode_box_autoadd_closed_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_closed_view(deserializer));
+  }
+
+  @protected
+  ConflictChoice sse_decode_box_autoadd_conflict_choice(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_conflict_choice(deserializer));
   }
 
   @protected
@@ -15896,6 +15916,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ConflictChoice? sse_decode_opt_box_autoadd_conflict_choice(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_conflict_choice(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   ConnectedView? sse_decode_opt_box_autoadd_connected_view(
     SseDeserializer deserializer,
   ) {
@@ -17416,7 +17449,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TransferSource sse_decode_transfer_source(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_path = sse_decode_String(deserializer);
-    var var_onConflict = sse_decode_conflict_choice(deserializer);
+    var var_onConflict = sse_decode_opt_box_autoadd_conflict_choice(
+      deserializer,
+    );
     return TransferSource(path: var_path, onConflict: var_onConflict);
   }
 
@@ -18165,6 +18200,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_closed_view(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_conflict_choice(
+    ConflictChoice self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_conflict_choice(self, serializer);
   }
 
   @protected
@@ -20018,6 +20062,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_conflict_choice(
+    ConflictChoice? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_conflict_choice(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_connected_view(
     ConnectedView? self,
     SseSerializer serializer,
@@ -21314,7 +21371,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.path, serializer);
-    sse_encode_conflict_choice(self.onConflict, serializer);
+    sse_encode_opt_box_autoadd_conflict_choice(self.onConflict, serializer);
   }
 
   @protected

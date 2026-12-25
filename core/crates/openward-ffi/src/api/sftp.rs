@@ -237,7 +237,9 @@ pub enum ConflictChoice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TransferSource {
     pub path: String,
-    pub on_conflict: ConflictChoice,
+    /// None if nothing was there, and nobody was asked: whatever comes to be
+    /// there before the copy ends stays.
+    pub on_conflict: Option<ConflictChoice>,
 }
 
 impl From<TransferSource> for Source {
@@ -245,10 +247,11 @@ impl From<TransferSource> for Source {
         Self {
             path: s.path,
             on_conflict: match s.on_conflict {
-                ConflictChoice::Replace => OnConflict::Replace,
-                ConflictChoice::Skip => OnConflict::Skip,
-                ConflictChoice::Newer => OnConflict::Newer,
-                ConflictChoice::KeepBoth => OnConflict::KeepBoth,
+                None => OnConflict::Unasked,
+                Some(ConflictChoice::Replace) => OnConflict::Replace,
+                Some(ConflictChoice::Skip) => OnConflict::Skip,
+                Some(ConflictChoice::Newer) => OnConflict::Newer,
+                Some(ConflictChoice::KeepBoth) => OnConflict::KeepBoth,
             },
         }
     }

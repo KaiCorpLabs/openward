@@ -242,6 +242,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClosedView dco_decode_box_autoadd_closed_view(dynamic raw);
 
   @protected
+  ConflictChoice dco_decode_box_autoadd_conflict_choice(dynamic raw);
+
+  @protected
   ConnectedView dco_decode_box_autoadd_connected_view(dynamic raw);
 
   @protected
@@ -807,6 +810,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ClosedView? dco_decode_opt_box_autoadd_closed_view(dynamic raw);
+
+  @protected
+  ConflictChoice? dco_decode_opt_box_autoadd_conflict_choice(dynamic raw);
 
   @protected
   ConnectedView? dco_decode_opt_box_autoadd_connected_view(dynamic raw);
@@ -1416,6 +1422,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ClosedView sse_decode_box_autoadd_closed_view(SseDeserializer deserializer);
+
+  @protected
+  ConflictChoice sse_decode_box_autoadd_conflict_choice(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ConnectedView sse_decode_box_autoadd_connected_view(
@@ -2081,6 +2092,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ClosedView? sse_decode_opt_box_autoadd_closed_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ConflictChoice? sse_decode_opt_box_autoadd_conflict_choice(
     SseDeserializer deserializer,
   );
 
@@ -2814,6 +2830,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_closed_view(
     ClosedView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_conflict_choice(
+    ConflictChoice self,
     SseSerializer serializer,
   );
 
@@ -3700,6 +3722,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_closed_view(
     ClosedView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_conflict_choice(
+    ConflictChoice? self,
     SseSerializer serializer,
   );
 
