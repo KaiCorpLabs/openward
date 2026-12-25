@@ -434,6 +434,7 @@ void main() {
         Side.local,
         [c.local.pathOf('here.txt')],
         '/home/demo',
+        server: 'web-1',
         ask: (_) async => null,
       );
       await tester.pump(const Duration(milliseconds: 100));

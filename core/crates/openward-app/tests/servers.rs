@@ -1557,7 +1557,7 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     let (again, events) = f.sftp(host, |_| Answer::Cancel);
     outcome(&events).0.unwrap();
     assert!(Arc::ptr_eq(&again.link(), &link));
-    let conflicts = block_on(again.conflicts(
+    let conflicts = block_on(again.site().conflicts(
         Direction::Upload,
         vec![file.display().to_string()],
         dir.clone(),
@@ -1566,7 +1566,7 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     .unwrap();
     assert_eq!(conflicts.len(), 1);
     assert_eq!(conflicts[0].theirs.size, 5 << 20);
-    block_on(again.remove(vec![dir])).unwrap();
+    block_on(again.site().remove(vec![dir])).unwrap();
 }
 
 /// A big copy up on the connection of a terminal, moving, and what it takes to
