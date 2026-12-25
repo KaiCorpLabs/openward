@@ -427,14 +427,22 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
         .collect();
     // The tunnels each host that can come would bring.
     let mut tunnels: HashMap<&str, usize> = HashMap::new();
-    let mut new_tunnels = HashSet::new();
+    // Of what is warned about: the rest need not be looked at again.
+    let warned: HashSet<&str> = b
+        .warnings
+        .iter()
+        .filter_map(|w| w.item.as_deref())
+        .collect();
+    let mut warned_tunnels = HashSet::new();
     for t in &b.tunnels {
         if let Some(h) = by_id.get(t.host.as_str())
             && h.unsupported.is_none()
             && !have.tunnel(h, t)
         {
             *tunnels.entry(&h.id).or_default() += 1;
-            new_tunnels.insert((h.id.as_str(), t.name(&h.label)));
+            if warned.contains(h.id.as_str()) {
+                warned_tunnels.insert((h.id.as_str(), t.name(&h.label)));
+            }
         }
     }
     // What is here already was warned about when it came.
@@ -442,6 +450,7 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
         hosts: b
             .hosts
             .iter()
+            .filter(|h| warned.contains(h.id.as_str()))
             .filter(|h| have.host(h).is_none() || have.completes(h).is_some())
             .map(|h| h.id.as_str())
             .collect(),
@@ -454,7 +463,7 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
             })
             .map(|g| g.id.as_str())
             .collect(),
-        tunnels: new_tunnels,
+        tunnels: warned_tunnels,
     };
     let mut items = Vec::new();
     // Groups first, parents before children, then hosts.
