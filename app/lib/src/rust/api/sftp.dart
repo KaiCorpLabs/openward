@@ -57,6 +57,7 @@ abstract class SftpBrowser implements RustOpaqueInterface {
   /// With `recursive`, files keep execute only if they had it. Returns
   /// how many entries changed.
   Future<PlatformInt64> chmod({
+    required String server,
     required String path,
     required int mode,
     required bool recursive,
@@ -70,6 +71,7 @@ abstract class SftpBrowser implements RustOpaqueInterface {
   /// Which of `sources` already exist in `dest_dir` (on the other side).
   /// Stopped, it fails: it does not know.
   Future<List<ConflictView>> conflicts({
+    required String server,
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
@@ -77,29 +79,47 @@ abstract class SftpBrowser implements RustOpaqueInterface {
   });
 
   /// The folder the server starts in.
-  Future<String> home();
+  Future<String> home({required String server});
 
   /// Puts a public key in the server's `~/.ssh/authorized_keys`, as
-  /// `ssh-copy-id` does. False when it was there already.
+  /// `ssh-copy-id` does: in the server it is on. False when it was there
+  /// already.
   Future<bool> installPublicKey({required String line});
 
   /// What is in a folder, in no order, as it comes. An error is said in
   /// the last event: what was given before it is good.
-  Stream<ListBatch> list({required String path, required FileWork work});
+  Stream<ListBatch> list({
+    required String server,
+    required String path,
+    required FileWork work,
+  });
 
-  Future<void> mkdir({required String path});
+  Future<void> mkdir({required String server, required String path});
 
   /// `path` made absolute, `..` and links resolved.
-  Future<String> realpath({required String path});
+  Future<String> realpath({required String server, required String path});
 
   /// Files, links (not what they point to) and folders with all they
   /// hold. There is no undo.
-  Future<void> remove({required List<String> paths, required FileWork work});
+  Future<void> remove({
+    required String server,
+    required List<String> paths,
+    required FileWork work,
+  });
 
   /// Never over something that exists.
-  Future<void> rename({required String from, required String to});
+  Future<void> rename({
+    required String server,
+    required String from,
+    required String to,
+  });
 
-  Future<FileEntry?> stat({required String path});
+  /// Which server it is on, and as whom, in no format to rely on; `None`
+  /// until it has connected. Of nothing in the vault: it answers with it
+  /// locked too.
+  String? server();
+
+  Future<FileEntry?> stat({required String server, required String path});
 
   /// To follow and stop one of the things below that take one: each time,
   /// a new one.
@@ -208,7 +228,7 @@ class FileEntry {
 }
 
 /// What went wrong with a file; thrown in Dart.
-class FileError {
+class FileError implements FrbException {
   final FileErrorKind kind;
 
   /// The file, when there is one.
@@ -244,6 +264,10 @@ enum FileErrorKind {
 
   /// The connection is gone; it may come back.
   lost,
+
+  /// It came back with another server than the one that was asked, or as
+  /// another user: nothing was done.
+  elsewhere,
   changed,
 
   /// A link to nothing.

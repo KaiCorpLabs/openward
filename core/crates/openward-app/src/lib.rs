@@ -54,7 +54,7 @@ pub use openward_serial::{PortInfo, ports as serial_ports};
 pub use openward_sftp as files;
 pub use openward_vault as vault;
 pub use plan::{Plan, PlanError};
-pub use sftp::Sftp;
+pub use sftp::{Sftp, Site};
 pub use terminal::{LogState, Terminal};
 pub use tunnels::{ListenScope, TunnelError, TunnelState};
 
@@ -804,10 +804,10 @@ impl App {
         &self.transfers
     }
 
-    /// Queues a copy over `sftp`'s connection; it goes on if the browser
-    /// closes.
-    pub fn transfer(&self, sftp: &Sftp, request: Request) -> u64 {
-        self.transfers.add(sftp.link(), request)
+    /// Queues a copy from or to the server at `site`; it goes on if the browser
+    /// closes, and on no other server.
+    pub fn transfer(&self, site: &Site, request: Request) -> u64 {
+        self.transfers.add(site.link(), request)
     }
 
     /// Runs the user's shell (`program` `None`) or a program on this

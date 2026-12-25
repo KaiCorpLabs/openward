@@ -45,17 +45,19 @@ double _rowHeightIn(BuildContext context) =>
 
 /// What is dragged from one side to the other.
 class FileDrag {
-  FileDrag(this.from, this._entries, this._pathOf);
+  FileDrag(this.from, this.dir, this._entries);
 
   final Side from;
+
+  /// Where they are.
+  final Folder dir;
   final List<FileEntry> _entries;
-  final String Function(FileEntry) _pathOf;
 
   /// Worked out once, as the drag starts: every row on view has its own
   /// ready, and the selection may be thousands.
   late final List<String> paths = [
     for (final e in _entries)
-      if (!e.garbled) _pathOf(e),
+      if (!e.garbled) dir.at(e.name),
   ];
 
   /// How many of what is dragged stay, as their names are not text.
@@ -378,22 +380,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// Runs a file operation; its error goes to a snackbar, in the words of
   /// `say` if it has any for it. True if it went well. Of what was stopped
-  /// here nothing is said: whoever did it knows. `check` is [_stillThere], of
-  /// before the user was asked about it.
+  /// here nothing is said: whoever did it knows.
   Future<bool> _run(
     Future<void> Function() op, {
     String? Function(AppLocalizations l, FileError e)? say,
-    void Function()? check,
   }) async {
     try {
-      check?.call();
       await op();
       return true;
-    } on ServerChanged {
-      if (_notices case final notices?) {
-        _show(notices.context.l10n.connectionElsewhere);
-      }
-      return false;
     } on FileError catch (e) {
       if (e.kind == FileErrorKind.cancelled) return false;
       if (_notices case final notices?) {
@@ -402,14 +396,6 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       }
       return false;
     }
-  }
-
-  /// To take before asking the user about what is on this side, and call with
-  /// the answer: it fails if the tab is on another server by then.
-  void Function()? _stillThere() {
-    if (!_remote) return null;
-    final server = _c.server;
-    return () => _c.checkStillOn(server);
   }
 
   /// Why nothing can be done with what has a name that is not text: it cannot
@@ -443,43 +429,46 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   //
   // Each takes what it acts on, and the folder it is in, as they were when
   // it was asked for: with its question open the listing of another folder
-  // may arrive.
-
-  String _at(String dir, String name) => _pane.paths.join(dir, name);
+  // may arrive, or the tab be on another server.
 
   /// Shows what an action did in `dir`, with `name` selected, if the pane
   /// is still there.
-  Future<void> _refreshAt(String dir, {String? name}) =>
-      _pane.refreshAt(dir, select: name);
+  Future<void> _refreshAt(Folder dir, {String? name}) =>
+      _pane.refreshAt(dir.path, select: name);
 
   /// Whether `e`, in `dir`, opens like a folder; null if it cannot be told,
   /// and that is said. A link in a listing that has not ended is asked about
   /// here: taken for a file, the folder it leads to would be copied.
-  Future<bool?> _isFolder(FileEntry e, String dir) async {
+  Future<bool?> _isFolder(FileEntry e, Folder dir) async {
     if (e.isDir || _pane.isFollowed(e.name)) return e.isDir;
     FileEntry? there;
     final known = await _run(
-      () async => there = await _pane.fs.stat(_at(dir, e.name)),
+      () async => there = await dir.fs.stat(dir.at(e.name)),
     );
     return known ? there?.isDir ?? false : null;
   }
 
-  /// Copies paths of this side into the other side's folder: the one on
-  /// view, or `to`.
-  Future<void> _copy(List<String> paths, {Side? from, String? to}) async {
+  /// Copies `paths`, which are of the side `from` and in `dir` if they were
+  /// on view, into the folder `to` of the other.
+  Future<void> _copy(
+    List<String> paths, {
+    required Side from,
+    Folder? dir,
+    required Folder to,
+  }) async {
     final l = context.l10n;
-    final source = from ?? widget.side;
-    final dest = _c.pane(source == Side.local ? Side.remote : Side.local);
-    final destDir = to ?? dest.path;
-    if (destDir.isEmpty || paths.isEmpty) return;
-    final where = source == Side.local ? _c.label : l.thisComputer;
+    final destDir = to.path;
+    final server = to.server ?? dir?.server;
+    if (destDir.isEmpty || paths.isEmpty || server == null) return;
+    final where = from == Side.local ? _c.label : l.thisComputer;
     var left = 0;
     var unasked = false;
     final ok = await _run(
       () => _c.copy(
-        source,
+        from,
         paths,
         destDir,
+        server: server,
         ask: (conflicts) async {
           // Looking may take a while: with the pane gone the window asks,
           // unless its tab was closed.
@@ -513,12 +502,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// Brings a remote file here and opens it with this computer's app for
   /// it, or one chosen; each save goes back up while this tab is open.
-  Future<void> _openHere(FileEntry e, String dir, {bool choose = false}) async {
+  Future<void> _openHere(FileEntry e, Folder dir, {bool choose = false}) async {
     if (e.garbled) return _sayUnnamed();
     final folder = await _isFolder(e, dir);
-    if (folder == null || !mounted) return;
+    final server = dir.server;
+    if (folder == null || server == null || !mounted) return;
     if (folder) {
-      if (_pane.path == dir) await _pane.enter(e);
+      if (_pane.folder == dir) await _pane.enter(e);
       return;
     }
     final l = context.l10n;
@@ -545,7 +535,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       if (!run || !mounted) return;
     }
     try {
-      await _c.edits.open(_at(dir, e.name), e, opener);
+      await _c.edits.open(dir.at(e.name), e, opener, server: server);
       if (mounted) announce(context, l.openRemoteFollowing(e.shownName));
     } on Object catch (error) {
       // Not only the server's: the program, or a disk with no room.
@@ -598,17 +588,19 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   Future<void> _copySelection() async {
-    if (_canCopy) await _copyEntries(_pane.selection, _pane.path);
+    if (!_canCopy) return;
+    await _copyEntries(_pane.selection, _pane.folder, to: _other.folder);
   }
 
   Future<void> _copyEntries(
     List<FileEntry> entries,
-    String dir, {
-    String? to,
+    Folder dir, {
+    required Folder to,
   }) async {
     final named = _named(entries);
     if (named.isEmpty) return;
-    await _copy([for (final e in named) _at(dir, e.name)], to: to);
+    final paths = [for (final e in named) dir.at(e.name)];
+    await _copy(paths, from: widget.side, dir: dir, to: to);
   }
 
   /// Those of `entries` something can be done with; the rest is said to stay.
@@ -628,25 +620,26 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   /// Enters a folder. A file is copied to the other side, if `copies`.
   Future<void> _activate(FileEntry e, {bool copies = true}) async {
     if (e.garbled) return _sayUnnamed();
-    final dir = _pane.path;
+    final dir = _pane.folder, to = _other.folder;
     final folder = await _isFolder(e, dir);
-    if (folder == null || !mounted || _pane.path != dir) return;
+    if (folder == null || !mounted || _pane.folder != dir) return;
     if (folder) {
       await _pane.enter(e);
     } else if (copies && _joined) {
-      await _copy([_at(dir, e.name)]);
+      await _copyEntries([e], dir, to: to);
     }
   }
 
   /// Copies files the user picks (Files, Drive, Downloads…) into this
   /// side's folder, to upload from there.
-  Future<void> _importFiles(String dir) async {
+  Future<void> _importFiles(Folder dir) async {
     final picked = await openFiles();
     if (picked.isEmpty) return;
     var names = const <String>[];
     final ok = await _busy(
       () => _run(
-        () async => names = await importFiles(picked, dir: dir, fs: _pane.fs),
+        () async =>
+            names = await importFiles(picked, dir: dir.path, fs: dir.fs),
       ),
     );
     // Its side may have gone from view; what it lists stays.
@@ -655,9 +648,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// Hands a file of this side to the system's "save to" sheet. Its copy
   /// may take a while: a dump, or a place in the cloud.
-  Future<void> _saveTo(FileEntry e, String dir) => _busy(() async {
+  Future<void> _saveTo(FileEntry e, Folder dir) => _busy(() async {
     try {
-      if (await exportFile(_at(dir, e.name)) && mounted) {
+      if (await exportFile(dir.at(e.name)) && mounted) {
         _show(context.l10n.mobileSavedTo(e.shownName));
       }
     } on PlatformException catch (error) {
@@ -681,20 +674,18 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   /// With no folder on view there is nowhere to make one.
-  Future<void> _newFolder(String dir) async {
-    if (dir.isEmpty) return;
+  Future<void> _newFolder(Folder dir) async {
+    if (dir.path.isEmpty) return;
     final l = context.l10n;
-    final check = _stillThere();
     final name = await askName(context, title: l.newFolder, action: l.create);
     if (name == null) return;
-    final ok = await _run(() => _pane.fs.mkdir(_at(dir, name)), check: check);
+    final ok = await _run(() => dir.fs.mkdir(dir.at(name)));
     await _refreshAt(dir, name: ok ? name : null);
   }
 
-  Future<void> _rename(FileEntry e, String dir) async {
+  Future<void> _rename(FileEntry e, Folder dir) async {
     if (e.garbled) return _sayUnnamed();
     final l = context.l10n;
-    final check = _stillThere();
     final name = await askName(
       context,
       title: l.renameTitle(e.shownName),
@@ -702,22 +693,18 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       initial: e.name,
     );
     if (name == null || name == e.name) return;
-    final ok = await _run(
-      () => _pane.fs.rename(_at(dir, e.name), _at(dir, name)),
-      check: check,
-    );
+    final ok = await _run(() => dir.fs.rename(dir.at(e.name), dir.at(name)));
     await _refreshAt(dir, name: ok ? name : null);
   }
 
-  Future<void> _permissions(FileEntry e, String dir) async {
+  Future<void> _permissions(FileEntry e, Folder dir) async {
     if (e.garbled) return _sayUnnamed();
     final l = context.l10n;
     final done = await showPermissions(
       context,
       entry: e,
-      path: _at(dir, e.name),
-      fs: _pane.fs,
-      check: _stillThere(),
+      path: dir.at(e.name),
+      fs: dir.fs,
     );
     if (done == null) return;
     if (done.stopped) {
@@ -729,12 +716,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   /// One at a time on each side: how far it is shows over the list.
-  Future<void> _delete(List<FileEntry> entries, String dir) async {
+  Future<void> _delete(List<FileEntry> entries, Folder dir) async {
     if (entries.isEmpty || _pane.doing(FileTaskKind.deleting)) return;
     final l = context.l10n;
     final named = _named(entries);
     if (named.isEmpty) return;
-    final check = _stillThere();
     final ok = await confirmDelete(
       context,
       entries: named,
@@ -742,14 +728,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
     if (!ok || _pane.doing(FileTaskKind.deleting)) return;
     final task = FileTask(FileTaskKind.deleting, named.length);
-    final paths = [for (final e in named) _at(dir, e.name)];
+    final paths = [for (final e in named) dir.at(e.name)];
     final gone = await _run(
-      () => _pane.during(task, () => _pane.fs.remove(paths, task: task)),
+      () => _pane.during(task, () => dir.fs.remove(paths, task: task)),
       // It is in a folder that was to go, and stays with it.
       say: (l, e) => e.kind == FileErrorKind.badName
           ? l.deleteNotText(visibleName(e.path))
           : null,
-      check: check,
     );
     if (task.cancelled) {
       _show(l.deleteStopped(task.done));
@@ -761,11 +746,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// The path of each to the clipboard, a line each; with none, `dir`. With
   /// no folder on view there is none to copy: what was copied stays.
-  void _copyPaths(List<FileEntry> entries, String dir) {
-    if (dir.isEmpty) return;
+  void _copyPaths(List<FileEntry> entries, Folder dir) {
+    if (dir.path.isEmpty) return;
     final paths = entries.isEmpty
-        ? [dir]
-        : [for (final e in entries) _at(dir, e.name)];
+        ? [dir.path]
+        : [for (final e in entries) dir.at(e.name)];
     unawaited(Clipboard.setData(ClipboardData(text: paths.join('\n'))));
   }
 
@@ -971,7 +956,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final alone = !keys.isControlPressed && !keys.isMetaPressed && !alt;
     final cmdOnly = cmd && !shift && !alt;
     final cmdShift = cmd && shift && !alt;
-    final dir = _pane.path;
+    final dir = _pane.folder;
     final selection = _pane.selection;
     final one = selection.length == 1 ? selection.first : null;
 
@@ -1097,7 +1082,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<void> _menu(Offset at, FileEntry? e) async {
     final l = context.l10n;
     if (e != null && !_pane.selected.contains(e.name)) _pane.click(e.name);
-    final dir = _pane.path, to = _other.path;
+    final dir = _pane.folder, to = _other.folder;
     final selection = _pane.selection;
     final one = selection.length == 1 ? selection.first : null;
     final connected = _c.connected != null;
@@ -1138,7 +1123,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       items: [
         if (selection.isNotEmpty) ...[
           item(
-            _remote ? l.downloadTo(visibleName(to)) : l.uploadToHost(_c.label),
+            _remote
+                ? l.downloadTo(visibleName(to.path))
+                : l.uploadToHost(_c.label),
             keys('⌘↩', 'Ctrl+↩'),
             _canCopy ? () => _copyEntries(selection, dir, to: to) : null,
           ),
@@ -1182,7 +1169,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         item(
           l.newFolder,
           keys('⌘⇧N', '${l.ctrlShiftPrefix}N'),
-          dir.isEmpty ? null : () => _newFolder(dir),
+          dir.path.isEmpty ? null : () => _newFolder(dir),
         ),
         // On a phone, the way to type one.
         item(
@@ -1302,10 +1289,10 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       onLeave: (_) => setState(() => _dropping = false),
       onAcceptWithDetails: (d) {
         setState(() => _dropping = false);
-        final FileDrag(:paths, :unnamed) = d.data;
+        final FileDrag(:from, :dir, :paths, :unnamed) = d.data;
         if (paths.isEmpty) return _sayUnnamed();
         if (unnamed > 0) _show(l.namesNotText(unnamed));
-        unawaited(_copy(paths, from: d.data.from));
+        unawaited(_copy(paths, from: from, dir: dir, to: pane.folder));
       },
       builder: (context, _, _) => content,
     );
@@ -1317,7 +1304,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         onDragExited: (_) => setState(() => _dropping = false),
         onDragDone: (d) {
           setState(() => _dropping = false);
-          unawaited(_copy([for (final f in d.files) f.path], from: Side.local));
+          unawaited(
+            _copy(
+              [for (final f in d.files) f.path],
+              from: Side.local,
+              to: pane.folder,
+            ),
+          );
         },
         child: body,
       );
@@ -1433,7 +1426,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             _iconButton(
               Icons.create_new_folder_outlined,
               withKeys(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N')),
-              pane.path.isEmpty ? null : () => _newFolder(pane.path),
+              pane.path.isEmpty ? null : () => _newFolder(pane.folder),
               key: ValueKey('$side.newFolder'),
             ),
             _iconButton(
@@ -1834,24 +1827,20 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
   }
 
-  FileDrag _dragOf(List<FileEntry> entries) {
-    final dir = _pane.path;
-    return FileDrag(widget.side, entries, (e) => _at(dir, e.name));
-  }
+  FileDrag _dragOf(List<FileEntry> entries) =>
+      FileDrag(widget.side, _pane.folder, entries);
 
   /// The drag of all that is selected, the same for each of its rows.
   FileDrag _dragSelection() {
     final entries = _pane.selection;
-    if (_selectionDrag case (final of, final dir, final drag)
-        when identical(of, entries) && dir == _pane.path) {
+    if (_selectionDrag case final drag?
+        when identical(drag._entries, entries) && drag.dir == _pane.folder) {
       return drag;
     }
-    final drag = _dragOf(entries);
-    _selectionDrag = (entries, _pane.path, drag);
-    return drag;
+    return _selectionDrag = _dragOf(entries);
   }
 
-  (List<FileEntry>, String, FileDrag)? _selectionDrag;
+  FileDrag? _selectionDrag;
 
   Widget _row(FileEntry e) {
     final ow = context.ow;

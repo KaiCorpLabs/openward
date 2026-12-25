@@ -16,9 +16,6 @@ typedef ConflictAnswer = Map<String, ConflictChoice>?;
 /// What was there already, and what to do about it.
 typedef _Answered = (List<ConflictView>, ConflictAnswer);
 
-/// Which server a connection is with, and as whom.
-typedef SftpServer = (String? user, String host, int port, String fingerprint);
-
 /// The answer about a source that exists there, `choice`, copies nothing.
 bool leavesOut(ConflictChoice? choice) =>
     choice == null || choice == ConflictChoice.skip;
@@ -33,7 +30,7 @@ class SftpController extends ConnectionController {
     super.target,
   }) : browser = app.sftp() {
     local = FilePane(Side.local, const LocalFileSystem());
-    remote = FilePane(Side.remote, RemoteFileSystem(browser));
+    remote = FilePane(Side.remote, RemoteFileSystem(browser, ''));
     queue.addListener(_onQueue);
     unawaited(local.goHome());
   }
@@ -48,27 +45,7 @@ class SftpController extends ConnectionController {
     app: app,
     browser: browser,
     queue: queue,
-    server: () => server,
   );
-
-  /// The one it is on; null until it is known. An open tab may come back on
-  /// another one: its host was edited meanwhile, or a new one has its address.
-  SftpServer? get server => switch (connected) {
-    final c? => (c.user, c.host, c.port, c.fingerprint),
-    null => null,
-  };
-
-  /// Fails unless it is still on `asked`, the [server] there was when the user
-  /// was asked something about what is on it. Coming back, which one it will
-  /// be is not known.
-  void checkStillOn(SftpServer? asked) {
-    if (phase == Phase.reconnecting) {
-      // The core's own error type (generated), as when it finds it out.
-      // ignore: only_throw_errors
-      throw const FileError(kind: FileErrorKind.lost, path: '', message: '');
-    }
-    if (server != asked) throw const ServerChanged();
-  }
 
   /// The side with the keyboard.
   Side active = Side.local;
@@ -111,10 +88,7 @@ class SftpController extends ConnectionController {
   @override
   void onEvent(SessionEvent e) {
     super.onEvent(e);
-    if (e.kind == SessionEventKind.connected) {
-      // The first time it starts at home; after a reconnection, where it was.
-      unawaited(remote.path.isEmpty ? remote.goHome() : remote.refresh());
-    }
+    if (e.kind == SessionEventKind.connected) _onConnected();
     if (e.kind
         case SessionEventKind.connected ||
             SessionEventKind.reconnecting ||
@@ -122,6 +96,19 @@ class SftpController extends ConnectionController {
       // The copies over it go on, or wait for it.
       queue.poke();
     }
+  }
+
+  /// The first time it starts at home; after a reconnection, where it was. An
+  /// open tab may come back on another server, where nothing of what was on
+  /// view is: its host was edited meanwhile, or a new one has its address.
+  void _onConnected() {
+    final server = browser.server();
+    // It is connecting again by now, to who knows which.
+    if (server == null) return;
+    if (server != remote.folder.server) {
+      remote.moveTo(RemoteFileSystem(browser, server));
+    }
+    unawaited(remote.path.isEmpty ? remote.goHome() : remote.refresh());
   }
 
   /// What a copy would find there is being looked into, or asked about.
@@ -134,11 +121,13 @@ class SftpController extends ConnectionController {
   /// other, all in one transfer. Those that already exist there are asked
   /// about with `ask`. Returns how many of them were queued: none if this is
   /// [checking] another copy, or is stopped or closed before it knows. Fails
-  /// if what was answered is of another server by then ([checkStillOn]).
+  /// if the tab is not on `server`, which the remote ones are of, by the time
+  /// any of it is done.
   Future<int> copy(
     Side from,
     List<String> sources,
     String destDir, {
+    required String server,
     required Future<ConflictAnswer> Function(List<ConflictView>) ask,
   }) async {
     if (sources.isEmpty || checking || isDisposed) return 0;
@@ -146,13 +135,13 @@ class SftpController extends ConnectionController {
         ? TransferDirection.upload
         : TransferDirection.download;
     final task = FileTask(FileTaskKind.checking, sources.length);
-    final server = this.server;
     final List<TransferSource> going;
     try {
       final looking = pane(from).during<_Answered>(task, () async {
         final conflicts = await task.follow(
           browser,
           (work) => browser.conflicts(
+            server: server,
             direction: direction,
             sources: sources,
             destDir: destDir,
@@ -182,9 +171,9 @@ class SftpController extends ConnectionController {
       notify();
     }
     if (going.isEmpty) return 0;
-    checkStillOn(server);
     final id = app.transfer(
       browser: browser,
+      server: server,
       direction: direction,
       sources: going,
       destDir: destDir,

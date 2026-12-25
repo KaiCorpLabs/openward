@@ -39,7 +39,7 @@ pub type Opener =
 pub struct Link {
     label: String,
     connection: Mutex<Option<Connection>>,
-    /// The key of its server, once it has reached it.
+    /// Its server, and as whom, once it has reached it.
     server: OnceLock<String>,
     /// How many it has had.
     had: AtomicU64,
@@ -82,10 +82,16 @@ impl Link {
         &self.label
     }
 
-    /// Whether the server that has the host key `key` is its own: the first
-    /// one it is asked about. At the same address there may be another now.
-    pub fn is_of(&self, key: &str) -> bool {
-        self.server.get_or_init(|| key.to_owned()) == key
+    /// Whether `server` is its own: the first one it is asked about. At the
+    /// same address there may be another now. What tells them apart is up to
+    /// whoever connects: whatever it says of one never says of another.
+    pub fn is_of(&self, server: &str) -> bool {
+        self.server.get_or_init(|| server.to_owned()) == server
+    }
+
+    /// Its own, as [`is_of`](Self::is_of) was told; `None` until it has one.
+    pub fn server(&self) -> Option<&str> {
+        self.server.get().map(String::as_str)
     }
 
     /// The browser's session.
@@ -337,8 +343,10 @@ mod tests {
     #[test]
     fn it_is_of_the_first_server_it_reaches() {
         let link = Link::new("a");
-        assert!(link.is_of("key") && link.is_of("key"));
-        assert!(!link.is_of("another") && link.is_of("key"));
+        assert_eq!(link.server(), None);
+        assert!(link.is_of("one") && link.is_of("one"));
+        assert!(!link.is_of("another") && link.is_of("one"));
+        assert_eq!(link.server(), Some("one"));
     }
 
     #[tokio::test]

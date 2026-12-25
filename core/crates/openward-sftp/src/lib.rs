@@ -48,6 +48,10 @@ pub enum Error {
     /// The connection is gone (or never answered): try again once it is back.
     #[error("the connection was lost")]
     Lost,
+    /// What was asked for is of another server than the one the connection is
+    /// with now, or of another person's on it. Nothing was done.
+    #[error("the connection is now to another server, or as another user")]
+    Elsewhere,
     /// The file changed while it was being copied.
     #[error("{0}: changed while being copied")]
     Changed(String),
@@ -134,6 +138,7 @@ impl Error {
             | Self::BadName(_) => true,
             Self::Exists(_)
             | Self::Lost
+            | Self::Elsewhere
             | Self::Changed(_)
             | Self::Full(_)
             | Self::ReadOnly(_)
@@ -159,7 +164,7 @@ impl Error {
             | Self::Full(p)
             | Self::ReadOnly(p)
             | Self::Quota(p) => path.clone_into(p),
-            Self::Lost | Self::Cancelled | Self::Other(_) => {}
+            Self::Lost | Self::Elsewhere | Self::Cancelled | Self::Other(_) => {}
         }
         self
     }

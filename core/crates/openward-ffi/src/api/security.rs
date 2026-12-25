@@ -345,6 +345,7 @@ mod tests {
         assert_eq!(
             first.transfer(
                 &browser,
+                String::new(),
                 super::super::sftp::TransferDirection::Download,
                 vec![super::super::sftp::TransferSource {
                     path: "untrusted-source".into(),
@@ -353,7 +354,7 @@ mod tests {
                 a.path().display().to_string(),
                 false,
             ),
-            0
+            Ok(0)
         );
         assert!(first.app.transfers().jobs().is_empty());
     }

@@ -29,6 +29,7 @@ import 'fakes.dart';
 import 'sftp_fakes.dart';
 
 const _remote = '/home/demo/notes.txt';
+const _server = 'web-1';
 const _lost = FileError(kind: FileErrorKind.lost, path: '', message: 'lost');
 
 /// A failure of `kind` to open a file or to bring it.
@@ -59,8 +60,8 @@ void main() {
     });
 
     Future<RemoteEdit> open() async {
-      final entry = await app.server.stat(path: _remote);
-      await edits.open(_remote, entry!, (_) async {});
+      final entry = await app.server.stat(server: _server, path: _remote);
+      await edits.open(_remote, entry!, (_) async {}, server: _server);
       return edits.edits.single;
     }
 
@@ -182,10 +183,10 @@ void main() {
     });
 
     test('whose copy is cancelled in the queue says so', () async {
-      final entry = await app.server.stat(path: _remote);
+      final entry = await app.server.stat(server: _server, path: _remote);
       app.ends = TransferState.cancelled;
       await expectLater(
-        edits.open(_remote, entry!, (_) async {}),
+        edits.open(_remote, entry!, (_) async {}, server: _server),
         _fails(EditFailureKind.cancelled),
       );
       expect(edits.edits, isEmpty);
@@ -222,14 +223,14 @@ void main() {
       final program = Platform.isMacOS
           ? '/usr/bin/openward-no-such-program'
           : 'openward-no-such-program';
-      final entry = await app.server.stat(path: _remote);
+      final entry = await app.server.stat(server: _server, path: _remote);
       String? copy;
       Object? failure;
       try {
         await edits.open(_remote, entry!, (local) {
           copy = local;
           return openWithProgram(local, '$program --wait');
-        });
+        }, server: _server);
       } on EditFailure catch (e) {
         failure = e;
         expect(e.kind, EditFailureKind.noProgram);
@@ -247,7 +248,12 @@ void main() {
       // One followed already stays: another program may have it open.
       final e = await open();
       await expectLater(
-        edits.open(_remote, entry!, (path) => openWithProgram(path, program)),
+        edits.open(
+          _remote,
+          entry!,
+          (path) => openWithProgram(path, program),
+          server: _server,
+        ),
         _fails(EditFailureKind.noProgram, program: program),
       );
       expect(edits.edits, [e]);
@@ -378,8 +384,8 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tester.runAsync(() async {
-        final entry = await app.server.stat(path: _remote);
-        await c.edits.open(_remote, entry!, (_) async {});
+        final entry = await app.server.stat(server: _server, path: _remote);
+        await c.edits.open(_remote, entry!, (_) async {}, server: _server);
       });
       e = c.edits.edits.single;
     }

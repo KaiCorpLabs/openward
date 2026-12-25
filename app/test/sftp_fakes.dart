@@ -112,9 +112,17 @@ class FakeServer extends Fake implements SftpBrowser {
   /// mistake of the app's and no error of a file.
   bool _gone = false;
 
-  void _use() {
+  /// `server`, if it is asked something of it, must be the one that answers.
+  void _use([String? server]) {
     if (_gone) throw StateError('the browser was disposed of');
+    if (server == null || server == on) return;
+    // The core's own error type, which is neither.
+    // ignore: only_throw_errors
+    throw const FileError(kind: FileErrorKind.elsewhere, path: '', message: '');
   }
+
+  @override
+  String? server() => on;
 
   /// Thrown by whatever is asked, while set.
   FileError? down;
@@ -206,13 +214,14 @@ class FakeServer extends Fake implements SftpBrowser {
       throw down ?? FileError(kind: kind, path: path, message: '');
 
   @override
-  Future<String> home() async {
-    _use();
+  Future<String> home({required String server}) async {
+    _use(server);
     return '/home/demo';
   }
 
   @override
   Stream<ListBatch> list({
+    required String server,
     required String path,
     required FileWork work,
   }) async* {
@@ -223,6 +232,7 @@ class FakeServer extends Fake implements SftpBrowser {
       bool done = false,
     }) => ListBatch(entries: entries, links: links, done: done);
     try {
+      _use(server);
       final first = this.first[path] ?? 0;
       if (first > 0) yield part(_inside(path).take(first).toList());
       if (slow[path] case final wait?) await wait.future;
@@ -264,26 +274,33 @@ class FakeServer extends Fake implements SftpBrowser {
   }
 
   @override
-  Future<FileEntry?> stat({required String path}) async {
-    _use();
+  Future<FileEntry?> stat({
+    required String server,
+    required String path,
+  }) async {
     final first = onStat;
     onStat = null;
     first?.call();
+    _use(server);
     if (down != null) _fail(FileErrorKind.lost, path);
     final target = links[path] ?? path;
     return _exists(target) ? _entry(target) : null;
   }
 
   @override
-  Future<void> mkdir({required String path}) async {
-    _use();
+  Future<void> mkdir({required String server, required String path}) async {
+    _use(server);
     if (_exists(path)) _fail(FileErrorKind.exists, path);
     folders.add(path);
   }
 
   @override
-  Future<void> rename({required String from, required String to}) async {
-    _use();
+  Future<void> rename({
+    required String server,
+    required String from,
+    required String to,
+  }) async {
+    _use(server);
     renamed.add((from, to));
     if (!_exists(from)) _fail(FileErrorKind.notFound, from);
     if (_exists(to)) _fail(FileErrorKind.exists, to);
@@ -301,10 +318,11 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<void> remove({
+    required String server,
     required List<String> paths,
     required FileWork work,
   }) async {
-    _use();
+    _use(server);
     removed.addAll(paths);
     await deleting?.future;
     (work as FakeWork).check();
@@ -318,13 +336,14 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<PlatformInt64> chmod({
+    required String server,
     required String path,
     required int mode,
     required bool recursive,
     bool? preserveSpecial,
     required FileWork work,
   }) async {
-    _use();
+    _use(server);
     await changing?.future;
     (work as FakeWork).check();
     return PlatformInt64Util.from(1);
@@ -332,12 +351,13 @@ class FakeServer extends Fake implements SftpBrowser {
 
   @override
   Future<List<ConflictView>> conflicts({
+    required String server,
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
     required FileWork work,
   }) async {
-    _use();
+    _use(server);
     await looking?.future;
     (work as FakeWork).check();
     return conflictList;
@@ -409,15 +429,17 @@ class SftpOpenWard extends FakeOpenWard {
   @override
   BigInt transfer({
     required SftpBrowser browser,
+    required String server,
     required TransferDirection direction,
     required List<TransferSource> sources,
     required String destDir,
     required bool interactive,
   }) {
+    final there = this.server.._use(server);
     final id = BigInt.from(++_ids);
     String nameOf(String path) =>
         path.split(Platform.pathSeparator).last.split('/').last;
-    final error = server.down;
+    final error = there.down;
     asked.add(sources);
     for (final TransferSource(path: source) in sources) {
       calls.add('${direction.name} $source');
@@ -427,9 +449,9 @@ class SftpOpenWard extends FakeOpenWard {
       if (direction == TransferDirection.upload) {
         final file = File(source);
         final text = file.existsSync() ? file.readAsStringSync() : '';
-        server.write('$destDir/$name', text);
+        there.write('$destDir/$name', text);
       } else if (Directory(destDir).existsSync()) {
-        File('$destDir/$name').writeAsStringSync(server.text(source)!);
+        File('$destDir/$name').writeAsStringSync(there.text(source)!);
       }
     }
     final count = sources.length;

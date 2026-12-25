@@ -73,6 +73,9 @@ pub enum FileErrorKind {
     Exists,
     /// The connection is gone; it may come back.
     Lost,
+    /// It came back with another server than the one that was asked, or as
+    /// another user: nothing was done.
+    Elsewhere,
     Changed,
     /// A link to nothing.
     Broken,
@@ -120,6 +123,7 @@ impl From<files::Error> for FileError {
             files::Error::Denied(p) => (FileErrorKind::Denied, p),
             files::Error::Exists(p) => (FileErrorKind::Exists, p),
             files::Error::Lost => (FileErrorKind::Lost, String::new()),
+            files::Error::Elsewhere => (FileErrorKind::Elsewhere, String::new()),
             files::Error::Changed(p) => (FileErrorKind::Changed, p),
             files::Error::Broken(p) => (FileErrorKind::Broken, p),
             files::Error::Outside(p) => (FileErrorKind::Outside, p),
@@ -419,6 +423,11 @@ impl From<JobView> for TransferView {
 }
 
 /// A tab's SFTP browser. Closing it leaves its transfers running.
+///
+/// It may come back on another server: a host is edited, or a new one takes
+/// its address. So whatever is asked of it says of which one
+/// ([`server`](Self::server)), and it is done in that one or fails
+/// ([`FileErrorKind::Elsewhere`]).
 #[frb(opaque)]
 pub struct SftpBrowser {
     pub(crate) sftp: Arc<Sftp>,
@@ -426,26 +435,39 @@ pub struct SftpBrowser {
 }
 
 impl SftpBrowser {
+    /// Which server it is on, and as whom, in no format to rely on; `None`
+    /// until it has connected. Of nothing in the vault: it answers with it
+    /// locked too.
+    #[frb(sync)]
+    pub fn server(&self) -> Option<String> {
+        self.sftp.server()
+    }
+
     /// Puts a public key in the server's `~/.ssh/authorized_keys`, as
-    /// `ssh-copy-id` does. False when it was there already.
+    /// `ssh-copy-id` does: in the server it is on. False when it was there
+    /// already.
     pub async fn install_public_key(&self, line: String) -> Result<bool> {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::async_access(&gate, async {
-            Ok(self.sftp.install_public_key(line).await?)
+            Ok(self.sftp.site().install_public_key(line).await?)
         })
         .await?
     }
 
     /// The folder the server starts in.
-    pub async fn home(&self) -> Result<String> {
+    pub async fn home(&self, server: String) -> Result<String> {
         let gate = std::sync::Arc::clone(&self.access);
-        super::security::async_access(&gate, async { Ok(self.sftp.home().await?) }).await?
+        super::security::async_access(&gate, async { Ok(self.sftp.on(&server)?.home().await?) })
+            .await?
     }
 
     /// `path` made absolute, `..` and links resolved.
-    pub async fn realpath(&self, path: String) -> Result<String> {
+    pub async fn realpath(&self, server: String, path: String) -> Result<String> {
         let gate = std::sync::Arc::clone(&self.access);
-        super::security::async_access(&gate, async { Ok(self.sftp.realpath(path).await?) }).await?
+        super::security::async_access(&gate, async {
+            Ok(self.sftp.on(&server)?.realpath(path).await?)
+        })
+        .await?
     }
 
     /// To follow and stop one of the things below that take one: each time,
@@ -459,7 +481,13 @@ impl SftpBrowser {
 
     /// What is in a folder, in no order, as it comes. An error is said in
     /// the last event: what was given before it is good.
-    pub async fn list(&self, path: String, work: &FileWork, batches: StreamSink<ListBatch>) {
+    pub async fn list(
+        &self,
+        server: String,
+        path: String,
+        work: &FileWork,
+        batches: StreamSink<ListBatch>,
+    ) {
         let batches = Arc::new(batches);
         let listed: Result<()> = async {
             let ticket = self.access.ticket()?;
@@ -467,8 +495,10 @@ impl SftpBrowser {
             let give = move |batch: Batch| {
                 gate.check(ticket).is_ok() && to.add(ListBatch::from(batch)).is_ok()
             };
-            let listed = (self.sftp).list_batches(path, Arc::clone(&work.work), give);
-            let listed = listed.await;
+            let listed = match self.sftp.on(&server) {
+                Ok(site) => site.list_batches(path, Arc::clone(&work.work), give).await,
+                Err(e) => Err(e),
+            };
             // First: locked, it stopped because of that.
             self.access.check(ticket)?;
             Ok(listed?)
@@ -482,32 +512,38 @@ impl SftpBrowser {
         });
     }
 
-    pub async fn stat(&self, path: String) -> Result<Option<FileEntry>> {
+    pub async fn stat(&self, server: String, path: String) -> Result<Option<FileEntry>> {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::async_access(&gate, async {
-            Ok(self.sftp.stat(path).await?.map(FileEntry::from))
+            Ok((self.sftp.on(&server)?.stat(path).await?).map(FileEntry::from))
         })
         .await?
     }
 
-    pub async fn mkdir(&self, path: String) -> Result<()> {
+    pub async fn mkdir(&self, server: String, path: String) -> Result<()> {
         let gate = std::sync::Arc::clone(&self.access);
-        super::security::async_access(&gate, async { Ok(self.sftp.mkdir(path).await?) }).await?
+        super::security::async_access(&gate, async {
+            Ok(self.sftp.on(&server)?.mkdir(path).await?)
+        })
+        .await?
     }
 
     /// Never over something that exists.
-    pub async fn rename(&self, from: String, to: String) -> Result<()> {
+    pub async fn rename(&self, server: String, from: String, to: String) -> Result<()> {
         let gate = std::sync::Arc::clone(&self.access);
-        super::security::async_access(&gate, async { Ok(self.sftp.rename(from, to).await?) })
-            .await?
+        super::security::async_access(&gate, async {
+            Ok(self.sftp.on(&server)?.rename(from, to).await?)
+        })
+        .await?
     }
 
     /// Files, links (not what they point to) and folders with all they
     /// hold. There is no undo.
-    pub async fn remove(&self, paths: Vec<String>, work: &FileWork) -> Result<()> {
+    pub async fn remove(&self, server: String, paths: Vec<String>, work: &FileWork) -> Result<()> {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::async_access(&gate, async {
-            Ok(self.sftp.remove_all(paths, Arc::clone(&work.work)).await?)
+            let site = self.sftp.on(&server)?;
+            Ok(site.remove_all(paths, Arc::clone(&work.work)).await?)
         })
         .await?
     }
@@ -516,6 +552,7 @@ impl SftpBrowser {
     /// how many entries changed.
     pub async fn chmod(
         &self,
+        server: String,
         path: String,
         mode: u32,
         recursive: bool,
@@ -526,9 +563,8 @@ impl SftpBrowser {
         super::security::async_access(&gate, async {
             let (preserve_special, work) =
                 (preserve_special.unwrap_or(false), Arc::clone(&work.work));
-            let changed = self
-                .sftp
-                .chmod_all(path, mode, recursive, preserve_special, work);
+            let site = self.sftp.on(&server)?;
+            let changed = site.chmod_all(path, mode, recursive, preserve_special, work);
             Ok(changed.await? as i64)
         })
         .await?
@@ -538,6 +574,7 @@ impl SftpBrowser {
     /// Stopped, it fails: it does not know.
     pub async fn conflicts(
         &self,
+        server: String,
         direction: TransferDirection,
         sources: Vec<String>,
         dest_dir: String,
@@ -545,8 +582,8 @@ impl SftpBrowser {
     ) -> Result<Vec<ConflictView>> {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::async_access(&gate, async {
-            let found = self
-                .sftp
+            let site = self.sftp.on(&server)?;
+            let found = site
                 .conflicts(direction.into(), sources, dest_dir, Arc::clone(&work.work))
                 .await?;
             Ok(found.into_iter().map(ConflictView::from).collect())
@@ -612,18 +649,17 @@ pub fn local_chmod(
 pub(crate) fn transfer(
     app: &App,
     browser: &SftpBrowser,
+    server: &str,
     direction: TransferDirection,
     sources: Vec<TransferSource>,
     dest_dir: String,
     interactive: bool,
-) -> u64 {
-    app.transfer(
-        &browser.sftp,
-        Request {
-            direction: direction.into(),
-            sources: sources.into_iter().map(Source::from).collect(),
-            dest_dir,
-            interactive,
-        },
-    )
+) -> Result<u64> {
+    let request = Request {
+        direction: direction.into(),
+        sources: sources.into_iter().map(Source::from).collect(),
+        dest_dir,
+        interactive,
+    };
+    Ok(app.transfer(&browser.sftp.on(server)?, request))
 }

@@ -613,9 +613,11 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Queues a copy of `sources` over `browser`'s connection, as one
   /// transfer; returns its id, which is that of another if that one copies
   /// them already. It goes on if the browser closes. 0 if there are none, or
-  /// the vault is locked.
+  /// the vault is locked. Fails if the browser is not on `server`
+  /// ([`SftpBrowser::server`]).
   BigInt transfer({
     required SftpBrowser browser,
+    required String server,
     required TransferDirection direction,
     required List<TransferSource> sources,
     required String destDir,

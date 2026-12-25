@@ -107,16 +107,22 @@ class LocalFileSystem implements FileSystem {
   )).toInt();
 }
 
+/// The files of one server. The browser may come back on another one, or as
+/// somebody else: by then all that is asked here fails, and is done nowhere
+/// ([FileErrorKind.elsewhere]).
 class RemoteFileSystem implements FileSystem {
-  const RemoteFileSystem(this.browser);
+  const RemoteFileSystem(this.browser, this.server);
 
   final SftpBrowser browser;
+
+  /// As [SftpBrowser.server] says it; empty, none yet.
+  final String server;
 
   @override
   p.Context get paths => p.posix;
 
   @override
-  Future<String> home() => browser.home();
+  Future<String> home() => browser.home(server: server);
 
   @override
   Stream<Listed> list(String dir) {
@@ -128,7 +134,7 @@ class RemoteFileSystem implements FileSystem {
         work = browser.work();
         var over = false;
         from = browser
-            .list(path: dir, work: work)
+            .list(server: server, path: dir, work: work)
             .listen(
               (batch) {
                 if (batch.entries.isNotEmpty) {
@@ -159,20 +165,21 @@ class RemoteFileSystem implements FileSystem {
   }
 
   @override
-  Future<FileEntry?> stat(String path) => browser.stat(path: path);
+  Future<FileEntry?> stat(String path) =>
+      browser.stat(server: server, path: path);
 
   @override
-  Future<void> mkdir(String path) => browser.mkdir(path: path);
+  Future<void> mkdir(String path) => browser.mkdir(server: server, path: path);
 
   @override
   Future<void> rename(String from, String to) =>
-      browser.rename(from: from, to: to);
+      browser.rename(server: server, from: from, to: to);
 
   @override
   Future<void> remove(List<String> paths, {FileTask? task}) => withWork(
     browser,
     task,
-    (work) => browser.remove(paths: paths, work: work),
+    (work) => browser.remove(server: server, paths: paths, work: work),
   );
 
   @override
@@ -186,6 +193,7 @@ class RemoteFileSystem implements FileSystem {
     browser,
     task,
     (work) => browser.chmod(
+      server: server,
       path: path,
       mode: mode,
       recursive: recursive,
@@ -195,10 +203,20 @@ class RemoteFileSystem implements FileSystem {
   )).toInt();
 }
 
-/// The tab came back on another server, or as somebody else, while something
-/// was being asked about the one it was on: that was not done.
-class ServerChanged implements Exception {
-  const ServerChanged();
+/// A folder, and whose files it is among. What is done with what was on view
+/// takes this and not only its path: by the time it is done, the tab may be on
+/// another server, where the same path is something else.
+typedef Folder = ({FileSystem fs, String path});
+
+extension FolderFiles on Folder {
+  /// The path of `name`, in it.
+  String at(String name) => fs.paths.join(path, name);
+
+  /// The server it is on; null, it is of this computer.
+  String? get server => switch (fs) {
+    RemoteFileSystem(:final server) => server,
+    _ => null,
+  };
 }
 
 enum SortBy { name, size, modified }
@@ -304,13 +322,19 @@ class _Listing {
 /// One side of the browser: where it is, what is there, what is selected
 /// and how it is shown.
 class FilePane extends ChangeNotifier {
-  FilePane(this.side, this.fs);
+  FilePane(this.side, this._fs);
 
   final Side side;
-  final FileSystem fs;
+
+  /// Those of what is on view, always.
+  FileSystem get fs => _fs;
+  FileSystem _fs;
 
   /// The folder shown; empty until the first listing.
   String path = '';
+
+  /// The same, to do something in it.
+  Folder get folder => (fs: fs, path: path);
 
   /// The home folder, shown as `~`.
   String? homePath;
@@ -475,6 +499,23 @@ class FilePane extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// It is the side of `other` from now on. Nothing of the one before stays on
+  /// view: it is not there.
+  void moveTo(FileSystem other) {
+    _leave();
+    _fs = other;
+    path = '';
+    homePath = null;
+    entries = const [];
+    selected.clear();
+    cursor = _anchor = _pressed = _wanted = null;
+    filter = '';
+    error = _why = null;
+    _unfollowed = const {};
+    loading = partial = _stale = false;
+    _notify();
+  }
+
   /// Shows the home folder. Where it is has to be asked, and that too may
   /// come late: what was opened meanwhile stays.
   Future<void> goHome() async {
@@ -484,7 +525,9 @@ class FilePane extends ChangeNotifier {
     error = null;
     _notify();
     try {
-      final home = homePath = await fs.home();
+      final from = fs;
+      final home = await from.home();
+      if (identical(from, fs)) homePath = home;
       if (asked == _opening && !_disposed) await open(home);
     } on FileError catch (e) {
       if (asked == _opening) error = e;

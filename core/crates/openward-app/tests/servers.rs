@@ -1409,7 +1409,7 @@ fn sftp_goes_over_the_terminal_connection() {
     };
     assert_eq!(stages, [openward_app::events::Stage::OpeningSftp]);
     assert_eq!(connected.fingerprint, terminal.fingerprint);
-    let home = block_on(sftp.home()).unwrap();
+    let home = block_on(sftp.site().home()).unwrap();
     assert_eq!(home, "/home/demo");
 
     // The terminal ends; the browser keeps the connection.
@@ -1420,7 +1420,7 @@ fn sftp_goes_over_the_terminal_connection() {
         }
     }
     drop(term);
-    let names: Vec<String> = block_on(sftp.list(home))
+    let names: Vec<String> = block_on(sftp.site().list(home))
         .unwrap()
         .into_iter()
         .map(|e| e.name)
@@ -1468,10 +1468,10 @@ fn a_public_key_put_on_the_server_then_used() {
     let line = key.public_key().to_openssh().unwrap();
     let extra = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
     let injected = format!("{line}\n{}", extra.public_key().to_openssh().unwrap());
-    let refused = block_on(sftp.install_public_key(injected));
+    let refused = block_on(sftp.site().install_public_key(injected));
     let after_refusal = block_on(remote.read_small(file, 1 << 20)).unwrap();
-    let added = block_on(sftp.install_public_key(line.clone()));
-    let again = block_on(sftp.install_public_key(line));
+    let added = block_on(sftp.site().install_public_key(line.clone()));
+    let again = block_on(sftp.site().install_public_key(line));
 
     let with_key = f.host(
         "with-new-key",
@@ -1525,14 +1525,14 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     let (sftp, events) = f.sftp(host, |_| Answer::Cancel);
     outcome(&events).0.unwrap();
     let dir = format!("/home/demo/ow-app-sftp-{}", std::process::id());
-    block_on(sftp.remove(vec![dir.clone()])).unwrap();
-    block_on(sftp.mkdir(dir.clone())).unwrap();
+    block_on(sftp.site().remove(vec![dir.clone()])).unwrap();
+    block_on(sftp.site().mkdir(dir.clone())).unwrap();
 
     let local = tempfile::tempdir().unwrap();
     let file = local.path().join("data.bin");
     std::fs::write(&file, vec![7u8; 5 << 20]).unwrap();
     let id = f.app.transfer(
-        &sftp,
+        &sftp.site(),
         Request::one(
             Direction::Upload,
             file.display().to_string(),
@@ -1605,8 +1605,8 @@ impl BigCopy {
         let (sftp, files) = f.sftp(host, |_| Answer::Cancel);
         outcome(&files).0.unwrap();
         let dir = format!("/home/demo/ow-app-{name}-{}", std::process::id());
-        block_on(sftp.remove(vec![dir.clone()])).unwrap();
-        block_on(sftp.mkdir(dir.clone())).unwrap();
+        block_on(sftp.site().remove(vec![dir.clone()])).unwrap();
+        block_on(sftp.site().mkdir(dir.clone())).unwrap();
         let local = tempfile::tempdir().unwrap();
         let file = local.path().join("big.bin");
         (std::fs::File::create(&file).unwrap())
@@ -1614,7 +1614,7 @@ impl BigCopy {
             .unwrap();
         let source = file.display().to_string();
         let request = Request::one(Direction::Upload, source, dir.clone(), OnConflict::Unasked);
-        let id = f.app.transfer(&sftp, request);
+        let id = f.app.transfer(&sftp.site(), request);
         let copy = Self {
             sftp: Some(sftp),
             host,
@@ -1662,9 +1662,9 @@ impl BigCopy {
         use openward_app::files::JobState;
         let done = self.until(f, "done", |j| j.state == JobState::Done);
         assert_eq!((done.done, done.uncopied), (BIG, 0));
-        let copied = block_on(sftp.stat(format!("{}/big.bin", self.dir)));
+        let copied = block_on(sftp.site().stat(format!("{}/big.bin", self.dir)));
         assert_eq!(copied.unwrap().unwrap().size, BIG);
-        block_on(sftp.remove(vec![self.dir.clone()])).unwrap();
+        block_on(sftp.site().remove(vec![self.dir.clone()])).unwrap();
     }
 }
 
@@ -1726,6 +1726,7 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
     let copy = BigCopy::start(&f, "edited");
     let sftp = copy.sftp.as_ref().unwrap();
     let link = sftp.link();
+    let first = sftp.server().unwrap();
     // It would find where to go there too.
     let other = f.host(
         "other",
@@ -1740,8 +1741,8 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
     );
     let (there, files) = f.sftp(other, |_| Answer::Cancel);
     outcome(&files).0.unwrap();
-    block_on(there.remove(vec![copy.dir.clone()])).unwrap();
-    block_on(there.mkdir(copy.dir.clone())).unwrap();
+    block_on(there.site().remove(vec![copy.dir.clone()])).unwrap();
+    block_on(there.site().mkdir(copy.dir.clone())).unwrap();
 
     let edit = |port| {
         let mut vault = f.app.vault();
@@ -1758,8 +1759,8 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
     let made = format!("{}/made", copy.dir);
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
-        let went = block_on(sftp.mkdir(made.clone()));
-        if block_on(there.stat(made.clone())).unwrap().is_some() {
+        let went = block_on(sftp.site().mkdir(made.clone()));
+        if block_on(there.site().stat(made.clone())).unwrap().is_some() {
             break;
         }
         assert!(Instant::now() < deadline, "the tab is not back: {went:?}");
@@ -1773,10 +1774,12 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
         (JobState::Failed, Some(Error::Lost), Some(Wait::Browser))
     );
     let names = || -> Vec<String> {
-        let entries = block_on(there.list(copy.dir.clone())).unwrap();
+        let entries = block_on(there.site().list(copy.dir.clone())).unwrap();
         entries.into_iter().map(|e| e.name).collect()
     };
     assert_eq!(names(), ["made"]);
+    // Nor is what was on view of the first one deleted here.
+    assert_eq!(sftp.on(&first).err(), Some(Error::Elsewhere));
     // What is asked for now is for the server there is now.
     let local = tempfile::tempdir().unwrap();
     let file = local.path().join("now.txt");
@@ -1784,18 +1787,18 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
     let source = file.display().to_string();
     let dest = made.clone();
     let id = (f.app).transfer(
-        sftp,
+        &sftp.site(),
         Request::one(Direction::Upload, source, dest, OnConflict::Unasked),
     );
     let done = block_on(f.app.transfers().wait(id)).unwrap();
     assert_eq!(done.state, JobState::Done, "{:?}", done.error);
-    let now = block_on(there.stat(format!("{made}/now.txt"))).unwrap();
+    let now = block_on(there.site().stat(format!("{made}/now.txt"))).unwrap();
     assert_eq!(now.unwrap().size, 3);
     assert_eq!(
         copy.until(&f, "as it was", |_| true).state,
         JobState::Failed
     );
-    block_on(there.remove(vec![copy.dir.clone()])).unwrap();
+    block_on(there.site().remove(vec![copy.dir.clone()])).unwrap();
 
     // The first server is back in its place, and so is what was left on it.
     edit(BASTION);
@@ -2405,7 +2408,10 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     }
-    let added = block_on(sftp.install_public_key(key.public_key().to_openssh().unwrap()));
+    let added = block_on(
+        sftp.site()
+            .install_public_key(key.public_key().to_openssh().unwrap()),
+    );
 
     let with_key = f.host(
         "with-security-key",

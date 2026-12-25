@@ -369,19 +369,16 @@ class _ConflictDialogState extends State<_ConflictDialog> {
 typedef PermissionsDone = ({int changed, bool stopped});
 
 /// The permission bits of `entry`, to change; for a folder, also of what
-/// it holds. Null if nothing changed. `check` fails with [ServerChanged] if
-/// by the time they are applied `entry` is not what is at `path`.
+/// it holds. Null if nothing changed.
 Future<PermissionsDone?> showPermissions(
   BuildContext context, {
   required FileEntry entry,
   required String path,
   required FileSystem fs,
-  void Function()? check,
 }) {
   return showDialog<PermissionsDone>(
     context: context,
-    builder: (_) =>
-        _PermissionsDialog(entry: entry, path: path, fs: fs, check: check),
+    builder: (_) => _PermissionsDialog(entry: entry, path: path, fs: fs),
   );
 }
 
@@ -390,13 +387,11 @@ class _PermissionsDialog extends StatefulWidget {
     required this.entry,
     required this.path,
     required this.fs,
-    required this.check,
   });
 
   final FileEntry entry;
   final String path;
   final FileSystem fs;
-  final void Function()? check;
 
   @override
   State<_PermissionsDialog> createState() => _PermissionsDialogState();
@@ -484,7 +479,6 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       _cause = null;
     });
     try {
-      widget.check?.call();
       final changed = await widget.fs.chmod(
         widget.path,
         _mode,
@@ -493,12 +487,6 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
         task: task,
       );
       _close((changed: changed, stopped: false));
-    } on ServerChanged {
-      if (!mounted) return;
-      setState(() {
-        _task = null;
-        _error = context.l10n.connectionElsewhere;
-      });
     } on FileError catch (e) {
       if (!mounted) return;
       if (e.kind == FileErrorKind.cancelled) return _close(_stopped);
@@ -913,6 +901,7 @@ String fileErrorText(AppLocalizations l, FileError e) {
     FileErrorKind.denied => l.fileDenied(path),
     FileErrorKind.exists => l.fileExists(path),
     FileErrorKind.lost => l.fileLost,
+    FileErrorKind.elsewhere => l.connectionElsewhere,
     FileErrorKind.changed => l.fileChanged(path),
     FileErrorKind.broken => l.fileBroken(path),
     FileErrorKind.outside => l.fileOutside(path),

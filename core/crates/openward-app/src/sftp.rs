@@ -9,6 +9,11 @@
 //! host. Only on the same server and as the same person: with the host edited
 //! meanwhile, or another key on the server, they stay where they were, and the
 //! browser takes another link.
+//!
+//! So a browser may be on another server from one moment to the next, before
+//! whoever looks at it is told. What the user answers is about what was on
+//! view, and says of which server that was ([`Sftp::on`]): it is done there or
+//! not at all.
 
 use std::any::Any;
 use std::future::Future;
@@ -22,7 +27,7 @@ use tokio::task::JoinHandle;
 
 use crate::alive::{self, Timing};
 use crate::connect::{self, Ctx, lock};
-use crate::events::{Event, Failure, Stage};
+use crate::events::{Connected, Event, Failure, Stage};
 use crate::live::Live;
 use crate::plan::{Plan, ReuseProfile};
 use crate::reconnect::{Ended, Reconnect};
@@ -83,20 +88,20 @@ impl Links {
         link
     }
 
-    /// The link of `profile` for the server whose key is `key`: `link`, if it
-    /// has not reached another one before.
-    fn of_server(&self, profile: ReuseProfile, link: &Arc<Link>, key: &str) -> Arc<Link> {
-        if link.is_of(key) {
+    /// The link of `profile` for `server`: `link`, if it has not reached
+    /// another one before.
+    fn of_server(&self, profile: ReuseProfile, link: &Arc<Link>, server: &str) -> Arc<Link> {
+        if link.is_of(server) {
             return Arc::clone(link);
         }
         let mut links = lock(&self.0);
         let known = (links.iter())
             .filter(|(theirs, _)| *theirs == profile)
             .filter_map(|(_, link)| link.upgrade())
-            .find(|link| link.is_of(key));
+            .find(|link| link.is_of(server));
         known.unwrap_or_else(|| {
             let link = Link::new(link.label());
-            link.is_of(key);
+            link.is_of(server);
             links.push((profile, Arc::downgrade(&link)));
             link
         })
@@ -151,8 +156,65 @@ impl Sftp {
         Arc::clone(&lock(&self.link))
     }
 
+    /// Which server it is on, and as whom; `None` until it has connected.
+    pub fn server(&self) -> Option<String> {
+        self.link().server().map(str::to_owned)
+    }
+
+    /// The server it is on now, whichever it is.
+    pub fn site(&self) -> Site {
+        Site {
+            runtime: self.runtime.clone(),
+            link: self.link(),
+        }
+    }
+
+    /// `server`, if it is the one it is on: [`server`](Self::server) said so
+    /// before, and it may be on another by now.
+    pub fn on(&self, server: &str) -> Result<Site, SftpError> {
+        let site = self.site();
+        match site.link.server() {
+            Some(its) if its == server => Ok(site),
+            Some(_) => Err(SftpError::Elsewhere),
+            // Which one it will be is not known.
+            None => Err(SftpError::Lost),
+        }
+    }
+
+    pub(crate) fn set_task(&self, task: JoinHandle<()>) {
+        if let Some(old) = lock(&self.task).replace(task) {
+            old.abort();
+        }
+    }
+
+    /// Stops connecting or watching. Transfers on its link go on.
+    pub fn close(&self) {
+        if let Some(task) = lock(&self.task).take() {
+            task.abort();
+        }
+    }
+}
+
+impl Drop for Sftp {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// One server, as one person: what is asked of it is asked there, wherever the
+/// browser it came from goes meanwhile.
+pub struct Site {
+    runtime: Handle,
+    link: Arc<Link>,
+}
+
+impl Site {
+    pub(crate) fn link(&self) -> Arc<Link> {
+        Arc::clone(&self.link)
+    }
+
     fn remote(&self) -> Result<Arc<Remote>, SftpError> {
-        self.link().get().ok_or(SftpError::Lost)
+        self.link.get().ok_or(SftpError::Lost)
     }
 
     /// Runs `f` on the app's runtime, where SFTP lives, from any caller.
@@ -284,25 +346,11 @@ impl Sftp {
         })
         .await
     }
-
-    pub(crate) fn set_task(&self, task: JoinHandle<()>) {
-        if let Some(old) = lock(&self.task).replace(task) {
-            old.abort();
-        }
-    }
-
-    /// Stops connecting or watching. Transfers on its link go on.
-    pub fn close(&self) {
-        if let Some(task) = lock(&self.task).take() {
-            task.abort();
-        }
-    }
 }
 
-impl Drop for Sftp {
-    fn drop(&mut self) {
-        self.close();
-    }
+/// What tells a server, and whoever is on it, from any other.
+fn who_and_where(to: &Connected) -> String {
+    format!("{:?}", (&to.user, &to.host, to.port, &to.fingerprint))
 }
 
 /// Connects `sftp`, which is at `place`, by `plan`, made with that access to
@@ -386,8 +434,8 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
         Err(e) => return (Some(Failure::Other(format!("starting SFTP: {e}"))), false),
     };
     let keep: Arc<dyn Any + Send + Sync> = live.clone();
-    let key = &live.connected.fingerprint;
-    place.move_to((place.links).of_server(plan.reuse_profile(), &place.link, key));
+    let server = who_and_where(&live.connected);
+    place.move_to((place.links).of_server(plan.reuse_profile(), &place.link, &server));
     let link = &place.link;
     link.set_kept(remote, Arc::clone(&keep), another(&live));
     ctx.transfers.link_is_back(link);
@@ -450,8 +498,8 @@ mod tests {
         let mut place = Place::new(&sftp, Arc::clone(&links), Link::new("web"));
         let first = sftp.link();
         lock(&links.0).push((profile(), Arc::downgrade(&first)));
-        let mut connects = |key: &str| {
-            place.move_to((place.links).of_server(profile(), &place.link, key));
+        let mut connects = |server: &str| {
+            place.move_to((place.links).of_server(profile(), &place.link, server));
             assert!(Arc::ptr_eq(&place.link, &sftp.link()));
             sftp.link()
         };
@@ -463,5 +511,65 @@ mod tests {
         assert!(Arc::ptr_eq(&connects("one"), &first), "it is back");
         assert!(Arc::ptr_eq(&connects("another"), &second));
         assert_eq!(lock(&links.0).len(), 2);
+    }
+
+    /// What was asked about one server is not done on another (enlaces-1..3),
+    /// and is once the first is back (panel-1).
+    #[tokio::test]
+    async fn what_is_said_of_a_server_is_for_that_one() {
+        let links = Arc::new(Links::default());
+        let sftp = Sftp::new(Handle::current());
+        let mut place = Place::new(&sftp, Arc::clone(&links), Link::new("web"));
+        let first = sftp.link();
+        lock(&links.0).push((ReuseProfile::default(), Arc::downgrade(&first)));
+        let of = |server: &str| sftp.on(server).map(|site| site.link());
+        assert_eq!(sftp.server(), None);
+        assert_eq!(of("one").err(), Some(SftpError::Lost), "not known yet");
+        let mut connects = |server: &str| {
+            let profile = ReuseProfile::default();
+            place.move_to((place.links).of_server(profile, &place.link, server));
+        };
+        connects("one");
+        assert_eq!(sftp.server().as_deref(), Some("one"));
+        assert!(Arc::ptr_eq(&of("one").unwrap(), &first));
+        let before = sftp.site();
+        connects("another");
+        assert_eq!(of("one").err(), Some(SftpError::Elsewhere));
+        assert!(!Arc::ptr_eq(&of("another").unwrap(), &first));
+        assert!(Arc::ptr_eq(&before.link(), &first), "it stays there");
+        connects("one");
+        assert!(Arc::ptr_eq(&of("one").unwrap(), &first));
+        assert_eq!(of("another").err(), Some(SftpError::Elsewhere));
+    }
+
+    #[test]
+    fn a_server_is_told_by_its_key_its_place_and_who_goes_in() {
+        let to = |user: &str, host: &str, port, key: &str| {
+            who_and_where(&Connected {
+                user: Some(user.into()),
+                protocol: crate::events::Protocol::Ssh,
+                mosh: false,
+                host: host.into(),
+                port,
+                kex: String::new(),
+                post_quantum: true,
+                cipher: String::new(),
+                host_key_algorithm: String::new(),
+                fingerprint: key.into(),
+                trust: crate::events::Trust::Known,
+                hops: 1,
+                connect_ms: 0.0,
+            })
+        };
+        let one = to("demo", "web", 22, "SHA256:x");
+        assert_eq!(one, to("demo", "web", 22, "SHA256:x"));
+        for other in [
+            to("root", "web", 22, "SHA256:x"),
+            to("demo", "db", 22, "SHA256:x"),
+            to("demo", "web", 2222, "SHA256:x"),
+            to("demo", "web", 22, "SHA256:y"),
+        ] {
+            assert_ne!(one, other);
+        }
     }
 }

@@ -188,7 +188,7 @@ void main() {
       expect(app.hosts(), isEmpty);
       expect(terminal.screenText(), isEmpty);
       final listed = await browser
-          .list(path: '/', work: browser.work())
+          .list(server: '', path: '/', work: browser.work())
           .toList();
       expect(listed.single.entries, isEmpty);
       expect(listed.single.error?.kind, FileErrorKind.locked);

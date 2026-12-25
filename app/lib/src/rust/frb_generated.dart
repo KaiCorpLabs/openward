@@ -85,7 +85,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 773432774;
+  int get rustContentHash => 1090881644;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -782,6 +782,7 @@ abstract class RustLibApi extends BaseApi {
   BigInt crateApiAppOpenWardTransfer({
     required OpenWard that,
     required SftpBrowser browser,
+    required String server,
     required TransferDirection direction,
     required List<TransferSource> sources,
     required String destDir,
@@ -898,6 +899,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<PlatformInt64> crateApiSftpSftpBrowserChmod({
     required SftpBrowser that,
+    required String server,
     required String path,
     required int mode,
     required bool recursive,
@@ -909,13 +911,17 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<ConflictView>> crateApiSftpSftpBrowserConflicts({
     required SftpBrowser that,
+    required String server,
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
     required FileWork work,
   });
 
-  Future<String> crateApiSftpSftpBrowserHome({required SftpBrowser that});
+  Future<String> crateApiSftpSftpBrowserHome({
+    required SftpBrowser that,
+    required String server,
+  });
 
   Future<bool> crateApiSftpSftpBrowserInstallPublicKey({
     required SftpBrowser that,
@@ -924,34 +930,42 @@ abstract class RustLibApi extends BaseApi {
 
   Stream<ListBatch> crateApiSftpSftpBrowserList({
     required SftpBrowser that,
+    required String server,
     required String path,
     required FileWork work,
   });
 
   Future<void> crateApiSftpSftpBrowserMkdir({
     required SftpBrowser that,
+    required String server,
     required String path,
   });
 
   Future<String> crateApiSftpSftpBrowserRealpath({
     required SftpBrowser that,
+    required String server,
     required String path,
   });
 
   Future<void> crateApiSftpSftpBrowserRemove({
     required SftpBrowser that,
+    required String server,
     required List<String> paths,
     required FileWork work,
   });
 
   Future<void> crateApiSftpSftpBrowserRename({
     required SftpBrowser that,
+    required String server,
     required String from,
     required String to,
   });
 
+  String? crateApiSftpSftpBrowserServer({required SftpBrowser that});
+
   Future<FileEntry?> crateApiSftpSftpBrowserStat({
     required SftpBrowser that,
+    required String server,
     required String path,
   });
 
@@ -6667,6 +6681,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt crateApiAppOpenWardTransfer({
     required OpenWard that,
     required SftpBrowser browser,
+    required String server,
     required TransferDirection direction,
     required List<TransferSource> sources,
     required String destDir,
@@ -6684,6 +6699,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             browser,
             serializer,
           );
+          sse_encode_String(server, serializer);
           sse_encode_transfer_direction(direction, serializer);
           sse_encode_list_transfer_source(sources, serializer);
           sse_encode_String(destDir, serializer);
@@ -6696,10 +6712,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: null,
+          decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiAppOpenWardTransferConstMeta,
-        argValues: [that, browser, direction, sources, destDir, interactive],
+        argValues: [
+          that,
+          browser,
+          server,
+          direction,
+          sources,
+          destDir,
+          interactive,
+        ],
         apiImpl: this,
       ),
     );
@@ -6711,6 +6735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: [
           "that",
           "browser",
+          "server",
           "direction",
           "sources",
           "destDir",
@@ -7690,6 +7715,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<PlatformInt64> crateApiSftpSftpBrowserChmod({
     required SftpBrowser that,
+    required String server,
     required String path,
     required int mode,
     required bool recursive,
@@ -7704,6 +7730,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(server, serializer);
           sse_encode_String(path, serializer);
           sse_encode_u_32(mode, serializer);
           sse_encode_bool(recursive, serializer);
@@ -7724,7 +7751,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserChmodConstMeta,
-        argValues: [that, path, mode, recursive, preserveSpecial, work],
+        argValues: [that, server, path, mode, recursive, preserveSpecial, work],
         apiImpl: this,
       ),
     );
@@ -7735,6 +7762,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "SftpBrowser_chmod",
         argNames: [
           "that",
+          "server",
           "path",
           "mode",
           "recursive",
@@ -7776,6 +7804,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<List<ConflictView>> crateApiSftpSftpBrowserConflicts({
     required SftpBrowser that,
+    required String server,
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
@@ -7789,6 +7818,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(server, serializer);
           sse_encode_transfer_direction(direction, serializer);
           sse_encode_list_String(sources, serializer);
           sse_encode_String(destDir, serializer);
@@ -7808,7 +7838,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserConflictsConstMeta,
-        argValues: [that, direction, sources, destDir, work],
+        argValues: [that, server, direction, sources, destDir, work],
         apiImpl: this,
       ),
     );
@@ -7817,11 +7847,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSftpSftpBrowserConflictsConstMeta =>
       const TaskConstMeta(
         debugName: "SftpBrowser_conflicts",
-        argNames: ["that", "direction", "sources", "destDir", "work"],
+        argNames: ["that", "server", "direction", "sources", "destDir", "work"],
       );
 
   @override
-  Future<String> crateApiSftpSftpBrowserHome({required SftpBrowser that}) {
+  Future<String> crateApiSftpSftpBrowserHome({
+    required SftpBrowser that,
+    required String server,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7830,6 +7863,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(server, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -7842,14 +7876,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserHomeConstMeta,
-        argValues: [that],
+        argValues: [that, server],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiSftpSftpBrowserHomeConstMeta =>
-      const TaskConstMeta(debugName: "SftpBrowser_home", argNames: ["that"]);
+      const TaskConstMeta(
+        debugName: "SftpBrowser_home",
+        argNames: ["that", "server"],
+      );
 
   @override
   Future<bool> crateApiSftpSftpBrowserInstallPublicKey({
@@ -7892,6 +7929,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Stream<ListBatch> crateApiSftpSftpBrowserList({
     required SftpBrowser that,
+    required String server,
     required String path,
     required FileWork work,
   }) {
@@ -7905,6 +7943,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               that,
               serializer,
             );
+            sse_encode_String(server, serializer);
             sse_encode_String(path, serializer);
             sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
               work,
@@ -7923,7 +7962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeErrorData: null,
           ),
           constMeta: kCrateApiSftpSftpBrowserListConstMeta,
-          argValues: [that, path, work, batches],
+          argValues: [that, server, path, work, batches],
           apiImpl: this,
         ),
       ),
@@ -7934,12 +7973,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSftpSftpBrowserListConstMeta =>
       const TaskConstMeta(
         debugName: "SftpBrowser_list",
-        argNames: ["that", "path", "work", "batches"],
+        argNames: ["that", "server", "path", "work", "batches"],
       );
 
   @override
   Future<void> crateApiSftpSftpBrowserMkdir({
     required SftpBrowser that,
+    required String server,
     required String path,
   }) {
     return handler.executeNormal(
@@ -7950,6 +7990,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(server, serializer);
           sse_encode_String(path, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -7963,7 +8004,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserMkdirConstMeta,
-        argValues: [that, path],
+        argValues: [that, server, path],
         apiImpl: this,
       ),
     );
@@ -7972,12 +8013,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSftpSftpBrowserMkdirConstMeta =>
       const TaskConstMeta(
         debugName: "SftpBrowser_mkdir",
-        argNames: ["that", "path"],
+        argNames: ["that", "server", "path"],
       );
 
   @override
   Future<String> crateApiSftpSftpBrowserRealpath({
     required SftpBrowser that,
+    required String server,
     required String path,
   }) {
     return handler.executeNormal(
@@ -7988,6 +8030,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(server, serializer);
           sse_encode_String(path, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -8001,7 +8044,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserRealpathConstMeta,
-        argValues: [that, path],
+        argValues: [that, server, path],
         apiImpl: this,
       ),
     );
@@ -8010,12 +8053,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSftpSftpBrowserRealpathConstMeta =>
       const TaskConstMeta(
         debugName: "SftpBrowser_realpath",
-        argNames: ["that", "path"],
+        argNames: ["that", "server", "path"],
       );
 
   @override
   Future<void> crateApiSftpSftpBrowserRemove({
     required SftpBrowser that,
+    required String server,
     required List<String> paths,
     required FileWork work,
   }) {
@@ -8027,6 +8071,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(server, serializer);
           sse_encode_list_String(paths, serializer);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
             work,
@@ -8044,7 +8089,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserRemoveConstMeta,
-        argValues: [that, paths, work],
+        argValues: [that, server, paths, work],
         apiImpl: this,
       ),
     );
@@ -8053,12 +8098,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSftpSftpBrowserRemoveConstMeta =>
       const TaskConstMeta(
         debugName: "SftpBrowser_remove",
-        argNames: ["that", "paths", "work"],
+        argNames: ["that", "server", "paths", "work"],
       );
 
   @override
   Future<void> crateApiSftpSftpBrowserRename({
     required SftpBrowser that,
+    required String server,
     required String from,
     required String to,
   }) {
@@ -8070,6 +8116,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(server, serializer);
           sse_encode_String(from, serializer);
           sse_encode_String(to, serializer);
           pdeCallFfi(
@@ -8084,7 +8131,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserRenameConstMeta,
-        argValues: [that, from, to],
+        argValues: [that, server, from, to],
         apiImpl: this,
       ),
     );
@@ -8093,12 +8140,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSftpSftpBrowserRenameConstMeta =>
       const TaskConstMeta(
         debugName: "SftpBrowser_rename",
-        argNames: ["that", "from", "to"],
+        argNames: ["that", "server", "from", "to"],
       );
+
+  @override
+  String? crateApiSftpSftpBrowserServer({required SftpBrowser that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 186,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSftpSftpBrowserServerConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSftpSftpBrowserServerConstMeta =>
+      const TaskConstMeta(debugName: "SftpBrowser_server", argNames: ["that"]);
 
   @override
   Future<FileEntry?> crateApiSftpSftpBrowserStat({
     required SftpBrowser that,
+    required String server,
     required String path,
   }) {
     return handler.executeNormal(
@@ -8109,11 +8187,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(server, serializer);
           sse_encode_String(path, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 186,
+            funcId: 187,
             port: port_,
           );
         },
@@ -8122,7 +8201,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserStatConstMeta,
-        argValues: [that, path],
+        argValues: [that, server, path],
         apiImpl: this,
       ),
     );
@@ -8131,7 +8210,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSftpSftpBrowserStatConstMeta =>
       const TaskConstMeta(
         debugName: "SftpBrowser_stat",
-        argNames: ["that", "path"],
+        argNames: ["that", "server", "path"],
       );
 
   @override
@@ -8147,7 +8226,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 187,
+            funcId: 188,
           )!;
         },
         codec: SseCodec(
@@ -8180,7 +8259,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 188,
+            funcId: 189,
           )!;
         },
         codec: SseCodec(
@@ -8215,7 +8294,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 189,
+            funcId: 190,
           )!;
         },
         codec: SseCodec(
@@ -8248,7 +8327,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 190,
+            funcId: 191,
           )!;
         },
         codec: SseCodec(
@@ -8283,7 +8362,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 191,
+            funcId: 192,
             port: port_,
           );
         },
@@ -8319,7 +8398,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 192,
+            funcId: 193,
           )!;
         },
         codec: SseCodec(
@@ -8354,7 +8433,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 193,
+            funcId: 194,
           )!;
         },
         codec: SseCodec(
@@ -8389,7 +8468,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 194,
+            funcId: 195,
             port: port_,
           );
         },
@@ -8426,7 +8505,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 195,
+            funcId: 196,
             port: port_,
           );
         },
@@ -8462,7 +8541,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 196,
+            funcId: 197,
           )!;
         },
         codec: SseCodec(
@@ -8499,7 +8578,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 197,
+            funcId: 198,
           )!;
         },
         codec: SseCodec(
@@ -8544,7 +8623,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 198,
+            funcId: 199,
           )!;
         },
         codec: SseCodec(
@@ -8583,7 +8662,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 199,
+            funcId: 200,
           )!;
         },
         codec: SseCodec(
@@ -8620,7 +8699,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 200,
+            funcId: 201,
           )!;
         },
         codec: SseCodec(
@@ -8655,7 +8734,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 201,
+            funcId: 202,
           )!;
         },
         codec: SseCodec(
@@ -8692,7 +8771,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 202,
+            funcId: 203,
           )!;
         },
         codec: SseCodec(
@@ -8731,7 +8810,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 203,
+            funcId: 204,
           )!;
         },
         codec: SseCodec(
@@ -8768,7 +8847,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 204,
+            funcId: 205,
           )!;
         },
         codec: SseCodec(
@@ -8813,7 +8892,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 205,
+            funcId: 206,
           )!;
         },
         codec: SseCodec(
@@ -8848,7 +8927,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 206,
+            funcId: 207,
           )!;
         },
         codec: SseCodec(
@@ -8883,7 +8962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 207,
+            funcId: 208,
           )!;
         },
         codec: SseCodec(
@@ -8916,7 +8995,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 208,
+            funcId: 209,
           )!;
         },
         codec: SseCodec(
@@ -8955,7 +9034,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 209,
+            funcId: 210,
           )!;
         },
         codec: SseCodec(
@@ -8990,7 +9069,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 210,
+            funcId: 211,
           )!;
         },
         codec: SseCodec(
@@ -9027,7 +9106,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 211,
+            funcId: 212,
           )!;
         },
         codec: SseCodec(
@@ -9064,7 +9143,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 212,
+            funcId: 213,
           )!;
         },
         codec: SseCodec(
@@ -9101,7 +9180,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 213,
+            funcId: 214,
           )!;
         },
         codec: SseCodec(
@@ -9136,7 +9215,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 214,
+            funcId: 215,
           )!;
         },
         codec: SseCodec(
@@ -9177,7 +9256,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 215,
+            funcId: 216,
           )!;
         },
         codec: SseCodec(
@@ -9216,7 +9295,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 216,
+            funcId: 217,
           )!;
         },
         codec: SseCodec(
@@ -9255,7 +9334,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 217,
+            funcId: 218,
           )!;
         },
         codec: SseCodec(
@@ -9290,7 +9369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 218,
+            funcId: 219,
           )!;
         },
         codec: SseCodec(
@@ -9325,7 +9404,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 219,
+            funcId: 220,
           )!;
         },
         codec: SseCodec(
@@ -9364,7 +9443,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 220,
+            funcId: 221,
           )!;
         },
         codec: SseCodec(
@@ -9403,7 +9482,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 221,
+            funcId: 222,
           )!;
         },
         codec: SseCodec(
@@ -9440,7 +9519,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 222,
+            funcId: 223,
           )!;
         },
         codec: SseCodec(
@@ -9485,7 +9564,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 223,
+            funcId: 224,
           )!;
         },
         codec: SseCodec(
@@ -9529,7 +9608,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 224,
+            funcId: 225,
           )!;
         },
         codec: SseCodec(
@@ -9566,7 +9645,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 225,
+            funcId: 226,
           )!;
         },
         codec: SseCodec(
@@ -9604,7 +9683,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 226,
+              funcId: 227,
               port: port_,
             );
           },
@@ -9650,7 +9729,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 227,
+            funcId: 228,
           )!;
         },
         codec: SseCodec(
@@ -9679,7 +9758,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 228,
+            funcId: 229,
           )!;
         },
         codec: SseCodec(
@@ -9705,7 +9784,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 229,
+            funcId: 230,
             port: port_,
           );
         },
@@ -9732,7 +9811,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 230,
+            funcId: 231,
             port: port_,
           );
         },
@@ -9759,7 +9838,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 231,
+            funcId: 232,
             port: port_,
           );
         },
@@ -9786,7 +9865,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 232,
+            funcId: 233,
             port: port_,
           );
         },
@@ -9813,7 +9892,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 233,
+            funcId: 234,
             port: port_,
           );
         },
@@ -9849,7 +9928,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 234,
+            funcId: 235,
             port: port_,
           );
         },
@@ -9878,7 +9957,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 235,
+            funcId: 236,
           )!;
         },
         codec: SseCodec(
@@ -9905,7 +9984,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 236,
+            funcId: 237,
             port: port_,
           );
         },
@@ -9933,7 +10012,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 237,
+            funcId: 238,
             port: port_,
           );
         },
@@ -9961,7 +10040,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 238,
+            funcId: 239,
             port: port_,
           );
         },
@@ -9993,7 +10072,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 239,
+            funcId: 240,
             port: port_,
           );
         },
@@ -10021,7 +10100,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 240,
+            funcId: 241,
             port: port_,
           );
         },
@@ -10048,7 +10127,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 241,
+            funcId: 242,
             port: port_,
           );
         },
@@ -10075,7 +10154,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 242,
+            funcId: 243,
             port: port_,
           );
         },
@@ -10107,7 +10186,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 243,
+            funcId: 244,
           )!;
         },
         codec: SseCodec(
@@ -10136,7 +10215,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 244,
+            funcId: 245,
             port: port_,
           );
         },
@@ -10164,7 +10243,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 245,
+            funcId: 246,
           )!;
         },
         codec: SseCodec(
@@ -22684,9 +22763,11 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// Queues a copy of `sources` over `browser`'s connection, as one
   /// transfer; returns its id, which is that of another if that one copies
   /// them already. It goes on if the browser closes. 0 if there are none, or
-  /// the vault is locked.
+  /// the vault is locked. Fails if the browser is not on `server`
+  /// ([`SftpBrowser::server`]).
   BigInt transfer({
     required SftpBrowser browser,
+    required String server,
     required TransferDirection direction,
     required List<TransferSource> sources,
     required String destDir,
@@ -22694,6 +22775,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   }) => RustLib.instance.api.crateApiAppOpenWardTransfer(
     that: this,
     browser: browser,
+    server: server,
     direction: direction,
     sources: sources,
     destDir: destDir,
@@ -22928,6 +23010,7 @@ class SftpBrowserImpl extends RustOpaque implements SftpBrowser {
   /// With `recursive`, files keep execute only if they had it. Returns
   /// how many entries changed.
   Future<PlatformInt64> chmod({
+    required String server,
     required String path,
     required int mode,
     required bool recursive,
@@ -22935,6 +23018,7 @@ class SftpBrowserImpl extends RustOpaque implements SftpBrowser {
     required FileWork work,
   }) => RustLib.instance.api.crateApiSftpSftpBrowserChmod(
     that: this,
+    server: server,
     path: path,
     mode: mode,
     recursive: recursive,
@@ -22948,12 +23032,14 @@ class SftpBrowserImpl extends RustOpaque implements SftpBrowser {
   /// Which of `sources` already exist in `dest_dir` (on the other side).
   /// Stopped, it fails: it does not know.
   Future<List<ConflictView>> conflicts({
+    required String server,
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
     required FileWork work,
   }) => RustLib.instance.api.crateApiSftpSftpBrowserConflicts(
     that: this,
+    server: server,
     direction: direction,
     sources: sources,
     destDir: destDir,
@@ -22961,47 +23047,78 @@ class SftpBrowserImpl extends RustOpaque implements SftpBrowser {
   );
 
   /// The folder the server starts in.
-  Future<String> home() =>
-      RustLib.instance.api.crateApiSftpSftpBrowserHome(that: this);
+  Future<String> home({required String server}) => RustLib.instance.api
+      .crateApiSftpSftpBrowserHome(that: this, server: server);
 
   /// Puts a public key in the server's `~/.ssh/authorized_keys`, as
-  /// `ssh-copy-id` does. False when it was there already.
+  /// `ssh-copy-id` does: in the server it is on. False when it was there
+  /// already.
   Future<bool> installPublicKey({required String line}) => RustLib.instance.api
       .crateApiSftpSftpBrowserInstallPublicKey(that: this, line: line);
 
   /// What is in a folder, in no order, as it comes. An error is said in
   /// the last event: what was given before it is good.
-  Stream<ListBatch> list({required String path, required FileWork work}) =>
-      RustLib.instance.api.crateApiSftpSftpBrowserList(
-        that: this,
-        path: path,
-        work: work,
-      );
+  Stream<ListBatch> list({
+    required String server,
+    required String path,
+    required FileWork work,
+  }) => RustLib.instance.api.crateApiSftpSftpBrowserList(
+    that: this,
+    server: server,
+    path: path,
+    work: work,
+  );
 
-  Future<void> mkdir({required String path}) =>
-      RustLib.instance.api.crateApiSftpSftpBrowserMkdir(that: this, path: path);
+  Future<void> mkdir({required String server, required String path}) => RustLib
+      .instance
+      .api
+      .crateApiSftpSftpBrowserMkdir(that: this, server: server, path: path);
 
   /// `path` made absolute, `..` and links resolved.
-  Future<String> realpath({required String path}) => RustLib.instance.api
-      .crateApiSftpSftpBrowserRealpath(that: this, path: path);
+  Future<String> realpath({required String server, required String path}) =>
+      RustLib.instance.api.crateApiSftpSftpBrowserRealpath(
+        that: this,
+        server: server,
+        path: path,
+      );
 
   /// Files, links (not what they point to) and folders with all they
   /// hold. There is no undo.
-  Future<void> remove({required List<String> paths, required FileWork work}) =>
-      RustLib.instance.api.crateApiSftpSftpBrowserRemove(
-        that: this,
-        paths: paths,
-        work: work,
-      );
+  Future<void> remove({
+    required String server,
+    required List<String> paths,
+    required FileWork work,
+  }) => RustLib.instance.api.crateApiSftpSftpBrowserRemove(
+    that: this,
+    server: server,
+    paths: paths,
+    work: work,
+  );
 
   /// Never over something that exists.
-  Future<void> rename({required String from, required String to}) => RustLib
-      .instance
-      .api
-      .crateApiSftpSftpBrowserRename(that: this, from: from, to: to);
+  Future<void> rename({
+    required String server,
+    required String from,
+    required String to,
+  }) => RustLib.instance.api.crateApiSftpSftpBrowserRename(
+    that: this,
+    server: server,
+    from: from,
+    to: to,
+  );
 
-  Future<FileEntry?> stat({required String path}) =>
-      RustLib.instance.api.crateApiSftpSftpBrowserStat(that: this, path: path);
+  /// Which server it is on, and as whom, in no format to rely on; `None`
+  /// until it has connected. Of nothing in the vault: it answers with it
+  /// locked too.
+  String? server() =>
+      RustLib.instance.api.crateApiSftpSftpBrowserServer(that: this);
+
+  Future<FileEntry?> stat({required String server, required String path}) =>
+      RustLib.instance.api.crateApiSftpSftpBrowserStat(
+        that: this,
+        server: server,
+        path: path,
+      );
 
   /// To follow and stop one of the things below that take one: each time,
   /// a new one.
