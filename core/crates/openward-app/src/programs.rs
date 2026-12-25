@@ -2822,6 +2822,44 @@ mod tests {
         ]
     }
 
+    /// How a host logs in, its groups counted: the identity and the files.
+    fn login(vault: &Vault, label: &str) -> (Option<ItemId>, Option<Vec<String>>) {
+        let hosts = vault.hosts();
+        let (id, _) = hosts.iter().find(|(_, h)| h.label == label).unwrap();
+        let e = vault.effective(*id).unwrap();
+        (e.identity, e.settings.identity_files)
+    }
+
+    fn group_named(vault: &Vault, name: &str) -> (ItemId, Group) {
+        let groups = vault.groups();
+        let (id, g) = groups.iter().find(|(_, g)| g.name == name).unwrap();
+        (*id, (*g).clone())
+    }
+
+    /// The user sets how to log in to everything in a group: with an
+    /// identity of theirs, or with a key file.
+    fn log_in_with(vault: &mut Vault, group: &str, an_identity: bool) {
+        let files = Some(vec!["~/.ssh/mine".to_owned()]);
+        let (id, mut g) = group_named(vault, group);
+        if an_identity {
+            let mine = Identity {
+                label: "mine".into(),
+                settings: Settings {
+                    user: Some("ana".into()),
+                    identity_files: files,
+                    ..Settings::default()
+                },
+                ..Identity::default()
+            };
+            let mine = vault.create(Data::Identity(mine)).unwrap();
+            g.settings.identity = Some(UseIdentity::Id(mine));
+        } else {
+            g.settings.identity_files = files;
+        }
+        let rev = vault.get(id).unwrap().rev;
+        vault.update(id, rev, Data::Group(g)).unwrap();
+    }
+
     /// Someone who did not save a key, sees who was left without it and
     /// comes back only for the key.
     #[test]
@@ -2867,6 +2905,148 @@ mod tests {
     /// One that cannot be saved on its own is told too, and what had been
     /// left pointing to where it was to go does not keep somebody else's
     /// file.
+    #[test]
+    fn a_key_saved_later_does_not_go_over_the_login_of_a_group() {
+        let mut b = bundle();
+        b.groups[0].identity = None;
+        b.groups[1].keys = b.hosts[0].keys.clone();
+        b.hosts[0].group = Some("g2".into());
+        for group in ["Web", "Producción", "Termius"] {
+            for (an_identity, placed) in
+                [(true, true), (true, false), (false, true), (false, false)]
+            {
+                let dir = tempfile::tempdir().unwrap();
+                let local = local(dir.path());
+                let read = read(Program::Termius, b.clone(), &local);
+                let mut vault = Vault::open_in_memory().unwrap();
+                let r = apply(&mut vault, &local, &read, &only("h1")).unwrap();
+                assert_eq!(r.without_key, ["Web", "bastion"]);
+                log_in_with(&mut vault, group, an_identity);
+                let before = (
+                    named(&vault, "bastion"),
+                    group_named(&vault, "Web"),
+                    login(&vault, "bastion"),
+                );
+                assert_eq!(before.2.0.is_some(), an_identity);
+                assert_eq!(before.2.1, Some(vec!["~/.ssh/mine".to_owned()]));
+
+                if !placed {
+                    fs::create_dir_all(&local.ssh_dir).unwrap();
+                    fs::write(local.ssh_dir.join("termius-ci-runner"), "theirs").unwrap();
+                }
+                let r = apply(&mut vault, &local, &read, &only_key()).unwrap();
+                assert_eq!(r.saved_keys.len(), usize::from(placed));
+                assert!(r.without_key.is_empty(), "{group}: {:?}", r.without_key);
+                let after = (
+                    named(&vault, "bastion"),
+                    group_named(&vault, "Web"),
+                    login(&vault, "bastion"),
+                );
+                assert_eq!(after, before, "{group}");
+            }
+        }
+    }
+
+    /// An identity's key files go over a group's, wherever each was set.
+    #[test]
+    fn a_key_saved_later_for_an_identity_does_not_go_over_a_groups_files() {
+        for group in ["Web", "Producción", "Termius"] {
+            let dir = tempfile::tempdir().unwrap();
+            let local = local(dir.path());
+            let read = read(Program::Termius, bundle(), &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            apply(&mut vault, &local, &read, &only("h2")).unwrap();
+            log_in_with(&mut vault, group, false);
+            let before = login(&vault, "web-1");
+            assert!(before.0.is_some());
+            assert_eq!(before.1, Some(vec!["~/.ssh/mine".to_owned()]));
+            let choice = Choice {
+                save_keys: vec!["k1".into()],
+                ..Choice::default()
+            };
+            let r = apply(&mut vault, &local, &read, &choice).unwrap();
+            assert_eq!(r.saved_keys.len(), 1);
+            assert_eq!(login(&vault, "web-1"), before, "{group}");
+        }
+    }
+
+    #[test]
+    fn a_key_given_to_a_group_is_inherited() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut b = bundle();
+        let uses = b.hosts[0].keys.clone();
+        b.hosts[0].group = Some("g2".into());
+        for g in &mut b.groups {
+            g.identity = None;
+            g.keys = uses.clone();
+        }
+        // The inner one first, as a program may have them.
+        b.groups.reverse();
+        let read = read(Program::Termius, b, &local);
+        let mut vault = Vault::open_in_memory().unwrap();
+        let r = apply(&mut vault, &local, &read, &only("h1")).unwrap();
+        assert_eq!(r.without_key, ["Producción", "Web", "bastion"]);
+        let r = apply(&mut vault, &local, &read, &only_key()).unwrap();
+        assert!(r.without_key.is_empty());
+        let path = Some(vec!["~/.ssh/termius-ci-runner".to_owned()]);
+        let (_, outer) = group_named(&vault, "Producción");
+        assert_eq!(outer.settings.identity_files, path);
+        let (_, inner) = group_named(&vault, "Web");
+        assert_eq!(inner.settings.identity_files, None);
+        assert_eq!(named(&vault, "bastion").settings.identity_files, None);
+        assert_eq!(login(&vault, "bastion"), (None, path));
+    }
+
+    /// What the import itself put in the group is not the user's choice: in
+    /// the program the host's key goes over it.
+    #[test]
+    fn a_key_saved_later_goes_over_what_its_group_had_in_the_program() {
+        for by_identity in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let local = local(dir.path());
+            let mut b = bundle();
+            if !by_identity {
+                b.groups[0].identity = None;
+                b.groups[0].keys = b.identities[0].keys.clone();
+            }
+            b.hosts[0].group = Some("g2".into());
+            let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            let first = Choice {
+                save_keys: vec!["k1".into()],
+                ..only("h1")
+            };
+            let r = apply(&mut vault, &local, &of(&b), &first).unwrap();
+            assert_eq!(r.without_key, ["bastion"]);
+            let (identity, files) = login(&vault, "bastion");
+            assert_eq!(identity.is_some(), by_identity);
+            assert_eq!(files, Some(vec!["~/.ssh/termius-deploy".to_owned()]));
+
+            apply(&mut vault, &local, &of(&b), &only_key()).unwrap();
+            let own = Some(vec!["~/.ssh/termius-ci-runner".to_owned()]);
+            assert_eq!(named(&vault, "bastion").settings.identity_files, own);
+            assert_eq!(login(&vault, "bastion"), (identity, own));
+        }
+    }
+
+    #[test]
+    fn a_new_host_that_logs_in_as_its_group_does_is_not_without_a_key() {
+        for an_identity in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let local = local(dir.path());
+            let mut b = bundle();
+            b.hosts[1].jumps = Vec::new();
+            let read = read(Program::Termius, b, &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            apply(&mut vault, &local, &read, &only("h2")).unwrap();
+            log_in_with(&mut vault, "Termius", an_identity);
+            let r = apply(&mut vault, &local, &read, &only("h1")).unwrap();
+            assert_eq!(r.hosts, 1);
+            assert!(r.without_key.is_empty(), "{:?}", r.without_key);
+        }
+    }
+
     #[test]
     fn a_key_alone_that_cannot_be_placed_is_told() {
         let dir = tempfile::tempdir().unwrap();
@@ -3121,6 +3301,46 @@ mod tests {
         assert_eq!(web.settings.port, Some(2222));
         assert_eq!(web.settings.identity, Some(UseIdentity::Id(mine)));
         assert_eq!(web.settings.user, None);
+    }
+
+    /// Nor what is set for the whole group: in the host, or in the group
+    /// when that is what is completed.
+    #[test]
+    fn completing_leaves_the_login_of_a_group_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        for (of_the_group, group, an_identity) in [
+            (false, "Producción", true),
+            (false, "Producción", false),
+            (false, "Termius", true),
+            (false, "Termius", false),
+            (true, "Producción", true),
+            (true, "Producción", false),
+            (true, "Termius", true),
+            (true, "Termius", false),
+        ] {
+            let (half, mut whole) = half_and_whole();
+            if of_the_group {
+                whole.groups[0].identity = whole.hosts[0].identity.take();
+            }
+            let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            apply(&mut vault, &local, &of(&half), &only("h1")).unwrap();
+            log_in_with(&mut vault, group, an_identity);
+            let before = login(&vault, "web");
+            assert_eq!(before.1, Some(vec!["~/.ssh/mine".to_owned()]));
+
+            let r = apply(&mut vault, &local, &of(&whole), &only("h1")).unwrap();
+            assert_eq!((r.completed, r.identities), (1, 0));
+            assert_eq!(login(&vault, "web"), before, "{group}");
+            let web = named(&vault, "web");
+            assert_eq!(web.settings.port, Some(2222));
+            // An identity says the user too; a file does not.
+            let user = (!an_identity).then(|| "deploy".to_owned());
+            assert_eq!(web.settings.user, user);
+            let (_, prod) = group_named(&vault, "Producción");
+            assert_eq!(prod.settings.keepalive_secs, Some(30));
+        }
     }
 
     /// One whose group was lost is at the top; completing it puts it where
