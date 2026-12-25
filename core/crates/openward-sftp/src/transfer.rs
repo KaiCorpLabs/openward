@@ -1546,11 +1546,6 @@ impl JobRun<'_> {
         {
             return Ok(Done::Skipped);
         }
-        // A file does not take a folder's place.
-        if existing.as_ref().is_some_and(Entry::is_dir) {
-            let shown = self.local.display(dest).display().to_string();
-            return Err(Error::Exists(shown).into());
-        }
         let metadata = |source: &Entry| Item {
             mode: source.mode,
             modified: source.modified,
@@ -1565,6 +1560,11 @@ impl JobRun<'_> {
             if keep_existing(self.req.on_conflict, existing, &metadata(&source)) {
                 return Ok(Done::Skipped);
             }
+        }
+        // A file does not take a folder's place.
+        if existing.as_ref().is_some_and(Entry::is_dir) {
+            let shown = self.local.display(dest).display().to_string();
+            return Err(Error::Exists(shown).into());
         }
         let handle = remote.open_read(src).await.map_err(Fault::source)?;
         let source = (remote.stat_handle(src, &handle).await).map_err(Fault::source)?;

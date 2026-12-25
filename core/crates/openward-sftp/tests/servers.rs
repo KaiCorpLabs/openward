@@ -2969,6 +2969,27 @@ async fn a_file_does_not_take_a_folders_place() {
     );
     assert_eq!(std::fs::read(there.join("keep")).unwrap(), b"keep");
     assert_eq!(std::fs::read_dir(back.path()).unwrap().count(), 1);
+    // One that is newer is left there for being so, and the rest is copied.
+    s.sh("mkdir tree && printf file > tree/build && printf other > tree/other")
+        .await;
+    s.sh("touch -d 2020-01-01 tree/build").await;
+    let build = back.path().join("tree/build");
+    std::fs::create_dir_all(&build).unwrap();
+    std::fs::write(build.join("keep"), b"keep").unwrap();
+    let newer = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "tree"),
+        path_str(back.path()),
+        OnConflict::Newer,
+    )
+    .await;
+    assert_eq!(newer.state, JobState::Done, "{:?}", newer.error);
+    assert_eq!((newer.files_done, newer.skipped), (1, 1));
+    assert_eq!(std::fs::read(build.join("keep")).unwrap(), b"keep");
+    let other = back.path().join("tree/other");
+    assert_eq!(std::fs::read(other).unwrap(), b"other");
     s.done().await;
 }
 
