@@ -58,6 +58,7 @@ use tokio::task::JoinHandle;
 use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
 use crate::modes::Kept;
+use crate::open::Open;
 use crate::remote::Remote;
 use crate::transfer_local::LocalRoot;
 use crate::{Error, Result, join, local, pipe};
@@ -278,30 +279,12 @@ struct Item {
 /// Closes a file that was written; how the writing went, and the closing.
 /// With the connection lost no answer will come: it is not waited for, or the
 /// job would take a whole request timeout to say so.
-async fn close_written(
-    remote: &Remote,
-    path: &str,
-    handle: String,
-    sent: Result<()>,
-) -> Result<()> {
+async fn close_written(path: &str, handle: Open, sent: Result<()>) -> Result<()> {
     if sent == Err(Error::Lost) {
-        remote.close_later(handle);
         return sent;
     }
-    let closed = remote.close(path, handle).await;
+    let closed = handle.close(path).await;
     sent.and(closed)
-}
-
-/// Also closes when a download is paused/cancelled during metadata or data IO.
-struct SourceHandle<'a> {
-    remote: &'a Remote,
-    handle: String,
-}
-
-impl Drop for SourceHandle<'_> {
-    fn drop(&mut self) {
-        self.remote.close_later(std::mem::take(&mut self.handle));
-    }
 }
 
 /// The `.part` being written, to delete when the job is cancelled.
@@ -1307,7 +1290,7 @@ impl JobRun<'_> {
         if existing.is_some() {
             let (theirs, ours) = tokio::join!(remote.owner_ids(&dest), remote.owner_ids(&part));
             if theirs? != ours? {
-                remote.close(&part, handle).await?;
+                handle.close(&part).await?;
                 remote.remove_file(&part).await?;
                 with_job(self.inner, self.id, |j| j.parts.remove(&i));
                 return Ok(self
@@ -1319,14 +1302,14 @@ impl JobRun<'_> {
         let sent = pipe::upload(
             remote,
             &part,
-            &handle,
+            handle.id(),
             &mut file,
             offset,
             size,
             self.progress,
         )
         .await;
-        close_written(remote, &part, handle, sent).await?;
+        close_written(&part, handle, sent).await?;
         // Its size is not asked back: every byte from `offset` to `size` was
         // acknowledged, on a part that had at least `offset` bytes and at
         // most `size` (or was emptied). Its date stays the one it had here,
@@ -1364,8 +1347,8 @@ impl JobRun<'_> {
                 return Err(e);
             }
         };
-        let sent = pipe::upload(remote, dest, &handle, file, 0, size, self.progress).await;
-        close_written(remote, dest, handle, sent).await?;
+        let sent = pipe::upload(remote, dest, handle.id(), file, 0, size, self.progress).await;
+        close_written(dest, handle, sent).await?;
         // Its date, where the server lets us set it on someone else's file.
         let _ = remote.set_attrs(dest, None, modified).await;
         Ok(Done::Copied {
@@ -1423,11 +1406,8 @@ impl JobRun<'_> {
                 return Ok(Done::Skipped);
             }
         }
-        let handle = SourceHandle {
-            remote,
-            handle: remote.open_read(src).await.map_err(Fault::source)?,
-        };
-        let source = (remote.stat_handle(src, &handle.handle).await).map_err(Fault::source)?;
+        let handle = remote.open_read(src).await.map_err(Fault::source)?;
+        let source = (remote.stat_handle(src, &handle).await).map_err(Fault::source)?;
         // A nested link, or its target, may have changed since expansion.
         // Compare and create the copy using the effective file's metadata.
         let current = metadata(&source);
@@ -1446,7 +1426,7 @@ impl JobRun<'_> {
         let file = dest.file_name().unwrap_or_default().to_string_lossy();
         let part = dest.with_file_name(part_name(&file, src, size, source.modified));
         let got = self
-            .download_part(i, current.mode, src, &handle.handle, &part, size)
+            .download_part(i, current.mode, src, handle.id(), &part, size)
             .await;
         let (offset, file, mut kept) = got.map_err(to_dest)?;
         // What the disk does not take of them is no reason to have no copy.

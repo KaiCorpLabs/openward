@@ -14,6 +14,7 @@ use tokio::task::JoinSet;
 use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
 use crate::modes::{Kept, Modes, applied};
+use crate::open::Open;
 use crate::{Error, Result, is_name, join};
 
 /// How many links of a listing are asked about at once: a directory of
@@ -137,10 +138,10 @@ impl Remote {
     /// removing or changing modes needs, which never follows them.
     async fn read_dir(&self, dir: &str) -> Result<Vec<Entry>> {
         let err = |e| Error::sftp(dir, e);
-        let handle = self.raw.opendir(dir).await.map_err(err)?.handle;
+        let open = self.open_dir(dir).await?;
         let mut out = Vec::new();
         let result = loop {
-            match self.raw.readdir(handle.as_str()).await {
+            match self.raw.readdir(open.id()).await {
                 Ok(name) => {
                     for f in name.files {
                         // `.`, `..`, and names no server should send.
@@ -158,9 +159,17 @@ impl Remote {
                 Err(e) => break Err(err(e)),
             }
         };
-        let _ = self.raw.close(handle).await;
+        let _ = open.close(dir).await;
         result?;
         Ok(out)
+    }
+
+    /// Opens a folder to list it.
+    pub(crate) async fn open_dir(&self, path: &str) -> Result<Open> {
+        let (raw, dir) = (Arc::clone(&self.raw), path.to_owned());
+        Open::when(&self.raw, async move { raw.opendir(dir).await })
+            .await
+            .map_err(|e| Error::sftp(path, e))
     }
 
     /// Fills in what links point to, [`LINKS_AT_ONCE`] at a time, and with
@@ -337,7 +346,7 @@ impl Remote {
             e.mode
                 .ok_or_else(|| Error::Other(format!("{path}: permissions are unavailable")))
         });
-        let closed = self.close(&probe, handle).await;
+        let closed = handle.close(&probe).await;
         let removed = self.remove_file(&probe).await;
         let mode = mode?;
         closed?;
@@ -712,7 +721,7 @@ impl Remote {
         let result = loop {
             match self
                 .raw
-                .read(handle.clone(), out.len() as u64, self.read_len)
+                .read(handle.id(), out.len() as u64, self.read_len)
                 .await
             {
                 Ok(d) if d.data.is_empty() => break Ok(()),
@@ -730,7 +739,7 @@ impl Remote {
                 Err(e) => break Err(Error::sftp(path, e)),
             }
         };
-        let closed = self.close(path, handle).await;
+        let closed = handle.close(path).await;
         result?;
         closed?;
         Ok(Some(out))
@@ -742,30 +751,38 @@ impl Remote {
         let mut at = 0u64;
         let mut result = Ok(());
         for chunk in data.chunks(self.write_len as usize) {
-            if let Err(e) = self.raw.write(handle.clone(), at, chunk.to_vec()).await {
+            if let Err(e) = self.raw.write(handle.id(), at, chunk.to_vec()).await {
                 result = Err(Error::sftp(path, e));
                 break;
             }
             at += chunk.len() as u64;
         }
-        let closed = self.close(path, handle).await;
+        let closed = handle.close(path).await;
         result?;
         closed
     }
 
-    pub(crate) async fn open_read(&self, path: &str) -> Result<String> {
-        self.raw
-            .open(path, OpenFlags::READ, FileAttributes::empty())
+    pub(crate) async fn open_read(&self, path: &str) -> Result<Open> {
+        self.open_file(path, OpenFlags::READ, FileAttributes::empty())
             .await
-            .map(|h| h.handle)
             .map_err(|e| Error::sftp(path, e))
     }
 
+    async fn open_file(
+        &self,
+        path: &str,
+        flags: OpenFlags,
+        attrs: FileAttributes,
+    ) -> std::result::Result<Open, russh_sftp::client::error::Error> {
+        let (raw, path) = (Arc::clone(&self.raw), path.to_owned());
+        Open::when(&self.raw, async move { raw.open(path, flags, attrs).await }).await
+    }
+
     /// Metadata of the opened source, not a path that may now name another file.
-    pub(crate) async fn stat_handle(&self, path: &str, handle: &str) -> Result<Entry> {
+    pub(crate) async fn stat_handle(&self, path: &str, handle: &Open) -> Result<Entry> {
         let attrs = self
             .raw
-            .fstat(handle)
+            .fstat(handle.id())
             .await
             .map_err(|e| Error::sftp(path, e))?;
         Ok(Entry::remote(
@@ -782,7 +799,7 @@ impl Remote {
         path: &str,
         truncate: bool,
         mode: Option<u32>,
-    ) -> Result<String> {
+    ) -> Result<Open> {
         let mut flags = OpenFlags::WRITE | OpenFlags::CREATE;
         if truncate {
             flags |= OpenFlags::TRUNCATE;
@@ -791,27 +808,8 @@ impl Remote {
             permissions: mode.map(|m| m & 0o7777),
             ..FileAttributes::empty()
         };
-        self.raw
-            .open(path, flags, attrs)
+        self.open_file(path, flags, attrs)
             .await
-            .map(|h| h.handle)
             .map_err(|e| Error::sftp_name(path, e))
-    }
-
-    pub(crate) async fn close(&self, path: &str, handle: String) -> Result<()> {
-        self.raw
-            .close(handle)
-            .await
-            .map(|_| ())
-            .map_err(|e| Error::sftp(path, e))
-    }
-
-    /// Closes a file without waiting for the answer: it was only read, or the
-    /// connection is gone, and nothing depends on it.
-    pub(crate) fn close_later(&self, handle: String) {
-        let raw = Arc::clone(&self.raw);
-        tokio::spawn(async move {
-            let _ = raw.close(handle).await;
-        });
     }
 }

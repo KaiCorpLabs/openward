@@ -192,7 +192,13 @@ mod tests {
         let handle = remote.open_write("/there", true, None).await.unwrap();
         let progress = AtomicU64::new(0);
         let sent = upload(
-            &remote, "/there", &handle, &mut file, 0, len as u64, &progress,
+            &remote,
+            "/there",
+            handle.id(),
+            &mut file,
+            0,
+            len as u64,
+            &progress,
         )
         .await;
         let whole = fake.state().files["/there"] == data;

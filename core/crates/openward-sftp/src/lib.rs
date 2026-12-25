@@ -19,6 +19,7 @@ pub mod transfer;
 mod fake;
 mod flight;
 mod modes;
+mod open;
 mod pipe;
 mod transfer_local;
 

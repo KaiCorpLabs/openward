@@ -2406,6 +2406,54 @@ async fn a_part_in_a_folder_the_job_made_resumes() {
     s.done().await;
 }
 
+/// Whatever a job or a listing was doing when it stopped, no file or folder
+/// is left open on the server, which gives a session only so many.
+#[tokio::test]
+async fn stopping_leaves_nothing_open_on_the_server() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "handles").await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 4, 400);
+    let sent = Sent::default();
+    let far = Far::new(OPENSSH, Duration::from_millis(5)).await;
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    let t = transfers();
+    let id = t.add(
+        link(&remote),
+        Request {
+            direction: Direction::Upload,
+            source: path_str(&tree),
+            dest_dir: s.dir.clone(),
+            on_conflict: OnConflict::Replace,
+        },
+    );
+    for n in 0..20 {
+        tokio::time::sleep(Duration::from_millis(15 + n)).await;
+        t.pause(id);
+        t.resume(id);
+    }
+    // It takes four answers, some 10 ms each.
+    for n in 0..20 {
+        let (remote, dir) = (Arc::clone(&remote), s.dir.clone());
+        let list = tokio::spawn(async move { remote.list(&dir).await });
+        tokio::time::sleep(Duration::from_millis(2 * n)).await;
+        list.abort();
+    }
+    let up = t.wait(id).await.unwrap();
+    assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+    assert_eq!(s.files_below("tree").await, files.len());
+    let (opened, closed) = at_rest(async || {
+        let sent = sent.0.lock().unwrap();
+        let of = |t: u8| sent.get(&t).copied().unwrap_or(0);
+        (of(3) + of(11), of(4))
+    })
+    .await;
+    assert!(opened > files.len() as u64);
+    assert_eq!(opened, closed);
+    s.done().await;
+}
+
 /// Copies up a folder and then a file alone through `faults`, and checks
 /// that both ended whole; the modes the folder and one inside it were left
 /// with on the server, and whether each copy said that not all was kept.
