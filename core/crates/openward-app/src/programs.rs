@@ -220,6 +220,9 @@ pub struct PreviewItem {
     pub unsupported: Option<String>,
     /// Labels it jumps through.
     pub jumps: Vec<String>,
+    /// Of those that are in this list, their ids, in the same order: two
+    /// hosts can have one label.
+    pub jump_ids: Vec<String>,
     /// New tunnels it would bring.
     pub tunnels: usize,
     pub tags: Vec<String>,
@@ -499,6 +502,7 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
             existing: have.group(&g.id).is_some(),
             unsupported: None,
             jumps: Vec::new(),
+            jump_ids: Vec::new(),
             tunnels: 0,
             tags: Vec::new(),
             incomplete: g.incomplete,
@@ -527,6 +531,14 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
                 .map(|j| match j {
                     JumpRef::Host(id) => by_id.get(id.as_str()).map_or(id, |h| &h.label).clone(),
                     JumpRef::Address { host, .. } => host.clone(),
+                })
+                .collect(),
+            jump_ids: h
+                .jumps
+                .iter()
+                .filter_map(|j| match j {
+                    JumpRef::Host(id) => Some(by_id.get(id.as_str())?.id.clone()),
+                    JumpRef::Address { .. } => None,
                 })
                 .collect(),
             tunnels: tunnels.get(h.id.as_str()).copied().unwrap_or(0),
@@ -2757,6 +2769,25 @@ mod tests {
             named(&vault, "bastion").settings.identity_files,
             Some(vec!["~/.ssh/termius-ci-runner-2".to_owned()])
         );
+    }
+
+    /// Two sessions with one label: which one is jumped through is in the
+    /// id.
+    #[test]
+    fn the_preview_says_which_of_two_twins_is_jumped_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("moba.mxtsessions");
+        let text = "[Bookmarks]\r\nSubRep=\r\nImgNum=42\r\n\
+            gate=#109#0%a.example.com%22%ana%#x#0# #-1\r\n\
+            gate=#109#0%b.example.com%22%ana%#x#0# #-1\r\n\
+            web=#109#0%web.example.com%22%ana%%%%%b.example.com__PIPE__c.example.com%22__PIPE__22%ana%#x#0# #-1\r\n";
+        fs::write(&file, text).unwrap();
+        let read = read_file(&file, &local(dir.path()));
+        let seen = preview(&Vault::open_in_memory().unwrap(), &read);
+        let web = seen.items.iter().find(|i| i.label == "web").unwrap();
+        assert_eq!(web.jumps, ["gate", "c.example.com"]);
+        assert_eq!(web.jump_ids, ["gate#2"]);
+        assert!(seen.items.iter().any(|i| i.id == "gate#2"));
     }
 
     /// The key `k2`, and nothing else.
