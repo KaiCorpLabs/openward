@@ -1034,10 +1034,13 @@ void main() {
     await press(tester, LogicalKeyboardKey.f6);
     await press(tester, LogicalKeyboardKey.f6);
     await press(tester, LogicalKeyboardKey.enter);
-    expect(find.byKey(const ValueKey('queue.clear')), findsOneWidget);
+    final clear = find.descendant(
+      of: find.byKey(const ValueKey('queue.clear')),
+      matching: find.byType(Text),
+    );
+    expect(clear, findsOneWidget);
     for (var i = 0; i < 8 && c.queue.jobs.isNotEmpty; i++) {
-      final clear = tester.element(find.text('Quitar las terminadas'));
-      Focus.of(clear).hasPrimaryFocus
+      Focus.of(tester.element(clear)).hasPrimaryFocus
           ? await press(tester, LogicalKeyboardKey.enter)
           : await press(tester, LogicalKeyboardKey.tab);
     }
