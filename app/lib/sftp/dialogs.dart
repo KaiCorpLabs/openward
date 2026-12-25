@@ -159,6 +159,97 @@ class _ConflictDialogState extends State<_ConflictDialog> {
         color: c.textSubtle,
       ),
     );
+    const inset = EdgeInsets.fromLTRB(
+      OwSpace.s6,
+      OwSpace.s4,
+      OwSpace.s4,
+      OwSpace.s4,
+    );
+    Widget cells(Widget name, Widget ours, Widget theirs, Widget what) => Row(
+      children: [
+        Expanded(flex: 11, child: name),
+        Expanded(flex: 10, child: ours),
+        Expanded(flex: 10, child: theirs),
+        SizedBox(width: 170, child: what),
+      ],
+    );
+    Widget head(String text) => Padding(padding: inset, child: header(text));
+    Widget row(ConflictView v) => Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      child: cells(
+        Padding(
+          padding: inset,
+          child: Row(
+            children: [
+              Icon(
+                v.ours.isDir
+                    ? Icons.folder_outlined
+                    : Icons.insert_drive_file_outlined,
+                size: 16,
+                color: c.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  v.ours.shownName,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          side(v.ours),
+          style: TextStyle(fontSize: OwText.small, color: c.text),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              side(v.theirs),
+              style: TextStyle(fontSize: OwText.small, color: c.text),
+            ),
+            if (verdict(v) case (final text, final color) when text.isNotEmpty)
+              Text(
+                text,
+                style: TextStyle(fontSize: OwText.small, color: color),
+              ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.all(OwSpace.s3),
+          child: DropdownButtonFormField<ConflictChoice>(
+            key: ValueKey('conflict.${v.ours.name}'),
+            initialValue: _choices[v.source],
+            isDense: OwSize.dense,
+            isExpanded: true,
+            decoration: InputDecoration(
+              isDense: OwSize.dense,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: OwSpace.s5,
+                vertical: OwSpace.s4,
+              ),
+            ),
+            items: [
+              for (final choice in _choicesOf(v))
+                DropdownMenuItem(
+                  value: choice,
+                  child: Text(
+                    _label(l, choice),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: OwText.body),
+                  ),
+                ),
+            ],
+            onChanged: (choice) => setState(() => _choices[v.source] = choice!),
+          ),
+        ),
+      ),
+    );
     return AlertDialog(
       title: Text(
         widget.total == 1
@@ -171,184 +262,85 @@ class _ConflictDialogState extends State<_ConflictDialog> {
       ),
       content: SizedBox(
         width: 640,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: l.conflictIn),
-                  TextSpan(
-                    text: visibleName(widget.dest),
-                    style: monoStyle(context, color: c.text),
-                  ),
-                  TextSpan(
-                    text: rest > 0 ? l.conflictRest(rest) : l.conflictChoose,
-                  ),
-                ],
+        // There may be thousands: only the rows on view are made.
+        child: CustomScrollView(
+          shrinkWrap: true,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: l.conflictIn),
+                    TextSpan(
+                      text: visibleName(widget.dest),
+                      style: monoStyle(context, color: c.text),
+                    ),
+                    TextSpan(
+                      text: rest > 0 ? l.conflictRest(rest) : l.conflictChoose,
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 14),
-            Container(
+            // Before the rows, not to go through them all to get here.
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(vertical: OwSpace.s6),
+              sliver: SliverToBoxAdapter(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(l.forAll, style: small),
+                    for (final choice in _forAll)
+                      OutlinedButton(
+                        onPressed: () => _all(choice),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: Size(0, OwSize.control(30)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: OwSpace.s5,
+                          ),
+                        ),
+                        child: Text(_label(l, choice)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            DecoratedSliver(
+              position: DecorationPosition.foreground,
               decoration: BoxDecoration(
                 border: Border.all(color: c.border),
                 borderRadius: BorderRadius.circular(ow.shape.radius),
               ),
-              child: Table(
-                columnWidths: const {
-                  0: FlexColumnWidth(1.1),
-                  1: FlexColumnWidth(),
-                  2: FlexColumnWidth(),
-                  3: FixedColumnWidth(170),
-                },
-                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                children: [
-                  TableRow(
-                    decoration: BoxDecoration(color: c.sunken),
-                    children: [
-                      for (final h in [
-                        l.conflictFile,
-                        l.conflictYours,
-                        l.conflictTheirs(widget.where),
-                        l.conflictWhat,
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            OwSpace.s6,
-                            OwSpace.s4,
-                            OwSpace.s4,
-                            OwSpace.s4,
-                          ),
-                          child: header(h),
+              sliver: SliverList.builder(
+                itemCount: 1 + widget.conflicts.length,
+                itemBuilder: (_, i) => i > 0
+                    ? row(widget.conflicts[i - 1])
+                    : ColoredBox(
+                        color: c.sunken,
+                        child: cells(
+                          head(l.conflictFile),
+                          head(l.conflictYours),
+                          head(l.conflictTheirs(widget.where)),
+                          head(l.conflictWhat),
                         ),
-                    ],
-                  ),
-                  for (final v in widget.conflicts)
-                    TableRow(
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: c.border)),
                       ),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            OwSpace.s6,
-                            OwSpace.s4,
-                            OwSpace.s4,
-                            OwSpace.s4,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                v.ours.isDir
-                                    ? Icons.folder_outlined
-                                    : Icons.insert_drive_file_outlined,
-                                size: 16,
-                                color: c.textMuted,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  v.ours.shownName,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          side(v.ours),
-                          style: TextStyle(
-                            fontSize: OwText.small,
-                            color: c.text,
-                          ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              side(v.theirs),
-                              style: TextStyle(
-                                fontSize: OwText.small,
-                                color: c.text,
-                              ),
-                            ),
-                            if (verdict(v).$1.isNotEmpty)
-                              Text(
-                                verdict(v).$1,
-                                style: TextStyle(
-                                  fontSize: OwText.small,
-                                  color: verdict(v).$2,
-                                ),
-                              ),
-                          ],
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(OwSpace.s3),
-                          child: DropdownButtonFormField<ConflictChoice>(
-                            key: ValueKey('conflict.${v.ours.name}'),
-                            initialValue: _choices[v.source],
-                            isDense: OwSize.dense,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              isDense: OwSize.dense,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: OwSpace.s5,
-                                vertical: OwSpace.s4,
-                              ),
-                            ),
-                            items: [
-                              for (final choice in _choicesOf(v))
-                                DropdownMenuItem(
-                                  value: choice,
-                                  child: Text(
-                                    _label(l, choice),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: OwText.body,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                            onChanged: (choice) =>
-                                setState(() => _choices[v.source] = choice!),
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(l.forAll, style: small),
-                for (final choice in _forAll)
-                  OutlinedButton(
-                    onPressed: () => _all(choice),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: Size(0, OwSize.control(30)),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: OwSpace.s5,
-                      ),
+            SliverPadding(
+              padding: const EdgeInsets.only(top: OwSpace.s6),
+              sliver: SliverToBoxAdapter(
+                child: Callout(
+                  tone: Tone.info,
+                  child: Text(
+                    l.partNote,
+                    style: const TextStyle(
+                      fontSize: OwText.small,
+                      height: 1.45,
                     ),
-                    child: Text(_label(l, choice)),
                   ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Callout(
-              tone: Tone.info,
-              child: Text(
-                l.partNote,
-                style: const TextStyle(fontSize: OwText.small, height: 1.45),
+                ),
               ),
             ),
           ],
