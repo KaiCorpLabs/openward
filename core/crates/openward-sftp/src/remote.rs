@@ -13,6 +13,7 @@ use tokio::task::JoinSet;
 
 use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
+use crate::modes::{Kept, Modes, applied};
 use crate::{Error, Result, is_name, join};
 
 /// How many links of a listing are asked about at once: a directory of
@@ -279,11 +280,15 @@ impl Remote {
     /// A transfer owns a directory only after an acknowledged exclusive
     /// mkdir. It stays private until the entire tree has been copied.
     pub(crate) async fn mkdir_private(&self, path: &str) -> Result<()> {
+        self.mkdir_new(path, Modes::PRIVATE).await
+    }
+
+    async fn mkdir_new(&self, path: &str, mode: u32) -> Result<()> {
         self.raw
             .mkdir(
                 path,
                 FileAttributes {
-                    permissions: Some(0o700),
+                    permissions: Some(mode),
                     ..FileAttributes::empty()
                 },
             )
@@ -292,16 +297,36 @@ impl Remote {
             .map_err(|e| Error::sftp_name(path, e))
     }
 
-    pub(crate) async fn prepare_directory(&self, path: &str) -> Result<u32> {
-        self.set_mode(path, 0o700).await?;
-        if self
-            .lstat(path)
-            .await?
-            .is_none_or(|e| e.kind != Kind::Dir || e.mode != Some(0o700))
-        {
-            return Err(Error::Other(format!(
-                "{path}: private directory permissions could not be applied"
-            )));
+    /// The mode a folder the job made shows, if its server says it.
+    async fn directory_mode(&self, path: &str) -> Result<Option<u32>> {
+        match self.lstat(path).await? {
+            // Without a mode, its kind is not known either.
+            Some(e) if e.mode.is_none() || e.kind == Kind::Dir => Ok(e.mode),
+            _ => Err(Error::Changed(path.to_owned())),
+        }
+    }
+
+    /// Makes sure that a folder just made, and empty, is private, and sees
+    /// what its server does with permissions. `source` is what the folder it
+    /// is a copy of has.
+    pub(crate) async fn prepare_directory(&self, path: &str, source: Option<u32>) -> Result<Modes> {
+        let born = self.directory_mode(path).await?;
+        // Setting the mode whole would take it off.
+        let setgid = born.unwrap_or(0) & Modes::SETGID;
+        let private = match self.set_mode(path, Modes::PRIVATE | setgid).await {
+            Ok(()) => applied(Modes::PRIVATE, self.directory_mode(path).await?),
+            Err(e @ (Error::Lost | Error::NotFound(_))) => return Err(e),
+            Err(_) => false,
+        };
+        if !private {
+            if let Some(mode) = Modes::instead(source, born) {
+                self.raw
+                    .rmdir(path)
+                    .await
+                    .map_err(|e| Error::sftp(path, e))?;
+                self.mkdir_new(path, mode).await?;
+            }
+            return Ok(Modes::Ignored);
         }
         // Observe the server's creation mask without asking it to widen the
         // final copied directory beyond that mask. This file is empty and
@@ -317,7 +342,40 @@ impl Remote {
         let mode = mode?;
         closed?;
         removed?;
-        Ok(mode & 0o777)
+        Ok(Modes::Applied {
+            mask: mode & 0o777,
+            setgid,
+        })
+    }
+
+    /// Gives a folder whose tree is whole its last mode (`None`: it is left
+    /// alone) and its date.
+    pub(crate) async fn finish_directory(
+        &self,
+        path: &str,
+        mode: Option<u32>,
+        modified: Option<i64>,
+    ) -> Result<Kept> {
+        let Some(mode) = mode else {
+            return match self.set_attrs(path, None, modified).await {
+                Err(Error::Lost) => Err(Error::Lost),
+                _ => Ok(Kept::NotAll),
+            };
+        };
+        let kept = match self.set_attrs(path, Some(mode), modified).await {
+            Ok(()) => Kept::All,
+            Err(e @ (Error::Lost | Error::NotFound(_))) => return Err(e),
+            // For its date, it is not left closed.
+            Err(_) => {
+                self.set_mode(path, mode).await?;
+                Kept::NotAll
+            }
+        };
+        if applied(mode, self.directory_mode(path).await?) {
+            Ok(kept)
+        } else {
+            Ok(Kept::NotAll)
+        }
     }
 
     /// Renames `from` to `to`. With `overwrite`, an existing `to` is
@@ -502,6 +560,30 @@ impl Remote {
             .await
             .map(|_| ())
             .map_err(|e| Error::sftp(path, e))
+    }
+
+    /// [`set_attrs`](Self::set_attrs) on a copy: what the server does not
+    /// take of it is no reason to have none.
+    pub(crate) async fn keep_attrs(
+        &self,
+        path: &str,
+        mode: Option<u32>,
+        modified: Option<i64>,
+    ) -> Result<Kept> {
+        match self.set_attrs(path, mode, modified).await {
+            Ok(()) => return Ok(Kept::All),
+            Err(e @ (Error::Lost | Error::NotFound(_))) => return Err(e),
+            Err(_) => {}
+        }
+        let mut kept = Kept::All;
+        for (mode, modified) in [(mode, None), (None, modified)] {
+            match self.set_attrs(path, mode, modified).await {
+                Ok(()) => {}
+                Err(Error::Lost) => return Err(Error::Lost),
+                Err(_) => kept = Kept::NotAll,
+            }
+        }
+        Ok(kept)
     }
 
     pub(crate) async fn set_mode(&self, path: &str, mode: u32) -> Result<()> {

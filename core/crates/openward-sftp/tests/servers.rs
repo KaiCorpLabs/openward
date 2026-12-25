@@ -20,6 +20,8 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::task::AbortHandle;
 
 #[cfg(unix)]
+use openward_sftp::Note;
+#[cfg(unix)]
 use support::faults::{Faults, Hold, SetStat, faulty};
 
 #[cfg(unix)]
@@ -29,8 +31,9 @@ mod support {
 
 const HOST: &str = "127.0.0.1";
 const OPENSSH: u16 = 22100;
+const DROPBEAR: u16 = 22200;
 /// Every server of the matrix: OpenSSH 8.9, 9.2 and 10.0, and Dropbear.
-const ALL: [u16; 4] = [22089, 22092, 22100, 22200];
+const ALL: [u16; 4] = [22089, 22092, OPENSSH, DROPBEAR];
 
 fn fixtures() -> Option<PathBuf> {
     let dir = std::env::var_os("S2_FIXTURES")
@@ -2405,9 +2408,9 @@ async fn a_part_in_a_folder_the_job_made_resumes() {
 
 /// Copies up a folder and then a file alone through `faults`, and checks
 /// that both ended whole; the modes the folder and one inside it were left
-/// with on the server.
+/// with on the server, and whether each copy said that not all was kept.
 #[cfg(unix)]
-async fn copied_up_through(name: &str, faults: Faults) -> [Option<u32>; 2] {
+async fn copied_up_through(name: &str, faults: Faults) -> ([Option<u32>; 2], [bool; 2]) {
     let fx = fixtures().unwrap();
     let s = server(&fx, OPENSSH, name).await;
     let local = tempfile::tempdir().unwrap();
@@ -2417,7 +2420,8 @@ async fn copied_up_through(name: &str, faults: Faults) -> [Option<u32>; 2] {
     std::fs::write(&alone, b"by itself").unwrap();
     let through = faulty(&s.ssh, faults).await;
     let (t, l) = (transfers(), link(&through.remote));
-    for source in [&tree, &alone] {
+    let mut noted = [false; 2];
+    for (noted, source) in noted.iter_mut().zip([&tree, &alone]) {
         let up = copy(
             &t,
             &l,
@@ -2429,6 +2433,7 @@ async fn copied_up_through(name: &str, faults: Faults) -> [Option<u32>; 2] {
         .await;
         assert_eq!(up.state, JobState::Done, "{name}: {:?}", up.error);
         assert_eq!((up.uncopied, up.skipped), (0, 0), "{name}");
+        *noted = not_kept(&up, &s.dir);
     }
     for (rel, data) in &files {
         assert_eq!(&s.cat(&format!("tree/{rel}")).await, data, "{name}: {rel}");
@@ -2440,7 +2445,18 @@ async fn copied_up_through(name: &str, faults: Faults) -> [Option<u32>; 2] {
         *mode = s.entry(rel).await.unwrap().mode;
     }
     s.done().await;
-    modes
+    (modes, noted)
+}
+
+/// Whether a copy says that its destination, below `root`, did not keep
+/// permissions or dates. It says it once.
+#[cfg(unix)]
+fn not_kept(view: &openward_sftp::JobView, root: &str) -> bool {
+    match &view.notes[..] {
+        [] => false,
+        [Note::NotKept(path)] if path.starts_with(root) => true,
+        notes => panic!("{notes:?}"),
+    }
 }
 
 /// DT-126: a server that refuses to change permissions and dates (some
@@ -2455,12 +2471,14 @@ async fn a_server_that_refuses_setstat_takes_files_and_folders() {
             setstat: SetStat::Refuse(status),
             ..Faults::default()
         };
-        let modes = copied_up_through(name, faults).await;
+        let (modes, noted) = copied_up_through(name, faults).await;
         assert_eq!(modes, [Some(0o755); 2], "not left private for good");
+        assert_eq!(noted, [true; 2]);
     }
 }
 
-/// And one that says it did, and did not.
+/// And one that says it did, and did not. It is seen on a folder, which is
+/// asked: it stays private. What a file alone kept is not looked at.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_server_that_ignores_setstat_takes_files_and_folders() {
@@ -2469,7 +2487,9 @@ async fn a_server_that_ignores_setstat_takes_files_and_folders() {
         setstat: SetStat::Ignore,
         ..Faults::default()
     };
-    copied_up_through("setstat-ignored", faults).await;
+    let (modes, noted) = copied_up_through("setstat-ignored", faults).await;
+    assert_eq!(modes, [Some(0o700); 2]);
+    assert_eq!(noted, [true, false]);
 }
 
 /// And one that does not say what permissions its files have.
@@ -2481,7 +2501,9 @@ async fn a_server_that_hides_modes_takes_files_and_folders() {
         hide_modes: true,
         ..Faults::default()
     };
-    copied_up_through("modes-hidden", faults).await;
+    let (modes, noted) = copied_up_through("modes-hidden", faults).await;
+    assert_eq!(modes, [Some(0o755); 2], "not left private for good");
+    assert_eq!(noted, [true, false]);
 }
 
 /// DT-126 for real: the server's folder is on a FAT disk.
@@ -2508,12 +2530,11 @@ async fn uploads_to_a_disk_without_modes() {
             OnConflict::Replace,
         )
         .await;
-        ended.push((up.state, up.uncopied, up.error));
+        let noted = not_kept(&up, &fat.there);
+        ended.push((up.state, up.uncopied, noted, up.error));
     }
-    assert_eq!(
-        ended,
-        [(JobState::Done, 0, None), (JobState::Done, 0, None)]
-    );
+    let well = (JobState::Done, 0, true, None);
+    assert_eq!(ended, [well.clone(), well]);
     same_files(&fat.here.join("tree"), &files);
     assert_eq!(
         std::fs::read(fat.here.join("alone.txt")).unwrap(),
@@ -2554,6 +2575,7 @@ async fn downloads_to_a_disk_without_modes() {
     );
     assert_eq!(down.state, JobState::Done, "{:?}", down.error);
     assert_eq!((down.files_done, down.uncopied), (2, 0));
+    assert!(not_kept(&down, &path_str(&fat.here)));
 
     let big = pattern(24 << 20, 5);
     let source = join(&s.dir, "big.bin");
@@ -2589,7 +2611,76 @@ async fn downloads_to_a_disk_without_modes() {
     assert_eq!(got.len(), big.len());
     assert!(got[..1024] == [0u8; 1024], "went on from the part");
     assert!(got[1024..] == big[1024..]);
+    assert!(not_kept(&done, &path_str(&fat.here)));
     s.done().await;
+}
+
+/// DT-116: in a folder of a group's, what is copied is the group's too, at
+/// every depth, and private until it is whole.
+#[cfg(unix)]
+#[tokio::test]
+async fn new_folders_keep_the_group_of_a_setgid_parent() {
+    let fx = servers!();
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    std::fs::create_dir_all(tree.join("sub")).unwrap();
+    std::fs::write(tree.join("sub/file"), b"file").unwrap();
+    for dir in [tree.clone(), tree.join("sub")] {
+        set_mode(&dir, 0o755);
+    }
+    for port in ALL {
+        let s = server(&fx, port, "setgid").await;
+        s.sh("mkdir shared && chmod 2775 shared").await;
+        let mut parents = vec![join(&s.dir, "shared")];
+        // `demo` is in its group, which is not the one of what it makes.
+        let team = format!("/srv/team/ow-sftp-{}-{port}", std::process::id());
+        let mine = s.remote.owner_ids(&s.dir).await.unwrap();
+        if s.remote.lstat("/srv/team").await.unwrap().is_some() {
+            s.remote.mkdir(&team).await.unwrap();
+            assert_ne!(s.remote.owner_ids(&team).await.unwrap(), mine);
+            parents.push(team.clone());
+        } else {
+            assert_eq!(port, DROPBEAR);
+        }
+        for parent in parents {
+            let at = |rel: &str| join(&parent, rel);
+            let (hold, came, go) = Hold::mkdir(at("tree/sub"));
+            let through = faulty(
+                &s.ssh,
+                Faults {
+                    hold: Some(hold),
+                    ..Faults::default()
+                },
+            )
+            .await;
+            let (t, l) = (transfers(), link(&through.remote));
+            let request = Request {
+                direction: Direction::Upload,
+                source: path_str(&tree),
+                dest_dir: parent.clone(),
+                on_conflict: OnConflict::Replace,
+            };
+            let id = t.add(l, request);
+            came.await.unwrap();
+            let mode = async |rel: &str| s.remote.lstat(&at(rel)).await.unwrap().unwrap().mode;
+            assert_eq!(mode("tree").await, Some(0o2700), "port {port}: {parent}");
+            go.send(()).unwrap();
+            let up = t.wait(id).await.unwrap();
+            assert_eq!(up.state, JobState::Done, "port {port}: {:?}", up.error);
+            assert_eq!(up.notes, []);
+            let group = async |rel: &str| {
+                let ids = s.remote.owner_ids(&at(rel)).await.unwrap();
+                ids.unwrap().1
+            };
+            for rel in ["tree", "tree/sub"] {
+                assert_eq!(mode(rel).await, Some(0o2755), "port {port}: {parent} {rel}");
+                assert_eq!(group(rel).await, group("").await, "port {port}: {rel}");
+            }
+            assert_eq!(group("tree/sub/file").await, group("").await);
+        }
+        s.remote.remove(&team).await.unwrap();
+        s.done().await;
+    }
 }
 
 /// DT-131: a server may answer the writes after one it has not, and then the

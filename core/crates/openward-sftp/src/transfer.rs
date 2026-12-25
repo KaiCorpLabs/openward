@@ -31,6 +31,11 @@
 //! does anything wrong with the very file or folder it was asked to copy.
 //! A link is never followed out of the folder being copied (SF-5).
 //!
+//! A folder the job makes is private until all it holds is copied, and then
+//! has its source's permissions and date. A destination that keeps neither
+//! (a FAT disk, a server that refuses to change them) has the copy all the
+//! same, and the job says so ([`Note::NotKept`]).
+//!
 //! A file of the server's with another owner is written over where it is,
 //! not by its `.part`. A job that stops half way through one leaves it so:
 //! it says which ([`JobView::incomplete`]), and going on writes it again
@@ -52,6 +57,7 @@ use tokio::task::JoinHandle;
 
 use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
+use crate::modes::Kept;
 use crate::remote::Remote;
 use crate::transfer_local::LocalRoot;
 use crate::{Error, Result, join, local, pipe};
@@ -237,6 +243,8 @@ pub struct JobView {
     /// Files of the server's being written over where they are, and not
     /// whole yet. Of a job that stopped, they hold only part of the copy.
     pub incomplete: Vec<String>,
+    /// What there is to know of what was copied.
+    pub notes: Vec<Note>,
     /// Bytes; 0 until counted.
     pub total: u64,
     pub done: u64,
@@ -246,6 +254,14 @@ pub struct JobView {
     pub error: Option<Error>,
     /// Seconds since the epoch when it ended (done, failed, cancelled).
     pub ended_at: Option<u64>,
+}
+
+/// Something to know about a copy that is whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Note {
+    /// The destination did not take the permissions or the date of something
+    /// copied: the first of them, as the rest will be the same.
+    NotKept(String),
 }
 
 /// One file or folder of a job, relative to the job's own (`""` is the
@@ -378,6 +394,7 @@ impl Transfers {
             uncopied: 0,
             uncopied_why: Vec::new(),
             incomplete: Vec::new(),
+            notes: Vec::new(),
             total: 0,
             done: 0,
             rate: 0.0,
@@ -788,7 +805,10 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
     while let Some((k, done)) = flight.next().await {
         job.settle(k, &items, done?, &mut flow);
     }
-    s.directories.finish(&remote, &local).await
+    let note = |note| {
+        with_job(inner, id, |j| j.view.note(note));
+    };
+    s.directories.finish(&remote, &local, note).await
 }
 
 /// What a run keeps while it hands out its items.
@@ -832,7 +852,11 @@ enum Done {
     Skipped,
     /// Copied, with `size` bytes as it was then (counted in the progress as
     /// they went), `sent` of them by this run.
-    Copied { size: u64, sent: u64 },
+    Copied {
+        size: u64,
+        sent: u64,
+        note: Option<Note>,
+    },
     /// It cannot be copied, and the rest goes on without it.
     LeftOut(Error),
 }
@@ -880,6 +904,14 @@ impl JobView {
         self.uncopied += 1;
         if self.uncopied_why.len() < UNCOPIED_SHOWN {
             self.uncopied_why.push(why);
+        }
+    }
+
+    fn note(&mut self, note: Note) {
+        let said =
+            (self.notes.iter()).any(|n| matches!((n, &note), (Note::NotKept(_), Note::NotKept(_))));
+        if !said {
+            self.notes.push(note);
         }
     }
 }
@@ -986,7 +1018,7 @@ impl JobRun<'_> {
                 0
             }
             Done::Skipped => 0,
-            Done::Copied { size, sent } => {
+            Done::Copied { size, sent, .. } => {
                 flow.moved += sent;
                 size
             }
@@ -1005,9 +1037,10 @@ impl JobRun<'_> {
                 mark_finished(&mut j.next, &mut j.ahead, k);
             }
             match done {
-                Done::Copied { .. } => {
+                Done::Copied { note, .. } => {
                     j.over.remove(&i);
                     j.view.files_done += 1;
+                    note.into_iter().for_each(|n| j.view.note(n));
                 }
                 Done::Skipped => j.view.skipped += 1,
                 Done::Dir { .. } => {}
@@ -1298,11 +1331,12 @@ impl JobRun<'_> {
         // acknowledged, on a part that had at least `offset` bytes and at
         // most `size` (or was emptied). Its date stays the one it had here,
         // so "only if newer" means something next time.
-        remote.set_attrs(&part, mode, source.modified).await?;
+        let kept = remote.keep_attrs(&part, mode, source.modified).await?;
         remote.rename(&part, &dest, true).await?;
         Ok(Done::Copied {
             size,
             sent: size - offset,
+            note: (kept == Kept::NotAll).then_some(Note::NotKept(dest)),
         })
     }
 
@@ -1334,7 +1368,11 @@ impl JobRun<'_> {
         close_written(remote, dest, handle, sent).await?;
         // Its date, where the server lets us set it on someone else's file.
         let _ = remote.set_attrs(dest, None, modified).await;
-        Ok(Done::Copied { size, sent: size })
+        Ok(Done::Copied {
+            size,
+            sent: size,
+            note: None,
+        })
     }
 
     /// Copies one item down.
@@ -1410,19 +1448,21 @@ impl JobRun<'_> {
         let got = self
             .download_part(i, current.mode, src, &handle.handle, &part, size)
             .await;
-        let (offset, file) = got.map_err(to_dest)?;
-        let display = self.local.display(&part);
-        let local_err = |e: std::io::Error| Error::local(&display, &e);
-        set_local_mode(&file, current.mode).map_err(local_err)?;
-        if let Some(t) = source.modified.and_then(|t| u64::try_from(t).ok()) {
-            file.set_modified(UNIX_EPOCH + Duration::from_secs(t))
-                .map_err(local_err)?;
+        let (offset, file, mut kept) = got.map_err(to_dest)?;
+        // What the disk does not take of them is no reason to have no copy.
+        kept = kept.and(set_local_mode(&file, current.mode).unwrap_or(Kept::NotAll));
+        if let Some(t) = source.modified.and_then(|t| u64::try_from(t).ok())
+            && (file.set_modified(UNIX_EPOCH + Duration::from_secs(t))).is_err()
+        {
+            kept = Kept::NotAll;
         }
         drop(file);
         self.local.install(&part, dest)?;
+        let shown = || self.local.display(dest).display().to_string();
         Ok(Done::Copied {
             size,
             sent: size - offset,
+            note: (kept == Kept::NotAll).then(|| Note::NotKept(shown())),
         })
     }
 
@@ -1436,13 +1476,13 @@ impl JobRun<'_> {
         handle: &str,
         part: &Path,
         size: u64,
-    ) -> Result<(u64, std::fs::File)> {
+    ) -> Result<(u64, std::fs::File, Kept)> {
         self.hold(i, Part::Local(Arc::clone(self.local), part.to_owned()))?;
         let display = self.local.display(part);
         let local_err = |e: std::io::Error| Error::local(&display, &e);
         // Made here, not on a thread of its own: once the job has stopped,
         // nothing it began makes a part after a cancel deleted it.
-        let (file, had) = self.local.open_part(part, mode)?;
+        let (file, had, kept) = self.local.open_part(part, mode)?;
         let offset = if had <= size { had } else { 0 };
         let mut file = tokio::fs::File::from_std(file);
         file.set_len(offset).await.map_err(local_err)?;
@@ -1468,16 +1508,17 @@ impl JobRun<'_> {
         if file.metadata().map_err(local_err)?.len() != size {
             return Err(Error::Changed(src.to_owned()));
         }
-        Ok((offset, file))
+        Ok((offset, file, kept))
     }
 }
 
 /// The local umask, narrowed to what the server's copy lets group and
 /// others do (a `.part` resumed from before keeps what it was born with);
 /// and a program stays runnable: execute goes wherever reading is, when
-/// the server's copy had it.
+/// the server's copy had it. Whether the file shows it.
 #[cfg(unix)]
-fn set_local_mode(file: &std::fs::File, remote_mode: Option<u32>) -> std::io::Result<()> {
+fn set_local_mode(file: &std::fs::File, remote_mode: Option<u32>) -> std::io::Result<Kept> {
+    use crate::modes::applied;
     use std::os::unix::fs::PermissionsExt;
     if let Some(remote) = remote_mode {
         let had = file.metadata()?.permissions().mode() & 0o777;
@@ -1487,14 +1528,17 @@ fn set_local_mode(file: &std::fs::File, remote_mode: Option<u32>) -> std::io::Re
         }
         if mode != had {
             file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+            if !applied(mode, Some(file.metadata()?.permissions().mode())) {
+                return Ok(Kept::NotAll);
+            }
         }
     }
-    Ok(())
+    Ok(Kept::All)
 }
 
 #[cfg(not(unix))]
-fn set_local_mode(_: &std::fs::File, _: Option<u32>) -> std::io::Result<()> {
-    Ok(())
+fn set_local_mode(_: &std::fs::File, _: Option<u32>) -> std::io::Result<Kept> {
+    Ok(Kept::All)
 }
 
 #[cfg(test)]
@@ -1507,7 +1551,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
         let root = LocalRoot::destination(tmp.path()).unwrap();
-        let (file, _) = root.open_part(Path::new("part"), Some(0o600)).unwrap();
+        let (file, ..) = root.open_part(Path::new("part"), Some(0o600)).unwrap();
         let mode = || file.metadata().unwrap().permissions().mode() & 0o777;
         // A residual from the link-mode bug must lose execute and public bits.
         file.set_permissions(std::fs::Permissions::from_mode(0o755))

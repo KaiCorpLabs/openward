@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use super::{OnConflict, download_existing, lock};
-use crate::entry::{Entry, Kind};
+use super::{Note, OnConflict, download_existing, lock};
+use crate::entry::Entry;
+use crate::modes::{Kept, Modes};
 use crate::remote::Remote;
 use crate::transfer_local::{LocalDirectory, LocalRoot};
 use crate::{Error, Result};
@@ -30,7 +31,8 @@ pub(super) enum CreatedDirectory {
         path: String,
         mode: Option<u32>,
         modified: Option<i64>,
-        allowed: Mutex<Option<u32>>,
+        /// Known once it is private.
+        modes: Mutex<Option<Modes>>,
     },
 }
 
@@ -85,7 +87,7 @@ impl Directories {
                         return Ok(false);
                     }
                     CreatedDirectory::Local {
-                        dir: local.mkdir(&path)?,
+                        dir: local.mkdir(&path, source.mode)?,
                         mode: Mutex::new(source.mode),
                         modified: source.modified,
                     }
@@ -105,58 +107,64 @@ impl Directories {
                         path,
                         mode: source.mode,
                         modified: source.modified,
-                        allowed: Mutex::new(None),
+                        modes: Mutex::new(None),
                     }
                 }
             };
             self.record(i, created)
         };
-        if let CreatedDirectory::Remote { path, allowed, .. } = owned.as_ref() {
-            let ready = lock(allowed).is_some();
+        if let CreatedDirectory::Remote {
+            path, mode, modes, ..
+        } = owned.as_ref()
+        {
+            let ready = lock(modes).is_some();
             if !ready {
-                let mask = remote.prepare_directory(path).await?;
-                *lock(allowed) = Some(mask);
+                let seen = remote.prepare_directory(path, *mode).await?;
+                *lock(modes) = Some(seen);
             }
         }
         Ok(true)
     }
 
     /// Gives every folder the job made its last mode and date, children
-    /// first.
-    pub(super) async fn finish(&self, remote: &Remote, local: &LocalRoot) -> Result<()> {
+    /// first. `note` hears what there is to know of them.
+    pub(super) async fn finish(
+        &self,
+        remote: &Remote,
+        local: &LocalRoot,
+        note: impl Fn(Note),
+    ) -> Result<()> {
         let pending: Vec<_> = lock(&self.made)
             .iter()
             .rev()
             .map(|(&i, dir)| (i, Arc::clone(dir)))
             .collect();
         for (i, dir) in pending {
-            match dir.as_ref() {
+            let (kept, path) = match dir.as_ref() {
                 CreatedDirectory::Local {
                     dir,
                     mode,
                     modified,
-                } => dir.finish(local, *lock(mode), *modified)?,
+                } => {
+                    let kept = dir.finish(local, *lock(mode), *modified)?;
+                    (kept, dir.display())
+                }
                 CreatedDirectory::Remote {
                     path,
                     mode,
                     modified,
-                    allowed,
+                    modes,
                 } => {
-                    let allowed = (*lock(allowed)).ok_or_else(|| {
+                    let modes = (*lock(modes)).ok_or_else(|| {
                         Error::Other(format!("{path}: directory creation is incomplete"))
                     })?;
-                    let mode = mode.unwrap_or(0o700) & allowed & 0o777;
-                    remote.set_attrs(path, Some(mode), *modified).await?;
-                    if remote
-                        .lstat(path)
-                        .await?
-                        .is_none_or(|e| e.kind != Kind::Dir || e.mode != Some(mode))
-                    {
-                        return Err(Error::Other(format!(
-                            "{path}: directory permissions could not be applied"
-                        )));
-                    }
+                    let last = modes.last(*mode);
+                    let kept = remote.finish_directory(path, last, *modified).await?;
+                    (kept, path.clone())
                 }
+            };
+            if kept == Kept::NotAll {
+                note(Note::NotKept(path));
             }
             lock(&self.made).remove(&i);
         }
@@ -179,7 +187,7 @@ mod tests {
         let created = directories.record(
             0,
             CreatedDirectory::Local {
-                dir: root.mkdir(Path::new("A")).unwrap(),
+                dir: root.mkdir(Path::new("A"), Some(0o755)).unwrap(),
                 mode: Mutex::new(Some(0o755)),
                 modified: None,
             },

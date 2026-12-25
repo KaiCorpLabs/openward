@@ -14,6 +14,7 @@ use cap_fs_ext::{
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, File, Metadata, OpenOptions};
 
+use crate::modes::{Kept, Modes};
 use crate::{Entry, Error, Kind, Result};
 
 #[derive(Debug)]
@@ -44,8 +45,7 @@ pub(crate) struct LocalDirectory {
     rel: PathBuf,
     identity: (u64, u64),
     display: PathBuf,
-    #[cfg(unix)]
-    allowed: u32,
+    modes: Modes,
 }
 
 impl LocalDirectory {
@@ -53,12 +53,17 @@ impl LocalDirectory {
         self.identity
     }
 
+    pub(crate) fn display(&self) -> String {
+        self.display.display().to_string()
+    }
+
+    /// Gives it its last mode and date, once its tree is whole.
     pub(crate) fn finish(
         &self,
         root: &LocalRoot,
         mode: Option<u32>,
         modified: Option<i64>,
-    ) -> Result<()> {
+    ) -> Result<Kept> {
         let err = |e| Error::local(&self.display, &e);
         let dir = root
             .directory()?
@@ -66,32 +71,36 @@ impl LocalDirectory {
             .map_err(err)?;
         let meta = dir.dir_metadata().map_err(err)?;
         if self.identity != (meta.dev(), meta.ino()) {
+            // Disks without permissions make these numbers up, and may give
+            // a folder others later: it is not known to be ours.
+            if self.modes == Modes::Ignored {
+                return Ok(Kept::NotAll);
+            }
             return Err(Error::Changed(self.display.display().to_string()));
         }
+        let mut kept = Kept::All;
         if let Some(t) = modified.and_then(|t| u64::try_from(t).ok()) {
             let time = UNIX_EPOCH + std::time::Duration::from_secs(t);
-            dir.set_mtime(
-                ".",
-                SystemTimeSpec::Absolute(cap_std::time::SystemTime::from_std(time)),
-            )
-            .map_err(err)?;
+            let time = SystemTimeSpec::Absolute(cap_std::time::SystemTime::from_std(time));
+            if dir.set_mtime(".", time).is_err() {
+                kept = Kept::NotAll;
+            }
         }
         #[cfg(unix)]
-        {
+        if let Some(mode) = self.modes.last(mode) {
             use cap_std::fs::{Permissions, PermissionsExt};
-            let mode = mode.unwrap_or(0o700) & self.allowed & 0o777;
             dir.set_permissions(".", Permissions::from_mode(mode))
                 .map_err(err)?;
-            if dir.dir_metadata().map_err(err)?.permissions().mode() & 0o7777 != mode {
-                return Err(Error::Other(format!(
-                    "{}: permissions could not be applied",
-                    self.display.display()
-                )));
+            let shown = dir.dir_metadata().map_err(err)?.permissions().mode();
+            if !crate::modes::applied(mode, Some(shown)) {
+                kept = Kept::NotAll;
             }
+        } else {
+            kept = Kept::NotAll;
         }
         #[cfg(not(unix))]
         let _ = mode;
-        Ok(())
+        Ok(kept)
     }
 }
 
@@ -313,49 +322,31 @@ impl LocalRoot {
         }
     }
 
-    pub(crate) fn mkdir(&self, rel: &Path) -> Result<LocalDirectory> {
+    /// Makes a folder that is private until [`LocalDirectory::finish`], and
+    /// sees what its disk does with permissions. `source` is what the folder
+    /// it is a copy of has.
+    pub(crate) fn mkdir(&self, rel: &Path, source: Option<u32>) -> Result<LocalDirectory> {
         let parent = self.directory()?;
-        let mut builder = cap_std::fs::DirBuilder::new();
-        builder.recursive(false);
-        #[cfg(unix)]
-        {
-            use cap_std::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        parent
-            .create_dir_with(rel, &builder)
-            .map_err(|e| self.error(rel, e))?;
-        let prepared = (|| {
+        create_dir(parent, rel, Modes::PRIVATE).map_err(|e| self.error(rel, e))?;
+        let prepare = || -> io::Result<LocalDirectory> {
             #[cfg(unix)]
-            crate::local::set_named_mode(parent, rel, 0o700).map_err(|e| self.error(rel, e))?;
-            let dir = parent
-                .open_dir_nofollow(rel)
-                .map_err(|e| self.error(rel, e))?;
-            #[cfg(unix)]
-            let allowed = {
-                use cap_std::fs::{OpenOptionsExt, PermissionsExt};
-                // Measure the actual creation mask inside the private, empty
-                // directory. Never change the process-wide umask.
-                let probe = ".openward-directory-mode";
-                let mut options = OpenOptions::new();
-                options.write(true).create_new(true).mode(0o777);
-                let file = dir
-                    .open_with(probe, &options)
-                    .map_err(|e| self.error(rel, e))?;
-                let meta = file.metadata().map_err(|e| self.error(rel, e));
-                drop(file);
-                dir.remove_file(probe).map_err(|e| self.error(rel, e))?;
-                meta?.permissions().mode() & 0o777
+            let modes = prepare_dir(parent, rel, source)?;
+            // There are none to keep.
+            #[cfg(not(unix))]
+            let modes = Modes::Applied {
+                mask: source.unwrap_or(Modes::PRIVATE),
+                setgid: 0,
             };
-            let meta = dir.dir_metadata().map_err(|e| self.error(rel, e))?;
+            let dir = parent.open_dir_nofollow(rel)?;
+            let meta = dir.dir_metadata()?;
             Ok(LocalDirectory {
                 rel: rel.to_owned(),
                 identity: (meta.dev(), meta.ino()),
                 display: self.display(rel),
-                #[cfg(unix)]
-                allowed,
+                modes,
             })
-        })();
+        };
+        let prepared = prepare().map_err(|e| self.error(rel, e));
         if prepared.is_err() {
             // No content has been copied. Do not adopt a pre-existing folder
             // as ours on a later attempt.
@@ -366,7 +357,13 @@ impl LocalRoot {
 
     /// No truncation or writes before inspecting the opened object. A
     /// hardlink is as dangerous as a symlink for a predictable part name.
-    pub(crate) fn open_part(&self, rel: &Path, mode: Option<u32>) -> Result<(std::fs::File, u64)> {
+    /// Returns what the part already had, too.
+    pub(crate) fn open_part(
+        &self,
+        rel: &Path,
+        mode: Option<u32>,
+    ) -> Result<(std::fs::File, u64, Kept)> {
+        let err = |e| self.error(rel, e);
         let mut options = OpenOptions::new();
         options
             .create(true)
@@ -380,56 +377,44 @@ impl LocalRoot {
         }
         #[cfg(not(unix))]
         let _ = mode;
-        let file = self
-            .directory()?
-            .open_with(rel, &options)
-            .map_err(|e| self.error(rel, e))?;
-        let meta = file.metadata().map_err(|e| self.error(rel, e))?;
-        if !meta.is_file() || meta.nlink() != 1 {
-            return Err(Error::Other(format!(
-                "{}: unsafe transfer part",
-                self.display(rel).display()
-            )));
-        }
+        let dir = self.directory()?;
+        let open = |options: &OpenOptions| -> Result<(std::fs::File, Metadata)> {
+            let file = dir.open_with(rel, options).map_err(err)?;
+            let meta = file.metadata().map_err(err)?;
+            if !meta.is_file() || meta.nlink() != 1 {
+                return Err(Error::Other(format!(
+                    "{}: unsafe transfer part",
+                    self.display(rel).display()
+                )));
+            }
+            Ok((file.into_std(), meta))
+        };
+        let (file, meta) = open(&options)?;
         #[cfg(unix)]
-        {
-            use cap_std::fs::PermissionsExt as _;
-            use std::os::unix::fs::PermissionsExt as _;
+        if let Some(mode) = mode {
+            use cap_std::fs::PermissionsExt;
+            let allowed = 0o600 | (mode & 0o066);
             let mut file = file;
-            if let Some(mode) = mode {
-                let allowed = 0o600 | (mode & 0o066);
-                if meta.permissions().mode() & !allowed & 0o077 != 0 {
-                    // chmod cannot revoke an old reader's open descriptor.
-                    // Restart in a private inode before adding any new bytes.
-                    let dir = self.directory()?;
-                    dir.remove_file(rel).map_err(|e| self.error(rel, e))?;
-                    options.create_new(true);
-                    file = dir
-                        .open_with(rel, &options)
-                        .map_err(|e| self.error(rel, e))?;
-                    let fresh = file.metadata().map_err(|e| self.error(rel, e))?;
-                    if !fresh.is_file() || fresh.nlink() != 1 {
-                        return Err(Error::Other(format!(
-                            "{}: unsafe transfer part",
-                            self.display(rel).display()
-                        )));
-                    }
-                }
+            let mut limited = limit_mode(&file, allowed);
+            // chmod cannot revoke an old reader's open descriptor: restart
+            // in a private inode before adding any new bytes. Unless the
+            // disk says yes and changes nothing: it has no permissions, and
+            // another file there would be as open.
+            let open_to_others = meta.permissions().mode() & !allowed & 0o077 != 0;
+            if open_to_others && !matches!(limited, Ok(false)) {
+                dir.remove_file(rel).map_err(err)?;
+                options.create_new(true);
+                (file, _) = open(&options)?;
+                limited = limit_mode(&file, allowed);
             }
-            let file = file.into_std();
-            let meta = file.metadata().map_err(|e| self.error(rel, e))?;
-            if let Some(mode) = mode {
-                // Retain the effective creation mask; parts are not executable.
-                let limited = meta.permissions().mode() & (0o600 | (mode & 0o066));
-                if meta.permissions().mode() & 0o7777 != limited {
-                    file.set_permissions(std::fs::Permissions::from_mode(limited))
-                        .map_err(|e| self.error(rel, e))?;
-                }
-            }
-            Ok((file, meta.len()))
+            let had = file.metadata().map_err(err)?.len();
+            let kept = match limited {
+                Ok(true) => Kept::All,
+                _ => Kept::NotAll,
+            };
+            return Ok((file, had, kept));
         }
-        #[cfg(not(unix))]
-        Ok((file.into_std(), meta.len()))
+        Ok((file, meta.len(), Kept::All))
     }
 
     pub(crate) fn install(&self, part: &Path, dest: &Path) -> Result<()> {
@@ -445,6 +430,68 @@ impl LocalRoot {
             .remove_file(rel)
             .map_err(|e| self.error(rel, e))
     }
+}
+
+/// Makes one folder, with `mode` where there are permissions.
+fn create_dir(parent: &Dir, rel: &Path, mode: u32) -> io::Result<()> {
+    let mut builder = cap_std::fs::DirBuilder::new();
+    builder.recursive(false);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::DirBuilderExt;
+        builder.mode(mode);
+    }
+    #[cfg(not(unix))]
+    let _ = mode;
+    parent.create_dir_with(rel, &builder)
+}
+
+/// As [`Remote::prepare_directory`](crate::Remote::prepare_directory), here.
+#[cfg(unix)]
+fn prepare_dir(parent: &Dir, rel: &Path, source: Option<u32>) -> io::Result<Modes> {
+    use cap_std::fs::{OpenOptionsExt, PermissionsExt};
+    let shown = || Ok::<_, io::Error>(parent.symlink_metadata(rel)?.permissions().mode());
+    let born = shown()?;
+    // Setting the mode whole would take it off.
+    let setgid = born & Modes::SETGID;
+    let private = match crate::local::set_named_mode(parent, rel, Modes::PRIVATE | setgid) {
+        Ok(()) => crate::modes::applied(Modes::PRIVATE, Some(shown()?)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(e),
+        Err(_) => false,
+    };
+    if !private {
+        if let Some(mode) = Modes::instead(source, Some(born)) {
+            parent.remove_dir(rel)?;
+            create_dir(parent, rel, mode)?;
+        }
+        return Ok(Modes::Ignored);
+    }
+    // Measure the actual creation mask inside the private, empty directory.
+    // Never change the process-wide umask.
+    let dir = parent.open_dir_nofollow(rel)?;
+    let probe = ".openward-directory-mode";
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true).mode(0o777);
+    let meta = dir.open_with(probe, &options)?.metadata();
+    dir.remove_file(probe)?;
+    Ok(Modes::Applied {
+        mask: meta?.permissions().mode() & 0o777,
+        setgid,
+    })
+}
+
+/// Takes from `file` the permissions that `allowed` does not have; whether
+/// it shows none of them.
+#[cfg(unix)]
+fn limit_mode(file: &std::fs::File, allowed: u32) -> io::Result<bool> {
+    use std::os::unix::fs::PermissionsExt;
+    let extra = || Ok::<_, io::Error>(file.metadata()?.permissions().mode() & 0o7777 & !allowed);
+    if extra()? == 0 {
+        return Ok(true);
+    }
+    let mode = file.metadata()?.permissions().mode() & allowed;
+    file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+    Ok(extra()? == 0)
 }
 
 fn entry(name: String, meta: &Metadata) -> Entry {
@@ -497,7 +544,7 @@ mod tests {
         let mut old_reader = std::fs::File::open(&path).unwrap();
         let old_inode = old_reader.metadata().unwrap().ino();
         let root = LocalRoot::destination(dir.path()).unwrap();
-        let (mut file, had) = root
+        let (mut file, had, _) = root
             .open_part(Path::new("private.part"), Some(0o600))
             .unwrap();
         assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
@@ -526,7 +573,7 @@ mod tests {
             )
             .unwrap();
         }
-        let (mut file, had) = root.open_part(part, Some(0o600)).unwrap();
+        let (mut file, had, _) = root.open_part(part, Some(0o600)).unwrap();
         assert_eq!(had, 5);
         file.seek(SeekFrom::Start(had)).unwrap();
         file.write_all(b" second").unwrap();
@@ -636,7 +683,7 @@ mod tests {
             root.open_part(Path::new("folder/keep"), Some(0o700))
                 .is_err()
         );
-        assert!(root.mkdir(Path::new("folder/new")).is_err());
+        assert!(root.mkdir(Path::new("folder/new"), None).is_err());
         assert!(root.remove_part(Path::new("folder/keep")).is_err());
         assert!(root.stat(Path::new("folder")).is_err());
         let after = std::fs::metadata(&sentinel).unwrap();
@@ -658,7 +705,7 @@ mod tests {
         let root = LocalRoot::destination(&selected).unwrap();
         std::fs::rename(&selected, base.path().join("original")).unwrap();
         symlink(outside.path(), &selected).unwrap();
-        let (mut file, _) = root.open_part(Path::new("file.part"), None).unwrap();
+        let (mut file, ..) = root.open_part(Path::new("file.part"), None).unwrap();
         file.write_all(b"download").unwrap();
         drop(file);
         root.remove_part(Path::new("file.part")).unwrap();
@@ -677,7 +724,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
         let root = LocalRoot::destination(tmp.path()).unwrap();
-        root.mkdir(Path::new("copy")).unwrap();
+        root.mkdir(Path::new("copy"), None).unwrap();
         assert_eq!(
             std::fs::metadata(tmp.path().join("copy"))
                 .unwrap()
@@ -685,6 +732,49 @@ mod tests {
                 .mode()
                 & 0o777,
             0o700
+        );
+    }
+
+    /// A folder whose files are its group's hands that down: the new ones in
+    /// it are too, before and after their tree is whole. (macOS hands the
+    /// group down without the bit.)
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_new_folder_keeps_the_setgid_it_inherits() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(tmp.path(), std::fs::Permissions::from_mode(0o2775)).unwrap();
+        let root = LocalRoot::destination(tmp.path()).unwrap();
+        let created = root.mkdir(Path::new("copy"), Some(0o750)).unwrap();
+        let path = tmp.path().join("copy");
+        let mode = || std::fs::metadata(&path).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode(), 0o2700);
+        assert_eq!(created.finish(&root, Some(0o750), None), Ok(Kept::All));
+        assert_eq!(mode(), 0o2750);
+    }
+
+    /// Where a file cannot be made private, its part is not begun again each
+    /// time for not being so.
+    #[cfg(unix)]
+    #[test]
+    fn a_part_on_a_disk_without_modes_goes_on() {
+        let Some(disk) = std::env::var_os("OPENWARD_FAT_DIR").filter(|v| !v.is_empty()) else {
+            eprintln!("no disk without permissions: skipped");
+            return;
+        };
+        let dir = tempfile::tempdir_in(disk).unwrap();
+        let root = LocalRoot::destination(dir.path()).unwrap();
+        let part = Path::new("private.part");
+        let (mut file, had, kept) = root.open_part(part, Some(0o600)).unwrap();
+        assert_eq!((had, kept), (0, Kept::NotAll));
+        file.write_all(b"half").unwrap();
+        drop(file);
+        let (_, had, kept) = root.open_part(part, Some(0o600)).unwrap();
+        assert_eq!((had, kept), (4, Kept::NotAll));
+        let made = root.mkdir(Path::new("copy"), Some(0o750)).unwrap();
+        assert_eq!(
+            made.finish(&root, Some(0o750), Some(1_577_836_800)),
+            Ok(Kept::NotAll)
         );
     }
 
@@ -705,7 +795,7 @@ mod tests {
             )
             .unwrap();
             let pending: Vec<_> = (0..512)
-                .map(|i| root.mkdir(Path::new(&format!("dir-{i}"))).unwrap())
+                .map(|i| root.mkdir(Path::new(&format!("dir-{i}")), None).unwrap())
                 .collect();
             assert_eq!(pending.len(), 512);
             std::fs::File::open(tmp.path()).unwrap();
@@ -739,7 +829,7 @@ mod tests {
             let process_mask = rustix::fs::RawMode::from_str_radix(&mask, 8).unwrap();
             let mask = u32::from_str_radix(&mask, 8).unwrap();
             rustix::process::umask(rustix::fs::Mode::from_bits_truncate(process_mask));
-            let created = root.mkdir(Path::new("copy")).unwrap();
+            let created = root.mkdir(Path::new("copy"), None).unwrap();
             let path = tmp.path().join("copy");
             let mode = || std::fs::metadata(&path).unwrap().permissions().mode() & 0o7777;
             assert_eq!(mode(), 0o700);
@@ -787,7 +877,7 @@ mod tests {
         use std::os::unix::fs::{PermissionsExt, symlink};
         let tmp = tempfile::tempdir().unwrap();
         let root = LocalRoot::destination(tmp.path()).unwrap();
-        let created = root.mkdir(Path::new("copy")).unwrap();
+        let created = root.mkdir(Path::new("copy"), None).unwrap();
         std::fs::rename(tmp.path().join("copy"), tmp.path().join("original")).unwrap();
         let outside = tempfile::tempdir().unwrap();
         std::fs::set_permissions(outside.path(), std::fs::Permissions::from_mode(0o700)).unwrap();

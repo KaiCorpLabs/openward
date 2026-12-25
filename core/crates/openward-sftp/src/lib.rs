@@ -18,13 +18,14 @@ pub mod transfer;
 #[cfg(test)]
 mod fake;
 mod flight;
+mod modes;
 mod pipe;
 mod transfer_local;
 
 pub use entry::{Entry, Kind};
 pub use remote::Remote;
 pub use transfer::{
-    Conflict, Direction, JobState, JobView, Link, OnConflict, Request, Transfers, conflicts,
+    Conflict, Direction, JobState, JobView, Link, Note, OnConflict, Request, Transfers, conflicts,
 };
 
 /// What went wrong, as the UI words it.
