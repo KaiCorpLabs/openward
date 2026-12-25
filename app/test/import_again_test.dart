@@ -172,6 +172,23 @@ void main() {
     expect(choices.single.hosts, ['id-web', 'id-api']);
   });
 
+  /// It goes to what is here, used it and was left without it: not to
+  /// whatever is here, nor over what the user has set since.
+  test('whom a key reaches is said of that key', () {
+    expect(
+      es.previewKeyReaches,
+      'Si algo de lo que ya trajiste la usaba y se quedó sin ella, también '
+      'la usará, salvo que le hayas puesto otra clave o una identidad, a él '
+      'o a su grupo.',
+    );
+    expect(
+      lookupAppLocalizations(const Locale('en')).previewKeyReaches,
+      'Anything you brought before that used it and was left without it will '
+      'use it too, unless you have set another key or an identity for it or '
+      'its group.',
+    );
+  });
+
   /// It goes to what is here and was left without it, which is not in the
   /// list of what comes.
   testWidgets('a key says that it reaches what was brought before', (

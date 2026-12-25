@@ -352,7 +352,8 @@ void main() {
       final (introduction, locked) = switch (defaultTargetPlatform) {
         TargetPlatform.windows => (
           es.termiusIntroWindows,
-          es.readTermiusKeychainOther,
+          'No se ha podido leer la clave de Termius del Administrador de '
+              'credenciales de Windows. Vuelve a intentarlo.',
         ),
         TargetPlatform.linux => (
           es.termiusIntroLinux,

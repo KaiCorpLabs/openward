@@ -216,6 +216,38 @@ void main() {
     expect(f.toSpec().env, isNull);
   });
 
+  test('a variable with a line break is not split nor lost in silence', () {
+    const lang = EnvVar(name: 'LANG', value: 'C');
+    for (final value in ['one\ntwo', 'one\nB=2', 'one\r\nB=2', 'one\n']) {
+      final vars = [EnvVar(name: 'BANNER', value: value), lang];
+      final group = SettingsSpec(env: vars);
+      for (final (from, form) in [
+        ('its own', SettingsForm(group)),
+        ("its group's", SettingsForm(const SettingsSpec())..take('env', group)),
+      ]) {
+        addTearDown(form.dispose);
+        final why = '$from: $value';
+        expect(form.validate(l), isNull, reason: why);
+        expect(form.toSpec().env, vars, reason: why);
+
+        // Another one is changed: this one does not fit as text.
+        form.env.text = form.env.text.replaceFirst('LANG=C', 'LANG=es');
+        expect(form.validate(l)?.field, 'env', reason: why);
+        // Nor with its first line changed, and the rest of it still there.
+        final whole = form.env.text;
+        form.env.text = whole.replaceFirst('=one', '=uno');
+        expect(form.validate(l)?.field, 'env', reason: why);
+
+        // Taken away, the rest is saved.
+        form.env.text = whole.substring(whole.indexOf('LANG'));
+        expect(form.validate(l), isNull, reason: why);
+        expect(form.toSpec().env, const [
+          EnvVar(name: 'LANG', value: 'es'),
+        ], reason: why);
+      }
+    }
+  });
+
   test('what stops it from saving, on its field', () {
     final f = SettingsForm(const SettingsSpec());
     addTearDown(f.dispose);

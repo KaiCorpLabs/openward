@@ -33,12 +33,14 @@ ImportPreview _host(
   String alias, {
   bool agentForward = false,
   bool existing = false,
+  List<String> jumps = const [],
+  int tunnels = 0,
 }) => ImportPreview(
   alias: alias,
   address: '$alias.example.com',
-  jumps: const [],
+  jumps: jumps,
   existing: existing,
-  tunnels: 0,
+  tunnels: tunnels,
   agentForward: agentForward,
 );
 
@@ -67,8 +69,9 @@ void main() {
 
   Future<_Core> open(
     WidgetTester tester,
-    Future<void> Function(BuildContext, WidgetRef) run,
-  ) async {
+    Future<void> Function(BuildContext, WidgetRef) run, {
+    double scale = 1,
+  }) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -83,6 +86,11 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('es'),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
           home: Scaffold(
             body: Consumer(
               builder: (context, r, _) {
@@ -170,6 +178,40 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('with a long way to it, all that is said of a host fits', (
+    tester,
+  ) async {
+    const jumps = ['bastion-madrid-01', 'bastion-interno'];
+    for (final scale in [1.0, 1.5]) {
+      // What does not fit fails by itself.
+      await open(
+        tester,
+        (context, ref) => importSshConfig(
+          context,
+          ref,
+          previews: [
+            _host('web', agentForward: true, jumps: jumps, tunnels: 3),
+          ],
+        ),
+        scale: scale,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$scale');
+      final row = tester.getRect(find.byType(CheckboxListTile).last);
+      final address = tester.getSize(find.text('web.example.com'));
+      expect(address.width, greaterThan(100), reason: '$scale');
+      for (final said in [
+        es.forwardsAgent,
+        '${es.jumpsVia(jumps.join(' → '))} · ${es.bringsTunnels(3)}',
+      ]) {
+        final at = tester.getRect(find.text(said));
+        expect(row.contains(at.topLeft), isTrue, reason: '$scale: $said');
+        expect(row.contains(at.bottomRight), isTrue, reason: '$scale: $said');
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('and the report counts them, with nothing left out', (

@@ -12,6 +12,7 @@ import 'package:openward/import/program_preview.dart';
 import 'package:openward/l10n/l10n.dart';
 import 'package:openward/src/rust/api/programs.dart';
 import 'package:openward/ui/themes.dart';
+import 'package:openward/ui/widgets.dart' show SectionLabel;
 
 ProgramItem _group(String label, {String? parent}) => ProgramItem(
   id: 'g-$label',
@@ -25,17 +26,18 @@ ProgramItem _group(String label, {String? parent}) => ProgramItem(
   tags: const [],
 );
 
-ProgramItem _host(String label, {String? parent}) => ProgramItem(
-  id: 'h-$label',
-  isGroup: false,
-  label: label,
-  address: 'root@$label.example.com',
-  parent: parent,
-  existing: false,
-  jumps: const [],
-  tunnels: 0,
-  tags: const [],
-);
+ProgramItem _host(String label, {String? parent, bool existing = false}) =>
+    ProgramItem(
+      id: 'h-$label',
+      isGroup: false,
+      label: label,
+      address: 'root@$label.example.com',
+      parent: parent,
+      existing: existing,
+      jumps: const [],
+      tunnels: 0,
+      tags: const [],
+    );
 
 /// `hosts` of them in a hundred groups, as the core gives them: the groups
 /// first.
@@ -54,8 +56,10 @@ ProgramWarning _mosh(String? item, [String? subject]) => ProgramWarning(
 ProgramPreview _preview(
   List<ProgramItem> items, [
   List<ProgramWarning> warnings = const [],
+  String? group,
 ]) => ProgramPreview(
   program: ProgramKind.termius,
+  group: group,
   items: items,
   identities: 0,
   newIdentities: 0,
@@ -120,13 +124,23 @@ void main() {
   EditorFrame frame(WidgetTester tester) =>
       tester.widget<EditorFrame>(find.byType(EditorFrame));
 
-  /// Presses Tab `times` times: what had the keyboard after each, a row by
-  /// its name and a button by its text.
-  Future<List<String>> tabs(WidgetTester tester, int times) async {
+  /// How far down it is, by a row that is on show.
+  ScrollPosition scrolled(WidgetTester tester, String label) =>
+      Scrollable.of(tester.element(box(label))).position;
+
+  /// Presses Tab `times` times, or Shift+Tab: what had the keyboard after
+  /// each, a row by its name and a button by its text.
+  Future<List<String>> tabs(
+    WidgetTester tester,
+    int times, {
+    bool back = false,
+  }) async {
     final seen = <String>[];
     for (var i = 0; i < times; i++) {
+      if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
+      if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
       final at = primaryFocus!.context!;
       final button =
           at.findAncestorWidgetOfExactType<OutlinedButton>() ??
@@ -217,6 +231,113 @@ void main() {
     ]);
   });
 
+  /// Those already here cannot be picked, and so do not take the keyboard:
+  /// with enough of them, what comes next is not even built.
+  testWidgets('Tab goes past what cannot be picked, both ways', (tester) async {
+    List<ProgramItem> here(int first) => [
+      for (var h = first; h < first + 40; h++) _host('old-$h', existing: true),
+    ];
+    await open(
+      tester,
+      _preview(
+        [_host('web'), ...here(0), _host('db'), ...here(40)],
+        const [],
+        'Termius',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(box('db'), findsNothing);
+    final down = await tabs(tester, 5);
+    expect(down, [es.selectAll, 'web', 'db', es.cancel]);
+    expect(await tabs(tester, 3, back: true), ['db', 'web', es.selectAll]);
+    // In view, and ready to be picked.
+    expect(await tabs(tester, 2), ['web', 'db']);
+    expect(tester.getRect(box('db')).bottom, lessThan(1000));
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(frame(tester).saveLabel, es.importN(1));
+
+    // Into the list from over it, with nothing to stop at from there on.
+    final list = scrolled(tester, 'db');
+    list.jumpTo(list.maxScrollExtent);
+    await tester.pumpAndSettle();
+    list.jumpTo(list.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(box('db'), findsNothing);
+    Focus.of(tester.element(find.byIcon(Icons.close))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(await tabs(tester, 1), ['db']);
+  });
+
+  testWidgets('with many warnings open, Tab goes from them to the rows', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      _preview(
+        [for (var h = 0; h < 80; h++) _host('web-$h')],
+        [for (var h = 0; h < 80; h++) _mosh('h-web-$h', 'web-$h')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The close button, the group's name, and then the button.
+    expect(await tabs(tester, 3), isEmpty);
+    expect(
+      primaryFocus!.context!.findAncestorWidgetOfExactType<TextButton>()?.key,
+      const ValueKey('import.changes.all'),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.text('• ${es.warnMosh('web-10')}'), findsOneWidget);
+    expect(box(es.selectAll), findsNothing);
+    expect(await tabs(tester, 2), [es.selectAll, 'web-0']);
+    expect(await tabs(tester, 1, back: true), [es.selectAll]);
+  });
+
+  /// Its row is gone once it is far enough: the keyboard is not to go back
+  /// to what had it before, that would take the view there.
+  testWidgets('what has the keyboard goes out of view, and it stays', (
+    tester,
+  ) async {
+    await open(tester, _preview(_inventory(5000)));
+    await tester.pumpAndSettle();
+    expect((await tabs(tester, 6)).last, 'web-0');
+    final list = scrolled(tester, 'web-0');
+    list.jumpTo(3000);
+    await tester.pumpAndSettle();
+    expect(list.pixels, 3000);
+    final next = (await tabs(tester, 1)).single;
+    expect(box(next), findsOneWidget);
+    expect(list.pixels, closeTo(3000, 50));
+  });
+
+  testWidgets('a click does not move what is under the pointer', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      _preview(
+        [for (var h = 0; h < 60; h++) _host('web-$h')],
+        [_mosh('h-web-3', 'web-3')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder count(int n) =>
+        find.byWidgetPredicate((w) => w is SectionLabel && w.trailing == '$n');
+    for (final down in [0.0, 60.0]) {
+      final list = scrolled(tester, 'web-3')..jumpTo(down);
+      await tester.pumpAndSettle();
+      final next = tester.getTopLeft(box('web-4'));
+      for (final n in [0, 1]) {
+        await tester.tap(box('web-3'));
+        await tester.pumpAndSettle();
+        expect(count(n), findsOneWidget);
+        expect(tester.getTopLeft(box('web-4')), next);
+        expect(list.pixels, down);
+      }
+    }
+  });
+
   testWidgets('it says what will not come as it was, of what is picked', (
     tester,
   ) async {
@@ -240,11 +361,24 @@ void main() {
     );
     await tester.pumpAndSettle();
     Finder line(String text) => find.text('• $text');
+    // Said to who hears it, and not by its color alone to who sees it.
+    bool off(String text) {
+      final said = tester.widget<Text>(line(text));
+      final struck =
+          (said.textSpan! as TextSpan).style?.decoration ==
+          TextDecoration.lineThrough;
+      expect(
+        said.semanticsLabel,
+        struck ? 'No afecta a lo marcado: $text' : isNull,
+      );
+      return struck;
+    }
+
     expect(find.text(es.previewWarnings(1)), findsNWidgets(3));
     for (final who in ['web', 'db', 'prod', 'gone']) {
-      expect(line(es.warnMosh(who)), findsOneWidget, reason: who);
+      expect(off(es.warnMosh(who)), isFalse, reason: who);
     }
-    expect(line(es.warnShared(2)), findsOneWidget);
+    expect(off(es.warnShared(2)), isFalse);
     expect(find.byKey(const ValueKey('import.changes.all')), findsNothing);
     // Above what it is about.
     expect(
@@ -255,17 +389,17 @@ void main() {
     // Without web nothing goes in its group.
     await tester.tap(box('web'));
     await tester.pumpAndSettle();
-    expect(line(es.warnMosh('web')), findsNothing);
-    expect(line(es.warnMosh('prod')), findsNothing);
-    expect(line(es.warnMosh('db')), findsOneWidget);
+    expect(off(es.warnMosh('web')), isTrue);
+    expect(off(es.warnMosh('prod')), isTrue);
+    expect(off(es.warnMosh('db')), isFalse);
     // What is not here to be left out is said whatever is picked.
     await tester.tap(box(es.selectAll));
     await tester.pumpAndSettle();
     await tester.tap(box(es.selectAll));
     await tester.pumpAndSettle();
-    expect(line(es.warnMosh('db')), findsNothing);
-    expect(line(es.warnMosh('gone')), findsOneWidget);
-    expect(line(es.warnShared(2)), findsOneWidget);
+    expect(off(es.warnMosh('db')), isTrue);
+    expect(off(es.warnMosh('gone')), isFalse);
+    expect(off(es.warnShared(2)), isFalse);
   });
 
   testWidgets('on a phone nothing of a row is cut', (tester) async {

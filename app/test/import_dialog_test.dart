@@ -43,6 +43,11 @@ const _termius = FoundProgram(
   path: '/tmp/Termius',
 );
 
+const _tabby = FoundProgram(
+  program: ProgramKind.tabby,
+  path: '/tmp/tabby/config.yaml',
+);
+
 void main() {
   final es = lookupAppLocalizations(const Locale('es'));
 
@@ -94,11 +99,11 @@ void main() {
     core.programs.complete([_termius]);
     await tester.pump();
     await tester.pump();
-    expect(find.text('Termius'), findsOneWidget);
     expect(find.text(es.lookingForPrograms), findsOneWidget);
 
     core.sshConfig.complete([_web]);
     await tester.pumpAndSettle();
+    expect(find.text('Termius'), findsOneWidget);
     expect(find.text('~/.ssh/config'), findsOneWidget);
     expect(find.text(es.lookingForPrograms), findsNothing);
 
@@ -107,6 +112,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('web'), findsOneWidget);
     expect(core.reads, 1);
+  });
+
+  /// A row that came in over another would take its place under the pointer,
+  /// and its keyboard.
+  testWidgets('what is found comes in all at once', (tester) async {
+    for (final sshFirst in [true, false]) {
+      final core = await open(tester);
+      void ssh() => core.sshConfig.complete([_web]);
+      void programs() => core.programs.complete([_tabby]);
+      sshFirst ? ssh() : programs();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(es.review), findsNothing, reason: 'ssh: $sshFirst');
+      expect(find.text(es.lookingForPrograms), findsOneWidget);
+      sshFirst ? programs() : ssh();
+      await tester.pumpAndSettle();
+      expect(find.text(es.review), findsNWidgets(2));
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('import.from.tabby'))).dy,
+        lessThan(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('import.from.ssh-config')))
+              .dy,
+        ),
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('what fails is not there, and the rest is', (tester) async {

@@ -150,6 +150,43 @@ void main() {
     expect(noteColor(tester), colors.warn);
   });
 
+  testWidgets('reached by SSH from now on, it says so once', (tester) async {
+    for (final (own, group) in const [
+      (
+        SettingsSpec(protocol: ProtocolKind.telnet),
+        SettingsSpec(agentForward: true),
+      ),
+      (
+        SettingsSpec(protocol: ProtocolKind.serial, agentForward: true),
+        SettingsSpec(),
+      ),
+      // Folded with something else set in it.
+      (
+        SettingsSpec(protocol: ProtocolKind.telnet, term: 'vt100'),
+        SettingsSpec(agentForward: true),
+      ),
+    ]) {
+      final form = await show(
+        tester,
+        own,
+        group: group,
+        groupSets: ['agent_forward'],
+      );
+      expect(editor('agentForwardNote'), findsNothing);
+      if (own.term != null) await tester.tap(editor('advanced'));
+      form.update(() => form.protocol = ProtocolKind.ssh);
+      await tester.pumpAndSettle();
+      expect(editor('agentForwardNote'), findsOneWidget);
+      expect(noteColor(tester), colors.warn);
+      // Folded by hand, it stays that way.
+      await tester.tap(editor('advanced'));
+      form.update(() => form.persistent = true);
+      await tester.pumpAndSettle();
+      expect(editor('agentForwardNote'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('without any of it, the rest stays folded', (tester) async {
     await show(tester, const SettingsSpec());
     expect(inherited('agent_forward'), findsNothing);
