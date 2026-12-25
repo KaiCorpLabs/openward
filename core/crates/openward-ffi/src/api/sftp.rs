@@ -8,9 +8,12 @@ use std::sync::Arc;
 
 use flutter_rust_bridge::frb;
 use openward_app::files::{
-    self, Conflict, Direction, Entry, JobState, JobView, Kind, Note, OnConflict, Request, local,
+    self, Batch, Conflict, Direction, Entry, JobState, JobView, Kind, Note, OnConflict, Request,
+    Work, local,
 };
 use openward_app::{App, Sftp};
+
+use crate::frb_generated::StreamSink;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileKind {
@@ -85,6 +88,8 @@ pub enum FileErrorKind {
     Full,
     ReadOnly,
     Quota,
+    /// Whoever asked for it stopped it.
+    Cancelled,
     Other,
 }
 
@@ -124,6 +129,7 @@ impl From<files::Error> for FileError {
             files::Error::Full(p) => (FileErrorKind::Full, p),
             files::Error::ReadOnly(p) => (FileErrorKind::ReadOnly, p),
             files::Error::Quota(p) => (FileErrorKind::Quota, p),
+            files::Error::Cancelled => (FileErrorKind::Cancelled, String::new()),
             files::Error::Other(_) => (FileErrorKind::Other, String::new()),
         };
         Self {
@@ -138,6 +144,68 @@ type Result<T> = std::result::Result<T, FileError>;
 
 fn entries(list: Vec<Entry>) -> Vec<FileEntry> {
     list.into_iter().map(FileEntry::from).collect()
+}
+
+/// Part of a listing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListBatch {
+    pub entries: Vec<FileEntry>,
+    /// They are links given before, now followed: each replaces the one of
+    /// its name.
+    pub links: bool,
+    /// It is the last one, and brings no entries.
+    pub done: bool,
+    /// Why there is no more, if it is not that it was all.
+    pub error: Option<FileError>,
+}
+
+impl From<Batch> for ListBatch {
+    fn from(b: Batch) -> Self {
+        let (list, links) = match b {
+            Batch::Entries(list) => (list, false),
+            Batch::Links(list) => (list, true),
+        };
+        Self {
+            entries: entries(list),
+            links,
+            done: false,
+            error: None,
+        }
+    }
+}
+
+/// How far something long has got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkProgress {
+    pub done: u32,
+    /// What there is to do, as far as is known: it grows with each folder
+    /// that is listed.
+    pub found: u32,
+}
+
+/// Follows something long that a browser does, and stops it.
+#[frb(opaque)]
+pub struct FileWork {
+    work: Arc<Work>,
+}
+
+impl FileWork {
+    /// Stops it soon; it ends with an error that says so.
+    #[frb(sync)]
+    pub fn cancel(&self) {
+        self.work.cancel();
+    }
+
+    /// Only numbers: it answers with the vault locked too.
+    #[frb(sync)]
+    pub fn progress(&self) -> WorkProgress {
+        let count = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+        let (done, found) = self.work.progress();
+        WorkProgress {
+            done: count(done),
+            found: count(found),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -323,11 +391,38 @@ impl SftpBrowser {
         super::security::async_access(&gate, async { Ok(self.sftp.realpath(path).await?) }).await?
     }
 
-    /// What is in a folder, in no order.
-    pub async fn list(&self, path: String) -> Result<Vec<FileEntry>> {
-        let gate = std::sync::Arc::clone(&self.access);
-        super::security::async_access(&gate, async { Ok(entries(self.sftp.list(path).await?)) })
-            .await?
+    /// To follow and stop one of the things below that take one: each time,
+    /// a new one.
+    #[frb(sync)]
+    pub fn work(&self) -> FileWork {
+        FileWork {
+            work: Arc::default(),
+        }
+    }
+
+    /// What is in a folder, in no order, as it comes. An error is said in
+    /// the last event: what was given before it is good.
+    pub async fn list(&self, path: String, work: &FileWork, batches: StreamSink<ListBatch>) {
+        let batches = Arc::new(batches);
+        let listed: Result<()> = async {
+            let ticket = self.access.ticket()?;
+            let (gate, to) = (Arc::clone(&self.access), Arc::clone(&batches));
+            let give = move |batch: Batch| {
+                gate.check(ticket).is_ok() && to.add(ListBatch::from(batch)).is_ok()
+            };
+            let listed = (self.sftp).list_batches(path, Arc::clone(&work.work), give);
+            let listed = listed.await;
+            // First: locked, it stopped because of that.
+            self.access.check(ticket)?;
+            Ok(listed?)
+        }
+        .await;
+        let _ = batches.add(ListBatch {
+            entries: Vec::new(),
+            links: false,
+            done: true,
+            error: listed.err(),
+        });
     }
 
     pub async fn stat(&self, path: String) -> Result<Option<FileEntry>> {
@@ -352,9 +447,12 @@ impl SftpBrowser {
 
     /// Files, links (not what they point to) and folders with all they
     /// hold. There is no undo.
-    pub async fn remove(&self, paths: Vec<String>) -> Result<()> {
+    pub async fn remove(&self, paths: Vec<String>, work: &FileWork) -> Result<()> {
         let gate = std::sync::Arc::clone(&self.access);
-        super::security::async_access(&gate, async { Ok(self.sftp.remove(paths).await?) }).await?
+        super::security::async_access(&gate, async {
+            Ok(self.sftp.remove_all(paths, Arc::clone(&work.work)).await?)
+        })
+        .await?
     }
 
     /// With `recursive`, files keep execute only if they had it. Returns
@@ -365,13 +463,16 @@ impl SftpBrowser {
         mode: u32,
         recursive: bool,
         preserve_special: Option<bool>,
+        work: &FileWork,
     ) -> Result<i64> {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::async_access(&gate, async {
-            Ok(self
+            let (preserve_special, work) =
+                (preserve_special.unwrap_or(false), Arc::clone(&work.work));
+            let changed = self
                 .sftp
-                .chmod_with_options(path, mode, recursive, preserve_special.unwrap_or(false))
-                .await? as i64)
+                .chmod_all(path, mode, recursive, preserve_special, work);
+            Ok(changed.await? as i64)
         })
         .await?
     }

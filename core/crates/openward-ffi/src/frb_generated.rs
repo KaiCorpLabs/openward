@@ -44,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -841420190;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 773432774;
 
 // Section: executor
 
@@ -52,6 +52,101 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__sftp__FileWork_cancel_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "FileWork_cancel",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::sftp::FileWork::cancel(&*api_that_guard);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__sftp__FileWork_progress_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "FileWork_progress",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    Ok::<_, ()>(crate::api::sftp::FileWork::progress(&*api_that_guard))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__logs__LogPlayer_complete_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -9156,16 +9251,25 @@ fn wire__crate__api__sftp__SftpBrowser_chmod_impl(
             let api_mode = <u32>::sse_decode(&mut deserializer);
             let api_recursive = <bool>::sse_decode(&mut deserializer);
             let api_preserve_special = <Option<bool>>::sse_decode(&mut deserializer);
+            let api_work = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>,
+            >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::sftp::FileError>(
                     (move || async move {
                         let mut api_that_guard = None;
+                        let mut api_work_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
-                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, false,
-                                )],
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_that, 0, false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_work, 1, false,
+                                    ),
+                                ],
                             );
                         for i in decode_indices_ {
                             match i {
@@ -9173,16 +9277,22 @@ fn wire__crate__api__sftp__SftpBrowser_chmod_impl(
                                     api_that_guard =
                                         Some(api_that.lockable_decode_async_ref().await)
                                 }
+                                1 => {
+                                    api_work_guard =
+                                        Some(api_work.lockable_decode_async_ref().await)
+                                }
                                 _ => unreachable!(),
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
+                        let api_work_guard = api_work_guard.unwrap();
                         let output_ok = crate::api::sftp::SftpBrowser::chmod(
                             &*api_that_guard,
                             api_path,
                             api_mode,
                             api_recursive,
                             api_preserve_special,
+                            &*api_work_guard,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -9448,16 +9558,29 @@ fn wire__crate__api__sftp__SftpBrowser_list_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SftpBrowser>,
             >>::sse_decode(&mut deserializer);
             let api_path = <String>::sse_decode(&mut deserializer);
+            let api_work = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>,
+            >>::sse_decode(&mut deserializer);
+            let api_batches = <StreamSink<
+                crate::api::sftp::ListBatch,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::sftp::FileError>(
+                transform_result_sse::<_, ()>(
                     (move || async move {
                         let mut api_that_guard = None;
+                        let mut api_work_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
-                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, false,
-                                )],
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_that, 0, false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_work, 1, false,
+                                    ),
+                                ],
                             );
                         for i in decode_indices_ {
                             match i {
@@ -9465,12 +9588,24 @@ fn wire__crate__api__sftp__SftpBrowser_list_impl(
                                     api_that_guard =
                                         Some(api_that.lockable_decode_async_ref().await)
                                 }
+                                1 => {
+                                    api_work_guard =
+                                        Some(api_work.lockable_decode_async_ref().await)
+                                }
                                 _ => unreachable!(),
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
-                        let output_ok =
-                            crate::api::sftp::SftpBrowser::list(&*api_that_guard, api_path).await?;
+                        let api_work_guard = api_work_guard.unwrap();
+                        let output_ok = Ok::<_, ()>({
+                            crate::api::sftp::SftpBrowser::list(
+                                &*api_that_guard,
+                                api_path,
+                                &*api_work_guard,
+                                api_batches,
+                            )
+                            .await;
+                        })?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -9621,16 +9756,25 @@ fn wire__crate__api__sftp__SftpBrowser_remove_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SftpBrowser>,
             >>::sse_decode(&mut deserializer);
             let api_paths = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_work = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>,
+            >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::sftp::FileError>(
                     (move || async move {
                         let mut api_that_guard = None;
+                        let mut api_work_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
-                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, false,
-                                )],
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_that, 0, false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_work, 1, false,
+                                    ),
+                                ],
                             );
                         for i in decode_indices_ {
                             match i {
@@ -9638,13 +9782,21 @@ fn wire__crate__api__sftp__SftpBrowser_remove_impl(
                                     api_that_guard =
                                         Some(api_that.lockable_decode_async_ref().await)
                                 }
+                                1 => {
+                                    api_work_guard =
+                                        Some(api_work.lockable_decode_async_ref().await)
+                                }
                                 _ => unreachable!(),
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
-                        let output_ok =
-                            crate::api::sftp::SftpBrowser::remove(&*api_that_guard, api_paths)
-                                .await?;
+                        let api_work_guard = api_work_guard.unwrap();
+                        let output_ok = crate::api::sftp::SftpBrowser::remove(
+                            &*api_that_guard,
+                            api_paths,
+                            &*api_work_guard,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -9769,6 +9921,52 @@ fn wire__crate__api__sftp__SftpBrowser_stat_impl(
                     .await,
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__sftp__SftpBrowser_work_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SftpBrowser_work",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SftpBrowser>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::sftp::SftpBrowser::work(&*api_that_guard))?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -12417,6 +12615,9 @@ fn wire__crate__api__snippets__snippet_variables_impl(
 // Section: related_funcs
 
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LogPlayer>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
@@ -12439,6 +12640,16 @@ impl SseDecode for flutter_rust_bridge::for_generated::anyhow::Error {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <String>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::anyhow::anyhow!("{}", inner);
+    }
+}
+
+impl SseDecode for FileWork {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
 }
 
@@ -12493,6 +12704,16 @@ impl SseDecode for TerminalSession {
 }
 
 impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LogPlayer>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -12543,6 +12764,16 @@ impl SseDecode
 }
 
 impl SseDecode for StreamSink<bool, flutter_rust_bridge::for_generated::SseCodec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
+impl SseDecode
+    for StreamSink<crate::api::sftp::ListBatch, flutter_rust_bridge::for_generated::SseCodec>
+{
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <String>::sse_decode(deserializer);
@@ -13025,7 +13256,8 @@ impl SseDecode for crate::api::sftp::FileErrorKind {
             11 => crate::api::sftp::FileErrorKind::Full,
             12 => crate::api::sftp::FileErrorKind::ReadOnly,
             13 => crate::api::sftp::FileErrorKind::Quota,
-            14 => crate::api::sftp::FileErrorKind::Other,
+            14 => crate::api::sftp::FileErrorKind::Cancelled,
+            15 => crate::api::sftp::FileErrorKind::Other,
             _ => unreachable!("Invalid variant for FileErrorKind: {}", inner),
         };
     }
@@ -13595,6 +13827,22 @@ impl SseDecode for Vec<String> {
             ans_.push(<String>::sse_decode(deserializer));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::api::sftp::ListBatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_entries = <Vec<crate::api::sftp::FileEntry>>::sse_decode(deserializer);
+        let mut var_links = <bool>::sse_decode(deserializer);
+        let mut var_done = <bool>::sse_decode(deserializer);
+        let mut var_error = <Option<crate::api::sftp::FileError>>::sse_decode(deserializer);
+        return crate::api::sftp::ListBatch {
+            entries: var_entries,
+            links: var_links,
+            done: var_done,
+            error: var_error,
+        };
     }
 }
 
@@ -16684,6 +16932,18 @@ impl SseDecode for crate::api::security::VaultPhase {
     }
 }
 
+impl SseDecode for crate::api::sftp::WorkProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_done = <u32>::sse_decode(deserializer);
+        let mut var_found = <u32>::sse_decode(deserializer);
+        return crate::api::sftp::WorkProgress {
+            done: var_done,
+            found: var_found,
+        };
+    }
+}
+
 impl SseDecode for crate::api::workspaces::WorkspacePane {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16783,405 +17043,405 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        8 => wire__crate__api__logs__LogPlayer_seek_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__app__OpenWard_cancel_start_over_impl(
+        10 => wire__crate__api__logs__LogPlayer_seek_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__app__OpenWard_cancel_start_over_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        14 => wire__crate__api__app__OpenWard_cancel_vault_setup_impl(
+        16 => wire__crate__api__app__OpenWard_cancel_vault_setup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        15 => wire__crate__api__app__OpenWard_change_key_passphrase_impl(
+        17 => wire__crate__api__app__OpenWard_change_key_passphrase_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        16 => wire__crate__api__app__OpenWard_change_vault_password_impl(
+        18 => wire__crate__api__app__OpenWard_change_vault_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        21 => wire__crate__api__app__OpenWard_complete_vault_setup_impl(
+        23 => wire__crate__api__app__OpenWard_complete_vault_setup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => wire__crate__api__app__OpenWard_connect_impl(port, ptr, rust_vec_len, data_len),
-        23 => {
+        24 => wire__crate__api__app__OpenWard_connect_impl(port, ptr, rust_vec_len, data_len),
+        25 => {
             wire__crate__api__app__OpenWard_connect_address_impl(port, ptr, rust_vec_len, data_len)
         }
-        24 => {
+        26 => {
             wire__crate__api__app__OpenWard_connect_reusing_impl(port, ptr, rust_vec_len, data_len)
         }
-        25 => wire__crate__api__app__OpenWard_connect_sftp_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__app__OpenWard_connect_sftp_address_impl(
+        27 => wire__crate__api__app__OpenWard_connect_sftp_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__app__OpenWard_connect_sftp_address_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        27 => wire__crate__api__app__OpenWard_continue_without_encryption_impl(
+        29 => wire__crate__api__app__OpenWard_continue_without_encryption_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        28 => wire__crate__api__app__OpenWard_create_group_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__app__OpenWard_create_host_impl(port, ptr, rust_vec_len, data_len),
-        30 => {
+        30 => wire__crate__api__app__OpenWard_create_group_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__app__OpenWard_create_host_impl(port, ptr, rust_vec_len, data_len),
+        32 => {
             wire__crate__api__app__OpenWard_create_identity_impl(port, ptr, rust_vec_len, data_len)
         }
-        31 => {
+        33 => {
             wire__crate__api__app__OpenWard_create_snippet_impl(port, ptr, rust_vec_len, data_len)
         }
-        32 => wire__crate__api__app__OpenWard_create_tunnel_impl(port, ptr, rust_vec_len, data_len),
-        33 => {
+        34 => wire__crate__api__app__OpenWard_create_tunnel_impl(port, ptr, rust_vec_len, data_len),
+        35 => {
             wire__crate__api__app__OpenWard_create_workspace_impl(port, ptr, rust_vec_len, data_len)
         }
-        34 => wire__crate__api__app__OpenWard_defer_vault_setup_impl(
+        36 => wire__crate__api__app__OpenWard_defer_vault_setup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        35 => wire__crate__api__app__OpenWard_delete_impl(port, ptr, rust_vec_len, data_len),
-        36 => {
+        37 => wire__crate__api__app__OpenWard_delete_impl(port, ptr, rust_vec_len, data_len),
+        38 => {
             wire__crate__api__app__OpenWard_delete_all_logs_impl(port, ptr, rust_vec_len, data_len)
         }
-        37 => wire__crate__api__app__OpenWard_delete_key_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__app__OpenWard_delete_log_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__app__OpenWard_delete_previous_vault_impl(
+        39 => wire__crate__api__app__OpenWard_delete_key_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__app__OpenWard_delete_log_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__app__OpenWard_delete_previous_vault_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__app__OpenWard_detached_local_sessions_impl(
+        42 => wire__crate__api__app__OpenWard_detached_local_sessions_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => {
+        43 => {
             wire__crate__api__app__OpenWard_disable_native_impl(port, ptr, rust_vec_len, data_len)
         }
-        42 => wire__crate__api__app__OpenWard_discard_quarantine_impl(
+        44 => wire__crate__api__app__OpenWard_discard_quarantine_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        43 => wire__crate__api__app__OpenWard_enable_native_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__app__OpenWard_export_key_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__app__OpenWard_export_log_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__app__OpenWard_export_prepared_recovery_impl(
+        45 => wire__crate__api__app__OpenWard_enable_native_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__app__OpenWard_export_key_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__app__OpenWard_export_log_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__app__OpenWard_export_prepared_recovery_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__app__OpenWard_export_vault_backup_impl(
+        50 => wire__crate__api__app__OpenWard_export_vault_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__app__OpenWard_forget_credential_impl(
+        51 => wire__crate__api__app__OpenWard_forget_credential_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__app__OpenWard_forget_known_host_impl(
+        52 => wire__crate__api__app__OpenWard_forget_known_host_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__app__OpenWard_generate_enclave_key_impl(
+        54 => wire__crate__api__app__OpenWard_generate_enclave_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        53 => wire__crate__api__app__OpenWard_generate_key_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__app__OpenWard_generate_security_key_impl(
+        55 => wire__crate__api__app__OpenWard_generate_key_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__app__OpenWard_generate_security_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__app__OpenWard_generate_vault_key_impl(
+        57 => wire__crate__api__app__OpenWard_generate_vault_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        60 => wire__crate__api__app__OpenWard_identities_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__app__OpenWard_identity_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__app__OpenWard_import_key_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__app__OpenWard_import_program_selection_impl(
+        62 => wire__crate__api__app__OpenWard_identities_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__app__OpenWard_identity_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__app__OpenWard_import_key_impl(port, ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__app__OpenWard_import_program_selection_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__app__OpenWard_import_ssh_config_impl(
+        67 => wire__crate__api__app__OpenWard_import_ssh_config_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        66 => {
+        68 => {
             wire__crate__api__app__OpenWard_import_vault_key_impl(port, ptr, rust_vec_len, data_len)
         }
-        67 => wire__crate__api__app__OpenWard_import_vault_key_file_impl(
+        69 => wire__crate__api__app__OpenWard_import_vault_key_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        69 => wire__crate__api__app__OpenWard_installed_programs_impl(
+        71 => wire__crate__api__app__OpenWard_installed_programs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => wire__crate__api__app__OpenWard_key_info_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__app__OpenWard_keys_impl(port, ptr, rust_vec_len, data_len),
-        74 => {
+        74 => wire__crate__api__app__OpenWard_key_info_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__app__OpenWard_keys_impl(port, ptr, rust_vec_len, data_len),
+        76 => {
             wire__crate__api__app__OpenWard_known_host_count_impl(port, ptr, rust_vec_len, data_len)
         }
-        75 => {
+        77 => {
             wire__crate__api__app__OpenWard_known_host_rows_impl(port, ptr, rust_vec_len, data_len)
         }
-        79 => wire__crate__api__app__OpenWard_lock_if_idle_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__app__OpenWard_lock_vault_impl(port, ptr, rust_vec_len, data_len),
-        82 => {
+        81 => wire__crate__api__app__OpenWard_lock_if_idle_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__app__OpenWard_lock_vault_impl(port, ptr, rust_vec_len, data_len),
+        84 => {
             wire__crate__api__app__OpenWard_log_command_text_impl(port, ptr, rust_vec_len, data_len)
         }
-        83 => {
+        85 => {
             wire__crate__api__app__OpenWard_log_lines_around_impl(port, ptr, rust_vec_len, data_len)
         }
-        84 => wire__crate__api__app__OpenWard_log_preview_impl(port, ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__app__OpenWard_log_text_impl(port, ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__app__OpenWard_open_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__app__OpenWard_open_local_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__app__OpenWard_open_log_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__app__OpenWard_open_persistent_local_impl(
+        86 => wire__crate__api__app__OpenWard_log_preview_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__app__OpenWard_log_text_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__app__OpenWard_open_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__app__OpenWard_open_local_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__app__OpenWard_open_log_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__app__OpenWard_open_persistent_local_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        96 => wire__crate__api__app__OpenWard_open_serial_impl(port, ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__app__OpenWard_open_tunnel_impl(port, ptr, rust_vec_len, data_len),
-        98 => {
+        98 => wire__crate__api__app__OpenWard_open_serial_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__app__OpenWard_open_tunnel_impl(port, ptr, rust_vec_len, data_len),
+        100 => {
             wire__crate__api__app__OpenWard_open_with_home_impl(port, ptr, rust_vec_len, data_len)
         }
-        99 => wire__crate__api__app__OpenWard_open_with_ssh_dir_impl(
+        101 => wire__crate__api__app__OpenWard_open_with_ssh_dir_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        100 => {
+        102 => {
             wire__crate__api__app__OpenWard_order_favorites_impl(port, ptr, rust_vec_len, data_len)
         }
-        101 => wire__crate__api__app__OpenWard_password_strength_impl(
+        103 => wire__crate__api__app__OpenWard_password_strength_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        104 => wire__crate__api__app__OpenWard_prepare_recovery_kit_impl(
+        106 => wire__crate__api__app__OpenWard_prepare_recovery_kit_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        105 => {
+        107 => {
             wire__crate__api__app__OpenWard_prepare_vault_impl(port, ptr, rust_vec_len, data_len)
         }
-        106 => wire__crate__api__app__OpenWard_prepared_recovery_qr_impl(
+        108 => wire__crate__api__app__OpenWard_prepared_recovery_qr_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        108 => wire__crate__api__app__OpenWard_preview_ssh_config_impl(
+        110 => wire__crate__api__app__OpenWard_preview_ssh_config_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        109 => wire__crate__api__app__OpenWard_preview_vault_backup_impl(
+        111 => wire__crate__api__app__OpenWard_preview_vault_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        111 => {
+        113 => {
             wire__crate__api__app__OpenWard_public_key_line_impl(port, ptr, rust_vec_len, data_len)
         }
-        112 => wire__crate__api__app__OpenWard_quarantine_impl(port, ptr, rust_vec_len, data_len),
-        114 => {
+        114 => wire__crate__api__app__OpenWard_quarantine_impl(port, ptr, rust_vec_len, data_len),
+        116 => {
             wire__crate__api__app__OpenWard_read_os_release_impl(port, ptr, rust_vec_len, data_len)
         }
-        115 => wire__crate__api__app__OpenWard_read_program_impl(port, ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__app__OpenWard_read_program_with_key_impl(
+        117 => wire__crate__api__app__OpenWard_read_program_impl(port, ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__app__OpenWard_read_program_with_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        118 => {
+        120 => {
             wire__crate__api__app__OpenWard_recover_vault_impl(port, ptr, rust_vec_len, data_len)
         }
-        121 => wire__crate__api__app__OpenWard_rename_key_impl(port, ptr, rust_vec_len, data_len),
-        122 => {
+        123 => wire__crate__api__app__OpenWard_rename_key_impl(port, ptr, rust_vec_len, data_len),
+        124 => {
             wire__crate__api__app__OpenWard_rename_workspace_impl(port, ptr, rust_vec_len, data_len)
         }
-        123 => wire__crate__api__app__OpenWard_restore_vault_backup_impl(
+        125 => wire__crate__api__app__OpenWard_restore_vault_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        124 => wire__crate__api__app__OpenWard_resume_legacy_vault_impl(
+        126 => wire__crate__api__app__OpenWard_resume_legacy_vault_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        125 => wire__crate__api__app__OpenWard_resume_ssh_impl(port, ptr, rust_vec_len, data_len),
-        127 => {
+        127 => wire__crate__api__app__OpenWard_resume_ssh_impl(port, ptr, rust_vec_len, data_len),
+        129 => {
             wire__crate__api__app__OpenWard_retry_quarantine_impl(port, ptr, rust_vec_len, data_len)
         }
-        128 => wire__crate__api__app__OpenWard_save_log_impl(port, ptr, rust_vec_len, data_len),
-        129 => wire__crate__api__app__OpenWard_saved_credentials_impl(
+        130 => wire__crate__api__app__OpenWard_save_log_impl(port, ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__app__OpenWard_saved_credentials_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        131 => wire__crate__api__app__OpenWard_search_logs_impl(port, ptr, rust_vec_len, data_len),
-        134 => wire__crate__api__app__OpenWard_serial_ports_impl(port, ptr, rust_vec_len, data_len),
-        135 => {
+        133 => wire__crate__api__app__OpenWard_search_logs_impl(port, ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__app__OpenWard_serial_ports_impl(port, ptr, rust_vec_len, data_len),
+        137 => {
             wire__crate__api__app__OpenWard_set_auto_lock_impl(port, ptr, rust_vec_len, data_len)
         }
-        136 => wire__crate__api__app__OpenWard_set_favorite_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__app__OpenWard_start_over_impl(port, ptr, rust_vec_len, data_len),
-        144 => {
+        138 => wire__crate__api__app__OpenWard_set_favorite_impl(port, ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__app__OpenWard_start_over_impl(port, ptr, rust_vec_len, data_len),
+        146 => {
             wire__crate__api__app__OpenWard_store_key_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        149 => {
+        151 => {
             wire__crate__api__app__OpenWard_trust_host_key_impl(port, ptr, rust_vec_len, data_len)
         }
-        151 => wire__crate__api__app__OpenWard_unlock_device_vault_impl(
+        153 => wire__crate__api__app__OpenWard_unlock_device_vault_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        152 => {
+        154 => {
             wire__crate__api__app__OpenWard_unlock_native_impl(port, ptr, rust_vec_len, data_len)
         }
-        153 => wire__crate__api__app__OpenWard_unlock_vault_impl(port, ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__app__OpenWard_unsave_log_impl(port, ptr, rust_vec_len, data_len),
-        156 => wire__crate__api__app__OpenWard_update_group_impl(port, ptr, rust_vec_len, data_len),
-        157 => wire__crate__api__app__OpenWard_update_host_impl(port, ptr, rust_vec_len, data_len),
-        158 => {
+        155 => wire__crate__api__app__OpenWard_unlock_vault_impl(port, ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__app__OpenWard_unsave_log_impl(port, ptr, rust_vec_len, data_len),
+        158 => wire__crate__api__app__OpenWard_update_group_impl(port, ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__app__OpenWard_update_host_impl(port, ptr, rust_vec_len, data_len),
+        160 => {
             wire__crate__api__app__OpenWard_update_identity_impl(port, ptr, rust_vec_len, data_len)
         }
-        159 => {
+        161 => {
             wire__crate__api__app__OpenWard_update_snippet_impl(port, ptr, rust_vec_len, data_len)
         }
-        160 => {
+        162 => {
             wire__crate__api__app__OpenWard_update_tunnel_impl(port, ptr, rust_vec_len, data_len)
         }
-        161 => {
+        163 => {
             wire__crate__api__app__OpenWard_update_workspace_impl(port, ptr, rust_vec_len, data_len)
         }
-        162 => wire__crate__api__app__OpenWard_use_identity_impl(port, ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__app__OpenWard_vault_backup_format_impl(
+        164 => wire__crate__api__app__OpenWard_use_identity_impl(port, ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__app__OpenWard_vault_backup_format_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        167 => wire__crate__api__app__OpenWard_watch_logs_impl(port, ptr, rust_vec_len, data_len),
-        168 => {
+        169 => wire__crate__api__app__OpenWard_watch_logs_impl(port, ptr, rust_vec_len, data_len),
+        170 => {
             wire__crate__api__app__OpenWard_watch_security_impl(port, ptr, rust_vec_len, data_len)
         }
-        169 => {
+        171 => {
             wire__crate__api__app__OpenWard_watch_tunnels_impl(port, ptr, rust_vec_len, data_len)
         }
-        170 => wire__crate__api__app__OpenWard_watch_vault_impl(port, ptr, rust_vec_len, data_len),
-        174 => wire__crate__api__sftp__SftpBrowser_chmod_impl(port, ptr, rust_vec_len, data_len),
-        176 => {
+        172 => wire__crate__api__app__OpenWard_watch_vault_impl(port, ptr, rust_vec_len, data_len),
+        176 => wire__crate__api__sftp__SftpBrowser_chmod_impl(port, ptr, rust_vec_len, data_len),
+        178 => {
             wire__crate__api__sftp__SftpBrowser_conflicts_impl(port, ptr, rust_vec_len, data_len)
         }
-        177 => wire__crate__api__sftp__SftpBrowser_home_impl(port, ptr, rust_vec_len, data_len),
-        178 => wire__crate__api__sftp__SftpBrowser_install_public_key_impl(
+        179 => wire__crate__api__sftp__SftpBrowser_home_impl(port, ptr, rust_vec_len, data_len),
+        180 => wire__crate__api__sftp__SftpBrowser_install_public_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        179 => wire__crate__api__sftp__SftpBrowser_list_impl(port, ptr, rust_vec_len, data_len),
-        180 => wire__crate__api__sftp__SftpBrowser_mkdir_impl(port, ptr, rust_vec_len, data_len),
-        181 => wire__crate__api__sftp__SftpBrowser_realpath_impl(port, ptr, rust_vec_len, data_len),
-        182 => wire__crate__api__sftp__SftpBrowser_remove_impl(port, ptr, rust_vec_len, data_len),
-        183 => wire__crate__api__sftp__SftpBrowser_rename_impl(port, ptr, rust_vec_len, data_len),
-        184 => wire__crate__api__sftp__SftpBrowser_stat_impl(port, ptr, rust_vec_len, data_len),
-        188 => wire__crate__api__session__TerminalSession_compress_history_impl(
+        181 => wire__crate__api__sftp__SftpBrowser_list_impl(port, ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__sftp__SftpBrowser_mkdir_impl(port, ptr, rust_vec_len, data_len),
+        183 => wire__crate__api__sftp__SftpBrowser_realpath_impl(port, ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__sftp__SftpBrowser_remove_impl(port, ptr, rust_vec_len, data_len),
+        185 => wire__crate__api__sftp__SftpBrowser_rename_impl(port, ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__sftp__SftpBrowser_stat_impl(port, ptr, rust_vec_len, data_len),
+        191 => wire__crate__api__session__TerminalSession_compress_history_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        191 => wire__crate__api__session__TerminalSession_end_persistent_local_impl(
+        194 => wire__crate__api__session__TerminalSession_end_persistent_local_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        192 => wire__crate__api__session__TerminalSession_end_persistent_ssh_impl(
+        195 => wire__crate__api__session__TerminalSession_end_persistent_ssh_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        223 => {
+        226 => {
             wire__crate__api__session__TerminalSession_watch_impl(port, ptr, rust_vec_len, data_len)
         }
-        226 => {
+        229 => {
             wire__crate__api__session__failure_view_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        227 => wire__crate__api__vault__group_spec_default_impl(port, ptr, rust_vec_len, data_len),
-        228 => wire__crate__api__vault__host_spec_default_impl(port, ptr, rust_vec_len, data_len),
-        229 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
-        230 => wire__crate__api__vault__jump_spec_default_impl(port, ptr, rust_vec_len, data_len),
-        231 => wire__crate__api__sftp__local_chmod_impl(port, ptr, rust_vec_len, data_len),
-        233 => wire__crate__api__sftp__local_list_impl(port, ptr, rust_vec_len, data_len),
-        234 => wire__crate__api__sftp__local_mkdir_impl(port, ptr, rust_vec_len, data_len),
-        235 => wire__crate__api__sftp__local_remove_impl(port, ptr, rust_vec_len, data_len),
-        236 => wire__crate__api__sftp__local_rename_impl(port, ptr, rust_vec_len, data_len),
-        237 => wire__crate__api__sftp__local_stat_impl(port, ptr, rust_vec_len, data_len),
-        238 => wire__crate__api__logs__logs_usage_default_impl(port, ptr, rust_vec_len, data_len),
-        239 => {
+        230 => wire__crate__api__vault__group_spec_default_impl(port, ptr, rust_vec_len, data_len),
+        231 => wire__crate__api__vault__host_spec_default_impl(port, ptr, rust_vec_len, data_len),
+        232 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
+        233 => wire__crate__api__vault__jump_spec_default_impl(port, ptr, rust_vec_len, data_len),
+        234 => wire__crate__api__sftp__local_chmod_impl(port, ptr, rust_vec_len, data_len),
+        236 => wire__crate__api__sftp__local_list_impl(port, ptr, rust_vec_len, data_len),
+        237 => wire__crate__api__sftp__local_mkdir_impl(port, ptr, rust_vec_len, data_len),
+        238 => wire__crate__api__sftp__local_remove_impl(port, ptr, rust_vec_len, data_len),
+        239 => wire__crate__api__sftp__local_rename_impl(port, ptr, rust_vec_len, data_len),
+        240 => wire__crate__api__sftp__local_stat_impl(port, ptr, rust_vec_len, data_len),
+        241 => wire__crate__api__logs__logs_usage_default_impl(port, ptr, rust_vec_len, data_len),
+        242 => {
             wire__crate__api__session__prompt_view_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        241 => {
+        244 => {
             wire__crate__api__vault__settings_spec_default_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -17196,217 +17456,235 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__logs__LogPlayer_complete_impl(ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__logs__LogPlayer_duration_impl(ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__logs__LogPlayer_markers_impl(ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__logs__LogPlayer_pause_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__logs__LogPlayer_play_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__logs__LogPlayer_playing_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__logs__LogPlayer_position_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__logs__LogPlayer_session_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__app__OpenWard_answer_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__app__OpenWard_answer_remember_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__app__OpenWard_cancel_transfer_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__app__OpenWard_charsets_impl(ptr, rust_vec_len, data_len),
-        18 => {
+        1 => wire__crate__api__sftp__FileWork_cancel_impl(ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__sftp__FileWork_progress_impl(ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__logs__LogPlayer_complete_impl(ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__logs__LogPlayer_duration_impl(ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__logs__LogPlayer_markers_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__logs__LogPlayer_pause_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__logs__LogPlayer_play_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__logs__LogPlayer_playing_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__logs__LogPlayer_position_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__logs__LogPlayer_session_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__app__OpenWard_answer_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__app__OpenWard_answer_remember_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__app__OpenWard_cancel_transfer_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__app__OpenWard_charsets_impl(ptr, rust_vec_len, data_len),
+        20 => {
             wire__crate__api__app__OpenWard_clear_failed_transfers_impl(ptr, rust_vec_len, data_len)
         }
-        19 => wire__crate__api__app__OpenWard_clear_finished_transfers_impl(
+        21 => wire__crate__api__app__OpenWard_clear_finished_transfers_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__app__OpenWard_close_tunnel_impl(ptr, rust_vec_len, data_len),
-        44 => {
+        22 => wire__crate__api__app__OpenWard_close_tunnel_impl(ptr, rust_vec_len, data_len),
+        46 => {
             wire__crate__api__app__OpenWard_erase_local_document_impl(ptr, rust_vec_len, data_len)
         }
-        51 => wire__crate__api__app__OpenWard_free_port_near_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__app__OpenWard_group_impl(ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__app__OpenWard_groups_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__app__OpenWard_host_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__app__OpenWard_hosts_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__app__OpenWard_identity_use_impl(ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__app__OpenWard_inherited_impl(ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__app__OpenWard_key_comment_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__app__OpenWard_key_file_path_impl(ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__app__OpenWard_known_hosts_file_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__app__OpenWard_live_work_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__app__OpenWard_local_persistence_available_impl(
+        53 => wire__crate__api__app__OpenWard_free_port_near_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__app__OpenWard_group_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__app__OpenWard_groups_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__app__OpenWard_host_impl(ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__app__OpenWard_hosts_impl(ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__app__OpenWard_identity_use_impl(ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__app__OpenWard_inherited_impl(ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__app__OpenWard_key_comment_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__app__OpenWard_key_file_path_impl(ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__app__OpenWard_known_hosts_file_impl(ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__app__OpenWard_live_work_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__app__OpenWard_local_persistence_available_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__app__OpenWard_log_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__app__OpenWard_logs_impl(ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__app__OpenWard_logs_config_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__app__OpenWard_logs_dir_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__app__OpenWard_logs_set_in_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__app__OpenWard_logs_usage_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__app__OpenWard_native_protection_impl(ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__app__OpenWard_pause_transfer_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__app__OpenWard_pause_transfers_impl(ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__app__OpenWard_preview_program_impl(ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__app__OpenWard_previous_vaults_impl(ptr, rust_vec_len, data_len),
-        113 => {
+        83 => wire__crate__api__app__OpenWard_log_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__app__OpenWard_logs_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__app__OpenWard_logs_config_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__app__OpenWard_logs_dir_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__app__OpenWard_logs_set_in_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__app__OpenWard_logs_usage_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__app__OpenWard_native_protection_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__app__OpenWard_pause_transfer_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__app__OpenWard_pause_transfers_impl(ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__app__OpenWard_preview_program_impl(ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__app__OpenWard_previous_vaults_impl(ptr, rust_vec_len, data_len),
+        115 => {
             wire__crate__api__app__OpenWard_read_local_document_impl(ptr, rust_vec_len, data_len)
         }
-        117 => wire__crate__api__app__OpenWard_reconnect_attempts_impl(ptr, rust_vec_len, data_len),
-        119 => {
+        119 => wire__crate__api__app__OpenWard_reconnect_attempts_impl(ptr, rust_vec_len, data_len),
+        121 => {
             wire__crate__api__app__OpenWard_recovery_fingerprint_impl(ptr, rust_vec_len, data_len)
         }
-        120 => wire__crate__api__app__OpenWard_remove_transfer_impl(ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__app__OpenWard_resume_transfer_impl(ptr, rust_vec_len, data_len),
-        130 => wire__crate__api__app__OpenWard_search_impl(ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__app__OpenWard_security_activity_impl(ptr, rust_vec_len, data_len),
-        133 => wire__crate__api__app__OpenWard_security_state_impl(ptr, rust_vec_len, data_len),
-        137 => wire__crate__api__app__OpenWard_set_logs_config_impl(ptr, rust_vec_len, data_len),
-        138 => wire__crate__api__app__OpenWard_set_read_os_release_everywhere_impl(
+        122 => wire__crate__api__app__OpenWard_remove_transfer_impl(ptr, rust_vec_len, data_len),
+        128 => wire__crate__api__app__OpenWard_resume_transfer_impl(ptr, rust_vec_len, data_len),
+        132 => wire__crate__api__app__OpenWard_search_impl(ptr, rust_vec_len, data_len),
+        134 => wire__crate__api__app__OpenWard_security_activity_impl(ptr, rust_vec_len, data_len),
+        135 => wire__crate__api__app__OpenWard_security_state_impl(ptr, rust_vec_len, data_len),
+        139 => wire__crate__api__app__OpenWard_set_logs_config_impl(ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__app__OpenWard_set_read_os_release_everywhere_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        139 => wire__crate__api__app__OpenWard_set_session_log_everywhere_impl(
+        141 => wire__crate__api__app__OpenWard_set_session_log_everywhere_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        140 => wire__crate__api__app__OpenWard_sftp_impl(ptr, rust_vec_len, data_len),
-        141 => {
+        142 => wire__crate__api__app__OpenWard_sftp_impl(ptr, rust_vec_len, data_len),
+        143 => {
             wire__crate__api__app__OpenWard_snippets_for_execution_impl(ptr, rust_vec_len, data_len)
         }
-        143 => wire__crate__api__app__OpenWard_starts_over_impl(ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__app__OpenWard_tags_impl(ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__app__OpenWard_terminal_impl(ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__app__OpenWard_transfer_impl(ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__app__OpenWard_transfers_impl(ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__app__OpenWard_tunnels_impl(ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__app__OpenWard_unreadable_items_impl(ptr, rust_vec_len, data_len),
-        164 => {
+        145 => wire__crate__api__app__OpenWard_starts_over_impl(ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__app__OpenWard_tags_impl(ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__app__OpenWard_terminal_impl(ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__app__OpenWard_transfer_impl(ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__app__OpenWard_transfers_impl(ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__app__OpenWard_tunnels_impl(ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__app__OpenWard_unreadable_items_impl(ptr, rust_vec_len, data_len),
+        166 => {
             wire__crate__api__app__OpenWard_vault_needs_password_impl(ptr, rust_vec_len, data_len)
         }
-        165 => wire__crate__api__app__OpenWard_vault_onboarding_required_impl(
+        167 => wire__crate__api__app__OpenWard_vault_onboarding_required_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        166 => {
+        168 => {
             wire__crate__api__app__OpenWard_vault_takes_a_restore_impl(ptr, rust_vec_len, data_len)
         }
-        171 => wire__crate__api__app__OpenWard_workspaces_impl(ptr, rust_vec_len, data_len),
-        172 => {
+        173 => wire__crate__api__app__OpenWard_workspaces_impl(ptr, rust_vec_len, data_len),
+        174 => {
             wire__crate__api__app__OpenWard_write_local_document_impl(ptr, rust_vec_len, data_len)
         }
-        173 => wire__crate__api__programs__ProgramData_program_impl(ptr, rust_vec_len, data_len),
-        175 => wire__crate__api__sftp__SftpBrowser_close_impl(ptr, rust_vec_len, data_len),
-        185 => wire__crate__api__session__TerminalSession_clear_history_impl(
+        175 => wire__crate__api__programs__ProgramData_program_impl(ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__sftp__SftpBrowser_close_impl(ptr, rust_vec_len, data_len),
+        187 => wire__crate__api__sftp__SftpBrowser_work_impl(ptr, rust_vec_len, data_len),
+        188 => wire__crate__api__session__TerminalSession_clear_history_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        186 => wire__crate__api__session__TerminalSession_clear_selection_impl(
+        189 => wire__crate__api__session__TerminalSession_clear_selection_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        187 => wire__crate__api__session__TerminalSession_close_impl(ptr, rust_vec_len, data_len),
-        189 => {
+        190 => wire__crate__api__session__TerminalSession_close_impl(ptr, rust_vec_len, data_len),
+        192 => {
             wire__crate__api__session__TerminalSession_cursor_cell_impl(ptr, rust_vec_len, data_len)
         }
-        190 => wire__crate__api__session__TerminalSession_detach_on_exit_impl(
+        193 => wire__crate__api__session__TerminalSession_detach_on_exit_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        193 => {
+        196 => {
             wire__crate__api__session__TerminalSession_end_search_impl(ptr, rust_vec_len, data_len)
         }
-        194 => wire__crate__api__session__TerminalSession_focus_impl(ptr, rust_vec_len, data_len),
-        195 => wire__crate__api__session__TerminalSession_key_impl(ptr, rust_vec_len, data_len),
-        196 => wire__crate__api__session__TerminalSession_link_at_impl(ptr, rust_vec_len, data_len),
-        197 => {
+        197 => wire__crate__api__session__TerminalSession_focus_impl(ptr, rust_vec_len, data_len),
+        198 => wire__crate__api__session__TerminalSession_key_impl(ptr, rust_vec_len, data_len),
+        199 => wire__crate__api__session__TerminalSession_link_at_impl(ptr, rust_vec_len, data_len),
+        200 => {
             wire__crate__api__session__TerminalSession_log_command_impl(ptr, rust_vec_len, data_len)
         }
-        198 => {
+        201 => {
             wire__crate__api__session__TerminalSession_log_state_impl(ptr, rust_vec_len, data_len)
         }
-        199 => wire__crate__api__session__TerminalSession_note_impl(ptr, rust_vec_len, data_len),
-        200 => wire__crate__api__session__TerminalSession_paste_impl(ptr, rust_vec_len, data_len),
-        201 => {
+        202 => wire__crate__api__session__TerminalSession_note_impl(ptr, rust_vec_len, data_len),
+        203 => wire__crate__api__session__TerminalSession_paste_impl(ptr, rust_vec_len, data_len),
+        204 => {
             wire__crate__api__session__TerminalSession_pause_log_impl(ptr, rust_vec_len, data_len)
         }
-        202 => wire__crate__api__session__TerminalSession_pointer_impl(ptr, rust_vec_len, data_len),
-        203 => wire__crate__api__session__TerminalSession_poll_impl(ptr, rust_vec_len, data_len),
-        204 => {
+        205 => wire__crate__api__session__TerminalSession_pointer_impl(ptr, rust_vec_len, data_len),
+        206 => wire__crate__api__session__TerminalSession_poll_impl(ptr, rust_vec_len, data_len),
+        207 => {
             wire__crate__api__session__TerminalSession_poll_meta_impl(ptr, rust_vec_len, data_len)
         }
-        205 => wire__crate__api__session__TerminalSession_redraw_impl(ptr, rust_vec_len, data_len),
-        206 => wire__crate__api__session__TerminalSession_resize_impl(ptr, rust_vec_len, data_len),
-        207 => {
+        208 => wire__crate__api__session__TerminalSession_redraw_impl(ptr, rust_vec_len, data_len),
+        209 => wire__crate__api__session__TerminalSession_resize_impl(ptr, rust_vec_len, data_len),
+        210 => {
             wire__crate__api__session__TerminalSession_screen_text_impl(ptr, rust_vec_len, data_len)
         }
-        208 => wire__crate__api__session__TerminalSession_scroll_history_impl(
+        211 => wire__crate__api__session__TerminalSession_scroll_history_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        209 => wire__crate__api__session__TerminalSession_search_impl(ptr, rust_vec_len, data_len),
-        210 => {
+        212 => wire__crate__api__session__TerminalSession_search_impl(ptr, rust_vec_len, data_len),
+        213 => {
             wire__crate__api__session__TerminalSession_search_step_impl(ptr, rust_vec_len, data_len)
         }
-        211 => {
+        214 => {
             wire__crate__api__session__TerminalSession_select_all_impl(ptr, rust_vec_len, data_len)
         }
-        212 => {
+        215 => {
             wire__crate__api__session__TerminalSession_select_drag_impl(ptr, rust_vec_len, data_len)
         }
-        213 => wire__crate__api__session__TerminalSession_select_press_impl(
+        216 => wire__crate__api__session__TerminalSession_select_press_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        214 => wire__crate__api__session__TerminalSession_select_release_impl(
+        217 => wire__crate__api__session__TerminalSession_select_release_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        215 => wire__crate__api__session__TerminalSession_selection_text_impl(
+        218 => wire__crate__api__session__TerminalSession_selection_text_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        216 => {
+        219 => {
             wire__crate__api__session__TerminalSession_send_break_impl(ptr, rust_vec_len, data_len)
         }
-        217 => wire__crate__api__session__TerminalSession_set_cell_pixels_impl(
+        220 => wire__crate__api__session__TerminalSession_set_cell_pixels_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        218 => {
+        221 => {
             wire__crate__api__session__TerminalSession_set_cursor_impl(ptr, rust_vec_len, data_len)
         }
-        219 => wire__crate__api__session__TerminalSession_set_option_as_alt_impl(
+        222 => wire__crate__api__session__TerminalSession_set_option_as_alt_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        220 => {
+        223 => {
             wire__crate__api__session__TerminalSession_set_theme_impl(ptr, rust_vec_len, data_len)
         }
-        221 => wire__crate__api__session__TerminalSession_text_impl(ptr, rust_vec_len, data_len),
-        222 => {
+        224 => wire__crate__api__session__TerminalSession_text_impl(ptr, rust_vec_len, data_len),
+        225 => {
             wire__crate__api__session__TerminalSession_typed_since_impl(ptr, rust_vec_len, data_len)
         }
-        224 => wire__crate__api__session__TerminalSession_wheel_impl(ptr, rust_vec_len, data_len),
-        225 => wire__crate__api__app__core_version_impl(ptr, rust_vec_len, data_len),
-        232 => wire__crate__api__sftp__local_home_impl(ptr, rust_vec_len, data_len),
-        240 => wire__crate__api__snippets__render_snippet_impl(ptr, rust_vec_len, data_len),
-        242 => wire__crate__api__snippets__snippet_variables_impl(ptr, rust_vec_len, data_len),
+        227 => wire__crate__api__session__TerminalSession_wheel_impl(ptr, rust_vec_len, data_len),
+        228 => wire__crate__api__app__core_version_impl(ptr, rust_vec_len, data_len),
+        235 => wire__crate__api__sftp__local_home_impl(ptr, rust_vec_len, data_len),
+        243 => wire__crate__api__snippets__render_snippet_impl(ptr, rust_vec_len, data_len),
+        245 => wire__crate__api__snippets__snippet_variables_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
 
 // Section: rust2dart
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<FileWork> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<FileWork> {}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<FileWork>> for FileWork {
+    fn into_into_dart(self) -> FrbWrapper<FileWork> {
+        self.into()
+    }
+}
 
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<LogPlayer> {
@@ -18035,7 +18313,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::sftp::FileErrorKind {
             Self::Full => 11.into_dart(),
             Self::ReadOnly => 12.into_dart(),
             Self::Quota => 13.into_dart(),
-            Self::Other => 14.into_dart(),
+            Self::Cancelled => 14.into_dart(),
+            Self::Other => 15.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -18739,6 +19018,26 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::LinkView>
     for crate::api::session::LinkView
 {
     fn into_into_dart(self) -> crate::api::session::LinkView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sftp::ListBatch {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.entries.into_into_dart().into_dart(),
+            self.links.into_into_dart().into_dart(),
+            self.done.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::sftp::ListBatch {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sftp::ListBatch>
+    for crate::api::sftp::ListBatch
+{
+    fn into_into_dart(self) -> crate::api::sftp::ListBatch {
         self
     }
 }
@@ -21132,6 +21431,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::security::VaultPhase>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sftp::WorkProgress {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.done.into_into_dart().into_dart(),
+            self.found.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sftp::WorkProgress
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sftp::WorkProgress>
+    for crate::api::sftp::WorkProgress
+{
+    fn into_into_dart(self) -> crate::api::sftp::WorkProgress {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::workspaces::WorkspacePane {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -21272,6 +21592,13 @@ impl SseEncode for flutter_rust_bridge::for_generated::anyhow::Error {
     }
 }
 
+impl SseEncode for FileWork {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for LogPlayer {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -21304,6 +21631,17 @@ impl SseEncode for TerminalSession {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TerminalSession>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
     }
 }
 
@@ -21363,6 +21701,15 @@ impl SseEncode
 }
 
 impl SseEncode for StreamSink<bool, flutter_rust_bridge::for_generated::SseCodec> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
+impl SseEncode
+    for StreamSink<crate::api::sftp::ListBatch, flutter_rust_bridge::for_generated::SseCodec>
+{
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         unimplemented!("")
@@ -21786,7 +22133,8 @@ impl SseEncode for crate::api::sftp::FileErrorKind {
                 crate::api::sftp::FileErrorKind::Full => 11,
                 crate::api::sftp::FileErrorKind::ReadOnly => 12,
                 crate::api::sftp::FileErrorKind::Quota => 13,
-                crate::api::sftp::FileErrorKind::Other => 14,
+                crate::api::sftp::FileErrorKind::Cancelled => 14,
+                crate::api::sftp::FileErrorKind::Other => 15,
                 _ => {
                     unimplemented!("");
                 }
@@ -22241,6 +22589,16 @@ impl SseEncode for Vec<String> {
         for item in self {
             <String>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::sftp::ListBatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::sftp::FileEntry>>::sse_encode(self.entries, serializer);
+        <bool>::sse_encode(self.links, serializer);
+        <bool>::sse_encode(self.done, serializer);
+        <Option<crate::api::sftp::FileError>>::sse_encode(self.error, serializer);
     }
 }
 
@@ -24802,6 +25160,14 @@ impl SseEncode for crate::api::security::VaultPhase {
     }
 }
 
+impl SseEncode for crate::api::sftp::WorkProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.done, serializer);
+        <u32>::sse_encode(self.found, serializer);
+    }
+}
+
 impl SseEncode for crate::api::workspaces::WorkspacePane {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -24879,6 +25245,20 @@ mod io {
     // Section: boilerplate
 
     flutter_rust_bridge::frb_generated_boilerplate_io!();
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_openward_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_openward_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>::decrement_strong_count(ptr as _);
+    }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_openward_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer(
@@ -24978,6 +25358,20 @@ mod web {
     // Section: boilerplate
 
     flutter_rust_bridge::frb_generated_boilerplate_web!();
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>::decrement_strong_count(ptr as _);
+    }
 
     #[wasm_bindgen]
     pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer(

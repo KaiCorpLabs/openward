@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `entries`, `transfer`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The user's home folder.
 String localHome() => RustLib.instance.api.crateApiSftpLocalHome();
@@ -43,6 +43,15 @@ Future<PlatformInt64> localChmod({
   preserveSpecial: preserveSpecial,
 );
 
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>
+abstract class FileWork implements RustOpaqueInterface {
+  /// Stops it soon; it ends with an error that says so.
+  void cancel();
+
+  /// Only numbers: it answers with the vault locked too.
+  WorkProgress progress();
+}
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SftpBrowser>>
 abstract class SftpBrowser implements RustOpaqueInterface {
   /// With `recursive`, files keep execute only if they had it. Returns
@@ -52,6 +61,7 @@ abstract class SftpBrowser implements RustOpaqueInterface {
     required int mode,
     required bool recursive,
     bool? preserveSpecial,
+    required FileWork work,
   });
 
   /// Stops connecting or watching the connection.
@@ -71,8 +81,9 @@ abstract class SftpBrowser implements RustOpaqueInterface {
   /// `ssh-copy-id` does. False when it was there already.
   Future<bool> installPublicKey({required String line});
 
-  /// What is in a folder, in no order.
-  Future<List<FileEntry>> list({required String path});
+  /// What is in a folder, in no order, as it comes. An error is said in
+  /// the last event: what was given before it is good.
+  Stream<ListBatch> list({required String path, required FileWork work});
 
   Future<void> mkdir({required String path});
 
@@ -81,12 +92,16 @@ abstract class SftpBrowser implements RustOpaqueInterface {
 
   /// Files, links (not what they point to) and folders with all they
   /// hold. There is no undo.
-  Future<void> remove({required List<String> paths});
+  Future<void> remove({required List<String> paths, required FileWork work});
 
   /// Never over something that exists.
   Future<void> rename({required String from, required String to});
 
   Future<FileEntry?> stat({required String path});
+
+  /// To follow and stop one of the things below that take one: each time,
+  /// a new one.
+  FileWork work();
 }
 
 enum ConflictChoice {
@@ -248,10 +263,49 @@ enum FileErrorKind {
   full,
   readOnly,
   quota,
+
+  /// Whoever asked for it stopped it.
+  cancelled,
   other,
 }
 
 enum FileKind { file, dir, link, other }
+
+/// Part of a listing.
+class ListBatch {
+  final List<FileEntry> entries;
+
+  /// They are links given before, now followed: each replaces the one of
+  /// its name.
+  final bool links;
+
+  /// It is the last one, and brings no entries.
+  final bool done;
+
+  /// Why there is no more, if it is not that it was all.
+  final FileError? error;
+
+  const ListBatch({
+    required this.entries,
+    required this.links,
+    required this.done,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      entries.hashCode ^ links.hashCode ^ done.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ListBatch &&
+          runtimeType == other.runtimeType &&
+          entries == other.entries &&
+          links == other.links &&
+          done == other.done &&
+          error == other.error;
+}
 
 enum TransferDirection { upload, download }
 
@@ -401,4 +455,26 @@ class TransferView {
           state == other.state &&
           error == other.error &&
           endedAt == other.endedAt;
+}
+
+/// How far something long has got.
+class WorkProgress {
+  final int done;
+
+  /// What there is to do, as far as is known: it grows with each folder
+  /// that is listed.
+  final int found;
+
+  const WorkProgress({required this.done, required this.found});
+
+  @override
+  int get hashCode => done.hashCode ^ found.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WorkProgress &&
+          runtimeType == other.runtimeType &&
+          done == other.done &&
+          found == other.found;
 }

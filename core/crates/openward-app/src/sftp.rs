@@ -10,7 +10,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use openward_sftp::{Conflict, Direction, Entry, Link, Remote};
+use openward_sftp::{Batch, Conflict, Direction, Entry, Link, Remote, Work};
 use openward_ssh::client::NoSftp;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
@@ -118,6 +118,18 @@ impl Sftp {
         self.on_remote(|r| async move { r.list(&dir).await }).await
     }
 
+    /// [`list`](Self::list), handed to `give` as it comes, until it says that
+    /// nobody wants more or `work` is cancelled.
+    pub async fn list_batches(
+        &self,
+        dir: String,
+        work: Arc<Work>,
+        give: impl FnMut(Batch) -> bool + Send + 'static,
+    ) -> Result<(), SftpError> {
+        self.on_remote(|r| async move { r.list_batches(&dir, &work, give).await })
+            .await
+    }
+
     pub async fn stat(&self, path: String) -> Result<Option<Entry>, SftpError> {
         self.on_remote(|r| async move { r.stat(&path).await }).await
     }
@@ -135,13 +147,14 @@ impl Sftp {
 
     /// Files, links and folders with all they hold.
     pub async fn remove(&self, paths: Vec<String>) -> Result<(), SftpError> {
-        self.on_remote(|r| async move {
-            for p in paths {
-                r.remove(&p).await?;
-            }
-            Ok(())
-        })
-        .await
+        self.remove_all(paths, Arc::default()).await
+    }
+
+    /// [`remove`](Self::remove), followed and stopped by `work`. Nothing else
+    /// stops it: it goes on if whoever waits for it does not.
+    pub async fn remove_all(&self, paths: Vec<String>, work: Arc<Work>) -> Result<(), SftpError> {
+        self.on_remote(|r| async move { r.remove_all(&paths, &work).await })
+            .await
     }
 
     /// Returns how many entries changed.
@@ -150,15 +163,17 @@ impl Sftp {
             .await
     }
 
-    pub async fn chmod_with_options(
+    /// [`chmod`](Self::chmod), followed and stopped by `work`.
+    pub async fn chmod_all(
         &self,
         path: String,
         mode: u32,
         recursive: bool,
         preserve_special: bool,
+        work: Arc<Work>,
     ) -> Result<u64, SftpError> {
         self.on_remote(|r| async move {
-            r.chmod_with_options(&path, mode, recursive, preserve_special)
+            r.chmod_all(&path, mode, recursive, preserve_special, &work)
                 .await
         })
         .await
