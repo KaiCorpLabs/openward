@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/errors.dart';
@@ -604,6 +605,40 @@ void main() {
       await tester.tap(find.text('Detalles'));
       await tester.pumpAndSettle();
       expect(find.text('SSH_FX_FAILURE: quota exceeded'), findsOneWidget);
+    });
+
+    testWidgets('F6 stops at them, before the queue', (tester) async {
+      await open(tester);
+      await tester.pumpWidget(sftpApp(container, SftpView(controller: c)));
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      bool on(Finder inButton) =>
+          Focus.of(tester.element(inButton)).hasPrimaryFocus;
+      final stop = find.descendant(
+        of: find.byKey(const ValueKey('sftp.edits')),
+        matching: find.byIcon(Icons.close),
+      );
+      Future<void> next() async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+        await tester.pumpAndSettle();
+      }
+
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'file pane');
+      // The header first; with nothing chosen, the footer has nothing to
+      // press.
+      await next();
+      expect(on(stop), isFalse);
+      await next();
+      expect(on(stop), isTrue);
+      await next();
+      expect(on(find.text('Ver la cola')), isTrue);
+      await next();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'file pane');
+      await next();
+      await next();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester, done: () => c.edits.edits.isEmpty);
+      expect(c.edits.edits, isEmpty);
     });
 
     testWidgets('one that does not open says so in the panel', (tester) async {
