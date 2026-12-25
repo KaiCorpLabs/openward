@@ -426,7 +426,8 @@ fn forward(entry: &str, kind: ForwardKind, host: &str) -> Option<Tunnel> {
     };
     let listen_port = port.trim().parse().ok()?;
     let target = f.get(3).copied().unwrap_or("").trim();
-    let dynamic = target.starts_with("socks");
+    // With its comma: a server may be called `socks.example.com`.
+    let dynamic = target.starts_with("socks,");
     Some(Tunnel {
         host: host.to_owned(),
         label: f.first()?.trim().to_owned(),
@@ -576,6 +577,20 @@ mod tests {
         assert_eq!(ids, ["Production/web"]);
         assert_eq!(b.hosts[0].group.as_deref(), Some("Production"));
         assert_eq!(b.groups.len(), 1);
+    }
+
+    #[test]
+    fn a_host_called_socks_something_is_a_destination() {
+        let t = |target: &str| {
+            let entry = format!("proxy|1080|1|{target}|1080||");
+            forward(&entry, ForwardKind::Local, "web").unwrap()
+        };
+        let named = t("socks.example.com");
+        assert_eq!(named.kind, ForwardKind::Local);
+        assert_eq!(named.dest_host.as_deref(), Some("socks.example.com"));
+        assert_eq!(named.dest_port, Some(1080));
+        assert_eq!(t("socks,").kind, ForwardKind::Dynamic);
+        assert_eq!(t("socks,").dest_host, None);
     }
 
     #[test]

@@ -213,15 +213,16 @@ fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String
 
         let protocol = text("Protocol").unwrap_or_else(|| "ssh".into());
         let mut host = text("HostName").unwrap_or_default();
-        let mut user = text("UserName");
-        if let Some((u, h)) = host.rsplit_once('@')
-            && user.is_none()
-        {
-            user = Some(u.to_owned());
+        let mut user = text("UserName").filter(|_| flag("UserNameFromEnvironment") != Some(true));
+        // `user@host` in the address: that user goes first, as in PuTTY.
+        if let Some((u, h)) = host.rsplit_once('@') {
+            if !u.is_empty() {
+                user = Some(u.to_owned());
+            }
             host = h.to_owned();
         }
         let mut settings = Settings {
-            user: user.filter(|_| flag("UserNameFromEnvironment") != Some(true)),
+            user,
             ..Settings::default()
         };
         match num("PortNumber") {
@@ -382,10 +383,16 @@ fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String
         if let Some(spec) = text("PortForwardings") {
             let all_local = flag("LocalPortAcceptAll") == Some(true);
             let all_remote = flag("RemotePortAcceptAll") == Some(true);
-            for t in port_forwardings(&spec) {
-                let mut t = Tunnel {
-                    host: name.clone(),
-                    ..t
+            for entry in port_forwardings(&spec) {
+                let Some(mut t) = port_forwarding(&entry, &name) else {
+                    out.warnings.push(Warning::about(
+                        &name,
+                        WarningKind::BadValue {
+                            field: "PortForwardings".into(),
+                            value: entry,
+                        },
+                    ));
+                    continue;
                 };
                 if t.listen_address.is_none()
                     && ((t.kind == ForwardKind::Remote && all_remote)
@@ -434,10 +441,9 @@ fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String
     out
 }
 
-/// `L8080=localhost:80,4L127.0.0.1:5432=db:5432,R2222=localhost:22,D1080=`:
-/// an optional `4`/`6`, the kind, the listening `[address:]port`, and for
-/// local and remote ones where to. `\` escapes `=`, `,` and itself.
-fn port_forwardings(spec: &str) -> Vec<Tunnel> {
+/// The entries of `PortForwardings`, separated by commas. `\` escapes `=`,
+/// `,` and itself.
+fn port_forwardings(spec: &str) -> Vec<String> {
     let mut items = Vec::new();
     let mut current = String::new();
     let mut chars = spec.chars();
@@ -453,45 +459,49 @@ fn port_forwardings(spec: &str) -> Vec<Tunnel> {
         }
     }
     items.push(current);
+    items.retain(|i| !i.trim().is_empty());
     items
-        .into_iter()
-        .filter_map(|item| {
-            let (key, value) = item.split_once('=').unwrap_or((&item, ""));
-            let key = key.trim_start_matches(['4', '6']);
-            let mut k = key.chars();
-            let kind = match k.next()? {
-                'L' => ForwardKind::Local,
-                'R' => ForwardKind::Remote,
-                'D' => ForwardKind::Dynamic,
-                _ => return None,
-            };
-            let source = k.as_str();
-            let (listen_address, port) = match source.rsplit_once(':') {
-                Some((a, p)) => (Some(a.trim_matches(['[', ']']).to_owned()), p),
-                None => (None, source),
-            };
-            let listen_port = port.parse().ok()?;
-            let (dest_host, dest_port) = if kind == ForwardKind::Dynamic {
-                (None, None)
-            } else {
-                let (h, p) = value.rsplit_once(':')?;
-                (
-                    Some(h.trim_matches(['[', ']']).to_owned()),
-                    Some(p.parse().ok()?),
-                )
-            };
-            Some(Tunnel {
-                host: String::new(),
-                label: String::new(),
-                kind,
-                listen_address,
-                listen_port,
-                dest_host,
-                dest_port,
-                autostart: true,
-            })
-        })
-        .collect()
+}
+
+/// `L8080=localhost:80`, `4L127.0.0.1:5432=db:5432`, `R2222=localhost:22`
+/// or `D1080=`: an optional `4`/`6`, the kind, the listening
+/// `[address:]port`, and for local and remote ones where to. None if it is
+/// not that: a port by its service's name, say.
+fn port_forwarding(entry: &str, host: &str) -> Option<Tunnel> {
+    let (key, value) = entry.split_once('=').unwrap_or((entry, ""));
+    let key = key.trim_start_matches(['4', '6']);
+    let mut k = key.chars();
+    let kind = match k.next()? {
+        'L' => ForwardKind::Local,
+        'R' => ForwardKind::Remote,
+        'D' => ForwardKind::Dynamic,
+        _ => return None,
+    };
+    let source = k.as_str();
+    let (listen_address, port) = match source.rsplit_once(':') {
+        Some((a, p)) => (Some(a.trim_matches(['[', ']']).to_owned()), p),
+        None => (None, source),
+    };
+    let listen_port = port.parse().ok()?;
+    let (dest_host, dest_port) = if kind == ForwardKind::Dynamic {
+        (None, None)
+    } else {
+        let (h, p) = value.rsplit_once(':')?;
+        (
+            Some(h.trim_matches(['[', ']']).to_owned()),
+            Some(p.parse().ok()?),
+        )
+    };
+    Some(Tunnel {
+        host: host.to_owned(),
+        label: String::new(),
+        kind,
+        listen_address,
+        listen_port,
+        dest_host,
+        dest_port,
+        autostart: true,
+    })
 }
 
 /// PuTTY's name for a character set (`ISO-8859-1:1998 (Latin-1, West
@@ -693,6 +703,73 @@ mod tests {
         let mine = b.hosts.iter().find(|h| h.label == "my box").unwrap();
         assert_eq!(mine.settings.port, Some(2222));
         assert_eq!(b.tunnels[0].kind, ForwardKind::Dynamic);
+    }
+
+    /// `HostName` may hold `user@host` with a `UserName` beside it: with the
+    /// `@` left in the address, the host never connects.
+    #[test]
+    fn the_user_in_the_address_is_split_off() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, text) in [
+            ("a", "HostName=ana@a.example.com\nUserName=root\n"),
+            ("b", "HostName=@b.example.com\nUserName=root\n"),
+            ("c", "HostName=corp@ana@c.example.com\n"),
+            (
+                "d",
+                "HostName=ana@d.example.com\nUserNameFromEnvironment=1\n",
+            ),
+            (
+                "e",
+                "HostName=e.example.com\nUserName=root\nUserNameFromEnvironment=1\n",
+            ),
+        ] {
+            fs::write(dir.path().join(name), text).unwrap();
+        }
+        let b = from_dir(dir.path(), Program::Putty).unwrap();
+        let logins: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.settings.user.as_deref(), h.address.as_str()))
+            .collect();
+        assert_eq!(
+            logins,
+            [
+                (Some("ana"), "a.example.com"),
+                (Some("root"), "b.example.com"),
+                (Some("corp@ana"), "c.example.com"),
+                (Some("ana"), "d.example.com"),
+                (None, "e.example.com"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_forward_with_a_named_port_is_said() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("db"),
+            "HostName=db.example.com\nPortForwardings=L5432=localhost:postgresql,Lhttp=web:80,,D1080=,L8080=web:80\n",
+        )
+        .unwrap();
+        let b = from_dir(dir.path(), Program::Putty).unwrap();
+        let ports: Vec<_> = b.tunnels.iter().map(|t| t.listen_port).collect();
+        assert_eq!(ports, [1080, 8080]);
+        let said: Vec<_> = b
+            .warnings
+            .iter()
+            .map(|w| (w.subject.as_deref(), &w.kind))
+            .collect();
+        let bad = |value: &str| WarningKind::BadValue {
+            field: "PortForwardings".into(),
+            value: value.into(),
+        };
+        assert_eq!(
+            said,
+            [
+                (Some("db"), &bad("L5432=localhost:postgresql")),
+                (Some("db"), &bad("Lhttp=web:80")),
+            ]
+        );
     }
 
     /// What did not come is told by its kind, for the app to word it.

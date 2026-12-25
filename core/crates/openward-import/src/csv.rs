@@ -222,21 +222,6 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         }
         let group = (!path.is_empty()).then(|| path.join("/"));
 
-        let mut keys = Vec::new();
-        let key = get(Column::Key);
-        if key.contains("PRIVATE KEY") || key.starts_with("PuTTY-User-Key-File") {
-            let id = format!("row{n}");
-            out.keys.push(StoredKey {
-                id: id.clone(),
-                label: label.clone(),
-                private_key: key.to_owned().into(),
-                passphrase: None,
-            });
-            keys.push(KeyRef::Stored(id));
-        } else if !key.is_empty() && !key.contains(char::is_whitespace) {
-            keys.push(KeyRef::Path(key.to_owned()));
-        }
-
         let protocol = get(Column::Protocol).to_lowercase();
         let unsupported = match protocol.as_str() {
             "" | "ssh" | "ssh2" | "sftp" => None,
@@ -266,6 +251,21 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         );
         if !seen.insert(id.clone()) {
             continue;
+        }
+        // Once the row is known to come: a key belongs to its host.
+        let mut keys = Vec::new();
+        let key = get(Column::Key);
+        if key.contains("PRIVATE KEY") || key.starts_with("PuTTY-User-Key-File") {
+            let id = format!("row{n}");
+            out.keys.push(StoredKey {
+                id: id.clone(),
+                label: label.clone(),
+                private_key: key.to_owned().into(),
+                passphrase: None,
+            });
+            keys.push(KeyRef::Stored(id));
+        } else if !key.is_empty() && !key.contains(char::is_whitespace) {
+            keys.push(KeyRef::Path(key.to_owned()));
         }
         out.hosts.push(Host {
             id,
@@ -389,6 +389,30 @@ mod tests {
                 .private_key
                 .ends_with("-----END OPENSSH PRIVATE KEY-----")
         );
+    }
+
+    /// The key of a row that is not brought would be nobody's.
+    #[test]
+    fn a_repeated_row_leaves_no_key_behind() {
+        let key = |n: u8| {
+            format!(
+                "\"-----BEGIN OPENSSH PRIVATE KEY-----\n{n}\n-----END OPENSSH PRIVATE KEY-----\""
+            )
+        };
+        let csv = format!(
+            "host\tkey\na.example.com\t{}\na.example.com\t{}\n",
+            key(1),
+            key(2)
+        );
+        let b = parse(csv.as_bytes()).unwrap();
+        assert_eq!(b.hosts.len(), 1);
+        let keys: Vec<_> = b
+            .keys
+            .iter()
+            .map(|k| KeyRef::Stored(k.id.clone()))
+            .collect();
+        assert_eq!(b.hosts[0].keys, keys);
+        assert!(b.keys[0].private_key.contains("\n1\n"));
     }
 
     #[test]

@@ -111,10 +111,13 @@ pub fn parse(bytes: &[u8]) -> Bundle {
             format!("{}\\{}", l.folder, l.name)
         };
         let kind: usize = field(0).parse().unwrap_or(usize::MAX);
-        let port: u16 = field(2).parse().unwrap_or(22);
+        let port = field(2).parse().ok().filter(|&p: &u16| p > 0);
         let user = user(field(3));
-        if kind == 0 {
-            by_address.insert((field(1).to_owned(), port, user.clone()), id.clone());
+        if kind == SSH {
+            by_address.insert(
+                (field(1).to_owned(), port.unwrap_or(22), user.clone()),
+                id.clone(),
+            );
         }
         parsed.push((l, id, kind, conn.clone(), port, user, parts));
     }
@@ -125,9 +128,18 @@ pub fn parse(bytes: &[u8]) -> Bundle {
         let name = l.name.clone();
         let mut settings = Settings {
             user: user.clone(),
-            port: (port != 22).then_some(port),
+            port: port.filter(|&p| p != 22),
             ..Settings::default()
         };
+        if port.is_none() && !field(2).is_empty() && [SSH, TELNET].contains(&kind) {
+            out.warnings.push(Warning::about(
+                &name,
+                WarningKind::BadValue {
+                    field: "port".into(),
+                    value: field(2).to_owned(),
+                },
+            ));
+        }
         let mut address = field(1).to_owned();
         match kind {
             TELNET => settings.protocol = Some(Protocol::Telnet),
@@ -377,5 +389,36 @@ console=#131#8%COM3  (USB Serial Port (COM3))%115200%3%0%0%1%2%%#MobaFont%10#0# 
         assert_eq!(console.settings.protocol, Some(Protocol::Serial));
         assert_eq!(console.settings.serial.as_ref().unwrap().baud, 115_200);
         assert_eq!(console.settings.port, None);
+    }
+
+    /// Not the default without a word, nor a port 0 that nothing answers.
+    #[test]
+    fn a_port_that_is_not_one_is_said() {
+        let file = "[Bookmarks]\r\nSubRep=\r\nImgNum=42\r\n\
+a=#109#0%a.example.com%70000%ana%#x#0# #-1\r\n\
+b=#109#0%b.example.com%0%ana%#x#0# #-1\r\n\
+c=#98#1%c.example.com%telnet%ana%#x#0# #-1\r\n\
+d=#109#0%d.example.com%%ana%#x#0# #-1\r\n\
+e=#109#0%e.example.com%2222%ana%#x#0# #-1\r\n";
+        let b = parse(file.as_bytes());
+        let ports: Vec<_> = b.hosts.iter().map(|h| h.settings.port).collect();
+        assert_eq!(ports, [None, None, None, None, Some(2222)]);
+        let said: Vec<_> = b
+            .warnings
+            .iter()
+            .map(|w| (w.subject.as_deref(), &w.kind))
+            .collect();
+        let bad = |value: &str| WarningKind::BadValue {
+            field: "port".into(),
+            value: value.into(),
+        };
+        assert_eq!(
+            said,
+            [
+                (Some("a"), &bad("70000")),
+                (Some("b"), &bad("0")),
+                (Some("c"), &bad("telnet")),
+            ]
+        );
     }
 }
