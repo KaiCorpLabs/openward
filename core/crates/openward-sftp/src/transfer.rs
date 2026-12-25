@@ -44,7 +44,8 @@
 //! which is not followed, and what is no file: a device, a pipe. What is wrong
 //! with the job (the connection, the disk, the folder chosen to copy into)
 //! fails it, and so does anything wrong with the very file or folder it was
-//! asked to copy, if it was only one: of several, that one is left out.
+//! asked to copy, if it was only one: of several, that one is left out. So
+//! is a file of the server's that does not let itself be written over.
 //! A link is never followed out of the folder being copied (SF-5), be it to
 //! another that was chosen with it.
 //!
@@ -1476,6 +1477,17 @@ impl JobRun<'_> {
         self.req.sources.len() > 1
     }
 
+    /// What was a file is a folder now, or the other way round: `path`, that
+    /// was to be copied.
+    fn another_kind(&self, path: &str) -> Fault {
+        let changed = Error::Changed(path.to_owned());
+        if self.many() {
+            Fault::Item(changed)
+        } else {
+            Fault::Job(changed)
+        }
+    }
+
     /// What to do if there is something in the place of `item`.
     fn choice(&self, item: &Item) -> OnConflict {
         self.req.sources[item.top].on_conflict
@@ -1542,7 +1554,7 @@ impl JobRun<'_> {
                 Err(Fault::Item(e)) if own => return Ok(Done::LeftOut(e)),
                 // The rest of what was chosen does not wait for what cannot
                 // take the place of something.
-                Err(Fault::Job(e @ Error::Exists(_))) if self.many() && item.rel.is_empty() => {
+                Err(Fault::Job(e @ Error::Exists(_))) if self.many() => {
                     return Ok(Done::LeftOut(e));
                 }
                 Err(Fault::Item(e) | Fault::Job(e)) => return Err(e),
@@ -1986,7 +1998,7 @@ impl JobRun<'_> {
                     .map_err(Fault::source)?
             };
             if !source.is_dir() {
-                return Err(Error::Changed(name).into());
+                return Err(self.another_kind(&name));
             }
             let made = self
                 .directory(
@@ -2167,12 +2179,18 @@ impl JobRun<'_> {
         let handle = match remote.open_write(dest, true, None).await {
             Ok(handle) => handle,
             Err(e) => {
-                // The server refused: it is as it was. Without an answer,
-                // it may be empty already.
-                if !begun && e != Error::Lost {
-                    with_job(self.inner, self.id, |j| j.over.remove(&i));
+                // An earlier run left it half written, and that has to be
+                // said. Without an answer, it may be empty already.
+                if begun || e == Error::Lost {
+                    return Err(e.into());
                 }
-                return Err(e.into());
+                // The server refused: it is as it was.
+                with_job(self.inner, self.id, |j| j.over.remove(&i));
+                return Err(if e.is_of_one() {
+                    Fault::Item(e)
+                } else {
+                    Fault::Job(e)
+                });
             }
         };
         let copying = Copying {
@@ -2216,7 +2234,7 @@ impl JobRun<'_> {
         if item.dir {
             let source = source().await?;
             if !source.is_dir() {
-                return Err(Error::Changed(src.to_owned()).into());
+                return Err(self.another_kind(src));
             }
             let made = self
                 .directory(
@@ -2275,7 +2293,7 @@ impl JobRun<'_> {
         match source.kind {
             Kind::File => {}
             Kind::Other => return Err(Fault::source(Error::Special(src.to_owned()))),
-            Kind::Dir | Kind::Link => return Err(Error::Changed(src.to_owned()).into()),
+            Kind::Dir | Kind::Link => return Err(self.another_kind(src)),
         }
         if existing
             .as_ref()
