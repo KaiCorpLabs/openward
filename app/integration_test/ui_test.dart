@@ -3355,6 +3355,7 @@ Host db
     await (isApple
         ? press(LogicalKeyboardKey.keyG, [cmd, shift])
         : press(LogicalKeyboardKey.keyL, [cmd]));
+    await tester.pump(const Duration(milliseconds: 300));
     await _shot(tester, '18-sftp-path');
     await enter('local.path', work.path);
     await _until(tester, () => c.local.path == work.path, 'the folder here');

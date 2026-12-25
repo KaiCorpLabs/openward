@@ -1343,34 +1343,29 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return Row(
       children: [
         Expanded(
-          child: SizedBox(
-            height: heightForText(context, OwSize.control(30)),
-            child: CallbackShortcuts(
-              bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape): _stopTyping,
-              },
-              child: MergeSemantics(
-                child: Semantics(
-                  label: l.goToPath,
-                  child: TextField(
-                    key: ValueKey('${widget.side.name}.path'),
-                    controller: _path,
-                    focusNode: _pathFocus,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    keyboardType: TextInputType.url,
-                    textInputAction: TextInputAction.go,
-                    style: monoStyle(context, color: c.text),
-                    // It keeps the keyboard until the folder answers.
-                    onEditingComplete: () {},
-                    onSubmitted: _goToTyped,
-                    decoration: InputDecoration(
-                      isDense: OwSize.dense,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: OwSpace.s4,
-                        vertical: OwSpace.s3,
-                      ),
-                    ),
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): _stopTyping,
+            },
+            child: MergeSemantics(
+              child: Semantics(
+                label: l.goToPath,
+                child: TextField(
+                  key: ValueKey('${widget.side.name}.path'),
+                  controller: _path,
+                  focusNode: _pathFocus,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.go,
+                  style: monoStyle(context, color: c.text),
+                  // It keeps the keyboard until the folder answers.
+                  onEditingComplete: () {},
+                  onSubmitted: _goToTyped,
+                  // As tall as its text asks, in the middle of the header.
+                  decoration: InputDecoration(
+                    isDense: OwSize.dense,
+                    contentPadding: const EdgeInsets.all(OwSpace.s4),
                   ),
                 ),
               ),
