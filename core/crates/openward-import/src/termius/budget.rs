@@ -22,10 +22,10 @@ struct Remaining {
 }
 
 impl Default for Budget {
-    /// 2,000 servers, each with a login of its own, take 114 MB and
-    /// 970,000 of work (`a_big_inventory_fits_its_budget` counts them):
-    /// twice the one and four times the other. More than that is not an
-    /// inventory, and the import stops there.
+    /// 2,000 servers, each with a login of its own, take less than half of
+    /// the bytes and a quarter of the work, which
+    /// `a_big_inventory_fits_its_budget` holds to. Far more than that is
+    /// not an inventory, and the import stops there.
     fn default() -> Self {
         Self::new(256 << 20, 4_000_000, 4096)
     }
