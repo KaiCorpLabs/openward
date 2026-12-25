@@ -280,15 +280,25 @@ class FilePane extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Shows the home folder. Where it is has to be asked, and that too may
+  /// come late: what was opened meanwhile stays.
   Future<void> goHome() async {
+    final asked = ++_opening;
+    _going = null;
+    loading = true;
+    error = null;
+    _notify();
     try {
-      homePath = await fs.home();
+      final home = homePath = await fs.home();
+      if (asked == _opening) await open(home);
     } on FileError catch (e) {
-      error = e;
-      _notify();
-      return;
+      if (asked == _opening) error = e;
+    } finally {
+      if (asked == _opening) {
+        loading = false;
+        _notify();
+      }
     }
-    await open(homePath!);
   }
 
   /// Lists `dir` and shows it. A folder that cannot be listed leaves the
@@ -328,7 +338,7 @@ class FilePane extends ChangeNotifier {
     }
   }
 
-  /// The latest [open], to tell late answers.
+  /// The latest [open] or [goHome], to tell late answers.
   int _opening = 0;
 
   /// The folder being opened, until it answers.
@@ -360,6 +370,25 @@ class FilePane extends ChangeNotifier {
   }
 
   Future<void> enter(FileEntry e) => open(pathOf(e.name));
+
+  /// `typed` as a path: `~` is the home folder, and what does not start at
+  /// the root goes from the folder on view. `..` is worked out on the text,
+  /// as [up] does.
+  String resolve(String typed) {
+    final text = typed.trim();
+    // As it is on view, whatever its name starts or ends with.
+    if (typed == path || text.isEmpty) return path;
+    final home = homePath;
+    final inHome =
+        text == '~' ||
+        text.startsWith('~/') ||
+        text.startsWith('~${paths.separator}');
+    return paths.normalize(
+      home != null && inHome
+          ? paths.join(home, '.${text.substring(1)}')
+          : paths.join(path.isEmpty ? home ?? '/' : path, text),
+    );
+  }
 
   /// A click: just this row, or toggled (⌘), or a range from the last (⇧).
   void click(String name, {bool toggle = false, bool range = false}) {
@@ -452,19 +481,22 @@ class FilePane extends ChangeNotifier {
     _notify();
   }
 
-  /// The path in parts for the breadcrumb: (label, path), from the root or
-  /// from `~` inside the home folder.
+  /// The path in parts for the breadcrumb: (label, path), the root first,
+  /// always at hand; inside the home folder, `~` stands for the way there.
   List<(String, String)> crumbs() {
     if (path.isEmpty) return const [];
+    final parts = paths.split(path);
+    final root = parts.first;
+    final out = [(root, root)];
+    var next = 1;
     final home = homePath;
-    final out = <(String, String)>[];
-    var parts = paths.split(path);
-    var start = 0;
-    if (home != null && (path == home || paths.isWithin(home, path))) {
+    if (home != null &&
+        home != root &&
+        (path == home || paths.isWithin(home, path))) {
       out.add(('~', home));
-      start = paths.split(home).length;
+      next = paths.split(home).length;
     }
-    for (var i = start; i < parts.length; i++) {
+    for (var i = next; i < parts.length; i++) {
       out.add((parts[i], paths.joinAll(parts.sublist(0, i + 1))));
     }
     return out;

@@ -8,6 +8,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart' show openFiles;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -162,7 +163,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   final FocusNode _focus = FocusNode(debugLabel: 'file pane');
   final FocusNode _filterFocus = FocusNode(debugLabel: 'file filter');
   final TextEditingController _filter = TextEditingController();
+  final FocusNode _pathFocus = FocusNode(debugLabel: 'file path');
+  final TextEditingController _path = TextEditingController();
   final ScrollController _scroll = ScrollController();
+
+  /// The path is being typed, where the breadcrumb was.
+  bool _typing = false;
+
+  /// The breadcrumb has more to its left than fits.
+  bool _crumbsCut = false;
   bool _dropping = false;
 
   /// Files being brought in or saved elsewhere, on a phone.
@@ -190,6 +199,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     _focus.addListener(() {
       if (_focus.hasFocus) _c.focus(widget.side);
     });
+    _pathFocus.addListener(_onPathFocus);
   }
 
   void _onPane() {
@@ -208,6 +218,8 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     _focus.dispose();
     _filterFocus.dispose();
     _filter.dispose();
+    _pathFocus.dispose();
+    _path.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -480,6 +492,48 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     unawaited(Clipboard.setData(ClipboardData(text: path)));
   }
 
+  // ------------------------------------------------------------------- path
+
+  /// Puts the path in a field, to type another: the way past a folder that
+  /// cannot be listed, also when it is the first one.
+  void _typePath() {
+    if (_remote && _c.connected == null) return;
+    _path.text = _pane.path;
+    _selectPath();
+    setState(() => _typing = true);
+    _pathFocus.requestFocus();
+  }
+
+  void _selectPath() => _path.selection = TextSelection(
+    baseOffset: 0,
+    extentOffset: _path.text.length,
+  );
+
+  Future<void> _goToTyped(String typed) async {
+    final dir = _pane.resolve(typed);
+    if (dir.isEmpty) return _stopTyping();
+    await _pane.open(dir);
+    if (!mounted || !_typing) return;
+    if (_pane.error == null) return _stopTyping();
+    // It stays, to be mended; the list says what is wrong with it.
+    _selectPath();
+    _pathFocus.requestFocus();
+  }
+
+  void _stopTyping() {
+    setState(() => _typing = false);
+    _focus.requestFocus();
+  }
+
+  /// Left for something else, the field goes. A window that is no longer in
+  /// front takes the focus from everything for a while: not then.
+  void _onPathFocus() {
+    if (!mounted || !_typing || _pathFocus.hasFocus) return;
+    final at = FocusManager.instance;
+    if (at.primaryFocus == null || at.primaryFocus == at.rootScope) return;
+    setState(() => _typing = false);
+  }
+
   // --------------------------------------------------------------- keyboard
 
   /// Keys of the pane's that mean something else to a text field.
@@ -504,6 +558,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     if (!active) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _c.active != widget.side || _focus.hasFocus) return;
+      if (_typing) return;
       if (ModalRoute.of(context)?.isCurrent == false) return;
       final at = FocusManager.instance.primaryFocus;
       if (became || at == null || at is FocusScopeNode) _focus.requestFocus();
@@ -559,6 +614,10 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       _filterFocus.requestFocus();
     } else if (k == LogicalKeyboardKey.keyN && cmd && shift) {
       unawaited(_newFolder(_pane.path));
+    } else if (macShortcuts
+        ? k == LogicalKeyboardKey.keyG && cmd && shift && !keys.isAltPressed
+        : k == LogicalKeyboardKey.keyL && cmd && !shift && !keys.isAltPressed) {
+      _typePath();
     } else if (k == LogicalKeyboardKey.keyI && cmd) {
       if (one != null) unawaited(_permissions(one, _pane.path));
     } else if (k == LogicalKeyboardKey.f2) {
@@ -685,6 +744,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           l.newFolder,
           keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N'),
           () => _newFolder(dir),
+        ),
+        // On a phone, the way to type one.
+        item(
+          l.goToPathEllipsis,
+          keysFor('⌘⇧G', 'Ctrl+L'),
+          _remote && !connected ? null : _typePath,
         ),
         item(l.reload, isApple ? '⌘R' : 'F5', _pane.refresh),
         item(
@@ -842,8 +907,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final c = ow.colors;
     final l = context.l10n;
     final pane = _pane;
-    final crumbs = pane.crumbs();
-    final side = _remote ? Side.remote.name : Side.local.name;
+    final side = widget.side.name;
     return Container(
       height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s2),
@@ -875,67 +939,184 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             }, size: 7),
           ],
           const SizedBox(width: 10),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              reverse: true,
-              child: Row(
-                children: [
-                  for (var i = 0; i < crumbs.length; i++) ...[
-                    if (i > 0)
-                      Text(
-                        ' / ',
-                        style: monoStyle(context, color: c.textSubtle),
-                      ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(
-                        context.ow.shape.radiusSmall,
-                      ),
-                      onTap: () => pane.open(crumbs[i].$2),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: OwSpace.s1,
-                        ),
-                        child: Text(
-                          visibleName(crumbs[i].$1),
-                          style: monoStyle(
-                            context,
-                            color: i == crumbs.length - 1
-                                ? c.text
-                                : c.textMuted,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+          // A phone has no width for the field and the buttons.
+          if (_typing)
+            Expanded(child: _pathField())
+          else ...[
+            Expanded(child: _breadcrumb()),
+            _iconButton(
+              Icons.arrow_upward,
+              withKeys(l.upOneLevel, keysFor('⌘↑', 'Ctrl+↑')),
+              pane.path.isEmpty ? null : pane.up,
+            ),
+            _iconButton(
+              Icons.refresh,
+              withKeys(l.reload, keysFor('⌘R', 'F5')),
+              pane.path.isEmpty ? null : pane.refresh,
+            ),
+            _iconButton(
+              Icons.create_new_folder_outlined,
+              withKeys(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N')),
+              pane.path.isEmpty ? null : () => _newFolder(pane.path),
+              key: ValueKey('$side.newFolder'),
+            ),
+            _iconButton(
+              pane.showHidden ? Icons.visibility : Icons.visibility_outlined,
+              pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
+              pane.toggleHidden,
+              on: pane.showHidden,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The path in parts, each a way there. What does not fit is at the left,
+  /// after a `…`: the end of the path is what tells folders apart.
+  Widget _breadcrumb() {
+    final c = context.ow.colors;
+    final pane = _pane;
+    final crumbs = pane.crumbs();
+    final separator = monoStyle(context, color: c.textSubtle);
+    final parts = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < crumbs.length; i++) ...[
+          // The root brings its own.
+          if (i > 0) Text(i == 1 ? ' ' : ' / ', style: separator),
+          InkWell(
+            borderRadius: BorderRadius.circular(context.ow.shape.radiusSmall),
+            onTap: () => pane.open(crumbs[i].$2),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: OwSpace.s1),
+              child: Text(
+                visibleName(crumbs[i].$1),
+                style: monoStyle(
+                  context,
+                  color: i == crumbs.length - 1 ? c.text : c.textMuted,
+                ),
               ),
             ),
           ),
-          _iconButton(
-            Icons.arrow_upward,
-            withKeys(l.upOneLevel, keysFor('⌘↑', 'Ctrl+↑')),
-            pane.path.isEmpty ? null : pane.up,
-          ),
-          _iconButton(
-            Icons.refresh,
-            withKeys(l.reload, keysFor('⌘R', 'F5')),
-            pane.path.isEmpty ? null : pane.refresh,
-          ),
-          _iconButton(
-            Icons.create_new_folder_outlined,
-            withKeys(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N')),
-            pane.path.isEmpty ? null : () => _newFolder(pane.path),
-            key: ValueKey('$side.newFolder'),
-          ),
-          _iconButton(
-            pane.showHidden ? Icons.visibility : Icons.visibility_outlined,
-            pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
-            pane.toggleHidden,
-            on: pane.showHidden,
+        ],
+      ],
+    );
+    return SizedBox(
+      height: double.infinity,
+      child: Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [
+          // Where there is no part of it, a click types the path, as in the
+          // file managers. With a finger, the menu does.
+          if (!touchFirst)
+            Positioned.fill(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.text,
+                child: GestureDetector(
+                  key: ValueKey('${widget.side.name}.path.free'),
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: _typePath,
+                ),
+              ),
+            ),
+          Tooltip(
+            message: visibleName(pane.path),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_crumbsCut) Text('…', style: separator),
+                Flexible(
+                  child: NotificationListener<Notification>(
+                    onNotification: _onCrumbs,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: parts,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Keeps [_crumbsCut] as the breadcrumb changes, or is scrolled. The mark
+  /// only takes room from it: what was cut stays so.
+  bool _onCrumbs(Notification n) {
+    final metrics = switch (n) {
+      ScrollMetricsNotification(:final metrics) => metrics,
+      ScrollUpdateNotification(:final metrics) => metrics,
+      _ => null,
+    };
+    // It runs from the end, so what comes after is at the left.
+    final cut = metrics != null && metrics.extentAfter > 0;
+    if (metrics == null || cut == _crumbsCut) return false;
+    void mark() {
+      if (mounted) setState(() => _crumbsCut = cut);
+    }
+
+    final frame = SchedulerBinding.instance;
+    frame.schedulerPhase == SchedulerPhase.persistentCallbacks
+        ? frame.addPostFrameCallback((_) => mark())
+        : mark();
+    return false;
+  }
+
+  Widget _pathField() {
+    final c = context.ow.colors;
+    final l = context.l10n;
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: heightForText(context, OwSize.control(30)),
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): _stopTyping,
+              },
+              child: MergeSemantics(
+                child: Semantics(
+                  label: l.goToPath,
+                  child: TextField(
+                    key: ValueKey('${widget.side.name}.path'),
+                    controller: _path,
+                    focusNode: _pathFocus,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.go,
+                    style: monoStyle(context, color: c.text),
+                    // It keeps the keyboard until the folder answers.
+                    onEditingComplete: () {},
+                    onSubmitted: _goToTyped,
+                    decoration: InputDecoration(
+                      isDense: OwSize.dense,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: OwSpace.s4,
+                        vertical: OwSpace.s3,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Part of the field: a press on it is not one elsewhere.
+        TextFieldTapRegion(
+          child: _iconButton(
+            Icons.close,
+            withKeys(l.close, 'Esc'),
+            _stopTyping,
+            key: ValueKey('${widget.side.name}.path.close'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1063,7 +1244,20 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final error = pane.error;
     if (pane.path.isEmpty) {
       if (error != null) {
-        return _message(fileErrorText(l, error), error: true, details: error);
+        return _message(
+          fileErrorText(l, error),
+          error: true,
+          details: error,
+          // With no folder on view there is nothing else to press.
+          actions: [
+            OutlinedButton(onPressed: pane.goHome, child: Text(l.retry)),
+            if (!_remote || _c.connected != null)
+              OutlinedButton(
+                onPressed: _typePath,
+                child: Text(l.goToPathEllipsis),
+              ),
+          ],
+        );
       }
       return pane.loading
           ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
@@ -1124,7 +1318,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
   }
 
-  Widget _message(String text, {bool error = false, FileError? details}) {
+  Widget _message(
+    String text, {
+    bool error = false,
+    FileError? details,
+    List<Widget> actions = const [],
+  }) {
     final c = context.ow.colors;
     return Center(
       child: Padding(
@@ -1138,6 +1337,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               style: TextStyle(color: error ? c.danger : c.textMuted),
             ),
             if (details != null && hasDetails(details)) DetailsButton(details),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: OwSpace.s6),
+              Wrap(
+                spacing: OwSpace.s4,
+                runSpacing: OwSpace.s4,
+                alignment: WrapAlignment.center,
+                children: actions,
+              ),
+            ],
           ],
         ),
       ),

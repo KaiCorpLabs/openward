@@ -508,6 +508,8 @@
       }
     }
   },
+  "goToPath": "Go to a path",
+  "goToPathEllipsis": "Go to a path…",
   "group": "Group",
   "groupInsideItself": "A group cannot be inside itself.",
   "groupNamed": "Group {name}",

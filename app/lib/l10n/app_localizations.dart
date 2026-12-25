@@ -2690,6 +2690,18 @@ abstract class AppLocalizations {
   /// **'Ir a {page}'**
   String goToPage(String page);
 
+  /// No description provided for @goToPath.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a una ruta'**
+  String get goToPath;
+
+  /// No description provided for @goToPathEllipsis.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a una ruta…'**
+  String get goToPathEllipsis;
+
   /// No description provided for @group.
   ///
   /// In es, this message translates to:

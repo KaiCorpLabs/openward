@@ -102,6 +102,49 @@ void main() {
     });
   });
 
+  testWidgets('a path is typed from the menu, and the field fits', (
+    tester,
+  ) async {
+    Device.debugMobile = true;
+    final app = SftpOpenWard()
+      ..server.write('/home/demo/notas.txt', 'x')
+      ..server.write('/var/www/site/index.html', 'x');
+    final ref = phoneContainer(app);
+    final c = openSftpTab(ref);
+    await startPhone(
+      tester,
+      ref,
+      size: const Size(320, 568),
+      home: Scaffold(body: SftpView(controller: c)),
+    );
+    app.sftpEvents.add(sftpConnected);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('notas.txt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ir a una ruta…'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final field = find.byKey(const ValueKey('remote.path'));
+    final at = tester.getRect(field);
+    expect(at.width, greaterThan(200));
+    expect(at.right, lessThan(320));
+    await tester.enterText(field, '/var/www/site');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(c.remote.path, '/var/www/site');
+    expect(field, findsNothing);
+    // And let go with its button.
+    await tester.longPress(find.text('index.html'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ir a una ruta…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('remote.path.close')));
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(tester.takeException(), isNull);
+    await endPhone(tester);
+  });
+
   testWidgets('the server\'s names have room', (tester) async {
     Device.debugMobile = true;
     final app = SftpOpenWard()

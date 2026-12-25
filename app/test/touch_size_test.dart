@@ -348,6 +348,14 @@ void main() {
       await sftp(tester);
       await tester.tap(find.text('Este equipo').first);
     },
+    'SFTP, typing a path': (tester) async {
+      await sftp(tester);
+      await tester.longPress(find.text('notas.txt'));
+      await settle(tester);
+      await tester.tap(find.text('Ir a una ruta…'));
+      await settle(tester);
+      expect(key('remote.path'), findsOneWidget);
+    },
     'the menu of a file': (tester) async {
       await sftp(tester);
       await tester.longPress(find.text('notas.txt'));

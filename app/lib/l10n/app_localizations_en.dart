@@ -1708,6 +1708,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get goToPath => 'Go to a path';
+
+  @override
+  String get goToPathEllipsis => 'Go to a path…';
+
+  @override
   String get group => 'Group';
 
   @override

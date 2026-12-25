@@ -103,6 +103,24 @@ class SlowFiles extends FakeFiles {
   }
 }
 
+/// This machine's side as it would be on Windows.
+class WindowsFiles extends FakeFiles {
+  WindowsFiles() : super({});
+
+  @override
+  p.Context get paths => p.windows;
+}
+
+/// A server that says where home is when told to.
+class LateHome extends FakeFiles {
+  LateHome(this.where, super.tree);
+
+  final Completer<String> where;
+
+  @override
+  Future<String> home() => where.future;
+}
+
 TransferView job({
   TransferState state = TransferState.running,
   TransferDirection direction = TransferDirection.upload,
@@ -271,6 +289,45 @@ void main() {
     expect([for (final e in pane.visible) e.name], ['older.txt']);
   });
 
+  test('a path typed on Windows goes by its rules', () {
+    final pane = FilePane(Side.local, WindowsFiles())
+      ..homePath = r'C:\Users\ana'
+      ..path = r'C:\Users\ana\docs';
+    for (final (typed, path) in [
+      (r'D:\copias', r'D:\copias'),
+      ('D:/copias', r'D:\copias'),
+      (r'~\dist', r'C:\Users\ana\dist'),
+      ('~/dist', r'C:\Users\ana\dist'),
+      (r'..\fotos', r'C:\Users\ana\fotos'),
+    ]) {
+      expect(pane.resolve(typed), path, reason: typed);
+    }
+    expect(pane.crumbs(), [
+      (r'C:\', r'C:\'),
+      ('~', r'C:\Users\ana'),
+      ('docs', r'C:\Users\ana\docs'),
+    ]);
+  });
+
+  test('a home that answers late does not take the view back', () async {
+    final home = Completer<String>();
+    final pane = FilePane(
+      Side.remote,
+      LateHome(home, {
+        '/home/demo': [entry('old.txt')],
+        '/srv': [entry('new.txt')],
+      }),
+    );
+    final going = pane.goHome();
+    expect(pane.loading, isTrue);
+    await pane.open('/srv');
+    home.complete('/home/demo');
+    await going;
+    expect(pane.path, '/srv');
+    expect(pane.loading, isFalse);
+    expect(pane.homePath, '/home/demo', reason: 'known now, all the same');
+  });
+
   group('a pane', () {
     late FilePane pane;
 
@@ -387,10 +444,11 @@ void main() {
     });
 
     test('folders, the way up and the breadcrumb', () async {
-      expect(pane.crumbs(), [('~', '/home/demo')]);
+      expect(pane.crumbs(), [('/', '/'), ('~', '/home/demo')]);
       await pane.enter(pane.visible.firstWhere((e) => e.name == 'releases'));
       expect(pane.path, '/home/demo/releases');
       expect(pane.crumbs(), [
+        ('/', '/'),
         ('~', '/home/demo'),
         ('releases', '/home/demo/releases'),
       ]);
@@ -399,6 +457,39 @@ void main() {
       expect(pane.selected, {'releases'}, reason: 'it came from there');
       await pane.up();
       expect(pane.crumbs(), [('/', '/'), ('home', '/home')]);
+      // Someone at home in the root (a container, an appliance).
+      pane.homePath = '/';
+      expect(pane.crumbs(), [('/', '/'), ('home', '/home')]);
+    });
+
+    test('a path typed goes from where it is, or from home', () {
+      for (final (typed, path) in [
+        ('/var/www', '/var/www'),
+        ('  /var//www/ ', '/var/www'),
+        ('releases', '/home/demo/releases'),
+        ('../ana', '/home/ana'),
+        ('..', '/home'),
+        ('/../..', '/'),
+        ('~', '/home/demo'),
+        ('~/', '/home/demo'),
+        ('~/releases/one', '/home/demo/releases/one'),
+        ('~/..', '/home'),
+        // Another user's home is the server's to know: a name here.
+        ('~ana', '/home/demo/~ana'),
+        ('', '/home/demo'),
+        ('  ', '/home/demo'),
+      ]) {
+        expect(pane.resolve(typed), path, reason: '«$typed»');
+      }
+      // Untouched, it is the folder on view, whatever its name.
+      pane.path = '/srv/ends in a space ';
+      expect(pane.resolve(pane.path), pane.path);
+      // Nothing on view yet.
+      pane.path = '';
+      expect(pane.resolve('releases'), '/home/demo/releases');
+      pane.homePath = null;
+      expect(pane.resolve('/var'), '/var');
+      expect(pane.resolve('~'), '/~');
     });
 
     test('a folder that cannot be listed leaves the one shown', () async {

@@ -1438,6 +1438,8 @@
       }
     }
   },
+  "goToPath": "Ir a una ruta",
+  "goToPathEllipsis": "Ir a una ruta…",
   "group": "Grupo",
   "groupInsideItself": "Un grupo no puede estar dentro de sí mismo.",
   "groupNamed": "Grupo {name}",
