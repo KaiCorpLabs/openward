@@ -51,7 +51,9 @@ pub fn from_xml(bytes: &[u8]) -> Result<Bundle, String> {
     let mut list: Option<(String, Vec<String>)> = None;
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
-            Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "key" => {
+            // An empty folder may close itself (`<key name="…"/>`): nothing
+            // is in it and no end comes for it, so it is not on the path.
+            Event::Start(e) if e.name().as_ref() == "key" => {
                 // Folders inside folders, far deeper than anyone keeps
                 // sessions: not an export.
                 if path.len() >= MAX_KEY_DEPTH {
@@ -548,6 +550,32 @@ mod tests {
                 (ForwardKind::Dynamic, 1080, None)
             ]
         );
+    }
+
+    #[test]
+    fn an_empty_folder_closes_itself() {
+        let b = from_xml(
+            br#"<?xml version="1.0" encoding="UTF-8"?>
+<VanDyke version="3.0">
+  <key name="Buttons"/>
+  <key name="Hosts"/>
+  <key name="Sessions">
+    <key name="Antiguos"/>
+    <key name="Production">
+      <key name="Vacia"/>
+      <key name="web">
+        <string name="Hostname">web.example.com</string>
+      </key>
+    </key>
+  </key>
+</VanDyke>
+"#,
+        )
+        .unwrap();
+        let ids: Vec<&str> = b.hosts.iter().map(|h| h.id.as_str()).collect();
+        assert_eq!(ids, ["Production/web"]);
+        assert_eq!(b.hosts[0].group.as_deref(), Some("Production"));
+        assert_eq!(b.groups.len(), 1);
     }
 
     #[test]
