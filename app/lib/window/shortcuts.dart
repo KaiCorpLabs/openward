@@ -126,6 +126,7 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
       ShortcutRow(l.shortcutHidden, [k('⌘⇧.', 'Ctrl+H')]),
       ShortcutRow(l.shortcutMenu, [k('⇧F10', '${l.shiftPrefix}F10')]),
       ShortcutRow(l.shortcutSwitchSide, ['Tab']),
+      ShortcutRow(l.shortcutRegions, ['F6', k('⇧F6', '${l.shiftPrefix}F6')]),
     ]),
   ];
 }

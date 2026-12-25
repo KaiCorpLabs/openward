@@ -178,6 +178,11 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump();
       expect(c.local.cursor, 'docs');
+      // Empty already, Esc goes back to the files and leaves them chosen.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'file pane');
+      expect(c.local.selected, {'docs'});
     });
   });
 

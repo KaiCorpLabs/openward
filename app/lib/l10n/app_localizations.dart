@@ -8354,6 +8354,12 @@ abstract class AppLocalizations {
   /// **'Este equipo'**
   String get shortcutProfileSystem;
 
+  /// No description provided for @shortcutRegions.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a la cabecera, el pie y la cola'**
+  String get shortcutRegions;
+
   /// No description provided for @shortcutSearch.
   ///
   /// In es, this message translates to:

@@ -5404,6 +5404,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutProfileSystem => 'This computer';
 
   @override
+  String get shortcutRegions => 'Go to the header, the footer and the queue';
+
+  @override
   String get shortcutSearch => 'Searches your hosts';
 
   @override

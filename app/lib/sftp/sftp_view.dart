@@ -55,6 +55,50 @@ class FileDrag {
   late final List<String> paths = _paths();
 }
 
+/// The places of one side the keyboard goes to: the files, and what is
+/// above and below them.
+class PaneFocus {
+  final FocusNode list = FocusNode(debugLabel: 'file pane');
+  final FocusNode head = _region('file pane head');
+  final FocusNode foot = _region('file pane foot');
+
+  void dispose() {
+    list.dispose();
+    head.dispose();
+    foot.dispose();
+  }
+}
+
+/// A place that never has the keyboard itself: what is in it does.
+FocusNode _region(String name) =>
+    FocusNode(debugLabel: name, canRequestFocus: false, skipTraversal: true);
+
+/// Marks out a [_region]; a screen reader has no use for it.
+class _Region extends StatelessWidget {
+  const _Region(this.node, {required this.child});
+
+  final FocusNode node;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Focus(focusNode: node, includeSemantics: false, child: child);
+}
+
+/// Gives the keyboard to the first thing of `region` that takes it, as it is
+/// read; false if there is none.
+bool _enterRegion(FocusNode region) {
+  if (region.context == null) return false;
+  final nodes = [for (final n in region.traversalDescendants) (n.rect, n)];
+  if (nodes.isEmpty) return false;
+  final top = nodes.reduce((a, b) => b.$1.top < a.$1.top ? b : a).$1;
+  // In a row the lower ones start further down, and may come first.
+  final row = nodes.where((n) => n.$1.top < top.bottom);
+  final first = row.reduce((a, b) => b.$1.left < a.$1.left ? b : a).$2;
+  FocusTraversalPolicy.defaultTraversalRequestFocusCallback(first);
+  return true;
+}
+
 class SftpView extends StatefulWidget {
   const SftpView({super.key, required this.controller});
 
@@ -70,13 +114,81 @@ class _SftpViewState extends State<SftpView> {
   /// On a phone, the side shown: one at a time, the server's first.
   Side _shown = Side.remote;
 
+  final Map<Side, PaneFocus> _panes = {
+    for (final side in Side.values) side: PaneFocus(),
+  };
+  final FocusNode _edits = _region('remote edits');
+  final FocusNode _queue = _region('transfer queue');
+
+  @override
+  void dispose() {
+    for (final pane in _panes.values) {
+      pane.dispose();
+    }
+    _edits.dispose();
+    _queue.dispose();
+    super.dispose();
+  }
+
+  /// F6, and with Shift the other way: from the files to what is above them,
+  /// what is below, and the queue. From the files Tab does not lead there: it
+  /// changes sides.
+  KeyEventResult _onRegionKey(FocusNode node, KeyEvent event) {
+    final keys = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.f6 ||
+        keys.isControlPressed ||
+        keys.isAltPressed ||
+        keys.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final side = compactLayout(context) ? _shown : widget.controller.active;
+    final PaneFocus(:list, :head, :foot) = _panes[side]!;
+    final places = [list, head, foot, _edits, _queue];
+    final at = list.hasPrimaryFocus
+        ? 0
+        : places.indexWhere((n) => n != list && n.hasFocus);
+    // The password's card, over them all, keeps the keyboard.
+    if (at < 0) return KeyEventResult.ignored;
+    final step = keys.isShiftPressed ? -1 : 1;
+    for (var i = 1; i < places.length; i++) {
+      final place = places[(at + step * i) % places.length];
+      if (place == list) {
+        list.requestFocus();
+        break;
+      }
+      if (_enterRegion(place)) break;
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Opens or closes the list of the queue. The button that did it goes, and
+  /// the keyboard, if it was there, goes on in what takes its place.
+  void _toggleQueue() {
+    final there = _queue.hasFocus;
+    setState(() => _queueOpen = !_queueOpen);
+    if (!there) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_enterRegion(_queue)) return;
+      // Now: a pane that sees nobody with the keyboard takes it.
+      FocusManager.instance.applyFocusChangesIfNeeded();
+    });
+  }
+
+  FilePaneView _pane(Side side, {Key? key}) => FilePaneView(
+    key: key,
+    controller: widget.controller,
+    side: side,
+    focus: _panes[side]!,
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     final ow = context.ow;
     final l = context.l10n;
     final compact = compactLayout(context);
-    return ColoredBox(
+    final view = ColoredBox(
       color: ow.colors.window,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,51 +228,55 @@ class _SftpViewState extends State<SftpView> {
             child: Padding(
               padding: const EdgeInsets.all(OwSpace.s4),
               child: compact
-                  ? FilePaneView(
-                      key: ValueKey(_shown),
-                      controller: c,
-                      side: _shown,
-                    )
+                  ? _pane(_shown, key: ValueKey(_shown))
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: FilePaneView(controller: c, side: Side.local),
-                        ),
+                        Expanded(child: _pane(Side.local)),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: FilePaneView(controller: c, side: Side.remote),
-                        ),
+                        Expanded(child: _pane(Side.remote)),
                       ],
                     ),
             ),
           ),
-          _EditsBar(edits: c.edits),
-          QueueView(
-            open: _queueOpen,
-            onToggle: () => setState(() => _queueOpen = !_queueOpen),
+          _Region(_edits, child: _EditsBar(edits: c.edits)),
+          _Region(
+            _queue,
+            child: QueueView(open: _queueOpen, onToggle: _toggleQueue),
           ),
           // A phone on its side leaves its height for the files.
           if (!shortLayout(context)) _SftpStatusBar(controller: c),
         ],
       ),
     );
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: _onRegionKey,
+      child: view,
+    );
   }
 }
 
 /// One side: where it is, the files there and what can be done with them.
 class FilePaneView extends ConsumerStatefulWidget {
-  const FilePaneView({super.key, required this.controller, required this.side});
+  const FilePaneView({
+    super.key,
+    required this.controller,
+    required this.side,
+    required this.focus,
+  });
 
   final SftpController controller;
   final Side side;
+  final PaneFocus focus;
 
   @override
   ConsumerState<FilePaneView> createState() => _FilePaneViewState();
 }
 
 class _FilePaneViewState extends ConsumerState<FilePaneView> {
-  final FocusNode _focus = FocusNode(debugLabel: 'file pane');
   final FocusNode _filterFocus = FocusNode(debugLabel: 'file filter');
   final TextEditingController _filter = TextEditingController();
   final FocusNode _pathFocus = FocusNode(debugLabel: 'file path');
@@ -184,6 +300,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   String? _lastClick;
   DateTime _lastClickAt = DateTime(0);
 
+  FocusNode get _focus => widget.focus.list;
   SftpController get _c => widget.controller;
   FilePane get _pane => _c.pane(widget.side);
   bool get _remote => widget.side == Side.remote;
@@ -206,10 +323,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     _filter.text = _pane.filter;
     _pane.addListener(_onPane);
     _c.addListener(_onController);
-    _focus.addListener(() {
-      if (_focus.hasFocus) _c.focus(widget.side);
-    });
+    _focus.addListener(_onFocus);
     _pathFocus.addListener(_onPathFocus);
+  }
+
+  void _onFocus() {
+    if (_focus.hasFocus) _c.focus(widget.side);
   }
 
   void _onPane() {
@@ -225,7 +344,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   void dispose() {
     _pane.removeListener(_onPane);
     _c.removeListener(_onController);
-    _focus.dispose();
+    _focus.removeListener(_onFocus);
     _filterFocus.dispose();
     _filter.dispose();
     _pathFocus.dispose();
@@ -613,10 +732,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     // focus. A card's field or a button keeps its own; the filter keeps
     // those that write, and leaves the rest: the arrows move among the
     // files it leaves.
-    if (_filterFocus.hasPrimaryFocus) {
-      if (_writes(k)) return KeyEventResult.ignored;
-    } else if (!_focus.hasPrimaryFocus) {
-      return KeyEventResult.ignored;
+    final inFilter = _filterFocus.hasPrimaryFocus;
+    if (inFilter ? _writes(k) : !_focus.hasPrimaryFocus) {
+      // From the header or the footer, the way back.
+      final back =
+          k == LogicalKeyboardKey.escape &&
+          (widget.focus.head.hasFocus || widget.focus.foot.hasFocus);
+      if (!back) return KeyEventResult.ignored;
+      _focus.requestFocus();
+      return KeyEventResult.handled;
     }
     if (k != LogicalKeyboardKey.arrowUp || !_cmdHeld) {
       if (_steps[k] case final step?) {
@@ -659,6 +783,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     if (_opensMenu(k)) return _menuByKey;
     if (k == LogicalKeyboardKey.tab) {
       if (!alone) return null;
+      if (shift) return () => _enterRegion(widget.focus.head);
       return () => _c.focus(_remote ? Side.local : Side.remote);
     }
     if (k == LogicalKeyboardKey.arrowUp) return _pane.up;
@@ -678,6 +803,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     if (k == LogicalKeyboardKey.escape) {
       return () {
         if (_pane.filter.isNotEmpty) return _pane.setFilter('');
+        if (!_focus.hasPrimaryFocus) return _focus.requestFocus();
         _pane.selected.clear();
         _onPane();
       };
@@ -778,9 +904,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         : _pane.ascending
         ? '↑'
         : '↓';
+    // A phone has no keyboard to show the keys of.
+    String keys(String mac, [String? pc]) =>
+        touchFirst ? '' : keysFor(mac, pc ?? mac);
     PopupMenuItem<VoidCallback> item(
       String text,
-      String keys,
+      String mark,
       VoidCallback? action, {
       bool danger = false,
     }) => PopupMenuItem(
@@ -796,7 +925,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             ),
           ),
           const SizedBox(width: 20),
-          Text(keys, style: monoStyle(context, size: 12)),
+          Text(mark, style: monoStyle(context, size: 12)),
         ],
       ),
     );
@@ -807,7 +936,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         if (selection.isNotEmpty) ...[
           item(
             _remote ? l.downloadTo(visibleName(to)) : l.uploadToHost(_c.label),
-            keysFor('⌘↩', 'Ctrl+↩'),
+            keys('⌘↩', 'Ctrl+↩'),
             _canCopy ? () => _copyEntries(selection, dir, to: to) : null,
           ),
           // Into the phone's own files, through the system's sheet.
@@ -827,14 +956,18 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           ],
           item(
             l.copyPaths(selection.length),
-            keysFor('⌘⌥C', '${l.ctrlShiftPrefix}C'),
+            keys('⌘⌥C', '${l.ctrlShiftPrefix}C'),
             () => _copyPaths(selection, dir),
           ),
           const PopupMenuDivider(),
-          item(l.rename, 'F2', one == null ? null : () => _rename(one, dir)),
+          item(
+            l.rename,
+            keys('F2'),
+            one == null ? null : () => _rename(one, dir),
+          ),
           item(
             l.permissionsEllipsis,
-            keysFor('⌘I', 'Ctrl+I'),
+            keys('⌘I', 'Ctrl+I'),
             one == null || (!_remote && !isUnix)
                 ? null
                 : () => _permissions(one, dir),
@@ -845,19 +978,19 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           item(l.mobileImportFiles, '', () => _importFiles(dir)),
         item(
           l.newFolder,
-          keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N'),
+          keys('⌘⇧N', '${l.ctrlShiftPrefix}N'),
           () => _newFolder(dir),
         ),
         // On a phone, the way to type one.
         item(
           l.goToPathEllipsis,
-          keysFor('⌘⇧G', 'Ctrl+L'),
+          keys('⌘⇧G', 'Ctrl+L'),
           _remote && !connected ? null : _typePath,
         ),
-        item(l.reload, keysFor('⌘R', 'F5'), _pane.refresh),
+        item(l.reload, keys('⌘R', 'F5'), _pane.refresh),
         item(
           _pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
-          keysFor('⌘⇧.', 'Ctrl+H'),
+          keys('⌘⇧.', 'Ctrl+H'),
           _pane.toggleHidden,
         ),
         // The headers do it too, where there is room for them.
@@ -872,7 +1005,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           const PopupMenuDivider(),
           item(
             l.deleteEllipsis,
-            keysFor('⌘⌫', l.keyDelete),
+            keys('⌘⌫', l.keyDelete),
             () => _delete(selection, dir),
             danger: true,
           ),
@@ -897,18 +1030,28 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _header(),
-        if (!short) _filterField(),
-        if (_remote && _c.phase == Phase.reconnecting && _c.prompts.isEmpty)
-          ReconnectBanner(controller: _c),
-        if (!short) _columns(),
+        _Region(
+          widget.focus.head,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(),
+              if (!short) _filterField(),
+              if (_remote &&
+                  _c.phase == Phase.reconnecting &&
+                  _c.prompts.isEmpty)
+                ReconnectBanner(controller: _c),
+              if (!short) _columns(),
+            ],
+          ),
+        ),
         if (_working > 0)
           const LinearProgressIndicator(
             key: ValueKey('sftp.working'),
             minHeight: 2,
           ),
         Expanded(child: _list()),
-        _footer(),
+        _Region(widget.focus.foot, child: _footer()),
       ],
     );
     body = Stack(
@@ -963,20 +1106,23 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return Semantics(
       label: _remote ? _c.label : l.thisComputer,
       container: true,
-      child: Focus(
-        focusNode: _focus,
-        onKeyEvent: _onKey,
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-            border: Border.all(
-              color: focused ? c.accent.withValues(alpha: 0.6) : c.border,
-              width: focused ? 1.5 : 1,
+      // Tab goes round one side, not from a row of it to the other's.
+      child: FocusTraversalGroup(
+        child: Focus(
+          focusNode: _focus,
+          onKeyEvent: _onKey,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
+              border: Border.all(
+                color: focused ? c.accent.withValues(alpha: 0.6) : c.border,
+                width: focused ? 1.5 : 1,
+              ),
             ),
+            child: body,
           ),
-          child: body,
         ),
       ),
     );
@@ -1222,12 +1368,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           ),
         ),
         // Part of the field: a press on it is not one elsewhere.
-        TextFieldTapRegion(
-          child: _iconButton(
-            Icons.close,
-            withKeys(l.close, 'Esc'),
-            _stopTyping,
-            key: ValueKey('${widget.side.name}.path.close'),
+        // The keyboard has Esc, and Tab leaves the field.
+        ExcludeFocus(
+          child: TextFieldTapRegion(
+            child: _iconButton(
+              Icons.close,
+              withKeys(l.close, 'Esc'),
+              _stopTyping,
+              key: ValueKey('${widget.side.name}.path.close'),
+            ),
           ),
         ),
       ],

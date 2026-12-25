@@ -5423,6 +5423,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutProfileSystem => 'Este equipo';
 
   @override
+  String get shortcutRegions => 'Ir a la cabecera, el pie y la cola';
+
+  @override
   String get shortcutSearch => 'Busca entre tus hosts';
 
   @override
