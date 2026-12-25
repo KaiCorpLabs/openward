@@ -469,6 +469,7 @@ async fn at_rest<T: PartialEq + std::fmt::Debug>(mut look: impl AsyncFnMut() -> 
 }
 
 /// What `look` says, once it is `wanted` or has had ten seconds to be.
+#[cfg(unix)]
 async fn in_time<T: PartialEq>(wanted: &T, mut look: impl AsyncFnMut() -> T) -> T {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
