@@ -131,8 +131,27 @@ void main() {
   ScrollPosition scrolled(WidgetTester tester, String label) =>
       Scrollable.of(tester.element(box(label))).position;
 
+  /// What has the keyboard, a row by its name and a button by its text; and
+  /// if it is in the list, it is in view.
+  String? focused(WidgetTester tester) {
+    final at = primaryFocus!.context!;
+    if (Scrollable.maybeOf(at, axis: Axis.vertical) case final list?) {
+      final view = tester.getRect(find.byWidget(list.widget)).inflate(1);
+      expect(view.expandToInclude(primaryFocus!.rect), view, reason: 'in view');
+    }
+    if (at.findAncestorWidgetOfExactType<Checkbox>() case final box?) {
+      return box.semanticLabel;
+    }
+    final button =
+        at.findAncestorWidgetOfExactType<OutlinedButton>() ??
+        at.findAncestorWidgetOfExactType<FilledButton>();
+    return button is ButtonStyleButton && button.child is Text
+        ? (button.child! as Text).data
+        : null;
+  }
+
   /// Presses Tab `times` times, or Shift+Tab: what had the keyboard after
-  /// each, a row by its name and a button by its text.
+  /// each, of what [focused] gives a name to.
   Future<List<String>> tabs(
     WidgetTester tester,
     int times, {
@@ -144,15 +163,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.pumpAndSettle();
-      final at = primaryFocus!.context!;
-      final button =
-          at.findAncestorWidgetOfExactType<OutlinedButton>() ??
-          at.findAncestorWidgetOfExactType<FilledButton>();
-      if (at.findAncestorWidgetOfExactType<Checkbox>() case final box?) {
-        seen.add(box.semanticLabel!);
-      } else if (button case ButtonStyleButton(child: Text(:final data?))) {
-        seen.add(data);
-      }
+      if (focused(tester) case final name?) seen.add(name);
     }
     return seen;
   }
@@ -370,6 +381,112 @@ void main() {
     final next = (await tabs(tester, 1)).single;
     expect(box(next), findsOneWidget);
     expect(list.pixels, closeTo(3000, 50));
+  });
+
+  /// Going back with them is going back to where they came from, and that
+  /// is not always a row.
+  testWidgets('the arrows go there and back, with their row gone', (
+    tester,
+  ) async {
+    await open(tester, _preview(_inventory(5000)));
+    await tester.pumpAndSettle();
+    expect((await tabs(tester, 6)).last, 'web-0');
+    final list = scrolled(tester, 'web-0')..jumpTo(3000);
+    await tester.pumpAndSettle();
+    for (final key in [
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowUp,
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+      expect(focused(tester), startsWith('web-'), reason: '$key');
+      expect(list.pixels, closeTo(3000, 100), reason: '$key');
+    }
+  });
+
+  testWidgets('an arrow held down over what cannot be picked, and back', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      _preview([
+        _host('web'),
+        for (var h = 0; h < 120; h++) _host('old-$h', existing: true),
+        _host('db'),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect((await tabs(tester, 4)).last, 'web');
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    }
+    await tester.pumpAndSettle();
+    expect(focused(tester), 'db');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(focused(tester), 'web');
+  });
+
+  for (final over in [true, false]) {
+    testWidgets('into the list from ${over ? 'over' : 'under'} it, the row it '
+        'goes to is in view', (tester) async {
+      await open(
+        tester,
+        _preview(
+          [for (var h = 0; h < 200; h++) _host('web-$h')],
+          const [],
+          'Termius',
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (over) scrolled(tester, 'web-0').jumpTo(3000);
+      Focus.of(tester.element(find.byIcon(Icons.close))).requestFocus();
+      await tester.pumpAndSettle();
+      // Under it are the buttons.
+      if (!over) {
+        expect(await tabs(tester, 2, back: true), [es.importN(200), es.cancel]);
+      }
+      expect(await tabs(tester, 1, back: !over), [startsWith('web-')]);
+    });
+  }
+
+  /// Looking for the next row takes a frame for each page, and in between
+  /// the user goes on.
+  Future<void> look(WidgetTester tester) async {
+    await open(
+      tester,
+      _preview([
+        _host('web'),
+        for (var h = 0; h < 1000; h++) _host('old-$h', existing: true),
+        _host('db'),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect((await tabs(tester, 4)).last, 'web');
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+  }
+
+  testWidgets('closed while it looks for the next row, nothing fails', (
+    tester,
+  ) async {
+    await look(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(EditorFrame), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('what takes the keyboard while it looks for a row keeps it', (
+    tester,
+  ) async {
+    await look(tester);
+    final close = Focus.of(tester.element(find.byIcon(Icons.close)));
+    close.requestFocus();
+    await tester.pumpAndSettle();
+    expect(close.hasPrimaryFocus, isTrue);
+    expect(box('db'), findsNothing);
   });
 
   testWidgets('a click does not move what is under the pointer', (

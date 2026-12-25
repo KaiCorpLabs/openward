@@ -248,6 +248,50 @@ void main() {
     }
   });
 
+  /// Each line of it would do as a variable of its own.
+  test('nor is one renamed, or changed in another of its lines', () {
+    const lang = EnvVar(name: 'LANG', value: 'C');
+    const banner = EnvVar(name: 'BANNER', value: 'one\nB=2');
+    const group = SettingsSpec(env: [banner, lang]);
+    for (final form in [
+      SettingsForm(group),
+      SettingsForm(const SettingsSpec())..take('env', group),
+    ]) {
+      addTearDown(form.dispose);
+      for (final text in [
+        'MOTD=one\nB=2\nLANG=C',
+        'BANNER=one\nB=3\nLANG=C',
+        'BANNER=one\nLANG=C',
+        'B=2\nLANG=C',
+      ]) {
+        form.env.text = text;
+        expect(form.validate(l), (
+          field: 'env',
+          text: l.envVarSpills('BANNER'),
+        ), reason: text);
+      }
+      form.env.text = 'LANG=C';
+      expect(form.validate(l), isNull);
+      expect(form.toSpec().env, const [lang]);
+    }
+
+    // A line of it that is also another one is that one's.
+    final form = SettingsForm(
+      const SettingsSpec(
+        env: [
+          EnvVar(name: 'BANNER', value: 'one\nLANG=C'),
+          lang,
+        ],
+      ),
+    );
+    addTearDown(form.dispose);
+    form.env.text = 'MOTD=one\nLANG=C\nLANG=C';
+    expect(form.validate(l)?.field, 'env');
+    form.env.text = 'LANG=C';
+    expect(form.validate(l), isNull);
+    expect(form.toSpec().env, const [lang]);
+  });
+
   test('what stops it from saving, on its field', () {
     final f = SettingsForm(const SettingsSpec());
     addTearDown(f.dispose);
