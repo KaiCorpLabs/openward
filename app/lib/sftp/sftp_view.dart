@@ -684,11 +684,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     extentOffset: _path.text.length,
   );
 
+  /// The latest path sent: only its answer is for what is in the field.
+  int _sent = 0;
+
   Future<void> _goToTyped(String typed) async {
     final dir = _pane.resolve(typed);
     if (dir.isEmpty) return _stopTyping();
+    final sent = ++_sent;
     final opened = await _pane.open(dir);
-    if (!mounted || !_typing) return;
+    if (!mounted || !_typing || sent != _sent) return;
     switch (opened) {
       case Opened.listed:
         _stopTyping();

@@ -297,6 +297,7 @@ class FilePane extends ChangeNotifier {
   Future<void> goHome() async {
     final asked = ++_opening;
     _going = null;
+    _why = null;
     loading = true;
     error = null;
     _notify();
@@ -327,6 +328,7 @@ class FilePane extends ChangeNotifier {
   }) async {
     final asked = ++_opening;
     _going = dir;
+    _why = why;
     loading = true;
     _notify();
     try {
@@ -351,14 +353,16 @@ class FilePane extends ChangeNotifier {
     } on FileError catch (e) {
       if (asked != _opening) return Opened.superseded;
       error = why ?? e;
-      if (!_stale || _disposed) return Opened.failed;
-      // Nobody left after all, and what was done here does not show yet.
-      _stale = false;
-      final again = await _open(path, keepSelection: true, why: e);
-      return again == Opened.superseded ? again : Opened.failed;
+      if (_stale && !_disposed) {
+        // Nobody left after all, and what was done here does not show yet.
+        _stale = false;
+        await _open(path, keepSelection: true, why: e);
+      }
+      return Opened.failed;
     } finally {
       if (asked == _opening) {
         _going = null;
+        _why = null;
         loading = false;
         _notify();
       }
@@ -375,8 +379,13 @@ class FilePane extends ChangeNotifier {
   /// one on its way.
   bool _stale = false;
 
-  Future<void> refresh() =>
-      path.isEmpty ? Future.value() : open(path, keepSelection: true);
+  /// Why nobody left, while the folder on view is listed again after that:
+  /// another [refresh] meanwhile keeps it on view too.
+  FileError? _why;
+
+  Future<void> refresh() => path.isEmpty
+      ? Future.value()
+      : _open(path, keepSelection: true, why: _why);
 
   /// Lists `dir` again if it is the one on view and nobody is leaving it:
   /// showing what a question or a copy did there must not undo a way
