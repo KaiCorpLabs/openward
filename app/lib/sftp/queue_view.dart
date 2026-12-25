@@ -391,7 +391,9 @@ class QueuePanel extends StatelessWidget {
       LayoutBuilder(builder: (context, box) => _panel(context, box.maxWidth));
 
   Widget _panel(BuildContext context, double width) {
-    final narrow = width < _narrowQueue;
+    // What the buttons and the names take grows with the text.
+    final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
+    final narrow = width < _narrowQueue * scale;
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
@@ -414,7 +416,12 @@ class QueuePanel extends StatelessWidget {
         ),
       if (onHide != null) _SmallButton(l.hideQueue, onPressed: onHide),
     ];
-    final buttonsBelow = narrow || (buttons.length > 3 && width < _allButtons);
+    // Below, they go with the list: with large text they may be as high as
+    // the panel, and leave no room for it.
+    final buttonsBelow =
+        buttons.isNotEmpty &&
+        (narrow || (buttons.length > 3 && width < _allButtons * scale));
+    final first = buttonsBelow ? 1 : 0;
     return Container(
       height: math.min(
         280,
@@ -458,24 +465,27 @@ class QueuePanel extends StatelessWidget {
               ],
             ),
           ),
-          if (buttonsBelow && buttons.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OwSpace.s6,
-                0,
-                OwSpace.s4,
-                OwSpace.s4,
-              ),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(spacing: 6, children: buttons),
-              ),
-            ),
           Expanded(
             child: ListView.builder(
-              itemCount: queue.jobs.length,
-              itemBuilder: (context, i) =>
-                  _JobRow(job: queue.jobs[i], queue: queue, narrow: narrow),
+              itemCount: first + queue.jobs.length,
+              itemBuilder: (context, i) {
+                if (i < first) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      OwSpace.s6,
+                      0,
+                      OwSpace.s4,
+                      OwSpace.s4,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(spacing: 6, children: buttons),
+                    ),
+                  );
+                }
+                final job = queue.jobs[i - first];
+                return _JobRow(job: job, queue: queue, narrow: narrow);
+              },
             ),
           ),
         ],

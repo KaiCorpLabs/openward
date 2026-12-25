@@ -597,43 +597,50 @@ void main() {
       }
     });
 
-    testWidgets('with all its buttons the list still says how it goes', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(700, 600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final app = FakeOpenWard()
-        ..transferList = [
-          job(),
-          job(state: TransferState.done),
-          job(state: TransferState.failed),
-        ];
-      final queue = TransferQueue(app)..poke();
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('es'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: materialTheme(OwThemes.grafito),
-          home: Scaffold(
-            body: QueuePanel(queue: queue, onHide: () {}),
+    // The width of the window, and the size of the text.
+    for (final (width, scale) in [(700.0, 1.0), (780.0, 1.5), (900.0, 2.0)]) {
+      testWidgets('with all its buttons the list still says how it goes: '
+          '$width, $scale', (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 600));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final app = FakeOpenWard()
+          ..transferList = [
+            job(),
+            job(state: TransferState.done),
+            job(state: TransferState.failed),
+          ];
+        final queue = TransferQueue(app)..poke();
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: materialTheme(OwThemes.grafito),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: QueuePanel(queue: queue, onHide: () {}),
+            ),
           ),
-        ),
-      );
-      expect(tester.takeException(), isNull);
-      for (final button in [
-        'Pausar todo',
-        'Quitar las terminadas',
-        'Quitar las fallidas',
-        'Ocultar',
-      ]) {
-        expect(find.text(button), findsOneWidget);
-      }
-      final says = find.text('1 en curso · 1 con error');
-      expect(tester.getSize(says).width, greaterThan(200));
-      // One moves: the queue would go on asking.
-      queue.dispose();
-    });
+        );
+        expect(tester.takeException(), isNull);
+        for (final button in [
+          'Pausar todo',
+          'Quitar las terminadas',
+          'Quitar las fallidas',
+          'Ocultar',
+        ]) {
+          expect(find.text(button), findsOneWidget);
+        }
+        final says = find.text('1 en curso · 1 con error');
+        expect(tester.getSize(says).width, greaterThan(200));
+        // One moves: the queue would go on asking.
+        queue.dispose();
+      });
+    }
 
     test('a file half written on the server is named once it stops', () {
       const half = ['/srv/shared/notes.txt'];
