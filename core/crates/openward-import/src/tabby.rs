@@ -313,14 +313,18 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             out.passwords += 1;
         }
         for f in o["forwardedPorts"].as_vec().into_iter().flatten() {
-            let kind = match s(&f["type"]).unwrap_or_default().as_str() {
-                "Remote" => ForwardKind::Remote,
-                "Dynamic" => ForwardKind::Dynamic,
-                _ => ForwardKind::Local,
+            let kind = s(&f["type"]).unwrap_or_default().to_ascii_lowercase();
+            let known = match kind.as_str() {
+                "remote" => Some(ForwardKind::Remote),
+                "dynamic" => Some(ForwardKind::Dynamic),
+                "local" | "" => Some(ForwardKind::Local),
+                _ => None,
             };
-            let Some(port) = n(&f["port"]).and_then(|p| u16::try_from(p).ok()) else {
-                continue;
-            };
+            let port = n(&f["port"]).and_then(|p| u16::try_from(p).ok());
+            // Without a port, [`Bundle::normalize`] leaves it out and says
+            // so: it is not to come in as something else.
+            let port = known.and(port).unwrap_or(0);
+            let kind = known.unwrap_or(ForwardKind::Local);
             let dynamic = kind == ForwardKind::Dynamic;
             out.tunnels.push(Tunnel {
                 host: id.clone(),
@@ -413,6 +417,38 @@ mod tests {
         assert!(parse(aliases(30).as_bytes()).is_ok());
         let err = parse(aliases(40).as_bytes()).unwrap_err();
         assert!(err.contains("deep"), "{err}");
+    }
+
+    /// A tunnel is not lost without a word because of its port, nor taken
+    /// for another kind.
+    #[test]
+    fn a_tunnel_that_cannot_be_read_is_said() {
+        let forward = |name: &str, kind: &str, port: &str| {
+            format!(
+                "      - {{type: {kind}, host: 127.0.0.1, port: {port}, targetAddress: db, \
+                 targetPort: 5432, description: {name}}}\n"
+            )
+        };
+        let config = String::from(
+            "version: 8\nprofiles:\n- id: 'ssh:custom:web:1'\n  type: ssh\n  name: web\n  \
+             options:\n    host: web.example.com\n    forwardedPorts:\n",
+        ) + &forward("ok", "Remote", "8080")
+            + &forward("lower", "remote", "8081")
+            + &forward("big", "Remote", "70000")
+            + &forward("none", "Remote", "null")
+            + &forward("other", "Sideways", "8082");
+        let mut b = parse(config.as_bytes()).unwrap();
+        b.normalize();
+        let brought: Vec<_> = b
+            .tunnels
+            .iter()
+            .map(|t| (t.label.as_str(), t.kind))
+            .collect();
+        let remote = |name| (name, ForwardKind::Remote);
+        assert_eq!(brought, ["ok", "lower"].map(remote));
+        let id = &b.hosts[0].id;
+        let broken = |name: &str| Warning::about(id, name, WarningKind::BrokenTunnel);
+        assert_eq!(b.warnings, ["big", "none", "other"].map(broken));
     }
 
     const CONFIG: &str = r#"version: 8

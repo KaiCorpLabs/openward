@@ -294,7 +294,8 @@ pub enum WarningKind {
     OpenTunnel(String),
     /// Automatic startup requested by a foreign file, left disabled.
     TunnelAutostart,
-    /// A tunnel without a destination, or with port 0; left out.
+    /// A tunnel without a destination, or with port 0, which is also how
+    /// the importers bring one they could not read; left out.
     BrokenTunnel,
     /// Something OpenWard does not have; the rest of the item came in.
     Unsupported(Missing),

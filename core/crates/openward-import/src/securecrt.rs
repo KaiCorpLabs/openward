@@ -455,14 +455,19 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
 }
 
 /// `Name|[ListenHost,]ListenPort|TargetDiffers|TargetHost|TargetPort|…`;
-/// a dynamic one has `socks,` for its target host.
+/// a dynamic one has `socks,` for its target host. One whose port is not
+/// one has 0, for [`Bundle::normalize`] to say so.
 fn forward(entry: &str, kind: ForwardKind, host: &str) -> Option<Tunnel> {
+    if entry.trim().is_empty() {
+        return None;
+    }
     let f: Vec<&str> = entry.split('|').collect();
-    let (listen_address, port) = match f.get(1)?.split_once(',') {
+    let listen = f.get(1).copied().unwrap_or_default();
+    let (listen_address, port) = match listen.split_once(',') {
         Some((a, p)) => (Some(a.trim().to_owned()).filter(|a| !a.is_empty()), p),
-        None => (None, *f.get(1)?),
+        None => (None, listen),
     };
-    let listen_port = port.trim().parse().ok()?;
+    let listen_port = port.trim().parse().unwrap_or(0);
     let target = f.get(3).copied().unwrap_or("").trim();
     // With its comma: a server may be called `socks.example.com`.
     let dynamic = target.starts_with("socks,");
@@ -649,6 +654,30 @@ mod tests {
             .map(|t| (t.host.as_str(), t.listen_port))
             .collect();
         assert_eq!(tunnels, [("Prod/web", 1111), ("Prod/web#2", 2222)]);
+    }
+
+    /// A tunnel is not lost without a word because of its port.
+    #[test]
+    fn a_tunnel_without_a_port_that_is_one_is_said() {
+        let entries = [
+            "ok|8080|1|localhost|80||",
+            "big|70000|1|localhost|80||",
+            "word|127.0.0.1,http|1|localhost|80||",
+            "none",
+            " ",
+        ];
+        let entries = entries.map(|e| format!("<string>{e}</string>")).concat();
+        let xml = format!(
+            "<?xml version=\"1.0\"?><VanDyke version=\"3.0\"><key name=\"Sessions\"><key name=\"web\">\
+<string name=\"Hostname\">web.example.com</string>\
+<array name=\"Reverse Forward Table V2\">{entries}</array></key></key></VanDyke>"
+        );
+        let mut b = from_xml(xml.as_bytes()).unwrap();
+        b.normalize();
+        let brought: Vec<_> = b.tunnels.iter().map(|t| t.label.as_str()).collect();
+        assert_eq!(brought, ["ok"]);
+        let broken = |name: &str| Warning::about("web", name, WarningKind::BrokenTunnel);
+        assert_eq!(b.warnings, ["big", "word", "none"].map(broken));
     }
 
     #[test]
