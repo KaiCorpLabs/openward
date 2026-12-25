@@ -3,9 +3,9 @@
 //! Queued copies go over a channel of their own of the same connection. On
 //! the browser's, all that a copy has on its way (up to
 //! [`MAX_WINDOW`](crate::pipe::MAX_WINDOW)) would be ahead of the next folder
-//! that someone opens. The channel is opened with the first copy, so that a
-//! browser that only looks costs the server nothing more; one that gives no
-//! other has everything on the one there is.
+//! that someone opens. The channel is opened with the first copy and closed
+//! once none is left, so that a browser that only looks costs the server
+//! nothing more; one that gives no other has everything on the one there is.
 //!
 //! A link is of one server, as one person: what is left on it was asked about
 //! what there was in that one, and goes on by itself when it has a connection
@@ -193,6 +193,17 @@ impl Link {
             c.copies = Arc::default();
         }
     }
+
+    /// No copy is queued: their channel closes once nobody holds it, and the
+    /// next of them opens another. If there was none but the browser's, it is
+    /// not asked for again.
+    pub(super) fn copies_ended(&self) {
+        if let Some(c) = &mut *lock(&self.connection)
+            && (c.copies.get()).is_some_and(|own| !Arc::ptr_eq(own, &c.remote))
+        {
+            c.copies = Arc::default();
+        }
+    }
 }
 
 impl Connection {
@@ -261,12 +272,19 @@ mod tests {
         link.forget_copies(&one);
         assert!(Arc::ptr_eq(&link.for_copies().await.unwrap().1, &again));
         assert_eq!(count(), 2);
+        // With nothing left to copy it closes, until there is.
+        let closed = Arc::downgrade(&again);
+        drop(again);
+        link.copies_ended();
+        assert!(closed.upgrade().is_none());
+        link.for_copies().await.unwrap();
+        assert_eq!(count(), 3);
         // Another connection has its own.
         let before = link.nth();
         link.set_kept(browser, Arc::new(0_u8), open);
         assert_ne!(link.nth(), before);
         link.for_copies().await.unwrap();
-        assert_eq!(count(), 3);
+        assert_eq!(count(), 4);
         // Only what ran on the one that is gone goes with it.
         link.unset(&keep);
         assert_eq!(link.kept::<u8>().as_deref(), Some(&0));
@@ -290,6 +308,7 @@ mod tests {
         link.set_kept(Arc::clone(&browser), Arc::new(()), opener(&opened, false));
         for _ in 0..3 {
             assert!(Arc::ptr_eq(&link.for_copies().await.unwrap().1, &browser));
+            link.copies_ended();
         }
         assert_eq!(opened.load(Ordering::Relaxed), 1, "asked once");
     }

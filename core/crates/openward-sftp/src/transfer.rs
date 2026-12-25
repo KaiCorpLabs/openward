@@ -565,6 +565,8 @@ impl Transfers {
             j.view.state = JobState::Paused;
             j.view.error = None;
             j.view.ended_at = None;
+            let link = Arc::clone(&j.link);
+            give_back(&jobs, &link);
         }
         drop(jobs);
         pump(&self.inner);
@@ -613,6 +615,7 @@ impl Transfers {
             j.view.ended_at = Some(now_secs());
             let link = Arc::clone(&j.link);
             let parts = doom(&self.inner, &mut jobs, id, parts);
+            give_back(&jobs, &link);
             if !parts.is_empty() || !directories.is_empty() {
                 self.inner.runtime.spawn(async move {
                     // Once the job has stopped: nothing it had under way
@@ -1135,6 +1138,20 @@ fn stopped() -> Error {
     Error::Other("stopped".into())
 }
 
+/// Closes the channel that `link` has for its copies if none is running or
+/// about to: a server lets in only so many, and the next browser may need it.
+/// Decided with the jobs locked, for one that starts not to lose it.
+fn give_back(jobs: &[Job], link: &Arc<Link>) {
+    let copying = jobs.iter().any(|j| {
+        matches!(j.view.state, JobState::Queued | JobState::Running)
+            && !j.request.interactive
+            && Arc::ptr_eq(&j.link, link)
+    });
+    if !copying {
+        link.copies_ended();
+    }
+}
+
 /// Starts waiting jobs while there is room.
 fn pump(inner: &Arc<Inner>) {
     let mut jobs = lock(&inner.jobs);
@@ -1159,11 +1176,12 @@ fn pump(inner: &Arc<Inner>) {
 fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
     {
         let mut jobs = lock(&inner.jobs);
-        let mut unused = (Vec::new(), None);
+        let (mut unused, mut link) = ((Vec::new(), None), None);
         if let Some(j) = jobs.iter_mut().find(|j| j.view.id == id)
             && j.view.state == JobState::Running
         {
             j.task = None;
+            link = Some(Arc::clone(&j.link));
             j.view.ended_at = Some(now_secs());
             match result {
                 Ok(()) => {
@@ -1189,6 +1207,9 @@ fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
         let (parts, local) = unused;
         let parts = doom(inner, &mut jobs, id, parts);
         delete_all(inner, parts, local);
+        if let Some(link) = link {
+            give_back(&jobs, &link);
+        }
     }
     pump(inner);
 }
