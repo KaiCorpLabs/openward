@@ -20,10 +20,11 @@ class ListFocus {
   );
 
   /// The list's top edge, wherever it is: no stop of its own, but where the
-  /// keyboard stays when its row is out of view and gone. What had it before
-  /// would get it otherwise, and a text field takes the view with it.
+  /// keyboard stays when its row is out of view and gone, and while the next
+  /// one is looked for. What had it before would get it otherwise, and a
+  /// text field takes the view with it.
   final _edge = FocusNode(debugLabel: 'ListFocus', skipTraversal: true);
-  FocusNode? _list;
+  late FocusNode _list;
   bool _looking = false;
 
   void dispose() => _edge.dispose();
@@ -47,14 +48,13 @@ class ListFocus {
 
   /// Where it is: 0 in the list, -1 over it and 1 under it.
   int _side(FocusNode node) {
-    final list = _list!;
-    if (node == list || node.ancestors.contains(list)) return 0;
-    return node.rect.center.dy < list.rect.center.dy ? -1 : 1;
+    if (node.ancestors.contains(_list)) return 0;
+    return node.rect.center.dy < _list.rect.center.dy ? -1 : 1;
   }
 
   /// How far what is built reaches: the view and some more on both sides.
   Rect get _built =>
-      _list!.rect.inflate(RenderAbstractViewport.defaultCacheExtent);
+      _list.rect.inflate(RenderAbstractViewport.defaultCacheExtent);
 
   void _go(
     FocusNode to, {
@@ -63,82 +63,78 @@ class ListFocus {
     Duration? duration,
     Curve? curve,
   }) {
+    final from = primaryFocus;
+    // An arrow goes back to where the opposite one came from, and the edge
+    // is no place to go to.
+    if (from == _edge) policy.invalidateScopeData(_edge.nearestScope!);
     if (_looking) return;
     final back =
         alignmentPolicy == ScrollPositionAlignmentPolicy.keepVisibleAtStart;
-    final from = primaryFocus;
-    if (_list != null && from != null && (from.context?.mounted ?? false)) {
+    if (from != null && (from.context?.mounted ?? false)) {
       final (was, will) = (_side(from), _side(to));
       // What is not a row of a lazy part is there however far, and above
       // the first of them: over all the rows that are not built.
       final over = will < 0 || will == 0 && to.rect.bottom < _built.top;
       if (back ? was >= 0 && over : was <= 0 && will > 0) {
-        unawaited(_look(to, back: back, inside: was == 0));
+        // Into the list, with nothing from there on, what is behind is not
+        // to be left out.
+        unawaited(_look(to, [back, if (was != 0) !back]));
         return;
       }
     }
-    _focus(to, back: back);
+    _focus(to);
   }
 
-  void _focus(FocusNode to, {required bool back}) {
+  /// The keyboard to it, and it into view, whichever side it was out by.
+  void _focus(FocusNode to) {
     // Next in line, before it: see [_edge].
-    if (_list != null && _side(to) == 0) _edge.requestFocus();
-    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-      to,
-      alignmentPolicy: back
-          ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
-          : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-    );
+    if (_side(to) == 0) _edge.requestFocus();
+    to.requestFocus();
+    for (final side in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      unawaited(Scrollable.ensureVisible(to.context!, alignmentPolicy: side));
+    }
   }
 
-  /// Moves the list on for what comes before `past`.
-  Future<void> _look(
-    FocusNode past, {
-    required bool back,
-    required bool inside,
-  }) async {
+  /// Moves the list on, back or not, until there is something in it that
+  /// takes the keyboard and was not built, up to `past`; or to its end, and
+  /// then it is for `past`.
+  Future<void> _look(FocusNode past, List<bool> ways) async {
     _looking = true;
+    _edge.requestFocus();
     try {
-      if (inside) _edge.requestFocus();
-      var found = await _next(past, back: back);
-      var up = back;
-      if (found == null && !inside) {
-        // Into it, with nothing from there on: what is behind is not to be
-        // left out.
-        found = await _next(past, back: !back);
-        if (found != null) up = !back;
+      for (final back in ways) {
+        final had = _list.traversalDescendants.toSet()..remove(past);
+        while (_turn(back: back)) {
+          await WidgetsBinding.instance.endOfFrame;
+          // The list was closed, or the user went elsewhere.
+          if (!_edge.hasPrimaryFocus) return;
+          final built = _built;
+          final more = ReadingOrderTraversalPolicy.sort([
+            for (final n in _list.traversalDescendants)
+              if (!had.contains(n) && built.overlaps(n.rect)) n,
+          ]);
+          if (more.isNotEmpty) return _focus(back ? more.last : more.first);
+        }
       }
-      final to = found ?? past;
-      if (to.context?.mounted ?? false) _focus(to, back: up);
+      if (past.context?.mounted ?? false) _focus(past);
     } finally {
       _looking = false;
     }
   }
 
-  /// What takes the keyboard next in the list, beyond what is built now and
-  /// up to `past`; null at its end.
-  Future<FocusNode?> _next(FocusNode past, {required bool back}) async {
-    final list = _list!;
-    final had = list.traversalDescendants.toSet()..remove(past);
-    while (true) {
-      // Closed meanwhile.
-      final edge = _edge.context;
-      if (edge == null || !edge.mounted) return null;
-      final at = Scrollable.of(edge).position;
-      final page = at.viewportDimension;
-      final to = (at.pixels + (back ? -page : page)).clamp(
-        at.minScrollExtent,
-        at.maxScrollExtent,
-      );
-      if (to == at.pixels) return null;
-      at.jumpTo(to);
-      await WidgetsBinding.instance.endOfFrame;
-      final built = _built;
-      final more = ReadingOrderTraversalPolicy.sort([
-        for (final n in list.traversalDescendants)
-          if (!had.contains(n) && built.overlaps(n.rect)) n,
-      ]);
-      if (more.isNotEmpty) return back ? more.last : more.first;
-    }
+  /// Moves the list on a page; false if it was at its end.
+  bool _turn({required bool back}) {
+    final at = Scrollable.of(_edge.context!).position;
+    final page = at.viewportDimension;
+    final to = (at.pixels + (back ? -page : page)).clamp(
+      at.minScrollExtent,
+      at.maxScrollExtent,
+    );
+    if (to == at.pixels) return false;
+    at.jumpTo(to);
+    return true;
   }
 }
