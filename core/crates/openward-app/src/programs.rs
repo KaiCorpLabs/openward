@@ -2441,8 +2441,10 @@ mod tests {
             ("id:9|local:5", ["id:9|local:7", "id:12|local:5"], 1),
             // The other one is not synced yet.
             ("id:9|local:5", ["id:9|local:7", "local:5"], 1),
-            // Before either was: the number is all there is.
+            // Before either was, or read without what the server says: the
+            // number is all there is.
             ("local:5", ["local:7", "id:9|local:5"], 1),
+            ("id:9|local:5", ["local:7", "local:5"], 1),
             // The one that was here is gone, and its number with another.
             ("id:9|local:5", ["id:11|local:7", "id:12|local:5"], 2),
         ] {
