@@ -584,7 +584,8 @@ pub(super) fn bundle_with_budget(
         let said = c.said.into_iter().map(|w| Warning::about(&id, &name, w));
         out.warnings.extend(said);
         let parent = groups.get(g.raw("parent_group")).map(both);
-        let incomplete = c.incomplete || g.gap.get() || groups.is_lost(g.raw("parent_group"));
+        let unplaced = groups.is_lost(g.raw("parent_group"));
+        let incomplete = c.incomplete || g.gap.get() || unplaced;
         lineage.insert(id.clone(), (parent.clone(), incomplete));
         out.groups.push(Group {
             id,
@@ -594,6 +595,7 @@ pub(super) fn bundle_with_budget(
             identity: c.identity,
             keys: c.keys,
             incomplete,
+            unplaced,
         });
     }
 
@@ -633,7 +635,8 @@ pub(super) fn bundle_with_budget(
         }
         // It has what its groups have: what they lack, it lacks.
         let group = groups.get(h.raw("group")).map(both);
-        let mut incomplete = c.incomplete || h.gap.get() || groups.is_lost(h.raw("group"));
+        let unplaced = groups.is_lost(h.raw("group"));
+        let mut incomplete = c.incomplete || h.gap.get() || unplaced;
         let mut above = group.as_ref();
         for _ in 0..groups.records.len() {
             let Some((parent, partial)) = above.and_then(|id| lineage.get(id)) else {
@@ -664,6 +667,7 @@ pub(super) fn bundle_with_budget(
             keys: c.keys,
             tags: host_tags,
             incomplete,
+            unplaced,
             ..Host::default()
         });
     }
@@ -1118,6 +1122,46 @@ mod tests {
             incomplete(&b),
             ["no-user", "no-key", "no-identity", "linked", "team"]
         );
+    }
+
+    /// What is lost is told apart from what it is in.
+    #[test]
+    fn only_a_lost_group_leaves_its_hosts_unplaced() {
+        use super::super::fixture::{enc, reference};
+        let b = read(vec![
+            (
+                "hosts",
+                vec![
+                    host(1, "inside", vec![("group", reference(1))]),
+                    host(2, "lost", vec![("group", reference(3))]),
+                    host(3, "no-port", vec![("ssh_config", reference(1))]),
+                ],
+            ),
+            (
+                "groups",
+                vec![
+                    record(
+                        1,
+                        vec![("label", enc("Web")), ("parent_group", reference(3))],
+                    ),
+                    record(2, vec![("label", enc("Top")), ("ssh_config", reference(1))]),
+                    (3, None),
+                ],
+            ),
+            (
+                "ssh_configs",
+                vec![record(1, vec![("port", sealed("2222"))])],
+            ),
+        ]);
+        assert_eq!(incomplete(&b), ["inside", "lost", "no-port"]);
+        let unplaced: Vec<_> = b.hosts.iter().map(|h| h.unplaced).collect();
+        assert_eq!(unplaced, [false, true, false]);
+        let groups: Vec<_> = b
+            .groups
+            .iter()
+            .map(|g| (g.incomplete, g.unplaced))
+            .collect();
+        assert_eq!(groups, [(true, true), (true, false)]);
     }
 
     /// A remote forward does not come in as a local one, nor is one lost

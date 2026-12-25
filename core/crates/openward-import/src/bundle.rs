@@ -102,6 +102,8 @@ pub struct Group {
     /// Part of it, or of what it points at, is in the program and could
     /// not be read.
     pub incomplete: bool,
+    /// The group it is in is one of those: `parent` does not say it.
+    pub unplaced: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -127,6 +129,8 @@ pub struct Host {
     /// As [`Group::incomplete`]; its groups' and its identity's parts are
     /// its own, since it takes them from there.
     pub incomplete: bool,
+    /// As [`Group::unplaced`], of `group`.
+    pub unplaced: bool,
 }
 
 /// [`Host::unsupported`] of one without an address: PuTTY's sessions that

@@ -270,6 +270,8 @@ struct Existing {
     known_ids: HashSet<String>,
     /// The hosts, groups and identities that came incomplete.
     incomplete: HashSet<ItemId>,
+    /// Of those, the ones whose group could not be read.
+    unplaced: HashSet<ItemId>,
     top: Option<ItemId>,
 }
 
@@ -288,11 +290,16 @@ impl Existing {
                 .collect()
         };
         let mut incomplete = HashSet::new();
+        let mut unplaced = HashSet::new();
         let mut note = |id: ItemId, i: &Option<Imported>| {
-            if i.as_ref()
-                .is_some_and(|i| i.from == program.id() && i.incomplete())
-            {
+            let Some(i) = i.as_ref().filter(|i| i.from == program.id()) else {
+                return;
+            };
+            if i.incomplete() {
                 incomplete.insert(id);
+            }
+            if i.unplaced() {
+                unplaced.insert(id);
             }
         };
         // Of two items with one id, the first.
@@ -360,6 +367,7 @@ impl Existing {
                 .collect(),
             known_ids: trusted.iter().flat_map(|k| names(&k.imported)).collect(),
             incomplete,
+            unplaced,
             top,
         }
     }
@@ -650,9 +658,10 @@ pub fn apply(
     let have = Existing::new(vault, program);
     let imported = |id: &str| Some(Imported::new(program.id(), id));
     // The same, of what may not have been read whole.
-    let imported_as = |id: &str, incomplete: bool| {
+    let imported_as = |id: &str, incomplete: bool, unplaced: bool| {
         let mut i = Imported::new(program.id(), id);
         i.set_incomplete(incomplete);
+        i.set_unplaced(unplaced);
         Some(i)
     };
     let mut report = Report::default();
@@ -779,16 +788,20 @@ pub fn apply(
     // still where that left it, is put in its place.
     let groups_of: HashMap<&str, &bundle::Group> =
         b.groups.iter().map(|g| (g.id.as_str(), g)).collect();
-    let unplaced = |parent: Option<ItemId>| parent.is_some() && parent == have.top;
+    let unplaced = |id: ItemId, parent: Option<ItemId>| {
+        have.unplaced.contains(&id) && parent.is_some() && parent == have.top
+    };
     let mut new_groups: BTreeSet<&str> = BTreeSet::new();
     let mut filled_groups: BTreeSet<&str> = BTreeSet::new();
     for id in new_hosts.iter().chain(completed.keys()) {
-        let mut placing = completed.get(id).is_none_or(|(_, _, h)| unplaced(h.group));
+        let mut placing = completed
+            .get(id)
+            .is_none_or(|(old, _, h)| unplaced(*old, h.group));
         let mut next = by_id[id].group.as_deref();
         while let Some(g) = next.and_then(|g| groups_of.get(g)) {
             let seen = match have.group(&g.id) {
                 Some(old) if have.fills(old, g.incomplete) => {
-                    placing = vault.group(old).is_ok_and(|g| unplaced(g.parent));
+                    placing = vault.group(old).is_ok_and(|g| unplaced(old, g.parent));
                     !filled_groups.insert(&g.id)
                 }
                 None if placing => !new_groups.insert(&g.id),
@@ -871,7 +884,7 @@ pub fn apply(
             Data::Identity(Identity {
                 label: i.label.clone(),
                 settings,
-                imported: imported_as(&i.id, i.incomplete),
+                imported: imported_as(&i.id, i.incomplete, false),
                 ..Identity::default()
             }),
         ));
@@ -919,7 +932,7 @@ pub fn apply(
                 let inside = std::iter::successors(Some(parent), above)
                     .take(deepest)
                     .any(|id| id == old);
-                let parent = if unplaced(was.parent) && !inside {
+                let parent = if unplaced(old, was.parent) && !inside {
                     Some(parent)
                 } else {
                     was.parent
@@ -945,7 +958,7 @@ pub fn apply(
                 name: g.name.clone(),
                 parent: Some(parent),
                 settings,
-                imported: imported_as(&g.id, g.incomplete),
+                imported: imported_as(&g.id, g.incomplete, g.unplaced),
                 ..Group::default()
             }),
         ));
@@ -1005,7 +1018,7 @@ pub fn apply(
             .unwrap_or(top);
         if let Some((old, rev, was)) = old {
             let filled = Host {
-                group: if unplaced(was.group) {
+                group: if unplaced(*old, was.group) {
                     Some(group)
                 } else {
                     was.group
@@ -1033,7 +1046,7 @@ pub fn apply(
                 tags: h.tags.clone(),
                 settings,
                 notes: h.notes.clone(),
-                imported: imported_as(&h.id, h.incomplete),
+                imported: imported_as(&h.id, h.incomplete, h.unplaced),
                 ..Default::default()
             }),
         ));
@@ -1163,6 +1176,7 @@ fn lacks_keys(was: &Settings) -> bool {
 fn whole(was: &Option<Imported>) -> Option<Imported> {
     let mut i = was.clone()?;
     i.set_incomplete(false);
+    i.set_unplaced(false);
     Some(i)
 }
 
@@ -2638,6 +2652,7 @@ mod tests {
         let (mut half, whole) = half_and_whole();
         half.groups = Vec::new();
         half.hosts[0].group = None;
+        half.hosts[0].unplaced = true;
         let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
         for moved in [false, true] {
             let mut vault = Vault::open_in_memory().unwrap();
@@ -2659,6 +2674,53 @@ mod tests {
         }
     }
 
+    /// What came knowing where it went is where the user has left it, even
+    /// if that is the top: they deleted its group.
+    #[test]
+    fn completing_does_not_bring_back_a_group_the_user_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
+        let group = |vault: &Vault, name: &str| {
+            let groups = vault.groups();
+            let (id, g) = groups.iter().find(|(_, g)| g.name == name)?;
+            Some((*id, g.parent))
+        };
+        let (mut half, mut whole) = half_and_whole();
+
+        let mut vault = Vault::open_in_memory().unwrap();
+        let r = apply(&mut vault, &local, &of(&half), &only("h1")).unwrap();
+        let top = r.group;
+        let (production, _) = group(&vault, "Producción").unwrap();
+        vault.delete(production).unwrap();
+        assert_eq!(named(&vault, "web").group, top);
+        let r = apply(&mut vault, &local, &of(&whole), &only("h1")).unwrap();
+        assert_eq!((r.completed, r.groups), (1, 0));
+        assert_eq!(named(&vault, "web").group, top);
+        assert!(group(&vault, "Producción").is_none());
+
+        // The one its group was in.
+        for b in [&mut half, &mut whole] {
+            b.groups[0].parent = Some("g0".into());
+            b.groups.push(bundle::Group {
+                id: "g0".into(),
+                name: "Empresa".into(),
+                ..Default::default()
+            });
+        }
+        let mut vault = Vault::open_in_memory().unwrap();
+        let r = apply(&mut vault, &local, &of(&half), &only("h1")).unwrap();
+        let top = r.group;
+        let (company, _) = group(&vault, "Empresa").unwrap();
+        vault.delete(company).unwrap();
+        let r = apply(&mut vault, &local, &of(&whole), &only("h1")).unwrap();
+        assert_eq!((r.completed, r.groups), (1, 0));
+        assert!(group(&vault, "Empresa").is_none());
+        let (production, parent) = group(&vault, "Producción").unwrap();
+        assert_eq!(parent, top);
+        assert_eq!(named(&vault, "web").group, Some(production));
+    }
+
     /// The same for a group, which must not end up inside itself.
     #[test]
     fn a_group_that_lost_its_parent_goes_into_it() {
@@ -2675,6 +2737,7 @@ mod tests {
         half.groups = whole.groups.clone();
         half.groups[0].parent = None;
         half.groups[0].incomplete = true;
+        half.groups[0].unplaced = true;
         half.hosts[1].group = Some("g0".into());
         let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
         for inside in [false, true] {

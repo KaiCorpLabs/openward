@@ -260,8 +260,9 @@ pub enum Source {
 ///
 /// One that came without all the program had, because part of it could not
 /// be read, says so with `incomplete: true` ([`Self::incomplete`]): a later
-/// import that reads it whole can fill in what is missing. In `extra`, so
-/// versions that do not know of it keep it.
+/// import that reads it whole can fill in what is missing. If it was the
+/// group it goes in, it says that too ([`Self::unplaced`]). In `extra`, so
+/// versions that do not know of them keep them.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Imported {
     pub from: String,
@@ -285,17 +286,32 @@ impl Imported {
     }
 
     pub fn set_incomplete(&mut self, incomplete: bool) {
-        if incomplete {
-            self.extra
-                .insert(INCOMPLETE.into(), ciborium::Value::Bool(true));
+        self.mark(INCOMPLETE, incomplete);
+    }
+
+    /// Whether the program had it in a group that could not be read: it is
+    /// where it is for want of that, not because it goes there.
+    pub fn unplaced(&self) -> bool {
+        self.extra.get(UNPLACED).and_then(|v| v.as_bool()) == Some(true)
+    }
+
+    pub fn set_unplaced(&mut self, unplaced: bool) {
+        self.mark(UNPLACED, unplaced);
+    }
+
+    fn mark(&mut self, name: &str, on: bool) {
+        if on {
+            self.extra.insert(name.into(), ciborium::Value::Bool(true));
         } else {
-            self.extra.remove(INCOMPLETE);
+            self.extra.remove(name);
         }
     }
 }
 
 /// See [`Imported::incomplete`].
 const INCOMPLETE: &str = "incomplete";
+/// See [`Imported::unplaced`].
+const UNPLACED: &str = "unplaced";
 
 impl PartialEq for Imported {
     fn eq(&self, other: &Self) -> bool {
@@ -965,6 +981,10 @@ mod tests {
         };
         let mut again = h.imported.unwrap();
         assert!(again.incomplete());
+        assert!(!again.unplaced(), "its group was read");
+        again.set_unplaced(true);
+        assert!(again.unplaced() && again.incomplete());
+        again.set_unplaced(false);
         again.set_incomplete(false);
         assert!(!again.incomplete() && again.extra.is_empty());
     }
