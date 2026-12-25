@@ -27,6 +27,7 @@ ProgramItem _host(
   int tunnels = 0,
   String? unsupported,
   List<String> jumps = const [],
+  List<String>? jumpIds,
 }) => ProgramItem(
   id: id,
   isGroup: false,
@@ -37,6 +38,7 @@ ProgramItem _host(
   completes: completes,
   unsupported: unsupported,
   jumps: jumps,
+  jumpIds: jumpIds ?? jumps,
   tunnels: tunnels,
   tags: const [],
 );
@@ -143,6 +145,23 @@ void main() {
     t.pickUnder(null, false);
     expect(t.picked, isEmpty);
     expect(t.state, isFalse);
+  });
+
+  test('of two hosts with one name, it goes through its own', () {
+    final t = PreviewTree([
+      _host('gate-1', label: 'gate'),
+      _host('gate-2', label: 'gate'),
+      _host('web', jumps: ['gate'], jumpIds: ['gate-2']),
+    ]);
+    t.pickUnder(null, false);
+    t.pick(item(t, 'web'), true);
+    expect(t.picked, {'web', 'gate-2'});
+    expect(t.freshPicked, 2);
+    t.pick(item(t, 'gate-1'), true);
+    t.pick(item(t, 'gate-1'), false);
+    expect(t.picked, {'web', 'gate-2'}, reason: 'not what it goes through');
+    t.pick(item(t, 'gate-2'), false);
+    expect(t.picked, isEmpty);
   });
 
   test('what is here already goes alone, and drags nothing', () {

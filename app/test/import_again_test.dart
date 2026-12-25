@@ -27,6 +27,7 @@ ProgramItem _host(
   address: '$label.example.com',
   existing: existing,
   jumps: jumps,
+  jumpIds: [for (final j in jumps) 'id-$j'],
   tunnels: tunnels,
   tags: const [],
   incomplete: incomplete,

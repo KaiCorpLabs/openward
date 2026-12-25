@@ -38,7 +38,7 @@ class PreviewTree {
     _layOut(items);
     for (final h in items) {
       if (h.isGroup) continue;
-      _targets.putIfAbsent(h.label, () => h);
+      _targets.putIfAbsent(h.id, () => h);
       if (canCome(h)) picked.add(h.id);
     }
     for (final h in items) {
@@ -78,7 +78,8 @@ class PreviewTree {
   /// about the whole file. As the report will say it.
   List<ProgramWarning> warningsNow = const [];
 
-  /// The host each jump goes to, by what [_jumpsOf] looks for.
+  /// The hosts, by id: what a jump goes to. Never by its label, that two
+  /// hosts can have.
   final Map<String, ProgramItem> _targets = {};
 
   /// The hosts that jump through one, by its id.
@@ -96,7 +97,7 @@ class PreviewTree {
 
   /// The hosts in the list that `h` jumps through.
   Iterable<ProgramItem> _jumpsOf(ProgramItem h) =>
-      h.jumps.map((j) => _targets[j]).nonNulls;
+      h.jumpIds.map((j) => _targets[j]).nonNulls;
 
   void _layOut(List<ProgramItem> items) {
     final ids = {
