@@ -8,7 +8,7 @@
 //! metadata uses ids 0, 0, 0; a database's metadata, its id and 0, 0; and
 //! an object store's records, index 1.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -74,38 +74,64 @@ impl Idb {
 /// Reads `<origin>.indexeddb.leveldb`; blob files are looked for next to
 /// it, in `<origin>.indexeddb.blob`.
 pub fn read(dir: &Path) -> io::Result<Idb> {
-    read_with_budget(dir, &mut Budget::default())
+    read_with_budget(dir, None, &mut Budget::default())
 }
 
-pub(super) fn read_with_budget(dir: &Path, budget: &mut Budget) -> io::Result<Idb> {
+/// The records of the databases called as `only` says, or of all. The rest
+/// are not charged for, nor missed when they do not open.
+pub(super) fn read_with_budget(
+    dir: &Path,
+    only: Option<&[&str]>,
+    budget: &mut Budget,
+) -> io::Result<Idb> {
     let entries = leveldb::read_with_budget(dir, budget)?;
     let blobs = blob_dir(dir);
+    // Covers metadata decoding, record keys, map/vector overhead and the
+    // temporary lookup key below, before any of those copies.
+    let charge = |key: &[u8], value: &[u8]| {
+        budget.allocation(1, 256).map_err(invalid)?;
+        budget.buffer(key.len(), 4).map_err(invalid)?;
+        budget.buffer(value.len(), 4).map_err(invalid)
+    };
+    // The names first: entries come in no order, and a name says whose the
+    // rest are.
     let mut db_names: Vec<(u64, String)> = Vec::new();
+    for (key, value) in &entries {
+        if let Ok((
+            Prefix {
+                db: 0,
+                store: 0,
+                index: 0,
+            },
+            rest,
+        )) = Prefix::parse(key)
+        {
+            charge(key, value)?;
+            if let Some((&201, name_key)) = rest.split_first()
+                && let Ok(name) = database_name(name_key)
+            {
+                db_names.push((truncated_int(value), name));
+            }
+        }
+    }
+    let wanted: HashSet<u64> = db_names
+        .iter()
+        .filter(|(_, name)| only.is_none_or(|only| only.contains(&name.as_str())))
+        .map(|(id, _)| *id)
+        .collect();
     let mut stores: HashMap<u64, BTreeMap<u64, String>> = HashMap::new();
     let mut data: Vec<(u64, u64, Vec<u8>, Vec<u8>)> = Vec::new();
     // External objects (blobs) of each record, by its key.
     let mut externals: HashMap<(u64, u64, Vec<u8>), Vec<u8>> = HashMap::new();
     for (key, value) in entries {
-        // Covers metadata decoding, record keys, map/vector overhead and
-        // the temporary lookup key below, before any of those copies.
-        budget.allocation(1, 256).map_err(invalid)?;
-        budget.buffer(key.len(), 4).map_err(invalid)?;
-        budget.buffer(value.len(), 4).map_err(invalid)?;
         let Ok((prefix, rest)) = Prefix::parse(&key) else {
             continue;
         };
+        if prefix.db == 0 || (only.is_some() && !wanted.contains(&prefix.db)) {
+            continue;
+        }
+        charge(&key, &value)?;
         match prefix {
-            Prefix {
-                db: 0,
-                store: 0,
-                index: 0,
-            } => {
-                if let Some((&201, name_key)) = rest.split_first()
-                    && let Ok(name) = database_name(name_key)
-                {
-                    db_names.push((truncated_int(&value), name));
-                }
-            }
             Prefix {
                 db,
                 store: 0,
@@ -479,10 +505,10 @@ mod tests {
         let mut value = vec![1, 0xff, 20, 0xff, 15, b'"', 100];
         value.extend([b'x'; 100]);
         let one = database_with_values(&[value.clone()]);
-        assert!(read_with_budget(one.path(), &mut Budget::limited(2500, 10000, 100)).is_ok());
+        assert!(read_with_budget(one.path(), None, &mut Budget::limited(2500, 10000, 100)).is_ok());
         let many = database_with_values(&[value.clone(), value.clone(), value]);
         let mut budget = Budget::limited(2500, 10000, 100);
-        assert!(read_with_budget(many.path(), &mut budget).is_err());
+        assert!(read_with_budget(many.path(), None, &mut budget).is_err());
         assert!(budget.exhausted());
         assert_eq!(read(many.path()).unwrap().records[&(1, 1)].len(), 3);
 
@@ -569,6 +595,37 @@ mod tests {
         dir
     }
 
+    /// Termius's other databases may hold anything, and as much of it as
+    /// there has been time for.
+    #[test]
+    fn other_stores_are_not_charged() {
+        use super::super::fixture::{object, stored, text, write};
+        use super::super::model::TABLES;
+        let dir = tempfile::tempdir().unwrap();
+        // One that does not open, and one that would take all there is.
+        let sparse = vec![1, 0xff, 20, 0xff, 15, b'a', 0x81, 0x80, 4, b'@', 0, 0];
+        let host = object(vec![("id", Value::Int(1)), ("label", text("web"))]);
+        write(
+            dir.path(),
+            &[
+                ("history", vec![(1, vec![1, 0xff, 20]), (2, sparse.clone())]),
+                ("hosts", vec![(1, stored(&host))]),
+            ],
+        );
+        let mut budget = Budget::limited(100_000, 10_000, 100);
+        let db = read_with_budget(dir.path(), Some(&TABLES), &mut budget).unwrap();
+        assert_eq!(db.unreadable, BTreeMap::new());
+        let hosts = db.database("hosts").unwrap();
+        assert_eq!(db.records(hosts, None).len(), 1);
+        let history = db.database("history").unwrap();
+        assert!(db.records(history, None).is_empty());
+
+        // To look at everything, everything counts.
+        let mut budget = Budget::limited(100_000, 10_000, 100);
+        assert!(read_with_budget(dir.path(), None, &mut budget).is_err());
+        assert!(budget.exhausted());
+    }
+
     /// DT-117: what importing 1,000 and 2,000 servers takes. It grows with
     /// them, and leaves room in the budget.
     #[test]
@@ -578,7 +635,8 @@ mod tests {
         let mut used = |n: i64| {
             let dir = inventory(n);
             let mut budget = Budget::limited(usize::MAX, usize::MAX, 4096);
-            let db = read_with_budget(dir.path(), &mut budget).unwrap();
+            let tables = &super::super::model::TABLES;
+            let db = read_with_budget(dir.path(), Some(tables), &mut budget).unwrap();
             let read = budget.spent();
             let b = super::super::model::bundle_with_budget(&db, &key, &budget).unwrap();
             let all = budget.spent();

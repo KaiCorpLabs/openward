@@ -25,6 +25,25 @@ use crate::bundle::{
     Warning, WarningKind,
 };
 
+/// The tables a bundle is made of. Termius keeps others, such as the
+/// history of connections, that may be far larger: nobody reads those.
+pub(super) const TABLES: [&str; 14] = [
+    "hosts",
+    "groups",
+    "ssh_configs",
+    "telnet_configs",
+    "ssh_config_identities",
+    "ssh_identities",
+    "keys",
+    "proxies",
+    "pf_rules",
+    "snippets",
+    "tags",
+    "tag_hosts",
+    "known_hosts",
+    "host_chains",
+];
+
 /// A table's live records, decrypted on demand.
 struct Table<'a> {
     records: Vec<Row<'a>>,
@@ -252,7 +271,10 @@ pub(super) fn bundle_with_budget(
     budget: &Budget,
 ) -> Result<Bundle, String> {
     let mut trouble = Trouble::default();
-    let mut t = |name| Table::new(db, name, key, &mut trouble, budget);
+    let mut t = |name| {
+        debug_assert!(TABLES.contains(&name), "{name} is not read");
+        Table::new(db, name, key, &mut trouble, budget)
+    };
     let hosts = t("hosts")?;
     let groups = t("groups")?;
     let configs = t("ssh_configs")?;
@@ -322,6 +344,18 @@ pub(super) fn bundle_with_budget(
         }
     }
 
+    // The identity of each config that has it through the join table: the
+    // first one that is still there.
+    let mut linked: HashMap<String, &Row> = HashMap::new();
+    for join in &config_identities.records {
+        budget.work(1)?;
+        if let Some(config) = configs.get(join.raw("ssh_config"))
+            && let Some(identity) = identities.get(join.raw("identity"))
+        {
+            linked.entry(config.key()).or_insert(identity);
+        }
+    }
+
     // An SSH config as settings, and its identity: a named one, or its
     // user and key.
     struct Config {
@@ -377,19 +411,9 @@ pub(super) fn bundle_with_budget(
                 Err(kind) => c.said.push(WarningKind::Unsupported(kind)),
             }
         }
-        // The config's identity, or the first linked through the join table.
-        let mut identity = identities.get(row.raw("identity"));
-        if identity.is_none() {
-            for join in &config_identities.records {
-                budget.work(1)?;
-                if configs.get(join.raw("ssh_config")).map(Row::key) == Some(row.key()) {
-                    identity = identities.get(join.raw("identity"));
-                    if identity.is_some() {
-                        break;
-                    }
-                }
-            }
-        }
+        let identity = identities
+            .get(row.raw("identity"))
+            .or_else(|| linked.get(&row.key()).copied());
         if let Some(i) = identity {
             if i.raw("hardware_key").is_some() {
                 c.said.push(WarningKind::Unsupported(Missing::HardwareKey));

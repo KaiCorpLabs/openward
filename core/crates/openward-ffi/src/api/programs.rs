@@ -427,6 +427,8 @@ fn failure(e: detect::Error) -> ReadFailure {
                 termius::Error::Keychain(_) => ReadFailureKind::TermiusKeychain,
                 termius::Error::NoKey => ReadFailureKind::TermiusNoKey,
                 termius::Error::WrongKey => ReadFailureKind::TermiusWrongKey,
+                // Its own kind comes with the next bindings.
+                termius::Error::TooBig => ReadFailureKind::Unreadable,
             },
             Some(ProgramKind::Termius),
         ),

@@ -72,6 +72,8 @@ pub enum Error {
     NoKey,
     /// No key in the keychain opens Termius's data.
     WrongKey,
+    /// More than an import may take ([`budget`]): nothing is brought.
+    TooBig,
 }
 
 impl std::fmt::Display for Error {
@@ -82,6 +84,7 @@ impl std::fmt::Display for Error {
             Self::Keychain(e) => write!(f, "keychain: {e}"),
             Self::NoKey => f.write_str("Termius's key is not in the keychain"),
             Self::WrongKey => f.write_str("the keychain's key does not open Termius's data"),
+            Self::TooBig => f.write_str("Termius's data exceeds what an import may take"),
         }
     }
 }
@@ -91,9 +94,22 @@ impl std::error::Error for Error {}
 /// Reads a Termius data folder. `keys` are tried in turn; `None` asks the
 /// keychain, which makes the system ask the user first.
 pub fn read(data_dir: &Path, keys: Option<Vec<[u8; 32]>>) -> Result<crate::bundle::Bundle, Error> {
+    read_within(data_dir, keys, budget::Budget::default())
+}
+
+fn read_within(
+    data_dir: &Path,
+    keys: Option<Vec<[u8; 32]>>,
+    mut budget: budget::Budget,
+) -> Result<crate::bundle::Bundle, Error> {
     let leveldb = leveldb_dir(data_dir).ok_or(Error::NotFound)?;
-    let mut budget = budget::Budget::default();
-    let db = idb::read_with_budget(&leveldb, &mut budget).map_err(Error::Io)?;
+    let db = idb::read_with_budget(&leveldb, Some(&model::TABLES), &mut budget).map_err(|e| {
+        if budget.exhausted() {
+            Error::TooBig
+        } else {
+            Error::Io(e)
+        }
+    })?;
     let keys = zeroize::Zeroizing::new(match keys {
         Some(k) => k,
         None => keychain::local_keys().map_err(Error::Keychain)?,
@@ -106,8 +122,13 @@ pub fn read(data_dir: &Path, keys: Option<Vec<[u8; 32]>>) -> Result<crate::bundl
     } else {
         keys[0]
     });
-    let mut bundle =
-        model::bundle_with_budget(&db, &key, &budget).map_err(|e| Error::Io(budget::invalid(e)))?;
+    let mut bundle = model::bundle_with_budget(&db, &key, &budget).map_err(|e| {
+        if budget.exhausted() {
+            Error::TooBig
+        } else {
+            Error::Io(budget::invalid(e))
+        }
+    })?;
     if !db.unreadable.is_empty() {
         let why: Vec<_> = db
             .unreadable
@@ -298,4 +319,28 @@ pub fn shape(leveldb: &Path, keys: &[[u8; 32]]) -> std::io::Result<Shape> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use budget::Budget;
+
+    /// Wherever it runs out: reading the data, or making the bundle.
+    #[test]
+    fn too_big_has_its_own_reason() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/termius/Termius");
+        let within = |work: usize| {
+            let budget = Budget::limited(usize::MAX, work, 4096);
+            let read = read_within(&data, Some(vec![fixture::KEY]), budget.clone());
+            (read, budget.spent().1)
+        };
+        let (whole, work) = within(usize::MAX);
+        assert!(whole.is_ok());
+        assert!(within(work).0.is_ok());
+        for less in [10, work / 2, work - 1] {
+            let (read, _) = within(less);
+            assert!(matches!(read, Err(Error::TooBig)), "{less} of {work}");
+        }
+    }
 }
