@@ -53,6 +53,7 @@
 //! pushed to it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -293,12 +294,28 @@ struct Item {
 /// Closes a file that was written; how the writing went, and the closing.
 /// With the connection lost no answer will come: it is not waited for, or the
 /// job would take a whole request timeout to say so.
-async fn close_written(path: &str, handle: Open, sent: Result<()>) -> Result<()> {
+async fn close_written(path: &str, handle: Open, sent: Result<u64>) -> Result<u64> {
     if sent == Err(Error::Lost) {
         return sent;
     }
     let closed = handle.close(path).await;
-    sent.and(closed)
+    sent.and_then(|size| closed.map(|()| size))
+}
+
+/// Sends `range` of `file`, which goes to its end; the bytes the file has, as
+/// one that says it is empty is read until there is no more.
+async fn send(
+    c: &Copying<'_>,
+    file: &mut tokio::fs::File,
+    range: Range<u64>,
+    confirmed: &AtomicU64,
+) -> Result<u64> {
+    let size = range.end;
+    if size == 0 {
+        return pipe::upload_to_end(c, file).await;
+    }
+    pipe::upload(c, file, range, confirmed).await?;
+    Ok(size)
 }
 
 /// The `.part` being written, to delete when the job is cancelled.
@@ -1524,8 +1541,8 @@ impl JobRun<'_> {
             progress: self.progress,
             pace: self.pace,
         };
-        let sent = pipe::upload(&copying, &mut file, offset..size, &confirmed).await;
-        close_written(&dest, handle, sent).await?;
+        let sent = send(&copying, &mut file, offset..size, &confirmed).await;
+        let size = close_written(&dest, handle, sent).await?;
         // Its size is not asked back: every byte from `offset` to `size` was
         // acknowledged, on a part that had at least `offset` bytes and at
         // most `size` (or was emptied). Its date stays the one it had here,
@@ -1560,7 +1577,6 @@ impl JobRun<'_> {
         source: &Entry,
     ) -> Result<Done> {
         let remote = self.remote;
-        let size = source.size;
         let begun = self.hold_over(i, dest)?;
         let handle = match remote.open_write(dest, true, None).await {
             Ok(handle) => handle,
@@ -1581,8 +1597,8 @@ impl JobRun<'_> {
             progress: self.progress,
             pace: self.pace,
         };
-        let sent = pipe::upload(&copying, file, 0..size, &AtomicU64::new(0)).await;
-        close_written(dest, handle, sent).await?;
+        let sent = send(&copying, file, 0..source.size, &AtomicU64::new(0)).await;
+        let size = close_written(dest, handle, sent).await?;
         // Its date, where the server lets us set it on someone else's file.
         let _ = remote.set_attrs(dest, None, source.modified).await;
         Ok(Done::Copied {

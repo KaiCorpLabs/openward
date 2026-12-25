@@ -1789,6 +1789,17 @@ async fn a_file_that_declares_no_size_is_copied_whole() {
     assert!(!cpus(&got[0]).is_empty());
     assert_eq!(cpus(&got[0]), cpus(&there.text()));
     assert_eq!(got[1], "");
+    // And the other way, where this machine has such files.
+    if cfg!(target_os = "linux") {
+        let up = Direction::Upload;
+        let up = copy(&t, &l, up, "/proc/cpuinfo", &s.dir, OnConflict::Replace).await;
+        assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+        let sent = s.cat("cpuinfo").await;
+        assert_eq!((up.done, up.total), (sent.len() as u64, up.done));
+        let here = std::fs::read_to_string("/proc/cpuinfo").unwrap();
+        assert!(!cpus(&here).is_empty());
+        assert_eq!(cpus(&String::from_utf8(sent).unwrap()), cpus(&here));
+    }
     s.done().await;
 }
 
