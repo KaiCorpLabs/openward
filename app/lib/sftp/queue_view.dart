@@ -78,7 +78,8 @@ String jobStatus(AppLocalizations l, TransferView j) {
 }
 
 /// What a job that stopped leaves to look at: a file half written on the
-/// server or, if it ended, the first thing it did not copy and why.
+/// server or, if it ended, the first thing it did not copy and why, or else
+/// what there is to know of what it copied.
 String? jobNote(AppLocalizations l, TransferView j) {
   if (!j.moving && j.incomplete.isNotEmpty) {
     return _andMore(
@@ -90,16 +91,31 @@ String? jobNote(AppLocalizations l, TransferView j) {
   if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty) {
     return _andMore(l, fileErrorText(l, j.uncopiedWhy.first), j.uncopied - 1);
   }
+  if (j.finished && j.notes.isNotEmpty) {
+    return _andMore(l, _noteText(l, j.notes.first), j.notes.length - 1);
+  }
   return null;
 }
+
+String _noteText(AppLocalizations l, TransferNote n) => switch (n.kind) {
+  TransferNoteKind.notKept => l.jobNoteNotKept(n.path),
+  TransferNoteKind.stillPrivate => l.jobNoteStillPrivate(n.path),
+  TransferNoteKind.setAside => l.jobNoteSetAside(n.path),
+};
 
 String _andMore(AppLocalizations l, String first, int more) =>
     more > 0 ? l.jobUncopiedMore(first, more) : first;
 
-/// Everything a job left out, each with why.
+/// Everything a job left out, each with why; and what there is to know of
+/// the rest.
 Future<void> showUncopied(BuildContext context, TransferView j) {
   final l = context.l10n;
   final more = j.uncopied - j.uncopiedWhy.length;
+  final lines = [
+    for (final why in j.uncopiedWhy) fileErrorText(l, why),
+    if (more > 0) l.uncopiedAndMore(more),
+    for (final note in j.notes) _noteText(l, note),
+  ];
   return showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
@@ -116,14 +132,10 @@ Future<void> showUncopied(BuildContext context, TransferView j) {
               child: SelectionArea(
                 child: ListView.builder(
                   shrinkWrap: true,
-                  itemCount: j.uncopiedWhy.length + (more > 0 ? 1 : 0),
+                  itemCount: lines.length,
                   itemBuilder: (context, i) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: OwSpace.s2),
-                    child: Text(
-                      i < j.uncopiedWhy.length
-                          ? fileErrorText(l, j.uncopiedWhy[i])
-                          : l.uncopiedAndMore(more),
-                    ),
+                    child: Text(lines[i]),
                   ),
                 ),
               ),
@@ -362,6 +374,15 @@ class QueuePanel extends StatelessWidget {
           l.clearFinished,
           key: const ValueKey('queue.clear'),
           onPressed: queue.clearFinished,
+        ),
+      // Not for one that stays, as only it says what it left half written.
+      if (queue.jobs.any(
+        (j) => j.state == TransferState.failed && j.incomplete.isEmpty,
+      ))
+        _SmallButton(
+          l.clearFailed,
+          key: const ValueKey('queue.clearFailed'),
+          onPressed: queue.clearFailed,
         ),
       if (onHide != null) _SmallButton(l.hideQueue, onPressed: onHide),
     ];

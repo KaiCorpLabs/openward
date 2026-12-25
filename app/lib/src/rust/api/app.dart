@@ -63,6 +63,10 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// settings name them.
   List<String> charsets();
 
+  /// Those that failed, but for the ones that say which file they left
+  /// half written on the server.
+  void clearFailedTransfers();
+
   void clearFinishedTransfers();
 
   /// Closes it (and forgets an error it had).

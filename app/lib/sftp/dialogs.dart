@@ -804,8 +804,12 @@ String fileErrorText(AppLocalizations l, FileError e) => switch (e.kind) {
   FileErrorKind.changed => l.fileChanged(e.path),
   FileErrorKind.broken => l.fileBroken(e.path),
   FileErrorKind.outside => l.fileOutside(e.path),
+  FileErrorKind.folderLink => l.fileFolderLink(e.path),
   FileErrorKind.special => l.fileSpecial(e.path),
   FileErrorKind.badName => l.fileBadName(e.path),
+  FileErrorKind.full => l.fileFull(e.path),
+  FileErrorKind.readOnly => l.fileReadOnly(e.path),
+  FileErrorKind.quota => l.fileQuota(e.path),
   // The core's words are in «Detalles».
   FileErrorKind.other => l.fileOther,
 };

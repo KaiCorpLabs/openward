@@ -24,6 +24,7 @@ TransferView _job(
   uncopied: 0,
   uncopiedWhy: const [],
   incomplete: const [],
+  notes: const [],
   total: total,
   done: done,
   rate: 0,
@@ -100,7 +101,8 @@ void main() {
       ..cancel(id)
       ..remove(id)
       ..pauseAll()
-      ..clearFinished();
+      ..clearFinished()
+      ..clearFailed();
     expect(app.calls, [
       'pause 9',
       'resume 9',
@@ -108,6 +110,7 @@ void main() {
       'remove 9',
       'pause all',
       'clear finished',
+      'clear failed',
     ]);
     expect(q.jobs, isEmpty);
   });

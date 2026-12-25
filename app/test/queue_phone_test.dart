@@ -22,6 +22,7 @@ TransferView _job(int id, TransferState state, {String? name}) => TransferView(
   uncopied: 0,
   uncopiedWhy: const [],
   incomplete: const [],
+  notes: const [],
   total: 4000000000,
   done: 1200000000,
   rate: 2500000,

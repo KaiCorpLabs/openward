@@ -474,6 +474,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get clearFilter => 'Quitar el filtro';
 
   @override
+  String get clearFailed => 'Quitar las fallidas';
+
+  @override
   String get clearFinished => 'Quitar las terminadas';
 
   @override
@@ -1470,6 +1473,16 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String fileFolderLink(String path) {
+    return 'Enlace a una carpeta, que no se sigue: $path';
+  }
+
+  @override
+  String fileFull(String path) {
+    return 'No queda espacio en el disco: $path';
+  }
+
+  @override
   String get fileLost => 'Se perdió la conexión.';
 
   @override
@@ -1486,6 +1499,16 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String fileOutside(String path) {
     return 'Enlace hacia fuera de la carpeta: $path';
+  }
+
+  @override
+  String fileQuota(String path) {
+    return 'Has llegado al límite de espacio: $path';
+  }
+
+  @override
+  String fileReadOnly(String path) {
+    return 'El disco es de solo lectura: $path';
   }
 
   @override
@@ -2234,6 +2257,21 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String jobLost(String done, String total) {
     return 'Se cortó la conexión con $done de $total copiados';
+  }
+
+  @override
+  String jobNoteNotKept(String path) {
+    return 'Copiado, pero el destino no guarda los permisos o la fecha: $path';
+  }
+
+  @override
+  String jobNoteSetAside(String path) {
+    return 'El archivo anterior no se pudo borrar y sigue como $path';
+  }
+
+  @override
+  String jobNoteStillPrivate(String path) {
+    return 'Esta carpeta ya estaba y solo la abre su dueño: $path';
   }
 
   @override
@@ -6168,7 +6206,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get uncopiedHint =>
-      'El resto está copiado. Cuando los arregles, copia otra vez lo que falte.';
+      'El resto está copiado. Si arreglas alguno, copia otra vez lo que falte.';
 
   @override
   String get uncopiedShow => 'Ver cuáles';

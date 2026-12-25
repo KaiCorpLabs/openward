@@ -364,6 +364,7 @@
   "clear": "Quitar",
   "clearAction": "Borrar",
   "clearFilter": "Quitar el filtro",
+  "clearFailed": "Quitar las fallidas",
   "clearFinished": "Quitar las terminadas",
   "clearHistory": "{count, plural, =0{Borrar el historial} =1{Borrar 1 comando} other{Borrar {count} comandos}}",
   "@clearHistory": {
@@ -1256,6 +1257,22 @@
       }
     }
   },
+  "fileFolderLink": "Enlace a una carpeta, que no se sigue: {path}",
+  "@fileFolderLink": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "fileFull": "No queda espacio en el disco: {path}",
+  "@fileFull": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "fileLost": "Se perdió la conexión.",
   "fileName": "Archivo",
   "fileNotFound": "No existe: {path}",
@@ -1269,6 +1286,22 @@
   "fileOther": "Algo ha fallado con el archivo (más en «Detalles»).",
   "fileOutside": "Enlace hacia fuera de la carpeta: {path}",
   "@fileOutside": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "fileQuota": "Has llegado al límite de espacio: {path}",
+  "@fileQuota": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "fileReadOnly": "El disco es de solo lectura: {path}",
+  "@fileReadOnly": {
     "placeholders": {
       "path": {
         "type": "String"
@@ -1809,6 +1842,30 @@
         "type": "String"
       },
       "total": {
+        "type": "String"
+      }
+    }
+  },
+  "jobNoteNotKept": "Copiado, pero el destino no guarda los permisos o la fecha: {path}",
+  "@jobNoteNotKept": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "jobNoteSetAside": "El archivo anterior no se pudo borrar y sigue como {path}",
+  "@jobNoteSetAside": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "jobNoteStillPrivate": "Esta carpeta ya estaba y solo la abre su dueño: {path}",
+  "@jobNoteStillPrivate": {
+    "placeholders": {
+      "path": {
         "type": "String"
       }
     }
@@ -4516,7 +4573,7 @@
       }
     }
   },
-  "uncopiedHint": "El resto está copiado. Cuando los arregles, copia otra vez lo que falte.",
+  "uncopiedHint": "El resto está copiado. Si arreglas alguno, copia otra vez lo que falte.",
   "uncopiedShow": "Ver cuáles",
   "uncopiedTitle": "Sin copiar de «{name}»",
   "@uncopiedTitle": {

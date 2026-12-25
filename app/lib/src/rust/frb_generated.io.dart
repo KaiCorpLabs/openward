@@ -662,6 +662,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TagCount> dco_decode_list_tag_count(dynamic raw);
 
   @protected
+  List<TransferNote> dco_decode_list_transfer_note(dynamic raw);
+
+  @protected
   List<TransferView> dco_decode_list_transfer_view(dynamic raw);
 
   @protected
@@ -1104,6 +1107,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TransferDirection dco_decode_transfer_direction(dynamic raw);
+
+  @protected
+  TransferNote dco_decode_transfer_note(dynamic raw);
+
+  @protected
+  TransferNoteKind dco_decode_transfer_note_kind(dynamic raw);
 
   @protected
   TransferState dco_decode_transfer_state(dynamic raw);
@@ -1876,6 +1885,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TagCount> sse_decode_list_tag_count(SseDeserializer deserializer);
 
   @protected
+  List<TransferNote> sse_decode_list_transfer_note(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TransferView> sse_decode_list_transfer_view(
     SseDeserializer deserializer,
   );
@@ -2416,6 +2430,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TransferDirection sse_decode_transfer_direction(SseDeserializer deserializer);
+
+  @protected
+  TransferNote sse_decode_transfer_note(SseDeserializer deserializer);
+
+  @protected
+  TransferNoteKind sse_decode_transfer_note_kind(SseDeserializer deserializer);
 
   @protected
   TransferState sse_decode_transfer_state(SseDeserializer deserializer);
@@ -3412,6 +3432,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_tag_count(List<TagCount> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_transfer_note(
+    List<TransferNote> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_transfer_view(
     List<TransferView> self,
     SseSerializer serializer,
@@ -4099,6 +4125,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_transfer_direction(
     TransferDirection self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transfer_note(TransferNote self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_transfer_note_kind(
+    TransferNoteKind self,
     SseSerializer serializer,
   );
 
