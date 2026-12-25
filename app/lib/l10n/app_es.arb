@@ -1636,6 +1636,7 @@
   "importHostsTitle": "Importar hosts",
   "importIntoGroup": "Se guardan en el grupo «~/.ssh/config». Un host trae consigo los hosts por los que salta.",
   "importIntro": "Trae tus hosts de otro programa. Solo se leen: el original no cambia.",
+  "lookingForPrograms": "Buscando programas en este equipo…",
   "importKeepsFile": "El fichero no se toca, y las claves se quedan donde están: OpenWard guarda la ruta, nunca la clave.",
   "importKey": "Importar una clave",
   "importKeyAction": "Importar…",
@@ -1881,6 +1882,7 @@
       }
     }
   },
+  "forwardsAgent": "reenvía el agente",
   "keepaliveEvery": "Cada {every} s · perdida a los {lost} s",
   "@keepaliveEvery": {
     "placeholders": {
@@ -3642,6 +3644,14 @@
       }
     }
   },
+  "reportAgentForwards": "{count, plural, =1{1 host reenvía el agente SSH: su servidor puede usar tus claves mientras estás conectado.} other{{count} hosts reenvían el agente SSH: sus servidores pueden usar tus claves mientras estás conectado.}} Se cambia en cada host, en «Avanzado».",
+  "@reportAgentForwards": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "reportCreated": "{count, plural, =1{1 host nuevo} other{{count} hosts nuevos}}",
   "@reportCreated": {
     "placeholders": {
@@ -3672,6 +3682,14 @@
       "count": {
         "type": "int"
       },
+      "program": {
+        "type": "String"
+      }
+    }
+  },
+  "reportTitleNoHosts": "Importado de {program}",
+  "@reportTitleNoHosts": {
+    "placeholders": {
       "program": {
         "type": "String"
       }

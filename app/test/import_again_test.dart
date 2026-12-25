@@ -168,31 +168,54 @@ void main() {
     expect(choices.single.hosts, ['id-web', 'id-api']);
   });
 
-  testWidgets('the report says how many were completed', (tester) async {
-    await show(
-      tester,
-      (context) => unawaited(
-        showProgramReport(
-          context,
-          _preview(const []),
-          const ProgramReport(
-            hosts: 0,
-            completed: 2,
-            groups: 0,
-            identities: 0,
-            tunnels: 0,
-            snippets: 0,
-            knownHosts: 0,
-            skipped: 0,
-            savedKeys: [],
-            exposedKeys: [],
-            withoutKey: [],
-            warnings: [],
-          ),
-          'Termius',
+  /// The report of an import that brought no hosts.
+  Future<void> report(
+    WidgetTester tester, {
+    int completed = 0,
+    int tunnels = 0,
+  }) => show(
+    tester,
+    (context) => unawaited(
+      showProgramReport(
+        context,
+        _preview(const []),
+        ProgramReport(
+          hosts: 0,
+          completed: completed,
+          groups: 0,
+          identities: 0,
+          tunnels: tunnels,
+          snippets: 0,
+          knownHosts: 0,
+          skipped: 3,
+          savedKeys: const [],
+          exposedKeys: const [],
+          withoutKey: const [],
+          warnings: const [],
         ),
+        'Termius',
       ),
-    );
+    ),
+  );
+
+  testWidgets('the report says how many were completed', (tester) async {
+    await report(tester, completed: 2);
     expect(find.text(es.madeCompleted(2)), findsOneWidget);
+    expect(find.text(es.reportTitleNoHosts('Termius')), findsOneWidget);
+  });
+
+  testWidgets('without hosts, "nothing new" only if nothing came', (
+    tester,
+  ) async {
+    await report(tester, tunnels: 1);
+    expect(find.text(es.madeTunnels(1)), findsOneWidget);
+    expect(find.text(es.reportTitleNoHosts('Termius')), findsOneWidget);
+    expect(find.text(es.reportTitle(0, 'Termius')), findsNothing);
+    await tester.tap(find.text(es.ok));
+    await tester.pumpAndSettle();
+
+    await report(tester);
+    expect(find.text(es.reportTitle(0, 'Termius')), findsOneWidget);
+    expect(find.text(es.madeSkipped(3)), findsOneWidget);
   });
 }

@@ -49,7 +49,8 @@ class _Report extends StatelessWidget {
   final ProgramReport report;
   final String groupName;
 
-  List<(IconData, String)> _lines(AppLocalizations l) {
+  /// What came in besides the hosts, which the title counts.
+  List<(IconData, String)> _came(AppLocalizations l) {
     final r = report;
     return [
       if (r.completed > 0) (Icons.dns_outlined, l.madeCompleted(r.completed)),
@@ -61,9 +62,13 @@ class _Report extends StatelessWidget {
       if (r.knownHosts > 0)
         (Icons.verified_user_outlined, l.madeKnownHosts(r.knownHosts)),
       for (final path in r.savedKeys) (Icons.key_outlined, l.madeKey(path)),
-      if (r.skipped > 0) (Icons.history, l.madeSkipped(r.skipped)),
     ];
   }
+
+  List<(IconData, String)> _lines(AppLocalizations l) => [
+    ..._came(l),
+    if (report.skipped > 0) (Icons.history, l.madeSkipped(report.skipped)),
+  ];
 
   String _text(AppLocalizations l) {
     final checks = reportChecks(l, preview, report);
@@ -78,8 +83,14 @@ class _Report extends StatelessWidget {
     ].join('\n');
   }
 
-  String _title(AppLocalizations l) =>
-      l.reportTitle(report.hosts, programName(preview.program));
+  /// Without hosts there may still be something new: a tunnel of one that
+  /// was here, or what another lacked.
+  String _title(AppLocalizations l) {
+    final program = programName(preview.program);
+    return report.hosts == 0 && _came(l).isNotEmpty
+        ? l.reportTitleNoHosts(program)
+        : l.reportTitle(report.hosts, program);
+  }
 
   @override
   Widget build(BuildContext context) {

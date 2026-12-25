@@ -3200,6 +3200,12 @@ abstract class AppLocalizations {
   /// **'Trae tus hosts de otro programa. Solo se leen: el original no cambia.'**
   String get importIntro;
 
+  /// No description provided for @lookingForPrograms.
+  ///
+  /// In es, this message translates to:
+  /// **'Buscando programas en este equipo…'**
+  String get lookingForPrograms;
+
   /// No description provided for @importKeepsFile.
   ///
   /// In es, this message translates to:
@@ -3529,6 +3535,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'salta por {hosts}'**
   String jumpsVia(String hosts);
+
+  /// No description provided for @forwardsAgent.
+  ///
+  /// In es, this message translates to:
+  /// **'reenvía el agente'**
+  String get forwardsAgent;
 
   /// No description provided for @keepaliveEvery.
   ///
@@ -7424,6 +7436,12 @@ abstract class AppLocalizations {
     int snippets,
   );
 
+  /// No description provided for @reportAgentForwards.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 host reenvía el agente SSH: su servidor puede usar tus claves mientras estás conectado.} other{{count} hosts reenvían el agente SSH: sus servidores pueden usar tus claves mientras estás conectado.}} Se cambia en cada host, en «Avanzado».'**
+  String reportAgentForwards(int count);
+
   /// No description provided for @reportCreated.
   ///
   /// In es, this message translates to:
@@ -7489,6 +7507,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =0{Nada nuevo de {program}} =1{1 host importado de {program}} other{{count} hosts importados de {program}}}'**
   String reportTitle(int count, String program);
+
+  /// No description provided for @reportTitleNoHosts.
+  ///
+  /// In es, this message translates to:
+  /// **'Importado de {program}'**
+  String reportTitleNoHosts(String program);
 
   /// No description provided for @reportTunnels.
   ///

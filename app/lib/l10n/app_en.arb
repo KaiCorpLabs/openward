@@ -593,6 +593,7 @@
   "importHostsTitle": "Import hosts",
   "importIntoGroup": "They go into the group “~/.ssh/config”. A host brings along the hosts it jumps through.",
   "importIntro": "Bring your hosts from another program. They are only read: the original does not change.",
+  "lookingForPrograms": "Looking for programs on this computer…",
   "importKeepsFile": "The file is left as it is, and keys stay where they are: OpenWard keeps the path, never the key.",
   "importKey": "Import a key",
   "importKeyAction": "Import…",
@@ -697,6 +698,7 @@
   "jumpThrough": "Jump through, in order",
   "jumpVia": "Jumping through {hosts}",
   "jumpsVia": "jumps through {hosts}",
+  "forwardsAgent": "forwards the agent",
   "keepaliveEvery": "Every {every} s · lost after {lost} s",
   "@keepaliveEvery": {
     "placeholders": {
@@ -1594,6 +1596,7 @@
   "reportCopied": "Copied. Paste it in your report.",
   "reportCore": "core",
   "reportCounts": "Hosts: {hosts} · groups: {groups} · tunnels: {tunnels} · identities: {identities} · snippets: {snippets}",
+  "reportAgentForwards": "{count, plural, =1{1 host forwards the SSH agent: its server can use your keys while you are connected.} other{{count} hosts forward the SSH agent: their servers can use your keys while you are connected.}} Change it in each host, under “Advanced”.",
   "reportCreated": "{count, plural, =1{1 new host} other{{count} new hosts}}",
   "reportErrors": "Errors in this session, by type and place in the code:",
   "reportHow": "Paste it in the issue with what you were doing, what you expected and what happened, as the test guide asks.",
@@ -1605,6 +1608,7 @@
   "reportText": "text",
   "reportTheme": "Theme",
   "reportTitle": "{count, plural, =0{Nothing new from {program}} =1{1 host imported from {program}} other{{count} hosts imported from {program}}}",
+  "reportTitleNoHosts": "Imported from {program}",
   "reportTunnels": "{count, plural, =1{1 new tunnel} other{{count} new tunnels}}",
   "reportWhat": "This is what gets copied. It has no hosts, addresses, users or keys.",
   "reportWhere": "They are in the group “~/.ssh/config”.",

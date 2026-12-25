@@ -2035,6 +2035,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Bring your hosts from another program. They are only read: the original does not change.';
 
   @override
+  String get lookingForPrograms => 'Looking for programs on this computer…';
+
+  @override
   String get importKeepsFile =>
       'The file is left as it is, and keys stay where they are: OpenWard keeps the path, never the key.';
 
@@ -2283,6 +2286,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String jumpsVia(String hosts) {
     return 'jumps through $hosts';
   }
+
+  @override
+  String get forwardsAgent => 'forwards the agent';
 
   @override
   String keepaliveEvery(int every, int lost) {
@@ -4833,6 +4839,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String reportAgentForwards(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count hosts forward the SSH agent: their servers can use your keys while you are connected.',
+      one: '1 host forwards the SSH agent: its server can use your keys while you are connected.',
+    );
+    return '$_temp0 Change it in each host, under “Advanced”.';
+  }
+
+  @override
   String reportCreated(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4891,6 +4909,11 @@ class AppLocalizationsEn extends AppLocalizations {
       zero: 'Nothing new from $program',
     );
     return '$_temp0';
+  }
+
+  @override
+  String reportTitleNoHosts(String program) {
+    return 'Imported from $program';
   }
 
   @override
