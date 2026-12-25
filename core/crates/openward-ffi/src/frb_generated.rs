@@ -7821,9 +7821,10 @@ fn wire__crate__api__app__OpenWard_transfer_impl(
             >>::sse_decode(&mut deserializer);
             let api_direction =
                 <crate::api::sftp::TransferDirection>::sse_decode(&mut deserializer);
-            let api_source = <String>::sse_decode(&mut deserializer);
+            let api_sources =
+                <Vec<crate::api::sftp::TransferSource>>::sse_decode(&mut deserializer);
             let api_dest_dir = <String>::sse_decode(&mut deserializer);
-            let api_on_conflict = <crate::api::sftp::ConflictChoice>::sse_decode(&mut deserializer);
+            let api_interactive = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let mut api_that_guard = None;
@@ -7852,9 +7853,9 @@ fn wire__crate__api__app__OpenWard_transfer_impl(
                     &*api_that_guard,
                     &*api_browser_guard,
                     api_direction,
-                    api_source,
+                    api_sources,
                     api_dest_dir,
-                    api_on_conflict,
+                    api_interactive,
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -9380,16 +9381,25 @@ fn wire__crate__api__sftp__SftpBrowser_conflicts_impl(
                 <crate::api::sftp::TransferDirection>::sse_decode(&mut deserializer);
             let api_sources = <Vec<String>>::sse_decode(&mut deserializer);
             let api_dest_dir = <String>::sse_decode(&mut deserializer);
+            let api_work = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>,
+            >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::sftp::FileError>(
                     (move || async move {
                         let mut api_that_guard = None;
+                        let mut api_work_guard = None;
                         let decode_indices_ =
                             flutter_rust_bridge::for_generated::lockable_compute_decode_order(
-                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                    &api_that, 0, false,
-                                )],
+                                vec![
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_that, 0, false,
+                                    ),
+                                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                        &api_work, 1, false,
+                                    ),
+                                ],
                             );
                         for i in decode_indices_ {
                             match i {
@@ -9397,15 +9407,21 @@ fn wire__crate__api__sftp__SftpBrowser_conflicts_impl(
                                     api_that_guard =
                                         Some(api_that.lockable_decode_async_ref().await)
                                 }
+                                1 => {
+                                    api_work_guard =
+                                        Some(api_work.lockable_decode_async_ref().await)
+                                }
                                 _ => unreachable!(),
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
+                        let api_work_guard = api_work_guard.unwrap();
                         let output_ok = crate::api::sftp::SftpBrowser::conflicts(
                             &*api_that_guard,
                             api_direction,
                             api_sources,
                             api_dest_dir,
+                            &*api_work_guard,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -14358,6 +14374,18 @@ impl SseDecode for Vec<crate::api::sftp::TransferNote> {
     }
 }
 
+impl SseDecode for Vec<crate::api::sftp::TransferSource> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::sftp::TransferSource>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::sftp::TransferView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16614,6 +16642,18 @@ impl SseDecode for crate::api::sftp::TransferNoteKind {
     }
 }
 
+impl SseDecode for crate::api::sftp::TransferSource {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_onConflict = <crate::api::sftp::ConflictChoice>::sse_decode(deserializer);
+        return crate::api::sftp::TransferSource {
+            path: var_path,
+            on_conflict: var_onConflict,
+        };
+    }
+}
+
 impl SseDecode for crate::api::sftp::TransferState {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16637,6 +16677,7 @@ impl SseDecode for crate::api::sftp::TransferView {
         let mut var_direction = <crate::api::sftp::TransferDirection>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_source = <String>::sse_decode(deserializer);
+        let mut var_sources = <u32>::sse_decode(deserializer);
         let mut var_destDir = <String>::sse_decode(deserializer);
         let mut var_host = <String>::sse_decode(deserializer);
         let mut var_isDir = <bool>::sse_decode(deserializer);
@@ -16658,6 +16699,7 @@ impl SseDecode for crate::api::sftp::TransferView {
             direction: var_direction,
             name: var_name,
             source: var_source,
+            sources: var_sources,
             dest_dir: var_destDir,
             host: var_host,
             is_dir: var_isDir,
@@ -21067,6 +21109,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::sftp::TransferNoteKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sftp::TransferSource {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.on_conflict.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sftp::TransferSource
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sftp::TransferSource>
+    for crate::api::sftp::TransferSource
+{
+    fn into_into_dart(self) -> crate::api::sftp::TransferSource {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::sftp::TransferState {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -21099,6 +21162,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sftp::TransferView {
             self.direction.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
+            self.sources.into_into_dart().into_dart(),
             self.dest_dir.into_into_dart().into_dart(),
             self.host.into_into_dart().into_dart(),
             self.is_dir.into_into_dart().into_dart(),
@@ -23002,6 +23066,16 @@ impl SseEncode for Vec<crate::api::sftp::TransferNote> {
     }
 }
 
+impl SseEncode for Vec<crate::api::sftp::TransferSource> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::sftp::TransferSource>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::sftp::TransferView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -24868,6 +24942,14 @@ impl SseEncode for crate::api::sftp::TransferNoteKind {
     }
 }
 
+impl SseEncode for crate::api::sftp::TransferSource {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <crate::api::sftp::ConflictChoice>::sse_encode(self.on_conflict, serializer);
+    }
+}
+
 impl SseEncode for crate::api::sftp::TransferState {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -24895,6 +24977,7 @@ impl SseEncode for crate::api::sftp::TransferView {
         <crate::api::sftp::TransferDirection>::sse_encode(self.direction, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.source, serializer);
+        <u32>::sse_encode(self.sources, serializer);
         <String>::sse_encode(self.dest_dir, serializer);
         <String>::sse_encode(self.host, serializer);
         <bool>::sse_encode(self.is_dir, serializer);

@@ -693,6 +693,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TransferNote> dco_decode_list_transfer_note(dynamic raw);
 
   @protected
+  List<TransferSource> dco_decode_list_transfer_source(dynamic raw);
+
+  @protected
   List<TransferView> dco_decode_list_transfer_view(dynamic raw);
 
   @protected
@@ -1141,6 +1144,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TransferNoteKind dco_decode_transfer_note_kind(dynamic raw);
+
+  @protected
+  TransferSource dco_decode_transfer_source(dynamic raw);
 
   @protected
   TransferState dco_decode_transfer_state(dynamic raw);
@@ -1947,6 +1953,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TransferSource> sse_decode_list_transfer_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TransferView> sse_decode_list_transfer_view(
     SseDeserializer deserializer,
   );
@@ -2493,6 +2504,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TransferNoteKind sse_decode_transfer_note_kind(SseDeserializer deserializer);
+
+  @protected
+  TransferSource sse_decode_transfer_source(SseDeserializer deserializer);
 
   @protected
   TransferState sse_decode_transfer_state(SseDeserializer deserializer);
@@ -3528,6 +3542,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_transfer_source(
+    List<TransferSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_transfer_view(
     List<TransferView> self,
     SseSerializer serializer,
@@ -4224,6 +4244,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_transfer_note_kind(
     TransferNoteKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transfer_source(
+    TransferSource self,
     SseSerializer serializer,
   );
 

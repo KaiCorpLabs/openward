@@ -31,7 +31,8 @@ mod work;
 pub use entry::{Entry, Kind};
 pub use remote::{Batch, Remote};
 pub use transfer::{
-    Conflict, Direction, JobState, JobView, Link, Note, OnConflict, Request, Transfers, conflicts,
+    Conflict, Direction, JobState, JobView, Link, Note, OnConflict, Request, Source, Transfers,
+    conflicts,
 };
 pub use work::Work;
 

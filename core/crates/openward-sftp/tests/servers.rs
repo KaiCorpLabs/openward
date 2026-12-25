@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use openward_sftp::transfer::{FILES_AT_ONCE, PART, RESUME_OVERLAP, part_path};
 use openward_sftp::{
-    Batch, Direction, Entry, Error, JobState, Kind, Link, OnConflict, Remote, Request, Transfers,
-    Work, join,
+    Batch, Direction, Entry, Error, JobState, Kind, Link, OnConflict, Remote, Request, Source,
+    Transfers, Work, join,
 };
 use openward_ssh::client::{self, Auth, Hop, Options, Session, Target};
 use openward_ssh::known_hosts::{KnownHosts, Unknown};
@@ -474,12 +474,7 @@ async fn copy(
 ) -> openward_sftp::JobView {
     let id = t.add(
         Arc::clone(l),
-        Request {
-            direction,
-            source: source.into(),
-            dest_dir: dest_dir.into(),
-            on_conflict,
-        },
+        Request::one(direction, source, dest_dir, on_conflict),
     );
     t.wait(id).await.unwrap()
 }
@@ -643,12 +638,12 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
         let (t, l) = (transfers(), link(&through.remote));
         let id = t.add(
             Arc::clone(&l),
-            Request {
-                direction: Direction::Upload,
-                source: path_str(&tree),
-                dest_dir: s.dir.clone(),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Upload,
+                path_str(&tree),
+                s.dir.clone(),
+                OnConflict::Replace,
+            ),
         );
         let failed = t.wait(id).await.unwrap();
         assert_eq!(
@@ -754,12 +749,12 @@ async fn directory_creation_keeps_ownership_when_paused_or_cancelled_in_flight()
         let (t, l) = (transfers(), link(&through.remote));
         let id = t.add(
             l,
-            Request {
-                direction: Direction::Upload,
-                source: path_str(&tree),
-                dest_dir: s.dir.clone(),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Upload,
+                path_str(&tree),
+                s.dir.clone(),
+                OnConflict::Replace,
+            ),
         );
         tokio::time::timeout(Duration::from_secs(10), entered_rx)
             .await
@@ -1381,6 +1376,7 @@ async fn downloads_refuse_prepared_local_parts_without_touching_their_targets() 
             Direction::Download,
             std::slice::from_ref(&source),
             &path_str(dest.path()),
+            &Work::default(),
         )
         .await
         .unwrap();
@@ -1884,12 +1880,12 @@ async fn resuming_does_not_trip_on_what_was_left_out() {
     let (t, l) = (transfers(), link(&remote));
     let id = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Newer,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Newer,
+        ),
     );
     until_bytes(&t, id, 4 << 20).await;
     far.cut();
@@ -1969,11 +1965,13 @@ async fn an_upload_cut_while_writing_in_place_is_finished_not_skipped() {
     let far = Far::new(PORT, Duration::from_millis(10)).await;
     let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
     let (t, l) = (transfers(), link(&remote));
-    let request = |on_conflict| Request {
-        direction: Direction::Upload,
-        source: path_str(&file),
-        dest_dir: "/srv/shared".into(),
-        on_conflict,
+    let request = |on_conflict| {
+        Request::one(
+            Direction::Upload,
+            path_str(&file),
+            "/srv/shared",
+            on_conflict,
+        )
     };
     let id = t.add(Arc::clone(&l), request(OnConflict::Newer));
     until_bytes(&t, id, 4 << 20).await;
@@ -2042,12 +2040,12 @@ async fn a_failed_local_acquisition_can_be_retried_after_the_path_is_available()
     let dest = local.path().join("later");
     let down = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Download,
-            source: join(&s.dir, "file"),
-            dest_dir: path_str(&dest),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Download,
+            join(&s.dir, "file"),
+            path_str(&dest),
+            OnConflict::Replace,
+        ),
     );
     assert_eq!(t.wait(down).await.unwrap().state, JobState::Failed);
     std::fs::create_dir(&dest).unwrap();
@@ -2070,11 +2068,13 @@ async fn pause_resume_and_cancel() {
     let file = local.path().join("video.bin");
     std::fs::write(&file, &data).unwrap();
     let (t, l) = (transfers(), link(&s.remote));
-    let request = || Request {
-        direction: Direction::Upload,
-        source: path_str(&file),
-        dest_dir: s.dir.clone(),
-        on_conflict: OnConflict::Replace,
+    let request = || {
+        Request::one(
+            Direction::Upload,
+            path_str(&file),
+            s.dir.clone(),
+            OnConflict::Replace,
+        )
     };
     let progress = |t: &Transfers, id| t.jobs().into_iter().find(|j| j.id == id).unwrap();
 
@@ -2151,12 +2151,7 @@ async fn a_cancelled_folder_is_not_left_private() {
             let t = transfers();
             let id = t.add(
                 link(&remote),
-                Request {
-                    direction,
-                    source,
-                    dest_dir,
-                    on_conflict: OnConflict::Replace,
-                },
+                Request::one(direction, source, dest_dir, OnConflict::Replace),
             );
             until_bytes(&t, id, 2 << 20).await;
             t.cancel(id);
@@ -2240,12 +2235,12 @@ async fn a_link_without_a_session_fails_and_resumes_later() {
     let l = Link::new("web-1");
     let id = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&file),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&file),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     let failed = t.wait(id).await.unwrap();
     assert_eq!(failed.state, JobState::Failed);
@@ -2494,11 +2489,13 @@ async fn pause_and_cancel_in_the_middle_of_many_files() {
     let tree = local.path().join("tree");
     let files = small_files(&tree, 6, 300);
     let (t, l) = (transfers(), link(&remote));
-    let upload = |dest_dir: &str| Request {
-        direction: Direction::Upload,
-        source: path_str(&tree),
-        dest_dir: dest_dir.to_owned(),
-        on_conflict: OnConflict::Replace,
+    let upload = |dest_dir: &str| {
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            dest_dir.to_owned(),
+            OnConflict::Replace,
+        )
     };
 
     let id = t.add(Arc::clone(&l), upload(&s.dir));
@@ -2568,12 +2565,12 @@ async fn pause_and_cancel_in_the_middle_of_many_files() {
     let down = tempfile::tempdir().unwrap();
     let id = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Download,
-            source: join(&s.dir, "tree"),
-            dest_dir: path_str(down.path()),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Download,
+            join(&s.dir, "tree"),
+            path_str(down.path()),
+            OnConflict::Replace,
+        ),
     );
     until(&t, id, 60).await;
     t.cancel(id);
@@ -2607,18 +2604,18 @@ async fn a_folder_goes_on_after_the_connection_drops() {
     let (t, l) = (transfers(), link(&remote));
     let back = tempfile::tempdir().unwrap();
     let requests = [
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
-        Request {
-            direction: Direction::Download,
-            source: join(&s.dir, "tree"),
-            dest_dir: path_str(back.path()),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
+        Request::one(
+            Direction::Download,
+            join(&s.dir, "tree"),
+            path_str(back.path()),
+            OnConflict::Replace,
+        ),
     ];
     let mut connections = Vec::new();
     for request in requests {
@@ -2667,12 +2664,12 @@ async fn an_upload_resumes_from_what_was_confirmed() {
         let t = transfers();
         let id = t.add(
             link(&remote),
-            Request {
-                direction: Direction::Upload,
-                source: path_str(&file),
-                dest_dir: s.dir.clone(),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Upload,
+                path_str(&file),
+                s.dir.clone(),
+                OnConflict::Replace,
+            ),
         );
         until_bytes(&t, id, 2 << 20).await;
         t.pause(id);
@@ -2726,12 +2723,7 @@ async fn a_source_that_changed_leaves_no_old_part() {
         let t = transfers();
         let id = t.add(
             link(&remote),
-            Request {
-                direction,
-                source,
-                dest_dir,
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(direction, source, dest_dir, OnConflict::Replace),
         );
         until_bytes(&t, id, 2 << 20).await;
         t.pause(id);
@@ -2780,12 +2772,12 @@ async fn a_part_in_a_folder_the_job_made_resumes() {
     let (t, l) = (transfers(), link(&s.remote));
     let id = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     while view(&t, id).done < RESUME_OVERLAP + (4 << 20) {
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -2847,12 +2839,12 @@ async fn stopping_leaves_nothing_open_on_the_server() {
     let t = transfers();
     let id = t.add(
         link(&remote),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     for n in 0..20 {
         tokio::time::sleep(Duration::from_millis(15 + n)).await;
@@ -3089,12 +3081,12 @@ async fn a_pause_between_the_two_renames_loses_nothing() {
         let t = transfers();
         let id = t.add(
             link(&through.remote),
-            Request {
-                direction: Direction::Upload,
-                source: path_str(&file),
-                dest_dir: s.dir.clone(),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Upload,
+                path_str(&file),
+                s.dir.clone(),
+                OnConflict::Replace,
+            ),
         );
         let came = tokio::time::timeout(Duration::from_secs(10), entered);
         came.await.unwrap().unwrap();
@@ -3195,12 +3187,12 @@ async fn a_folder_taken_away_to_make_it_again_is_made_on_resume() {
     let t = transfers();
     let id = t.add(
         link(&through.remote),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     let failed = t.wait(id).await.unwrap();
     assert_eq!(failed.state, JobState::Failed, "{:?}", failed.error);
@@ -3322,12 +3314,12 @@ async fn downloads_to_a_disk_without_modes() {
     let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
     let id = t.add(
         link(&remote),
-        Request {
-            direction: Direction::Download,
+        Request::one(
+            Direction::Download,
             source,
-            dest_dir: path_str(&fat.here),
-            on_conflict: OnConflict::Replace,
-        },
+            path_str(&fat.here),
+            OnConflict::Replace,
+        ),
     );
     until_bytes(&t, id, 4 << 20).await;
     t.pause(id);
@@ -3414,12 +3406,12 @@ async fn new_folders_keep_the_group_of_a_setgid_parent() {
             )
             .await;
             let (t, l) = (transfers(), link(&through.remote));
-            let request = Request {
-                direction: Direction::Upload,
-                source: path_str(&tree),
-                dest_dir: parent.clone(),
-                on_conflict: OnConflict::Replace,
-            };
+            let request = Request::one(
+                Direction::Upload,
+                path_str(&tree),
+                parent.clone(),
+                OnConflict::Replace,
+            );
             let id = t.add(l, request);
             came.await.unwrap();
             let mode = async |rel: &str| s.remote.lstat(&at(rel)).await.unwrap().unwrap().mode;
@@ -3465,12 +3457,12 @@ async fn a_hole_left_by_a_cut_is_written() {
         )
         .await;
         let (t, l) = (transfers(), link(&through.remote));
-        let request = Request {
-            direction: Direction::Upload,
-            source: path_str(&file),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        };
+        let request = Request::one(
+            Direction::Upload,
+            path_str(&file),
+            s.dir.clone(),
+            OnConflict::Replace,
+        );
         let id = t.add(Arc::clone(&l), request.clone());
         until_bytes(&t, id, 30 << 20).await;
         through.cut();
@@ -3584,6 +3576,21 @@ async fn measure_many_small_files_far_away() {
         again.push((on, started.elapsed(), sent.take()));
     }
 
+    // The same files, chosen one by one, somewhere else.
+    s.sh("mkdir flat").await;
+    let flat = join(&s.dir, "flat");
+    let paths: Vec<String> = (files.iter().map(|(rel, _)| path_str(&tree.join(rel)))).collect();
+    let started = Instant::now();
+    let work = Work::default();
+    let found = openward_sftp::conflicts(&remote, Direction::Upload, &paths, &flat, &work).await;
+    assert!(found.unwrap().is_empty());
+    let (check_time, check_sent) = (started.elapsed(), sent.take());
+    let chosen = paths.into_iter().map(|p| (p, OnConflict::Replace));
+    let id = t.add(Arc::clone(&l), selection(Direction::Upload, chosen, flat));
+    let job = t.wait(id).await.unwrap();
+    assert_eq!((job.state, job.files_done), (JobState::Done, n as u32));
+    let (chosen_time, chosen_sent) = (started.elapsed() - check_time, sent.take());
+
     // What a download does first, alone: walk the folder.
     let started = Instant::now();
     let walked = remote.walk(&join(&s.dir, "tree")).await.unwrap().found;
@@ -3633,6 +3640,16 @@ async fn measure_many_small_files_far_away() {
             requests(sent, n)
         );
     }
+    println!(
+        "  chosen one by one: {:.1} s to ask, {}",
+        check_time.as_secs_f64(),
+        requests(&check_sent, n)
+    );
+    println!(
+        "  and {:.1} s to copy, {}",
+        chosen_time.as_secs_f64(),
+        requests(&chosen_sent, n)
+    );
     println!(
         "  walk: {:.1} s, {}",
         walk_time.as_secs_f64(),
@@ -3936,10 +3953,172 @@ async fn a_cancelled_chmod_leaves_no_folder_wider() {
     s.done().await;
 }
 
-/// What it takes to copy 300 files chosen one by one, against the folder
-/// that holds them.
+/// `paths` in one request, with what to do about each.
+fn selection(
+    direction: Direction,
+    paths: impl IntoIterator<Item = (String, OnConflict)>,
+    dest_dir: impl Into<String>,
+) -> Request {
+    let source = |(path, on_conflict)| Source { path, on_conflict };
+    Request {
+        direction,
+        sources: paths.into_iter().map(source).collect(),
+        dest_dir: dest_dir.into(),
+        interactive: false,
+    }
+}
+
+/// UI-130: what was chosen together is one job. It keeps the answer given for
+/// each thing, and what is wrong with one does not stop the rest.
 #[tokio::test]
-async fn measure_a_selection_and_its_folder() {
+async fn many_sources_are_one_job() {
+    use OnConflict::{KeepBoth, Newer, Replace, Skip};
+    let fx = servers!();
+    for port in ALL {
+        let s = server(&fx, port, "many-sources").await;
+        let (local, back) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let here = |name: &str| local.path().join(name);
+        let mut names: Vec<String> = (0..40).map(|n| format!("f{n:02}.txt")).collect();
+        let mut files = Vec::new();
+        for (n, name) in names.iter().enumerate() {
+            let data = pattern(n * 997, n as u8);
+            std::fs::write(here(name), &data).unwrap();
+            files.push((name.clone(), data));
+        }
+        for dir in ["d1", "d2"] {
+            let inside = small_files(&here(dir), 2, 6).into_iter();
+            files.extend(inside.map(|(rel, data)| (format!("{dir}/{rel}"), data)));
+            names.push(dir.to_owned());
+        }
+        let (t, l) = (transfers(), link(&s.remote));
+
+        names.insert(7, "gone".into());
+        let paths: Vec<String> = names.iter().map(|n| path_str(&here(n))).collect();
+        let all = paths.iter().map(|p| (p.clone(), Replace));
+        let id = t.add(Arc::clone(&l), selection(Direction::Upload, all, &s.dir));
+        let up = t.wait(id).await.unwrap();
+        assert_eq!(up.state, JobState::Done, "port {port}: {:?}", up.error);
+        assert_eq!((t.jobs().len(), up.sources, up.is_dir), (1, 43, false));
+        assert_eq!((up.files, up.files_done, up.skipped), (52, 52, 0));
+        assert_eq!(up.uncopied_why, [Error::NotFound(paths[7].clone())]);
+        assert_eq!(up.done, up.total);
+
+        // They are all there now, and are asked about in their order.
+        let work = Work::default();
+        let there =
+            openward_sftp::conflicts(&s.remote, Direction::Upload, &paths, &s.dir, &work).await;
+        let there: Vec<String> = there.unwrap().into_iter().map(|c| c.source).collect();
+        names.remove(7);
+        let mut paths = paths;
+        paths.remove(7);
+        assert_eq!((there, work.progress()), (paths.clone(), (43, 43)));
+
+        s.sh("printf hidden > secret && chmod 000 secret").await;
+        let mut there: Vec<_> = names.iter().map(|n| (join(&s.dir, n), Replace)).collect();
+        there.insert(3, (join(&s.dir, "secret"), Replace));
+        let id = t.add(
+            Arc::clone(&l),
+            selection(Direction::Download, there, path_str(back.path())),
+        );
+        let down = t.wait(id).await.unwrap();
+        assert_eq!(down.state, JobState::Done, "port {port}: {:?}", down.error);
+        assert_eq!((down.sources, down.files, down.files_done), (43, 53, 52));
+        assert_eq!(
+            down.uncopied_why,
+            [Error::Denied(join(&s.dir, "secret"))],
+            "port {port}"
+        );
+        same_files(back.path(), &files);
+        assert!(local_parts(back.path()).is_empty());
+
+        // Each with its own answer.
+        for name in ["f00", "f01", "f02", "f03", "f04", "d1/new", "d2/new"] {
+            let extension = if name.starts_with('f') { ".txt" } else { "" };
+            std::fs::write(here(&format!("{name}{extension}")), name).unwrap();
+        }
+        let dated = |name: &str, secs| {
+            let file = std::fs::File::options().write(true).open(here(name));
+            let date = std::time::UNIX_EPOCH + Duration::from_secs(secs);
+            file.unwrap().set_modified(date).unwrap();
+        };
+        dated("f02.txt", 4_000_000_000);
+        dated("f03.txt", 1_000_000_000);
+        let answers = [
+            ("f00.txt", Replace),
+            ("f01.txt", Skip),
+            ("f02.txt", Newer),
+            ("f03.txt", Newer),
+            ("f04.txt", KeepBoth),
+            ("d1", Skip),
+            ("d2", KeepBoth),
+        ];
+        let answers = answers.map(|(name, on)| (path_str(&here(name)), on));
+        let id = t.add(
+            Arc::clone(&l),
+            selection(Direction::Upload, answers, &s.dir),
+        );
+        let mixed = t.wait(id).await.unwrap();
+        assert_eq!(mixed.state, JobState::Done, "{:?}", mixed.error);
+        assert_eq!(
+            (mixed.files, mixed.files_done, mixed.skipped),
+            (19, 10, 9),
+            "port {port}"
+        );
+        for (name, holds) in [
+            ("f00.txt", "f00"),
+            ("f02.txt", "f02"),
+            ("f04 (1).txt", "f04"),
+            ("d2 (1)/new", "d2/new"),
+        ] {
+            assert_eq!(s.cat(name).await, holds.as_bytes(), "port {port}: {name}");
+        }
+        for (name, data) in &files {
+            if ["f01.txt", "f03.txt", "f04.txt"].contains(&name.as_str()) {
+                assert_eq!(&s.cat(name).await, data, "port {port}: {name}");
+            }
+        }
+        for name in ["d1/new", "d2/new"] {
+            assert!(s.entry(name).await.is_none(), "port {port}: {name}");
+        }
+        assert!(s.parts_below("").await.is_empty());
+        s.sh("chmod 600 secret").await;
+        s.done().await;
+    }
+}
+
+/// SF-5: that two folders are chosen together does not let a link in one lead
+/// to the other, as it would not if they were copied one by one.
+#[cfg(unix)]
+#[tokio::test]
+async fn links_between_selected_folders_stay_outside() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "between").await;
+    let local = tempfile::tempdir().unwrap();
+    let here = |name: &str| local.path().join(name);
+    for dir in ["a", "b"] {
+        std::fs::create_dir(here(dir)).unwrap();
+    }
+    std::fs::write(here("a/own"), b"own").unwrap();
+    std::fs::write(here("b/x"), b"x").unwrap();
+    std::os::unix::fs::symlink("../b/x", here("a/l")).unwrap();
+    std::os::unix::fs::symlink("own", here("a/inside")).unwrap();
+    let (t, l) = (transfers(), link(&s.remote));
+    let both = ["a", "b"].map(|dir| (path_str(&here(dir)), OnConflict::Replace));
+    let id = t.add(l, selection(Direction::Upload, both, &s.dir));
+    let up = t.wait(id).await.unwrap();
+    assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+    assert_eq!((up.files, up.files_done), (3, 3));
+    assert_eq!(up.uncopied_why, [Error::Outside(path_str(&here("a/l")))]);
+    assert_eq!(s.cat("a/inside").await, b"own");
+    assert_eq!(s.cat("b/x").await, b"x");
+    s.done().await;
+}
+
+/// DT-132: 300 files chosen one by one, 20 ms there and back, take about what
+/// their folder does; and to know which are there already, all are asked for
+/// at once.
+#[tokio::test]
+async fn a_selection_costs_about_what_its_folder_does() {
     let fx = servers!();
     let s = server(&fx, OPENSSH, "selection").await;
     let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
@@ -3956,6 +4135,7 @@ async fn measure_a_selection_and_its_folder() {
         })
         .collect();
     let (t, l) = (transfers(), link(&remote));
+    let all = |sent: &BTreeMap<u8, u64>| sent.values().sum::<u64>();
     sent.take();
     let started = Instant::now();
     let folder = copy(
@@ -3968,44 +4148,62 @@ async fn measure_a_selection_and_its_folder() {
     )
     .await;
     assert_eq!(folder.state, JobState::Done, "{:?}", folder.error);
+    let (folder, asked) = (started.elapsed(), sent.take());
     measured(&format!(
-        "300 files at 20 ms, as a folder: {:?}, {}",
-        started.elapsed(),
-        requests(&sent.take(), 300)
+        "300 files at 20 ms, as a folder: {folder:?}, {}",
+        requests(&asked, 300)
     ));
+
     s.sh("mkdir flat").await;
     let flat = join(&s.dir, "flat");
     let started = Instant::now();
-    let found = openward_sftp::conflicts(&remote, Direction::Upload, &sources, &flat).await;
-    assert!(found.unwrap().is_empty());
-    measured(&format!(
-        "300 files at 20 ms, asking what is there: {:?}, {}",
-        started.elapsed(),
-        requests(&sent.take(), 300)
-    ));
-    let started = Instant::now();
-    let ids: Vec<u64> = sources
-        .iter()
-        .map(|source| {
-            t.add(
-                Arc::clone(&l),
-                Request {
-                    direction: Direction::Upload,
-                    source: source.clone(),
-                    dest_dir: flat.clone(),
-                    on_conflict: OnConflict::Replace,
-                },
-            )
-        })
-        .collect();
-    for id in ids {
-        assert_eq!(t.wait(id).await.unwrap().state, JobState::Done);
+    for _ in 0..10 {
+        assert!(remote.stat(&flat).await.unwrap().is_some());
     }
+    let one = started.elapsed() / 10;
+    sent.take();
+    let started = Instant::now();
+    let work = Work::default();
+    let found = openward_sftp::conflicts(&remote, Direction::Upload, &sources, &flat, &work);
+    assert!(found.await.unwrap().is_empty());
+    let check = started.elapsed();
     measured(&format!(
-        "300 files at 20 ms, one by one: {:?}, {}",
-        started.elapsed(),
+        "300 files at 20 ms, asking what is there: {check:?}, {}",
         requests(&sent.take(), 300)
     ));
+    assert!(check < one * 300 / 8, "{check:?}, and one takes {one:?}");
+    // Stopped, it says so: never that nothing is there.
+    let work = Work::default();
+    let found = openward_sftp::conflicts(&remote, Direction::Upload, &sources, &flat, &work);
+    let stop = async {
+        while work.progress().0 == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        work.cancel();
+    };
+    let (found, ()) = tokio::join!(found, stop);
+    assert_eq!(found, Err(Error::Cancelled));
+    assert!(work.progress().0 < 300);
+    at_rest(async || sent.0.lock().unwrap().clone()).await;
+    assert!(all(&sent.take()) < 300);
+
+    let started = Instant::now();
+    let chosen = sources.iter().map(|p| (p.clone(), OnConflict::Replace));
+    let id = t.add(
+        Arc::clone(&l),
+        selection(Direction::Upload, chosen, flat.clone()),
+    );
+    let chosen = t.wait(id).await.unwrap();
+    assert_eq!((chosen.state, chosen.files_done), (JobState::Done, 300));
+    let (chosen, asked_more) = (started.elapsed(), sent.take());
+    measured(&format!(
+        "300 files at 20 ms, chosen one by one: {chosen:?}, {}",
+        requests(&asked_more, 300)
+    ));
+    assert!(chosen < folder * 2, "{chosen:?}, and the folder {folder:?}");
+    // What has the name, and the part an earlier copy left.
+    let extra = all(&asked_more).saturating_sub(all(&asked));
+    assert!(extra <= 2 * 300, "{extra} more requests");
     s.done().await;
 }
 
@@ -4047,12 +4245,7 @@ async fn measure_browsing_behind_a_big_copy() {
     ] {
         let id = t.add(
             Arc::clone(&l),
-            Request {
-                direction,
-                source,
-                dest_dir,
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(direction, source, dest_dir, OnConflict::Replace),
         );
         // Until the copy has as much under way as it will have.
         until_bytes(&t, id, 12 << 20).await;

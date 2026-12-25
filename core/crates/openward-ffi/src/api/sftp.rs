@@ -9,7 +9,7 @@ use std::sync::Arc;
 use flutter_rust_bridge::frb;
 use openward_app::files::{
     self, Batch, Conflict, Direction, Entry, JobState, JobView, Kind, Note, OnConflict, Request,
-    Work, local,
+    Source, Work, local,
 };
 use openward_app::{App, Sftp};
 
@@ -233,6 +233,27 @@ pub enum ConflictChoice {
     KeepBoth,
 }
 
+/// A file or folder to copy, and what to do if there is one already.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TransferSource {
+    pub path: String,
+    pub on_conflict: ConflictChoice,
+}
+
+impl From<TransferSource> for Source {
+    fn from(s: TransferSource) -> Self {
+        Self {
+            path: s.path,
+            on_conflict: match s.on_conflict {
+                ConflictChoice::Replace => OnConflict::Replace,
+                ConflictChoice::Skip => OnConflict::Skip,
+                ConflictChoice::Newer => OnConflict::Newer,
+                ConflictChoice::KeepBoth => OnConflict::KeepBoth,
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConflictView {
     pub source: String,
@@ -293,11 +314,15 @@ impl From<Note> for TransferNote {
 pub struct TransferView {
     pub id: u64,
     pub direction: TransferDirection,
+    /// Of the first thing copied, as `source`.
     pub name: String,
     pub source: String,
+    /// How many files and folders were chosen.
+    pub sources: u32,
     pub dest_dir: String,
     /// The connection's label.
     pub host: String,
+    /// It is one folder.
     pub is_dir: bool,
     /// Files in it; 0 until counted.
     pub files: u32,
@@ -334,6 +359,7 @@ impl From<JobView> for TransferView {
             },
             name: j.name,
             source: j.source,
+            sources: j.sources,
             dest_dir: j.dest_dir,
             host: j.host,
             is_dir: j.is_dir,
@@ -478,17 +504,19 @@ impl SftpBrowser {
     }
 
     /// Which of `sources` already exist in `dest_dir` (on the other side).
+    /// Stopped, it fails: it does not know.
     pub async fn conflicts(
         &self,
         direction: TransferDirection,
         sources: Vec<String>,
         dest_dir: String,
+        work: &FileWork,
     ) -> Result<Vec<ConflictView>> {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::async_access(&gate, async {
             let found = self
                 .sftp
-                .conflicts(direction.into(), sources, dest_dir)
+                .conflicts(direction.into(), sources, dest_dir, Arc::clone(&work.work))
                 .await?;
             Ok(found.into_iter().map(ConflictView::from).collect())
         })
@@ -554,23 +582,17 @@ pub(crate) fn transfer(
     app: &App,
     browser: &SftpBrowser,
     direction: TransferDirection,
-    source: String,
+    sources: Vec<TransferSource>,
     dest_dir: String,
-    on_conflict: ConflictChoice,
+    interactive: bool,
 ) -> u64 {
-    let on_conflict = match on_conflict {
-        ConflictChoice::Replace => OnConflict::Replace,
-        ConflictChoice::Skip => OnConflict::Skip,
-        ConflictChoice::Newer => OnConflict::Newer,
-        ConflictChoice::KeepBoth => OnConflict::KeepBoth,
-    };
     app.transfer(
         &browser.sftp,
         Request {
             direction: direction.into(),
-            source,
+            sources: sources.into_iter().map(Source::from).collect(),
             dest_dir,
-            on_conflict,
+            interactive,
         },
     )
 }

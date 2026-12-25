@@ -11,7 +11,7 @@ use openward_app::{App, DEFAULT_SCROLLBACK, RECONNECT_ATTEMPTS};
 use openward_import::ssh_config::Warning;
 
 use super::session::{PromptAnswer, SessionEvent, TerminalSession};
-use super::sftp::{ConflictChoice, SftpBrowser, TransferDirection, TransferView};
+use super::sftp::{SftpBrowser, TransferDirection, TransferSource, TransferView};
 use super::vault::VaultError;
 use super::vault::*;
 use crate::frb_generated::StreamSink;
@@ -897,23 +897,32 @@ impl OpenWard {
         })
     }
 
-    /// Queues a copy of a file or folder over `browser`'s connection;
-    /// returns its id. It goes on if the browser closes.
+    /// Queues a copy of `sources` over `browser`'s connection, as one
+    /// transfer; returns its id, which is that of another if that one copies
+    /// them already. It goes on if the browser closes. 0 if there are none, or
+    /// the vault is locked.
     #[frb(sync)]
     pub fn transfer(
         &self,
         browser: &SftpBrowser,
         direction: TransferDirection,
-        source: String,
+        sources: Vec<TransferSource>,
         dest_dir: String,
-        on_conflict: ConflictChoice,
+        interactive: bool,
     ) -> u64 {
         let gate = self.app.security().gate();
-        if super::security::same_owner(&gate, &browser.access).is_err() {
+        if super::security::same_owner(&gate, &browser.access).is_err() || sources.is_empty() {
             return 0;
         }
         super::security::access(&gate, true, || {
-            super::sftp::transfer(&self.app, browser, direction, source, dest_dir, on_conflict)
+            super::sftp::transfer(
+                &self.app,
+                browser,
+                direction,
+                sources,
+                dest_dir,
+                interactive,
+            )
         })
         .unwrap_or_default()
     }

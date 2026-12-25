@@ -184,9 +184,10 @@ impl Sftp {
         direction: Direction,
         sources: Vec<String>,
         dest_dir: String,
+        work: Arc<Work>,
     ) -> Result<Vec<Conflict>, SftpError> {
         self.on_remote(|r| async move {
-            openward_sftp::conflicts(&r, direction, &sources, &dest_dir).await
+            openward_sftp::conflicts(&r, direction, &sources, &dest_dir, &work).await
         })
         .await
     }

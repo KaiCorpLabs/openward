@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `entries`, `transfer`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The user's home folder.
 String localHome() => RustLib.instance.api.crateApiSftpLocalHome();
@@ -68,10 +68,12 @@ abstract class SftpBrowser implements RustOpaqueInterface {
   void close();
 
   /// Which of `sources` already exist in `dest_dir` (on the other side).
+  /// Stopped, it fails: it does not know.
   Future<List<ConflictView>> conflicts({
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
+    required FileWork work,
   });
 
   /// The folder the server starts in.
@@ -340,17 +342,43 @@ enum TransferNoteKind {
   setAside,
 }
 
+/// A file or folder to copy, and what to do if there is one already.
+class TransferSource {
+  final String path;
+  final ConflictChoice onConflict;
+
+  const TransferSource({required this.path, required this.onConflict});
+
+  @override
+  int get hashCode => path.hashCode ^ onConflict.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TransferSource &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          onConflict == other.onConflict;
+}
+
 enum TransferState { queued, running, paused, failed, done, cancelled }
 
 class TransferView {
   final BigInt id;
   final TransferDirection direction;
+
+  /// Of the first thing copied, as `source`.
   final String name;
   final String source;
+
+  /// How many files and folders were chosen.
+  final int sources;
   final String destDir;
 
   /// The connection's label.
   final String host;
+
+  /// It is one folder.
   final bool isDir;
 
   /// Files in it; 0 until counted.
@@ -389,6 +417,7 @@ class TransferView {
     required this.direction,
     required this.name,
     required this.source,
+    required this.sources,
     required this.destDir,
     required this.host,
     required this.isDir,
@@ -413,6 +442,7 @@ class TransferView {
       direction.hashCode ^
       name.hashCode ^
       source.hashCode ^
+      sources.hashCode ^
       destDir.hashCode ^
       host.hashCode ^
       isDir.hashCode ^
@@ -439,6 +469,7 @@ class TransferView {
           direction == other.direction &&
           name == other.name &&
           source == other.source &&
+          sources == other.sources &&
           destDir == other.destDir &&
           host == other.host &&
           isDir == other.isDir &&

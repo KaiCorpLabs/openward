@@ -1525,12 +1525,12 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     std::fs::write(&file, vec![7u8; 5 << 20]).unwrap();
     let id = f.app.transfer(
         &sftp,
-        Request {
-            direction: Direction::Upload,
-            source: file.display().to_string(),
-            dest_dir: dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            file.display().to_string(),
+            dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     // Closed at once: the transfer still has its connection.
     let link = sftp.link();
@@ -1553,6 +1553,7 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
         Direction::Upload,
         vec![file.display().to_string()],
         dir.clone(),
+        Arc::default(),
     ))
     .unwrap();
     assert_eq!(conflicts.len(), 1);

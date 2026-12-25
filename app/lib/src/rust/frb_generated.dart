@@ -783,9 +783,9 @@ abstract class RustLibApi extends BaseApi {
     required OpenWard that,
     required SftpBrowser browser,
     required TransferDirection direction,
-    required String source,
+    required List<TransferSource> sources,
     required String destDir,
-    required ConflictChoice onConflict,
+    required bool interactive,
   });
 
   List<TransferView>? crateApiAppOpenWardTransfers({required OpenWard that});
@@ -912,6 +912,7 @@ abstract class RustLibApi extends BaseApi {
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
+    required FileWork work,
   });
 
   Future<String> crateApiSftpSftpBrowserHome({required SftpBrowser that});
@@ -6667,9 +6668,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required OpenWard that,
     required SftpBrowser browser,
     required TransferDirection direction,
-    required String source,
+    required List<TransferSource> sources,
     required String destDir,
-    required ConflictChoice onConflict,
+    required bool interactive,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -6684,9 +6685,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_transfer_direction(direction, serializer);
-          sse_encode_String(source, serializer);
+          sse_encode_list_transfer_source(sources, serializer);
           sse_encode_String(destDir, serializer);
-          sse_encode_conflict_choice(onConflict, serializer);
+          sse_encode_bool(interactive, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -6698,7 +6699,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiAppOpenWardTransferConstMeta,
-        argValues: [that, browser, direction, source, destDir, onConflict],
+        argValues: [that, browser, direction, sources, destDir, interactive],
         apiImpl: this,
       ),
     );
@@ -6711,9 +6712,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "that",
           "browser",
           "direction",
-          "source",
+          "sources",
           "destDir",
-          "onConflict",
+          "interactive",
         ],
       );
 
@@ -7778,6 +7779,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
+    required FileWork work,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -7790,6 +7792,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_transfer_direction(direction, serializer);
           sse_encode_list_String(sources, serializer);
           sse_encode_String(destDir, serializer);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+            work,
+            serializer,
+          );
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -7802,7 +7808,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_file_error,
         ),
         constMeta: kCrateApiSftpSftpBrowserConflictsConstMeta,
-        argValues: [that, direction, sources, destDir],
+        argValues: [that, direction, sources, destDir, work],
         apiImpl: this,
       ),
     );
@@ -7811,7 +7817,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSftpSftpBrowserConflictsConstMeta =>
       const TaskConstMeta(
         debugName: "SftpBrowser_conflicts",
-        argNames: ["that", "direction", "sources", "destDir"],
+        argNames: ["that", "direction", "sources", "destDir", "work"],
       );
 
   @override
@@ -11747,6 +11753,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TransferSource> dco_decode_list_transfer_source(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_transfer_source).toList();
+  }
+
+  @protected
   List<TransferView> dco_decode_list_transfer_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_transfer_view).toList();
@@ -13152,6 +13164,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TransferSource dco_decode_transfer_source(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TransferSource(
+      path: dco_decode_String(arr[0]),
+      onConflict: dco_decode_conflict_choice(arr[1]),
+    );
+  }
+
+  @protected
   TransferState dco_decode_transfer_state(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TransferState.values[raw as int];
@@ -13161,29 +13185,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TransferView dco_decode_transfer_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 20)
-      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
+    if (arr.length != 21)
+      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
     return TransferView(
       id: dco_decode_u_64(arr[0]),
       direction: dco_decode_transfer_direction(arr[1]),
       name: dco_decode_String(arr[2]),
       source: dco_decode_String(arr[3]),
-      destDir: dco_decode_String(arr[4]),
-      host: dco_decode_String(arr[5]),
-      isDir: dco_decode_bool(arr[6]),
-      files: dco_decode_u_32(arr[7]),
-      filesDone: dco_decode_u_32(arr[8]),
-      skipped: dco_decode_u_32(arr[9]),
-      uncopied: dco_decode_u_32(arr[10]),
-      uncopiedWhy: dco_decode_list_file_error(arr[11]),
-      incomplete: dco_decode_list_String(arr[12]),
-      notes: dco_decode_list_transfer_note(arr[13]),
-      total: dco_decode_i_64(arr[14]),
-      done: dco_decode_i_64(arr[15]),
-      rate: dco_decode_f_64(arr[16]),
-      state: dco_decode_transfer_state(arr[17]),
-      error: dco_decode_opt_box_autoadd_file_error(arr[18]),
-      endedAt: dco_decode_opt_box_autoadd_i_64(arr[19]),
+      sources: dco_decode_u_32(arr[4]),
+      destDir: dco_decode_String(arr[5]),
+      host: dco_decode_String(arr[6]),
+      isDir: dco_decode_bool(arr[7]),
+      files: dco_decode_u_32(arr[8]),
+      filesDone: dco_decode_u_32(arr[9]),
+      skipped: dco_decode_u_32(arr[10]),
+      uncopied: dco_decode_u_32(arr[11]),
+      uncopiedWhy: dco_decode_list_file_error(arr[12]),
+      incomplete: dco_decode_list_String(arr[13]),
+      notes: dco_decode_list_transfer_note(arr[14]),
+      total: dco_decode_i_64(arr[15]),
+      done: dco_decode_i_64(arr[16]),
+      rate: dco_decode_f_64(arr[17]),
+      state: dco_decode_transfer_state(arr[18]),
+      error: dco_decode_opt_box_autoadd_file_error(arr[19]),
+      endedAt: dco_decode_opt_box_autoadd_i_64(arr[20]),
     );
   }
 
@@ -15458,6 +15483,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TransferSource> sse_decode_list_transfer_source(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TransferSource>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_transfer_source(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<TransferView> sse_decode_list_transfer_view(
     SseDeserializer deserializer,
   ) {
@@ -17374,6 +17413,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TransferSource sse_decode_transfer_source(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_onConflict = sse_decode_conflict_choice(deserializer);
+    return TransferSource(path: var_path, onConflict: var_onConflict);
+  }
+
+  @protected
   TransferState sse_decode_transfer_state(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -17387,6 +17434,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_direction = sse_decode_transfer_direction(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_source = sse_decode_String(deserializer);
+    var var_sources = sse_decode_u_32(deserializer);
     var var_destDir = sse_decode_String(deserializer);
     var var_host = sse_decode_String(deserializer);
     var var_isDir = sse_decode_bool(deserializer);
@@ -17408,6 +17456,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       direction: var_direction,
       name: var_name,
       source: var_source,
+      sources: var_sources,
       destDir: var_destDir,
       host: var_host,
       isDir: var_isDir,
@@ -19602,6 +19651,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_transfer_source(
+    List<TransferSource> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_transfer_source(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_transfer_view(
     List<TransferView> self,
     SseSerializer serializer,
@@ -21247,6 +21308,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_transfer_source(
+    TransferSource self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_conflict_choice(self.onConflict, serializer);
+  }
+
+  @protected
   void sse_encode_transfer_state(TransferState self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -21259,6 +21330,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_transfer_direction(self.direction, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.source, serializer);
+    sse_encode_u_32(self.sources, serializer);
     sse_encode_String(self.destDir, serializer);
     sse_encode_String(self.host, serializer);
     sse_encode_bool(self.isDir, serializer);
@@ -22474,21 +22546,23 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     scrollback: scrollback,
   );
 
-  /// Queues a copy of a file or folder over `browser`'s connection;
-  /// returns its id. It goes on if the browser closes.
+  /// Queues a copy of `sources` over `browser`'s connection, as one
+  /// transfer; returns its id, which is that of another if that one copies
+  /// them already. It goes on if the browser closes. 0 if there are none, or
+  /// the vault is locked.
   BigInt transfer({
     required SftpBrowser browser,
     required TransferDirection direction,
-    required String source,
+    required List<TransferSource> sources,
     required String destDir,
-    required ConflictChoice onConflict,
+    required bool interactive,
   }) => RustLib.instance.api.crateApiAppOpenWardTransfer(
     that: this,
     browser: browser,
     direction: direction,
-    source: source,
+    sources: sources,
     destDir: destDir,
-    onConflict: onConflict,
+    interactive: interactive,
   );
 
   /// Every transfer, oldest first, with its progress now. `None` while
@@ -22737,15 +22811,18 @@ class SftpBrowserImpl extends RustOpaque implements SftpBrowser {
   void close() => RustLib.instance.api.crateApiSftpSftpBrowserClose(that: this);
 
   /// Which of `sources` already exist in `dest_dir` (on the other side).
+  /// Stopped, it fails: it does not know.
   Future<List<ConflictView>> conflicts({
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
+    required FileWork work,
   }) => RustLib.instance.api.crateApiSftpSftpBrowserConflicts(
     that: this,
     direction: direction,
     sources: sources,
     destDir: destDir,
+    work: work,
   );
 
   /// The folder the server starts in.

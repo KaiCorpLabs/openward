@@ -873,17 +873,18 @@ impl Remote {
         Ok(Entry::remote(file_name(path).to_owned(), "", &attrs.attrs))
     }
 
-    /// Opens `path` for writing, created with `mode` if new; `truncate`
-    /// empties it, otherwise writing goes on from an offset.
+    /// Opens `path` for writing. `truncate` empties it, and creates it with
+    /// `mode` if new; otherwise writing goes on from an offset, and it has to
+    /// be there: made now, it would have a hole up to that offset.
     pub(crate) async fn open_write(
         &self,
         path: &str,
         truncate: bool,
         mode: Option<u32>,
     ) -> Result<Open> {
-        let mut flags = OpenFlags::WRITE | OpenFlags::CREATE;
+        let mut flags = OpenFlags::WRITE;
         if truncate {
-            flags |= OpenFlags::TRUNCATE;
+            flags |= OpenFlags::CREATE | OpenFlags::TRUNCATE;
         }
         let attrs = FileAttributes {
             permissions: mode.map(|m| m & 0o7777),
