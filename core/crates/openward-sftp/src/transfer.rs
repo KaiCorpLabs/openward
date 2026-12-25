@@ -4,10 +4,14 @@
 //! the browser asks ([`Link::set_kept`]).
 //!
 //! What was chosen is one job, however much it is, with its own answer for
-//! each thing that was there already. Asked for again while it waits or runs,
-//! it is not copied twice ([`Transfers::add`]). Whatever was asked for, no two
-//! jobs write one file at once: the second waits, and then looks again at what
-//! is there. Nor does one go on from a part that another is deleting.
+//! each thing that was there already. Asked for again while it waits, it is
+//! not copied twice ([`Transfers::add`]); once its job has looked at what it
+//! copies, it is, as it may have changed since. Whatever was asked for, no two
+//! jobs write one file at once, be it the same version of it or not: the
+//! second waits, and then looks again at what is there. Of two that copy
+//! something to the same place, what was asked for last is what stays, in
+//! whichever order they get to it. Nor does one go on from a part that another
+//! is deleting.
 //!
 //! A file is written under a `.part` name ([`part_path`]) and renamed when its
 //! size checks out, so the real name never holds half a file. A job that stops
@@ -302,7 +306,8 @@ async fn send(
     Ok(size)
 }
 
-/// The `.part` being written, to delete when the job is cancelled.
+/// A file being written: the `.part`, to delete when the job is cancelled, or
+/// the one it becomes.
 #[derive(Clone)]
 enum Part {
     Remote {
@@ -328,10 +333,25 @@ impl Part {
     /// `theirs`. A folder and a file of it copied alone to where the folder
     /// has it do not have it at the same place below each.
     fn same(&self, side: Side<'_>, other: &Self, theirs: Side<'_>) -> bool {
-        let whole = |side: Side<'_>, part: &Path| Path::new(side.dest_dir).join(part);
         match (self, other) {
-            (Self::Local(a), Self::Local(b)) => whole(side, a) == whole(theirs, b),
+            (Self::Local(_), Self::Local(_)) => self.whole(side) == other.whole(theirs),
             _ => self.is(other) && Arc::ptr_eq(side.link, theirs.link),
+        }
+    }
+
+    /// Its whole path, in the server or here, for a job at `side`.
+    fn whole(&self, side: Side<'_>) -> PathBuf {
+        match self {
+            Self::Remote { path, .. } => PathBuf::from(path),
+            Self::Local(path) => Path::new(side.dest_dir).join(path),
+        }
+    }
+
+    /// The server's file at `path`, which is no part.
+    fn there(path: &str) -> Self {
+        Self::Remote {
+            path: path.to_owned(),
+            confirmed: Arc::default(),
         }
     }
 }
@@ -375,9 +395,16 @@ struct Job {
     /// The server's files being written over where they are, by item: from
     /// before they are emptied until they are whole.
     over: BTreeMap<usize, String>,
-    /// What each item being copied by this run is writing: no other job
-    /// writes there meanwhile.
-    writing: BTreeMap<usize, Part>,
+    /// What each item being copied by this run is writing: its part, if it
+    /// has one, and last the file it will be. No other job writes any of them
+    /// meanwhile.
+    writing: BTreeMap<usize, Vec<Part>>,
+    /// When each source was asked for, by the queue's own count: again, if
+    /// it was asked for twice before it began.
+    asked: Vec<u64>,
+    /// Files that other jobs have put where this one may still copy to, and
+    /// when those were asked for.
+    outdone: HashMap<PathBuf, u64>,
     directories: Arc<Directories>,
     task: Option<JoinHandle<()>>,
     sample: Option<(Instant, u64)>,
@@ -432,9 +459,9 @@ impl Transfers {
         }
     }
 
-    /// Queues a copy; it starts when there is room. One that another job is
-    /// doing already is not done twice: it returns that job's id, which goes
-    /// on if it had stopped.
+    /// Queues a copy; it starts when there is room. One that another job has
+    /// yet to begin is not done twice: it returns that job's id, which goes on
+    /// if it had stopped.
     pub fn add(&self, link: Arc<Link>, mut request: Request) -> u64 {
         let direction = request.direction;
         let mut paths = HashSet::new();
@@ -447,14 +474,11 @@ impl Transfers {
             }
         }
         let mut jobs = lock(&self.inner.jobs);
-        let id = match already(&mut jobs, &link, &mut request) {
-            Some(id) => id,
-            None => {
-                let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
-                jobs.push(Job::new(id, link, request));
-                id
-            }
-        };
+        let new = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let id = already(&mut jobs, &link, &mut request, new).unwrap_or_else(|| {
+            jobs.push(Job::new(new, link, request));
+            new
+        });
         drop(jobs);
         pump(&self.inner);
         id
@@ -700,6 +724,8 @@ impl Job {
             inherited: Vec::new(),
             over: BTreeMap::new(),
             writing: BTreeMap::new(),
+            asked: vec![id; request.sources.len()],
+            outdone: HashMap::new(),
             directories: Arc::new(Directories::default()),
             task: None,
             sample: None,
@@ -748,21 +774,27 @@ impl Job {
         i < self.next || self.ahead.contains(&i)
     }
 
-    /// The sources it has something of left to copy.
-    fn pending(&self) -> HashSet<&Source> {
-        let sources = &self.request.sources;
-        let Some(items) = &self.items else {
-            return sources.iter().collect();
-        };
-        (items.iter().enumerate())
-            .filter(|&(i, _)| !self.finished(i))
-            .map(|(_, item)| &sources[item.top])
-            .collect()
+    /// Whether it has yet to look at what it copies: whatever that is by then
+    /// is what it will copy.
+    fn untouched(&self) -> bool {
+        self.items.is_none() && self.local_ids.iter().all(Option::is_none)
     }
 
     /// Whether it has something left to copy of the source at `path`.
     fn wants(&self, path: &str) -> bool {
-        self.pending().iter().any(|source| source.path == path)
+        let sources = &self.request.sources;
+        match &self.items {
+            None => sources.iter().any(|source| source.path == path),
+            Some(items) => (items.iter().enumerate())
+                .any(|(i, item)| sources[item.top].path == path && !self.finished(i)),
+        }
+    }
+
+    /// Whether another job has put at `dest` something that was asked for
+    /// after source `top` of this one.
+    fn is_outdone(&self, top: usize, dest: &Part) -> bool {
+        !self.outdone.is_empty()
+            && (self.outdone.get(&dest.whole(self.side()))).is_some_and(|by| *by > self.asked[top])
     }
 
     /// Where the source of item `i` is.
@@ -804,9 +836,11 @@ impl Job {
 }
 
 /// The job that copies all of `request`, if one does. Takes from it the
-/// sources that one waiting or running will copy, with the same conflict
-/// choice: asked for twice in a row, nothing is copied twice.
-fn already(jobs: &mut [Job], link: &Arc<Link>, request: &mut Request) -> Option<u64> {
+/// sources that one waiting will copy, with the same conflict choice: asked
+/// for twice in a row, nothing is copied twice. Only one that has not looked
+/// at them yet: what it has seen may have changed, and be asked for again
+/// because of that. `asked` is when.
+fn already(jobs: &mut [Job], link: &Arc<Link>, request: &mut Request, asked: u64) -> Option<u64> {
     if request.interactive {
         return None;
     }
@@ -814,30 +848,44 @@ fn already(jobs: &mut [Job], link: &Arc<Link>, request: &mut Request) -> Option<
     let sources = &mut request.sources;
     let alike = |j: &Job| {
         let theirs = &j.request;
-        Arc::ptr_eq(&j.link, link)
+        j.untouched()
+            && Arc::ptr_eq(&j.link, link)
             && (theirs.direction, &theirs.dest_dir) == (direction, dest_dir)
             && !theirs.interactive
     };
-    // One that stopped before finishing anything goes on for both. What
-    // another had finished it would not copy again, and it may have changed.
+    // One that stopped before it began goes on for both.
     let stopped = jobs.iter_mut().find(|j| {
         matches!(j.view.state, JobState::Paused | JobState::Failed)
-            && (j.next, j.ahead.len()) == (0, 0)
             && alike(j)
             && j.request.sources == *sources
     });
     if let Some(j) = stopped {
+        j.asked.fill(asked);
         j.queue_again();
         return Some(j.view.id);
     }
     let mut doing = None;
-    for j in jobs.iter() {
-        if matches!(j.view.state, JobState::Queued | JobState::Running) && alike(j) {
-            let (pending, before) = (j.pending(), sources.len());
-            sources.retain(|s| !pending.contains(s));
-            if sources.len() < before {
-                doing = Some(j.view.id);
+    for j in jobs.iter_mut() {
+        if j.view.state != JobState::Queued || !alike(j) {
+            continue;
+        }
+        let theirs: HashMap<&Source, usize> = (j
+            .request
+            .sources
+            .iter()
+            .enumerate()
+            .map(|(top, s)| (s, top)))
+        .collect();
+        let before = sources.len();
+        sources.retain(|source| match theirs.get(source) {
+            Some(&top) => {
+                j.asked[top] = asked;
+                false
             }
+            None => true,
+        });
+        if sources.len() < before {
+            doing = Some(j.view.id);
         }
     }
     doing.filter(|_| sources.is_empty())
@@ -951,15 +999,18 @@ impl Drop for Doom {
     }
 }
 
-/// Whether another job is writing `part` now, or it is being deleted.
-fn busy(inner: &Inner, jobs: &[Job], id: u64, part: &Part) -> bool {
+/// Whether another job is writing one of `parts` now, or it is being deleted.
+fn busy(inner: &Inner, jobs: &[Job], id: u64, parts: &[Part]) -> bool {
     let Some(job) = jobs.iter().find(|j| j.view.id == id) else {
         return false;
+    };
+    let among = |theirs: &Part, side: Side<'_>| {
+        (parts.iter()).any(|part| part.same(job.side(), theirs, side))
     };
     let written = jobs.iter().any(|other| {
         other.view.id != id
             && other.view.state == JobState::Running
-            && (other.writing.values()).any(|p| part.same(job.side(), p, other.side()))
+            && (other.writing.values().flatten()).any(|theirs| among(theirs, other.side()))
     });
     written
         || lock(&inner.doomed).values().any(|doomed| {
@@ -967,8 +1018,39 @@ fn busy(inner: &Inner, jobs: &[Job], id: u64, part: &Part) -> bool {
                 link: &doomed.link,
                 dest_dir: &doomed.dest_dir,
             };
-            part.same(job.side(), &doomed.part, side)
+            among(&doomed.part, side)
         })
+}
+
+/// Tells the jobs that may still copy something to where job `id` has just put
+/// item `i` that they were asked for before it. It still holds the place: who
+/// waits for it knows this by the time it is free.
+fn outdo(inner: &Inner, id: u64, i: usize) {
+    let mut jobs = lock(&inner.jobs);
+    let Some(at) = jobs.iter().position(|j| j.view.id == id) else {
+        return;
+    };
+    let ours = &jobs[at];
+    let top = ours.items.as_ref().map_or(0, |items| items[i].top);
+    let Some(place) = ours.writing.get(&i).and_then(|places| places.last()) else {
+        return;
+    };
+    let (place, asked) = (place.whole(ours.side()), ours.asked[top]);
+    let (link, direction) = (Arc::clone(&ours.link), ours.request.direction);
+    // A link took it out of the folder: it may be anybody's.
+    let away = !place.starts_with(&ours.request.dest_dir);
+    for other in jobs.iter_mut() {
+        // The number of a job is when its first source was asked for.
+        if other.view.id < asked
+            && other.view.id != id
+            && !other.view.state.finished()
+            && other.request.direction == direction
+            && (direction == Direction::Download || Arc::ptr_eq(&other.link, &link))
+            && (away || place.starts_with(&other.request.dest_dir))
+        {
+            other.outdone.insert(place.clone(), asked);
+        }
+    }
 }
 
 /// What it takes to hold a job's file or folder here, the first time or
@@ -1320,8 +1402,9 @@ enum Fault {
     Item(Error),
     /// The job's.
     Job(Error),
-    /// Another job is writing this: it starts again once that one is done.
-    Busy(Part),
+    /// Another job is writing one of these, or has just put something there
+    /// that was asked for later: it starts again once that one is done.
+    Busy(Vec<Part>),
 }
 
 impl From<Error> for Fault {
@@ -1464,9 +1547,9 @@ impl JobRun<'_> {
                 }
                 Err(Fault::Item(e) | Fault::Job(e)) => return Err(e),
                 // What it asked of what is there may be true no more.
-                Err(Fault::Busy(part)) => {
+                Err(Fault::Busy(places)) => {
                     with_job(self.inner, self.id, |j| j.writing.remove(&i));
-                    while busy(self.inner, &lock(&self.inner.jobs), self.id, &part) {
+                    while busy(self.inner, &lock(&self.inner.jobs), self.id, &places) {
                         tokio::time::sleep(BUSY_WAIT).await;
                     }
                 }
@@ -1511,6 +1594,10 @@ impl JobRun<'_> {
     fn count<'a>(&self, i: usize, items: &'a [Item], done: Done, flow: &mut Flow<'a>) {
         let item = &items[i];
         let copied = matches!(done, Done::Copied { .. });
+        // One that keeps both took a name that nobody was to write.
+        if copied && !self.keeps_both(item) {
+            outdo(self.inner, self.id, i);
+        }
         let there = match &done {
             Done::Copied { there, .. } => there.clone(),
             _ => None,
@@ -1567,7 +1654,11 @@ impl JobRun<'_> {
                     j.view.files_done += 1;
                     notes.into_iter().for_each(|n| j.view.note(n));
                 }
-                Done::Skipped => j.view.skipped += 1,
+                Done::Skipped => {
+                    // What another job put there is whole.
+                    j.over.remove(&i);
+                    j.view.skipped += 1;
+                }
                 Done::Dir { note, .. } => note.into_iter().for_each(|n| j.view.note(n)),
                 Done::LeftOut(why) | Done::Gone(why) => j.view.leave_out(why),
             }
@@ -1595,15 +1686,19 @@ impl JobRun<'_> {
     /// Notes the `.part` item `i` is about to write, for a cancel to
     /// delete. Returns the one an earlier run of the job wrote, if it is the
     /// same; one of what the source was then is deleted. Fails if another job
-    /// is writing it, and if this one stopped meanwhile: no part is made that
-    /// a cancel did not see.
+    /// is writing it, or `dest`, the file it will be; and if this one stopped
+    /// meanwhile: no part is made that a cancel did not see. `outdone` is what
+    /// [`is_outdone`](Self::is_outdone) said before looking at what is there.
     async fn hold(
         &self,
         i: usize,
         part: Part,
+        dest: Part,
+        outdone: bool,
         local: &LocalRoot,
     ) -> std::result::Result<Option<Part>, Fault> {
-        let (source, before) = self.write(i, &part, |j| {
+        let places = vec![part.clone(), dest];
+        let (source, before) = self.write(i, places, outdone, |j| {
             (j.source_of(i).to_owned(), j.parts.insert(i, part.clone()))
         })?;
         match before {
@@ -1619,23 +1714,36 @@ impl JobRun<'_> {
         }
     }
 
-    /// Notes, with `note`, that item `i` is about to write `part`, if no other
-    /// job is and this one goes on.
+    /// Notes, with `note`, that item `i` is about to write `places`, the last
+    /// of them being where it ends, if no other job is and this one goes on.
     fn write<T>(
         &self,
         i: usize,
-        part: &Part,
+        places: Vec<Part>,
+        outdone: bool,
         note: impl FnOnce(&mut Job) -> T,
     ) -> std::result::Result<T, Fault> {
         let mut jobs = lock(&self.inner.jobs);
-        if busy(self.inner, &jobs, self.id, part) {
-            return Err(Fault::Busy(part.clone()));
+        if busy(self.inner, &jobs, self.id, &places) {
+            return Err(Fault::Busy(places));
         }
         let job = (jobs.iter_mut())
             .find(|j| j.view.id == self.id && j.view.state == JobState::Running)
             .ok_or_else(stopped)?;
-        job.writing.insert(i, part.clone());
+        let top = job.items.as_ref().map_or(0, |items| items[i].top);
+        // Since it was looked at.
+        if !outdone && (places.last()).is_some_and(|dest| job.is_outdone(top, dest)) {
+            return Err(Fault::Busy(places));
+        }
+        job.writing.insert(i, places);
         Ok(note(job))
+    }
+
+    /// Whether another job has put at `dest` something that was asked for
+    /// after `item`. To ask before looking at what is there: if something
+    /// is, it stays.
+    fn is_outdone(&self, item: &Item, dest: &Part) -> bool {
+        with_job(self.inner, self.id, |j| j.is_outdone(item.top, dest)) == Some(true)
     }
 
     /// Whether `item` is a file with a name that was free when it was chosen,
@@ -1724,11 +1832,11 @@ impl JobRun<'_> {
     /// Notes that item `i` is about to be written over `dest` where it is;
     /// whether an earlier run had begun to. Fails as [`hold`](Self::hold).
     fn hold_over(&self, i: usize, dest: &str) -> std::result::Result<bool, Fault> {
-        let place = Part::Remote {
-            path: dest.to_owned(),
-            confirmed: Arc::default(),
-        };
-        self.write(i, &place, |j| j.over.insert(i, dest.to_owned()).is_some())
+        // It holds it already, for the part it was going to be.
+        let place = vec![Part::there(dest)];
+        self.write(i, place, true, |j| {
+            j.over.insert(i, dest.to_owned()).is_some()
+        })
     }
 }
 
@@ -1892,6 +2000,16 @@ impl JobRun<'_> {
                 .map_err(to_dest)?;
             return self.merged(item, made, dest.to_owned());
         }
+        // What is there stays, if it was asked for later. Seen first of all:
+        // what this one copied may be there no more.
+        let mut outdone = self.is_outdone(item, &Part::there(dest));
+        if outdone && !self.keeps_both(item) {
+            let there = remote.lstat(dest).await.map_err(to_dest)?;
+            if there.is_some() {
+                return Ok(Done::Skipped);
+            }
+        }
+        let fresh = fresh && !outdone;
         // The validated source handle is acquired before any remote write or
         // truncation, including the ownership-preserving fallback.
         let (file, source) = local.open_source(src).map_err(Fault::source)?;
@@ -1933,6 +2051,10 @@ impl JobRun<'_> {
             // A link stays a link: what is replaced is the file it leads to.
             if link && existing.is_some() {
                 dest = remote.realpath(&dest).await?;
+                outdone = self.is_outdone(item, &Part::there(&dest));
+                if outdone {
+                    return Ok(Done::Skipped);
+                }
                 let part = remote.lstat(&part_of(&dest, &source)).await;
                 had = part.map_err(to_dest)?;
             }
@@ -1945,7 +2067,8 @@ impl JobRun<'_> {
             path: part.clone(),
             confirmed: Arc::clone(&confirmed),
         };
-        let before = self.hold(i, ours, local).await?;
+        let place = Part::there(&dest);
+        let before = self.hold(i, ours, place, outdone, local).await?;
         let mut offset = had.map_or(0, |had| match &before {
             // Unless the server lost it since.
             Some(Part::Remote { confirmed, .. }) => confirmed.load(Ordering::Relaxed).min(had),
@@ -2087,6 +2210,8 @@ impl JobRun<'_> {
                 .and_then(|e| e.ok_or_else(|| Error::NotFound(src.to_owned())))
                 .map_err(Fault::source)
         };
+        let place = Part::Local(dest.to_owned());
+        let outdone = self.is_outdone(item, &place);
         let existing = download_existing(local, dest, on_conflict, item.dir).map_err(to_dest)?;
         if item.dir {
             let source = source().await?;
@@ -2106,6 +2231,10 @@ impl JobRun<'_> {
             return self.merged(item, made, local.display(dest).display().to_string());
         }
         let existing = existing.filter(|_| !self.keeps_both(item));
+        // It was asked for later.
+        if outdone && existing.is_some() {
+            return Ok(Done::Skipped);
+        }
         let shown = |dest: &Path| local.display(dest).display().to_string();
         if let Some(there) = &existing
             && on_conflict == OnConflict::Unasked
@@ -2166,7 +2295,7 @@ impl JobRun<'_> {
             progress: self.progress,
             pace: self.pace,
         };
-        (self.hold(i, Part::Local(part.clone()), local)).await?;
+        (self.hold(i, Part::Local(part.clone()), place, outdone, local)).await?;
         let got = (self.download_part(local, &copying, &part, current.mode, size)).await;
         let (file, size, mut kept) = got.map_err(to_dest)?;
         // What the disk does not take of them is no reason to have no copy.
@@ -3025,13 +3154,16 @@ mod tests {
         use OnConflict::{Replace, Skip};
         let t = Transfers::new(Handle::current());
         let link = Link::new("not connected yet");
-        // Nothing of this waits, so no job gets to run.
+        // Nothing of this waits, so no job gets to run. These two have the
+        // places of their server.
         let add = |paths: &[&str], on| t.add(Arc::clone(&link), upload(paths, on));
+        let begun = add(&["/a"], Replace);
+        assert_ne!(add(&["/a"], Replace), begun, "it may have changed since");
         let first = add(&["/a", "/b"], Replace);
         assert_eq!(add(&["/a", "/b"], Replace), first);
         assert_eq!(add(&["/b"], Replace), first, "it copies it too");
-        assert_eq!(t.jobs().len(), 1);
-        // Only what nobody is copying.
+        assert_eq!(t.jobs().len(), 3);
+        // Only what nobody is going to copy.
         let rest = add(&["/b", "/c", "/c"], Replace);
         let view = |id| t.jobs().into_iter().find(|j| j.id == id).unwrap();
         let rest = view(rest);
@@ -3041,27 +3173,22 @@ mod tests {
         assert_ne!(skip, first);
         let elsewhere = Link::new("not connected yet");
         assert_ne!(t.add(elsewhere, upload(&["/a", "/b"], Replace)), first);
-        // Stopped before it finished anything, it goes on.
+        // Stopped before it began, it goes on.
         for state in [JobState::Paused, JobState::Failed] {
             with_job(&t.inner, first, |j| j.view.state = state);
             assert_eq!(add(&["/a", "/b"], Replace), first);
             assert_ne!(view(first).state, state);
         }
-        // It copied one, which may have changed since.
-        with_job(&t.inner, first, |j| {
-            j.view.state = JobState::Failed;
-            j.next = 1;
-        });
-        let again = add(&["/a", "/b"], Replace);
-        assert_ne!(again, first);
-        with_job(&t.inner, again, |j| {
-            let item = |top| Item { top, ..item(None) };
-            j.view.state = JobState::Running;
-            j.items = Some(Arc::new(vec![item(0), item(1)]));
-            j.next = 1;
-        });
-        assert_eq!(add(&["/b"], Replace), again);
-        assert_eq!(view(add(&["/a", "/b"], Replace)).source, "/a");
+        // It had looked at them, though it had copied neither.
+        for state in [JobState::Failed, JobState::Queued] {
+            with_job(&t.inner, first, |j| {
+                j.view.state = state;
+                j.items = Some(Arc::new(vec![item(None)]));
+            });
+            let again = add(&["/a", "/b"], Replace);
+            assert_ne!(again, first);
+            t.remove(again);
+        }
         // Who edits a file waits for its last version.
         let edit = || Request {
             interactive: true,
