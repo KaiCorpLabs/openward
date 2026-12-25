@@ -2130,8 +2130,10 @@ fn same_path(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// `path` in lower case, to find it by where case tells none apart.
+/// `path` in lower case, to find it by where case tells none apart. On Windows
+/// `/` separates as `\` does: each path is written again one way.
 fn folded(path: &Path) -> String {
+    let path: PathBuf = path.components().collect();
     path.to_string_lossy().to_lowercase()
 }
 
