@@ -3,45 +3,67 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../import/programs.dart' show withProgress;
 import '../l10n/l10n.dart';
 import '../src/rust/api/vault.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
 /// Shows what `~/.ssh/config` has, lets the user pick, imports that, and
-/// says what did not carry over.
-Future<void> importSshConfig(BuildContext context, WidgetRef ref) async {
+/// says what did not carry over. With `previews`, what it has is known.
+Future<void> importSshConfig(
+  BuildContext context,
+  WidgetRef ref, {
+  List<ImportPreview>? previews,
+}) async {
   final l = context.l10n;
   final app = ref.read(openWardProvider);
   final file = ref.read(sshConfigFileProvider);
-  final previews = await app.previewSshConfig(file: file);
+  // Where to say that it failed, also if this page is gone by then.
+  final messenger = ScaffoldMessenger.of(context);
+  void failed(Object e) =>
+      showErrorNotice(messenger, l.importFailed(errorReason(l, e)), e);
+  final List<ImportPreview> found;
+  try {
+    found =
+        previews ??
+        await withProgress(
+          context,
+          l.readingFile,
+          app.previewSshConfig(file: file),
+        );
+  } catch (e) {
+    return failed(e);
+  }
   if (!context.mounted) return;
   final only = await showDialog<List<String>>(
     context: context,
-    builder: (context) => _PickDialog(previews: previews),
+    builder: (context) => _PickDialog(previews: found),
   );
   if (only == null || only.isEmpty || !context.mounted) return;
   final ImportReport report;
   try {
-    report = await app.importSshConfig(file: file, only: only);
+    report = await withProgress(
+      context,
+      l.importingNow,
+      app.importSshConfig(file: file, only: only),
+    );
   } catch (e) {
-    if (context.mounted) {
-      showErrorNotice(
-        ScaffoldMessenger.of(context),
-        l.importFailed(errorReason(l, e)),
-        e,
-      );
-    }
-    return;
+    return failed(e);
   }
   if (!context.mounted) return;
   await showImportReport(context, report);
 }
 
-/// What came in; a dialog only when something did not.
+/// Whether there is more to say than how many came in.
+bool reportNeedsLook(ImportReport r) =>
+    r.warnings.isNotEmpty || r.agentForwards > 0;
+
+/// What came in; a dialog only when something did not, or lets a server use
+/// the user's keys.
 Future<void> showImportReport(BuildContext context, ImportReport report) {
   final l = context.l10n;
-  if (report.warnings.isEmpty) {
+  if (!reportNeedsLook(report)) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(reportSummary(l, report))));
     return Future.value();
@@ -274,6 +296,14 @@ class _ImportPickerState extends State<ImportPicker> {
                 style: monoStyle(context),
               ),
             ),
+            if (p.agentForward && !p.existing)
+              Padding(
+                padding: const EdgeInsets.only(left: OwSpace.s4),
+                child: Text(
+                  l.forwardsAgent,
+                  style: TextStyle(fontSize: OwText.small, color: c.warn),
+                ),
+              ),
             if (note != null)
               Padding(
                 padding: const EdgeInsets.only(left: OwSpace.s4),
@@ -372,24 +402,34 @@ class _ReportDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(reportSummary(l, report)),
-            const SizedBox(height: 16),
-            Text(l.reportNotEverything, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final w in report.warnings)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: OwSpace.s3),
-                      child: Text(
-                        '• ${_warning(l, w)}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                ],
+            if (report.agentForwards > 0) ...[
+              const SizedBox(height: 16),
+              Callout(
+                tone: Tone.warn,
+                padding: const EdgeInsets.all(OwSpace.s6),
+                child: Text(l.reportAgentForwards(report.agentForwards)),
               ),
-            ),
+            ],
+            if (report.warnings.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(l.reportNotEverything, style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final w in report.warnings)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: OwSpace.s3),
+                        child: Text(
+                          '• ${_warning(l, w)}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),

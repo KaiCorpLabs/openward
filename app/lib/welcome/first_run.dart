@@ -74,7 +74,7 @@ class _FirstRunState extends ConsumerState<FirstRun> {
       final report = await ref
           .read(openWardProvider)
           .importSshConfig(file: ref.read(sshConfigFileProvider), only: _only);
-      if (mounted && report.warnings.isNotEmpty) {
+      if (mounted && reportNeedsLook(report)) {
         await showImportReport(context, report);
       }
     } catch (e) {
