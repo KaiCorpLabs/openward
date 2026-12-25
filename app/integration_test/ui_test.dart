@@ -3364,7 +3364,7 @@ Host db
       await _shot(tester, '20-sftp-conflict');
       await tester.tap(find.widgetWithText(OutlinedButton, 'Mantener los dos'));
       await tester.pump();
-      await tester.tap(find.text('Seguir'));
+      await tester.tap(find.byKey(const ValueKey('conflict.go')));
       await _until(
         tester,
         () => names(c.remote).contains('hola (1).txt'),

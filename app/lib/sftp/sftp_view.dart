@@ -414,20 +414,30 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final destDir = to ?? dest.path;
     if (destDir.isEmpty || paths.isEmpty) return;
     final where = source == Side.local ? _c.label : l.thisComputer;
-    await _run(
+    var left = 0;
+    final ok = await _run(
       () => _c.copy(
         source,
         paths,
         destDir,
-        ask: (conflicts) => askConflicts(
-          context,
-          conflicts: conflicts,
-          total: paths.length,
-          where: where,
-          dest: destDir,
-        ),
+        ask: (conflicts) async {
+          if (!mounted) return null;
+          final answer = await askConflicts(
+            context,
+            conflicts: conflicts,
+            total: paths.length,
+            where: where,
+            dest: destDir,
+          );
+          if (answer != null) {
+            left = conflicts.where((v) => leavesOut(answer[v.source])).length;
+          }
+          return answer;
+        },
       ),
     );
+    // The queue only tells of what is copied.
+    if (ok && left > 0) _show(l.conflictSkipped(left, where));
   }
 
   /// Brings a remote file here and opens it with this computer's app for

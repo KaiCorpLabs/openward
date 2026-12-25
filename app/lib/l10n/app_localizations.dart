@@ -1064,6 +1064,12 @@ abstract class AppLocalizations {
   /// **'. Elige qué hacer con cada uno:'**
   String get conflictChoose;
 
+  /// No description provided for @conflictCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, other{Copiar {count}}}'**
+  String conflictCopy(int count);
+
   /// No description provided for @conflictFile.
   ///
   /// In es, this message translates to:
@@ -1088,6 +1094,12 @@ abstract class AppLocalizations {
   /// **'las dos carpetas se juntan'**
   String get conflictMerge;
 
+  /// No description provided for @conflictReplace.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, other{Reemplazar {count}}}'**
+  String conflictReplace(int count);
+
   /// No description provided for @conflictRest.
   ///
   /// In es, this message translates to:
@@ -1099,6 +1111,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'igual tamaño y fecha'**
   String get conflictSame;
+
+  /// No description provided for @conflictSkip.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Saltar, no copiarlo} other{Saltar los {count}}}'**
+  String conflictSkip(int count);
+
+  /// No description provided for @conflictSkipped.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 sin copiar: ya estaba en {where}.} other{{count} sin copiar: ya estaban en {where}.}}'**
+  String conflictSkipped(int count, String where);
+
+  /// No description provided for @conflictAndSkip.
+  ///
+  /// In es, this message translates to:
+  /// **'{action} y saltar {count}'**
+  String conflictAndSkip(String action, int count);
 
   /// No description provided for @conflictTheirs.
   ///
@@ -1201,12 +1231,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Se perdió la conexión con {host}'**
   String connectionLostTitle(String host);
-
-  /// No description provided for @continueAction.
-  ///
-  /// In es, this message translates to:
-  /// **'Seguir'**
-  String get continueAction;
 
   /// No description provided for @continueLabel.
   ///

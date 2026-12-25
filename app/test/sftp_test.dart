@@ -537,6 +537,24 @@ void main() {
     expect(formatDate(es, null), '');
   });
 
+  test('the button of the conflicts says what it does', () {
+    const replace = ConflictChoice.replace, skip = ConflictChoice.skip;
+    const newer = ConflictChoice.newer, both = ConflictChoice.keepBoth;
+    for (final (choices, inSpanish, inEnglish) in [
+      ([skip], 'Saltar, no copiarlo', 'Skip, do not copy it'),
+      ([skip, skip, skip], 'Saltar los 3', 'Skip all 3'),
+      ([replace], 'Reemplazar 1', 'Replace 1'),
+      ([replace, replace], 'Reemplazar 2', 'Replace 2'),
+      ([newer], 'Copiar 1', 'Copy 1'),
+      ([both, replace], 'Copiar 2', 'Copy 2'),
+      ([replace, skip, skip], 'Reemplazar 1 y saltar 2', 'Replace 1, skip 2'),
+      ([both, newer, skip], 'Copiar 2 y saltar 1', 'Copy 2, skip 1'),
+    ]) {
+      expect(conflictAction(es, choices), inSpanish);
+      expect(conflictAction(en, choices), inEnglish);
+    }
+  });
+
   test('conflicts suggest replacing only what is older', () {
     ConflictView c(FileEntry ours, FileEntry theirs) =>
         ConflictView(source: '/x', ours: ours, theirs: theirs);

@@ -649,6 +649,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conflictChoose => '. Choose what to do with each:';
 
   @override
+  String conflictCopy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copy $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get conflictFile => 'File';
 
   @override
@@ -659,6 +669,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get conflictMerge => 'the folders are merged';
+
+  @override
+  String conflictReplace(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Replace $count',
+    );
+    return '$_temp0';
+  }
 
   @override
   String conflictRest(int count) {
@@ -673,6 +693,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get conflictSame => 'same size and date';
+
+  @override
+  String conflictSkip(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Skip all $count',
+      one: 'Skip, do not copy it',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String conflictSkipped(int count, String where) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count not copied: they were already on $where.',
+      one: '1 not copied: it was already on $where.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String conflictAndSkip(String action, int count) {
+    return '$action, skip $count';
+  }
 
   @override
   String conflictTheirs(String where) {
@@ -749,9 +796,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String connectionLostTitle(String host) {
     return 'The connection to $host was lost';
   }
-
-  @override
-  String get continueAction => 'Continue';
 
   @override
   String get continueLabel => 'Continue';

@@ -52,6 +52,17 @@ ConflictChoice suggestedChoice(ConflictView c) {
   return ConflictChoice.skip;
 }
 
+/// What the question's button will do with these choices: how many it
+/// copies, and how many it leaves, which may be all.
+String conflictAction(AppLocalizations l, Iterable<ConflictChoice> choices) {
+  final skip = choices.where((c) => c == ConflictChoice.skip).length;
+  final go = choices.length - skip;
+  if (go == 0) return l.conflictSkip(skip);
+  final replaced = choices.where((c) => c == ConflictChoice.replace).length;
+  final action = replaced == go ? l.conflictReplace(go) : l.conflictCopy(go);
+  return skip == 0 ? action : l.conflictAndSkip(action, skip);
+}
+
 class _ConflictDialog extends StatefulWidget {
   const _ConflictDialog({
     required this.conflicts,
@@ -317,14 +328,17 @@ class _ConflictDialogState extends State<_ConflictDialog> {
         ),
       ),
       actions: [
-        OutlinedButton(
-          // Only these are left out; the rest are copied.
-          onPressed: () => Navigator.pop(context, <String, ConflictChoice>{}),
-          child: Text(l.cancelThese(widget.conflicts.length)),
-        ),
+        // With all of them skipped the other one does this already.
+        if (_choices.values.any((c) => c != ConflictChoice.skip))
+          OutlinedButton(
+            // Only these are left out; the rest are copied.
+            onPressed: () => Navigator.pop(context, <String, ConflictChoice>{}),
+            child: Text(l.cancelThese(widget.conflicts.length)),
+          ),
         FilledButton(
+          key: const ValueKey('conflict.go'),
           onPressed: () => Navigator.pop(context, _choices),
-          child: Text(l.continueAction),
+          child: Text(conflictAction(l, _choices.values)),
         ),
       ],
     );

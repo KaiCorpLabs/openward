@@ -489,10 +489,26 @@
   },
   "commandPalette": "Paleta de comandos",
   "conflictChoose": ". Elige qué hacer con cada uno:",
+  "conflictCopy": "{count, plural, other{Copiar {count}}}",
+  "@conflictCopy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "conflictFile": "Fichero",
   "conflictFolder": "carpeta",
   "conflictIn": "En ",
   "conflictMerge": "las dos carpetas se juntan",
+  "conflictReplace": "{count, plural, other{Reemplazar {count}}}",
+  "@conflictReplace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "conflictRest": "{count, plural, =1{. El otro se copia ya. Elige qué hacer con cada uno:} other{. Los otros {count} se copian ya. Elige qué hacer con cada uno:}}",
   "@conflictRest": {
     "placeholders": {
@@ -502,6 +518,36 @@
     }
   },
   "conflictSame": "igual tamaño y fecha",
+  "conflictSkip": "{count, plural, =1{Saltar, no copiarlo} other{Saltar los {count}}}",
+  "@conflictSkip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "conflictSkipped": "{count, plural, =1{1 sin copiar: ya estaba en {where}.} other{{count} sin copiar: ya estaban en {where}.}}",
+  "@conflictSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "conflictAndSkip": "{action} y saltar {count}",
+  "@conflictAndSkip": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "conflictTheirs": "En {where}",
   "@conflictTheirs": {
     "placeholders": {
@@ -591,7 +637,6 @@
       }
     }
   },
-  "continueAction": "Seguir",
   "continueLabel": "Continuar",
   "contrastFails": "Contraste del texto {ratio}:1. No llega a AA (4,5:1).",
   "@contrastFails": {

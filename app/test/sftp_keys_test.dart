@@ -935,6 +935,29 @@ void main() {
       expect(find.text('1 sin copiar: ya estaba en web-1.'), findsOneWidget);
     });
 
+    testWidgets('chosen to be replaced, the button says so', (tester) async {
+      await asked(tester, theirs: 200);
+      await tester.tap(find.byKey(const ValueKey('conflict.here.txt')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reemplazar').last);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Reemplazar 1'), findsOneWidget);
+      expect(find.text('No copiar este'), findsOneWidget);
+      // Left out with it, it is told too.
+      await tester.tap(find.text('No copiar este'));
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(find.text('1 sin copiar: ya estaba en web-1.'), findsOneWidget);
+    });
+
+    testWidgets('and with Esc nothing is copied nor told', (tester) async {
+      await asked(tester, theirs: 50);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.text('Ya existe en web-1'), findsNothing);
+      expect(app.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
     testWidgets('replaced, it goes without a word', (tester) async {
       await asked(tester, theirs: 50);
       expect(find.widgetWithText(FilledButton, 'Reemplazar 1'), findsOneWidget);
