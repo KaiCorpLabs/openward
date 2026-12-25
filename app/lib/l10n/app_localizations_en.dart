@@ -473,6 +473,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clearFilter => 'Clear the filter';
 
   @override
+  String get clearFailed => 'Clear failed';
+
+  @override
   String get clearFinished => 'Clear finished';
 
   @override
@@ -1544,6 +1547,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String fileFolderLink(String path) {
+    return 'A link to a folder, which is not followed: $path';
+  }
+
+  @override
+  String fileFull(String path) {
+    return 'The disk is full: $path';
+  }
+
+  @override
   String get fileLost => 'The connection was lost.';
 
   @override
@@ -1555,12 +1568,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String fileNotText(String path) {
+    return 'The name is not valid text and cannot be copied; rename it at the source: $path';
+  }
+
+  @override
   String get fileOther =>
       'Something went wrong with the file (more in Details).';
 
   @override
   String fileOutside(String path) {
     return 'Link out of the folder: $path';
+  }
+
+  @override
+  String fileQuota(String path) {
+    return 'Your disk quota is used up: $path';
+  }
+
+  @override
+  String fileReadOnly(String path) {
+    return 'The disk is read-only: $path';
   }
 
   @override
@@ -2313,6 +2341,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String jobLost(String done, String total) {
     return 'The connection dropped with $done of $total copied';
+  }
+
+  @override
+  String jobNoteNotKept(String path) {
+    return 'Copied, but the destination does not keep permissions or dates: $path';
+  }
+
+  @override
+  String jobNoteSetAside(String path) {
+    return 'The previous file could not be deleted and is still there as $path';
+  }
+
+  @override
+  String jobNoteStillPrivate(String path) {
+    return 'This folder was already there and only its owner can open it: $path';
   }
 
   @override
@@ -6249,7 +6292,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uncopiedHint =>
-      'Everything else was copied. Once you fix them, copy what is missing again.';
+      'Everything else was copied. If you fix any of these, copy what is missing again.';
 
   @override
   String get uncopiedShow => 'See which';

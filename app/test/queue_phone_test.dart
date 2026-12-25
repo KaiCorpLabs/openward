@@ -23,6 +23,7 @@ TransferView _job(int id, TransferState state, {String? name}) => TransferView(
   uncopied: 0,
   uncopiedWhy: const [],
   incomplete: const [],
+  notes: const [],
   total: 4000000000,
   done: 1200000000,
   rate: 2500000,
@@ -35,13 +36,21 @@ void main() {
   late PhoneCore core;
   late TransferQueue queue;
 
-  Future<void> show(WidgetTester tester, Size size, {bool open = false}) async {
+  Future<void> show(
+    WidgetTester tester,
+    Size size, {
+    bool open = false,
+    List<TransferState> states = const [
+      TransferState.running,
+      TransferState.queued,
+      TransferState.failed,
+      TransferState.paused,
+    ],
+    TextScaler? textScaler,
+  }) async {
     core = PhoneCore()
       ..transferList = [
-        _job(1, TransferState.running),
-        _job(2, TransferState.queued),
-        _job(3, TransferState.failed),
-        _job(4, TransferState.paused),
+        for (final (i, state) in states.indexed) _job(i + 1, state),
       ];
     final ref = phoneContainer(core);
     queue = ref.read(transferQueueProvider)..poke();
@@ -53,7 +62,12 @@ void main() {
         body: Column(
           children: [
             const Spacer(),
-            QueueView(open: open, onToggle: () {}),
+            Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+                child: QueueView(open: open, onToggle: () {}),
+              ),
+            ),
           ],
         ),
       ),
@@ -87,6 +101,37 @@ void main() {
       await end(tester);
     });
   }
+
+  testWidgets('with large text its buttons leave room for the list', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      portrait,
+      open: true,
+      states: [TransferState.running, TransferState.done, TransferState.failed],
+      // The test font is twice as wide as a real one: at 1 it takes what
+      // that does at 2.
+      textScaler: TextScaler.noScaling,
+    );
+    expect(tester.takeException(), isNull);
+    final list = find.byType(ListView);
+    expect(tester.getSize(list).height, greaterThan(200));
+    for (final button in ['Quitar las fallidas', 'Ocultar']) {
+      expect(find.text(button), findsOneWidget);
+    }
+    // To the last one, with what can be done to it.
+    final resume = find.text('Reanudar');
+    await tester.scrollUntilVisible(
+      resume,
+      100,
+      scrollable: find.descendant(of: list, matching: find.byType(Scrollable)),
+    );
+    await tester.pump();
+    expect(resume.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await end(tester);
+  });
 
   testWidgets('the strip marks what a name hides', (tester) async {
     await show(tester, const Size(1000, 700));

@@ -19,10 +19,21 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::task::AbortHandle;
 
+#[cfg(unix)]
+use openward_sftp::Note;
+#[cfg(unix)]
+use support::faults::{Faults, Hold, SetStat, faulty};
+
+#[cfg(unix)]
+mod support {
+    pub mod faults;
+}
+
 const HOST: &str = "127.0.0.1";
 const OPENSSH: u16 = 22100;
+const DROPBEAR: u16 = 22200;
 /// Every server of the matrix: OpenSSH 8.9, 9.2 and 10.0, and Dropbear.
-const ALL: [u16; 4] = [22089, 22092, 22100, 22200];
+const ALL: [u16; 4] = [22089, 22092, OPENSSH, DROPBEAR];
 
 fn fixtures() -> Option<PathBuf> {
     let dir = std::env::var_os("S2_FIXTURES")
@@ -39,14 +50,22 @@ fn fixtures() -> Option<PathBuf> {
     (up && dir.join("id_ed25519").is_file()).then_some(dir)
 }
 
+/// Whether the variable `name` is set: where the tests that need something
+/// run, one skipped for not having it would pass untested.
+fn set(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|v| !v.is_empty())
+}
+
+/// `make ci` and Linux's CI start the servers.
+fn required() -> bool {
+    set("OPENWARD_REQUIRE_SERVERS")
+}
+
 macro_rules! servers {
     () => {
         match fixtures() {
             Some(dir) => dir,
-            // `make ci` sets it: there a skipped test would pass untested.
-            None if std::env::var_os("OPENWARD_REQUIRE_SERVERS").is_some_and(|v| !v.is_empty()) => {
-                panic!("S2 servers not running (spikes/s2-ssh/servers/up.sh)")
-            }
+            None if required() => panic!("S2 servers not running (spikes/s2-ssh/servers/up.sh)"),
             None => {
                 eprintln!("S2 servers not running: skipped");
                 return;
@@ -455,6 +474,19 @@ async fn at_rest<T: PartialEq + std::fmt::Debug>(mut look: impl AsyncFnMut() -> 
     last
 }
 
+/// What `look` says, once it is `wanted` or has had ten seconds to be.
+#[cfg(unix)]
+async fn in_time<T: PartialEq>(wanted: &T, mut look: impl AsyncFnMut() -> T) -> T {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let now = look().await;
+        if now == *wanted || Instant::now() > deadline {
+            return now;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// The `.part` files anywhere below a local folder.
 fn local_parts(root: &Path) -> Vec<PathBuf> {
     openward_sftp::local::walk(root)
@@ -469,6 +501,51 @@ fn path_str(p: &Path) -> String {
     p.display().to_string()
 }
 
+/// One test at a time on the disk without permissions: it is small.
+#[cfg(unix)]
+static FAT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// A folder of a test's own on a disk without Unix permissions (a FAT one),
+/// here and as the server on [`OPENSSH`] sees it. Here the disk's owner is
+/// who runs the tests, and it takes a chmod and does nothing; there it is
+/// somebody else, and it refuses.
+#[cfg(unix)]
+struct Fat {
+    here: PathBuf,
+    there: String,
+    _turn: tokio::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(unix)]
+impl Drop for Fat {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.here);
+    }
+}
+
+/// `None` where there is no such disk (`OPENWARD_FAT_DIR`). It takes root to
+/// make one: only Linux's CI does (ci.yml), and asks for it.
+#[cfg(unix)]
+async fn fat(name: &str) -> Option<Fat> {
+    let Some(disk) = std::env::var_os("OPENWARD_FAT_DIR").filter(|v| !v.is_empty()) else {
+        assert!(
+            !set("OPENWARD_REQUIRE_FAT"),
+            "no disk without permissions (OPENWARD_FAT_DIR)"
+        );
+        eprintln!("no disk without permissions: skipped");
+        return None;
+    };
+    let turn = FAT.lock().await;
+    let fat = Fat {
+        here: PathBuf::from(disk).join(name),
+        there: format!("/srv/fat/{name}"),
+        _turn: turn,
+    };
+    let _ = std::fs::remove_dir_all(&fat.here);
+    std::fs::create_dir(&fat.here).unwrap();
+    Some(fat)
+}
+
 #[cfg(unix)]
 fn set_mode(p: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
@@ -479,69 +556,6 @@ fn set_mode(p: &Path, mode: u32) {
 fn mode_of(p: &Path) -> u32 {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(p).unwrap().permissions().mode() & 0o777
-}
-
-/// Gate one directory creation, or corrupt one final SETSTAT path so the
-/// real server reports a failure after every file has copied.
-#[cfg(unix)]
-async fn directory_faults(
-    ssh: &Session,
-    path: String,
-    mode: Option<u32>,
-    mut hold_create: Option<(
-        tokio::sync::oneshot::Sender<()>,
-        tokio::sync::oneshot::Receiver<()>,
-    )>,
-) -> Arc<Remote> {
-    let stream = ssh.sftp().await.unwrap();
-    let (client, proxy) = tokio::io::duplex(256 << 10);
-    let (mut from_client, mut to_client) = tokio::io::split(proxy);
-    let (mut from_server, mut to_server) = tokio::io::split(stream);
-    tokio::spawn(async move {
-        let _ = tokio::io::copy(&mut from_server, &mut to_client).await;
-    });
-    tokio::spawn(async move {
-        let mut failed = false;
-        while let Ok(len) = from_client.read_u32().await {
-            let mut packet = vec![0; len as usize];
-            if from_client.read_exact(&mut packet).await.is_err() {
-                break;
-            }
-            if packet.first() == Some(&14) && packet.len() >= 9 {
-                let n = u32::from_be_bytes(packet[5..9].try_into().unwrap()) as usize;
-                if packet.get(9..9 + n) == Some(path.as_bytes())
-                    && let Some((entered, release)) = hold_create.take()
-                {
-                    let _ = entered.send(());
-                    let _ = release.await;
-                }
-            }
-            if !failed && packet.first() == Some(&9) && packet.len() >= 9 {
-                let n = u32::from_be_bytes(packet[5..9].try_into().unwrap()) as usize;
-                if packet.get(9..9 + n) == Some(path.as_bytes()) && packet.len() >= 13 + n {
-                    let flags = u32::from_be_bytes(packet[9 + n..13 + n].try_into().unwrap());
-                    let permissions = 13
-                        + n
-                        + if flags & 1 != 0 { 8 } else { 0 }
-                        + if flags & 2 != 0 { 8 } else { 0 };
-                    if flags & 4 != 0
-                        && let Some(mode) = mode
-                        && packet.get(permissions..permissions + 4)
-                            == Some(mode.to_be_bytes().as_slice())
-                    {
-                        packet[8 + n] = b'!';
-                        failed = true;
-                    }
-                }
-            }
-            if to_server.write_u32(len).await.is_err()
-                || to_server.write_all(&packet).await.is_err()
-            {
-                break;
-            }
-        }
-    });
-    Remote::open(client).await.unwrap()
 }
 
 #[cfg(unix)]
@@ -560,8 +574,19 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
         .unwrap();
         set_mode(&tree, 0o550);
         set_mode(&tree.join("private"), 0o500);
-        let remote = directory_faults(&s.ssh, join(&s.dir, "tree"), Some(0o550), None).await;
-        let (t, l) = (transfers(), link(&remote));
+        // Some systems' homes hand their group down (Dropbear's here, an
+        // Alpine): what is made there keeps saying it.
+        let home = s.remote.stat(&s.dir).await.unwrap().unwrap();
+        let group = home.mode.unwrap() & 0o2000;
+        let through = faulty(
+            &s.ssh,
+            Faults {
+                fail_mode_once: Some((join(&s.dir, "tree"), 0o550 | group)),
+                ..Faults::default()
+            },
+        )
+        .await;
+        let (t, l) = (transfers(), link(&through.remote));
         let id = t.add(
             Arc::clone(&l),
             Request {
@@ -578,8 +603,9 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
             "{port}: {:?}",
             failed.error
         );
-        assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o700));
-        assert_eq!(s.entry("tree/private").await.unwrap().mode, Some(0o500));
+        let mode = async |rel| s.entry(rel).await.unwrap().mode;
+        assert_eq!(mode("tree").await, Some(0o700 | group));
+        assert_eq!(mode("tree/private").await, Some(0o500 | group));
         t.resume(id);
         let done = t.wait(id).await.unwrap();
         assert_eq!(
@@ -588,7 +614,7 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
             "{port}: {:?}",
             done.error
         );
-        assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o550));
+        assert_eq!(mode("tree").await, Some(0o550 | group));
         let back = tempfile::tempdir().unwrap();
         let down = copy(
             &t,
@@ -662,16 +688,16 @@ async fn directory_creation_keeps_ownership_when_paused_or_cancelled_in_flight()
         std::fs::create_dir(&tree).unwrap();
         std::fs::write(tree.join("data"), b"copied after resume").unwrap();
         set_mode(&tree, 0o550);
-        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
-        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
-        let remote = directory_faults(
+        let (hold, entered_rx, release_tx) = Hold::mkdir(join(&s.dir, name));
+        let through = faulty(
             &s.ssh,
-            join(&s.dir, name),
-            None,
-            Some((entered_tx, release_rx)),
+            Faults {
+                hold: Some(hold),
+                ..Faults::default()
+            },
         )
         .await;
-        let (t, l) = (transfers(), link(&remote));
+        let (t, l) = (transfers(), link(&through.remote));
         let id = t.add(
             l,
             Request {
@@ -698,9 +724,14 @@ async fn directory_creation_keeps_ownership_when_paused_or_cancelled_in_flight()
         })
         .await
         .unwrap();
-        assert_eq!(s.entry(name).await.unwrap().mode, Some(0o700));
+        let mode = async || s.entry(name).await.unwrap().mode;
         assert!(s.entry(&format!("{name}/data")).await.is_none());
-        if !cancel {
+        if cancel {
+            // Nothing will go on with it: it is not left private.
+            assert_eq!(in_time(&Some(0o550), mode).await, Some(0o550));
+            assert!(s.entry(&format!("{name}/data")).await.is_none());
+        } else {
+            assert_eq!(mode().await, Some(0o700));
             t.resume(id);
             let done = t.wait(id).await.unwrap();
             assert_eq!(done.state, JobState::Done, "{:?}", done.error);
@@ -856,7 +887,10 @@ async fn walks_a_folder_several_listings_at_once() {
              && printf z > t/d/z && ln -s a t/dirlink && ln -s a/one t/filelink",
         )
         .await;
-        let walked = s.remote.walk(&join(&s.dir, "t")).await.unwrap().found;
+        let walked = s.remote.walk(&join(&s.dir, "t")).await.unwrap();
+        let dirlink = Error::FolderLink(join(&s.dir, "t/dirlink"));
+        assert_eq!(walked.left_out, [dirlink], "port {port}");
+        let walked = walked.found;
         let rels: Vec<&str> = walked.iter().map(|(rel, _)| rel.as_str()).collect();
         // Folders before what they hold, in the order of one listing after
         // another; the link to a folder is not followed.
@@ -1494,6 +1528,7 @@ fn left_out(view: &openward_sftp::JobView, root: &str) -> Vec<String> {
             let (why, path) = match e {
                 Error::Broken(p) => ("broken", p),
                 Error::Outside(p) => ("outside", p),
+                Error::FolderLink(p) => ("folder", p),
                 Error::Special(p) => ("special", p),
                 Error::BadName(p) => ("name", p),
                 Error::Denied(p) => ("denied", p),
@@ -1526,10 +1561,11 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
         std::fs::write(tree.join("sub/ok"), b"ok").unwrap();
         std::fs::write(tree.join("last"), b"last").unwrap();
         std::fs::write(tree.join("denied"), b"unreadable").unwrap();
-        // It fits, but not with what a part adds to it.
+        // It fits, but not with what a part usually adds to it.
         std::fs::write(tree.join(&long), b"long").unwrap();
         symlink("missing", tree.join("broken")).unwrap();
         symlink("sub/ok", tree.join("inside")).unwrap();
+        symlink("sub", tree.join("tosub")).unwrap();
         let fifo = std::process::Command::new("mkfifo")
             .arg(tree.join("pipe"))
             .status();
@@ -1557,17 +1593,24 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
                 "broken broken",
                 "denied denied",
                 "denied shut",
-                "name nnnnnnnn",
+                "folder tosub",
+                "special pipe",
                 "special topipe"
             ],
             "port {port}"
         );
-        assert_eq!((up.uncopied, up.files_done, up.skipped), (5, 3, 0));
-        assert_eq!(up.done, up.total, "port {port}");
-        for (rel, data) in [("sub/ok", "ok"), ("last", "last"), ("inside", "ok")] {
+        assert_eq!((up.uncopied, up.files_done, up.skipped), (6, 4, 0));
+        // The bytes of the four, not of what was left out.
+        assert_eq!((up.done, up.total), (12, 12), "port {port}");
+        for (rel, data) in [
+            ("sub/ok", "ok"),
+            ("last", "last"),
+            ("inside", "ok"),
+            (&long, "long"),
+        ] {
             assert_eq!(s.cat(&format!("tree/{rel}")).await, data.as_bytes());
         }
-        assert_eq!(s.files_below("tree").await, 3, "port {port}");
+        assert_eq!(s.files_below("tree").await, 4, "port {port}");
         assert!(s.parts_below("tree").await.is_empty());
         assert!(s.entry("tree/shut").await.is_none(), "no empty stand-in");
 
@@ -1576,6 +1619,7 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
             "mkdir -p far/sub far/shut && printf ok > far/sub/ok && printf last > far/last \
              && printf no > far/denied && printf no > far/shut/in && printf long > far/{long} \
              && ln -s missing far/broken && ln -s sub/ok far/inside && ln -s /dev/null far/dev \
+             && ln -s sub far/tosub \
              && mkfifo far/pipe && ln -s pipe far/topipe && chmod 000 far/shut far/denied"
         ))
         .await;
@@ -1596,22 +1640,173 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
                 "broken broken",
                 "denied denied",
                 "denied shut",
-                "name nnnnnnnn",
+                "folder tosub",
                 "special dev",
+                "special pipe",
                 "special topipe"
             ],
             "port {port}"
         );
-        assert_eq!((down.uncopied, down.files_done), (6, 3));
-        assert_eq!(down.done, down.total, "port {port}");
+        assert_eq!((down.uncopied, down.files_done), (7, 4));
+        assert_eq!((down.done, down.total), (12, 12), "port {port}");
         let got = back.path().join("far");
         assert_eq!(std::fs::read(got.join("sub/ok")).unwrap(), b"ok");
         assert_eq!(std::fs::read(got.join("inside")).unwrap(), b"ok");
         assert_eq!(std::fs::read(got.join("last")).unwrap(), b"last");
-        assert_eq!(std::fs::read_dir(&got).unwrap().count(), 3, "port {port}");
+        assert_eq!(std::fs::read(got.join(&long)).unwrap(), b"long");
+        assert_eq!(std::fs::read_dir(&got).unwrap().count(), 4, "port {port}");
         s.sh("chmod 700 far/shut").await;
         s.done().await;
     }
+}
+
+/// A name that is not text (of an old system, in Latin-1) cannot be asked
+/// for: it is marked in the listing, and the rest of its folder is copied.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn names_that_are_not_text_are_left_out_both_ways() {
+    use std::os::unix::ffi::OsStrExt;
+    let fx = servers!();
+    for port in ALL {
+        let s = server(&fx, port, "not-text").await;
+        s.sh(
+            "mkdir far && cd far && printf ok > ok && printf no > \"$(printf 'caf\\351')\" \
+             && mkdir \"$(printf 'dir\\351')\" && printf in > \"$(printf 'dir\\351')/in\" \
+             && ln -s ok \"$(printf 'link\\351')\"",
+        )
+        .await;
+        let far = join(&s.dir, "far");
+        let mut list: Vec<_> = (s.remote.list(&far).await.unwrap().into_iter())
+            .map(|e| (e.name, e.garbled))
+            .collect();
+        list.sort();
+        let garbled = |name: &str| (format!("{name}\u{fffd}"), true);
+        let mut names = ["caf", "dir", "link"].map(garbled).to_vec();
+        names.push(("ok".into(), false));
+        assert_eq!(list, names, "port {port}");
+        let (t, l) = (transfers(), link(&s.remote));
+        let back = tempfile::tempdir().unwrap();
+        let replace = OnConflict::Replace;
+        let down = Direction::Download;
+        let done = copy(&t, &l, down, &far, path_str(back.path()), replace).await;
+        assert_eq!(done.state, JobState::Done, "port {port}: {:?}", done.error);
+        assert_eq!(
+            left_out(&done, &far),
+            ["name caf\u{fffd}", "name dir\u{fffd}", "name link\u{fffd}"],
+            "port {port}"
+        );
+        assert_eq!(done.files_done, 1);
+        // By itself, its name is what is wrong: it is there.
+        let alone = join(&far, "caf\u{fffd}");
+        let failed = copy(&t, &l, down, &alone, path_str(back.path()), replace).await;
+        assert_eq!(
+            (failed.state, failed.error),
+            (JobState::Failed, Some(Error::BadName(alone)))
+        );
+
+        let tree = back.path().join("near");
+        std::fs::create_dir(&tree).unwrap();
+        std::fs::write(tree.join("ok"), b"ok").unwrap();
+        std::fs::write(tree.join(std::ffi::OsStr::from_bytes(b"caf\xe9")), b"no").unwrap();
+        let up = Direction::Upload;
+        let done = copy(&t, &l, up, path_str(&tree), &s.dir, replace).await;
+        assert_eq!(done.state, JobState::Done, "port {port}: {:?}", done.error);
+        assert_eq!(left_out(&done, &path_str(&tree)), ["name caf\u{fffd}"]);
+        assert_eq!(done.files_done, 1);
+        assert_eq!(s.cat("near/ok").await, b"ok");
+        // Nor can it be deleted over SFTP.
+        s.sh("rm -r far").await;
+        s.done().await;
+    }
+}
+
+/// A file whose name is as long as a name can be, by itself.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_name_with_no_room_for_a_suffix_copies_both_ways() {
+    let fx = servers!();
+    for port in ALL {
+        let s = server(&fx, port, "long-name").await;
+        let local = tempfile::tempdir().unwrap();
+        let long = "n".repeat(255);
+        std::fs::write(local.path().join(&long), b"long").unwrap();
+        let (t, l) = (transfers(), link(&s.remote));
+        let up = copy(
+            &t,
+            &l,
+            Direction::Upload,
+            path_str(&local.path().join(&long)),
+            &s.dir,
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!(up.state, JobState::Done, "port {port}: {:?}", up.error);
+        assert_eq!(s.cat(&long).await, b"long", "port {port}");
+        assert!(s.parts("").await.is_empty(), "port {port}");
+        let back = tempfile::tempdir().unwrap();
+        let down = copy(
+            &t,
+            &l,
+            Direction::Download,
+            join(&s.dir, &long),
+            path_str(back.path()),
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!(down.state, JobState::Done, "port {port}: {:?}", down.error);
+        assert_eq!(std::fs::read(back.path().join(&long)).unwrap(), b"long");
+        assert!(local_parts(back.path()).is_empty(), "port {port}");
+        s.done().await;
+    }
+}
+
+/// A file that says it has no bytes may have them: the system's own do not
+/// know their size.
+#[tokio::test]
+async fn a_file_that_declares_no_size_is_copied_whole() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "no-size").await;
+    s.sh("touch empty").await;
+    let (t, l) = (transfers(), link(&s.remote));
+    let back = tempfile::tempdir().unwrap();
+    let mut got = Vec::new();
+    for source in ["/proc/cpuinfo".to_owned(), join(&s.dir, "empty")] {
+        let down = copy(
+            &t,
+            &l,
+            Direction::Download,
+            &source,
+            path_str(back.path()),
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!(down.state, JobState::Done, "{:?}", down.error);
+        let name = source.rsplit('/').next().unwrap();
+        let data = std::fs::read(back.path().join(name)).unwrap();
+        assert_eq!((down.done, down.total), (data.len() as u64, down.done));
+        got.push(String::from_utf8(data).unwrap());
+    }
+    // How fast each goes changes; which there are does not.
+    let cpus = |text: &str| -> Vec<String> {
+        let lines = text.lines().filter(|l| l.starts_with("processor"));
+        lines.map(str::to_owned).collect()
+    };
+    let there = s.ssh.exec("cat /proc/cpuinfo").await.unwrap();
+    assert!(!cpus(&got[0]).is_empty());
+    assert_eq!(cpus(&got[0]), cpus(&there.text()));
+    assert_eq!(got[1], "");
+    // And the other way, where this machine has such files.
+    if cfg!(target_os = "linux") {
+        let up = Direction::Upload;
+        let up = copy(&t, &l, up, "/proc/cpuinfo", &s.dir, OnConflict::Replace).await;
+        assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+        let sent = s.cat("cpuinfo").await;
+        assert_eq!((up.done, up.total), (sent.len() as u64, up.done));
+        let here = std::fs::read_to_string("/proc/cpuinfo").unwrap();
+        assert!(!cpus(&here).is_empty());
+        assert_eq!(cpus(&String::from_utf8(sent).unwrap()), cpus(&here));
+    }
+    s.done().await;
 }
 
 /// What was left out stays so when the job goes on after a stop, once.
@@ -1654,6 +1849,7 @@ async fn resuming_does_not_trip_on_what_was_left_out() {
     let done = t.wait(id).await.unwrap();
     assert_eq!(done.state, JobState::Done, "{:?}", done.error);
     assert_eq!((done.files_done, done.uncopied), (1, 2));
+    assert_eq!((done.done, done.total), (48 << 20, 48 << 20));
     assert_eq!(
         done.uncopied_why,
         [
@@ -1766,7 +1962,7 @@ async fn an_upload_cut_while_writing_in_place_is_finished_not_skipped() {
     let cancelled = view(&t, id);
     assert_eq!(cancelled.state, JobState::Cancelled);
     assert_eq!(cancelled.incomplete, [shared]);
-    // As it was for the next run.
+    // As it was for the next run; and whole, so nobody says otherwise.
     std::fs::write(&file, b"short again").unwrap();
     let last = copy(
         &t,
@@ -1778,6 +1974,7 @@ async fn an_upload_cut_while_writing_in_place_is_finished_not_skipped() {
     )
     .await;
     assert_eq!(last.state, JobState::Done, "{:?}", last.error);
+    assert!(view(&t, id).incomplete.is_empty());
     s.done().await;
 }
 
@@ -1863,6 +2060,118 @@ async fn pause_resume_and_cancel() {
     assert!(s.parts("").await.is_empty());
     assert!(s.entry("video.bin").await.is_none());
     assert_eq!(t.active(), 0);
+    s.done().await;
+}
+
+/// What a cancelled folder had copied stays, open to whoever could open its
+/// source: nothing would open it later. Its parts go, also from a folder
+/// that ends closed to writing.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_cancelled_folder_is_not_left_private() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "cancelled").await;
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let local = tempfile::tempdir().unwrap();
+    let back = tempfile::tempdir().unwrap();
+    let big = pattern(24 << 20, 23);
+    for (name, mode) in [("open", 0o755), ("closed", 0o550)] {
+        let tree = local.path().join(name);
+        std::fs::create_dir_all(tree.join("sub")).unwrap();
+        std::fs::write(tree.join("sub/big.bin"), &big).unwrap();
+        s.sh(&format!("mkdir -p there/{name}/sub")).await;
+        let there = join(&s.dir, &format!("there/{name}"));
+        (s.remote
+            .write_all(&join(&there, "sub/big.bin"), &big, 0o644))
+        .await
+        .unwrap();
+        for dir in ["sub", ""] {
+            set_mode(&tree.join(dir), mode);
+            s.sh(&format!("chmod {mode:o} there/{name}/{dir}")).await;
+        }
+        for (direction, source, dest_dir) in [
+            (Direction::Upload, path_str(&tree), s.dir.clone()),
+            (Direction::Download, there, path_str(back.path())),
+        ] {
+            let t = transfers();
+            let id = t.add(
+                link(&remote),
+                Request {
+                    direction,
+                    source,
+                    dest_dir,
+                    on_conflict: OnConflict::Replace,
+                },
+            );
+            until_bytes(&t, id, 2 << 20).await;
+            t.cancel(id);
+            let copy = back.path().join(name);
+            let wanted = ([Some(mode); 2], 0);
+            let left = in_time(&wanted, async || match direction {
+                Direction::Upload => {
+                    let top = s.entry(name).await.unwrap().mode;
+                    let sub = s.entry(&format!("{name}/sub")).await.unwrap().mode;
+                    ([top, sub], s.parts_below(name).await.len())
+                }
+                Direction::Download => {
+                    let modes = [&copy, &copy.join("sub")].map(|d| Some(mode_of(d)));
+                    let files = std::fs::read_dir(copy.join("sub")).unwrap().count();
+                    (modes, files)
+                }
+            })
+            .await;
+            assert_eq!(left, wanted, "{direction:?} {name}");
+        }
+        for dir in [&tree, &back.path().join(name)] {
+            set_mode(dir, 0o700);
+            set_mode(&dir.join("sub"), 0o700);
+        }
+    }
+    s.sh("chmod -R u+rwX .").await;
+    s.done().await;
+}
+
+/// A folder that is there keeps its permissions. If only its owner may open
+/// it and its source was not so, the copy says it.
+#[cfg(unix)]
+#[tokio::test]
+async fn copying_into_a_private_folder_says_so() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "still-private").await;
+    let local = tempfile::tempdir().unwrap();
+    let back = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    std::fs::write(tree.join("file"), b"file").unwrap();
+    std::fs::create_dir(back.path().join("tree")).unwrap();
+    set_mode(&back.path().join("tree"), 0o700);
+    s.sh("mkdir -p tree there/tree && chmod 700 tree && printf file > there/tree/file")
+        .await;
+    let (t, l) = (transfers(), link(&s.remote));
+    for (mode, said) in [(0o755, true), (0o700, false)] {
+        set_mode(&tree, mode);
+        s.sh(&format!("chmod {mode:o} there/tree")).await;
+        for (direction, source, dest_dir) in [
+            (Direction::Upload, path_str(&tree), s.dir.clone()),
+            (
+                Direction::Download,
+                join(&s.dir, "there/tree"),
+                path_str(back.path()),
+            ),
+        ] {
+            let copied = match direction {
+                Direction::Upload => join(&dest_dir, "tree"),
+                Direction::Download => path_str(&back.path().join("tree")),
+            };
+            let done = copy(&t, &l, direction, source, dest_dir, OnConflict::Replace).await;
+            assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+            let notes = Vec::from_iter(said.then_some(Note::StillPrivate(copied)));
+            assert_eq!(done.notes, notes, "{direction:?} {mode:o}");
+        }
+    }
+    assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o700));
+    assert_eq!(mode_of(&back.path().join("tree")), 0o700);
     s.done().await;
 }
 
@@ -2288,6 +2597,115 @@ async fn a_folder_goes_on_after_the_connection_drops() {
     s.done().await;
 }
 
+/// A paused upload goes on from what the server had answered for, however
+/// little it was; from less if the server has less now.
+#[tokio::test]
+async fn an_upload_resumes_from_what_was_confirmed() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "confirmed").await;
+    let local = tempfile::tempdir().unwrap();
+    let data = pattern(16 << 20, 17);
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    for (name, then) in [("kept", ""), ("cut", "&& truncate -s 1M")] {
+        let file = local.path().join(name);
+        std::fs::write(&file, &data).unwrap();
+        let t = transfers();
+        let id = t.add(
+            link(&remote),
+            Request {
+                direction: Direction::Upload,
+                source: path_str(&file),
+                dest_dir: s.dir.clone(),
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        until_bytes(&t, id, 2 << 20).await;
+        t.pause(id);
+        // The writes under way when it paused still land in the part.
+        let (part, size) = at_rest(async || {
+            let part = s.parts("").await.pop().unwrap();
+            let size = s.entry(&part).await.unwrap().size;
+            (part, size)
+        })
+        .await;
+        assert!(size < data.len() as u64, "paused too late to tell");
+        let then = if then.is_empty() {
+            String::new()
+        } else {
+            format!("{then} '{part}'")
+        };
+        s.sh(&format!(
+            "dd if=/dev/zero of='{part}' bs=1024 count=1 conv=notrunc 2>/dev/null {then}"
+        ))
+        .await;
+        t.resume(id);
+        let done = t.wait(id).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        let got = s.cat(name).await;
+        assert_eq!(got.len(), data.len());
+        assert!(got[..1024] == [0u8; 1024], "{name}: went on from the part");
+        assert!(got[1024..] == data[1024..], "{name}");
+    }
+    s.done().await;
+}
+
+/// A file that changed while its copy was paused is copied anew, and the
+/// part of what it was is not left behind.
+#[tokio::test]
+async fn a_source_that_changed_leaves_no_old_part() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "changed").await;
+    let local = tempfile::tempdir().unwrap();
+    let data = pattern(24 << 20, 19);
+    let file = local.path().join("up.bin");
+    std::fs::write(&file, &data).unwrap();
+    let down = join(&s.dir, "down.bin");
+    s.remote.write_all(&down, &data, 0o600).await.unwrap();
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let back = tempfile::tempdir().unwrap();
+    for (direction, source, dest_dir) in [
+        (Direction::Upload, path_str(&file), s.dir.clone()),
+        (Direction::Download, down, path_str(back.path())),
+    ] {
+        let t = transfers();
+        let id = t.add(
+            link(&remote),
+            Request {
+                direction,
+                source,
+                dest_dir,
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        until_bytes(&t, id, 2 << 20).await;
+        t.pause(id);
+        match direction {
+            Direction::Upload => {
+                let file = std::fs::File::options().append(true).open(&file);
+                std::io::Write::write_all(&mut file.unwrap(), b"more").unwrap();
+            }
+            Direction::Download => s.sh("printf more >> down.bin").await,
+        }
+        t.resume(id);
+        let done = t.wait(id).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        let len = data.len() as u64 + 4;
+        assert_eq!((done.done, done.total), (len, len), "{direction:?}");
+        let (got, parts) = match direction {
+            Direction::Upload => (s.cat("up.bin").await, s.parts("").await.len()),
+            Direction::Download => (
+                std::fs::read(back.path().join("down.bin")).unwrap(),
+                local_parts(back.path()).len(),
+            ),
+        };
+        assert!(got[..data.len()] == data && &got[data.len()..] == b"more");
+        assert_eq!(parts, 0, "{direction:?}");
+    }
+    s.done().await;
+}
+
 /// A part left in a folder the job made itself is found when the job goes
 /// on: only the run that made a folder knows it holds nothing.
 #[tokio::test]
@@ -2357,6 +2775,757 @@ async fn a_part_in_a_folder_the_job_made_resumes() {
         set_mode(&tree.join("d00"), 0o700);
     }
     s.sh("chmod -R u+rwX tree").await;
+    s.done().await;
+}
+
+/// A folder that failed half way through a file, and then the file alone
+/// copied to where the folder has it: it goes on from the same part, which
+/// stays when the folder is taken off the list.
+#[tokio::test]
+async fn a_part_of_a_folder_stays_for_the_file_copied_alone() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "folder-then-file").await;
+    s.sh("mkdir tree && head -c 50331648 /dev/urandom > tree/big.bin")
+        .await;
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let (t, l) = (transfers(), link(&remote));
+    let back = tempfile::tempdir().unwrap();
+    let tree = back.path().join("tree");
+    let down = |source, dest: &Path| {
+        t.add(
+            Arc::clone(&l),
+            Request {
+                direction: Direction::Download,
+                source: join(&s.dir, source),
+                dest_dir: path_str(dest),
+                on_conflict: OnConflict::Replace,
+            },
+        )
+    };
+    let folder = down("tree", back.path());
+    until_bytes(&t, folder, 4 << 20).await;
+    far.cut();
+    assert_eq!(t.wait(folder).await.unwrap().state, JobState::Failed);
+    let parts = local_parts(back.path());
+    assert_eq!(parts.len(), 1, "{parts:?}");
+
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    l.set(Some(remote));
+    let file = down("tree/big.bin", &tree);
+    until_bytes(&t, file, 1).await;
+    t.pause(file);
+    assert_eq!(local_parts(back.path()), parts, "the same one");
+    t.clear_failed();
+    // Time for what must not happen.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(local_parts(back.path()), parts);
+    t.resume(file);
+    let done = t.wait(file).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    let got = std::fs::read(tree.join("big.bin")).unwrap();
+    assert!(got == s.cat("tree/big.bin").await);
+    s.done().await;
+}
+
+/// Whatever a job or a listing was doing when it stopped, no file or folder
+/// is left open on the server, which gives a session only so many.
+#[tokio::test]
+async fn stopping_leaves_nothing_open_on_the_server() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "handles").await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 4, 400);
+    let sent = Sent::default();
+    let far = Far::new(OPENSSH, Duration::from_millis(5)).await;
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    let t = transfers();
+    let id = t.add(
+        link(&remote),
+        Request {
+            direction: Direction::Upload,
+            source: path_str(&tree),
+            dest_dir: s.dir.clone(),
+            on_conflict: OnConflict::Replace,
+        },
+    );
+    for n in 0..20 {
+        tokio::time::sleep(Duration::from_millis(15 + n)).await;
+        t.pause(id);
+        t.resume(id);
+    }
+    // It takes four answers, some 10 ms each.
+    for n in 0..20 {
+        let (remote, dir) = (Arc::clone(&remote), s.dir.clone());
+        let list = tokio::spawn(async move { remote.list(&dir).await });
+        tokio::time::sleep(Duration::from_millis(2 * n)).await;
+        list.abort();
+    }
+    let up = t.wait(id).await.unwrap();
+    assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+    assert_eq!(s.files_below("tree").await, files.len());
+    let (opened, closed) = at_rest(async || {
+        let sent = sent.0.lock().unwrap();
+        let of = |t: u8| sent.get(&t).copied().unwrap_or(0);
+        (of(3) + of(11), of(4))
+    })
+    .await;
+    assert!(opened > files.len() as u64);
+    assert_eq!(opened, closed);
+    s.done().await;
+}
+
+/// Copies up a folder and then a file alone through `faults`, and checks
+/// that both ended whole; the modes the folder and one inside it were left
+/// with on the server, and whether each copy said that not all was kept.
+#[cfg(unix)]
+async fn copied_up_through(name: &str, faults: Faults) -> ([Option<u32>; 2], [bool; 2]) {
+    let fx = fixtures().unwrap();
+    let s = server(&fx, OPENSSH, name).await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 2, 8);
+    let alone = local.path().join("alone.txt");
+    std::fs::write(&alone, b"by itself").unwrap();
+    let through = faulty(&s.ssh, faults).await;
+    let (t, l) = (transfers(), link(&through.remote));
+    let mut noted = [false; 2];
+    for (noted, source) in noted.iter_mut().zip([&tree, &alone]) {
+        let up = copy(
+            &t,
+            &l,
+            Direction::Upload,
+            path_str(source),
+            &s.dir,
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!(up.state, JobState::Done, "{name}: {:?}", up.error);
+        assert_eq!((up.uncopied, up.skipped), (0, 0), "{name}");
+        *noted = not_kept(&up, &s.dir);
+    }
+    for (rel, data) in &files {
+        assert_eq!(&s.cat(&format!("tree/{rel}")).await, data, "{name}: {rel}");
+    }
+    assert_eq!(s.cat("alone.txt").await, b"by itself");
+    assert!(s.parts_below("").await.is_empty(), "{name}");
+    let mut modes = [None; 2];
+    for (mode, rel) in modes.iter_mut().zip(["tree", "tree/d01/inner"]) {
+        *mode = s.entry(rel).await.unwrap().mode;
+    }
+    s.done().await;
+    (modes, noted)
+}
+
+/// Whether a copy says that its destination, below `root`, did not keep
+/// permissions or dates. It says it once.
+#[cfg(unix)]
+fn not_kept(view: &openward_sftp::JobView, root: &str) -> bool {
+    match &view.notes[..] {
+        [] => false,
+        [Note::NotKept(path)] if path.starts_with(root) => true,
+        notes => panic!("{notes:?}"),
+    }
+}
+
+/// Every name in a test's folder of the server, sorted.
+#[cfg(unix)]
+async fn names(s: &Server) -> Vec<String> {
+    let list = s.remote.list(&s.dir).await.unwrap();
+    let mut names: Vec<_> = list.into_iter().map(|e| e.name).collect();
+    names.sort();
+    names
+}
+
+/// A server that does not replace when it renames takes three steps, and
+/// leaves the same: the new file, and nothing else.
+#[cfg(unix)]
+#[tokio::test]
+async fn replacing_works_without_posix_rename() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "no-posix-rename").await;
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("notes.txt");
+    std::fs::write(&file, b"new").unwrap();
+    for keep_old in [false, true] {
+        s.sh("printf old > notes.txt && chmod 640 notes.txt").await;
+        let faults = Faults {
+            no_posix_rename: true,
+            keep_old,
+            ..Faults::default()
+        };
+        let through = faulty(&s.ssh, faults).await;
+        let (t, l) = (transfers(), link(&through.remote));
+        let up = Direction::Upload;
+        let done = copy(&t, &l, up, path_str(&file), &s.dir, OnConflict::Replace).await;
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        assert_eq!(s.cat("notes.txt").await, b"new");
+        assert_eq!(s.entry("notes.txt").await.unwrap().mode, Some(0o640));
+        let names = names(&s).await;
+        if keep_old {
+            // It could not be deleted: it says which it is.
+            let [old, new] = &names[..] else {
+                panic!("{names:?}")
+            };
+            let (old, new) = if new == "notes.txt" {
+                (old, new)
+            } else {
+                (new, old)
+            };
+            assert_eq!(new, "notes.txt");
+            assert_eq!(s.cat(old).await, b"old");
+            assert_eq!(done.notes, [Note::SetAside(join(&s.dir, old))]);
+        } else {
+            assert_eq!(names, ["notes.txt"]);
+            assert!(done.notes.is_empty(), "{:?}", done.notes);
+        }
+    }
+    s.done().await;
+}
+
+/// What has the name of a file to copy and is a folder stays, with all it
+/// holds, on the server and here.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_does_not_take_a_folders_place() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "folder-there").await;
+    s.sh("mkdir notes && printf keep > notes/keep && printf file > file")
+        .await;
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("notes");
+    std::fs::write(&file, b"new").unwrap();
+    let notes = join(&s.dir, "notes");
+    for no_posix_rename in [false, true] {
+        let faults = Faults {
+            no_posix_rename,
+            ..Faults::default()
+        };
+        let through = faulty(&s.ssh, faults).await;
+        let (t, l) = (transfers(), link(&through.remote));
+        let up = Direction::Upload;
+        let failed = copy(&t, &l, up, path_str(&file), &s.dir, OnConflict::Replace).await;
+        assert_eq!(
+            (failed.state, failed.error),
+            (JobState::Failed, Some(Error::Exists(notes.clone())))
+        );
+        // Nor by a rename that would replace.
+        let file = join(&s.dir, "file");
+        assert!(through.remote.rename(&file, &notes, true).await.is_err());
+        assert_eq!(names(&s).await, ["file", "notes"]);
+        assert_eq!(s.cat("notes/keep").await, b"keep");
+    }
+    let back = tempfile::tempdir().unwrap();
+    let there = back.path().join("file");
+    std::fs::create_dir(&there).unwrap();
+    std::fs::write(there.join("keep"), b"keep").unwrap();
+    let (t, l) = (transfers(), link(&s.remote));
+    let failed = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "file"),
+        path_str(back.path()),
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(
+        (failed.state, failed.error),
+        (JobState::Failed, Some(Error::Exists(path_str(&there))))
+    );
+    assert_eq!(std::fs::read(there.join("keep")).unwrap(), b"keep");
+    assert_eq!(std::fs::read_dir(back.path()).unwrap().count(), 1);
+    // One that is newer is left there for being so, and the rest is copied.
+    s.sh("mkdir tree && printf file > tree/build && printf other > tree/other")
+        .await;
+    s.sh("touch -d 2020-01-01 tree/build").await;
+    let build = back.path().join("tree/build");
+    std::fs::create_dir_all(&build).unwrap();
+    std::fs::write(build.join("keep"), b"keep").unwrap();
+    let newer = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "tree"),
+        path_str(back.path()),
+        OnConflict::Newer,
+    )
+    .await;
+    assert_eq!(newer.state, JobState::Done, "{:?}", newer.error);
+    assert_eq!((newer.files_done, newer.skipped), (1, 1));
+    assert_eq!(std::fs::read(build.join("keep")).unwrap(), b"keep");
+    let other = back.path().join("tree/other");
+    assert_eq!(std::fs::read(other).unwrap(), b"other");
+    s.done().await;
+}
+
+/// Between setting the old file aside and putting the new one there, nothing
+/// has the name: a job stopped then does not leave it so.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_pause_between_the_two_renames_loses_nothing() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "between-renames").await;
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("notes.txt");
+    std::fs::write(&file, b"new").unwrap();
+    let ours = openward_sftp::local::stat(&file).unwrap().unwrap();
+    let dest = join(&s.dir, "notes.txt");
+    let part = part_path(&dest, &path_str(&file), ours.size, ours.modified);
+    for cancel in [false, true] {
+        s.sh("printf old > notes.txt").await;
+        let (hold, entered, release) = Hold::rename(part.clone());
+        let faults = Faults {
+            no_posix_rename: true,
+            hold: Some(hold),
+            ..Faults::default()
+        };
+        let through = faulty(&s.ssh, faults).await;
+        let t = transfers();
+        let id = t.add(
+            link(&through.remote),
+            Request {
+                direction: Direction::Upload,
+                source: path_str(&file),
+                dest_dir: s.dir.clone(),
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        let came = tokio::time::timeout(Duration::from_secs(10), entered);
+        came.await.unwrap().unwrap();
+        assert!(s.entry("notes.txt").await.is_none(), "it is set aside");
+        if cancel {
+            t.cancel(id);
+        } else {
+            t.pause(id);
+        }
+        release.send(()).unwrap();
+        let wanted = vec!["notes.txt".to_owned()];
+        assert_eq!(in_time(&wanted, async || names(&s).await).await, wanted);
+        assert_eq!(s.cat("notes.txt").await, b"new");
+    }
+    s.done().await;
+}
+
+/// Where the server does not tell upper from lower case, a name can change
+/// only that; where it does, two such names are two files.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_servers_name_can_change_only_its_case() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "case").await;
+    // Alike but for their names.
+    s.sh("touch -d 2020-01-01 readme.md README.md").await;
+    let (from, to) = (join(&s.dir, "readme.md"), join(&s.dir, "README.md"));
+    assert_eq!(
+        s.remote.rename(&from, &to, false).await,
+        Err(Error::Exists(to))
+    );
+    assert_eq!(names(&s).await, ["README.md", "readme.md"]);
+    let Some(fat) = fat("case").await else { return };
+    std::fs::write(fat.here.join("readme.md"), b"text").unwrap();
+    std::fs::create_dir(fat.here.join("folder")).unwrap();
+    for (from, to) in [("readme.md", "README.md"), ("folder", "Folder")] {
+        let at = |name| join(&fat.there, name);
+        let renamed = s.remote.rename(&at(from), &at(to), false).await;
+        assert_eq!(renamed, Ok(None), "{from}");
+    }
+    let list = s.remote.list(&fat.there).await.unwrap();
+    let mut names: Vec<_> = list.into_iter().map(|e| e.name).collect();
+    names.sort();
+    assert_eq!(names, ["Folder", "README.md"]);
+    s.done().await;
+}
+
+/// A server that refuses to change permissions and dates (some
+/// devices, gateways to other storage) takes files and folders all the same.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_refuses_setstat_takes_files_and_folders() {
+    let _ = servers!();
+    // "Permission denied" and "operation unsupported".
+    for (name, status) in [("setstat-denied", 3), ("setstat-unsupported", 8)] {
+        let faults = Faults {
+            setstat: SetStat::Refuse(status),
+            ..Faults::default()
+        };
+        let (modes, noted) = copied_up_through(name, faults).await;
+        assert_eq!(modes, [Some(0o755); 2], "not left private for good");
+        assert_eq!(noted, [true; 2]);
+    }
+}
+
+/// One that takes no folder away either: they cannot be made again with
+/// their permissions, and are as good without them.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_refuses_setstat_and_rmdir_takes_folders() {
+    let _ = servers!();
+    let faults = Faults {
+        setstat: SetStat::Refuse(3),
+        refuse_rmdir: true,
+        ..Faults::default()
+    };
+    let (modes, noted) = copied_up_through("rmdir-denied", faults).await;
+    assert_eq!(modes, [Some(0o700); 2]);
+    assert_eq!(noted, [true; 2]);
+}
+
+/// A folder is made again where its permissions cannot be changed: a job
+/// that stops after it was taken away, and before, makes it when it goes on.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_taken_away_to_make_it_again_is_made_on_resume() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "folder-again").await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 2, 8);
+    let faults = Faults {
+        setstat: SetStat::Refuse(3),
+        fail_mkdir_after_rmdir: true,
+        ..Faults::default()
+    };
+    let through = faulty(&s.ssh, faults).await;
+    let t = transfers();
+    let id = t.add(
+        link(&through.remote),
+        Request {
+            direction: Direction::Upload,
+            source: path_str(&tree),
+            dest_dir: s.dir.clone(),
+            on_conflict: OnConflict::Replace,
+        },
+    );
+    let failed = t.wait(id).await.unwrap();
+    assert_eq!(failed.state, JobState::Failed, "{:?}", failed.error);
+    assert!(s.entry("tree").await.is_none());
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    for (rel, data) in &files {
+        assert_eq!(&s.cat(&format!("tree/{rel}")).await, data, "{rel}");
+    }
+    assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o755));
+    s.done().await;
+}
+
+/// And one that says it did, and did not. It is seen on a folder, which is
+/// asked: it stays private. What a file alone kept is not looked at.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_ignores_setstat_takes_files_and_folders() {
+    let _ = servers!();
+    let faults = Faults {
+        setstat: SetStat::Ignore,
+        ..Faults::default()
+    };
+    let (modes, noted) = copied_up_through("setstat-ignored", faults).await;
+    assert_eq!(modes, [Some(0o700); 2]);
+    assert_eq!(noted, [true, false]);
+}
+
+/// And one that does not say what permissions its files have.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_hides_modes_takes_files_and_folders() {
+    let _ = servers!();
+    let faults = Faults {
+        hide_modes: true,
+        ..Faults::default()
+    };
+    let (modes, noted) = copied_up_through("modes-hidden", faults).await;
+    assert_eq!(modes, [Some(0o755); 2], "not left private for good");
+    assert_eq!(noted, [true, false]);
+}
+
+/// The same for real: the server's folder is on a FAT disk.
+#[cfg(unix)]
+#[tokio::test]
+async fn uploads_to_a_disk_without_modes() {
+    let fx = servers!();
+    let Some(fat) = fat("up").await else { return };
+    let s = server(&fx, OPENSSH, "fat-up").await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 2, 8);
+    let alone = local.path().join("alone.txt");
+    std::fs::write(&alone, b"by itself").unwrap();
+    let (t, l) = (transfers(), link(&s.remote));
+    let mut ended = Vec::new();
+    for source in [&tree, &alone] {
+        let up = copy(
+            &t,
+            &l,
+            Direction::Upload,
+            path_str(source),
+            &fat.there,
+            OnConflict::Replace,
+        )
+        .await;
+        let noted = not_kept(&up, &fat.there);
+        ended.push((up.state, up.uncopied, noted, up.error));
+    }
+    let well = (JobState::Done, 0, true, None);
+    assert_eq!(ended, [well.clone(), well]);
+    same_files(&fat.here.join("tree"), &files);
+    assert_eq!(
+        std::fs::read(fat.here.join("alone.txt")).unwrap(),
+        b"by itself"
+    );
+    assert!(local_parts(&fat.here).is_empty());
+    s.done().await;
+}
+
+/// A download to a FAT disk of this machine's ends, with a private
+/// file in it too, and goes on after a pause from what it had.
+#[cfg(unix)]
+#[tokio::test]
+async fn downloads_to_a_disk_without_modes() {
+    let fx = servers!();
+    let Some(fat) = fat("down").await else { return };
+    let s = server(&fx, OPENSSH, "fat-down").await;
+    s.sh(
+        "mkdir -p tree/sub && printf open > tree/sub/open && printf private > tree/private \
+         && chmod 600 tree/private",
+    )
+    .await;
+    let (t, l) = (transfers(), link(&s.remote));
+    let down = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "tree"),
+        path_str(&fat.here),
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(
+        std::fs::read(fat.here.join("tree/private")).ok().as_deref(),
+        Some(&b"private"[..]),
+        "{:?}",
+        down.error
+    );
+    assert_eq!(down.state, JobState::Done, "{:?}", down.error);
+    assert_eq!((down.files_done, down.uncopied), (2, 0));
+    assert!(not_kept(&down, &path_str(&fat.here)));
+
+    let big = pattern(24 << 20, 5);
+    let source = join(&s.dir, "big.bin");
+    s.remote.write_all(&source, &big, 0o600).await.unwrap();
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let id = t.add(
+        link(&remote),
+        Request {
+            direction: Direction::Download,
+            source,
+            dest_dir: path_str(&fat.here),
+            on_conflict: OnConflict::Replace,
+        },
+    );
+    until_bytes(&t, id, 4 << 20).await;
+    t.pause(id);
+    // The writes under way when it paused still land in the part.
+    let (part, _) = at_rest(async || {
+        let part = fat.here.join(&local_parts(&fat.here)[0]);
+        let size = std::fs::metadata(&part).unwrap().len();
+        (part, size)
+    })
+    .await;
+    // Only a part that is gone on from keeps this.
+    let mut file = std::fs::File::options().write(true).open(&part).unwrap();
+    std::io::Write::write_all(&mut file, &[0u8; 1024]).unwrap();
+    drop(file);
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    let got = std::fs::read(fat.here.join("big.bin")).unwrap();
+    assert_eq!(got.len(), big.len());
+    assert!(got[..1024] == [0u8; 1024], "went on from the part");
+    assert!(got[1024..] == big[1024..]);
+    assert!(not_kept(&done, &path_str(&fat.here)));
+    s.done().await;
+}
+
+/// A download that does not fit says so, and of which file.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_full_disk_is_said_with_its_path() {
+    let fx = servers!();
+    let Some(fat) = fat("full").await else { return };
+    let s = server(&fx, OPENSSH, "fat-full").await;
+    s.sh("truncate -s 80M big.bin").await;
+    let down = copy(
+        &transfers(),
+        &link(&s.remote),
+        Direction::Download,
+        join(&s.dir, "big.bin"),
+        path_str(&fat.here),
+        OnConflict::Replace,
+    )
+    .await;
+    let full = Error::Full(path_str(&fat.here.join("big.bin")));
+    assert_eq!((down.state, down.error), (JobState::Failed, Some(full)));
+    s.done().await;
+}
+
+/// In a folder of a group's, what is copied is the group's too, at
+/// every depth, and private until it is whole.
+#[cfg(unix)]
+#[tokio::test]
+async fn new_folders_keep_the_group_of_a_setgid_parent() {
+    let fx = servers!();
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    std::fs::create_dir_all(tree.join("sub")).unwrap();
+    std::fs::write(tree.join("sub/file"), b"file").unwrap();
+    for dir in [tree.clone(), tree.join("sub")] {
+        set_mode(&dir, 0o755);
+    }
+    for port in ALL {
+        let s = server(&fx, port, "setgid").await;
+        s.sh("mkdir shared && chmod 2775 shared").await;
+        let mut parents = vec![join(&s.dir, "shared")];
+        // `demo` is in its group, which is not the one of what it makes.
+        let team = format!("/srv/team/ow-sftp-{}-{port}", std::process::id());
+        let mine = s.remote.owner_ids(&s.dir).await.unwrap();
+        if s.remote.lstat("/srv/team").await.unwrap().is_some() {
+            s.remote.mkdir(&team).await.unwrap();
+            assert_ne!(s.remote.owner_ids(&team).await.unwrap(), mine);
+            parents.push(team.clone());
+        } else {
+            assert_eq!(port, DROPBEAR);
+        }
+        for parent in parents {
+            let at = |rel: &str| join(&parent, rel);
+            let (hold, came, go) = Hold::mkdir(at("tree/sub"));
+            let through = faulty(
+                &s.ssh,
+                Faults {
+                    hold: Some(hold),
+                    ..Faults::default()
+                },
+            )
+            .await;
+            let (t, l) = (transfers(), link(&through.remote));
+            let request = Request {
+                direction: Direction::Upload,
+                source: path_str(&tree),
+                dest_dir: parent.clone(),
+                on_conflict: OnConflict::Replace,
+            };
+            let id = t.add(l, request);
+            came.await.unwrap();
+            let mode = async |rel: &str| s.remote.lstat(&at(rel)).await.unwrap().unwrap().mode;
+            assert_eq!(mode("tree").await, Some(0o2700), "port {port}: {parent}");
+            go.send(()).unwrap();
+            let up = t.wait(id).await.unwrap();
+            assert_eq!(up.state, JobState::Done, "port {port}: {:?}", up.error);
+            assert_eq!(up.notes, []);
+            let group = async |rel: &str| {
+                let ids = s.remote.owner_ids(&at(rel)).await.unwrap();
+                ids.unwrap().1
+            };
+            for rel in ["tree", "tree/sub"] {
+                assert_eq!(mode(rel).await, Some(0o2755), "port {port}: {parent} {rel}");
+                assert_eq!(group(rel).await, group("").await, "port {port}: {rel}");
+            }
+            assert_eq!(group("tree/sub/file").await, group("").await);
+        }
+        s.remote.remove(&team).await.unwrap();
+        s.done().await;
+    }
+}
+
+/// A server may answer the writes after one it has not, and then the
+/// connection drops: the part is long, with a hole. Going on writes it, in
+/// the same job and in a new one that only finds the part.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_hole_left_by_a_cut_is_written() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "hole").await;
+    let local = tempfile::tempdir().unwrap();
+    let data = pattern(48 << 20, 11);
+    for again in ["resumed", "anew"] {
+        let file = local.path().join(again);
+        std::fs::write(&file, &data).unwrap();
+        let through = faulty(
+            &s.ssh,
+            Faults {
+                swallow_write_at: Some(4 << 20),
+                ..Faults::default()
+            },
+        )
+        .await;
+        let (t, l) = (transfers(), link(&through.remote));
+        let request = Request {
+            direction: Direction::Upload,
+            source: path_str(&file),
+            dest_dir: s.dir.clone(),
+            on_conflict: OnConflict::Replace,
+        };
+        let id = t.add(Arc::clone(&l), request.clone());
+        until_bytes(&t, id, 30 << 20).await;
+        through.cut();
+        let failed = t.wait(id).await.unwrap();
+        assert_eq!(
+            (failed.state, failed.error),
+            (JobState::Failed, Some(Error::Lost))
+        );
+        // What the server had been sent has landed.
+        at_rest(async || {
+            let part = s.parts("").await.pop().unwrap();
+            s.entry(&part).await.unwrap().size
+        })
+        .await;
+        let done = if again == "resumed" {
+            l.set(Some(Arc::clone(&s.remote)));
+            t.resume(id);
+            t.wait(id).await.unwrap()
+        } else {
+            let t = transfers();
+            let id = t.add(link(&s.remote), request);
+            t.wait(id).await.unwrap()
+        };
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        assert!(s.cat(again).await == data, "{again}: the hole is written");
+        assert!(s.parts("").await.is_empty());
+    }
+    s.done().await;
+}
+
+/// A server that takes the writes in another order leaves the same file.
+#[cfg(unix)]
+#[tokio::test]
+async fn writes_done_in_another_order_leave_the_same_file() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "reversed").await;
+    let local = tempfile::tempdir().unwrap();
+    let data = pattern(24 << 20, 13);
+    let file = local.path().join("big.bin");
+    std::fs::write(&file, &data).unwrap();
+    let through = faulty(
+        &s.ssh,
+        Faults {
+            reverse_writes: 8,
+            ..Faults::default()
+        },
+    )
+    .await;
+    let up = copy(
+        &transfers(),
+        &link(&through.remote),
+        Direction::Upload,
+        path_str(&file),
+        &s.dir,
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+    assert!(s.cat("big.bin").await == data);
     s.done().await;
 }
 

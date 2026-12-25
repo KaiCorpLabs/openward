@@ -104,6 +104,12 @@ class TransferQueue extends ChangeNotifier {
     poke();
   }
 
+  /// All but those that say which file they left half written.
+  void clearFailed() {
+    app.clearFailedTransfers();
+    poke();
+  }
+
   @override
   void dispose() {
     _disposed = true;

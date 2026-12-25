@@ -27,6 +27,7 @@ FileEntry fileEntry(
   int? modified,
 }) => FileEntry(
   name: name,
+  garbled: false,
   kind: kind,
   linkDir: false,
   size: size,
@@ -269,6 +270,7 @@ class SftpOpenWard extends FakeOpenWard {
         uncopied: 0,
         uncopiedWhy: const [],
         incomplete: const [],
+        notes: const [],
         total: 1,
         done: 1,
         rate: 0,

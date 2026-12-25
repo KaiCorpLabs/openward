@@ -135,6 +135,7 @@ void main() {
       uncopied: 0,
       uncopiedWhy: const [],
       incomplete: const [],
+      notes: const [],
       total: 100,
       done: 10,
       rate: 1,

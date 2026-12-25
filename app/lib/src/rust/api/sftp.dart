@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `entries`, `transfer`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The user's home folder.
 String localHome() => RustLib.instance.api.crateApiSftpLocalHome();
@@ -126,6 +126,10 @@ class ConflictView {
 
 class FileEntry {
   final String name;
+
+  /// The name is not text: this only resembles it, and does not lead to
+  /// what has it.
+  final bool garbled;
   final FileKind kind;
 
   /// A link to a folder: it opens like one.
@@ -145,6 +149,7 @@ class FileEntry {
 
   const FileEntry({
     required this.name,
+    required this.garbled,
     required this.kind,
     required this.linkDir,
     this.linkTarget,
@@ -158,6 +163,7 @@ class FileEntry {
   @override
   int get hashCode =>
       name.hashCode ^
+      garbled.hashCode ^
       kind.hashCode ^
       linkDir.hashCode ^
       linkTarget.hashCode ^
@@ -173,6 +179,7 @@ class FileEntry {
       other is FileEntry &&
           runtimeType == other.runtimeType &&
           name == other.name &&
+          garbled == other.garbled &&
           kind == other.kind &&
           linkDir == other.linkDir &&
           linkTarget == other.linkTarget &&
@@ -228,17 +235,56 @@ enum FileErrorKind {
   /// A link out of the chosen folder, which is not followed.
   outside,
 
+  /// A link to a folder inside what is copied, which is not followed.
+  folderLink,
+
   /// Neither a file nor a folder: a device, a pipe.
   special,
 
   /// A name the system it goes to, or the server, does not take.
   badName,
+
+  /// No room on this machine's disk.
+  full,
+  readOnly,
+  quota,
   other,
 }
 
 enum FileKind { file, dir, link, other }
 
 enum TransferDirection { upload, download }
+
+/// Something to know about what was copied, which is whole.
+class TransferNote {
+  final TransferNoteKind kind;
+  final String path;
+
+  const TransferNote({required this.kind, required this.path});
+
+  @override
+  int get hashCode => kind.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TransferNote &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          path == other.path;
+}
+
+enum TransferNoteKind {
+  /// The destination did not take the permissions or the date; the first
+  /// thing it happened to.
+  notKept,
+
+  /// A folder that was there is private, and its source is not.
+  stillPrivate,
+
+  /// What was replaced could not be deleted: it has this name now.
+  setAside,
+}
 
 enum TransferState { queued, running, paused, failed, done, cancelled }
 
@@ -258,8 +304,8 @@ class TransferView {
   final int filesDone;
   final int skipped;
 
-  /// What of the folder could not be copied and was left out; a folder
-  /// counts once, with all it holds.
+  /// What of the folder was not copied; a folder counts once, with all it
+  /// holds.
   final int uncopied;
 
   /// Which, and why: the first ones, if they are many.
@@ -269,7 +315,10 @@ class TransferView {
   /// a job that stopped, they hold only part of the copy.
   final List<String> incomplete;
 
-  /// Bytes; 0 until counted.
+  /// The first ones of each kind, if they are many.
+  final List<TransferNote> notes;
+
+  /// Bytes of what is copied; 0 until counted.
   final PlatformInt64 total;
   final PlatformInt64 done;
 
@@ -295,6 +344,7 @@ class TransferView {
     required this.uncopied,
     required this.uncopiedWhy,
     required this.incomplete,
+    required this.notes,
     required this.total,
     required this.done,
     required this.rate,
@@ -318,6 +368,7 @@ class TransferView {
       uncopied.hashCode ^
       uncopiedWhy.hashCode ^
       incomplete.hashCode ^
+      notes.hashCode ^
       total.hashCode ^
       done.hashCode ^
       rate.hashCode ^
@@ -343,6 +394,7 @@ class TransferView {
           uncopied == other.uncopied &&
           uncopiedWhy == other.uncopiedWhy &&
           incomplete == other.incomplete &&
+          notes == other.notes &&
           total == other.total &&
           done == other.done &&
           rate == other.rate &&

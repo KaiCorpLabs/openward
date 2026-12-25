@@ -861,8 +861,16 @@ String fileErrorText(AppLocalizations l, FileError e) {
     FileErrorKind.changed => l.fileChanged(path),
     FileErrorKind.broken => l.fileBroken(path),
     FileErrorKind.outside => l.fileOutside(path),
+    FileErrorKind.folderLink => l.fileFolderLink(path),
     FileErrorKind.special => l.fileSpecial(path),
+    // What is not text comes with this in its place.
+    FileErrorKind.badName when e.path.contains('\u{FFFD}') => l.fileNotText(
+      path,
+    ),
     FileErrorKind.badName => l.fileBadName(path),
+    FileErrorKind.full => l.fileFull(path),
+    FileErrorKind.readOnly => l.fileReadOnly(path),
+    FileErrorKind.quota => l.fileQuota(path),
     // The core's words are in «Detalles».
     FileErrorKind.other => l.fileOther,
   };

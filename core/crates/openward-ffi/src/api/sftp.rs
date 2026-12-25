@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use flutter_rust_bridge::frb;
 use openward_app::files::{
-    self, Conflict, Direction, Entry, JobState, JobView, Kind, OnConflict, Request, local,
+    self, Conflict, Direction, Entry, JobState, JobView, Kind, Note, OnConflict, Request, local,
 };
 use openward_app::{App, Sftp};
 
@@ -23,6 +23,9 @@ pub enum FileKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileEntry {
     pub name: String,
+    /// The name is not text: this only resembles it, and does not lead to
+    /// what has it.
+    pub garbled: bool,
     pub kind: FileKind,
     /// A link to a folder: it opens like one.
     pub link_dir: bool,
@@ -41,6 +44,7 @@ impl From<Entry> for FileEntry {
     fn from(e: Entry) -> Self {
         Self {
             name: e.name,
+            garbled: e.garbled,
             kind: match e.kind {
                 Kind::File => FileKind::File,
                 Kind::Dir => FileKind::Dir,
@@ -71,10 +75,16 @@ pub enum FileErrorKind {
     Broken,
     /// A link out of the chosen folder, which is not followed.
     Outside,
+    /// A link to a folder inside what is copied, which is not followed.
+    FolderLink,
     /// Neither a file nor a folder: a device, a pipe.
     Special,
     /// A name the system it goes to, or the server, does not take.
     BadName,
+    /// No room on this machine's disk.
+    Full,
+    ReadOnly,
+    Quota,
     Other,
 }
 
@@ -109,7 +119,11 @@ impl From<files::Error> for FileError {
             files::Error::Broken(p) => (FileErrorKind::Broken, p),
             files::Error::Outside(p) => (FileErrorKind::Outside, p),
             files::Error::Special(p) => (FileErrorKind::Special, p),
+            files::Error::FolderLink(p) => (FileErrorKind::FolderLink, p),
             files::Error::BadName(p) => (FileErrorKind::BadName, p),
+            files::Error::Full(p) => (FileErrorKind::Full, p),
+            files::Error::ReadOnly(p) => (FileErrorKind::ReadOnly, p),
+            files::Error::Quota(p) => (FileErrorKind::Quota, p),
             files::Error::Other(_) => (FileErrorKind::Other, String::new()),
         };
         Self {
@@ -178,6 +192,35 @@ pub enum TransferState {
     Cancelled,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransferNoteKind {
+    /// The destination did not take the permissions or the date; the first
+    /// thing it happened to.
+    NotKept,
+    /// A folder that was there is private, and its source is not.
+    StillPrivate,
+    /// What was replaced could not be deleted: it has this name now.
+    SetAside,
+}
+
+/// Something to know about what was copied, which is whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TransferNote {
+    pub kind: TransferNoteKind,
+    pub path: String,
+}
+
+impl From<Note> for TransferNote {
+    fn from(n: Note) -> Self {
+        let (kind, path) = match n {
+            Note::NotKept(p) => (TransferNoteKind::NotKept, p),
+            Note::StillPrivate(p) => (TransferNoteKind::StillPrivate, p),
+            Note::SetAside(p) => (TransferNoteKind::SetAside, p),
+        };
+        Self { kind, path }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TransferView {
     pub id: u64,
@@ -192,15 +235,17 @@ pub struct TransferView {
     pub files: u32,
     pub files_done: u32,
     pub skipped: u32,
-    /// What of the folder could not be copied and was left out; a folder
-    /// counts once, with all it holds.
+    /// What of the folder was not copied; a folder counts once, with all it
+    /// holds.
     pub uncopied: u32,
     /// Which, and why: the first ones, if they are many.
     pub uncopied_why: Vec<FileError>,
     /// Files on the server written over where they are and not whole yet: of
     /// a job that stopped, they hold only part of the copy.
     pub incomplete: Vec<String>,
-    /// Bytes; 0 until counted.
+    /// The first ones of each kind, if they are many.
+    pub notes: Vec<TransferNote>,
+    /// Bytes of what is copied; 0 until counted.
     pub total: i64,
     pub done: i64,
     /// Bytes per second, while running.
@@ -230,6 +275,7 @@ impl From<JobView> for TransferView {
             uncopied: j.uncopied,
             uncopied_why: j.uncopied_why.into_iter().map(FileError::from).collect(),
             incomplete: j.incomplete,
+            notes: j.notes.into_iter().map(TransferNote::from).collect(),
             total: i64::try_from(j.total).unwrap_or(i64::MAX),
             done: i64::try_from(j.done).unwrap_or(i64::MAX),
             rate: j.rate,
