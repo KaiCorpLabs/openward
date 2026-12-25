@@ -929,8 +929,13 @@ enum Done {
     Dir { made: bool, note: Option<Note> },
     /// Left as it was, by the conflict choice.
     Skipped,
-    /// Copied, with `size` bytes as it was then (in the progress already).
-    Copied { size: u64, note: Option<Note> },
+    /// Copied, with `size` bytes as it was then (in the progress already);
+    /// `there` is where it is now, if that is on the server.
+    Copied {
+        size: u64,
+        there: Option<String>,
+        note: Option<Note>,
+    },
     /// It cannot be copied, and the rest goes on without it.
     LeftOut(Error),
 }
@@ -1078,6 +1083,10 @@ impl JobRun<'_> {
         let item = &items[i];
         flow.weight -= weight(item);
         let copied = matches!(done, Done::Copied { .. });
+        let there = match &done {
+            Done::Copied { there, .. } => there.clone(),
+            _ => None,
+        };
         // What has other bytes than those listed, and how many.
         let mut sizes = Vec::new();
         let mut below = Vec::new();
@@ -1102,7 +1111,7 @@ impl JobRun<'_> {
             }
             Done::Copied { size, .. } => sizes.push((i, size)),
         }
-        with_job(self.inner, self.id, |j| {
+        let whole = with_job(self.inner, self.id, |j| {
             let part = j.parts.remove(&i);
             mark_finished(&mut j.next, &mut j.ahead, i);
             for k in below {
@@ -1131,7 +1140,11 @@ impl JobRun<'_> {
                 (self.inner.runtime)
                     .spawn(async move { delete_part(&link, Some(&local), part).await });
             }
+            there.map(|there| (Arc::clone(&j.link), there))
         });
+        if let Some((link, there)) = whole.flatten() {
+            whole_at(self.inner, &link, &there);
+        }
     }
 
     /// Notes the `.part` item `i` is about to write, for a cancel to
@@ -1166,6 +1179,17 @@ impl JobRun<'_> {
         })
         .flatten()
         .ok_or_else(|| Error::Other("stopped".into()))
+    }
+}
+
+/// The server's file at `path` is whole: a job that had stopped half way
+/// through writing it has nothing to warn of any more. The link says which
+/// server: two hosts may have the same label.
+fn whole_at(inner: &Inner, link: &Arc<Link>, path: &str) {
+    for j in lock(&inner.jobs).iter_mut() {
+        if j.view.state != JobState::Running && Arc::ptr_eq(&j.link, link) {
+            j.over.retain(|_, over| over != path);
+        }
     }
 }
 
@@ -1428,7 +1452,8 @@ impl JobRun<'_> {
         (remote.rename(&part, &dest, true).await).map_err(|e| e.of(&dest))?;
         Ok(Done::Copied {
             size,
-            note: (kept == Kept::NotAll).then_some(Note::NotKept(dest)),
+            note: (kept == Kept::NotAll).then(|| Note::NotKept(dest.clone())),
+            there: Some(dest),
         })
     }
 
@@ -1469,7 +1494,11 @@ impl JobRun<'_> {
         close_written(dest, handle, sent).await?;
         // Its date, where the server lets us set it on someone else's file.
         let _ = remote.set_attrs(dest, None, source.modified).await;
-        Ok(Done::Copied { size, note: None })
+        Ok(Done::Copied {
+            size,
+            there: Some(dest.to_owned()),
+            note: None,
+        })
     }
 
     /// Copies one item down.
@@ -1562,6 +1591,7 @@ impl JobRun<'_> {
         (self.local.install(&part, dest)).map_err(|e| e.of(&shown()))?;
         Ok(Done::Copied {
             size,
+            there: None,
             note: (kept == Kept::NotAll).then(|| Note::NotKept(shown())),
         })
     }
@@ -1743,6 +1773,40 @@ mod tests {
         assert_eq!(t.at_stake(), 3);
         lock(&t.inner.jobs)[3].over.insert(0, "/tmp/file".into());
         assert_eq!(t.at_stake(), 4);
+    }
+
+    /// What one job left half written is whole once another copied it there.
+    #[tokio::test]
+    async fn a_file_another_copy_finished_is_no_longer_half_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("file");
+        std::fs::write(&source, b"file").unwrap();
+        let fake = Fake::default();
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let request = || Request {
+            direction: Direction::Upload,
+            source: source.display().to_string(),
+            dest_dir: "/there".into(),
+            on_conflict: OnConflict::Replace,
+        };
+        // Two that stopped half way, one of them on another server.
+        for link in [Arc::clone(&link), Link::new("fake")] {
+            fake.state().refuse_open = true;
+            let id = t.add(link, request());
+            assert_eq!(t.wait(id).await.unwrap().state, JobState::Failed);
+            with_job(&t.inner, id, |j| {
+                j.over.insert(0, "/there/file".into());
+                j.over.insert(1, "/there/other".into());
+            });
+        }
+        fake.state().refuse_open = false;
+        let id = t.add(link, request());
+        let done = t.wait(id).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        let left: Vec<_> = t.jobs().into_iter().map(|j| j.incomplete).collect();
+        assert_eq!(left[0], ["/there/other"]);
+        assert_eq!(left[1], ["/there/file", "/there/other"]);
+        assert!(left[2].is_empty());
     }
 
     /// A link to `fake`.

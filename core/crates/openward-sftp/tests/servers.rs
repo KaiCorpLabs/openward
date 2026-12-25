@@ -1884,7 +1884,7 @@ async fn an_upload_cut_while_writing_in_place_is_finished_not_skipped() {
     let cancelled = view(&t, id);
     assert_eq!(cancelled.state, JobState::Cancelled);
     assert_eq!(cancelled.incomplete, [shared]);
-    // As it was for the next run.
+    // As it was for the next run; and whole, so nobody says otherwise.
     std::fs::write(&file, b"short again").unwrap();
     let last = copy(
         &t,
@@ -1896,6 +1896,7 @@ async fn an_upload_cut_while_writing_in_place_is_finished_not_skipped() {
     )
     .await;
     assert_eq!(last.state, JobState::Done, "{:?}", last.error);
+    assert!(view(&t, id).incomplete.is_empty());
     s.done().await;
 }
 
