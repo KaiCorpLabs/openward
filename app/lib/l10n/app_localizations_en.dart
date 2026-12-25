@@ -4675,7 +4675,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reimportNote =>
-      'If you import again, what you brought before stays as it is, with your changes. Only what is new comes in.';
+      'If you import again, your changes are kept: only what is new comes in, and what came in incomplete is completed.';
 
   @override
   String get reload => 'Reload';

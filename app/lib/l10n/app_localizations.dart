@@ -7193,7 +7193,7 @@ abstract class AppLocalizations {
   /// No description provided for @reimportNote.
   ///
   /// In es, this message translates to:
-  /// **'Si vuelves a importar, lo que ya trajiste se queda como está, con tus cambios. Solo entra lo nuevo.'**
+  /// **'Si vuelves a importar, tus cambios se respetan: solo entra lo nuevo y se completa lo que llegó incompleto.'**
   String get reimportNote;
 
   /// No description provided for @reload.

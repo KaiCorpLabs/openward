@@ -1556,7 +1556,7 @@
   "reconnectingEllipsis": "Reconnecting…",
   "reconnectingStage": "Reconnecting: {stage}",
   "reduceMotion": "Reduce motion",
-  "reimportNote": "If you import again, what you brought before stays as it is, with your changes. Only what is new comes in.",
+  "reimportNote": "If you import again, your changes are kept: only what is new comes in, and what came in incomplete is completed.",
   "reload": "Reload",
   "remoteChangedBody": "Someone changed it since you opened it here. If you upload yours, what they changed is lost; if you cancel, your copy stays here and you are asked again on saving.",
   "remoteChangedTitle": "“{name}” changed on the server",

@@ -3475,7 +3475,7 @@
     }
   },
   "reduceMotion": "Reducir movimiento",
-  "reimportNote": "Si vuelves a importar, lo que ya trajiste se queda como está, con tus cambios. Solo entra lo nuevo.",
+  "reimportNote": "Si vuelves a importar, tus cambios se respetan: solo entra lo nuevo y se completa lo que llegó incompleto.",
   "reload": "Recargar",
   "remoteChangedBody": "Alguien lo cambió desde que lo abriste aquí. Si subes tu versión, lo que cambiaron se pierde; si cancelas, tu copia sigue aquí y se vuelve a preguntar al guardar.",
   "remoteChangedTitle": "«{name}» cambió en el servidor",
