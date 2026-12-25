@@ -3089,6 +3089,61 @@ async fn a_server_that_refuses_setstat_takes_files_and_folders() {
     }
 }
 
+/// One that takes no folder away either: they cannot be made again with
+/// their permissions, and are as good without them.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_refuses_setstat_and_rmdir_takes_folders() {
+    let _ = servers!();
+    let faults = Faults {
+        setstat: SetStat::Refuse(3),
+        refuse_rmdir: true,
+        ..Faults::default()
+    };
+    let (modes, noted) = copied_up_through("rmdir-denied", faults).await;
+    assert_eq!(modes, [Some(0o700); 2]);
+    assert_eq!(noted, [true; 2]);
+}
+
+/// A folder is made again where its permissions cannot be changed: a job
+/// that stops after it was taken away, and before, makes it when it goes on.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_taken_away_to_make_it_again_is_made_on_resume() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "folder-again").await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 2, 8);
+    let faults = Faults {
+        setstat: SetStat::Refuse(3),
+        fail_mkdir_after_rmdir: true,
+        ..Faults::default()
+    };
+    let through = faulty(&s.ssh, faults).await;
+    let t = transfers();
+    let id = t.add(
+        link(&through.remote),
+        Request {
+            direction: Direction::Upload,
+            source: path_str(&tree),
+            dest_dir: s.dir.clone(),
+            on_conflict: OnConflict::Replace,
+        },
+    );
+    let failed = t.wait(id).await.unwrap();
+    assert_eq!(failed.state, JobState::Failed, "{:?}", failed.error);
+    assert!(s.entry("tree").await.is_none());
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    for (rel, data) in &files {
+        assert_eq!(&s.cat(&format!("tree/{rel}")).await, data, "{rel}");
+    }
+    assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o755));
+    s.done().await;
+}
+
 /// And one that says it did, and did not. It is seen on a folder, which is
 /// asked: it stays private. What a file alone kept is not looked at.
 #[cfg(unix)]

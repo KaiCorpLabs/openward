@@ -394,11 +394,14 @@ impl Remote {
         };
         if !private {
             if let Some(mode) = Modes::instead(source, born) {
-                self.raw
-                    .ask(|raw| raw.rmdir(path))
-                    .await
-                    .map_err(|e| Error::sftp(path, e))?;
-                self.mkdir_new(path, mode).await?;
+                let gone = self.raw.ask(|raw| raw.rmdir(path)).await;
+                match gone.map_err(|e| Error::sftp(path, e)) {
+                    Ok(_) => self.mkdir_new(path, mode).await?,
+                    Err(e @ (Error::Lost | Error::NotFound(_))) => return Err(e),
+                    // It takes no folder away either: this one is as good,
+                    // but for staying private.
+                    Err(_) => {}
+                }
             }
             return Ok(Modes::Ignored);
         }

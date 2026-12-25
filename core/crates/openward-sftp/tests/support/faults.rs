@@ -21,6 +21,7 @@ const SETSTAT: u8 = 9;
 const FSETSTAT: u8 = 10;
 const REMOVE: u8 = 13;
 const MKDIR: u8 = 14;
+const RMDIR: u8 = 15;
 const RENAME: u8 = 18;
 const STATUS: u8 = 101;
 const NAME: u8 = 104;
@@ -84,6 +85,10 @@ pub struct Faults {
     /// What the server says of its files comes without their permissions.
     pub hide_modes: bool,
     pub no_posix_rename: bool,
+    /// No folder can be deleted.
+    pub refuse_rmdir: bool,
+    /// The first folder made after one was deleted fails.
+    pub fail_mkdir_after_rmdir: bool,
     /// What was moved out of its place to replace it cannot be deleted.
     pub keep_old: bool,
     /// Up to this many writes are kept and sent on last first; 0, none.
@@ -183,6 +188,7 @@ async fn pass_on(
 ) {
     // Writes kept to send on last first.
     let mut kept: VecDeque<Vec<u8>> = VecDeque::new();
+    let mut deleted = false;
     loop {
         let next = if kept.is_empty() {
             from.recv().await
@@ -215,6 +221,19 @@ async fn pass_on(
             }
             continue;
         }
+        let refused = match kind {
+            // "Permission denied", and a plain "failure".
+            RMDIR if faults.refuse_rmdir => Some(3),
+            MKDIR if deleted && std::mem::take(&mut faults.fail_mkdir_after_rmdir) => Some(4),
+            _ => None,
+        };
+        if let Some(code) = refused {
+            if answers.send(status(&packet, code)).await.is_err() {
+                return;
+            }
+            continue;
+        }
+        deleted |= kind == RMDIR;
         if matches!(kind, SETSTAT | FSETSTAT) {
             let code = match faults.setstat {
                 SetStat::Pass => None,
