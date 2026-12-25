@@ -57,6 +57,8 @@ ProgramPreview _preview(
   List<ProgramItem> items, [
   List<ProgramWarning> warnings = const [],
   String? group,
+  List<ProgramKey> keys = const [],
+  List<ProgramKnownHost> knownHosts = const [],
 ]) => ProgramPreview(
   program: ProgramKind.termius,
   group: group,
@@ -66,7 +68,8 @@ ProgramPreview _preview(
   newTunnels: 0,
   newSnippets: 0,
   newKnownHosts: 0,
-  keys: const [],
+  keys: keys,
+  knownHosts: knownHosts,
   warnings: warnings,
   passwords: 0,
   passphrases: 0,
@@ -267,6 +270,55 @@ void main() {
     Focus.of(tester.element(find.byIcon(Icons.close))).requestFocus();
     await tester.pumpAndSettle();
     expect(await tabs(tester, 1), ['db']);
+  });
+
+  /// The group's name is there however far the list is moved: over all the
+  /// rows that are not built, and not next to the ones that are.
+  testWidgets('going back, the name of the group is the last', (tester) async {
+    Key? known() => primaryFocus!.context!
+        .findAncestorWidgetOfExactType<CheckboxListTile>()
+        ?.key;
+    bool name() =>
+        primaryFocus!.context!.findAncestorWidgetOfExactType<TextField>() !=
+        null;
+    await open(
+      tester,
+      _preview(
+        [
+          _host('web'),
+          for (var h = 0; h < 40; h++) _host('old-$h', existing: true),
+          _host('db'),
+        ],
+        const [],
+        null,
+        [
+          for (var k = 0; k < 40; k++)
+            ProgramKey(
+              id: 'k-$k',
+              label: 'key-$k',
+              found: '~/.ssh/key-$k',
+              saveAs: '~/.ssh/key-$k',
+              usedBy: 1,
+              encrypted: false,
+            ),
+        ],
+        const [
+          ProgramKnownHost(
+            id: 'known',
+            line: 'db.example.com ssh-ed25519',
+            fingerprint: 'SHA256:known',
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The close button and the group's name, first.
+    expect(await tabs(tester, 5), [es.selectAll, 'web', 'db']);
+    expect(await tabs(tester, 1), isEmpty);
+    expect(known(), const ValueKey('import.known.known'));
+    expect(await tabs(tester, 3, back: true), ['db', 'web', es.selectAll]);
+    expect(await tabs(tester, 1, back: true), isEmpty);
+    expect(name(), isTrue);
   });
 
   testWidgets('with many warnings open, Tab goes from them to the rows', (

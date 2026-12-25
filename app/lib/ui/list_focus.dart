@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Tab, Shift+Tab and the arrows, in a list between other controls.
@@ -51,6 +52,10 @@ class ListFocus {
     return node.rect.center.dy < list.rect.center.dy ? -1 : 1;
   }
 
+  /// How far what is built reaches: the view and some more on both sides.
+  Rect get _built =>
+      _list!.rect.inflate(RenderAbstractViewport.defaultCacheExtent);
+
   void _go(
     FocusNode to, {
     ScrollPositionAlignmentPolicy? alignmentPolicy,
@@ -64,7 +69,10 @@ class ListFocus {
     final from = primaryFocus;
     if (_list != null && from != null && (from.context?.mounted ?? false)) {
       final (was, will) = (_side(from), _side(to));
-      if (back ? was >= 0 && will < 0 : was <= 0 && will > 0) {
+      // What is not a row of a lazy part is there however far, and above
+      // the first of them: over all the rows that are not built.
+      final over = will < 0 || will == 0 && to.rect.bottom < _built.top;
+      if (back ? was >= 0 && over : was <= 0 && will > 0) {
         unawaited(_look(to, back: back, inside: was == 0));
         return;
       }
@@ -83,7 +91,7 @@ class ListFocus {
     );
   }
 
-  /// Moves the list on for what comes before `past`, which is out of it.
+  /// Moves the list on for what comes before `past`.
   Future<void> _look(
     FocusNode past, {
     required bool back,
@@ -92,12 +100,12 @@ class ListFocus {
     _looking = true;
     try {
       if (inside) _edge.requestFocus();
-      var found = await _next(back: back);
+      var found = await _next(past, back: back);
       var up = back;
       if (found == null && !inside) {
         // Into it, with nothing from there on: what is behind is not to be
         // left out.
-        found = await _next(back: !back);
+        found = await _next(past, back: !back);
         if (found != null) up = !back;
       }
       final to = found ?? past;
@@ -107,11 +115,11 @@ class ListFocus {
     }
   }
 
-  /// What takes the keyboard next in the list, beyond what is built now;
-  /// null at its end.
-  Future<FocusNode?> _next({required bool back}) async {
+  /// What takes the keyboard next in the list, beyond what is built now and
+  /// up to `past`; null at its end.
+  Future<FocusNode?> _next(FocusNode past, {required bool back}) async {
     final list = _list!;
-    final had = list.traversalDescendants.toSet();
+    final had = list.traversalDescendants.toSet()..remove(past);
     while (true) {
       // Closed meanwhile.
       final edge = _edge.context;
@@ -125,9 +133,11 @@ class ListFocus {
       if (to == at.pixels) return null;
       at.jumpTo(to);
       await WidgetsBinding.instance.endOfFrame;
-      final more = ReadingOrderTraversalPolicy.sort(
-        list.traversalDescendants.where((n) => !had.contains(n)),
-      );
+      final built = _built;
+      final more = ReadingOrderTraversalPolicy.sort([
+        for (final n in list.traversalDescendants)
+          if (!had.contains(n) && built.overlaps(n.rect)) n,
+      ]);
       if (more.isNotEmpty) return back ? more.last : more.first;
     }
   }
