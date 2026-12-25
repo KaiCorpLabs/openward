@@ -1,18 +1,28 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
-/// Before reading Termius: what comes and what does not, that the system
-/// will ask to let OpenWard use Termius's key, and that this is not a
-/// feature of Termius's. True to go on.
+/// Before reading Termius: what comes and what does not, where Termius's
+/// key is and whether the system will ask before giving it, and that this
+/// is not a feature of Termius's. True to go on.
 Future<bool> confirmTermius(BuildContext context) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => const _TermiusConsent(),
     ) ??
     false;
+
+/// Who guards Termius's key, and what it does when it is asked for it: only
+/// macOS asks the user every time. Elsewhere this dialog is the question.
+String termiusIntroduction(AppLocalizations l) =>
+    switch (defaultTargetPlatform) {
+      TargetPlatform.windows => l.termiusIntroWindows,
+      TargetPlatform.linux => l.termiusIntroLinux,
+      _ => l.termiusIntro,
+    };
 
 class _TermiusConsent extends StatelessWidget {
   const _TermiusConsent();
@@ -63,7 +73,7 @@ class _TermiusConsent extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                l.termiusIntro,
+                termiusIntroduction(l),
                 style: TextStyle(color: c.textMuted, height: 1.45),
               ),
               const SizedBox(height: 16),

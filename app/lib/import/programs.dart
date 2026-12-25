@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -194,7 +195,12 @@ String readFailureText(AppLocalizations l, ReadFailure f) {
     ReadFailureKind.termiusNotFound => l.readTermiusNotFound,
     // The second is asked about instead of shown.
     ReadFailureKind.termiusKeychain ||
-    ReadFailureKind.termiusUnconfirmed => l.readTermiusKeychain,
+    ReadFailureKind.termiusUnconfirmed => switch (defaultTargetPlatform) {
+      // Nothing to «Allow» there: it is locked, or gave nothing.
+      TargetPlatform.windows ||
+      TargetPlatform.linux => l.readTermiusKeychainOther,
+      _ => l.readTermiusKeychain,
+    },
     ReadFailureKind.termiusNoKey => l.readTermiusNoKey,
     ReadFailureKind.termiusWrongKey => l.readTermiusWrongKey,
     ReadFailureKind.termiusNoSecretTool => l.readTermiusNoSecretTool,

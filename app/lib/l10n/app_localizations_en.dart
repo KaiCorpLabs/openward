@@ -4606,6 +4606,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The system did not let OpenWard use Termius’s key from the keychain. Try again and choose “Allow”.';
 
   @override
+  String get readTermiusKeychainOther =>
+      'Termius’s key could not be read from the system keyring. Check that it is unlocked and try again.';
+
+  @override
   String get readTermiusNoKey =>
       'Termius’s key is not in the keychain. Open Termius once on this computer and try again.';
 
@@ -5882,6 +5886,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get termiusIntro =>
       'Termius keeps your hosts encrypted on this computer, with the key in the keychain. To read them, the system will ask you first: “Allow” is enough for this time.';
+
+  @override
+  String get termiusIntroLinux =>
+      'Termius keeps your hosts encrypted on this computer, with the key in the system keyring. If the keyring is locked, it will ask for its password; if it is open, it hands the key over without asking. OpenWard only reads it if you choose “Continue”.';
+
+  @override
+  String get termiusIntroWindows =>
+      'Termius keeps your hosts encrypted on this computer, with the key in Windows Credential Manager. Windows hands it over without asking: OpenWard only reads it if you choose “Continue”.';
 
   @override
   String get termiusLeaves => 'Does not come along';

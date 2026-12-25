@@ -7076,6 +7076,12 @@ abstract class AppLocalizations {
   /// **'El sistema no dejó usar la clave de Termius del llavero. Vuelve a intentarlo y elige «Permitir».'**
   String get readTermiusKeychain;
 
+  /// No description provided for @readTermiusKeychainOther.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido leer la clave de Termius del llavero del sistema. Comprueba que está abierto y vuelve a intentarlo.'**
+  String get readTermiusKeychainOther;
+
   /// No description provided for @readTermiusNoKey.
   ///
   /// In es, this message translates to:
@@ -9163,6 +9169,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero. Para leerlos, el sistema te va a pedir permiso: con «Permitir» basta para esta vez.'**
   String get termiusIntro;
+
+  /// No description provided for @termiusIntroLinux.
+  ///
+  /// In es, this message translates to:
+  /// **'Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero del sistema. Si el llavero está cerrado, te pedirá su contraseña; si está abierto, la entrega sin preguntar. OpenWard solo la lee si pulsas «Continuar».'**
+  String get termiusIntroLinux;
+
+  /// No description provided for @termiusIntroWindows.
+  ///
+  /// In es, this message translates to:
+  /// **'Termius guarda tus hosts cifrados en este equipo, con la clave en el Administrador de credenciales de Windows. Windows la entrega sin preguntar: OpenWard solo la lee si pulsas «Continuar».'**
+  String get termiusIntroWindows;
 
   /// No description provided for @termiusLeaves.
   ///

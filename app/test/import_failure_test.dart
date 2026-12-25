@@ -4,12 +4,14 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/errors.dart' show DetailsButton;
 import 'package:openward/hosts/editors.dart' show EditorFrame;
 import 'package:openward/import/programs.dart';
+import 'package:openward/import/termius_consent.dart';
 import 'package:openward/l10n/l10n.dart';
 import 'package:openward/src/rust/api/programs.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
@@ -279,6 +281,72 @@ void main() {
     await done;
     expect(core.data.disposed, 1);
   });
+
+  testWidgets('from its button, Termius\'s data is asked about once', (
+    tester,
+  ) async {
+    final (core, done) = await open(
+      tester,
+      _Core(termius: true),
+      ProgramKind.termius,
+    );
+    expect(core.reads, isEmpty, reason: 'nothing before the answer');
+    await tester.tap(find.text(es.continueLabel));
+    await tester.pumpAndSettle();
+    expect(core.reads, [true]);
+    expect(find.byType(EditorFrame), findsOneWidget);
+    await tester.tap(find.text(es.cancel));
+    await tester.pumpAndSettle();
+    await done;
+  });
+
+  /// Only macOS asks the user before it gives another program's key: on
+  /// Windows and Linux this question is the only one, and says so.
+  testWidgets(
+    'what the system will do is what this system does',
+    (tester) async {
+      final (_, done) = await open(tester, _Core(termius: true));
+      final (introduction, locked) = switch (defaultTargetPlatform) {
+        TargetPlatform.windows => (
+          es.termiusIntroWindows,
+          es.readTermiusKeychainOther,
+        ),
+        TargetPlatform.linux => (
+          es.termiusIntroLinux,
+          es.readTermiusKeychainOther,
+        ),
+        _ => (es.termiusIntro, es.readTermiusKeychain),
+      };
+      expect(find.text(introduction), findsOneWidget);
+      const refused = ReadFailure(
+        kind: ReadFailureKind.termiusKeychain,
+        program: ProgramKind.termius,
+        message: '',
+      );
+      expect(readFailureText(es, refused), locked);
+      await tester.tap(find.text(es.cancel));
+      await tester.pumpAndSettle();
+      await done;
+      final promises = defaultTargetPlatform == TargetPlatform.macOS;
+      for (final (l, allow, on) in [
+        (es, 'Permitir', 'pulsas «Continuar»'),
+        (
+          lookupAppLocalizations(const Locale('en')),
+          'Allow',
+          'choose “Continue”',
+        ),
+      ]) {
+        final said = '${termiusIntroduction(l)} ${readFailureText(l, refused)}';
+        expect(said.contains(allow), promises);
+        expect(said.contains(on), !promises);
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 
   testWidgets('a preview that fails is told, and what was read goes', (
     tester,

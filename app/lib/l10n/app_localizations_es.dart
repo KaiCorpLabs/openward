@@ -4625,6 +4625,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'El sistema no dejó usar la clave de Termius del llavero. Vuelve a intentarlo y elige «Permitir».';
 
   @override
+  String get readTermiusKeychainOther =>
+      'No se ha podido leer la clave de Termius del llavero del sistema. Comprueba que está abierto y vuelve a intentarlo.';
+
+  @override
   String get readTermiusNoKey =>
       'La clave de Termius no está en el llavero. Abre Termius una vez en este equipo y vuelve a intentarlo.';
 
@@ -5903,6 +5907,14 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get termiusIntro =>
       'Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero. Para leerlos, el sistema te va a pedir permiso: con «Permitir» basta para esta vez.';
+
+  @override
+  String get termiusIntroLinux =>
+      'Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero del sistema. Si el llavero está cerrado, te pedirá su contraseña; si está abierto, la entrega sin preguntar. OpenWard solo la lee si pulsas «Continuar».';
+
+  @override
+  String get termiusIntroWindows =>
+      'Termius guarda tus hosts cifrados en este equipo, con la clave en el Administrador de credenciales de Windows. Windows la entrega sin preguntar: OpenWard solo la lee si pulsas «Continuar».';
 
   @override
   String get termiusLeaves => 'No se trae';
