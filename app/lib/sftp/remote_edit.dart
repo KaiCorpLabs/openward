@@ -193,11 +193,11 @@ class RemoteEdits extends ChangeNotifier {
     FileEntry entry,
     Future<void> Function(String local) opener,
   ) async {
+    final from = server();
     final had = edits
-        .where((e) => e.remote == remote && e.server == server())
+        .where((e) => e.remote == remote && e.server == from)
         .firstOrNull;
     if (had != null) return opener(had.local);
-    final server = this.server();
     // A folder of its own: two files of the same name do not meet.
     final dir = Directory(
       '${_folder.path}/${DateTime.now().microsecondsSinceEpoch}',
@@ -209,7 +209,7 @@ class RemoteEdits extends ChangeNotifier {
     final edit = RemoteEdit(
       remote: remote,
       local: local,
-      server: server,
+      server: from,
       remoteModified: entry.modified,
       now: (File(local).lastModifiedSync(), File(local).lengthSync()),
     );
