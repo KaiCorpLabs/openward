@@ -129,14 +129,9 @@ void main() {
       sshFirst ? programs() : ssh();
       await tester.pumpAndSettle();
       expect(find.text(es.review), findsNWidgets(2));
-      expect(
-        tester.getTopLeft(find.byKey(const ValueKey('import.from.tabby'))).dy,
-        lessThan(
-          tester
-              .getTopLeft(find.byKey(const ValueKey('import.from.ssh-config')))
-              .dy,
-        ),
-      );
+      double at(String from) =>
+          tester.getTopLeft(find.byKey(ValueKey('import.from.$from'))).dy;
+      expect(at('tabby:${_tabby.path}'), lessThan(at('ssh-config')));
       await tester.pumpWidget(const SizedBox());
     }
   });

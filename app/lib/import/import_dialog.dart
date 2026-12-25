@@ -184,9 +184,17 @@ class _OriginState extends State<_Origin> {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
+    final looking = _programs == null || _sshConfig == null;
     final ssh = _sshConfig ?? const <ImportPreview>[];
     final existing = ssh.where((p) => p.existing).length;
-    Widget row(Widget tile, String title, String sub, Widget action) => Padding(
+    Widget row(
+      String from,
+      Widget tile,
+      String title,
+      String sub,
+      Widget action,
+    ) => Padding(
+      key: ValueKey('import.from.$from'),
       padding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
       child: Row(
         children: [
@@ -213,9 +221,12 @@ class _OriginState extends State<_Origin> {
         ],
       ),
     );
+    // All at once: one found later would push the others from under the
+    // pointer, on its way to them.
     final installed = [
-      for (final f in _programs ?? const <FoundProgram>[])
+      for (final f in looking ? const <FoundProgram>[] : _programs!)
         row(
+          '${f.program.name}:${f.path}',
           ProgramTile(programInitial(f.program)),
           programName(f.program),
           foundText(l, f),
@@ -231,8 +242,9 @@ class _OriginState extends State<_Origin> {
                   child: Text(l.review),
                 ),
         ),
-      if (ssh.isNotEmpty)
+      if (!looking && ssh.isNotEmpty)
         row(
+          'ssh-config',
           const ProgramTile('~', accent: true),
           '~/.ssh/config',
           l.foundSshConfig(ssh.length, existing),
@@ -241,8 +253,9 @@ class _OriginState extends State<_Origin> {
             child: Text(l.review),
           ),
         ),
-      if (_programs == null || _sshConfig == null)
+      if (looking)
         Padding(
+          key: const ValueKey('import.looking'),
           padding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
           child: Row(
             children: [
@@ -282,6 +295,7 @@ class _OriginState extends State<_Origin> {
         const SizedBox(height: 14),
         SectionLabel(l.fromExportedFile),
         row(
+          'putty-file',
           const ProgramTile('P'),
           'PuTTY · KiTTY',
           l.howPutty,
@@ -291,6 +305,7 @@ class _OriginState extends State<_Origin> {
           ),
         ),
         row(
+          'moba-file',
           const ProgramTile('M'),
           'MobaXterm',
           l.howMobaXterm,
@@ -300,6 +315,7 @@ class _OriginState extends State<_Origin> {
           ),
         ),
         row(
+          'securecrt-file',
           const ProgramTile('S'),
           'SecureCRT',
           l.howSecureCrt,
@@ -309,6 +325,7 @@ class _OriginState extends State<_Origin> {
           ),
         ),
         row(
+          'tabby-file',
           const ProgramTile('Ta'),
           'Tabby',
           l.howTabby,
@@ -318,6 +335,7 @@ class _OriginState extends State<_Origin> {
           ),
         ),
         row(
+          'csv-file',
           const ProgramTile('CSV'),
           l.csvSpreadsheet,
           l.howCsv,
