@@ -46,6 +46,7 @@ ImportReport _report({
   int agentForwards = 0,
   List<ImportWarning> warnings = const [],
 }) => ImportReport(
+  groupId: 'ssh-config',
   created: 2,
   skipped: 0,
   tunnels: 0,
