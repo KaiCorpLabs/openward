@@ -174,6 +174,11 @@ impl Handler for Fake {
         Ok(status(id))
     }
 
+    async fn remove(&mut self, id: u32, path: String) -> Result<Status, StatusCode> {
+        let gone = self.state().files.remove(&path);
+        gone.map(|_| status(id)).ok_or(StatusCode::NoSuchFile)
+    }
+
     async fn rename(&mut self, id: u32, from: String, to: String) -> Result<Status, StatusCode> {
         let mut state = self.state();
         let file = state.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;

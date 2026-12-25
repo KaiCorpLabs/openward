@@ -533,6 +533,7 @@ impl Transfers {
     /// finished stays, and the folders it made end as open as their sources.
     pub fn cancel(&self, id: u64) {
         let mut jobs = lock(&self.inner.jobs);
+        let shared = shared_parts(&jobs, id);
         if let Some(j) = jobs.iter_mut().find(|j| j.view.id == id)
             && !j.view.state.finished()
         {
@@ -544,7 +545,8 @@ impl Transfers {
             let (local, again) = (j.local.take(), j.local_again());
             let directories = std::mem::take(&mut j.directories);
             j.view.ended_at = Some(now_secs());
-            let parts = std::mem::take(&mut j.parts);
+            let mut parts = std::mem::take(&mut j.parts);
+            parts.retain(|i, _| !shared.contains(i));
             if !parts.is_empty() || !directories.is_empty() {
                 let link = Arc::clone(&j.link);
                 self.inner.runtime.spawn(async move {
@@ -626,6 +628,31 @@ impl Job {
             loosely: self.directories.without_modes(),
         }
     }
+}
+
+/// The items of job `id` whose part another job not finished has too: a file
+/// copied again goes on from the part of the copy that failed. That job is
+/// the one to delete it.
+fn shared_parts(jobs: &[Job], id: u64) -> Vec<usize> {
+    let Some(job) = jobs.iter().find(|j| j.view.id == id) else {
+        return Vec::new();
+    };
+    let others: Vec<&Job> = (jobs.iter())
+        .filter(|j| j.view.id != id && !j.view.state.finished())
+        .collect();
+    let shared = |part: &Part| {
+        others.iter().any(|other| {
+            let same_place = match part {
+                Part::Remote { .. } => Arc::ptr_eq(&other.link, &job.link),
+                Part::Local(_) => other.request.dest_dir == job.request.dest_dir,
+            };
+            same_place && other.parts.values().any(|p| p.is(part))
+        })
+    };
+    (job.parts.iter())
+        .filter(|(_, part)| shared(part))
+        .map(|(&i, _)| i)
+        .collect()
 }
 
 /// What it takes to hold a job's file or folder here, the first time or
@@ -1957,6 +1984,65 @@ mod tests {
         t.clear_failed();
         let left: Vec<String> = t.jobs().into_iter().map(|j| j.name).collect();
         assert_eq!(left, ["two"]);
+    }
+
+    /// The same file copied again goes on from the part of the copy that
+    /// failed: taking that one off the list does not leave it without it.
+    #[tokio::test]
+    async fn a_part_stays_while_another_job_has_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::default();
+        let link = linked(&fake).await;
+        (fake.state().files).insert("/there/file.part".into(), b"half".to_vec());
+        let here = dir.path().join("file.part");
+        std::fs::write(&here, b"half").unwrap();
+        for direction in [Direction::Upload, Direction::Download] {
+            let (dest_dir, part) = match direction {
+                Direction::Upload => {
+                    let (path, confirmed) = ("/there/file.part".into(), Arc::default());
+                    ("/there".into(), Part::Remote { path, confirmed })
+                }
+                Direction::Download => (
+                    dir.path().display().to_string(),
+                    Part::Local("file.part".into()),
+                ),
+            };
+            let there = || match direction {
+                Direction::Upload => fake.state().files.contains_key("/there/file.part"),
+                Direction::Download => here.exists(),
+            };
+            let t = Transfers::new(Handle::current());
+            let add = || {
+                let id = t.add(
+                    Arc::clone(&link),
+                    Request {
+                        direction,
+                        source: "/not-there/file".into(),
+                        dest_dir: dest_dir.clone(),
+                        on_conflict: OnConflict::Replace,
+                    },
+                );
+                with_job(&t.inner, id, |j| j.parts.insert(0, part.clone()));
+                id
+            };
+            let failed = add();
+            assert_eq!(t.wait(failed).await.unwrap().state, JobState::Failed);
+            let paused = add();
+            t.pause(paused);
+            t.clear_failed();
+            assert_eq!(t.jobs().len(), 1);
+            // Time for what must not happen.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert!(there(), "{direction:?}: the other job goes on from it");
+            t.cancel(paused);
+            let gone = async {
+                while there() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let gone = tokio::time::timeout(Duration::from_secs(10), gone).await;
+            assert!(gone.is_ok(), "{direction:?}: nobody deleted it");
+        }
     }
 
     #[tokio::test]
