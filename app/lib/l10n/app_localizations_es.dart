@@ -749,6 +749,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String conflictUnasked(String where) {
+    return 'No se ha copiado nada: en $where ya hay algo con el mismo nombre.';
+  }
+
+  @override
   String get conflictWhat => 'Qué hacer';
 
   @override

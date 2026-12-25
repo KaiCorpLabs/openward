@@ -1154,6 +1154,12 @@ abstract class AppLocalizations {
   /// **'Ya existe en {where}'**
   String conflictTitleOne(String where);
 
+  /// No description provided for @conflictUnasked.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha copiado nada: en {where} ya hay algo con el mismo nombre.'**
+  String conflictUnasked(String where);
+
   /// No description provided for @conflictWhat.
   ///
   /// In es, this message translates to:

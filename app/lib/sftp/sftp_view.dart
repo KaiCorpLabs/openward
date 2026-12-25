@@ -353,10 +353,16 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     super.dispose();
   }
 
-  void _show(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  /// Where a notice goes. With the pane gone (another tab in front, or a
+  /// phone's other side) the window has it; with the tab closed, nobody
+  /// waits for it.
+  ScaffoldMessengerState? get _notices {
+    if (mounted) return ScaffoldMessenger.of(context);
+    return _c.isDisposed ? null : appMessenger.currentState;
   }
+
+  void _show(String text) =>
+      _notices?.showSnackBar(SnackBar(content: Text(text)));
 
   /// Runs a file operation; its error goes to a snackbar. True if it
   /// went well.
@@ -365,15 +371,20 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       await op();
       return true;
     } on FileError catch (e) {
-      if (mounted) _sayFailed(fileErrorText(context.l10n, e), e);
+      if (_notices case final notices?) {
+        _sayFailed(fileErrorText(notices.context.l10n, e), e);
+      }
       return false;
     }
   }
 
   /// A failure in words, with the system's own if they say more.
-  void _sayFailed(String text, Object e) => hasDetails(e)
-      ? showErrorNotice(ScaffoldMessenger.of(context), text, e)
-      : _show(text);
+  void _sayFailed(String text, Object e) {
+    if (_notices case final notices? when hasDetails(e)) {
+      return showErrorNotice(notices, text, e);
+    }
+    _show(text);
+  }
 
   void _ensureVisible() {
     final name = _pane.cursor;
@@ -415,15 +426,26 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     if (destDir.isEmpty || paths.isEmpty) return;
     final where = source == Side.local ? _c.label : l.thisComputer;
     var left = 0;
+    var unasked = false;
     final ok = await _run(
       () => _c.copy(
         source,
         paths,
         destDir,
         ask: (conflicts) async {
-          if (!mounted) return null;
+          // Looking may take a while: with the pane gone the window asks,
+          // unless its tab was closed.
+          final at = mounted
+              ? context
+              : _c.isDisposed
+              ? null
+              : appNavigator.currentContext;
+          if (at == null || !at.mounted) {
+            unasked = true;
+            return null;
+          }
           final answer = await askConflicts(
-            context,
+            at,
             conflicts: conflicts,
             total: paths.length,
             where: where,
@@ -437,6 +459,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       ),
     );
     // The queue only tells of what is copied.
+    if (unasked) _show(l.conflictUnasked(where));
     if (ok && left > 0) _show(l.conflictSkipped(left, where));
   }
 

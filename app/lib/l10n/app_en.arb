@@ -214,6 +214,7 @@
   "conflictTheirsNewer": "the one on {where} is newer",
   "conflictTitle": "{count, plural, =1{1 of the {total} already exists on {where}} other{{count} of the {total} already exist on {where}}}",
   "conflictTitleOne": "It already exists on {where}",
+  "conflictUnasked": "Nothing was copied: something on {where} already has the same name.",
   "conflictWhat": "What to do",
   "conflictYours": "Yours",
   "conflictYoursNewer": "yours is newer",

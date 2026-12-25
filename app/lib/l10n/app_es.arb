@@ -586,6 +586,14 @@
       }
     }
   },
+  "conflictUnasked": "No se ha copiado nada: en {where} ya hay algo con el mismo nombre.",
+  "@conflictUnasked": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
   "conflictWhat": "Qué hacer",
   "conflictYours": "El tuyo",
   "conflictYoursNewer": "el tuyo es más nuevo",
