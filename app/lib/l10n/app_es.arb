@@ -605,6 +605,7 @@
       }
     }
   },
+  "connectionElsewhere": "No se ha hecho nada: la conexión es ahora con otro servidor o con otro usuario.",
   "conflictWhat": "Qué hacer",
   "conflictYours": "El tuyo",
   "conflictYoursNewer": "el tuyo es más nuevo",
@@ -1043,6 +1044,7 @@
     }
   },
   "editCancelled": "La copia se canceló.",
+  "editElsewhere": "La conexión es ahora con otro servidor o con otro usuario.",
   "editEllipsis": "Editar…",
   "editGroup": "Editar grupo…",
   "editGroupTitle": "Editar grupo",

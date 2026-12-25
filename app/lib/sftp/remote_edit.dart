@@ -49,6 +49,10 @@ enum EditFailureKind {
 
   /// No app of this computer opened it.
   noApp,
+
+  /// The tab is on another server now, or as somebody else: it is not the
+  /// one it came from.
+  elsewhere,
 }
 
 /// Why a remote file did not open here, or did not go up, when no file had
@@ -73,6 +77,7 @@ class RemoteEdit {
   RemoteEdit({
     required this.remote,
     required this.local,
+    required this.server,
     required this.remoteModified,
     required (DateTime, int) now,
   }) : _seen = now,
@@ -83,6 +88,9 @@ class RemoteEdit {
 
   /// Its copy on this computer.
   final String local;
+
+  /// The server it came from, as [RemoteEdits.server] tells them apart.
+  final Object? server;
 
   /// The server's modification time when this copy and its file were last
   /// the same (seconds since the epoch): brought, or uploaded.
@@ -121,11 +129,22 @@ typedef ChangedThere = Future<bool> Function(RemoteEdit edit);
 
 /// The files of one SFTP tab opened here.
 class RemoteEdits extends ChangeNotifier {
-  RemoteEdits({required this.app, required this.browser, required this.queue});
+  RemoteEdits({
+    required this.app,
+    required this.browser,
+    required this.queue,
+    this.server = _theOnlyOne,
+  });
+
+  static Object? _theOnlyOne() => null;
 
   final OpenWard app;
   final SftpBrowser browser;
   final TransferQueue queue;
+
+  /// Which server the tab is on, and as whom: an open one may come back on
+  /// another, where a file with the same path is another file.
+  final Object? Function() server;
 
   /// Asked when the server's copy changed. It belongs to no view: the save
   /// may come with another tab in front, or after the view that opened the
@@ -174,8 +193,11 @@ class RemoteEdits extends ChangeNotifier {
     FileEntry entry,
     Future<void> Function(String local) opener,
   ) async {
-    final had = edits.where((e) => e.remote == remote).firstOrNull;
+    final had = edits
+        .where((e) => e.remote == remote && e.server == server())
+        .firstOrNull;
     if (had != null) return opener(had.local);
+    final server = this.server();
     // A folder of its own: two files of the same name do not meet.
     final dir = Directory(
       '${_folder.path}/${DateTime.now().microsecondsSinceEpoch}',
@@ -187,6 +209,7 @@ class RemoteEdits extends ChangeNotifier {
     final edit = RemoteEdit(
       remote: remote,
       local: local,
+      server: server,
       remoteModified: entry.modified,
       now: (File(local).lastModifiedSync(), File(local).lengthSync()),
     );
@@ -285,6 +308,7 @@ class RemoteEdits extends ChangeNotifier {
     _tell();
     try {
       final there = await _stat(e.remote);
+      _checkStillThere(e);
       final changed =
           there != null &&
           e.remoteModified != null &&
@@ -299,6 +323,7 @@ class RemoteEdits extends ChangeNotifier {
         return;
       }
       if (_disposed) return;
+      _checkStillThere(e);
       final dir = e.remote.contains('/')
           ? e.remote.substring(0, e.remote.lastIndexOf('/'))
           : '.';
@@ -325,6 +350,14 @@ class RemoteEdits extends ChangeNotifier {
       _tell();
     }
     if (e.failure != null && !_disposed) onUploadFailed(e);
+  }
+
+  /// Fails if the server is not the one that `e` came from: its file is not
+  /// the one to write over.
+  void _checkStillThere(RemoteEdit e) {
+    if (server() != e.server) {
+      throw const EditFailure(EditFailureKind.elsewhere);
+    }
   }
 
   void _tell() {

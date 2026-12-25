@@ -1411,7 +1411,7 @@ void main() {
       expect(app.calls, isEmpty);
       expect(
         find.text(
-          'No se ha copiado nada: la conexión es ahora con otro servidor o '
+          'No se ha hecho nada: la conexión es ahora con otro servidor o '
           'con otro usuario.',
         ),
         findsOneWidget,
@@ -1846,6 +1846,29 @@ void main() {
         '/home/demo/two.txt',
       ]);
     }, variant: _here);
+  });
+
+  testWidgets('what was asked about one server is not deleted on another', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click('there.txt');
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.delete);
+    app.sftpEvents.add(sftpMoved);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+    await tester.pumpAndSettle();
+    expect(app.server.text('/home/demo/there.txt'), 'x');
+    expect(
+      find.text(
+        'No se ha hecho nada: la conexión es ahora con otro servidor o con '
+        'otro usuario.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the queue hears of a cut, and of its end', (tester) async {

@@ -55,6 +55,7 @@ String errorReason(AppLocalizations l, Object e) => switch (e) {
     EditFailureKind.cancelled => l.editCancelled,
     EditFailureKind.noProgram => l.editNoProgram(program),
     EditFailureKind.noApp => l.editNoApp,
+    EditFailureKind.elsewhere => l.editElsewhere,
   },
   _ => l.errInternal,
 };

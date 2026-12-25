@@ -366,13 +366,17 @@ void main() {
 
     /// The app with something else than the tab in front, which has a file
     /// open whose copy has been brought.
-    Future<void> open(WidgetTester tester) async {
+    Future<void> open(WidgetTester tester, {bool connected = false}) async {
       await tester.binding.setSurfaceSize(const Size(1000, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       app = SftpOpenWard()..server.write(_remote, 'one');
       container = fakeContainer(app);
       c = openSftpTab(container);
       await tester.pumpWidget(sftpApp(container, const Text('elsewhere')));
+      if (connected) {
+        app.sftpEvents.add(sftpConnected);
+        await tester.pumpAndSettle();
+      }
       await tester.runAsync(() async {
         final entry = await app.server.stat(path: _remote);
         await c.edits.open(_remote, entry!, (_) async {});
@@ -437,7 +441,7 @@ void main() {
     testWidgets('nothing goes up to another server, whoever says so', (
       tester,
     ) async {
-      await open(tester);
+      await open(tester, connected: true);
       app.sftpEvents.add(sftpMoved);
       await tester.pumpAndSettle();
       File(e.local).writeAsStringSync('mine, longer');

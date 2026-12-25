@@ -773,6 +773,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get connectionElsewhere =>
+      'Nothing was done: the connection is now to another server or as another user.';
+
+  @override
   String get conflictWhat => 'What to do';
 
   @override
@@ -1220,6 +1224,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editCancelled => 'The copy was cancelled.';
+
+  @override
+  String get editElsewhere =>
+      'The connection is now to another server or as another user.';
 
   @override
   String get editEllipsis => 'Edit…';

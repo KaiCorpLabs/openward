@@ -378,14 +378,22 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// Runs a file operation; its error goes to a snackbar, in the words of
   /// `say` if it has any for it. True if it went well. Of what was stopped
-  /// here nothing is said: whoever did it knows.
+  /// here nothing is said: whoever did it knows. `check` is [_stillThere], of
+  /// before the user was asked about it.
   Future<bool> _run(
     Future<void> Function() op, {
     String? Function(AppLocalizations l, FileError e)? say,
+    void Function()? check,
   }) async {
     try {
+      check?.call();
       await op();
       return true;
+    } on ServerChanged {
+      if (_notices case final notices?) {
+        _show(notices.context.l10n.connectionElsewhere);
+      }
+      return false;
     } on FileError catch (e) {
       if (e.kind == FileErrorKind.cancelled) return false;
       if (_notices case final notices?) {
@@ -394,6 +402,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       }
       return false;
     }
+  }
+
+  /// To take before asking the user about what is on this side, and call with
+  /// the answer: it fails if the tab is on another server by then.
+  void Function()? _stillThere() {
+    if (!_remote) return null;
+    final server = _c.server;
+    return () => _c.checkStillOn(server);
   }
 
   /// Why nothing can be done with what has a name that is not text: it cannot
@@ -668,15 +684,17 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<void> _newFolder(String dir) async {
     if (dir.isEmpty) return;
     final l = context.l10n;
+    final check = _stillThere();
     final name = await askName(context, title: l.newFolder, action: l.create);
     if (name == null) return;
-    final ok = await _run(() => _pane.fs.mkdir(_at(dir, name)));
+    final ok = await _run(() => _pane.fs.mkdir(_at(dir, name)), check: check);
     await _refreshAt(dir, name: ok ? name : null);
   }
 
   Future<void> _rename(FileEntry e, String dir) async {
     if (e.garbled) return _sayUnnamed();
     final l = context.l10n;
+    final check = _stillThere();
     final name = await askName(
       context,
       title: l.renameTitle(e.shownName),
@@ -686,6 +704,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     if (name == null || name == e.name) return;
     final ok = await _run(
       () => _pane.fs.rename(_at(dir, e.name), _at(dir, name)),
+      check: check,
     );
     await _refreshAt(dir, name: ok ? name : null);
   }
@@ -698,6 +717,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       entry: e,
       path: _at(dir, e.name),
       fs: _pane.fs,
+      check: _stillThere(),
     );
     if (done == null) return;
     if (done.stopped) {
@@ -714,6 +734,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final named = _named(entries);
     if (named.isEmpty) return;
+    final check = _stillThere();
     final ok = await confirmDelete(
       context,
       entries: named,
@@ -728,6 +749,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       say: (l, e) => e.kind == FileErrorKind.badName
           ? l.deleteNotText(visibleName(e.path))
           : null,
+      check: check,
     );
     if (task.cancelled) {
       _show(l.deleteStopped(task.done));

@@ -1184,6 +1184,12 @@ abstract class AppLocalizations {
   /// **'No se ha copiado nada: en {where} ya hay algo con el mismo nombre.'**
   String conflictUnasked(String where);
 
+  /// No description provided for @connectionElsewhere.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha hecho nada: la conexión es ahora con otro servidor o con otro usuario.'**
+  String get connectionElsewhere;
+
   /// No description provided for @conflictWhat.
   ///
   /// In es, this message translates to:
@@ -1843,6 +1849,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'La copia se canceló.'**
   String get editCancelled;
+
+  /// No description provided for @editElsewhere.
+  ///
+  /// In es, this message translates to:
+  /// **'La conexión es ahora con otro servidor o con otro usuario.'**
+  String get editElsewhere;
 
   /// No description provided for @editEllipsis.
   ///

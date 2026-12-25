@@ -195,6 +195,12 @@ class RemoteFileSystem implements FileSystem {
   )).toInt();
 }
 
+/// The tab came back on another server, or as somebody else, while something
+/// was being asked about the one it was on: that was not done.
+class ServerChanged implements Exception {
+  const ServerChanged();
+}
+
 enum SortBy { name, size, modified }
 
 /// What came of [FilePane.open].

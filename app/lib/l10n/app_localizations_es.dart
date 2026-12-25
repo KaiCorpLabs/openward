@@ -774,6 +774,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get connectionElsewhere =>
+      'No se ha hecho nada: la conexión es ahora con otro servidor o con otro usuario.';
+
+  @override
   String get conflictWhat => 'Qué hacer';
 
   @override
@@ -1222,6 +1226,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get editCancelled => 'La copia se canceló.';
+
+  @override
+  String get editElsewhere =>
+      'La conexión es ahora con otro servidor o con otro usuario.';
 
   @override
   String get editEllipsis => 'Editar…';
