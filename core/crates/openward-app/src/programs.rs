@@ -1182,6 +1182,7 @@ mod tests {
                 label: "deploy".into(),
                 user: Some("deploy".into()),
                 keys: vec![k("k1")],
+                ..Default::default()
             }],
             keys: vec![
                 StoredKey {

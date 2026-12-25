@@ -45,6 +45,8 @@ pub struct Idb {
     pub databases: Vec<Database>,
     /// Records by database and object store id.
     records: HashMap<(u64, u64), Vec<Record>>,
+    /// The keys of those whose value could not be read.
+    lost: HashMap<(u64, u64), Vec<Key>>,
     /// Records whose value could not be read, with why (first of each).
     pub unreadable: BTreeMap<String, usize>,
 }
@@ -57,18 +59,34 @@ impl Idb {
     /// The records of a database's object store; its first store when
     /// `store` is `None`.
     pub fn records(&self, db: &Database, store: Option<&str>) -> &[Record] {
-        let id = match store {
-            Some(name) => db
-                .stores
-                .iter()
-                .find(|(_, n)| *n == name)
-                .map(|(id, _)| *id),
-            None => db.stores.keys().next().copied(),
-        };
-        id.and_then(|id| self.records.get(&(db.id, id)))
+        self.records
+            .get(&(db.id, store_id(db, store)))
             .map(Vec::as_slice)
             .unwrap_or_default()
     }
+
+    /// The keys of its records that could not be read, as
+    /// [`Self::records`] picks them.
+    pub fn lost(&self, db: &Database, store: Option<&str>) -> &[Key] {
+        self.lost
+            .get(&(db.id, store_id(db, store)))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+}
+
+/// The id of a database's store, or of its first one. They start at 1: 0
+/// is none.
+fn store_id(db: &Database, name: Option<&str>) -> u64 {
+    match name {
+        Some(name) => db
+            .stores
+            .iter()
+            .find(|(_, n)| *n == name)
+            .map(|(id, _)| *id),
+        None => db.stores.keys().next().copied(),
+    }
+    .unwrap_or(0)
 }
 
 /// Reads `<origin>.indexeddb.leveldb`; blob files are looked for next to
@@ -162,6 +180,7 @@ pub(super) fn read_with_budget(
         }
     }
     let mut records: HashMap<(u64, u64), Vec<Record>> = HashMap::new();
+    let mut lost: HashMap<(u64, u64), Vec<Key>> = HashMap::new();
     let mut unreadable: BTreeMap<String, usize> = BTreeMap::new();
     for (db, store, key, value) in data {
         let external = externals.get(&(db, store, key.clone()));
@@ -178,7 +197,10 @@ pub(super) fn read_with_budget(
             }),
             Ok(None) => {}
             Err(e) if budget.exhausted() => return Err(invalid(e)),
-            Err(e) => *unreadable.entry(e).or_default() += 1,
+            Err(e) => {
+                lost.entry((db, store)).or_default().push(idb_key(&key));
+                *unreadable.entry(e).or_default() += 1;
+            }
         }
     }
     db_names.sort();
@@ -192,6 +214,7 @@ pub(super) fn read_with_budget(
             })
             .collect(),
         records,
+        lost,
         unreadable,
     })
 }
@@ -595,6 +618,23 @@ mod tests {
         dir
     }
 
+    /// Whoever points at it has to know that it is missing, not that there
+    /// was never one.
+    #[test]
+    fn a_value_that_does_not_open_leaves_its_key() {
+        use super::super::fixture::{object, stored, write};
+        let dir = tempfile::tempdir().unwrap();
+        let whole = stored(&object(vec![("id", Value::Int(1))]));
+        let records = vec![(1, whole), (7, vec![1, 0xff, 20])];
+        write(dir.path(), &[("hosts", records), ("keys", vec![])]);
+        let db = read(dir.path()).unwrap();
+        let hosts = db.database("hosts").unwrap();
+        assert_eq!(db.records(hosts, None).len(), 1);
+        assert_eq!(db.lost(hosts, None), [Key::Number(7.0)]);
+        assert_eq!(db.unreadable.values().sum::<usize>(), 1);
+        assert!(db.lost(db.database("keys").unwrap(), None).is_empty());
+    }
+
     /// Termius's other databases may hold anything, and as much of it as
     /// there has been time for.
     #[test]
@@ -703,6 +743,7 @@ mod tests {
                     ((2, 1), vec![config]),
                 ]
                 .into(),
+                lost: HashMap::new(),
                 unreadable: BTreeMap::new(),
             }
         }

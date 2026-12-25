@@ -12,7 +12,8 @@
 //! An identity without `is_visible` is one Termius made for a single host
 //! or group: its user and key go into that host's settings.
 
-use std::collections::{BTreeMap, HashMap};
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use openward_proto::{ForwardKind, HostKeyPolicy, Marker, Proxy, ProxyServer, Settings};
 
@@ -49,6 +50,12 @@ struct Table<'a> {
     records: Vec<Row<'a>>,
     by_id: HashMap<i64, usize>,
     by_local: HashMap<i64, usize>,
+    /// The ids of the records that are there and do not open, on this
+    /// computer and Termius's own.
+    lost: HashSet<i64>,
+    lost_ids: HashSet<i64>,
+    /// Some could not even be read, so not all their ids are known.
+    lost_any: bool,
 }
 
 struct Row<'a> {
@@ -57,6 +64,10 @@ struct Row<'a> {
     local_id: Option<i64>,
     /// The decrypted `content` JSON, if any.
     content: Option<serde_json::Value>,
+    /// It has a `content`, and it did not open.
+    content_lost: bool,
+    /// Some field that was asked for did not open.
+    gap: Cell<bool>,
     budget: Budget,
 }
 
@@ -75,13 +86,23 @@ impl<'a> Table<'a> {
         budget: &Budget,
     ) -> Result<Self, String> {
         let mut records = Vec::new();
+        let mut lost = HashSet::new();
+        let mut lost_ids = HashSet::new();
         let Some(database) = db.database(name) else {
             return Ok(Self {
                 records,
                 by_id: HashMap::new(),
                 by_local: HashMap::new(),
+                lost,
+                lost_ids,
+                lost_any: false,
             });
         };
+        let unread = db.lost(database, None);
+        for key in unread {
+            budget.allocation(1, 32)?;
+            lost.extend(local_id(key));
+        }
         for record in db.records(database, None) {
             budget.allocation(1, 256)?;
             let v = &record.value;
@@ -91,6 +112,12 @@ impl<'a> Table<'a> {
             // Items of a shared vault are encrypted with the team's key.
             if v.get("encrypted_with").is_some_and(|e| !e.is_unset()) {
                 trouble.shared += 1;
+                lost.extend(
+                    v.get("local_id")
+                        .and_then(Value::as_i64)
+                        .or(local_id(&record.key)),
+                );
+                lost_ids.extend(v.get("id").and_then(Value::as_i64));
                 continue;
             }
             if let Some(c) = v.get("content").and_then(Value::as_str) {
@@ -98,23 +125,23 @@ impl<'a> Table<'a> {
                 // when the content is malformed and will be discarded.
                 budget.buffer(c.len(), 64)?;
             }
-            let content = v
+            let sealed = v
                 .get("content")
                 .and_then(Value::as_str)
+                .filter(|c| !c.is_empty());
+            let content = sealed
                 .and_then(|c| crypto::decrypt(key, c).ok())
                 .and_then(|c| serde_json::from_str(&c).ok());
-            let local_id = v
-                .get("local_id")
-                .and_then(Value::as_i64)
-                .or(match record.key {
-                    Key::Number(n) if n.fract() == 0.0 => Some(n as i64),
-                    _ => None,
-                });
             records.push(Row {
                 record,
                 id: v.get("id").and_then(Value::as_i64),
-                local_id,
+                local_id: v
+                    .get("local_id")
+                    .and_then(Value::as_i64)
+                    .or(local_id(&record.key)),
+                content_lost: sealed.is_some() && content.is_none(),
                 content,
+                gap: Cell::new(false),
                 budget: budget.clone(),
             });
         }
@@ -135,8 +162,8 @@ impl<'a> Table<'a> {
             )?;
         }
         records.sort_by_cached_key(|r| std::cmp::Reverse(at(r)));
-        let mut seen_id = std::collections::HashSet::new();
-        let mut seen_local = std::collections::HashSet::new();
+        let mut seen_id = HashSet::new();
+        let mut seen_local = HashSet::new();
         records.retain(|r| {
             r.id.is_none_or(|id| seen_id.insert(id))
                 && r.local_id.is_none_or(|l| seen_local.insert(l))
@@ -157,22 +184,53 @@ impl<'a> Table<'a> {
             records,
             by_id,
             by_local,
+            lost,
+            lost_ids,
+            lost_any: !unread.is_empty(),
         })
     }
 
     /// The record a `{id, local_id}` reference (or a bare number) points at.
     fn get(&self, reference: Option<&Value>) -> Option<&Row<'a>> {
-        let r = reference?;
-        let (id, local) = match r {
-            Value::Object(_) => (
-                r.get("id").and_then(Value::as_i64),
-                r.get("local_id").and_then(Value::as_i64),
-            ),
-            other => (other.as_i64(), None),
-        };
+        let (id, local) = ids(reference?);
         id.and_then(|id| self.by_id.get(&id))
             .or_else(|| local.and_then(|l| self.by_local.get(&l)))
             .map(|&i| &self.records[i])
+    }
+
+    /// Whether a reference points at a record that is there and does not
+    /// open. One to a record that is gone points at nothing.
+    fn is_lost(&self, reference: Option<&Value>) -> bool {
+        let Some((id, local)) = reference.map(ids) else {
+            return false;
+        };
+        if self.get(reference).is_some() || (id.is_none() && local.is_none()) {
+            return false;
+        }
+        id.is_some_and(|id| self.lost_ids.contains(&id))
+            || match local {
+                Some(l) => self.lost.contains(&l),
+                None => self.lost_any,
+            }
+    }
+}
+
+/// The `id` and `local_id` of a reference.
+fn ids(reference: &Value) -> (Option<i64>, Option<i64>) {
+    match reference {
+        Value::Object(_) => (
+            reference.get("id").and_then(Value::as_i64),
+            reference.get("local_id").and_then(Value::as_i64),
+        ),
+        other => (other.as_i64(), None),
+    }
+}
+
+/// A record's `local_id`, which is its primary key.
+fn local_id(key: &Key) -> Option<i64> {
+    match key {
+        Key::Number(n) if n.fract() == 0.0 => Some(*n as i64),
+        _ => None,
     }
 }
 
@@ -182,8 +240,30 @@ impl Row<'_> {
     }
 
     /// A text field, decrypted if it is encrypted; from `content` if the
-    /// record has no such field. `None` when unset or empty.
+    /// record has no such field. `None` when unset or empty; and when it
+    /// did not open, which leaves a [`Self::gap`].
     fn text(&self, field: &str, key: &[u8; 32]) -> Option<String> {
+        let mut closed = false;
+        let text = self.look(field, key, &mut closed);
+        self.miss(text.is_none() && closed);
+        text
+    }
+
+    /// As [`Self::text`], for what does not come: nothing is missing
+    /// without it.
+    fn aside(&self, field: &str, key: &[u8; 32]) -> Option<String> {
+        self.look(field, key, &mut false)
+    }
+
+    fn miss(&self, gap: bool) {
+        if gap {
+            self.gap.set(true);
+        }
+    }
+
+    /// The text of a field, with `closed` set if something is where it
+    /// would be and does not open.
+    fn look(&self, field: &str, key: &[u8; 32], closed: &mut bool) -> Option<String> {
         self.budget.work(1).ok()?;
         // Charge every use of either representation, including a content
         // fallback after a direct encrypted field fails to decrypt.
@@ -195,7 +275,9 @@ impl Row<'_> {
             Some(Value::String(s)) => {
                 self.budget.buffer(s.len(), 8).ok()?;
                 if crypto::is_encrypted(s) {
-                    crypto::decrypt(key, s).ok()
+                    let plain = crypto::decrypt(key, s).ok();
+                    *closed = plain.is_none();
+                    plain
                 } else {
                     Some(s.clone())
                 }
@@ -204,11 +286,19 @@ impl Row<'_> {
                 self.budget.bytes(32).ok()?;
                 Some(n.to_string())
             }
-            _ => None,
+            Some(_) => None,
+            None => {
+                *closed = self.content_lost;
+                None
+            }
         };
         direct
             .or_else(|| match self.content.as_ref()?.get(field)? {
-                serde_json::Value::String(s) => text(s),
+                serde_json::Value::String(s) => {
+                    // Its copy is there, even if there is nothing in it.
+                    *closed = false;
+                    text(s)
+                }
                 serde_json::Value::Number(n) => {
                     self.budget.bytes(32).ok()?;
                     Some(n.to_string())
@@ -226,17 +316,25 @@ impl Row<'_> {
         }
         match self.raw(field) {
             Some(v) if v.as_i64().is_some() => v.as_i64(),
-            _ => self
-                .text(field, key)
-                .and_then(|t| t.parse().ok())
-                .or_else(|| self.content.as_ref()?.get(field)?.as_i64()),
+            _ => {
+                let mut closed = false;
+                let number = self
+                    .look(field, key, &mut closed)
+                    .and_then(|t| t.parse().ok())
+                    .or_else(|| self.content.as_ref()?.get(field)?.as_i64());
+                self.miss(number.is_none() && closed);
+                number
+            }
         }
     }
 
     fn flag(&self, field: &str) -> Option<bool> {
-        self.raw(field)
+        let raw = self.raw(field);
+        let flag = raw
             .and_then(Value::as_bool)
-            .or_else(|| self.content.as_ref()?.get(field)?.as_bool())
+            .or_else(|| self.content.as_ref()?.get(field)?.as_bool());
+        self.miss(flag.is_none() && raw.is_none() && self.content_lost);
+        flag
     }
 
     /// The entity's id for `imported.id`: Termius's own once synced, else
@@ -302,13 +400,17 @@ pub(super) fn bundle_with_budget(
     }
 
     // Keys, and the identities that have a name.
-    let mut stored = std::collections::BTreeSet::new();
+    let mut stored = HashSet::new();
+    let mut closed_keys = HashSet::new();
     for k in &keys.records {
         budget.work(1)?;
         let Some(private_key) = k.text("private_key", key) else {
+            if k.gap.get() {
+                closed_keys.insert(both(k));
+            }
             continue;
         };
-        let passphrase = k.text("passphrase", key);
+        let passphrase = k.aside("passphrase", key);
         if passphrase.is_some() {
             out.passphrases += 1;
         }
@@ -329,30 +431,48 @@ pub(super) fn bundle_with_budget(
             .collect()
     };
     let visible = |i: &Row| i.flag("is_visible").unwrap_or(false) && i.text("label", key).is_some();
+    // Of an identity whose fields have been read: whether one of them, or
+    // its key, did not open.
+    let partial = |i: &Row| {
+        let its_key = i.raw("ssh_key");
+        i.gap.get()
+            || keys.is_lost(its_key)
+            || keys
+                .get(its_key)
+                .is_some_and(|k| closed_keys.contains(&both(k)))
+    };
     for i in &identities.records {
         budget.work(1)?;
-        if i.text("password", key).is_some() {
+        if i.aside("password", key).is_some() {
             out.passwords += 1;
         }
         if visible(i) {
+            let user = i.text("username", key);
             out.identities.push(Identity {
                 id: both(i),
                 label: i.text("label", key).unwrap_or_default(),
-                user: i.text("username", key),
+                user,
                 keys: key_ref(i),
+                incomplete: partial(i),
             });
         }
     }
 
     // The identity of each config that has it through the join table: the
-    // first one that is still there.
+    // first one that is still there. And the configs that had one that
+    // does not open.
     let mut linked: HashMap<String, &Row> = HashMap::new();
+    let mut unlinked = HashSet::new();
     for join in &config_identities.records {
         budget.work(1)?;
-        if let Some(config) = configs.get(join.raw("ssh_config"))
-            && let Some(identity) = identities.get(join.raw("identity"))
-        {
+        let Some(config) = configs.get(join.raw("ssh_config")) else {
+            continue;
+        };
+        let identity = join.raw("identity");
+        if let Some(identity) = identities.get(identity) {
             linked.entry(config.key()).or_insert(identity);
+        } else if identities.is_lost(identity) {
+            unlinked.insert(config.key());
         }
     }
 
@@ -364,16 +484,19 @@ pub(super) fn bundle_with_budget(
         keys: Vec<KeyRef>,
         /// What of it does not come, to be said of whoever has it.
         said: Vec<WarningKind>,
+        /// Some of it, or of what it points at, did not open.
+        incomplete: bool,
     }
-    let config = |row: Option<&Row>| -> Result<Config, String> {
+    let config = |reference: Option<&Value>| -> Result<Config, String> {
         budget.work(1)?;
         let mut c = Config {
             settings: Settings::default(),
             identity: None,
             keys: Vec::new(),
             said: Vec::new(),
+            incomplete: configs.is_lost(reference),
         };
-        let Some(row) = row else {
+        let Some(row) = configs.get(reference) else {
             return Ok(c);
         };
         let s = &mut c.settings;
@@ -405,15 +528,24 @@ pub(super) fn bundle_with_budget(
                 s.env = Some(vars);
             }
         }
-        if let Some(p) = proxies.get(row.raw("proxycommand")) {
+        let through = row.raw("proxycommand");
+        c.incomplete |= proxies.is_lost(through);
+        if let Some(p) = proxies.get(through) {
             match proxy(p, key, &identities) {
                 Ok(p) => s.proxy = Some(p),
                 Err(kind) => c.said.push(WarningKind::Unsupported(kind)),
             }
+            let by = p.raw("identity");
+            c.incomplete |= p.gap.get()
+                || identities.is_lost(by)
+                || identities.get(by).is_some_and(|i| i.gap.get());
         }
+        let own = row.raw("identity");
         let identity = identities
-            .get(row.raw("identity"))
+            .get(own)
             .or_else(|| linked.get(&row.key()).copied());
+        c.incomplete |= identities.is_lost(own)
+            || identity.is_none() && (config_identities.lost_any || unlinked.contains(&row.key()));
         if let Some(i) = identity {
             if i.raw("hardware_key").is_some() {
                 c.said.push(WarningKind::Unsupported(Missing::HardwareKey));
@@ -424,6 +556,7 @@ pub(super) fn bundle_with_budget(
                 s.user = i.text("username", key);
                 c.keys = key_ref(i);
             }
+            c.incomplete |= partial(i);
         }
         if row.flag("use_mosh") == Some(true) {
             c.said.push(WarningKind::Mosh);
@@ -431,24 +564,31 @@ pub(super) fn bundle_with_budget(
         if row.raw("startup_snippet").is_some() {
             c.said.push(WarningKind::StartupCommand);
         }
+        c.incomplete |= row.gap.get();
         budget.work(0)?;
         Ok(c)
     };
 
+    // Each group's parent, and whether it is incomplete itself.
+    let mut lineage: HashMap<String, (Option<String>, bool)> = HashMap::new();
     for g in &groups.records {
         budget.work(1)?;
         let name = g.text("label", key).unwrap_or_else(|| "Termius".into());
         let id = both(g);
-        let c = config(configs.get(g.raw("ssh_config")))?;
+        let c = config(g.raw("ssh_config"))?;
         let said = c.said.into_iter().map(|w| Warning::about(&id, &name, w));
         out.warnings.extend(said);
+        let parent = groups.get(g.raw("parent_group")).map(both);
+        let incomplete = c.incomplete || g.gap.get() || groups.is_lost(g.raw("parent_group"));
+        lineage.insert(id.clone(), (parent.clone(), incomplete));
         out.groups.push(Group {
             id,
             name,
-            parent: groups.get(g.raw("parent_group")).map(both),
+            parent,
             settings: c.settings,
             identity: c.identity,
             keys: c.keys,
+            incomplete,
         });
     }
 
@@ -471,18 +611,39 @@ pub(super) fn bundle_with_budget(
             .text("label", key)
             .or_else(|| address.clone())
             .unwrap_or_else(|| "Termius".into());
-        let ssh = configs.get(h.raw("ssh_config"));
-        let telnet = ssh.is_none() && h.raw("telnet_config").is_some();
+        let ssh = h.raw("ssh_config");
         let mut c = config(ssh)?;
-        // A Telnet config and no SSH one: Telnet, on the port its config
-        // says (`telnet_configs`, when the table is there).
-        if telnet {
+        // A Telnet config and no SSH one, not even one that does not open:
+        // Telnet, on the port its config says (`telnet_configs`, when the
+        // table is there).
+        let telnet = h.raw("telnet_config");
+        if telnet.is_some() && configs.get(ssh).is_none() && !configs.is_lost(ssh) {
+            let row = telnets.get(telnet);
             c.settings.protocol = Some(openward_proto::Protocol::Telnet);
-            c.settings.port = telnets
-                .get(h.raw("telnet_config"))
+            c.settings.port = row
                 .and_then(|t| t.number("port", key))
                 .and_then(|p| u16::try_from(p).ok())
                 .filter(|&p| p > 0);
+            c.incomplete |= telnets.is_lost(telnet) || row.is_some_and(|t| t.gap.get());
+        }
+        // It has what its groups have: what they lack, it lacks.
+        let group = groups.get(h.raw("group")).map(both);
+        let mut incomplete = c.incomplete || h.gap.get() || groups.is_lost(h.raw("group"));
+        let mut above = group.as_ref();
+        for _ in 0..groups.records.len() {
+            let Some((parent, partial)) = above.and_then(|id| lineage.get(id)) else {
+                break;
+            };
+            budget.work(1)?;
+            incomplete |= partial;
+            if incomplete {
+                break;
+            }
+            above = parent.as_ref();
+        }
+        // Without an address it does not come, and says so itself.
+        if incomplete && address.is_some() {
+            c.said.push(WarningKind::Incomplete);
         }
         let said = c.said.into_iter().map(|w| Warning::about(&id, &label, w));
         out.warnings.extend(said);
@@ -492,11 +653,12 @@ pub(super) fn bundle_with_budget(
             id,
             label,
             address: address.unwrap_or_default(),
-            group: groups.get(h.raw("group")).map(both),
+            group,
             settings: c.settings,
             identity: c.identity,
             keys: c.keys,
             tags: host_tags,
+            incomplete,
             ..Host::default()
         });
     }
@@ -678,9 +840,254 @@ mod tests {
             id: Some(1),
             local_id: None,
             content: Some(serde_json::json!({"label": "x".repeat(2000)})),
+            content_lost: false,
+            gap: Cell::new(false),
             budget: budget.clone(),
         };
         assert!(row.text("label", &[3; 32]).is_none());
         assert!(budget.exhausted());
+    }
+    /// A key that is not Termius's: what it encrypts does not open.
+    fn sealed(text: &str) -> Value {
+        Value::String(crypto::encrypt(&[7; 32], &[1; 24], text))
+    }
+
+    /// A record by its primary key; without a value, one that does not
+    /// open.
+    type Kept = (i64, Option<Value>);
+
+    /// These tables as a bundle.
+    fn read(tables: Vec<(&str, Vec<Kept>)>) -> Bundle {
+        use super::super::{fixture, idb};
+        let dir = tempfile::tempdir().unwrap();
+        let tables: Vec<(&str, fixture::Records)> = tables
+            .into_iter()
+            .map(|(name, records)| {
+                let records = records
+                    .into_iter()
+                    .map(|(id, value)| match value {
+                        Some(v) => (id, fixture::stored(&v)),
+                        None => (id, vec![1, 0xff, 20]),
+                    })
+                    .collect();
+                (name, records)
+            })
+            .collect();
+        fixture::write(dir.path(), &tables);
+        bundle(&idb::read(dir.path()).unwrap(), &fixture::KEY).unwrap()
+    }
+
+    /// A synced record with these fields.
+    fn record(id: i64, fields: Vec<(&str, Value)>) -> Kept {
+        let mut all = vec![("id", Value::Int(id)), ("local_id", Value::Int(id))];
+        all.extend(fields);
+        (id, Some(super::super::fixture::object(all)))
+    }
+
+    fn host(id: i64, label: &str, fields: Vec<(&str, Value)>) -> Kept {
+        use super::super::fixture::enc;
+        let mut all = vec![
+            ("label", enc(label)),
+            ("address", enc(&format!("{label}.example.com"))),
+        ];
+        all.extend(fields);
+        record(id, all)
+    }
+
+    /// The labels of the hosts it marks, which are also those it warns of.
+    fn incomplete(b: &Bundle) -> Vec<&str> {
+        let marked: Vec<_> = b.hosts.iter().filter(|h| h.incomplete).collect();
+        let warned: Vec<_> = b
+            .warnings
+            .iter()
+            .filter(|w| w.kind == WarningKind::Incomplete)
+            .map(|w| w.item.as_deref().unwrap())
+            .collect();
+        assert_eq!(
+            warned,
+            marked.iter().map(|h| h.id.as_str()).collect::<Vec<_>>()
+        );
+        marked.iter().map(|h| h.label.as_str()).collect()
+    }
+
+    #[test]
+    fn a_lost_config_marks_its_hosts() {
+        use super::super::fixture::{object, reference};
+        let telnet = object(vec![("port", Value::Int(23))]);
+        let b = read(vec![
+            (
+                "hosts",
+                vec![
+                    host(1, "lost", vec![("ssh_config", reference(1))]),
+                    host(2, "whole", vec![("ssh_config", reference(2))]),
+                    // Its config was deleted: Termius has nothing of it.
+                    host(3, "gone", vec![("ssh_config", reference(3))]),
+                    host(4, "none", vec![("ssh_config", Value::Null)]),
+                    // Not taken for a Telnet one because its SSH config is
+                    // the one that does not open.
+                    host(
+                        5,
+                        "both",
+                        vec![
+                            ("ssh_config", reference(1)),
+                            ("telnet_config", reference(1)),
+                        ],
+                    ),
+                    host(6, "bare", vec![("ssh_config", Value::Int(9))]),
+                ],
+            ),
+            (
+                "ssh_configs",
+                vec![
+                    (1, None),
+                    record(2, vec![("port", Value::Int(2200))]),
+                    record(3, vec![("status", Value::String("deleted".into()))]),
+                ],
+            ),
+            ("telnet_configs", vec![(1, Some(telnet))]),
+        ]);
+        // A bare reference has no local id: it may be the lost one.
+        assert_eq!(incomplete(&b), ["lost", "both", "bare"]);
+        let both = b.hosts.iter().find(|h| h.label == "both").unwrap();
+        assert_eq!(both.settings.protocol, None);
+    }
+
+    #[test]
+    fn a_redundant_content_that_does_not_open_marks_nothing() {
+        use super::super::fixture::{enc, reference};
+        let all = || {
+            vec![
+                ("port", Value::Int(2200)),
+                ("agent_forwarding", Value::Bool(false)),
+                ("strict_host_key_check", Value::Bool(false)),
+                ("keep_alive_packages", Value::Int(30)),
+                ("env_variables", enc("")),
+                ("use_mosh", Value::Bool(false)),
+                ("content", sealed(r#"{"port": 2200}"#)),
+            ]
+        };
+        let mut without_port = all();
+        without_port.remove(0);
+        let b = read(vec![
+            (
+                "hosts",
+                vec![
+                    host(1, "whole", vec![("ssh_config", reference(1))]),
+                    host(2, "missing", vec![("ssh_config", reference(2))]),
+                    host(3, "plain", vec![("ssh_config", reference(3))]),
+                ],
+            ),
+            (
+                "ssh_configs",
+                vec![
+                    record(1, all()),
+                    // Whether it had a port is in what does not open.
+                    record(2, without_port),
+                    // No port and nothing closed: it has none.
+                    record(3, vec![]),
+                ],
+            ),
+        ]);
+        assert_eq!(incomplete(&b), ["missing"]);
+    }
+
+    #[test]
+    fn a_group_that_lost_its_port_marks_what_is_in_it() {
+        use super::super::fixture::{enc, reference};
+        let group = |id: i64, label: &str, parent: Value, config: Value| {
+            record(
+                id,
+                vec![
+                    ("label", enc(label)),
+                    ("parent_group", parent),
+                    ("ssh_config", config),
+                ],
+            )
+        };
+        let b = read(vec![
+            (
+                "hosts",
+                vec![
+                    host(1, "inside", vec![("group", reference(2))]),
+                    host(2, "beside", vec![("group", reference(3))]),
+                    host(3, "alone", vec![]),
+                ],
+            ),
+            (
+                "groups",
+                vec![
+                    group(1, "Producción", Value::Null, reference(1)),
+                    group(2, "Web", reference(1), Value::Null),
+                    group(3, "Pruebas", Value::Null, Value::Null),
+                ],
+            ),
+            (
+                "ssh_configs",
+                vec![record(1, vec![("port", sealed("2222"))])],
+            ),
+        ]);
+        assert_eq!(incomplete(&b), ["inside"]);
+        // The group says it of itself alone.
+        let marked: Vec<_> = b.groups.iter().map(|g| g.incomplete).collect();
+        assert_eq!(marked, [true, false, false]);
+    }
+
+    /// Its user and its key are as much a part of a host as its port.
+    #[test]
+    fn a_lost_login_marks_its_hosts() {
+        use super::super::fixture::{enc, reference, text};
+        let b = read(vec![
+            (
+                "hosts",
+                vec![
+                    host(1, "no-user", vec![("ssh_config", reference(1))]),
+                    host(2, "no-key", vec![("ssh_config", reference(2))]),
+                    host(3, "no-identity", vec![("ssh_config", reference(3))]),
+                    host(4, "linked", vec![("ssh_config", reference(4))]),
+                    host(5, "no-password", vec![("ssh_config", reference(5))]),
+                    host(6, "team", vec![("ssh_config", reference(6))]),
+                    host(7, "nobody", vec![("ssh_config", reference(7))]),
+                ],
+            ),
+            (
+                "ssh_configs",
+                vec![
+                    record(1, vec![("identity", reference(1))]),
+                    record(2, vec![("identity", reference(2))]),
+                    record(3, vec![("identity", reference(3))]),
+                    record(4, vec![]),
+                    record(5, vec![("identity", reference(5))]),
+                    record(6, vec![("identity", reference(6))]),
+                    record(7, vec![]),
+                ],
+            ),
+            (
+                "ssh_identities",
+                vec![
+                    record(1, vec![("username", sealed("ops"))]),
+                    record(2, vec![("username", enc("ops")), ("ssh_key", reference(1))]),
+                    (3, None),
+                    // Passwords never come: nothing is missing.
+                    record(5, vec![("username", enc("ops")), ("password", sealed("x"))]),
+                    // Of a shared vault.
+                    record(6, vec![("encrypted_with", text("team-key"))]),
+                ],
+            ),
+            (
+                "ssh_config_identities",
+                vec![record(
+                    1,
+                    vec![("ssh_config", reference(4)), ("identity", reference(3))],
+                )],
+            ),
+            (
+                "keys",
+                vec![record(1, vec![("private_key", sealed("fixture"))])],
+            ),
+        ]);
+        assert_eq!(
+            incomplete(&b),
+            ["no-user", "no-key", "no-identity", "linked", "team"]
+        );
     }
 }

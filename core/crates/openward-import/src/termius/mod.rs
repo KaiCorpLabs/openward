@@ -7,8 +7,8 @@
 //! files are never opened for writing, and Termius may be running.
 //!
 //! The format is Termius's own and undocumented, so it may change with any
-//! version: what does not parse is said, and a key that opens nothing is
-//! an error.
+//! version: what does not parse is said, with a mark on the hosts it leaves
+//! incomplete, and a key that opens nothing is an error.
 
 mod budget;
 pub mod crypto;

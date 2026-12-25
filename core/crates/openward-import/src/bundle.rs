@@ -99,6 +99,9 @@ pub struct Group {
     pub settings: Settings,
     pub identity: Option<String>,
     pub keys: Vec<KeyRef>,
+    /// Part of it, or of what it points at, is in the program and could
+    /// not be read.
+    pub incomplete: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -121,6 +124,9 @@ pub struct Host {
     /// Why it cannot be imported (`rdp`, `aws s3`…, or [`NO_ADDRESS`]);
     /// shown, not brought.
     pub unsupported: Option<String>,
+    /// As [`Group::incomplete`]; its groups' and its identity's parts are
+    /// its own, since it takes them from there.
+    pub incomplete: bool,
 }
 
 /// [`Host::unsupported`] of one without an address: PuTTY's sessions that
@@ -134,6 +140,8 @@ pub struct Identity {
     pub label: String,
     pub user: Option<String>,
     pub keys: Vec<KeyRef>,
+    /// As [`Group::incomplete`].
+    pub incomplete: bool,
 }
 
 /// A private key, by where it is.
@@ -301,6 +309,9 @@ pub enum WarningKind {
     /// A group inside itself, straight or through others: it is at the top
     /// now.
     GroupCycle,
+    /// A host that came without something the program has and could not be
+    /// read: its port, its user, its key… See [`Host::incomplete`].
+    Incomplete,
     /// Part of the data could not be read: so many items; `why` in
     /// English, for logs.
     Unreadable { count: usize, why: String },
