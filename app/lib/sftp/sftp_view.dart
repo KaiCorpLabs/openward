@@ -696,10 +696,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       // be answered, or to be sent once more.
       case Opened.superseded:
         break;
-      // It stays, to be mended; the list says what is wrong with it.
+      // It stays, to be mended; the list says what is wrong with it, and a
+      // screen reader, which is in the field, hears it.
       case Opened.failed:
         _selectPath();
         _pathFocus.requestFocus();
+        if (_pane.error case final error?) {
+          announce(context, fileErrorText(context.l10n, error));
+        }
     }
   }
 
@@ -751,6 +755,23 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     LogicalKeyboardKey.pageUp: -10,
   };
 
+  /// What is left to say of the cursor, with an arrow held down, until it is
+  /// let go: said row by row, a screen reader would end long after it.
+  VoidCallback? _unsaid;
+
+  /// Says the row with the cursor to a screen reader, and `counting` how many
+  /// are selected: the focus is on the whole list, and does not move.
+  void _sayCursor({required bool counting}) {
+    final name = _pane.cursor;
+    if (name == null || !WidgetsBinding.instance.semanticsEnabled) return;
+    final shown = visibleName(name);
+    final count = _pane.selected.length;
+    announce(
+      context,
+      counting ? '$shown, ${context.l10n.selectedCountOnly(count)}' : shown,
+    );
+  }
+
   /// The side was the one with the keyboard at the last build.
   bool _wasActive = false;
 
@@ -773,10 +794,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final k = event.logicalKey;
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      if (_steps.containsKey(k)) {
+        _unsaid?.call();
+        _unsaid = null;
+      }
       return KeyEventResult.ignored;
     }
-    final k = event.logicalKey;
     // The keys come here on their way up from whatever in the pane has the
     // focus. A card's field or a button keeps its own; the filter keeps
     // those that write, and leaves the rest: the arrows move among the
@@ -794,10 +819,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     }
     if (k != LogicalKeyboardKey.arrowUp || !_cmdHeld) {
       if (_steps[k] case final step?) {
-        _pane.moveCursor(
-          step,
-          extend: HardwareKeyboard.instance.isShiftPressed,
-        );
+        final extend = HardwareKeyboard.instance.isShiftPressed;
+        _pane.moveCursor(step, extend: extend);
+        void say() => _sayCursor(counting: extend);
+        if (event is KeyRepeatEvent) {
+          _unsaid = say;
+        } else {
+          _unsaid = null;
+          say();
+        }
         WidgetsBinding.instance.addPostFrameCallback((_) => _ensureVisible());
         return KeyEventResult.handled;
       }
@@ -1782,9 +1812,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       key: ValueKey('${widget.side.name}.row.${e.name}'),
       container: true,
       selected: selected,
-      // A screen reader selects, as a click does. On a phone a tap already
-      // opens a folder.
-      onTap: touchFirst ? null : () => pane.click(e.name),
+      // A screen reader selects, as a click does, and the keys are for this
+      // side from then on. On a phone a tap already opens a folder.
+      onTap: touchFirst
+          ? null
+          : () {
+              _focus.requestFocus();
+              pane.click(e.name);
+            },
       child: Listener(
         onPointerDown: (d) => _pointerDown(e, d),
         onPointerUp: (_) => pane.release(e.name),
