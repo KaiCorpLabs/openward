@@ -302,7 +302,7 @@ impl Remote {
 
     /// [`list`](Self::list) without asking where links point: what
     /// removing or changing modes needs, which never follows them.
-    async fn read_dir(&self, dir: &str, work: &Work) -> Result<Vec<Entry>> {
+    pub(crate) async fn read_dir(&self, dir: &str, work: &Work) -> Result<Vec<Entry>> {
         let mut out = Vec::new();
         self.read_dir_by_parts(dir, work, |more| {
             out.extend(more);
@@ -631,99 +631,6 @@ impl Remote {
             .await
             .map(|_| ())
             .map_err(|e| Error::sftp(path, e))
-    }
-
-    /// Removes `path`: a file, a link (not what it points to) or a
-    /// directory with everything in it.
-    pub async fn remove(&self, path: &str) -> Result<()> {
-        match self.lstat(path).await? {
-            None => Ok(()),
-            Some(e) if e.kind == Kind::Dir => {
-                for child in self.read_dir(path, &Work::default()).await? {
-                    Box::pin(self.remove(&join(path, &child.name))).await?;
-                }
-                self.raw
-                    .ask(|raw| raw.rmdir(path))
-                    .await
-                    .map(|_| ())
-                    .map_err(|e| Error::sftp(path, e))
-            }
-            Some(_) => self.remove_file(path).await,
-        }
-    }
-
-    /// Sets the permission bits of `path`. With `recursive`, also of all it
-    /// holds; files keep execute only if they had it (`chmod -R` with `X`).
-    pub async fn chmod(&self, path: &str, mode: u32, recursive: bool) -> Result<u64> {
-        self.chmod_with_options(path, mode, recursive, false).await
-    }
-
-    /// As local chmod: special bits belong to each object. Only an explicit
-    /// root mode may replace them; rwx edits preserve them.
-    pub async fn chmod_with_options(
-        &self,
-        path: &str,
-        mode: u32,
-        recursive: bool,
-        preserve_special: bool,
-    ) -> Result<u64> {
-        let root = self.realpath(path).await?;
-        self.chmod_entry(&root, mode, recursive, preserve_special, false)
-            .await
-    }
-
-    async fn chmod_entry(
-        &self,
-        path: &str,
-        requested: u32,
-        recursive: bool,
-        preserve_special: bool,
-        child: bool,
-    ) -> Result<u64> {
-        let top = if child {
-            self.lstat(path).await?
-        } else {
-            self.stat(path).await?
-        }
-        .ok_or_else(|| Error::NotFound(path.to_owned()))?;
-        if top.kind == Kind::Link || (child && top.kind == Kind::Other) {
-            return Ok(0);
-        }
-        let had = top
-            .mode
-            .ok_or_else(|| Error::Other(format!("{path}: permissions are unavailable")))?;
-        let mut mode = (requested & 0o777)
-            | if child || preserve_special {
-                had & 0o7000
-            } else {
-                requested & 0o7000
-            };
-        if child && top.kind == Kind::File && had & 0o111 == 0 {
-            mode &= !0o111;
-        }
-        let mut changed = 1;
-        if recursive && top.kind == Kind::Dir {
-            let temporary = had | (mode & 0o700);
-            if temporary != had {
-                self.set_mode(path, temporary).await?;
-            }
-            let mut entries = self.read_dir(path, &Work::default()).await?;
-            entries.sort_by(|a, b| a.name.cmp(&b.name));
-            for e in entries {
-                // Recheck each child's own attributes. Descendant links are
-                // never followed, including links to directories.
-                changed +=
-                    Box::pin(self.chmod_entry(&join(path, &e.name), requested, true, true, true))
-                        .await?;
-            }
-        }
-        self.set_mode(path, mode).await?;
-        if self.stat(path).await?.and_then(|e| e.mode) != Some(mode) {
-            return Err(Error::Other(format!(
-                "{path}: permissions could not be applied"
-            )));
-        }
-        Ok(changed)
     }
 
     /// Sets the permission bits and the modification time (seconds since

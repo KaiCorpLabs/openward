@@ -17,6 +17,7 @@ use tokio::task::AbortHandle;
 
 const VERSION: u8 = 2;
 const WRITE: u8 = 6;
+const LSTAT: u8 = 7;
 const SETSTAT: u8 = 9;
 const FSETSTAT: u8 = 10;
 const REMOVE: u8 = 13;
@@ -55,6 +56,10 @@ pub struct Hold {
 impl Hold {
     pub fn mkdir(path: String) -> (Self, oneshot::Receiver<()>, oneshot::Sender<()>) {
         Self::of(MKDIR, path)
+    }
+
+    pub fn lstat(path: String) -> (Self, oneshot::Receiver<()>, oneshot::Sender<()>) {
+        Self::of(LSTAT, path)
     }
 
     /// The rename that would take `path` somewhere else.

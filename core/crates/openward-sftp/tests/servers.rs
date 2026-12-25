@@ -3665,32 +3665,181 @@ async fn links_come_after_the_listing_and_at_once() {
     s.done().await;
 }
 
-/// How long it takes to delete 250 files, and to change their modes.
+/// A folder of 5,000 entries, deleted 20 ms away: it says how far it is, and
+/// cancelled it stops there. What a link inside leads to stays.
 #[tokio::test]
-async fn measure_changing_many_files() {
+async fn removing_a_big_folder_counts_and_can_be_cancelled() {
     let fx = servers!();
-    let s = server(&fx, OPENSSH, "changing").await;
-    s.sh("mkdir many && cd many && seq 1 250 | xargs touch")
-        .await;
-    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let s = server(&fx, OPENSSH, "removing").await;
+    let make = "mkdir -p outside && touch outside/keep && for a in 0 1 2 3 4 5 6 7 8 9; do \
+         for b in 0 1 2 3 4 5 6 7 8 9; do mkdir -p tree/d$a/e$b && \
+         (cd tree/d$a/e$b && seq 1 49 | xargs touch); done; done && \
+         ln -s ../../../outside tree/d3/e3/link && ln -s ../outside tree/link";
+    // The files, the links and the folders, itself too.
+    let total: u64 = 4_900 + 2 + 111;
+    let tree = join(&s.dir, "tree");
+    let rtt = Duration::from_millis(20);
+    let far = Far::new(OPENSSH, rtt / 2).await;
     let sent = Sent::default();
     let (_ssh, remote) = far.remote(&fx, &sent).await;
-    let many = join(&s.dir, "many");
+    let remove = |work: &Arc<Work>| {
+        let (remote, work, tree) = (Arc::clone(&remote), Arc::clone(work), tree.clone());
+        tokio::spawn(async move { remote.remove_all(&[tree], &work).await })
+    };
+
+    s.sh(make).await;
+    sent.take();
+    let work = Arc::new(Work::default());
+    let started = Instant::now();
+    let removing = remove(&work);
+    let mut seen = vec![(0, 0)];
+    while !removing.is_finished() {
+        seen.push(work.progress());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    removing.await.unwrap().unwrap();
+    let took = started.elapsed();
+    measured(&format!(
+        "deleting {total} entries at 20 ms: {took:?}, {}",
+        requests(&sent.take(), total as usize)
+    ));
+    assert!(s.entry("tree").await.is_none());
+    assert!(s.entry("outside/keep").await.is_some());
+    assert_eq!(work.progress(), (total, total));
+    assert!(
+        seen.windows(2)
+            .all(|w| w[0].0 <= w[1].0 && w[0].1 <= w[1].1)
+    );
+    assert!(seen.iter().any(|&(done, found)| 0 < done && done < found));
+    assert!(took < rtt * total as u32 / 4, "{took:?}");
+
+    s.sh(make).await;
+    let work = Arc::new(Work::default());
+    let removing = remove(&work);
+    while work.progress().0 < 1_000 {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    work.cancel();
+    assert_eq!(removing.await.unwrap(), Err(Error::Cancelled));
+    let left = s.ssh.exec(&format!("find {tree} | wc -l")).await.unwrap();
+    let left: u64 = left.text().trim().parse().unwrap();
+    let (gone, counted) = (total - left, work.progress().0);
+    assert!(left > 0, "nothing was left");
+    assert!(
+        (counted..=counted + 16).contains(&gone),
+        "{gone} gone, {counted} counted"
+    );
+    let sent = at_rest(async || sent.0.lock().unwrap().clone()).await;
+    assert_eq!(sent.get(&11), sent.get(&4), "every folder opened is closed");
+    s.sh("rm -rf tree").await;
+    s.done().await;
+}
+
+/// A folder that another took the place of, once its parent was listed, is
+/// not opened: a link there would have what it leads to deleted.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_that_took_a_folders_place_is_not_followed() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "swapped").await;
+    s.sh("mkdir -p tree/sub outside && touch tree/sub/x outside/keep")
+        .await;
+    let (hold, came, go) = Hold::lstat(join(&s.dir, "tree/sub"));
+    let through = faulty(
+        &s.ssh,
+        Faults {
+            hold: Some(hold),
+            ..Faults::default()
+        },
+    )
+    .await;
+    let (remote, tree) = (Arc::clone(&through.remote), join(&s.dir, "tree"));
+    let removing = tokio::spawn(async move { remote.remove(&tree).await });
+    (tokio::time::timeout(Duration::from_secs(20), came).await)
+        .expect("the folder is looked at before it is opened")
+        .unwrap();
+    s.sh("mv tree/sub moved && ln -s ../outside tree/sub").await;
+    go.send(()).unwrap();
+    removing.await.unwrap().unwrap();
+    assert!(s.entry("tree").await.is_none());
+    assert!(s.entry("outside/keep").await.is_some());
+    assert!(s.entry("moved/x").await.is_some());
+    s.done().await;
+}
+
+/// A name that is not text cannot be asked for, so its folder cannot be
+/// deleted: it says so, and which, before it takes anything from there.
+#[tokio::test]
+async fn a_folder_with_a_name_that_is_not_text_is_not_emptied() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "not-text").await;
+    s.sh("mkdir -p bad good && touch bad/keep && touch \"$(printf 'bad/caf\\351')\" && chmod 500 bad")
+        .await;
+    let bad = join(&s.dir, "bad");
+    let named = Err(Error::BadName(join(&bad, "caf\u{fffd}")));
+    assert_eq!(s.remote.remove(&bad).await, named);
+    assert!(s.entry("bad/keep").await.is_some());
+    let changed = s.remote.chmod(&bad, 0o750, true).await;
+    assert_eq!(changed.map(|_| ()), named);
+    assert_eq!(s.entry("bad").await.unwrap().mode, Some(0o500));
+    // One that is text, however it looks, is like any other.
+    s.sh("touch \"$(printf 'good/caf\\357\\277\\275')\"").await;
+    s.remote.remove(&join(&s.dir, "good")).await.unwrap();
+    assert!(s.entry("good").await.is_none());
+    s.sh("chmod 700 bad && rm -r bad").await;
+    s.done().await;
+}
+
+/// Changing the permissions of many files goes many at once; and cancelled,
+/// every folder has the ones it had or the ones asked for, not those it is
+/// given meanwhile to get in.
+#[tokio::test]
+async fn a_cancelled_chmod_leaves_no_folder_wider() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "chmod-far").await;
+    s.sh("mkdir many && (cd many && seq 1 250 | xargs touch) && \
+         for a in 0 1 2 3 4 5; do for b in 0 1 2 3 4 5; do mkdir -p tree/d$a/e$b && \
+         (cd tree/d$a/e$b && seq 1 20 | xargs touch); done; done && \
+         find tree -depth -type d -exec chmod 500 {} +")
+        .await;
+    let rtt = Duration::from_millis(20);
+    let far = Far::new(OPENSSH, rtt / 2).await;
+    let sent = Sent::default();
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
     sent.take();
     let started = Instant::now();
-    remote.chmod(&many, 0o700, true).await.unwrap();
+    let many = join(&s.dir, "many");
+    assert_eq!(remote.chmod(&many, 0o700, true).await.unwrap(), 251);
+    let took = started.elapsed();
     measured(&format!(
-        "chmod of 250 files at 20 ms: {:?}, {}",
-        started.elapsed(),
+        "chmod of 250 files at 20 ms: {took:?}, {}",
         requests(&sent.take(), 250)
     ));
-    let started = Instant::now();
-    remote.remove(&many).await.unwrap();
-    measured(&format!(
-        "deleting 250 files at 20 ms: {:?}, {}",
-        started.elapsed(),
-        requests(&sent.take(), 250)
-    ));
+    assert!(took < rtt * 250 / 2, "{took:?}");
+
+    let work = Arc::new(Work::default());
+    let changing = {
+        let (remote, work, tree) = (Arc::clone(&remote), Arc::clone(&work), join(&s.dir, "tree"));
+        tokio::spawn(async move { remote.chmod_all(&tree, 0o750, true, false, &work).await })
+    };
+    while work.progress().0 < 200 {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    work.cancel();
+    assert_eq!(changing.await.unwrap(), Err(Error::Cancelled));
+    let modes = (s.ssh)
+        .exec(&format!(
+            "cd {} && find tree -type d -printf '%m\\n' | sort | uniq -c",
+            s.dir
+        ))
+        .await
+        .unwrap();
+    let modes = modes.text();
+    let modes: Vec<&str> = (modes.lines())
+        .filter_map(|l| l.split_whitespace().last())
+        .collect();
+    assert_eq!(modes, ["500", "750"], "as they were, or as asked");
+    s.sh("chmod -R u+rwX tree").await;
     s.done().await;
 }
 

@@ -25,6 +25,7 @@ mod open;
 mod pipe;
 mod raw;
 mod transfer_local;
+mod tree;
 mod work;
 
 pub use entry::{Entry, Kind};
