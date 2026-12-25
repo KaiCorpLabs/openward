@@ -164,15 +164,18 @@ class _PreviewState extends State<_Preview> {
                       ),
                     )
                   else
-                    SizedBox(
-                      width: 200,
-                      child: TextField(
-                        controller: _group,
-                        style: fieldTextStyle(context),
-                        decoration: InputDecoration(
-                          isDense: OwSize.dense,
-                          labelText: l.previewIntoGroup,
-                          floatingLabelBehavior: FloatingLabelBehavior.never,
+                    // Less than that on a phone.
+                    Flexible(
+                      child: SizedBox(
+                        width: 200,
+                        child: TextField(
+                          controller: _group,
+                          style: fieldTextStyle(context),
+                          decoration: InputDecoration(
+                            isDense: OwSize.dense,
+                            labelText: l.previewIntoGroup,
+                            floatingLabelBehavior: FloatingLabelBehavior.never,
+                          ),
                         ),
                       ),
                     ),
