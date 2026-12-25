@@ -7,7 +7,7 @@
 //! forwarded ports come as tunnels that wait to be started, not opened on
 //! connect as in Tabby.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use openward_proto::{
@@ -16,7 +16,9 @@ use openward_proto::{
 use yaml_rust2::parser::{Event, Parser};
 use yaml_rust2::{Yaml, YamlLoader};
 
-use crate::bundle::{Bundle, Group, Host, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind};
+use crate::bundle::{
+    Bundle, Group, Host, Ids, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind,
+};
 use crate::text;
 
 /// Where Tabby keeps its configuration on this system.
@@ -145,6 +147,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         });
     }
 
+    let mut ids = Ids::default();
     for p in doc["profiles"].as_vec().into_iter().flatten() {
         if p["isBuiltin"].as_bool() == Some(true) || p["isTemplate"].as_bool() == Some(true) {
             continue;
@@ -157,6 +160,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         if !matches!(kind.as_str(), "ssh" | "telnet" | "serial") {
             continue;
         }
+        let id = ids.unique(id);
         // Since config version 5 a profile names its group by id; before,
         // by name.
         let group = s(&p["group"]).map(|g| {
@@ -339,7 +343,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         });
     }
     // A jump to a profile that is not there (or not SSH) cannot be kept.
-    let ids: Vec<String> = out.hosts.iter().map(|h| h.id.clone()).collect();
+    let ids: HashSet<String> = out.hosts.iter().map(|h| h.id.clone()).collect();
     for h in &mut out.hosts {
         let before = h.jumps.len();
         h.jumps
@@ -474,6 +478,42 @@ profiles:
       parity: even
       rtscts: true
 "#;
+
+    /// A profile copied by hand keeps its id.
+    #[test]
+    fn twins_keep_their_own_tunnels() {
+        let config = r#"
+version: 8
+profiles:
+  - id: x
+    type: ssh
+    name: web
+    options:
+      host: a.example.com
+      forwardedPorts: [{type: Dynamic, port: 1111}]
+  - id: x
+    type: ssh
+    name: web copy
+    options:
+      host: b.example.com
+      jumpHost: x
+      forwardedPorts: [{type: Dynamic, port: 2222}]
+"#;
+        let b = parse(config.as_bytes()).unwrap();
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.address.as_str()))
+            .collect();
+        assert_eq!(hosts, [("x", "a.example.com"), ("x#2", "b.example.com")]);
+        let tunnels: Vec<_> = b
+            .tunnels
+            .iter()
+            .map(|t| (t.host.as_str(), t.listen_port))
+            .collect();
+        assert_eq!(tunnels, [("x", 1111), ("x#2", 2222)]);
+        assert_eq!(b.hosts[1].jumps, [JumpRef::Host("x".into())]);
+    }
 
     #[test]
     fn profiles_groups_jumps_and_forwards() {

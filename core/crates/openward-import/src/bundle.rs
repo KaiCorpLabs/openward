@@ -317,6 +317,32 @@ pub enum Missing {
     Firewall(String),
 }
 
+/// Gives each host an id of its own, `web`, `web#2`, `web#3`…: two sessions
+/// with one name are two hosts, and only their importer still knows which
+/// tunnel is whose. The same file gives the same ids every time: they are
+/// what the next import knows the hosts by.
+#[derive(Default)]
+pub(crate) struct Ids {
+    given: HashSet<String>,
+    twins: HashMap<String, usize>,
+}
+
+impl Ids {
+    pub(crate) fn unique(&mut self, id: String) -> String {
+        if self.given.insert(id.clone()) {
+            return id;
+        }
+        let n = self.twins.entry(id.clone()).or_insert(1);
+        loop {
+            *n += 1;
+            let other = format!("{id}#{n}");
+            if self.given.insert(other.clone()) {
+                return other;
+            }
+        }
+    }
+}
+
 /// Whether two ids of the same program name the same item. Termius's ids
 /// are `id:…|local:…` alternatives (its server's id, this computer's):
 /// any shared alternative is a match.
@@ -369,10 +395,9 @@ impl Bundle {
                 i.label = user.unwrap_or_else(|| i.id.clone());
             }
         }
-        // Two sessions with one name in a folder have one id: the second
-        // is another host, not the same one twice.
-        let mut ids = HashSet::new();
-        let mut twins: HashMap<String, usize> = HashMap::new();
+        // The importers give each its own id; this is for a bundle made
+        // elsewhere.
+        let mut ids = Ids::default();
         for h in &mut self.hosts {
             if blank(&h.label) {
                 h.label = if blank(&h.address) { &h.id } else { &h.address }.clone();
@@ -380,16 +405,7 @@ impl Bundle {
             if blank(&h.address) && h.unsupported.is_none() {
                 h.unsupported = Some(NO_ADDRESS.into());
             }
-            if !ids.insert(h.id.clone()) {
-                let n = twins.entry(h.id.clone()).or_insert(1);
-                h.id = loop {
-                    *n += 1;
-                    let id = format!("{}#{n}", h.id);
-                    if ids.insert(id.clone()) {
-                        break id;
-                    }
-                };
-            }
+            h.id = ids.unique(std::mem::take(&mut h.id));
         }
 
         // Label and whether it can be reached, by id.
@@ -553,6 +569,21 @@ mod tests {
             dest_port: Some(5432),
             autostart: true,
         }
+    }
+
+    /// Vaults keep these ids: another order or another suffix would bring
+    /// every twin in again.
+    #[test]
+    fn a_repeated_id_is_numbered() {
+        let mut ids = Ids::default();
+        let given: Vec<_> = ["web", "db", "web", "web#2", "web", "web#2", "db"]
+            .into_iter()
+            .map(|id| ids.unique(id.into()))
+            .collect();
+        assert_eq!(
+            given,
+            ["web", "db", "web#2", "web#2#2", "web#3", "web#2#3", "db#2"]
+        );
     }
 
     #[test]

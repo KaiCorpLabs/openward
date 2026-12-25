@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use openward_proto::{Agent, Protocol, Proxy, ProxyServer, SerialLine, Settings};
 
-use crate::bundle::{Bundle, Group, Host, JumpRef, KeyRef, Missing, Warning, WarningKind};
+use crate::bundle::{Bundle, Group, Host, Ids, JumpRef, KeyRef, Missing, Warning, WarningKind};
 use crate::text;
 
 /// Whether the text looks like MobaXterm's sessions.
@@ -98,6 +98,7 @@ pub fn parse(bytes: &[u8]) -> Bundle {
     // Addresses of the SSH sessions, to point jumps at them.
     let mut by_address: BTreeMap<(String, u16, Option<String>), String> = BTreeMap::new();
     let mut parsed = Vec::new();
+    let mut ids = Ids::default();
     for l in lines {
         let parts: Vec<String> = l.value.split('#').map(str::to_owned).collect();
         let conn: Vec<String> = parts
@@ -105,11 +106,11 @@ pub fn parse(bytes: &[u8]) -> Bundle {
             .map(|c| c.split('%').map(unescape).collect())
             .unwrap_or_default();
         let field = |i: usize| conn.get(i).map(String::as_str).unwrap_or("").trim();
-        let id = if l.folder.is_empty() {
+        let id = ids.unique(if l.folder.is_empty() {
             l.name.clone()
         } else {
             format!("{}\\{}", l.folder, l.name)
-        };
+        });
         let kind: usize = field(0).parse().unwrap_or(usize::MAX);
         let port = field(2).parse().ok().filter(|&p: &u16| p > 0);
         let user = user(field(3));
@@ -389,6 +390,19 @@ console=#131#8%COM3  (USB Serial Port (COM3))%115200%3%0%0%1%2%%#MobaFont%10#0# 
         assert_eq!(console.settings.protocol, Some(Protocol::Serial));
         assert_eq!(console.settings.serial.as_ref().unwrap().baud, 115_200);
         assert_eq!(console.settings.port, None);
+    }
+
+    /// The jump says where to go by its address, which tells them apart.
+    #[test]
+    fn a_jump_reaches_the_right_twin() {
+        let file = "[Bookmarks]\r\nSubRep=\r\nImgNum=42\r\n\
+gate=#109#0%a.example.com%22%ana%#x#0# #-1\r\n\
+gate=#109#0%b.example.com%22%ana%#x#0# #-1\r\n\
+web=#109#0%web.example.com%22%ana%%%%%b.example.com%22%ana%#x#0# #-1\r\n";
+        let b = parse(file.as_bytes());
+        let ids: Vec<_> = b.hosts.iter().map(|h| h.id.as_str()).collect();
+        assert_eq!(ids, ["gate", "gate#2", "web"]);
+        assert_eq!(b.hosts[2].jumps, [JumpRef::Host("gate#2".into())]);
     }
 
     /// Not the default without a word, nor a port 0 that nothing answers.

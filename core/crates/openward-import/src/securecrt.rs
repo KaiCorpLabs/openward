@@ -10,7 +10,7 @@
 //! own and not read. Port forwards come as tunnels that wait to be started,
 //! not opened on connect as in SecureCRT.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::Path;
 
@@ -18,7 +18,9 @@ use openward_proto::{FlowControl, ForwardKind, Parity, Protocol, SerialLine, Set
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
-use crate::bundle::{Bundle, Group, Host, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind};
+use crate::bundle::{
+    Bundle, Group, Host, Ids, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind,
+};
 use crate::text;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -237,12 +239,14 @@ fn parse_ini(text: &str) -> Session {
 fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
     let mut out = Bundle::default();
     let mut groups: BTreeMap<String, ()> = BTreeMap::new();
-    let ids: Vec<String> = sessions.iter().map(|(p, _)| p.join("/")).collect();
+    let names: HashSet<String> = sessions.iter().map(|(p, _)| p.join("/")).collect();
+    let mut ids = Ids::default();
     for (path, s) in sessions {
         let name = path.last().cloned().unwrap_or_default();
         if path.len() == 1 && name == "Default" {
             continue;
         }
+        let id = ids.unique(path.join("/"));
         let folder = &path[..path.len().saturating_sub(1)];
         for depth in 1..=folder.len() {
             let id = folder[..depth].join("/");
@@ -371,7 +375,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
             Some(fw) => match fw.strip_prefix("Session:") {
                 Some(target) => {
                     let target = target.trim_matches('/').replace('\\', "/");
-                    if ids.contains(&target) {
+                    if names.contains(&target) {
                         jumps.push(JumpRef::Host(target));
                     } else {
                         out.warnings.push(Warning::about(
@@ -386,7 +390,6 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
                 )),
             },
         }
-        let id = path.join("/");
         for (table, kind) in [
             ("Port Forward Table V2", ForwardKind::Local),
             ("Reverse Forward Table V2", ForwardKind::Remote),
@@ -578,6 +581,40 @@ mod tests {
         assert_eq!(ids, ["Production/web"]);
         assert_eq!(b.hosts[0].group.as_deref(), Some("Production"));
         assert_eq!(b.groups.len(), 1);
+    }
+
+    #[test]
+    fn twins_keep_their_own_tunnels() {
+        let session = |address: &str, port: u16| {
+            format!(
+                "<key name=\"web\"><string name=\"Hostname\">{address}</string>\
+<array name=\"Port Forward Table V2\"><string>proxy|{port}|1|socks,|0||</string></array></key>"
+            )
+        };
+        let xml = format!(
+            "<?xml version=\"1.0\"?><VanDyke version=\"3.0\"><key name=\"Sessions\"><key name=\"Prod\">{}{}</key></key></VanDyke>",
+            session("a.example.com", 1111),
+            session("b.example.com", 2222)
+        );
+        let b = from_xml(xml.as_bytes()).unwrap();
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.address.as_str(), h.label.as_str()))
+            .collect();
+        assert_eq!(
+            hosts,
+            [
+                ("Prod/web", "a.example.com", "web"),
+                ("Prod/web#2", "b.example.com", "web")
+            ]
+        );
+        let tunnels: Vec<_> = b
+            .tunnels
+            .iter()
+            .map(|t| (t.host.as_str(), t.listen_port))
+            .collect();
+        assert_eq!(tunnels, [("Prod/web", 1111), ("Prod/web#2", 2222)]);
     }
 
     #[test]
