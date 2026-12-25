@@ -15,6 +15,8 @@ pub mod local;
 pub mod remote;
 pub mod transfer;
 
+#[cfg(test)]
+mod fake;
 mod flight;
 mod pipe;
 mod transfer_local;

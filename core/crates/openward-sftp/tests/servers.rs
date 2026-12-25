@@ -19,6 +19,14 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::task::AbortHandle;
 
+#[cfg(unix)]
+use support::faults::{Faults, Hold, SetStat, faulty};
+
+#[cfg(unix)]
+mod support {
+    pub mod faults;
+}
+
 const HOST: &str = "127.0.0.1";
 const OPENSSH: u16 = 22100;
 /// Every server of the matrix: OpenSSH 8.9, 9.2 and 10.0, and Dropbear.
@@ -39,14 +47,16 @@ fn fixtures() -> Option<PathBuf> {
     (up && dir.join("id_ed25519").is_file()).then_some(dir)
 }
 
+/// `make ci` and Linux's CI set it: there a skipped test would pass untested.
+fn required() -> bool {
+    std::env::var_os("OPENWARD_REQUIRE_SERVERS").is_some_and(|v| !v.is_empty())
+}
+
 macro_rules! servers {
     () => {
         match fixtures() {
             Some(dir) => dir,
-            // `make ci` sets it: there a skipped test would pass untested.
-            None if std::env::var_os("OPENWARD_REQUIRE_SERVERS").is_some_and(|v| !v.is_empty()) => {
-                panic!("S2 servers not running (spikes/s2-ssh/servers/up.sh)")
-            }
+            None if required() => panic!("S2 servers not running (spikes/s2-ssh/servers/up.sh)"),
             None => {
                 eprintln!("S2 servers not running: skipped");
                 return;
@@ -469,6 +479,51 @@ fn path_str(p: &Path) -> String {
     p.display().to_string()
 }
 
+/// One test at a time on the disk without permissions: it is small.
+#[cfg(unix)]
+static FAT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// A folder of a test's own on a disk without Unix permissions (a FAT one),
+/// here and as the server on [`OPENSSH`] sees it. Here the disk's owner is
+/// who runs the tests, and it takes a chmod and does nothing; there it is
+/// somebody else, and it refuses.
+#[cfg(unix)]
+struct Fat {
+    here: PathBuf,
+    there: String,
+    _turn: tokio::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(unix)]
+impl Drop for Fat {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.here);
+    }
+}
+
+/// `None` where there is no such disk (`OPENWARD_FAT_DIR`). Linux's CI makes
+/// one (ci.yml).
+#[cfg(unix)]
+async fn fat(name: &str) -> Option<Fat> {
+    let Some(disk) = std::env::var_os("OPENWARD_FAT_DIR").filter(|v| !v.is_empty()) else {
+        assert!(
+            !(cfg!(target_os = "linux") && required()),
+            "no disk without permissions (OPENWARD_FAT_DIR)"
+        );
+        eprintln!("no disk without permissions: skipped");
+        return None;
+    };
+    let turn = FAT.lock().await;
+    let fat = Fat {
+        here: PathBuf::from(disk).join(name),
+        there: format!("/srv/fat/{name}"),
+        _turn: turn,
+    };
+    let _ = std::fs::remove_dir_all(&fat.here);
+    std::fs::create_dir(&fat.here).unwrap();
+    Some(fat)
+}
+
 #[cfg(unix)]
 fn set_mode(p: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
@@ -479,69 +534,6 @@ fn set_mode(p: &Path, mode: u32) {
 fn mode_of(p: &Path) -> u32 {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(p).unwrap().permissions().mode() & 0o777
-}
-
-/// Gate one directory creation, or corrupt one final SETSTAT path so the
-/// real server reports a failure after every file has copied.
-#[cfg(unix)]
-async fn directory_faults(
-    ssh: &Session,
-    path: String,
-    mode: Option<u32>,
-    mut hold_create: Option<(
-        tokio::sync::oneshot::Sender<()>,
-        tokio::sync::oneshot::Receiver<()>,
-    )>,
-) -> Arc<Remote> {
-    let stream = ssh.sftp().await.unwrap();
-    let (client, proxy) = tokio::io::duplex(256 << 10);
-    let (mut from_client, mut to_client) = tokio::io::split(proxy);
-    let (mut from_server, mut to_server) = tokio::io::split(stream);
-    tokio::spawn(async move {
-        let _ = tokio::io::copy(&mut from_server, &mut to_client).await;
-    });
-    tokio::spawn(async move {
-        let mut failed = false;
-        while let Ok(len) = from_client.read_u32().await {
-            let mut packet = vec![0; len as usize];
-            if from_client.read_exact(&mut packet).await.is_err() {
-                break;
-            }
-            if packet.first() == Some(&14) && packet.len() >= 9 {
-                let n = u32::from_be_bytes(packet[5..9].try_into().unwrap()) as usize;
-                if packet.get(9..9 + n) == Some(path.as_bytes())
-                    && let Some((entered, release)) = hold_create.take()
-                {
-                    let _ = entered.send(());
-                    let _ = release.await;
-                }
-            }
-            if !failed && packet.first() == Some(&9) && packet.len() >= 9 {
-                let n = u32::from_be_bytes(packet[5..9].try_into().unwrap()) as usize;
-                if packet.get(9..9 + n) == Some(path.as_bytes()) && packet.len() >= 13 + n {
-                    let flags = u32::from_be_bytes(packet[9 + n..13 + n].try_into().unwrap());
-                    let permissions = 13
-                        + n
-                        + if flags & 1 != 0 { 8 } else { 0 }
-                        + if flags & 2 != 0 { 8 } else { 0 };
-                    if flags & 4 != 0
-                        && let Some(mode) = mode
-                        && packet.get(permissions..permissions + 4)
-                            == Some(mode.to_be_bytes().as_slice())
-                    {
-                        packet[8 + n] = b'!';
-                        failed = true;
-                    }
-                }
-            }
-            if to_server.write_u32(len).await.is_err()
-                || to_server.write_all(&packet).await.is_err()
-            {
-                break;
-            }
-        }
-    });
-    Remote::open(client).await.unwrap()
 }
 
 #[cfg(unix)]
@@ -560,8 +552,15 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
         .unwrap();
         set_mode(&tree, 0o550);
         set_mode(&tree.join("private"), 0o500);
-        let remote = directory_faults(&s.ssh, join(&s.dir, "tree"), Some(0o550), None).await;
-        let (t, l) = (transfers(), link(&remote));
+        let through = faulty(
+            &s.ssh,
+            Faults {
+                fail_mode_once: Some((join(&s.dir, "tree"), 0o550)),
+                ..Faults::default()
+            },
+        )
+        .await;
+        let (t, l) = (transfers(), link(&through.remote));
         let id = t.add(
             Arc::clone(&l),
             Request {
@@ -662,16 +661,16 @@ async fn directory_creation_keeps_ownership_when_paused_or_cancelled_in_flight()
         std::fs::create_dir(&tree).unwrap();
         std::fs::write(tree.join("data"), b"copied after resume").unwrap();
         set_mode(&tree, 0o550);
-        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
-        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
-        let remote = directory_faults(
+        let (hold, entered_rx, release_tx) = Hold::mkdir(join(&s.dir, name));
+        let through = faulty(
             &s.ssh,
-            join(&s.dir, name),
-            None,
-            Some((entered_tx, release_rx)),
+            Faults {
+                hold: Some(hold),
+                ..Faults::default()
+            },
         )
         .await;
-        let (t, l) = (transfers(), link(&remote));
+        let (t, l) = (transfers(), link(&through.remote));
         let id = t.add(
             l,
             Request {
@@ -2357,6 +2356,285 @@ async fn a_part_in_a_folder_the_job_made_resumes() {
         set_mode(&tree.join("d00"), 0o700);
     }
     s.sh("chmod -R u+rwX tree").await;
+    s.done().await;
+}
+
+/// Copies up a folder and then a file alone through `faults`, and checks
+/// that both ended whole; the modes the folder and one inside it were left
+/// with on the server.
+#[cfg(unix)]
+async fn copied_up_through(name: &str, faults: Faults) -> [Option<u32>; 2] {
+    let fx = fixtures().unwrap();
+    let s = server(&fx, OPENSSH, name).await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 2, 8);
+    let alone = local.path().join("alone.txt");
+    std::fs::write(&alone, b"by itself").unwrap();
+    let through = faulty(&s.ssh, faults).await;
+    let (t, l) = (transfers(), link(&through.remote));
+    for source in [&tree, &alone] {
+        let up = copy(
+            &t,
+            &l,
+            Direction::Upload,
+            path_str(source),
+            &s.dir,
+            OnConflict::Replace,
+        )
+        .await;
+        assert_eq!(up.state, JobState::Done, "{name}: {:?}", up.error);
+        assert_eq!((up.uncopied, up.skipped), (0, 0), "{name}");
+    }
+    for (rel, data) in &files {
+        assert_eq!(&s.cat(&format!("tree/{rel}")).await, data, "{name}: {rel}");
+    }
+    assert_eq!(s.cat("alone.txt").await, b"by itself");
+    assert!(s.parts_below("").await.is_empty(), "{name}");
+    let mut modes = [None; 2];
+    for (mode, rel) in modes.iter_mut().zip(["tree", "tree/d00/inner"]) {
+        *mode = s.entry(rel).await.unwrap().mode;
+    }
+    s.done().await;
+    modes
+}
+
+/// DT-126: a server that refuses to change permissions and dates (some
+/// devices, gateways to other storage) takes files and folders all the same.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_refuses_setstat_takes_files_and_folders() {
+    let _ = servers!();
+    // "Permission denied" and "operation unsupported".
+    for (name, status) in [("setstat-denied", 3), ("setstat-unsupported", 8)] {
+        let faults = Faults {
+            setstat: SetStat::Refuse(status),
+            ..Faults::default()
+        };
+        let modes = copied_up_through(name, faults).await;
+        assert_eq!(modes, [Some(0o755); 2], "not left private for good");
+    }
+}
+
+/// And one that says it did, and did not.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_ignores_setstat_takes_files_and_folders() {
+    let _ = servers!();
+    let faults = Faults {
+        setstat: SetStat::Ignore,
+        ..Faults::default()
+    };
+    copied_up_through("setstat-ignored", faults).await;
+}
+
+/// And one that does not say what permissions its files have.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_hides_modes_takes_files_and_folders() {
+    let _ = servers!();
+    let faults = Faults {
+        hide_modes: true,
+        ..Faults::default()
+    };
+    copied_up_through("modes-hidden", faults).await;
+}
+
+/// DT-126 for real: the server's folder is on a FAT disk.
+#[cfg(unix)]
+#[tokio::test]
+async fn uploads_to_a_disk_without_modes() {
+    let fx = servers!();
+    let Some(fat) = fat("up").await else { return };
+    let s = server(&fx, OPENSSH, "fat-up").await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 2, 8);
+    let alone = local.path().join("alone.txt");
+    std::fs::write(&alone, b"by itself").unwrap();
+    let (t, l) = (transfers(), link(&s.remote));
+    let mut ended = Vec::new();
+    for source in [&tree, &alone] {
+        let up = copy(
+            &t,
+            &l,
+            Direction::Upload,
+            path_str(source),
+            &fat.there,
+            OnConflict::Replace,
+        )
+        .await;
+        ended.push((up.state, up.uncopied, up.error));
+    }
+    assert_eq!(
+        ended,
+        [(JobState::Done, 0, None), (JobState::Done, 0, None)]
+    );
+    same_files(&fat.here.join("tree"), &files);
+    assert_eq!(
+        std::fs::read(fat.here.join("alone.txt")).unwrap(),
+        b"by itself"
+    );
+    assert!(local_parts(&fat.here).is_empty());
+    s.done().await;
+}
+
+/// DT-127: a download to a FAT disk of this machine's ends, with a private
+/// file in it too, and goes on after a pause from what it had.
+#[cfg(unix)]
+#[tokio::test]
+async fn downloads_to_a_disk_without_modes() {
+    let fx = servers!();
+    let Some(fat) = fat("down").await else { return };
+    let s = server(&fx, OPENSSH, "fat-down").await;
+    s.sh(
+        "mkdir -p tree/sub && printf open > tree/sub/open && printf private > tree/private \
+         && chmod 600 tree/private",
+    )
+    .await;
+    let (t, l) = (transfers(), link(&s.remote));
+    let down = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "tree"),
+        path_str(&fat.here),
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(
+        std::fs::read(fat.here.join("tree/private")).ok().as_deref(),
+        Some(&b"private"[..]),
+        "{:?}",
+        down.error
+    );
+    assert_eq!(down.state, JobState::Done, "{:?}", down.error);
+    assert_eq!((down.files_done, down.uncopied), (2, 0));
+
+    let big = pattern(24 << 20, 5);
+    let source = join(&s.dir, "big.bin");
+    s.remote.write_all(&source, &big, 0o600).await.unwrap();
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let id = t.add(
+        link(&remote),
+        Request {
+            direction: Direction::Download,
+            source,
+            dest_dir: path_str(&fat.here),
+            on_conflict: OnConflict::Replace,
+        },
+    );
+    until_bytes(&t, id, 4 << 20).await;
+    t.pause(id);
+    // The writes under way when it paused still land in the part.
+    let (part, _) = at_rest(async || {
+        let part = fat.here.join(&local_parts(&fat.here)[0]);
+        let size = std::fs::metadata(&part).unwrap().len();
+        (part, size)
+    })
+    .await;
+    // Only a part that is gone on from keeps this.
+    let mut file = std::fs::File::options().write(true).open(&part).unwrap();
+    std::io::Write::write_all(&mut file, &[0u8; 1024]).unwrap();
+    drop(file);
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    let got = std::fs::read(fat.here.join("big.bin")).unwrap();
+    assert_eq!(got.len(), big.len());
+    assert!(got[..1024] == [0u8; 1024], "went on from the part");
+    assert!(got[1024..] == big[1024..]);
+    s.done().await;
+}
+
+/// DT-131: a server may answer the writes after one it has not, and then the
+/// connection drops: the part is long, with a hole. Going on writes it, in
+/// the same job and in a new one that only finds the part.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_hole_left_by_a_cut_is_written() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "hole").await;
+    let local = tempfile::tempdir().unwrap();
+    let data = pattern(48 << 20, 11);
+    for again in ["resumed", "anew"] {
+        let file = local.path().join(again);
+        std::fs::write(&file, &data).unwrap();
+        let through = faulty(
+            &s.ssh,
+            Faults {
+                swallow_write_at: Some(4 << 20),
+                ..Faults::default()
+            },
+        )
+        .await;
+        let (t, l) = (transfers(), link(&through.remote));
+        let request = Request {
+            direction: Direction::Upload,
+            source: path_str(&file),
+            dest_dir: s.dir.clone(),
+            on_conflict: OnConflict::Replace,
+        };
+        let id = t.add(Arc::clone(&l), request.clone());
+        until_bytes(&t, id, 30 << 20).await;
+        through.cut();
+        let failed = t.wait(id).await.unwrap();
+        assert_eq!(
+            (failed.state, failed.error),
+            (JobState::Failed, Some(Error::Lost))
+        );
+        // What the server had been sent has landed.
+        at_rest(async || {
+            let part = s.parts("").await.pop().unwrap();
+            s.entry(&part).await.unwrap().size
+        })
+        .await;
+        let done = if again == "resumed" {
+            l.set(Some(Arc::clone(&s.remote)));
+            t.resume(id);
+            t.wait(id).await.unwrap()
+        } else {
+            let t = transfers();
+            let id = t.add(link(&s.remote), request);
+            t.wait(id).await.unwrap()
+        };
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        assert!(s.cat(again).await == data, "{again}: the hole is written");
+        assert!(s.parts("").await.is_empty());
+    }
+    s.done().await;
+}
+
+/// A server that takes the writes in another order leaves the same file.
+#[cfg(unix)]
+#[tokio::test]
+async fn writes_done_in_another_order_leave_the_same_file() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "reversed").await;
+    let local = tempfile::tempdir().unwrap();
+    let data = pattern(24 << 20, 13);
+    let file = local.path().join("big.bin");
+    std::fs::write(&file, &data).unwrap();
+    let through = faulty(
+        &s.ssh,
+        Faults {
+            reverse_writes: 8,
+            ..Faults::default()
+        },
+    )
+    .await;
+    let up = copy(
+        &transfers(),
+        &link(&through.remote),
+        Direction::Upload,
+        path_str(&file),
+        &s.dir,
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+    assert!(s.cat("big.bin").await == data);
     s.done().await;
 }
 

@@ -57,11 +57,19 @@ impl Remote {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        Self::open_with(stream, REQUEST_TIMEOUT).await
+    }
+
+    /// [`open`](Self::open) with another request timeout, in seconds.
+    pub(crate) async fn open_with<S>(stream: S, request_timeout: u64) -> Result<Arc<Self>>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
         let lost = |e| Error::sftp("sftp", e);
         let mut raw = RawSftpSession::new_with_config(
             stream,
             Config {
-                request_timeout_secs: REQUEST_TIMEOUT,
+                request_timeout_secs: request_timeout,
                 ..Config::default()
             },
         );

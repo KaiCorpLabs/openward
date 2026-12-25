@@ -146,6 +146,18 @@ jobs:
         run: |
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo clippy --locked -p openward-term --features alacritty --all-targets -- -D warnings
+      # A FAT disk, here and in a server's folder: chmod does nothing there,
+      # or fails. The SFTP tests copy to it both ways.
+      - name: Mount a disk without Unix permissions
+        if: runner.os == 'Linux'
+        run: |
+          command -v mkfs.vfat >/dev/null || .github/scripts/apt-install.sh --no-install-recommends dosfstools
+          disk="$RUNNER_TEMP/ow-fat"
+          truncate -s 64M "$disk.img"
+          mkfs.vfat "$disk.img"
+          mkdir "$disk"
+          sudo mount -t vfat -o "loop,umask=000,uid=$(id -u)" "$disk.img" "$disk"
+          echo "OPENWARD_FAT_DIR=$disk" >> "$GITHUB_ENV"
       # openward-app's connection tests run against the S2 servers; without
       # them (macOS, Windows) they skip. mosh-client for its Mosh cases.
       - name: Start SSH test servers
@@ -154,7 +166,7 @@ jobs:
           S2_RUNTIME: docker
         run: |
           sudo apt-get install -y --no-install-recommends mosh >/dev/null
-          spikes/s2-ssh/servers/up.sh
+          S2_FAT="$OPENWARD_FAT_DIR" spikes/s2-ssh/servers/up.sh
       - name: Test
         working-directory: core
         env:

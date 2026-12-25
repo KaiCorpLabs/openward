@@ -167,6 +167,7 @@ pub(crate) async fn download(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fake::Fake;
 
     #[test]
     fn the_window_follows_the_speed() {
@@ -177,5 +178,42 @@ mod tests {
         // Very slow and very fast stay within bounds.
         assert_eq!(window(1000, Duration::from_secs(1)), MIN_WINDOW);
         assert_eq!(window(1 << 30, Duration::from_secs(1)), MAX_WINDOW);
+    }
+
+    /// Uploads `len` bytes to `fake`, whose requests expire after a second:
+    /// how it went, and whether what is there is what was sent.
+    async fn send(fake: &Fake, len: usize) -> (Result<()>, bool) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source");
+        let data: Vec<u8> = (0..len).map(|i| (i / 251) as u8).collect();
+        std::fs::write(&path, &data).unwrap();
+        let mut file = tokio::fs::File::open(&path).await.unwrap();
+        let remote = fake.remote(1).await;
+        let handle = remote.open_write("/there", true, None).await.unwrap();
+        let progress = AtomicU64::new(0);
+        let sent = upload(
+            &remote, "/there", &handle, &mut file, 0, len as u64, &progress,
+        )
+        .await;
+        let whole = fake.state().files["/there"] == data;
+        (sent, whole)
+    }
+
+    /// Answers that come one after another, the last of them long after its
+    /// request, are a slow server's: the connection is there.
+    #[tokio::test]
+    async fn a_slow_server_is_not_a_lost_one() {
+        let fake = Fake::default();
+        fake.state().write_takes = Duration::from_millis(100);
+        assert_eq!(send(&fake, 40 * (32 << 10)).await, (Ok(()), true));
+    }
+
+    #[tokio::test]
+    async fn a_silent_server_is_lost() {
+        let fake = Fake::default();
+        fake.state().silent_from = Some(4);
+        let started = Instant::now();
+        assert_eq!(send(&fake, 1 << 20).await, (Err(Error::Lost), false));
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 }
