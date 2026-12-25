@@ -369,7 +369,7 @@ class _QueueStrip extends StatelessWidget {
       ],
     );
     return Container(
-      height: narrow ? null : 44,
+      height: narrow ? null : OwSize.bar(44),
       margin: const EdgeInsets.fromLTRB(OwSpace.s4, 0, OwSpace.s4, OwSpace.s4),
       padding: EdgeInsets.fromLTRB(
         OwSpace.s6,
