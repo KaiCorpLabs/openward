@@ -427,14 +427,35 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
         .collect();
     // The tunnels each host that can come would bring.
     let mut tunnels: HashMap<&str, usize> = HashMap::new();
+    let mut new_tunnels = HashSet::new();
     for t in &b.tunnels {
         if let Some(h) = by_id.get(t.host.as_str())
             && h.unsupported.is_none()
             && !have.tunnel(h, t)
         {
             *tunnels.entry(&h.id).or_default() += 1;
+            new_tunnels.insert((h.id.as_str(), t.name(&h.label)));
         }
     }
+    // What is here already was warned about when it came.
+    let can_come = Comes {
+        hosts: b
+            .hosts
+            .iter()
+            .filter(|h| have.host(h).is_none() || have.completes(h).is_some())
+            .map(|h| h.id.as_str())
+            .collect(),
+        groups: b
+            .groups
+            .iter()
+            .filter(|g| {
+                have.group(&g.id)
+                    .is_none_or(|id| have.fills(id, g.incomplete))
+            })
+            .map(|g| g.id.as_str())
+            .collect(),
+        tunnels: new_tunnels,
+    };
     let mut items = Vec::new();
     // Groups first, parents before children, then hosts.
     for g in ordered_groups(&b.groups) {
@@ -519,7 +540,12 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
         new_known_hosts: known_hosts.len(),
         known_hosts,
         keys: read.keys.clone(),
-        warnings: b.warnings.clone(),
+        warnings: b
+            .warnings
+            .iter()
+            .filter(|w| can_come.concerns(w))
+            .cloned()
+            .collect(),
         passwords: b.passwords,
         passphrases: b.passphrases,
     }
@@ -1166,7 +1192,7 @@ fn whole(was: &Option<Imported>) -> Option<Imported> {
     Some(i)
 }
 
-/// What an import brings now, by the program's ids.
+/// What an import brings now, or could bring, by the program's ids.
 struct Comes<'a> {
     hosts: BTreeSet<&'a str>,
     groups: BTreeSet<&'a str>,
@@ -1175,8 +1201,8 @@ struct Comes<'a> {
 }
 
 impl Comes<'_> {
-    /// Whether a warning is worth saying once the import is done: about
-    /// the whole file, or about something that comes now.
+    /// Whether a warning is worth saying: about the whole file, or about
+    /// something that comes now.
     fn concerns(&self, w: &Warning) -> bool {
         let Some(id) = w.item.as_deref() else {
             return true;
@@ -2342,6 +2368,41 @@ mod tests {
         assert_eq!(report.tunnels, 1);
         assert_eq!(report.warnings[..2], general);
         assert_eq!(report.warnings[2..], [open("Redis")]);
+    }
+
+    /// Before importing again, what is here already is not warned about as
+    /// if it were to change now.
+    #[test]
+    fn the_preview_warns_of_what_can_come_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut b = bundle();
+        b.warnings = vec![
+            Warning::about("h1", "bastion", WarningKind::Mosh),
+            Warning::about("h2", "web", WarningKind::StartupCommand),
+            Warning::about("g1", "Producción", WarningKind::AgentForward),
+            Warning::general(WarningKind::Shared { count: 2 }),
+        ];
+        let first = read(Program::Termius, b.clone(), &local);
+        let mut vault = Vault::open_in_memory().unwrap();
+        assert_eq!(preview(&vault, &first).warnings, b.warnings);
+
+        apply(&mut vault, &local, &first, &only("h1")).unwrap();
+        assert_eq!(preview(&vault, &first).warnings, b.warnings[1..]);
+        apply(&mut vault, &local, &first, &only("h2")).unwrap();
+        assert_eq!(preview(&vault, &first).warnings, b.warnings[3..]);
+
+        // A tunnel web did not have: of its two, only that one is said.
+        b.tunnels.push(Tunnel {
+            label: "Redis".into(),
+            listen_port: 6379,
+            ..b.tunnels[0].clone()
+        });
+        let open =
+            |name: &str| Warning::about("h2", name, WarningKind::OpenTunnel("0.0.0.0".into()));
+        b.warnings.extend([open("Postgres"), open("Redis")]);
+        let again = preview(&vault, &read(Program::Termius, b.clone(), &local));
+        assert_eq!(again.warnings, [b.warnings[3].clone(), open("Redis")]);
     }
 
     #[test]
