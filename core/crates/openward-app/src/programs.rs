@@ -2740,7 +2740,9 @@ mod tests {
                 each(ports, |p| format!("{{type: Dynamic, port: {p}}}"), ", ")
             )
         }
-        let written: [(&str, &str, fn(&[u16]) -> String); 5] = [
+        /// What a program writes for a server with these tunnels.
+        type Written = fn(&[u16]) -> String;
+        let written: [(&str, &str, Written); 5] = [
             ("putty.reg", "", reg),
             ("kitty", "Sessions/Prod/web", kitty),
             ("securecrt", "Sessions/Prod/web.ini", securecrt),
