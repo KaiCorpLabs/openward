@@ -222,10 +222,18 @@ impl Tunnel {
         let name = self.name(host);
         let mut warnings = Vec::new();
         if let Some(address) = address {
-            warnings.push(Warning::about(&name, WarningKind::OpenTunnel(address)));
+            warnings.push(Warning::about(
+                &self.host,
+                &name,
+                WarningKind::OpenTunnel(address),
+            ));
         }
         if autostart {
-            warnings.push(Warning::about(name, WarningKind::TunnelAutostart));
+            warnings.push(Warning::about(
+                &self.host,
+                &name,
+                WarningKind::TunnelAutostart,
+            ));
         }
         warnings
     }
@@ -247,10 +255,14 @@ pub struct KnownHost {
     pub comment: Option<String>,
 }
 
-/// Something that did not come along as it was. `subject` is what it is
-/// about (a host's label), when it is about one thing.
+/// Something that did not come along as it was.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Warning {
+    /// The host or group it is about, by its id in the bundle; a tunnel's
+    /// is its host's. None if it is about the whole file, or about
+    /// something else in it.
+    pub item: Option<String>,
+    /// The label of what it is about, when it is one thing.
     pub subject: Option<String>,
     pub kind: WarningKind,
 }
@@ -355,15 +367,27 @@ pub fn alternatives(program: Program, id: &str) -> impl Iterator<Item = &str> {
 }
 
 impl Warning {
-    pub fn about(subject: impl Into<String>, kind: WarningKind) -> Self {
+    /// About a host or a group, or a tunnel of that host.
+    pub fn about(item: &str, subject: &str, kind: WarningKind) -> Self {
         Self {
-            subject: Some(subject.into()),
+            item: Some(item.to_owned()),
+            subject: Some(subject.to_owned()),
+            kind,
+        }
+    }
+
+    /// About something with a name that is neither.
+    pub fn named(subject: &str, kind: WarningKind) -> Self {
+        Self {
+            item: None,
+            subject: Some(subject.to_owned()),
             kind,
         }
     }
 
     pub fn general(kind: WarningKind) -> Self {
         Self {
+            item: None,
             subject: None,
             kind,
         }
@@ -404,7 +428,7 @@ impl Bundle {
         for n in cycles(&self.groups) {
             let g = &mut self.groups[n];
             g.parent = None;
-            said.push(Warning::about(&g.name, WarningKind::GroupCycle));
+            said.push(Warning::about(&g.id, &g.name, WarningKind::GroupCycle));
         }
         for i in &mut self.identities {
             if blank(&i.label) {
@@ -447,15 +471,18 @@ impl Bundle {
                 said.extend(
                     missing
                         .into_iter()
-                        .map(|m| Warning::about(&h.label, WarningKind::Unsupported(m))),
+                        .map(|m| Warning::about(&h.id, &h.label, WarningKind::Unsupported(m))),
                 );
             }
         }
         self.tunnels.retain(|t| {
             let whole = t.is_whole();
             if !whole {
-                let host = hosts.get(&t.host).map_or(t.host.as_str(), |(l, _)| l);
-                said.push(Warning::about(t.name(host), WarningKind::BrokenTunnel));
+                let kind = WarningKind::BrokenTunnel;
+                said.push(match hosts.get(&t.host) {
+                    Some((label, _)) => Warning::about(&t.host, &t.name(label), kind),
+                    None => Warning::named(&t.name(&t.host), kind),
+                });
             }
             whole
         });
@@ -489,7 +516,7 @@ impl Bundle {
         for g in &mut self.groups {
             if g.settings.agent_forward == Some(true) {
                 g.settings.agent_forward = None;
-                said.push(Warning::about(&g.name, WarningKind::AgentForward));
+                said.push(Warning::about(&g.id, &g.name, WarningKind::AgentForward));
             }
         }
         for h in &mut self.hosts {
@@ -497,7 +524,7 @@ impl Bundle {
                 h.settings.agent_forward = None;
                 // One that does not come in needs no word.
                 if h.unsupported.is_none() {
-                    said.push(Warning::about(&h.label, WarningKind::AgentForward));
+                    said.push(Warning::about(&h.id, &h.label, WarningKind::AgentForward));
                 }
             }
         }
@@ -726,7 +753,8 @@ mod tests {
         assert_eq!(b.snippets.len(), 1);
         assert_eq!(b.snippets[0].label, "uptime");
 
-        let about = |who: &str, kind: WarningKind| Warning::about(who, kind);
+        // A tunnel's belongs to its host.
+        let about = |who: &str, kind: WarningKind| Warning::about("web", who, kind);
         assert_eq!(
             b.warnings,
             [
@@ -813,8 +841,8 @@ mod tests {
         assert_eq!(
             b.warnings,
             [
-                Warning::about("B", WarningKind::GroupCycle),
-                Warning::about("ALONE", WarningKind::GroupCycle),
+                Warning::about("b", "B", WarningKind::GroupCycle),
+                Warning::about("alone", "ALONE", WarningKind::GroupCycle),
             ]
         );
         let once = b.clone();
@@ -884,11 +912,11 @@ mod tests {
         assert_eq!(
             b.warnings,
             [
-                Warning::about("Producción", WarningKind::AgentForward),
-                Warning::about("web", WarningKind::AgentForward),
-                Warning::about("abierto", WarningKind::OpenTunnel("0.0.0.0".into())),
-                Warning::about("web :8080", WarningKind::OpenTunnel("*".into())),
-                Warning::about("v6", WarningKind::OpenTunnel("[::]".into())),
+                Warning::about("g", "Producción", WarningKind::AgentForward),
+                Warning::about("web", "web", WarningKind::AgentForward),
+                Warning::about("web", "abierto", WarningKind::OpenTunnel("0.0.0.0".into())),
+                Warning::about("web", "web :8080", WarningKind::OpenTunnel("*".into())),
+                Warning::about("web", "v6", WarningKind::OpenTunnel("[::]".into())),
             ]
         );
     }

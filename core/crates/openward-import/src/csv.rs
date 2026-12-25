@@ -168,7 +168,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             .to_owned();
         if address.is_empty() {
             if !label.is_empty() {
-                out.warnings.push(Warning::about(
+                out.warnings.push(Warning::named(
                     &label,
                     WarningKind::BadValue {
                         field: "hostname".into(),
@@ -182,18 +182,16 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             out.passwords += 1;
         }
 
+        let mut said = Vec::new();
         let mut settings = Settings::default();
         let port = get(Column::Port);
         if !port.is_empty() {
             match port.parse::<u16>() {
                 Ok(p) if p > 0 => settings.port = (p != 22).then_some(p),
-                _ => out.warnings.push(Warning::about(
-                    &label,
-                    WarningKind::BadValue {
-                        field: "port".into(),
-                        value: port.into(),
-                    },
-                )),
+                _ => said.push(WarningKind::BadValue {
+                    field: "port".into(),
+                    value: port.into(),
+                }),
             }
         }
         let user = get(Column::User);
@@ -226,7 +224,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         let unsupported = match protocol.as_str() {
             "" | "ssh" | "ssh2" | "sftp" => None,
             "mosh" => {
-                out.warnings.push(Warning::about(&label, WarningKind::Mosh));
+                said.push(WarningKind::Mosh);
                 None
             }
             "telnet" => {
@@ -249,6 +247,8 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             group.as_deref().unwrap_or(""),
             settings.port.unwrap_or(22)
         );
+        out.warnings
+            .extend(said.into_iter().map(|w| Warning::about(&id, &label, w)));
         if !seen.insert(id.clone()) {
             continue;
         }

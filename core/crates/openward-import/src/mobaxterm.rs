@@ -134,6 +134,7 @@ pub fn parse(bytes: &[u8]) -> Bundle {
         };
         if port.is_none() && !field(2).is_empty() && [SSH, TELNET].contains(&kind) {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::BadValue {
                     field: "port".into(),
@@ -159,6 +160,7 @@ pub fn parse(bytes: &[u8]) -> Bundle {
                 match field(2).parse::<u32>() {
                     Ok(baud) if BAUDS.contains(&baud) => line.baud = baud,
                     _ => out.warnings.push(Warning::about(
+                        &id,
                         &name,
                         WarningKind::BadValue {
                             field: "speed".into(),
@@ -173,19 +175,21 @@ pub fn parse(bytes: &[u8]) -> Bundle {
         let ssh = kind == SSH;
         if ssh && field(3).starts_with('[') {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::MobaCredential),
             ));
         }
         if ssh && on(5) {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::X11),
             ));
         }
         if ssh && !field(7).is_empty() {
             out.warnings
-                .push(Warning::about(&name, WarningKind::StartupCommand));
+                .push(Warning::about(&id, &name, WarningKind::StartupCommand));
         }
         // Jump hosts: parallel lists of hosts, ports and users.
         let list = |i: usize| -> Vec<String> {
@@ -230,14 +234,17 @@ pub fn parse(bytes: &[u8]) -> Bundle {
             "2" if !field(20).is_empty() => settings.proxy = Some(Proxy::Socks5(server())),
             "3" if !field(20).is_empty() => settings.proxy = Some(Proxy::Http(server())),
             "5" if !field(26).is_empty() => out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::ProxyCommand(field(26).to_owned()),
             )),
             "1" => out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::Socks4Proxy),
             )),
             other => out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::Proxy(other.to_owned())),
             )),
@@ -370,10 +377,11 @@ console=#131#8%COM3  (USB Serial Port (COM3))%115200%3%0%0%1%2%%#MobaFont%10#0# 
                 },
             ]
         );
-        assert!(
-            b.warnings
-                .contains(&Warning::about("db-01", WarningKind::StartupCommand))
-        );
+        assert!(b.warnings.contains(&Warning::about(
+            &db.id,
+            "db-01",
+            WarningKind::StartupCommand
+        )));
         assert_eq!(b.hosts[3].unsupported.as_deref(), Some("rdp"));
 
         let switch = &b.hosts[4];

@@ -503,8 +503,11 @@ fn bundle(mut sessions: Vec<Found>) -> Bundle {
             }
         }
         out.passwords += usize::from(password);
-        out.warnings
-            .extend(warnings.into_iter().map(|w| Warning::about(&name, w)));
+        out.warnings.extend(
+            warnings
+                .into_iter()
+                .map(|w| Warning::about(&host.id, &host.label, w)),
+        );
         out.tunnels.extend(tunnels);
         out.hosts.push(host);
     }

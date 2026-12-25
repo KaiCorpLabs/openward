@@ -21,7 +21,7 @@ use super::crypto;
 use super::idb::{Idb, Key, Record};
 use super::v8::Value;
 use crate::bundle::{
-    Bundle, Group, Host, Identity, JumpRef, KeyRef, KnownHost, Missing, Snippet, StoredKey, Tunnel,
+    Bundle, Group, Host, Identity, Ids, KeyRef, KnownHost, Missing, Snippet, StoredKey, Tunnel,
     Warning, WarningKind,
 };
 
@@ -328,20 +328,16 @@ pub(super) fn bundle_with_budget(
         settings: Settings,
         identity: Option<String>,
         keys: Vec<KeyRef>,
-        mosh: bool,
-        startup: bool,
+        /// What of it does not come, to be said of whoever has it.
+        said: Vec<WarningKind>,
     }
-    let config = |row: Option<&Row>,
-                  subject: &str,
-                  warnings: &mut Vec<Warning>|
-     -> Result<Config, String> {
+    let config = |row: Option<&Row>| -> Result<Config, String> {
         budget.work(1)?;
         let mut c = Config {
             settings: Settings::default(),
             identity: None,
             keys: Vec::new(),
-            mosh: false,
-            startup: false,
+            said: Vec::new(),
         };
         let Some(row) = row else {
             return Ok(c);
@@ -350,13 +346,10 @@ pub(super) fn bundle_with_budget(
         if let Some(port) = row.number("port", key) {
             match u16::try_from(port) {
                 Ok(p) if p > 0 => s.port = Some(p),
-                _ => warnings.push(Warning::about(
-                    subject,
-                    WarningKind::BadValue {
-                        field: "port".into(),
-                        value: port.to_string(),
-                    },
-                )),
+                _ => c.said.push(WarningKind::BadValue {
+                    field: "port".into(),
+                    value: port.to_string(),
+                }),
             }
         }
         if let Some(on) = row.flag("agent_forwarding") {
@@ -381,11 +374,9 @@ pub(super) fn bundle_with_budget(
         if let Some(p) = proxies.get(row.raw("proxycommand")) {
             match proxy(p, key, &identities) {
                 Ok(p) => s.proxy = Some(p),
-                Err(kind) => warnings.push(Warning::about(subject, WarningKind::Unsupported(kind))),
+                Err(kind) => c.said.push(WarningKind::Unsupported(kind)),
             }
         }
-        c.mosh = row.flag("use_mosh") == Some(true);
-        c.startup = row.raw("startup_snippet").is_some();
         // The config's identity, or the first linked through the join table.
         let mut identity = identities.get(row.raw("identity"));
         if identity.is_none() {
@@ -401,10 +392,7 @@ pub(super) fn bundle_with_budget(
         }
         if let Some(i) = identity {
             if i.raw("hardware_key").is_some() {
-                warnings.push(Warning::about(
-                    subject,
-                    WarningKind::Unsupported(Missing::HardwareKey),
-                ));
+                c.said.push(WarningKind::Unsupported(Missing::HardwareKey));
             }
             if visible(i) {
                 c.identity = Some(both(i));
@@ -413,6 +401,12 @@ pub(super) fn bundle_with_budget(
                 c.keys = key_ref(i);
             }
         }
+        if row.flag("use_mosh") == Some(true) {
+            c.said.push(WarningKind::Mosh);
+        }
+        if row.raw("startup_snippet").is_some() {
+            c.said.push(WarningKind::StartupCommand);
+        }
         budget.work(0)?;
         Ok(c)
     };
@@ -420,9 +414,12 @@ pub(super) fn bundle_with_budget(
     for g in &groups.records {
         budget.work(1)?;
         let name = g.text("label", key).unwrap_or_else(|| "Termius".into());
-        let c = config(configs.get(g.raw("ssh_config")), &name, &mut out.warnings)?;
+        let id = both(g);
+        let c = config(configs.get(g.raw("ssh_config")))?;
+        let said = c.said.into_iter().map(|w| Warning::about(&id, &name, w));
+        out.warnings.extend(said);
         out.groups.push(Group {
-            id: both(g),
+            id,
             name,
             parent: groups.get(g.raw("parent_group")).map(both),
             settings: c.settings,
@@ -441,8 +438,10 @@ pub(super) fn bundle_with_budget(
         }
     }
 
+    let mut ids = Ids::default();
     for h in &hosts.records {
         budget.work(1)?;
+        let id = ids.unique(both(h));
         let address = h.text("address", key).map(|a| expand_packed_ipv4(&a));
         let label = h
             .text("label", key)
@@ -450,7 +449,7 @@ pub(super) fn bundle_with_budget(
             .unwrap_or_else(|| "Termius".into());
         let ssh = configs.get(h.raw("ssh_config"));
         let telnet = ssh.is_none() && h.raw("telnet_config").is_some();
-        let mut c = config(ssh, &label, &mut out.warnings)?;
+        let mut c = config(ssh)?;
         // A Telnet config and no SSH one: Telnet, on the port its config
         // says (`telnet_configs`, when the table is there).
         if telnet {
@@ -461,27 +460,20 @@ pub(super) fn bundle_with_budget(
                 .and_then(|p| u16::try_from(p).ok())
                 .filter(|&p| p > 0);
         }
-        if c.mosh {
-            out.warnings.push(Warning::about(&label, WarningKind::Mosh));
-        }
-        if c.startup {
-            out.warnings
-                .push(Warning::about(&label, WarningKind::StartupCommand));
-        }
+        let said = c.said.into_iter().map(|w| Warning::about(&id, &label, w));
+        out.warnings.extend(said);
         let mut host_tags = host_tags.remove(&both(h)).unwrap_or_default();
         host_tags.sort();
         out.hosts.push(Host {
-            id: both(h),
+            id,
             label,
             address: address.unwrap_or_default(),
             group: groups.get(h.raw("group")).map(both),
             settings: c.settings,
             identity: c.identity,
             keys: c.keys,
-            jumps: Vec::<JumpRef>::new(),
             tags: host_tags,
-            notes: None,
-            unsupported: None,
+            ..Host::default()
         });
     }
 

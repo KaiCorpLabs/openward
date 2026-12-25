@@ -310,6 +310,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
             Some(p) => match u16::try_from(p) {
                 Ok(p) if p > 0 => settings.port = Some(p),
                 _ => out.warnings.push(Warning::about(
+                    &id,
                     &name,
                     WarningKind::BadValue {
                         field: "[SSH2] Port".into(),
@@ -321,6 +322,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
         let mut address = text("Hostname").unwrap_or_default();
         let mut odd = |field: &str, value: Option<u64>| {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::BadValue {
                     field: field.into(),
@@ -372,6 +374,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
         let mut keys = Vec::new();
         if num("Use Global Public Key") == Some(1) {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::SecureCrtGlobalKey),
             ));
@@ -387,6 +390,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
         }
         if num("Forward X11") == Some(1) {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::X11),
             ));
@@ -407,12 +411,14 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
                         jumps.push(JumpRef::Host(target));
                     } else {
                         out.warnings.push(Warning::about(
+                            &id,
                             &name,
                             WarningKind::Unsupported(Missing::JumpThrough(target.to_string())),
                         ));
                     }
                 }
                 None => out.warnings.push(Warning::about(
+                    &id,
                     &name,
                     WarningKind::Unsupported(Missing::Firewall(fw.to_string())),
                 )),

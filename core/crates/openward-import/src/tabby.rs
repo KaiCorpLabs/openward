@@ -214,6 +214,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
                 Some("odd") => line.parity = Parity::Odd,
                 Some("even") => line.parity = Parity::Even,
                 Some(other) => out.warnings.push(Warning::about(
+                    &id,
                     &name,
                     WarningKind::BadValue {
                         field: "parity".into(),
@@ -249,6 +250,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
                 Ok(22) => {}
                 Ok(p) if p > 0 => settings.port = Some(p),
                 _ => out.warnings.push(Warning::about(
+                    &id,
                     &name,
                     WarningKind::BadValue {
                         field: "port".into(),
@@ -268,6 +270,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
                 keys.push(KeyRef::Path(text::percent_decode(path)));
             } else {
                 out.warnings.push(Warning::about(
+                    &id,
                     &name,
                     WarningKind::Unsupported(Missing::TabbyVaultKey),
                 ));
@@ -278,13 +281,14 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         }
         if o["x11"].as_bool() == Some(true) {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::X11),
             ));
         }
         if let Some(cmd) = s(&o["proxyCommand"]) {
             out.warnings
-                .push(Warning::about(&name, WarningKind::ProxyCommand(cmd)));
+                .push(Warning::about(&id, &name, WarningKind::ProxyCommand(cmd)));
         }
         let server = |host: &str, port: &str, default: u16| {
             s(&o[host]).map(|host| ProxyServer {
@@ -303,7 +307,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         }
         if o["scripts"].as_vec().is_some_and(|v| !v.is_empty()) {
             out.warnings
-                .push(Warning::about(&name, WarningKind::StartupCommand));
+                .push(Warning::about(&id, &name, WarningKind::StartupCommand));
         }
         if s(&o["password"]).is_some() {
             out.passwords += 1;
@@ -350,6 +354,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             .retain(|j| matches!(j, JumpRef::Host(id) if ids.contains(id)));
         if h.jumps.len() < before {
             out.warnings.push(Warning::about(
+                &h.id,
                 &h.label,
                 WarningKind::Unsupported(Missing::JumpNotSsh),
             ));
@@ -560,6 +565,7 @@ profiles:
         let b = parse(config.as_bytes()).unwrap();
         assert_eq!(b.hosts[0].settings.route, None);
         assert!(b.warnings.contains(&Warning::about(
+            "p",
             "edge",
             WarningKind::ProxyCommand("nc -X connect -x proxy:3128 %h %p".into())
         )));
