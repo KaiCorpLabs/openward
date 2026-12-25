@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use openward_import::bundle::{self, Bundle, JumpRef, KeyRef, Program, Warning, WarningKind};
@@ -546,7 +547,8 @@ pub struct Report {
     /// Those of them that others can read: the volume of `~/.ssh` does not
     /// keep permissions, or Windows would not change them.
     pub exposed_keys: Vec<String>,
-    /// Identities and hosts left without the key they had, by label.
+    /// Hosts, groups and identities left without the key they had, by
+    /// label: it was not saved, or could not be.
     pub without_key: Vec<String>,
     pub warnings: Vec<Warning>,
 }
@@ -671,18 +673,23 @@ pub fn apply(
         {
             let key = stage_key(local, &m.save_as, stored)?;
             key_paths.insert(&m.id, key.shown.clone());
-            staged.push(key);
+            staged.push((m.id.as_str(), key));
         }
     }
-    let files = |keys: &[KeyRef], label: &str, without: &mut Vec<String>| -> Vec<String> {
+    // Who uses each of them, and who is left without.
+    let mut key_users: HashMap<String, Vec<String>> = HashMap::new();
+    let mut files = |keys: &[KeyRef], label: &str| -> Vec<String> {
         let mut out = Vec::new();
         for k in keys {
             match k {
                 KeyRef::Path(p) => out.push(p.clone()),
-                KeyRef::Stored(id) => match key_paths.get(id.as_str()) {
-                    Some(p) => out.push(p.clone()),
-                    None => without.push(label.to_owned()),
-                },
+                KeyRef::Stored(id) => {
+                    key_users
+                        .entry(id.clone())
+                        .or_default()
+                        .push(label.to_owned());
+                    out.extend(key_paths.get(id.as_str()).cloned());
+                }
             }
         }
         out
@@ -759,7 +766,7 @@ pub fn apply(
         }
         let id = ItemId::new();
         identity_ids.insert(&i.id, id);
-        let keys = files(&i.keys, &i.label, &mut report.without_key);
+        let keys = files(&i.keys, &i.label);
         items.push((
             id,
             Data::Identity(Identity {
@@ -794,7 +801,7 @@ pub fn apply(
         let id = ItemId::new();
         group_ids.insert(&g.id, id);
         let mut settings = g.settings.clone();
-        let keys = files(&g.keys, &g.name, &mut report.without_key);
+        let keys = files(&g.keys, &g.name);
         if !keys.is_empty() {
             settings.identity_files = Some(keys);
         }
@@ -832,7 +839,7 @@ pub fn apply(
             continue;
         }
         let mut settings = h.settings.clone();
-        let keys = files(&h.keys, &h.label, &mut report.without_key);
+        let keys = files(&h.keys, &h.label);
         if !keys.is_empty() {
             settings.identity_files = Some(keys);
         }
@@ -941,8 +948,6 @@ pub fn apply(
         items.push((ItemId::new(), Data::KnownHost(known)));
         report.known_hosts += 1;
     }
-    report.without_key.sort();
-    report.without_key.dedup();
     if let Some((item, why)) = items.iter().find_map(|(id, d)| refusal(*id, d)) {
         return Err(Error::Item {
             item: item.to_owned(),
@@ -952,14 +957,29 @@ pub fn apply(
     if !items.is_empty() {
         vault.create_all(items)?;
     }
-    for key in staged {
-        let private = key.private;
-        let path = key.place()?;
-        if !private {
-            report.exposed_keys.push(path.clone());
+    // Everything is in by now, so a key that cannot be put in its place is
+    // told in the report: an error would leave the user not knowing what
+    // came. Its path stays: importing again offers to save it there.
+    for (id, key) in staged {
+        match key.place() {
+            Ok((path, private)) => {
+                if !private {
+                    report.exposed_keys.push(path.clone());
+                }
+                report.saved_keys.push(path);
+            }
+            Err(_) => {
+                key_paths.remove(id);
+            }
         }
-        report.saved_keys.push(path);
     }
+    report.without_key = key_users
+        .into_iter()
+        .filter(|(id, _)| !key_paths.contains_key(id.as_str()))
+        .flat_map(|(_, labels)| labels)
+        .collect();
+    report.without_key.sort();
+    report.without_key.dedup();
     Ok(report)
 }
 
@@ -1022,9 +1042,17 @@ fn imported_known_host(k: &bundle::KnownHost) -> Option<KnownHost> {
 /// disk; dropped before that, it is deleted.
 struct StagedKey {
     shown: String,
-    /// Only the user can read it.
+    /// The key, then its `.pub`.
+    files: Vec<Aside>,
+}
+
+/// A file written under a name of its own, and the one it is to have.
+struct Aside {
+    tmp: PathBuf,
+    path: PathBuf,
+    who: For,
+    /// It is as private as `who` asks.
     private: bool,
-    files: Vec<(PathBuf, PathBuf)>,
 }
 
 fn stage_key(local: &Local, shown: &str, key: &bundle::StoredKey) -> Result<StagedKey, Error> {
@@ -1041,16 +1069,14 @@ fn stage_key(local: &Local, shown: &str, key: &bundle::StoredKey) -> Result<Stag
     }
     let mut staged = StagedKey {
         shown: shown.to_owned(),
-        private: false,
         files: Vec::new(),
     };
     let mut text = Zeroizing::new(key.private_key.replace("\r\n", "\n"));
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    let (tmp, private) = write_aside(&path, text.as_bytes(), For::Me).map_err(fail)?;
-    staged.private = private;
-    staged.files.push((tmp, path.clone()));
+    let file = Aside::write(path.clone(), text.as_bytes(), For::Me).map_err(fail)?;
+    staged.files.push(file);
     if let Some(public) = public_key(
         &key.private_key,
         key.passphrase.as_ref().map(|p| p.as_str()),
@@ -1061,8 +1087,8 @@ fn stage_key(local: &Local, shown: &str, key: &bundle::StoredKey) -> Result<Stag
         let pub_path = PathBuf::from(pub_path);
         // A missing `.pub` only means the type is shown later as unknown.
         let line = format!("{line}\n");
-        if let Ok((tmp, _)) = write_aside(&pub_path, line.as_bytes(), For::Anyone) {
-            staged.files.push((tmp, pub_path));
+        if let Ok(file) = Aside::write(pub_path, line.as_bytes(), For::Anyone) {
+            staged.files.push(file);
         }
     }
     Ok(staged)
@@ -1070,47 +1096,73 @@ fn stage_key(local: &Local, shown: &str, key: &bundle::StoredKey) -> Result<Stag
 
 impl StagedKey {
     /// Gives the files their names, never replacing one: the key as
-    /// `~/.ssh/…`.
-    fn place(mut self) -> Result<String, Error> {
-        let files = std::mem::take(&mut self.files);
-        for (i, (tmp, path)) in files.iter().enumerate() {
-            let placed = fs::hard_link(tmp, path).and_then(|()| fs::remove_file(tmp));
-            if let Err(error) = placed {
-                for (tmp, _) in &files[i..] {
-                    let _ = fs::remove_file(tmp);
-                }
-                // Only the key itself counts; its `.pub` is a nicety.
-                if i == 0 {
+    /// `~/.ssh/…`, and whether only the user can read it.
+    fn place(mut self) -> Result<(String, bool), Error> {
+        let mut private = true;
+        for (i, file) in self.files.iter().enumerate() {
+            match file.put(|tmp, path| fs::hard_link(tmp, path)) {
+                Ok(as_asked) if i == 0 => private = as_asked,
+                Ok(_) => {}
+                Err(error) if i == 0 => {
                     return Err(Error::Key {
-                        path: self.shown.clone(),
+                        path: std::mem::take(&mut self.shown),
                         error,
                     });
                 }
-                break;
+                // Only the key itself counts; its `.pub` is a nicety.
+                Err(_) => break,
             }
         }
-        if let Some(dir) = files.first().and_then(|(_, p)| p.parent()) {
+        // The names they have now last, and so does the end of the others.
+        let path = self.files.first().map(|f| f.path.clone());
+        self.clear();
+        if let Some(dir) = path.as_deref().and_then(Path::parent) {
             private_file::sync_dir(dir);
         }
-        Ok(std::mem::take(&mut self.shown))
+        Ok((std::mem::take(&mut self.shown), private))
+    }
+
+    fn clear(&mut self) {
+        for file in self.files.drain(..) {
+            let _ = fs::remove_file(&file.tmp);
+        }
     }
 }
 
 impl Drop for StagedKey {
     fn drop(&mut self) {
-        for (tmp, _) in &self.files {
-            let _ = fs::remove_file(tmp);
-        }
+        self.clear();
     }
 }
 
-/// Writes `bytes` next to `path`, under a hidden name of its own; the name
-/// it got, and whether it is as private as asked.
-fn write_aside(path: &Path, bytes: &[u8], who: For) -> std::io::Result<(PathBuf, bool)> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = path.with_file_name(format!(".{name}.openward-{}", std::process::id()));
-    let private = private_file::create(&tmp, bytes, who)?;
-    Ok((tmp, private))
+impl Aside {
+    /// Writes `bytes` next to `path`, under a hidden name.
+    fn write(path: PathBuf, bytes: &[u8], who: For) -> io::Result<Self> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let tmp = path.with_file_name(format!(".{name}.openward-{}", std::process::id()));
+        let private = private_file::create(&tmp, bytes, who)?;
+        Ok(Self {
+            tmp,
+            path,
+            who,
+            private,
+        })
+    }
+
+    /// Gives it its name, if nothing has it: with `link`, or with a copy
+    /// where there are no hard links (FAT, some network volumes), which
+    /// each system says in its own way. Whether it is as private as asked.
+    /// The hidden one goes with its [`StagedKey`].
+    fn put(&self, link: impl Fn(&Path, &Path) -> io::Result<()>) -> io::Result<bool> {
+        match link(&self.tmp, &self.path) {
+            Ok(()) => Ok(self.private),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+            Err(_) => {
+                let bytes = Zeroizing::new(fs::read(&self.tmp)?);
+                private_file::create(&self.path, &bytes, self.who)
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1129,6 +1181,16 @@ mod tests {
             system_ssh_dir: dir.join("etc-ssh"),
             agent: None,
         }
+    }
+
+    /// What is in a folder, hidden files too.
+    fn names(dir: &Path) -> Vec<String> {
+        let mut n: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        n.sort();
+        n
     }
 
     /// A real key, made from a fixed seed: no private key in the sources.
@@ -2140,15 +2202,6 @@ mod tests {
         let local = local(dir.path());
         let b = bundle();
         let stored = &b.keys[0];
-        let names = |d: &Path| -> Vec<String> {
-            let mut n: Vec<_> = fs::read_dir(d)
-                .unwrap()
-                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-                .collect();
-            n.sort();
-            n
-        };
-
         let staged = stage_key(&local, "~/.ssh/termius-deploy", stored).unwrap();
         assert_eq!(
             names(&local.ssh_dir).len(),
@@ -2170,10 +2223,67 @@ mod tests {
 
         fs::remove_file(local.ssh_dir.join("termius-deploy")).unwrap();
         let staged = stage_key(&local, "~/.ssh/termius-deploy", stored).unwrap();
-        assert_eq!(staged.place().unwrap(), "~/.ssh/termius-deploy");
+        assert_eq!(staged.place().unwrap().0, "~/.ssh/termius-deploy");
         assert_eq!(
             names(&local.ssh_dir),
             ["termius-deploy", "termius-deploy.pub"]
         );
+    }
+    /// Everything else is in the vault by then: what came has to be told,
+    /// and who was left without the key.
+    #[test]
+    fn a_key_that_cannot_be_placed_does_not_lose_the_report() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let read = read(Program::Termius, bundle(), &local);
+        // Made between the preview and the import.
+        fs::create_dir(&local.ssh_dir).unwrap();
+        fs::write(local.ssh_dir.join("termius-ci-runner"), "mine").unwrap();
+        let mut vault = Vault::open_in_memory().unwrap();
+        let choice = Choice {
+            hosts: vec!["h1".into()],
+            save_keys: vec!["k2".into()],
+            ..Choice::default()
+        };
+        let r = apply(&mut vault, &local, &read, &choice).unwrap();
+        assert_eq!(r.hosts, 1);
+        assert_eq!(vault.hosts().len(), 1);
+        assert_eq!(r.without_key, ["bastion"]);
+        assert!(r.saved_keys.is_empty());
+        assert_eq!(names(&local.ssh_dir), ["termius-ci-runner"]);
+        assert_eq!(
+            fs::read_to_string(local.ssh_dir.join("termius-ci-runner")).unwrap(),
+            "mine"
+        );
+    }
+
+    #[test]
+    fn without_hard_links_the_key_is_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("termius-deploy");
+        let no_links =
+            |_: &Path, _: &Path| -> io::Result<()> { Err(io::ErrorKind::Unsupported.into()) };
+        let staged = |bytes: &[u8]| StagedKey {
+            shown: "~/.ssh/termius-deploy".into(),
+            files: vec![Aside::write(path.clone(), bytes, For::Me).unwrap()],
+        };
+        let key = staged(b"the key");
+        assert_eq!(key.files[0].put(no_links).unwrap(), key.files[0].private);
+        drop(key);
+        assert_eq!(names(dir.path()), ["termius-deploy"]);
+        assert_eq!(fs::read(&path).unwrap(), b"the key");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+
+        // Nor does a copy replace what is there.
+        let key = staged(b"another");
+        assert!(key.files[0].put(no_links).is_err());
+        drop(key);
+        assert_eq!(names(dir.path()), ["termius-deploy"]);
+        assert_eq!(fs::read(&path).unwrap(), b"the key");
     }
 }
