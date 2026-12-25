@@ -643,6 +643,12 @@ impl Job {
             request: self.request.clone(),
             was: self.local_id,
             loosely: self.directories.without_modes(),
+            parts: (self.parts.values())
+                .filter_map(|part| match part {
+                    Part::Local(path) => Some(path.clone()),
+                    Part::Remote { .. } => None,
+                })
+                .collect(),
         }
     }
 }
@@ -679,6 +685,8 @@ struct LocalAgain {
     was: Option<LocalId>,
     /// Its disk may have given it another number since.
     loosely: bool,
+    /// What the job was writing in it.
+    parts: Vec<PathBuf>,
 }
 
 impl LocalAgain {
@@ -689,7 +697,7 @@ impl LocalAgain {
             Direction::Download => LocalRoot::destination(Path::new(&self.request.dest_dir)),
         }?;
         match self.was {
-            Some(was) => root.if_still(&was, self.loosely),
+            Some(was) => root.if_still(&was, self.loosely, &self.parts),
             None => Ok(root),
         }
     }
@@ -816,7 +824,8 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
                 if j.view.state.finished() {
                     return None;
                 }
-                j.local_id.get_or_insert(id_now);
+                // Its disk may call it something else than before.
+                j.local_id = Some(id_now);
                 Some(Arc::clone(j.local.get_or_insert(local)))
             })
             .flatten()
@@ -2004,9 +2013,15 @@ mod tests {
             (JobState::Failed, Some(changed))
         );
         assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0);
-        // Back in its place, it goes on.
+        // Back in its place, it goes on, even if its disk gave it another
+        // number meanwhile (a FAT one may): the part in it is the job's.
         std::fs::remove_file(&dest).unwrap();
         std::fs::rename(dir.path().join("before"), &dest).unwrap();
+        std::fs::write(dest.join("file.part"), b"fi").unwrap();
+        with_job(&t.inner, id, |j| {
+            j.local_id = j.local_id.map(LocalId::renumbered);
+            j.parts.insert(0, Part::Local("file.part".into()));
+        });
         t.resume(id);
         let done = t.wait(id).await.unwrap();
         assert_eq!(done.state, JobState::Done, "{:?}", done.error);
