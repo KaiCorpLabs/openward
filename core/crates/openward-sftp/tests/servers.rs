@@ -468,6 +468,18 @@ async fn at_rest<T: PartialEq + std::fmt::Debug>(mut look: impl AsyncFnMut() -> 
     last
 }
 
+/// What `look` says, once it is `wanted` or has had ten seconds to be.
+async fn in_time<T: PartialEq>(wanted: &T, mut look: impl AsyncFnMut() -> T) -> T {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let now = look().await;
+        if now == *wanted || Instant::now() > deadline {
+            return now;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// The `.part` files anywhere below a local folder.
 fn local_parts(root: &Path) -> Vec<PathBuf> {
     openward_sftp::local::walk(root)
@@ -700,9 +712,14 @@ async fn directory_creation_keeps_ownership_when_paused_or_cancelled_in_flight()
         })
         .await
         .unwrap();
-        assert_eq!(s.entry(name).await.unwrap().mode, Some(0o700));
+        let mode = async || s.entry(name).await.unwrap().mode;
         assert!(s.entry(&format!("{name}/data")).await.is_none());
-        if !cancel {
+        if cancel {
+            // Nothing will go on with it: it is not left private.
+            assert_eq!(in_time(&Some(0o550), mode).await, Some(0o550));
+            assert!(s.entry(&format!("{name}/data")).await.is_none());
+        } else {
+            assert_eq!(mode().await, Some(0o700));
             t.resume(id);
             let done = t.wait(id).await.unwrap();
             assert_eq!(done.state, JobState::Done, "{:?}", done.error);
@@ -1949,6 +1966,118 @@ async fn pause_resume_and_cancel() {
     assert!(s.parts("").await.is_empty());
     assert!(s.entry("video.bin").await.is_none());
     assert_eq!(t.active(), 0);
+    s.done().await;
+}
+
+/// What a cancelled folder had copied stays, open to whoever could open its
+/// source: nothing would open it later. Its parts go, also from a folder
+/// that ends closed to writing.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_cancelled_folder_is_not_left_private() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "cancelled").await;
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let local = tempfile::tempdir().unwrap();
+    let back = tempfile::tempdir().unwrap();
+    let big = pattern(24 << 20, 23);
+    for (name, mode) in [("open", 0o755), ("closed", 0o550)] {
+        let tree = local.path().join(name);
+        std::fs::create_dir_all(tree.join("sub")).unwrap();
+        std::fs::write(tree.join("sub/big.bin"), &big).unwrap();
+        s.sh(&format!("mkdir -p there/{name}/sub")).await;
+        let there = join(&s.dir, &format!("there/{name}"));
+        (s.remote
+            .write_all(&join(&there, "sub/big.bin"), &big, 0o644))
+        .await
+        .unwrap();
+        for dir in ["sub", ""] {
+            set_mode(&tree.join(dir), mode);
+            s.sh(&format!("chmod {mode:o} there/{name}/{dir}")).await;
+        }
+        for (direction, source, dest_dir) in [
+            (Direction::Upload, path_str(&tree), s.dir.clone()),
+            (Direction::Download, there, path_str(back.path())),
+        ] {
+            let t = transfers();
+            let id = t.add(
+                link(&remote),
+                Request {
+                    direction,
+                    source,
+                    dest_dir,
+                    on_conflict: OnConflict::Replace,
+                },
+            );
+            until_bytes(&t, id, 2 << 20).await;
+            t.cancel(id);
+            let copy = back.path().join(name);
+            let wanted = ([Some(mode); 2], 0);
+            let left = in_time(&wanted, async || match direction {
+                Direction::Upload => {
+                    let top = s.entry(name).await.unwrap().mode;
+                    let sub = s.entry(&format!("{name}/sub")).await.unwrap().mode;
+                    ([top, sub], s.parts_below(name).await.len())
+                }
+                Direction::Download => {
+                    let modes = [&copy, &copy.join("sub")].map(|d| Some(mode_of(d)));
+                    let files = std::fs::read_dir(copy.join("sub")).unwrap().count();
+                    (modes, files)
+                }
+            })
+            .await;
+            assert_eq!(left, wanted, "{direction:?} {name}");
+        }
+        for dir in [&tree, &back.path().join(name)] {
+            set_mode(dir, 0o700);
+            set_mode(&dir.join("sub"), 0o700);
+        }
+    }
+    s.sh("chmod -R u+rwX .").await;
+    s.done().await;
+}
+
+/// A folder that is there keeps its permissions. If only its owner may open
+/// it and its source was not so, the copy says it.
+#[cfg(unix)]
+#[tokio::test]
+async fn copying_into_a_private_folder_says_so() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "still-private").await;
+    let local = tempfile::tempdir().unwrap();
+    let back = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    std::fs::write(tree.join("file"), b"file").unwrap();
+    std::fs::create_dir(back.path().join("tree")).unwrap();
+    set_mode(&back.path().join("tree"), 0o700);
+    s.sh("mkdir -p tree there/tree && chmod 700 tree && printf file > there/tree/file")
+        .await;
+    let (t, l) = (transfers(), link(&s.remote));
+    for (mode, said) in [(0o755, true), (0o700, false)] {
+        set_mode(&tree, mode);
+        s.sh(&format!("chmod {mode:o} there/tree")).await;
+        for (direction, source, dest_dir) in [
+            (Direction::Upload, path_str(&tree), s.dir.clone()),
+            (
+                Direction::Download,
+                join(&s.dir, "there/tree"),
+                path_str(back.path()),
+            ),
+        ] {
+            let copied = match direction {
+                Direction::Upload => join(&dest_dir, "tree"),
+                Direction::Download => path_str(&back.path().join("tree")),
+            };
+            let done = copy(&t, &l, direction, source, dest_dir, OnConflict::Replace).await;
+            assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+            let notes = Vec::from_iter(said.then_some(Note::StillPrivate(copied)));
+            assert_eq!(done.notes, notes, "{direction:?} {mode:o}");
+        }
+    }
+    assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o700));
+    assert_eq!(mode_of(&back.path().join("tree")), 0o700);
     s.done().await;
 }
 

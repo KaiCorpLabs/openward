@@ -19,9 +19,36 @@ use crate::{Error, Result};
 pub(super) struct Directories {
     made: Mutex<BTreeMap<usize, Arc<CreatedDirectory>>>,
     local: Mutex<HashMap<(u64, u64), Arc<CreatedDirectory>>>,
-    pub(super) work: Mutex<HashMap<usize, tokio::sync::watch::Receiver<Option<Result<bool>>>>>,
+    pub(super) work: Mutex<HashMap<usize, tokio::sync::watch::Receiver<Option<Result<Folder>>>>>,
     /// A folder made here showed that its disk keeps no permissions.
     without_modes: AtomicBool,
+}
+
+/// A folder of the copy, ready to be written in.
+#[derive(Clone, Debug)]
+pub(super) struct Folder {
+    /// The job made it.
+    pub(super) made: bool,
+    pub(super) note: Option<Note>,
+}
+
+impl Folder {
+    const OURS: Self = Self {
+        made: true,
+        note: None,
+    };
+
+    /// One that was at `path` with `mode`. It is left as it is, and only its
+    /// owner may open it: whoever could open its source has to know why the
+    /// copy is closed to them.
+    fn there(path: impl FnOnce() -> String, mode: Option<u32>, source: Option<u32>) -> Self {
+        let private = mode.is_some_and(|m| m & 0o777 == Modes::PRIVATE);
+        let open = source.is_some_and(|m| m & 0o055 != 0);
+        Self {
+            made: false,
+            note: (private && open).then(|| Note::StillPrivate(path())),
+        }
+    }
 }
 
 pub(super) enum CreatedDirectory {
@@ -61,15 +88,27 @@ impl Directories {
         self.without_modes.load(Ordering::Relaxed)
     }
 
-    fn merge_local_mode(&self, local: &LocalRoot, path: &Path, source: Option<u32>) -> Result<()> {
+    /// Whether the job has not asked for any folder.
+    pub(super) fn is_empty(&self) -> bool {
+        lock(&self.made).is_empty() && lock(&self.work).is_empty()
+    }
+
+    /// Whether the folder at `path` is one the job made, by another name.
+    fn merge_local_mode(
+        &self,
+        local: &LocalRoot,
+        path: &Path,
+        source: Option<u32>,
+    ) -> Result<bool> {
         let identity = local.directory_identity(path)?;
         if let Some(owned) = lock(&self.local).get(&identity)
             && let CreatedDirectory::Local { mode, .. } = owned.as_ref()
         {
             let mut mode = lock(mode);
             *mode = Some(mode.unwrap_or(0o700) & source.unwrap_or(0o700));
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 
     pub(super) async fn prepare(
@@ -80,21 +119,23 @@ impl Directories {
         fresh: bool,
         remote: &Remote,
         local: &LocalRoot,
-    ) -> Result<bool> {
+    ) -> Result<Folder> {
         let owned = lock(&self.made).get(&i).cloned();
         let owned = if let Some(owned) = owned {
             owned
         } else {
             let created = match dest {
                 DirectoryDest::Local(path) => {
-                    if download_existing(local, &path, OnConflict::Replace, true)?
-                        .is_some_and(|e| e.is_dir())
+                    if let Some(there) = download_existing(local, &path, OnConflict::Replace, true)?
+                        .filter(Entry::is_dir)
                     {
                         // Case folding, Unicode normalization and contained
                         // directory links can name a directory this job made.
                         // Its final mode must satisfy every source merged into it.
-                        self.merge_local_mode(local, &path, source.mode)?;
-                        return Ok(false);
+                        let ours = self.merge_local_mode(local, &path, source.mode)?;
+                        let shown = there.mode.filter(|_| !ours);
+                        let path = || local.display(&path).display().to_string();
+                        return Ok(Folder::there(path, shown, source.mode));
                     }
                     CreatedDirectory::Local {
                         dir: local.mkdir(&path, source.mode)?,
@@ -103,14 +144,19 @@ impl Directories {
                     }
                 }
                 DirectoryDest::Remote(path) => {
-                    if !fresh && remote.stat(&path).await?.is_some_and(|e| e.is_dir()) {
+                    let there = if fresh {
+                        None
+                    } else {
+                        remote.stat(&path).await?.filter(Entry::is_dir)
+                    };
+                    if let Some(there) = there {
                         let ambiguous = lock(&self.made).values().any(|owned| {
                             matches!(owned.as_ref(), CreatedDirectory::Remote { path: made, .. } if made != &path && made.to_lowercase() == path.to_lowercase())
                         });
                         if ambiguous {
                             return Err(Error::Other(format!("{path}: ambiguous directory name")));
                         }
-                        return Ok(false);
+                        return Ok(Folder::there(|| path, there.mode, source.mode));
                     }
                     remote.mkdir_private(&path).await?;
                     CreatedDirectory::Remote {
@@ -133,7 +179,50 @@ impl Directories {
                 *lock(modes) = Some(seen);
             }
         }
-        Ok(true)
+        Ok(Folder::OURS)
+    }
+
+    /// Waits for the folders being made: once their job has stopped, no
+    /// other will be.
+    pub(super) async fn settled(&self) {
+        let work: Vec<_> = lock(&self.work).values().cloned().collect();
+        for mut folder in work {
+            // An error is that nobody makes it any more.
+            let _ = folder.wait_for(Option::is_some).await;
+        }
+    }
+
+    /// The folders the job made and has not finished, children first.
+    fn pending(&self) -> Vec<(usize, Arc<CreatedDirectory>)> {
+        lock(&self.made)
+            .iter()
+            .rev()
+            .map(|(&i, dir)| (i, Arc::clone(dir)))
+            .collect()
+    }
+
+    /// Leaves the folders of a job that will not go on as open as they would
+    /// have ended: nothing else will, and what is in them was copied for
+    /// whoever could open their sources. Without their date, as they are not
+    /// whole. What cannot be stays as it is.
+    pub(super) async fn open_up(&self, remote: Option<&Remote>, local: Option<&LocalRoot>) {
+        for (_, dir) in self.pending() {
+            match dir.as_ref() {
+                CreatedDirectory::Local { dir, mode, .. } => {
+                    if let Some(local) = local {
+                        let _ = dir.finish(local, *lock(mode), None);
+                    }
+                }
+                CreatedDirectory::Remote {
+                    path, mode, modes, ..
+                } => {
+                    let last = (*lock(modes)).and_then(|modes| modes.last(*mode));
+                    if let (Some(remote), Some(last)) = (remote, last) {
+                        let _ = remote.set_mode(path, last).await;
+                    }
+                }
+            }
+        }
     }
 
     /// Gives every folder the job made its last mode and date, children
@@ -144,12 +233,7 @@ impl Directories {
         local: &LocalRoot,
         note: impl Fn(Note),
     ) -> Result<()> {
-        let pending: Vec<_> = lock(&self.made)
-            .iter()
-            .rev()
-            .map(|(&i, dir)| (i, Arc::clone(dir)))
-            .collect();
-        for (i, dir) in pending {
+        for (i, dir) in self.pending() {
             let (kept, path) = match dir.as_ref() {
                 CreatedDirectory::Local {
                     dir,
@@ -184,8 +268,19 @@ impl Directories {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     use super::*;
+
+    #[test]
+    fn a_private_folder_that_was_there_is_said_if_its_source_is_not() {
+        let note = |mode, source| Folder::there(|| "/there".into(), mode, source).note;
+        let said = Some(Note::StillPrivate("/there".into()));
+        assert_eq!(note(Some(0o700), Some(0o755)), said);
+        assert_eq!(note(Some(0o2700), Some(0o750)), said);
+        assert_eq!(note(Some(0o700), Some(0o700)), None);
+        assert_eq!(note(Some(0o750), Some(0o755)), None);
+        assert_eq!(note(None, Some(0o755)), None);
+        assert_eq!(note(Some(0o700), None), None);
+    }
 
     #[cfg(unix)]
     #[test]
@@ -205,9 +300,8 @@ mod tests {
         if !tmp.path().join("a").exists() {
             symlink("A", tmp.path().join("a")).unwrap();
         }
-        directories
-            .merge_local_mode(&root, Path::new("a"), Some(0o700))
-            .unwrap();
+        let ours = directories.merge_local_mode(&root, Path::new("a"), Some(0o700));
+        assert_eq!(ours, Ok(true));
         if let CreatedDirectory::Local { dir, mode, .. } = created.as_ref() {
             dir.finish(&root, *lock(mode), None).unwrap();
         } else {
@@ -227,9 +321,8 @@ mod tests {
             std::fs::Permissions::from_mode(0o700),
         )
         .unwrap();
-        directories
-            .merge_local_mode(&root, Path::new("preexisting"), Some(0o755))
-            .unwrap();
+        let ours = directories.merge_local_mode(&root, Path::new("preexisting"), Some(0o755));
+        assert_eq!(ours, Ok(false));
         assert_eq!(
             std::fs::metadata(tmp.path().join("preexisting"))
                 .unwrap()

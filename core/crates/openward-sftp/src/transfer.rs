@@ -35,7 +35,11 @@
 //! A folder the job makes is private until all it holds is copied, and then
 //! has its source's permissions and date. A destination that keeps neither
 //! (a FAT disk, a server that refuses to change them) has the copy all the
-//! same, and the job says so ([`Note::NotKept`]).
+//! same, and the job says so ([`Note::NotKept`]). A job that is cancelled
+//! leaves the ones it made with their source's permissions too: what it had
+//! copied stays, and nothing would open them later. Without a connection by
+//! then, or if the app ends, they stay private; a later copy into them says
+//! that ([`Note::StillPrivate`]), as it never changes a folder it finds.
 //!
 //! A file of the server's with another owner is written over where it is,
 //! not by its `.part`. A job that stops half way through one leaves it so:
@@ -68,7 +72,7 @@ use crate::{Error, Result, join, local, pipe};
 mod folders;
 mod names;
 
-use folders::{Directories, DirectoryDest};
+use folders::{Directories, DirectoryDest, Folder};
 pub use names::{PART, part_path};
 use names::{local_join, namable, parent_rel, part_name, rel_join, split_name};
 
@@ -247,7 +251,8 @@ pub struct JobView {
     /// Files of the server's being written over where they are, and not
     /// whole yet. Of a job that stopped, they hold only part of the copy.
     pub incomplete: Vec<String>,
-    /// What there is to know of what was copied.
+    /// What there is to know of what was copied: up to [`UNCOPIED_SHOWN`]
+    /// of each kind.
     pub notes: Vec<Note>,
     /// Bytes of what is copied; 0 until counted.
     pub total: u64,
@@ -266,6 +271,9 @@ pub enum Note {
     /// The destination did not take the permissions or the date of something
     /// copied: the first of them, as the rest will be the same.
     NotKept(String),
+    /// A folder that was there is private, and its source is not: the copy
+    /// left it as it was.
+    StillPrivate(String),
 }
 
 /// One file or folder of a job, relative to the job's own (`""` is the
@@ -519,7 +527,7 @@ impl Transfers {
     }
 
     /// Stops a job for good, deleting the `.part`s it was writing. What it
-    /// finished stays.
+    /// finished stays, and the folders it made end as open as their sources.
     pub fn cancel(&self, id: u64) {
         let mut jobs = lock(&self.inner.jobs);
         if let Some(j) = jobs.iter_mut().find(|j| j.view.id == id)
@@ -531,21 +539,25 @@ impl Transfers {
             }
             j.view.state = JobState::Cancelled;
             let (local, again) = (j.local.take(), j.local_again());
-            j.directories = Arc::new(Directories::default());
+            let directories = std::mem::take(&mut j.directories);
             j.view.ended_at = Some(now_secs());
             let parts = std::mem::take(&mut j.parts);
-            if !parts.is_empty() {
+            if !parts.is_empty() || !directories.is_empty() {
                 let link = Arc::clone(&j.link);
                 self.inner.runtime.spawn(async move {
                     // Once the job has stopped: nothing it had under way
-                    // makes a part after it was deleted.
+                    // makes a part after it was deleted, nor a folder.
                     if let Some(t) = task {
                         let _ = t.await;
                     }
+                    directories.settled().await;
                     let local = local.or_else(|| again.take().ok().map(Arc::new));
+                    // The parts first: a folder may end closed to writing.
                     for part in parts.into_values() {
                         delete_part(&link, local.as_deref(), part).await;
                     }
+                    let remote = link.get();
+                    (directories.open_up(remote.as_deref(), local.as_deref())).await;
                 });
             }
         }
@@ -913,7 +925,7 @@ fn weight(item: &Item) -> u64 {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Done {
     /// A folder; `made` if this run made it.
-    Dir { made: bool },
+    Dir { made: bool, note: Option<Note> },
     /// Left as it was, by the conflict choice.
     Skipped,
     /// Copied, with `size` bytes as it was then (in the progress already).
@@ -969,9 +981,13 @@ impl JobView {
     }
 
     fn note(&mut self, note: Note) {
-        let said =
-            (self.notes.iter()).any(|n| matches!((n, &note), (Note::NotKept(_), Note::NotKept(_))));
-        if !said {
+        let kind = std::mem::discriminant(&note);
+        let same = (self.notes.iter()).filter(|n| std::mem::discriminant(*n) == kind);
+        let shown = match note {
+            Note::NotKept(_) => 1,
+            Note::StillPrivate(_) => UNCOPIED_SHOWN,
+        };
+        if same.count() < shown {
             self.notes.push(note);
         }
     }
@@ -1024,7 +1040,7 @@ impl JobRun<'_> {
         loop {
             let ready = result.borrow().clone();
             if let Some(ready) = ready {
-                return ready.map(|made| Done::Dir { made });
+                return ready.map(|Folder { made, note }| Done::Dir { made, note });
             }
             result
                 .changed()
@@ -1065,7 +1081,7 @@ impl JobRun<'_> {
         let mut sizes = Vec::new();
         let mut below = Vec::new();
         match done {
-            Done::Dir { made } => {
+            Done::Dir { made, .. } => {
                 flow.dirs.insert(&item.rel, Some(made));
             }
             Done::LeftOut(_) => {
@@ -1104,7 +1120,7 @@ impl JobRun<'_> {
                     note.into_iter().for_each(|n| j.view.note(n));
                 }
                 Done::Skipped => j.view.skipped += 1,
-                Done::Dir { .. } => {}
+                Done::Dir { note, .. } => note.into_iter().for_each(|n| j.view.note(n)),
                 Done::LeftOut(why) => j.view.leave_out(why),
             }
             // What an earlier run of the job wrote of it, if it did: nothing
@@ -1812,6 +1828,29 @@ mod tests {
         let done = t.wait(id).await.unwrap();
         assert_eq!(done.state, JobState::Done, "{:?}", done.error);
         assert_eq!(std::fs::read(dest.join("file")).unwrap(), b"file");
+    }
+
+    /// A job of many folders does not say the same of each one for ever.
+    #[tokio::test]
+    async fn notes_have_an_end() {
+        let t = Transfers::new(Handle::current());
+        let id = t.add(
+            Link::new("not connected"),
+            Request {
+                direction: Direction::Upload,
+                source: "tree".into(),
+                dest_dir: "/there".into(),
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        with_job(&t.inner, id, |j| {
+            for n in 0..UNCOPIED_SHOWN + 10 {
+                j.view.note(Note::NotKept(format!("/{n}")));
+                j.view.note(Note::StillPrivate(format!("/{n}")));
+            }
+            assert_eq!(j.view.notes.len(), 1 + UNCOPIED_SHOWN);
+            assert_eq!(j.view.notes[0], Note::NotKept("/0".into()));
+        });
     }
 
     /// Of a file left half written, the job is the only trace.
