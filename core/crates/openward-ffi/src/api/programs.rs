@@ -222,6 +222,8 @@ fn warning(w: &Warning) -> ProgramWarning {
         }
         WarningKind::Shared { count } => (ProgramWarningKind::Shared, count.to_string()),
         WarningKind::HostChain => (ProgramWarningKind::HostChain, String::new()),
+        // Its own kind comes with the next bindings.
+        WarningKind::GroupCycle => (ProgramWarningKind::Unreadable, "1".into()),
         WarningKind::Unreadable { count, .. } => {
             (ProgramWarningKind::Unreadable, count.to_string())
         }

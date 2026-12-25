@@ -283,6 +283,9 @@ pub enum WarningKind {
     /// Termius's host chains, whose format is not known: the hosts come
     /// in without those jumps.
     HostChain,
+    /// A group inside itself, straight or through others: it is at the top
+    /// now.
+    GroupCycle,
     /// Part of the data could not be read: so many items; `why` in
     /// English, for logs.
     Unreadable { count: usize, why: String },
@@ -345,8 +348,8 @@ impl Bundle {
     /// import is all or nothing, and one bad item must not stop the rest.
     /// A host without an address stays in the preview as one that cannot
     /// come; a tunnel that leads nowhere is left out and said, as are a
-    /// jump through itself or through a host without an address; what has
-    /// no name gets one.
+    /// jump through itself or through a host without an address; groups
+    /// that contain each other come apart; what has no name gets one.
     pub fn normalize(&mut self) {
         let blank = |s: &str| s.trim().is_empty();
         let mut said = Vec::new();
@@ -354,6 +357,11 @@ impl Bundle {
             if blank(&g.name) {
                 g.name = if blank(&g.id) { "?" } else { &g.id }.to_owned();
             }
+        }
+        for n in cycles(&self.groups) {
+            let g = &mut self.groups[n];
+            g.parent = None;
+            said.push(Warning::about(&g.name, WarningKind::GroupCycle));
         }
         for i in &mut self.identities {
             if blank(&i.label) {
@@ -469,6 +477,44 @@ impl Bundle {
         }
         self.warnings.extend(said);
     }
+}
+
+/// The first group of every cycle, in the file's order: without its parent,
+/// each group hangs from one at the top. A parent that is not there is no
+/// cycle: whoever paints or saves the groups takes that one for a top one.
+fn cycles(groups: &[Group]) -> Vec<usize> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Seen {
+        No,
+        /// On the walk from this group.
+        From(usize),
+    }
+    let mut by_id = HashMap::new();
+    for (n, g) in groups.iter().enumerate() {
+        by_id.entry(g.id.as_str()).or_insert(n);
+    }
+    let parent = |n: usize| by_id.get(groups[n].parent.as_deref()?).copied();
+    let mut seen = vec![Seen::No; groups.len()];
+    let mut found = Vec::new();
+    for start in 0..groups.len() {
+        let mut at = Some(start);
+        while let Some(n) = at.filter(|&n| seen[n] == Seen::No) {
+            seen[n] = Seen::From(start);
+            at = parent(n);
+        }
+        // Where this walk crosses itself; an earlier walk ended well.
+        let Some(again) = at.filter(|&n| seen[n] == Seen::From(start)) else {
+            continue;
+        };
+        let mut first = again;
+        let mut n = parent(again);
+        while let Some(next) = n.filter(|&n| n != again) {
+            first = first.min(next);
+            n = parent(next);
+        }
+        found.push(first);
+    }
+    found
 }
 
 /// Whether a tunnel listening at `address` is for this computer alone, as
@@ -651,6 +697,61 @@ mod tests {
         let once = b.clone();
         b.normalize();
         assert_eq!(b, once, "settled once, nothing more to say");
+    }
+
+    /// They would hang from no group at the top, and so never be seen.
+    #[test]
+    fn groups_in_a_cycle_come_apart() {
+        let group = |id: &str, parent: Option<&str>| Group {
+            id: id.into(),
+            name: id.to_uppercase(),
+            parent: parent.map(Into::into),
+            ..Group::default()
+        };
+        let mut b = Bundle {
+            groups: vec![
+                group("tail", Some("c")),
+                group("end", Some("tail")),
+                group("b", Some("c")),
+                group("a", Some("b")),
+                group("c", Some("a")),
+                group("alone", Some("alone")),
+                group("top", None),
+                group("child", Some("top")),
+                group("orphan", Some("gone")),
+            ],
+            ..Bundle::default()
+        };
+        b.normalize();
+        let parents: Vec<_> = b
+            .groups
+            .iter()
+            .map(|g| (g.id.as_str(), g.parent.as_deref()))
+            .collect();
+        assert_eq!(
+            parents,
+            [
+                ("tail", Some("c")),
+                ("end", Some("tail")),
+                ("b", None),
+                ("a", Some("b")),
+                ("c", Some("a")),
+                ("alone", None),
+                ("top", None),
+                ("child", Some("top")),
+                ("orphan", Some("gone")),
+            ]
+        );
+        assert_eq!(
+            b.warnings,
+            [
+                Warning::about("B", WarningKind::GroupCycle),
+                Warning::about("ALONE", WarningKind::GroupCycle),
+            ]
+        );
+        let once = b.clone();
+        b.normalize();
+        assert_eq!(b, once);
     }
 
     /// AM-8: a file that points a host at a server with your agent, or

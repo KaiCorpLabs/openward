@@ -187,3 +187,35 @@ fn a_big_config_imports_in_time() {
     assert_eq!(h.user.as_deref(), Some("everyone"));
     assert_eq!(config.resolve("nowhere").port, Some(22));
 }
+
+/// Groups that are each inside the other have no way up: nothing that
+/// starts at the top would show them, nor the hosts in them.
+#[test]
+fn groups_that_contain_each_other_are_all_seen() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yaml");
+    std::fs::write(
+        &file,
+        "version: 8
+groups:
+  - {id: g1, name: Uno, parentGroupId: g2}
+  - {id: g2, name: Dos, parentGroupId: g1}
+  - {id: g3, name: Tres, parentGroupId: g3}
+  - {id: g4, name: Cuatro, parentGroupId: g1}
+profiles:
+  - {id: p1, type: ssh, name: web, group: g2, options: {host: web.example.com}}
+",
+    )
+    .unwrap();
+    let (_, bundle) = detect::read(&file, None).unwrap();
+    assert_eq!(bundle.groups.len(), 4);
+    for group in &bundle.groups {
+        let mut at = group;
+        for _ in 0..bundle.groups.len() {
+            let Some(parent) = &at.parent else { break };
+            at = bundle.groups.iter().find(|g| g.id == *parent).unwrap();
+        }
+        assert_eq!(at.parent, None, "{} hangs from nowhere", group.name);
+    }
+    assert_eq!(bundle.hosts[0].group.as_deref(), Some("g2"));
+}
