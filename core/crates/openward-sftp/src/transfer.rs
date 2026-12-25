@@ -551,17 +551,20 @@ impl Transfers {
             .count()
     }
 
-    /// Stops a job, keeping what it has done.
+    /// Stops a job, keeping what it has done. One that waits for its
+    /// connection does not go on when that is back.
     pub fn pause(&self, id: u64) {
         let mut jobs = lock(&self.inner.jobs);
         if let Some(j) = jobs.iter_mut().find(|j| j.view.id == id)
-            && matches!(j.view.state, JobState::Running | JobState::Queued)
+            && j.is_underway()
         {
             // Kept: a cancel waits for it to have stopped.
             if let Some(t) = &j.task {
                 t.abort();
             }
             j.view.state = JobState::Paused;
+            j.view.error = None;
+            j.view.ended_at = None;
         }
         drop(jobs);
         pump(&self.inner);
@@ -662,11 +665,12 @@ impl Transfers {
         }
     }
 
-    /// Pauses every running or waiting job.
+    /// Pauses every running or waiting job, be it for its turn or for its
+    /// connection.
     pub fn pause_all(&self) {
         let ids: Vec<u64> = lock(&self.inner.jobs)
             .iter()
-            .filter(|j| matches!(j.view.state, JobState::Running | JobState::Queued))
+            .filter(|j| j.is_underway())
             .map(|j| j.view.id)
             .collect();
         for id in ids {

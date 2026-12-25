@@ -9,7 +9,8 @@
 //! What a cut stopped goes on by itself when its connection is back
 //! ([`Transfers::link_is_back`](super::Transfers::link_is_back)), as long as
 //! it gets somewhere: after [`LOSSES`] in a row without copying anything more
-//! it is left to whoever looks at the queue.
+//! it is left to whoever looks at the queue. So is one that is paused while
+//! it waits.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -92,6 +93,11 @@ impl Job {
             && self.view.error == Some(Error::Lost)
             && !self.request.interactive
             && self.losses < LOSSES
+    }
+
+    /// Whether it runs, or will without being told to.
+    pub(super) fn is_underway(&self) -> bool {
+        matches!(self.view.state, JobState::Queued | JobState::Running) || self.goes_on_alone()
     }
 
     /// What it waits for, with those `running`.
