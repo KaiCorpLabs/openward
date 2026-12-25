@@ -571,7 +571,8 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         () async => names = await importFiles(picked, dir: dir, fs: _pane.fs),
       ),
     );
-    if (mounted) await _refreshAt(dir, name: ok ? names.last : null);
+    // Its side may have gone from view; what it lists stays.
+    await _refreshAt(dir, name: ok ? names.last : null);
   }
 
   /// Hands a file of this side to the system's "save to" sheet. Its copy
