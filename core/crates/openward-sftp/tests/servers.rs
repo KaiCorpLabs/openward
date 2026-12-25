@@ -2427,6 +2427,62 @@ async fn an_upload_resumes_from_what_was_confirmed() {
     s.done().await;
 }
 
+/// A file that changed while its copy was paused is copied anew, and the
+/// part of what it was is not left behind.
+#[tokio::test]
+async fn a_source_that_changed_leaves_no_old_part() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "changed").await;
+    let local = tempfile::tempdir().unwrap();
+    let data = pattern(24 << 20, 19);
+    let file = local.path().join("up.bin");
+    std::fs::write(&file, &data).unwrap();
+    let down = join(&s.dir, "down.bin");
+    s.remote.write_all(&down, &data, 0o600).await.unwrap();
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let back = tempfile::tempdir().unwrap();
+    for (direction, source, dest_dir) in [
+        (Direction::Upload, path_str(&file), s.dir.clone()),
+        (Direction::Download, down, path_str(back.path())),
+    ] {
+        let t = transfers();
+        let id = t.add(
+            link(&remote),
+            Request {
+                direction,
+                source,
+                dest_dir,
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        until_bytes(&t, id, 2 << 20).await;
+        t.pause(id);
+        match direction {
+            Direction::Upload => {
+                let file = std::fs::File::options().append(true).open(&file);
+                std::io::Write::write_all(&mut file.unwrap(), b"more").unwrap();
+            }
+            Direction::Download => s.sh("printf more >> down.bin").await,
+        }
+        t.resume(id);
+        let done = t.wait(id).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        let len = data.len() as u64 + 4;
+        assert_eq!((done.done, done.total), (len, len), "{direction:?}");
+        let (got, parts) = match direction {
+            Direction::Upload => (s.cat("up.bin").await, s.parts("").await.len()),
+            Direction::Download => (
+                std::fs::read(back.path().join("down.bin")).unwrap(),
+                local_parts(back.path()).len(),
+            ),
+        };
+        assert!(got[..data.len()] == data && &got[data.len()..] == b"more");
+        assert_eq!(parts, 0, "{direction:?}");
+    }
+    s.done().await;
+}
+
 /// A part left in a folder the job made itself is found when the job goes
 /// on: only the run that made a folder knows it holds nothing.
 #[tokio::test]

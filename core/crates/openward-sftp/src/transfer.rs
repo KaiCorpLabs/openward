@@ -62,7 +62,7 @@ use crate::modes::Kept;
 use crate::open::Open;
 use crate::pipe::{Copying, Pace};
 use crate::remote::Remote;
-use crate::transfer_local::LocalRoot;
+use crate::transfer_local::{LocalId, LocalRoot};
 use crate::{Error, Result, join, local, pipe};
 
 mod folders;
@@ -298,14 +298,30 @@ enum Part {
         /// Up to where the server answered for all of it.
         confirmed: Arc<AtomicU64>,
     },
-    Local(Arc<LocalRoot>, PathBuf),
+    /// Below the folder the job downloads to.
+    Local(PathBuf),
+}
+
+impl Part {
+    /// Whether it is the same file.
+    fn is(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Remote { path: a, .. }, Self::Remote { path: b, .. }) => a == b,
+            (Self::Local(a), Self::Local(b)) => a == b,
+            _ => false,
+        }
+    }
 }
 
 struct Job {
     view: JobView,
     request: Request,
     link: Arc<Link>,
+    /// Its file or folder here, while it runs or is paused: held, each takes
+    /// a descriptor, and there may be hundreds of failed jobs.
     local: Option<Arc<LocalRoot>>,
+    /// Which one it is, since it first ran.
+    local_id: Option<LocalId>,
     items: Option<Arc<Vec<Item>>>,
     /// The first item not finished.
     next: usize,
@@ -400,6 +416,7 @@ impl Transfers {
             request,
             link,
             local: None,
+            local_id: None,
             items: None,
             next: 0,
             ahead: BTreeSet::new(),
@@ -513,7 +530,7 @@ impl Transfers {
                 t.abort();
             }
             j.view.state = JobState::Cancelled;
-            j.local = None;
+            let (local, again) = (j.local.take(), j.local_again());
             j.directories = Arc::new(Directories::default());
             j.view.ended_at = Some(now_secs());
             let parts = std::mem::take(&mut j.parts);
@@ -525,8 +542,9 @@ impl Transfers {
                     if let Some(t) = task {
                         let _ = t.await;
                     }
+                    let local = local.or_else(|| again.take().ok().map(Arc::new));
                     for part in parts.into_values() {
-                        delete_part(&link, part).await;
+                        delete_part(&link, local.as_deref(), part).await;
                     }
                 });
             }
@@ -544,6 +562,20 @@ impl Transfers {
     /// Takes every finished job off the list.
     pub fn clear_finished(&self) {
         lock(&self.inner.jobs).retain(|j| !j.view.state.finished());
+    }
+
+    /// Takes every failed job off the list, as [`remove`](Self::remove)
+    /// does. Those that left a file half written on the server stay: nothing
+    /// else says which.
+    pub fn clear_failed(&self) {
+        let ids: Vec<u64> = lock(&self.inner.jobs)
+            .iter()
+            .filter(|j| j.view.state == JobState::Failed && j.over.is_empty())
+            .map(|j| j.view.id)
+            .collect();
+        for id in ids {
+            self.remove(id);
+        }
     }
 
     /// Pauses every running or waiting job.
@@ -571,15 +603,51 @@ impl Transfers {
     }
 }
 
-async fn delete_part(link: &Link, part: Part) {
+impl Job {
+    fn local_again(&self) -> LocalAgain {
+        LocalAgain {
+            request: self.request.clone(),
+            was: self.local_id,
+            loosely: self.directories.without_modes(),
+        }
+    }
+}
+
+/// What it takes to hold a job's file or folder here, the first time or
+/// again.
+struct LocalAgain {
+    request: Request,
+    was: Option<LocalId>,
+    /// Its disk may have given it another number since.
+    loosely: bool,
+}
+
+impl LocalAgain {
+    /// Fails if another has its path now.
+    fn take(self) -> Result<LocalRoot> {
+        let root = match self.request.direction {
+            Direction::Upload => LocalRoot::source(Path::new(&self.request.source)),
+            Direction::Download => LocalRoot::destination(Path::new(&self.request.dest_dir)),
+        }?;
+        match self.was {
+            Some(was) => root.if_still(&was, self.loosely),
+            None => Ok(root),
+        }
+    }
+}
+
+/// Deletes a part, of a download's in `local`.
+async fn delete_part(link: &Link, local: Option<&LocalRoot>, part: Part) {
     match part {
         Part::Remote { path, .. } => {
             if let Some(remote) = link.get() {
                 let _ = remote.remove_file(&path).await;
             }
         }
-        Part::Local(root, path) => {
-            let _ = root.remove_part(&path);
+        Part::Local(path) => {
+            if let Some(root) = local {
+                let _ = root.remove_part(&path);
+            }
         }
     }
 }
@@ -627,6 +695,7 @@ fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
                 Err(e) => {
                     j.view.state = JobState::Failed;
                     j.view.error = Some(e);
+                    j.local = None;
                 }
             }
         }
@@ -639,6 +708,7 @@ struct Snapshot {
     request: Request,
     link: Arc<Link>,
     local: Option<Arc<LocalRoot>>,
+    local_again: LocalAgain,
     items: Option<Arc<Vec<Item>>>,
     next: usize,
     ahead: BTreeSet<usize>,
@@ -660,6 +730,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
         request: j.request.clone(),
         link: Arc::clone(&j.link),
         local: j.local.clone(),
+        local_again: j.local_again(),
         items: j.items.clone(),
         next: j.next,
         ahead: j.ahead.clone(),
@@ -673,21 +744,20 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
     let remote = s.link.get().ok_or(Error::Lost)?;
     let req = &s.request;
     let up = req.direction == Direction::Upload;
-    // Waiting jobs consume no local descriptors. Acquire once when a job
-    // first runs, and retain that authority through failure/pause/resume.
-    // An unsuccessful acquisition is not cached, so retry can recover.
+    // Waiting jobs consume no local descriptors. One acquires its authority
+    // when it first runs, retains it through a pause, and once it has failed
+    // acquires it again, if it is still there to acquire. An unsuccessful
+    // acquisition is not cached, so retry can recover.
     let local = match s.local {
         Some(local) => local,
         None => {
-            let local = Arc::new(if up {
-                LocalRoot::source(Path::new(&req.source))?
-            } else {
-                LocalRoot::destination(Path::new(&req.dest_dir))?
-            });
+            let local = Arc::new(s.local_again.take()?);
+            let id_now = local.id()?;
             with_job(inner, id, |j| {
                 if j.view.state.finished() {
                     return None;
                 }
+                j.local_id.get_or_insert(id_now);
                 Some(Arc::clone(j.local.get_or_insert(local)))
             })
             .flatten()
@@ -990,6 +1060,7 @@ impl JobRun<'_> {
     fn settle<'a>(&self, i: usize, items: &'a [Item], done: Done, flow: &mut Flow<'a>) {
         let item = &items[i];
         flow.weight -= weight(item);
+        let copied = matches!(done, Done::Copied { .. });
         // What has other bytes than those listed, and how many.
         let mut sizes = Vec::new();
         let mut below = Vec::new();
@@ -1034,28 +1105,39 @@ impl JobRun<'_> {
                 }
                 Done::Skipped => j.view.skipped += 1,
                 Done::Dir { .. } => {}
-                Done::LeftOut(why) => {
-                    j.view.leave_out(why);
-                    // What an earlier run of the job wrote of it, if it did:
-                    // nothing will go on from there.
-                    if let Some(part) = part {
-                        let link = Arc::clone(&j.link);
-                        (self.inner.runtime).spawn(async move { delete_part(&link, part).await });
-                    }
-                }
+                Done::LeftOut(why) => j.view.leave_out(why),
+            }
+            // What an earlier run of the job wrote of it, if it did: nothing
+            // will go on from there.
+            if let Some(part) = part.filter(|_| !copied) {
+                let (link, local) = (Arc::clone(&j.link), Arc::clone(self.local));
+                (self.inner.runtime)
+                    .spawn(async move { delete_part(&link, Some(&local), part).await });
             }
         });
     }
 
     /// Notes the `.part` item `i` is about to write, for a cancel to
-    /// delete; the one an earlier run of the job wrote. Fails if the job
+    /// delete. Returns the one an earlier run of the job wrote, if it is the
+    /// same; one of what the source was then is deleted. Fails if the job
     /// stopped meanwhile: no part is made that a cancel did not see.
-    fn hold(&self, i: usize, part: Part) -> Result<Option<Part>> {
-        with_job(self.inner, self.id, |j| {
-            (j.view.state == JobState::Running).then(|| j.parts.insert(i, part))
-        })
-        .flatten()
-        .ok_or_else(|| Error::Other("stopped".into()))
+    async fn hold(&self, i: usize, part: Part) -> Result<Option<Part>> {
+        let before = with_job(self.inner, self.id, |j| {
+            (j.view.state == JobState::Running).then(|| j.parts.insert(i, part.clone()))
+        });
+        let before = before
+            .flatten()
+            .ok_or_else(|| Error::Other("stopped".into()))?;
+        match before {
+            Some(old) if !old.is(&part) => {
+                let link = with_job(self.inner, self.id, |j| Arc::clone(&j.link));
+                if let Some(link) = link {
+                    delete_part(&link, Some(self.local), old).await;
+                }
+                Ok(None)
+            }
+            before => Ok(before),
+        }
     }
 
     /// Notes that item `i` is about to be written over `dest` where it is;
@@ -1281,12 +1363,10 @@ impl JobRun<'_> {
             path: part.clone(),
             confirmed: Arc::clone(&confirmed),
         };
-        let before = self.hold(i, ours)?;
+        let before = self.hold(i, ours).await?;
         let offset = had.map_or(0, |had| match &before {
             // Unless the server lost it since.
-            Some(Part::Remote { path, confirmed }) if *path == part => {
-                confirmed.load(Ordering::Relaxed).min(had)
-            }
+            Some(Part::Remote { confirmed, .. }) => confirmed.load(Ordering::Relaxed).min(had),
             _ => had.saturating_sub(RESUME_OVERLAP),
         });
         confirmed.store(offset, Ordering::Relaxed);
@@ -1481,7 +1561,7 @@ impl JobRun<'_> {
         mode: Option<u32>,
         size: u64,
     ) -> Result<(std::fs::File, u64, Kept)> {
-        self.hold(i, Part::Local(Arc::clone(self.local), part.to_owned()))?;
+        self.hold(i, Part::Local(part.to_owned())).await?;
         let local_err = |e: std::io::Error| Error::local(c.here, &e);
         // Made here, not on a thread of its own: once the job has stopped,
         // nothing it began makes a part after a cancel deleted it.
@@ -1544,6 +1624,7 @@ fn set_local_mode(_: &std::fs::File, _: Option<u32>) -> std::io::Result<Kept> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fake::Fake;
 
     #[cfg(unix)]
     #[test]
@@ -1645,6 +1726,115 @@ mod tests {
         assert_eq!(t.at_stake(), 3);
         lock(&t.inner.jobs)[3].over.insert(0, "/tmp/file".into());
         assert_eq!(t.at_stake(), 4);
+    }
+
+    /// A link to `fake`.
+    async fn linked(fake: &Fake) -> Arc<Link> {
+        let link = Link::new("fake");
+        link.set(Some(fake.remote(Duration::from_secs(5)).await));
+        link
+    }
+
+    /// A failed job waits to be resumed, or not, without holding anything
+    /// open: there may be hundreds.
+    #[tokio::test]
+    async fn failed_jobs_hold_no_descriptors() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::default();
+        fake.state().refuse_open = true;
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let mut ids = Vec::new();
+        for n in 0..64 {
+            let source = dir.path().join(format!("file-{n}"));
+            std::fs::write(&source, b"file").unwrap();
+            ids.push(t.add(
+                Arc::clone(&link),
+                Request {
+                    direction: Direction::Upload,
+                    source: source.display().to_string(),
+                    dest_dir: "/there".into(),
+                    on_conflict: OnConflict::Replace,
+                },
+            ));
+        }
+        for &id in &ids {
+            assert_eq!(t.wait(id).await.unwrap().state, JobState::Failed);
+        }
+        assert!(lock(&t.inner.jobs).iter().all(|j| j.local.is_none()));
+        fake.state().refuse_open = false;
+        t.resume(ids[0]);
+        let done = t.wait(ids[0]).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        assert_eq!(fake.state().files["/there/file-0"], b"file");
+        // Taking them off the list leaves the one that is done.
+        t.clear_failed();
+        assert_eq!(t.jobs().len(), 1);
+    }
+
+    /// The folder a failed job goes on writing to is the one it was, not
+    /// another that has its name now.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_replaced_destination_is_not_written_after_a_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let (dest, other) = (dir.path().join("dest"), dir.path().join("other"));
+        std::fs::create_dir(&dest).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        let fake = Fake::default();
+        (fake.state().files).insert("/file".into(), b"file".to_vec());
+        fake.state().refuse_open = true;
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let id = t.add(
+            link,
+            Request {
+                direction: Direction::Download,
+                source: "/file".into(),
+                dest_dir: dest.display().to_string(),
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        assert_eq!(t.wait(id).await.unwrap().state, JobState::Failed);
+        fake.state().refuse_open = false;
+        std::fs::rename(&dest, dir.path().join("before")).unwrap();
+        std::os::unix::fs::symlink(&other, &dest).unwrap();
+        t.resume(id);
+        let failed = t.wait(id).await.unwrap();
+        let changed = Error::Changed(dest.display().to_string());
+        assert_eq!(
+            (failed.state, failed.error),
+            (JobState::Failed, Some(changed))
+        );
+        assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0);
+        // Back in its place, it goes on.
+        std::fs::remove_file(&dest).unwrap();
+        std::fs::rename(dir.path().join("before"), &dest).unwrap();
+        t.resume(id);
+        let done = t.wait(id).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        assert_eq!(std::fs::read(dest.join("file")).unwrap(), b"file");
+    }
+
+    /// Of a file left half written, the job is the only trace.
+    #[tokio::test]
+    async fn clearing_the_failed_keeps_what_names_a_half_written_file() {
+        let t = Transfers::new(Handle::current());
+        let link = Link::new("not connected");
+        for name in ["one", "two"] {
+            let id = t.add(
+                Arc::clone(&link),
+                Request {
+                    direction: Direction::Upload,
+                    source: name.into(),
+                    dest_dir: "/there".into(),
+                    on_conflict: OnConflict::Replace,
+                },
+            );
+            assert_eq!(t.wait(id).await.unwrap().state, JobState::Failed);
+        }
+        lock(&t.inner.jobs)[1].over.insert(0, "/there/two".into());
+        t.clear_failed();
+        let left: Vec<String> = t.jobs().into_iter().map(|j| j.name).collect();
+        assert_eq!(left, ["two"]);
     }
 
     #[tokio::test]

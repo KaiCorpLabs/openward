@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use russh_sftp::protocol::{File, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode};
+use russh_sftp::protocol::{
+    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode,
+};
 use russh_sftp::server::Handler;
 
 use crate::Remote;
@@ -13,6 +15,8 @@ use crate::Remote;
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) files: BTreeMap<String, Vec<u8>>,
+    /// Nothing can be opened.
+    pub(crate) refuse_open: bool,
     /// What each write takes.
     pub(crate) write_takes: Duration,
     /// From this write on, none is answered.
@@ -49,6 +53,19 @@ fn status(id: u32) -> Status {
     }
 }
 
+impl Fake {
+    fn attrs(&self, id: u32, path: &str) -> Result<Attrs, StatusCode> {
+        let state = self.state();
+        let file = state.files.get(path).ok_or(StatusCode::NoSuchFile)?;
+        let attrs = FileAttributes {
+            size: Some(file.len() as u64),
+            permissions: Some(0o100_644),
+            ..FileAttributes::empty()
+        };
+        Ok(Attrs { id, attrs })
+    }
+}
+
 impl Handler for Fake {
     type Error = StatusCode;
 
@@ -71,6 +88,9 @@ impl Handler for Fake {
         _: FileAttributes,
     ) -> Result<Handle, StatusCode> {
         let mut state = self.state();
+        if state.refuse_open {
+            return Err(StatusCode::Failure);
+        }
         if !flags.contains(OpenFlags::CREATE) && !state.files.contains_key(&path) {
             return Err(StatusCode::NoSuchFile);
         }
@@ -115,6 +135,49 @@ impl Handler for Fake {
             file.resize(end, 0);
         }
         file[offset as usize..end].copy_from_slice(&data);
+        Ok(status(id))
+    }
+
+    async fn read(
+        &mut self,
+        id: u32,
+        path: String,
+        offset: u64,
+        len: u32,
+    ) -> Result<Data, StatusCode> {
+        let state = self.state();
+        let file = state.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
+        let rest = file.get(offset as usize..).filter(|rest| !rest.is_empty());
+        let rest = rest.ok_or(StatusCode::Eof)?;
+        let data = rest[..rest.len().min(len as usize)].to_vec();
+        Ok(Data { id, data })
+    }
+
+    async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
+        self.attrs(id, &path)
+    }
+
+    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
+        self.attrs(id, &path)
+    }
+
+    async fn fstat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
+        self.attrs(id, &path)
+    }
+
+    async fn setstat(
+        &mut self,
+        id: u32,
+        _: String,
+        _: FileAttributes,
+    ) -> Result<Status, StatusCode> {
+        Ok(status(id))
+    }
+
+    async fn rename(&mut self, id: u32, from: String, to: String) -> Result<Status, StatusCode> {
+        let mut state = self.state();
+        let file = state.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
+        state.files.insert(to, file);
         Ok(status(id))
     }
 }

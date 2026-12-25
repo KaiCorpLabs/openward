@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::{Note, OnConflict, download_existing, lock};
@@ -19,6 +20,8 @@ pub(super) struct Directories {
     made: Mutex<BTreeMap<usize, Arc<CreatedDirectory>>>,
     local: Mutex<HashMap<(u64, u64), Arc<CreatedDirectory>>>,
     pub(super) work: Mutex<HashMap<usize, tokio::sync::watch::Receiver<Option<Result<bool>>>>>,
+    /// A folder made here showed that its disk keeps no permissions.
+    without_modes: AtomicBool,
 }
 
 pub(super) enum CreatedDirectory {
@@ -46,9 +49,16 @@ impl Directories {
         let created = Arc::new(created);
         if let CreatedDirectory::Local { dir, .. } = created.as_ref() {
             lock(&self.local).insert(dir.identity(), Arc::clone(&created));
+            if dir.without_modes() {
+                self.without_modes.store(true, Ordering::Relaxed);
+            }
         }
         lock(&self.made).insert(i, Arc::clone(&created));
         created
+    }
+
+    pub(super) fn without_modes(&self) -> bool {
+        self.without_modes.load(Ordering::Relaxed)
     }
 
     fn merge_local_mode(&self, local: &LocalRoot, path: &Path, source: Option<u32>) -> Result<()> {

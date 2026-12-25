@@ -6,7 +6,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use cap_fs_ext::{
     DirExt, FollowSymlinks, MetadataExt, OpenOptionsFollowExt, Reopen, SystemTimeSpec,
@@ -27,6 +27,27 @@ enum Authority {
 pub(crate) struct LocalRoot {
     display: PathBuf,
     authority: Authority,
+}
+
+/// Which file or folder a [`LocalRoot`] was, to know it again: a job that
+/// failed lets go of it, and another may have its path by the time it goes on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LocalId {
+    /// Its disk's number, and its own there.
+    dev: u64,
+    ino: u64,
+    /// Of a file, its bytes and its date.
+    file: Option<(u64, Option<SystemTime>)>,
+}
+
+impl LocalId {
+    /// Whether `now` is the same one. Some disks make its own number up, and
+    /// it may have another now. There a file is told by its size and date, to
+    /// the nanosecond; and a folder, `loosely`, only by the disk.
+    fn is(&self, now: &Self, loosely: bool) -> bool {
+        self.dev == now.dev
+            && (self.ino == now.ino || loosely || (self.file.is_some() && self.file == now.file))
+    }
 }
 
 /// What [`LocalRoot::walk`] found below a folder.
@@ -55,6 +76,11 @@ impl LocalDirectory {
 
     pub(crate) fn display(&self) -> String {
         self.display.display().to_string()
+    }
+
+    /// Whether its disk keeps no permissions.
+    pub(crate) fn without_modes(&self) -> bool {
+        self.modes == Modes::Ignored
     }
 
     /// Gives it its last mode and date, once its tree is whole.
@@ -135,6 +161,33 @@ impl LocalRoot {
         })
     }
 
+    pub(crate) fn id(&self) -> Result<LocalId> {
+        let meta = self.metadata()?;
+        Ok(LocalId {
+            dev: meta.dev(),
+            ino: meta.ino(),
+            file: (meta.is_file())
+                .then(|| (meta.len(), meta.modified().ok().map(|t| t.into_std()))),
+        })
+    }
+
+    /// Itself, if it is still what `was` before it was let go.
+    pub(crate) fn if_still(self, was: &LocalId, loosely: bool) -> Result<Self> {
+        if was.is(&self.id()?, loosely) {
+            Ok(self)
+        } else {
+            Err(Error::Changed(self.display.display().to_string()))
+        }
+    }
+
+    fn metadata(&self) -> Result<Metadata> {
+        match &self.authority {
+            Authority::Directory(dir) => dir.dir_metadata(),
+            Authority::File(file) => file.metadata(),
+        }
+        .map_err(|e| self.error(Path::new(""), e))
+    }
+
     pub(crate) fn display(&self, rel: &Path) -> PathBuf {
         if rel.as_os_str().is_empty() {
             self.display.clone()
@@ -175,11 +228,7 @@ impl LocalRoot {
     }
 
     pub(crate) fn top(&self) -> Result<Entry> {
-        let meta = match &self.authority {
-            Authority::Directory(dir) => dir.dir_metadata(),
-            Authority::File(file) => file.metadata(),
-        }
-        .map_err(|e| self.error(Path::new(""), e))?;
+        let meta = self.metadata()?;
         Ok(entry(
             self.display
                 .file_name()
@@ -600,6 +649,37 @@ mod tests {
         assert_eq!(std::fs::read(&sentinel).unwrap(), b"outside sentinel");
         assert_eq!(before.modified().unwrap(), after.modified().unwrap());
         assert_eq!(before.permissions(), after.permissions());
+    }
+
+    /// What has a path now is only written or read if it is what had it.
+    #[test]
+    fn a_root_let_go_of_is_known_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, folder) = (dir.path().join("file"), dir.path().join("folder"));
+        std::fs::write(&file, b"mine").unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        let (was_file, was_folder) = (
+            LocalRoot::source(&file).unwrap().id().unwrap(),
+            LocalRoot::destination(&folder).unwrap().id().unwrap(),
+        );
+        // Both are written to, and go on being themselves.
+        std::fs::write(&file, b"mine, and longer").unwrap();
+        std::fs::write(folder.join("new"), b"new").unwrap();
+        let again = || LocalRoot::source(&file).unwrap().if_still(&was_file, false);
+        assert!(again().is_ok());
+        let folder_again = || LocalRoot::destination(&folder).unwrap();
+        assert!(folder_again().if_still(&was_folder, false).is_ok());
+        // As an editor saves: another file, moved over it.
+        std::fs::write(dir.path().join("saved"), b"another").unwrap();
+        std::fs::rename(dir.path().join("saved"), &file).unwrap();
+        assert_eq!(
+            again().map(|_| ()),
+            Err(Error::Changed(file.display().to_string()))
+        );
+        std::fs::rename(&folder, dir.path().join("before")).unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        assert!(folder_again().if_still(&was_folder, false).is_err());
+        assert!(folder_again().if_still(&was_folder, true).is_ok());
     }
 
     #[test]
