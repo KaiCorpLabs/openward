@@ -203,6 +203,27 @@ void main() {
     expect(pane.loading, isFalse);
   });
 
+  test('a refresh of the folder being left does not bring it back', () async {
+    final files = SlowFiles({
+      '/slow': [entry('old.txt')],
+      '/quick': [entry('new.txt')],
+    });
+    final pane = FilePane(Side.remote, files);
+    await pane.open('/quick');
+    final going = pane.open('/slow');
+    // As when a copy into it ends, or a question over it is answered.
+    await pane.refreshAt('/quick');
+    files.slow.complete();
+    await going;
+    expect(pane.path, '/slow');
+    // Nor is the one on view listed for the sake of another.
+    files.tree['/slow'] = [entry('older.txt')];
+    await pane.refreshAt('/quick');
+    expect([for (final e in pane.visible) e.name], ['old.txt']);
+    await pane.refreshAt('/slow');
+    expect([for (final e in pane.visible) e.name], ['older.txt']);
+  });
+
   group('a pane', () {
     late FilePane pane;
 

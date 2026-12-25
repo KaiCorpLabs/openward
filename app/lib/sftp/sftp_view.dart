@@ -245,25 +245,40 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   // ---------------------------------------------------------------- actions
+  //
+  // Each takes what it acts on, and the folder it is in, as they were when
+  // it was asked for: with its question open the listing of another folder
+  // may arrive.
 
-  /// Copies paths of this side into the other side's folder.
-  Future<void> _copy(List<String> paths, {Side? from}) async {
+  String _at(String dir, String name) => _pane.paths.join(dir, name);
+
+  /// Shows what an action did in `dir`, with `name` selected, if the pane
+  /// is still there.
+  Future<void> _refreshAt(String dir, {String? name}) async {
+    await _pane.refreshAt(dir);
+    if (name != null && _pane.path == dir) _pane.click(name);
+  }
+
+  /// Copies paths of this side into the other side's folder: the one on
+  /// view, or `to`.
+  Future<void> _copy(List<String> paths, {Side? from, String? to}) async {
     final l = context.l10n;
     final source = from ?? widget.side;
     final dest = _c.pane(source == Side.local ? Side.remote : Side.local);
-    if (dest.path.isEmpty || paths.isEmpty) return;
+    final destDir = to ?? dest.path;
+    if (destDir.isEmpty || paths.isEmpty) return;
     final where = source == Side.local ? _c.label : l.thisComputer;
     await _run(
       () => _c.copy(
         source,
         paths,
-        dest.path,
+        destDir,
         ask: (conflicts) => askConflicts(
           context,
           conflicts: conflicts,
           total: paths.length,
           where: where,
-          dest: dest.path,
+          dest: destDir,
         ),
       ),
     );
@@ -271,7 +286,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// Brings a remote file here and opens it with this computer's app for
   /// it, or one chosen; each save goes back up while this tab is open.
-  Future<void> _openHere(FileEntry e, {bool choose = false}) async {
+  Future<void> _openHere(FileEntry e, String dir, {bool choose = false}) async {
     final l = context.l10n;
     Future<void> Function(String)? opener = openWithSystem;
     if (choose) {
@@ -297,7 +312,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     }
     final edits = _c.edits;
     await _run(() async {
-      await edits.open(_pane.pathOf(e.name), e, opener!);
+      await edits.open(_at(dir, e.name), e, opener!);
       if (mounted) announce(context, l.openRemoteFollowing(e.name));
     });
   }
@@ -345,8 +360,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return program;
   }
 
-  Future<void> _copySelection() =>
-      _copy([for (final e in _pane.selection) _pane.pathOf(e.name)]);
+  Future<void> _copySelection() => _copyEntries(_pane.selection, _pane.path);
+
+  Future<void> _copyEntries(
+    List<FileEntry> entries,
+    String dir, {
+    String? to,
+  }) => _copy([for (final e in entries) _at(dir, e.name)], to: to);
 
   Future<void> _activate(FileEntry e) async {
     if (e.isDir) {
@@ -358,25 +378,23 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// Copies files the user picks (Files, Drive, Downloads…) into this
   /// side's folder, to upload from there.
-  Future<void> _importFiles() async {
+  Future<void> _importFiles(String dir) async {
     final picked = await openFiles();
     if (picked.isEmpty) return;
     var names = const <String>[];
     final ok = await _busy(
       () => _run(
-        () async =>
-            names = await importFiles(picked, dir: _pane.path, fs: _pane.fs),
+        () async => names = await importFiles(picked, dir: dir, fs: _pane.fs),
       ),
     );
-    await _pane.refresh();
-    if (ok && mounted) _pane.click(names.last);
+    if (mounted) await _refreshAt(dir, name: ok ? names.last : null);
   }
 
   /// Hands a file of this side to the system's "save to" sheet. Its copy
   /// may take a while: a dump, or a place in the cloud.
-  Future<void> _saveTo(FileEntry e) => _busy(() async {
+  Future<void> _saveTo(FileEntry e, String dir) => _busy(() async {
     try {
-      if (await exportFile(_pane.pathOf(e.name)) && mounted) {
+      if (await exportFile(_at(dir, e.name)) && mounted) {
         _show(context.l10n.mobileSavedTo(visibleName(e.name)));
       }
     } on PlatformException catch (error) {
@@ -399,16 +417,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     }
   }
 
-  Future<void> _newFolder() async {
+  Future<void> _newFolder(String dir) async {
     final l = context.l10n;
     final name = await askName(context, title: l.newFolder, action: l.create);
     if (name == null) return;
-    final ok = await _run(() => _pane.fs.mkdir(_pane.pathOf(name)));
-    await _pane.refresh();
-    if (ok) _pane.click(name);
+    final ok = await _run(() => _pane.fs.mkdir(_at(dir, name)));
+    await _refreshAt(dir, name: ok ? name : null);
   }
 
-  Future<void> _rename(FileEntry e) async {
+  Future<void> _rename(FileEntry e, String dir) async {
     final l = context.l10n;
     final name = await askName(
       context,
@@ -418,27 +435,25 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
     if (name == null || name == e.name) return;
     final ok = await _run(
-      () => _pane.fs.rename(_pane.pathOf(e.name), _pane.pathOf(name)),
+      () => _pane.fs.rename(_at(dir, e.name), _at(dir, name)),
     );
-    await _pane.refresh();
-    if (ok) _pane.click(name);
+    await _refreshAt(dir, name: ok ? name : null);
   }
 
-  Future<void> _permissions(FileEntry e) async {
+  Future<void> _permissions(FileEntry e, String dir) async {
     final l = context.l10n;
     final n = await showPermissions(
       context,
       entry: e,
-      path: _pane.pathOf(e.name),
+      path: _at(dir, e.name),
       fs: _pane.fs,
     );
     if (n == null) return;
     if (n > 1) _show(l.permApplied(n));
-    await _pane.refresh();
+    await _refreshAt(dir);
   }
 
-  Future<void> _delete() async {
-    final entries = _pane.selection;
+  Future<void> _delete(List<FileEntry> entries, String dir) async {
     if (entries.isEmpty) return;
     final ok = await confirmDelete(
       context,
@@ -447,13 +462,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
     if (!ok) return;
     await _run(
-      () => _pane.fs.remove([for (final e in entries) _pane.pathOf(e.name)]),
+      () => _pane.fs.remove([for (final e in entries) _at(dir, e.name)]),
     );
-    await _pane.refresh();
+    await _refreshAt(dir);
   }
 
-  void _copyPath(FileEntry? e) {
-    final path = e == null ? _pane.path : _pane.pathOf(e.name);
+  void _copyPath(FileEntry? e, String dir) {
+    final path = e == null ? dir : _at(dir, e.name);
     unawaited(Clipboard.setData(ClipboardData(text: path)));
   }
 
@@ -525,7 +540,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       if (one != null) unawaited(_activate(one));
     } else if (k == LogicalKeyboardKey.backspace && cmd ||
         k == LogicalKeyboardKey.delete) {
-      unawaited(_delete());
+      unawaited(_delete(_pane.selection, _pane.path));
     } else if (k == LogicalKeyboardKey.backspace) {
       unawaited(_pane.up());
     } else if (k == LogicalKeyboardKey.tab) {
@@ -535,11 +550,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     } else if (k == LogicalKeyboardKey.keyF && cmd) {
       _filterFocus.requestFocus();
     } else if (k == LogicalKeyboardKey.keyN && cmd && shift) {
-      unawaited(_newFolder());
+      unawaited(_newFolder(_pane.path));
     } else if (k == LogicalKeyboardKey.keyI && cmd) {
-      if (one != null) unawaited(_permissions(one));
+      if (one != null) unawaited(_permissions(one, _pane.path));
     } else if (k == LogicalKeyboardKey.f2) {
-      if (one != null) unawaited(_rename(one));
+      if (one != null) unawaited(_rename(one, _pane.path));
     } else if (k == LogicalKeyboardKey.f5 ||
         (k == LogicalKeyboardKey.keyR && cmd)) {
       unawaited(_pane.refresh());
@@ -591,6 +606,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final key = isApple ? '⌘' : 'Ctrl+';
     if (e != null && !_pane.selected.contains(e.name)) _pane.click(e.name);
+    final dir = _pane.path, to = _other.path;
     final selection = _pane.selection;
     final one = selection.length == 1 ? selection.first : null;
     final connected = _c.connected != null;
@@ -622,36 +638,46 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       items: [
         if (selection.isNotEmpty) ...[
           item(
-            _remote ? l.downloadTo(_other.path) : l.uploadToHost(_c.label),
+            _remote ? l.downloadTo(to) : l.uploadToHost(_c.label),
             '',
-            connected && _other.path.isNotEmpty ? _copySelection : null,
+            connected && to.isNotEmpty
+                ? () => _copyEntries(selection, dir, to: to)
+                : null,
           ),
           // Into the phone's own files, through the system's sheet.
           if (!_remote && !Device.userFiles && one != null && !one.isDir)
-            item(l.mobileSaveTo, '', () => _saveTo(one)),
+            item(l.mobileSaveTo, '', () => _saveTo(one, dir)),
           if (_remote && one != null && !one.isDir && Device.runsPrograms) ...[
-            item(l.openRemote, '', connected ? () => _openHere(one) : null),
+            item(
+              l.openRemote,
+              '',
+              connected ? () => _openHere(one, dir) : null,
+            ),
             item(
               l.openRemoteWith,
               '',
-              connected ? () => _openHere(one, choose: true) : null,
+              connected ? () => _openHere(one, dir, choose: true) : null,
             ),
           ],
-          item(l.copyPath, isApple ? '⌥⌘C' : '', () => _copyPath(one)),
+          item(l.copyPath, isApple ? '⌥⌘C' : '', () => _copyPath(one, dir)),
           const PopupMenuDivider(),
-          item(l.rename, 'F2', one == null ? null : () => _rename(one)),
+          item(l.rename, 'F2', one == null ? null : () => _rename(one, dir)),
           item(
             l.permissionsEllipsis,
             '${key}I',
             one == null || (!_remote && !isUnix)
                 ? null
-                : () => _permissions(one),
+                : () => _permissions(one, dir),
           ),
         ],
         // A phone's files come in through the system's picker.
         if (!_remote && !Device.userFiles)
-          item(l.mobileImportFiles, '', _importFiles),
-        item(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N'), _newFolder),
+          item(l.mobileImportFiles, '', () => _importFiles(dir)),
+        item(
+          l.newFolder,
+          keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N'),
+          () => _newFolder(dir),
+        ),
         item(l.reload, isApple ? '⌘R' : 'F5', _pane.refresh),
         item(
           _pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
@@ -663,13 +689,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           item(
             l.deleteEllipsis,
             keysFor('⌘⌫', l.keyDelete),
-            _delete,
+            () => _delete(selection, dir),
             danger: true,
           ),
         ],
       ],
     );
-    action?.call();
+    if (mounted) action?.call();
   }
 
   // ------------------------------------------------------------------- view
@@ -891,7 +917,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           _iconButton(
             Icons.create_new_folder_outlined,
             withKeys(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N')),
-            pane.path.isEmpty ? null : _newFolder,
+            pane.path.isEmpty ? null : () => _newFolder(pane.path),
             key: ValueKey('$side.newFolder'),
           ),
           _iconButton(

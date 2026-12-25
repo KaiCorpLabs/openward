@@ -252,6 +252,7 @@ class FilePane extends ChangeNotifier {
   /// comes late does not take the view back.
   Future<void> open(String dir, {bool keepSelection = false}) async {
     final asked = ++_opening;
+    _going = dir;
     loading = true;
     _notify();
     try {
@@ -276,6 +277,7 @@ class FilePane extends ChangeNotifier {
       error = e;
     } finally {
       if (asked == _opening) {
+        _going = null;
         loading = false;
         _notify();
       }
@@ -285,8 +287,17 @@ class FilePane extends ChangeNotifier {
   /// The latest [open], to tell late answers.
   int _opening = 0;
 
+  /// The folder being opened, until it answers.
+  String? _going;
+
   Future<void> refresh() =>
       path.isEmpty ? Future.value() : open(path, keepSelection: true);
+
+  /// Lists `dir` again if it is the one on view and nobody is leaving it:
+  /// showing what a question or a copy did there must not undo a way
+  /// elsewhere.
+  Future<void> refreshAt(String dir) =>
+      path == dir && (_going ?? dir) == dir ? refresh() : Future.value();
 
   /// The folder above; selects the one it came from.
   Future<void> up() async {

@@ -135,7 +135,7 @@ class SftpController extends ConnectionController {
   /// copied so far. A stopped one is still followed: it may go on.
   void _onQueue() {
     if (_mine.isEmpty) return;
-    final refresh = <Side>{};
+    final changed = <(Side, String)>{};
     for (final j in queue.jobs) {
       final mine = _mine[j.id];
       if (mine == null) continue;
@@ -149,11 +149,10 @@ class SftpController extends ConnectionController {
         // Stopped before, and shown then.
         continue;
       }
-      final (side, dir) = mine;
-      if (pane(side).path == dir) refresh.add(side);
+      changed.add(mine);
     }
-    for (final side in refresh) {
-      unawaited(pane(side).refresh());
+    for (final (side, dir) in changed) {
+      unawaited(pane(side).refreshAt(dir));
     }
   }
 
