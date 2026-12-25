@@ -79,7 +79,7 @@ String jobStatus(AppLocalizations l, TransferView j) {
 }
 
 /// What a job that stopped leaves to look at: a file half written on the
-/// server or, if it ended, the first thing it did not copy and why, or else
+/// server or, if it is done, the first thing it did not copy and why, or else
 /// what there is to know of what it copied.
 String? jobNote(AppLocalizations l, TransferView j) {
   if (!j.moving && j.incomplete.isNotEmpty) {
@@ -92,7 +92,7 @@ String? jobNote(AppLocalizations l, TransferView j) {
   if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty) {
     return _andMore(l, fileErrorText(l, j.uncopiedWhy.first), j.uncopied - 1);
   }
-  if (j.finished && j.notes.isNotEmpty) {
+  if (!j.moving && j.notes.isNotEmpty) {
     return _andMore(l, _noteText(l, j.notes.first), j.notes.length - 1);
   }
   return null;
@@ -110,37 +110,58 @@ String _noteText(AppLocalizations l, TransferNote n) {
 String _andMore(AppLocalizations l, String first, int more) =>
     more > 0 ? l.jobUncopiedMore(first, more) : first;
 
-/// Everything a job left out, each with why; and what there is to know of
-/// the rest.
+/// Whether [showUncopied] has more than a job's line, which is cut short.
+bool _hasMore(TransferView j) =>
+    (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty) ||
+    (!j.moving && j.notes.isNotEmpty);
+
+/// Everything a job left out, each with why; and, apart, what there is to
+/// know of what it copied.
 Future<void> showUncopied(BuildContext context, TransferView j) {
   final l = context.l10n;
+  final name = visibleName(j.name);
   final more = j.uncopied - j.uncopiedWhy.length;
-  final lines = [
+  final leftOut = [
     for (final why in j.uncopiedWhy) fileErrorText(l, why),
     if (more > 0) l.uncopiedAndMore(more),
-    for (final note in j.notes) _noteText(l, note),
   ];
+  final notes = [for (final note in j.notes) _noteText(l, note)];
+  Widget line(String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: OwSpace.s2),
+    child: Text(text),
+  );
   return showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(l.uncopiedTitle(visibleName(j.name))),
+      title: Text(j.uncopied > 0 ? l.uncopiedTitle(name) : name),
       content: SizedBox(
         width: 560,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l.uncopiedHint, style: const TextStyle(height: 1.45)),
-            const SizedBox(height: OwSpace.s5),
+            // Of one that failed, the rest is not all there.
+            if (j.uncopied > 0 && j.state == TransferState.done) ...[
+              Text(l.uncopiedHint, style: const TextStyle(height: 1.45)),
+              const SizedBox(height: OwSpace.s5),
+            ],
             Flexible(
               child: SelectionArea(
                 child: ListView.builder(
                   shrinkWrap: true,
-                  itemCount: lines.length,
-                  itemBuilder: (context, i) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: OwSpace.s2),
-                    child: Text(lines[i]),
-                  ),
+                  itemCount: leftOut.length + notes.length,
+                  itemBuilder: (context, i) {
+                    if (i < leftOut.length) return line(leftOut[i]);
+                    final note = line(notes[i - leftOut.length]);
+                    if (i > leftOut.length || leftOut.isEmpty) return note;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Divider(height: OwSpace.s8),
+                        note,
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -560,7 +581,7 @@ class _JobRow extends StatelessWidget {
             l.details,
             onPressed: () => showErrorDetails(context, j.error!),
           ),
-        if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty)
+        if (_hasMore(j))
           _SmallButton(
             l.uncopiedShow,
             onPressed: () => showUncopied(context, j),
