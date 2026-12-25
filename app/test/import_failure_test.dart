@@ -12,7 +12,9 @@ import 'package:openward/core/errors.dart' show DetailsButton;
 import 'package:openward/hosts/editors.dart' show EditorFrame;
 import 'package:openward/import/programs.dart';
 import 'package:openward/import/termius_consent.dart';
+import 'package:openward/keys/keys.dart';
 import 'package:openward/l10n/l10n.dart';
+import 'package:openward/src/rust/api/keychain.dart';
 import 'package:openward/src/rust/api/programs.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/src/rust/api/vault.dart';
@@ -59,6 +61,15 @@ class _Core extends FakeOpenWard {
 
   /// Each time it was read, and whether the user had said yes to Termius.
   final reads = <bool>[];
+
+  /// How many times the keys of ~/.ssh were asked for.
+  var keyReads = 0;
+
+  @override
+  Future<List<SshKey>> keys() async {
+    keyReads++;
+    return const [];
+  }
 
   @override
   Future<ProgramRead> readProgram({
@@ -361,6 +372,25 @@ void main() {
     await done;
     expect(find.byType(EditorFrame), findsNothing);
     expect(core.data.disposed, 1);
+  });
+
+  /// The core puts them in ~/.ssh after the vault has told of its change.
+  testWidgets('keys saved to ~/.ssh are listed at once', (tester) async {
+    final (core, done) = await open(tester);
+    final keys = container.listen(keysProvider, (_, _) {});
+    addTearDown(keys.close);
+    await tester.pumpAndSettle();
+    expect(core.keyReads, 1);
+    frame(tester).onSave();
+    await tester.pump();
+    core.answers.last.complete(
+      _report(2, savedKeys: const ['~/.ssh/putty-web']),
+    );
+    await tester.pumpAndSettle();
+    expect(core.keyReads, 2);
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    await done;
   });
 
   /// Telnet hosts come; what it says does not come must not name them.

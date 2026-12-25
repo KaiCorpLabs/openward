@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors.dart';
 import '../core/providers.dart';
+import '../keys/keys.dart';
 import '../l10n/l10n.dart';
 import '../security/state.dart';
 import '../snippets/snippets.dart';
@@ -88,6 +89,11 @@ Future<void> importFromProgram(
   container.read(libraryProvider.notifier).refresh();
   container.read(snippetsProvider.notifier).refresh();
   container.read(tunnelBoardProvider).refresh();
+  // The vault told of its change before these files were in their place, so
+  // whoever read the keys then has not seen them.
+  if (done.savedKeys.isNotEmpty && container.read(keysProvider.exists)) {
+    container.read(keysProvider.notifier).refresh();
+  }
   if (!context.mounted) return;
   await showProgramReport(context, preview, done, groupName);
 }
