@@ -74,7 +74,7 @@ pub struct Plan {
 /// was made. Routing equivalence alone is not enough to share a session:
 /// two saved hosts can name the same server while deliberately using
 /// different pins, identities, agents, or proxy configuration.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ReuseProfile {
     hops: Vec<ReuseHop>,
     agent_forward: bool,

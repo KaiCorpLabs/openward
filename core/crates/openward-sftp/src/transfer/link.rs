@@ -6,12 +6,17 @@
 //! that someone opens. The channel is opened with the first copy, so that a
 //! browser that only looks costs the server nothing more; one that gives no
 //! other has everything on the one there is.
+//!
+//! A link is of one server, as one person: what is left on it was asked about
+//! what there was in that one, and goes on by itself when it has a connection
+//! again. Whoever connects sees that it is to the same one, and takes another
+//! link if it is not ([`Link::is_of`]).
 
 use std::any::Any;
 use std::pin::Pin;
 use std::ptr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::OnceCell;
@@ -32,6 +37,8 @@ pub type Opener =
 pub struct Link {
     label: String,
     connection: Mutex<Option<Connection>>,
+    /// The key of its server, once it has reached it.
+    server: OnceLock<String>,
     /// How many it has had.
     had: AtomicU64,
     /// Those that would make it again ([`Link::watch`]).
@@ -62,6 +69,7 @@ impl Link {
         Arc::new(Self {
             label: label.into(),
             connection: Mutex::new(None),
+            server: OnceLock::new(),
             had: AtomicU64::new(0),
             watchers: AtomicUsize::new(0),
             turn: AtomicU64::new(0),
@@ -70,6 +78,12 @@ impl Link {
 
     pub fn label(&self) -> &str {
         &self.label
+    }
+
+    /// Whether the server that has the host key `key` is its own: the first
+    /// one it is asked about. At the same address there may be another now.
+    pub fn is_of(&self, key: &str) -> bool {
+        self.server.get_or_init(|| key.to_owned()) == key
     }
 
     /// The browser's session.
@@ -259,6 +273,13 @@ mod tests {
         let keep = link.kept::<u8>().unwrap() as Arc<dyn Any + Send + Sync>;
         link.unset(&keep);
         assert!(link.get().is_none() && link.nth().is_none());
+    }
+
+    #[test]
+    fn it_is_of_the_first_server_it_reaches() {
+        let link = Link::new("a");
+        assert!(link.is_of("key") && link.is_of("key"));
+        assert!(!link.is_of("another") && link.is_of("key"));
     }
 
     #[tokio::test]

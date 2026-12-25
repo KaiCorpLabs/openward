@@ -6,14 +6,16 @@
 //! Transfers are the app's, not the browser's: closing a browser leaves
 //! them running, on the connection they had. If it drops, they go on once a
 //! browser has made it again: the one that was open, or the next to the same
-//! host.
+//! host. Only on the same server and as the same person: with the host edited
+//! meanwhile, or another key on the server, they stay where they were, and the
+//! browser takes another link.
 
 use std::any::Any;
 use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use openward_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Work};
+use openward_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Watch, Work};
 use openward_ssh::client::NoSftp;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
@@ -79,6 +81,59 @@ impl Links {
         let link = Link::new(label);
         links.push((profile, Arc::downgrade(&link)));
         link
+    }
+
+    /// The link of `profile` for the server whose key is `key`: `link`, if it
+    /// has not reached another one before.
+    fn of_server(&self, profile: ReuseProfile, link: &Arc<Link>, key: &str) -> Arc<Link> {
+        if link.is_of(key) {
+            return Arc::clone(link);
+        }
+        let mut links = lock(&self.0);
+        let known = (links.iter())
+            .filter(|(theirs, _)| *theirs == profile)
+            .filter_map(|(_, link)| link.upgrade())
+            .find(|link| link.is_of(key));
+        known.unwrap_or_else(|| {
+            let link = Link::new(link.label());
+            link.is_of(key);
+            links.push((profile, Arc::downgrade(&link)));
+            link
+        })
+    }
+}
+
+/// Where an open browser, and the copies it asks for, reach the server.
+pub(crate) struct Place {
+    sftp: Weak<Sftp>,
+    links: Arc<Links>,
+    link: Arc<Link>,
+    /// Until the browser gives up, or goes away and this with it.
+    _watch: Watch,
+}
+
+impl Place {
+    pub fn new(sftp: &Arc<Sftp>, links: Arc<Links>, link: Arc<Link>) -> Self {
+        *lock(&sftp.link) = Arc::clone(&link);
+        Self {
+            sftp: Arc::downgrade(sftp),
+            links,
+            _watch: link.watch(),
+            link,
+        }
+    }
+
+    /// Leaves what was asked for on the link it had, for whoever goes back to
+    /// that server.
+    fn move_to(&mut self, link: Arc<Link>) {
+        if Arc::ptr_eq(&link, &self.link) {
+            return;
+        }
+        if let Some(sftp) = self.sftp.upgrade() {
+            *lock(&sftp.link) = Arc::clone(&link);
+        }
+        self._watch = link.watch();
+        self.link = link;
     }
 }
 
@@ -250,34 +305,40 @@ impl Drop for Sftp {
     }
 }
 
-/// Connects `sftp` by `plan`, made with that access to the vault, again
-/// after a drop (by what `plan_of` says then), until it gives up or the
-/// browser goes away. Runs on the app's runtime.
+/// Connects `sftp`, which is at `place`, by `plan`, made with that access to
+/// the vault, again after a drop (by what `plan_of` says then), until it gives
+/// up or the browser goes away. Runs on the app's runtime.
 pub(crate) fn start(
     sftp: &Arc<Sftp>,
     (mut plan, mut epoch): (Plan, u64),
     plan_of: impl Fn(&Vault) -> Result<Plan, Failure> + Send + Sync + 'static,
-    link: Arc<Link>,
+    mut place: Place,
     ctx: Ctx,
 ) {
-    *lock(&sftp.link) = Arc::clone(&link);
-    let weak = Arc::downgrade(sftp);
     let task = sftp.runtime.spawn(async move {
-        // Until it gives up, or the browser goes away and this with it.
-        let watch = link.watch();
         let mut reconnect = Reconnect::new(false);
         loop {
-            let (failure, connected) = session(&plan, &ctx, &link).await;
+            let (failure, connected) = session(&plan, &ctx, &mut place).await;
+            let profile = plan.reuse_profile();
             let ended = Ended {
                 failure,
                 connected,
                 epoch,
             };
-            let again = reconnect.next(&ctx, ended, || weak.strong_count() > 0, &plan_of);
-            match again.await {
-                Ok(next) => (plan, epoch) = next,
+            let wanted = || place.sftp.strong_count() > 0;
+            match reconnect.next(&ctx, ended, wanted, &plan_of).await {
+                Ok(next) => {
+                    (plan, epoch) = next;
+                    // The host may have been edited.
+                    if plan.reuse_profile() != profile {
+                        let label = plan.hops.last().map_or("", |hop| hop.label.as_str());
+                        place.move_to(place.links.get(&plan, label, |live| {
+                            connect::reusable_live(&plan, live, &ctx.vault, &ctx.security)
+                        }));
+                    }
+                }
                 Err(failure) => {
-                    drop(watch);
+                    drop(place);
                     return ctx.sink.send(Event::Closed {
                         exit_code: None,
                         failure,
@@ -291,7 +352,7 @@ pub(crate) fn start(
 
 /// One connection: reused or made, SFTP started on it, then watched until
 /// it drops. Returns why it ended and whether SFTP got going.
-async fn session(plan: &Plan, ctx: &Ctx, link: &Arc<Link>) -> (Option<Failure>, bool) {
+async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>, bool) {
     let sink = &ctx.sink;
     sink.send(Event::Route {
         hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
@@ -325,6 +386,9 @@ async fn session(plan: &Plan, ctx: &Ctx, link: &Arc<Link>) -> (Option<Failure>, 
         Err(e) => return (Some(Failure::Other(format!("starting SFTP: {e}"))), false),
     };
     let keep: Arc<dyn Any + Send + Sync> = live.clone();
+    let key = &live.connected.fingerprint;
+    place.move_to((place.links).of_server(plan.reuse_profile(), &place.link, key));
+    let link = &place.link;
     link.set_kept(remote, Arc::clone(&keep), another(&live));
     ctx.transfers.link_is_back(link);
     sink.send(Event::Connected(live.connected.clone()));
@@ -370,4 +434,34 @@ fn another(live: &Arc<Live>) -> Opener {
             Remote::open(stream).await
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// At one address there may be another server after a while: what was left
+    /// on the first one waits for it.
+    #[tokio::test]
+    async fn a_link_is_of_one_server() {
+        let links = Arc::new(Links::default());
+        let sftp = Sftp::new(Handle::current());
+        let profile = ReuseProfile::default;
+        let mut place = Place::new(&sftp, Arc::clone(&links), Link::new("web"));
+        let first = sftp.link();
+        lock(&links.0).push((profile(), Arc::downgrade(&first)));
+        let mut connects = |key: &str| {
+            place.move_to((place.links).of_server(profile(), &place.link, key));
+            assert!(Arc::ptr_eq(&place.link, &sftp.link()));
+            sftp.link()
+        };
+        assert!(Arc::ptr_eq(&connects("one"), &first));
+        assert!(Arc::ptr_eq(&connects("one"), &first));
+        let second = connects("another");
+        assert!(!Arc::ptr_eq(&second, &first));
+        assert_eq!(second.label(), "web");
+        assert!(Arc::ptr_eq(&connects("one"), &first), "it is back");
+        assert!(Arc::ptr_eq(&connects("another"), &second));
+        assert_eq!(lock(&links.0).len(), 2);
+    }
 }

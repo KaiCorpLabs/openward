@@ -80,7 +80,7 @@ pub struct App {
     enclave: Mutex<Arc<dyn enclave::Backend>>,
     prompts: Arc<Prompts>,
     live: Arc<Registry>,
-    links: sftp::Links,
+    links: Arc<sftp::Links>,
     transfers: Transfers,
     tunnels: Arc<Tunnels>,
     logs: Arc<Logs>,
@@ -174,7 +174,7 @@ impl App {
             enclave: Mutex::new(Arc::new(enclave::System)),
             prompts,
             live: Arc::default(),
-            links: sftp::Links::default(),
+            links: Arc::default(),
             transfers: Transfers::new(runtime.handle().clone()),
             tunnels: Arc::new(Tunnels::new(runtime.handle().clone())),
             logs,
@@ -794,7 +794,8 @@ impl App {
                 .and_then(Plan::ssh)
                 .map_err(|e| reconnect::unplannable(e, target.host(), &label))
         };
-        sftp::start(sftp, (plan, epoch), plan_of, link, self.ctx(&sink));
+        let place = sftp::Place::new(sftp, Arc::clone(&self.links), link);
+        sftp::start(sftp, (plan, epoch), plan_of, place, self.ctx(&sink));
         Ok(())
     }
 
