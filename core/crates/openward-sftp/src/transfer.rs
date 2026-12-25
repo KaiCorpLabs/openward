@@ -75,7 +75,7 @@ mod names;
 
 use folders::{Directories, DirectoryDest, Folder};
 pub use names::{PART, part_path};
-use names::{local_join, namable, parent_rel, part_name, rel_join, split_name};
+use names::{local_join, namable, numbered, parent_rel, part_name, rel_join};
 
 /// Jobs running at once.
 const PARALLEL: usize = 2;
@@ -833,9 +833,10 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
             let name = with_job(inner, id, |j| j.view.name.clone()).unwrap_or_default();
             let top_dir = items.first().is_some_and(|i| i.dir);
             let exists = dest_exists(&remote, up, &req.dest_dir, &name, &local).await?;
+            let reserve = |name: &str| reserve(inner, id, name);
             let name = match (exists, req.on_conflict) {
-                (true, OnConflict::KeepBoth) => {
-                    free_name(&remote, up, &req.dest_dir, &name, top_dir, &local).await?
+                (_, OnConflict::KeepBoth) if exists || !reserve(&name) => {
+                    free_name(&remote, up, &req.dest_dir, &name, top_dir, &local, reserve).await?
                 }
                 (true, OnConflict::Skip) if top_dir => {
                     let files = items.iter().filter(|i| !i.dir).count() as u32;
@@ -1200,6 +1201,26 @@ impl JobRun<'_> {
         }
     }
 
+    /// Whether `item` is a file with a name that was free when it was chosen,
+    /// to keep what there was: what has come to have it since stays too.
+    fn keeps_both(&self, item: &Item) -> bool {
+        self.req.on_conflict == OnConflict::KeepBoth && item.rel.is_empty() && !item.dir
+    }
+
+    /// Another name for a whole copy that [keeps both](Self::keeps_both), if
+    /// its own is not free any more.
+    async fn name_now(&self, item: &Item) -> Result<Option<String>> {
+        let (remote, local, dir) = (self.remote, self.local, &self.req.dest_dir);
+        let up = self.req.direction == Direction::Upload;
+        if !self.keeps_both(item) || !dest_exists(remote, up, dir, self.dest_name, local).await? {
+            return Ok(None);
+        }
+        let name = with_job(self.inner, self.id, |j| j.view.name.clone()).unwrap_or_default();
+        let reserve = |name: &str| reserve(self.inner, self.id, name);
+        let free = free_name(remote, up, dir, &name, false, local, reserve).await?;
+        Ok(Some(free))
+    }
+
     /// Notes that item `i` is about to be written over `dest` where it is;
     /// whether an earlier run had begun to. Fails if the job stopped
     /// meanwhile.
@@ -1308,8 +1329,8 @@ async fn dest_exists(
     }
 }
 
-/// `name (1).ext`, `name (2).ext`… whichever is free; `is_dir` if it is a
-/// folder's.
+/// `name (1).ext`, `name (2).ext`… whichever is free and `reserve` gives;
+/// `is_dir` if it is a folder's.
 async fn free_name(
     remote: &Remote,
     up: bool,
@@ -1317,15 +1338,43 @@ async fn free_name(
     name: &str,
     is_dir: bool,
     local: &LocalRoot,
+    reserve: impl Fn(&str) -> bool,
 ) -> Result<String> {
-    let (stem, ext) = split_name(name, is_dir);
     for n in 1.. {
-        let candidate = format!("{stem} ({n}){ext}");
-        if !dest_exists(remote, up, dir, &candidate, local).await? {
+        let candidate = numbered(name, is_dir, n);
+        if !dest_exists(remote, up, dir, &candidate, local).await? && reserve(&candidate) {
             return Ok(candidate);
         }
     }
     unreachable!("some name is free")
+}
+
+/// Keeps `name` at its destination for job `id`, unless another not finished
+/// is copying something else to it: until that one is whole, nothing there
+/// says so. A copy of the same thing shares it, to go on from its part.
+fn reserve(inner: &Inner, id: u64, name: &str) -> bool {
+    let mut jobs = lock(&inner.jobs);
+    let Some(at) = jobs.iter().position(|j| j.view.id == id) else {
+        return true;
+    };
+    let job = &jobs[at];
+    let up = job.request.direction == Direction::Upload;
+    let taken = jobs.iter().any(|other| {
+        let same_server = Arc::ptr_eq(&other.link, &job.link);
+        // What is downloaded goes to this machine, whichever server it is in.
+        let same_folder = other.request.direction == job.request.direction
+            && other.request.dest_dir == job.request.dest_dir
+            && (same_server || !up);
+        let same_source = other.request.source == job.request.source && (same_server || up);
+        // Where case tells no names apart, two that differ in it are one.
+        let has_it = (other.dest_name.as_deref())
+            .is_some_and(|theirs| theirs.to_lowercase() == name.to_lowercase());
+        !other.view.state.finished() && same_folder && !same_source && has_it
+    });
+    if !taken {
+        jobs[at].dest_name = Some(name.to_owned());
+    }
+    !taken
 }
 
 /// Whether `existing` stays, by the conflict choice.
@@ -1402,7 +1451,7 @@ impl JobRun<'_> {
             // together.
             let part = part_of(&dest, &source);
             let (there, part_there) = tokio::join!(remote.lstat(&dest), remote.lstat(&part));
-            let there = there.map_err(to_dest)?;
+            let there = there.map_err(to_dest)?.filter(|_| !self.keeps_both(item));
             let link = there.as_ref().is_some_and(|e| e.kind == Kind::Link);
             existing = if link {
                 remote.stat(&dest).await?
@@ -1483,6 +1532,9 @@ impl JobRun<'_> {
         // so "only if newer" means something next time.
         let kept = remote.keep_attrs(&part, mode, source.modified).await;
         let kept = kept.map_err(|e| e.of(&dest))?;
+        if let Some(name) = self.name_now(item).await? {
+            dest = join(&self.req.dest_dir, &name);
+        }
         let aside = remote.rename(&part, &dest, true).await;
         let aside = aside.map_err(|e| e.of(&dest))?;
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(dest.clone()));
@@ -1567,6 +1619,7 @@ impl JobRun<'_> {
                 .await
                 .map_err(to_dest);
         }
+        let existing = existing.filter(|_| !self.keeps_both(item));
         if let Some(e) = &existing
             && (self.req.on_conflict == OnConflict::Skip
                 || (self.req.on_conflict == OnConflict::Newer && e.kind == Kind::Link))
@@ -1631,7 +1684,11 @@ impl JobRun<'_> {
             kept = Kept::NotAll;
         }
         drop(file);
-        let shown = || display.display().to_string();
+        let another = self.name_now(item).await?;
+        let another = another.map(|name| local_join(Path::new(""), &name));
+        let another = another.transpose()?;
+        let dest = another.as_deref().unwrap_or(dest);
+        let shown = || self.local.display(dest).display().to_string();
         (self.local.install(&part, dest)).map_err(|e| e.of(&shown()))?;
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(shown()));
         Ok(Done::Copied {
@@ -1984,6 +2041,75 @@ mod tests {
         t.clear_failed();
         let left: Vec<String> = t.jobs().into_iter().map(|j| j.name).collect();
         assert_eq!(left, ["two"]);
+    }
+
+    /// Until a copy is whole only its part is there: what has its name when
+    /// it ends, another copy or not, stays.
+    #[tokio::test]
+    async fn copies_that_keep_both_replace_nothing() {
+        for direction in [Direction::Upload, Direction::Download] {
+            let up = direction == Direction::Upload;
+            let dir = tempfile::tempdir().unwrap();
+            let fake = Fake::default();
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            for folder in ["a", "b", "there"] {
+                std::fs::create_dir(dir.path().join(folder)).unwrap();
+            }
+            let put = |on_server: bool, path: &str, data: &str| {
+                if on_server {
+                    (fake.state().files).insert(format!("/{path}"), data.into());
+                } else {
+                    std::fs::write(dir.path().join(path), data).unwrap();
+                }
+            };
+            let copied = |path: &str| {
+                if up {
+                    fake.state().files.get(&format!("/{path}")).cloned()
+                } else {
+                    std::fs::read(dir.path().join(path)).ok()
+                }
+            };
+            let path = |on_server: bool, path: &str| {
+                if on_server {
+                    format!("/{path}")
+                } else {
+                    dir.path().join(path).display().to_string()
+                }
+            };
+            let add = |source: &str| {
+                t.add(
+                    Arc::clone(&link),
+                    Request {
+                        direction,
+                        source: path(!up, source),
+                        dest_dir: path(up, "there"),
+                        on_conflict: OnConflict::KeepBoth,
+                    },
+                )
+            };
+            put(!up, "a/x.txt", "a");
+            put(!up, "b/x.txt", "b");
+            // It stops once it has its name.
+            fake.state().refuse_open = true;
+            let first = add("a/x.txt");
+            assert_eq!(t.wait(first).await.unwrap().state, JobState::Failed);
+            fake.state().refuse_open = false;
+            let second = t.wait(add("b/x.txt")).await.unwrap();
+            assert_eq!(second.state, JobState::Done, "{:?}", second.error);
+            assert_eq!(copied("there/x.txt"), None, "{direction:?}: it is taken");
+            put(up, "there/x.txt", "theirs");
+            t.resume(first);
+            let first = t.wait(first).await.unwrap();
+            assert_eq!(first.state, JobState::Done, "{:?}", first.error);
+            for (name, data) in [("x", "theirs"), ("x (1)", "b"), ("x (2)", "a")] {
+                let got = copied(&format!("there/{name}.txt"));
+                assert_eq!(
+                    got.as_deref(),
+                    Some(data.as_bytes()),
+                    "{direction:?}: {name}"
+                );
+            }
+        }
     }
 
     /// The same file copied again goes on from the part of the copy that
