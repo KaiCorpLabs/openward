@@ -11,6 +11,7 @@ import '../core/errors.dart';
 import '../core/platform.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
+import '../terminal/visible_text.dart' show visibleName;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'dialogs.dart';
@@ -84,7 +85,7 @@ String? jobNote(AppLocalizations l, TransferView j) {
   if (!j.moving && j.incomplete.isNotEmpty) {
     return _andMore(
       l,
-      l.jobIncomplete(j.incomplete.first),
+      l.jobIncomplete(visibleName(j.incomplete.first)),
       j.incomplete.length - 1,
     );
   }
@@ -97,11 +98,14 @@ String? jobNote(AppLocalizations l, TransferView j) {
   return null;
 }
 
-String _noteText(AppLocalizations l, TransferNote n) => switch (n.kind) {
-  TransferNoteKind.notKept => l.jobNoteNotKept(n.path),
-  TransferNoteKind.stillPrivate => l.jobNoteStillPrivate(n.path),
-  TransferNoteKind.setAside => l.jobNoteSetAside(n.path),
-};
+String _noteText(AppLocalizations l, TransferNote n) {
+  final path = visibleName(n.path);
+  return switch (n.kind) {
+    TransferNoteKind.notKept => l.jobNoteNotKept(path),
+    TransferNoteKind.stillPrivate => l.jobNoteStillPrivate(path),
+    TransferNoteKind.setAside => l.jobNoteSetAside(path),
+  };
+}
 
 String _andMore(AppLocalizations l, String first, int more) =>
     more > 0 ? l.jobUncopiedMore(first, more) : first;
@@ -119,7 +123,7 @@ Future<void> showUncopied(BuildContext context, TransferView j) {
   return showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(l.uncopiedTitle(j.name)),
+      title: Text(l.uncopiedTitle(visibleName(j.name))),
       content: SizedBox(
         width: 560,
         child: Column(

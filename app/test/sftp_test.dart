@@ -105,6 +105,7 @@ class SlowFiles extends FakeFiles {
 }
 
 TransferView job({
+  String name = 'build.tar.gz',
   TransferState state = TransferState.running,
   TransferDirection direction = TransferDirection.upload,
   int total = 0,
@@ -119,7 +120,7 @@ TransferView job({
 }) => TransferView(
   id: BigInt.one,
   direction: direction,
-  name: 'build.tar.gz',
+  name: name,
   source: '/Users/ana/dist/build.tar.gz',
   destDir: '/var/www/app',
   host: 'web-1',
@@ -536,6 +537,59 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Quitar las fallidas'));
       expect(app.calls, ['clear failed']);
+    });
+
+    testWidgets('with what the names of a server hide written out', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(900, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const name = 'factura\u202Efdp.exe';
+      const shown = 'factura⟨RLO⟩fdp.exe';
+      final j = job(
+        name: name,
+        state: TransferState.done,
+        uncopied: 5,
+        uncopiedWhy: [
+          for (final kind in [
+            FileErrorKind.folderLink,
+            FileErrorKind.badName,
+            FileErrorKind.special,
+          ])
+            fault(kind, '/srv/$name'),
+        ],
+        notes: [
+          for (final kind in TransferNoteKind.values)
+            TransferNote(kind: kind, path: '/srv/$name'),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: materialTheme(OwThemes.grafito),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showUncopied(context, j),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin copiar de «$shown»'), findsOneWidget);
+      // Three left out and three notes.
+      expect(find.textContaining('/srv/$shown'), findsNWidgets(6));
+      expect(find.textContaining('\u202E'), findsNothing);
+      // In the row, too.
+      final half = job(state: TransferState.failed, incomplete: ['/srv/$name']);
+      expect(jobNote(es, half), 'A medias en el servidor: /srv/$shown');
+      for (final kind in FileErrorKind.values) {
+        final text = fileErrorText(es, fault(kind, '/srv/$name'));
+        expect(text, isNot(contains('\u202E')), reason: kind.name);
+      }
     });
 
     testWidgets('with all its buttons the list still says how it goes', (
