@@ -289,6 +289,15 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
     expect(find.text('• ${es.warnMosh('web-10')}'), findsOneWidget);
+    // The button is gone: the keyboard is on the first of the new lines.
+    final line = find.descendant(
+      of: find.byWidget(primaryFocus!.context!.widget),
+      matching: find.byType(Text),
+    );
+    expect(
+      tester.widget<Text>(line).textSpan?.toPlainText(),
+      '• ${es.warnMosh('web-5')}',
+    );
     expect(box(es.selectAll), findsNothing);
     expect(await tabs(tester, 2), [es.selectAll, 'web-0']);
     expect(await tabs(tester, 1, back: true), [es.selectAll]);
