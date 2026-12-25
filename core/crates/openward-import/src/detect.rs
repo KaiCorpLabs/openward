@@ -331,7 +331,7 @@ mod tests {
             fs::write(dir.path().join(name), text).unwrap();
             let closed = dir.path().join(format!("a-{name}"));
             fs::write(&closed, text).unwrap();
-            fs::set_permissions(&closed, fs::Permissions::from_mode(0)).unwrap();
+            fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
             // Root reads everything: nothing to see there.
             if fs::read(&closed).is_ok() {
                 return;
