@@ -1192,6 +1192,80 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
 
+    testWidgets('a folder and a file do not take each other\'s place', (
+      tester,
+    ) async {
+      await open(tester);
+      await ready(tester);
+      final folder = ConflictView(
+        source: c.local.pathOf('docs'),
+        ours: fileEntry('docs', kind: FileKind.dir, modified: 100),
+        theirs: fileEntry('docs', modified: 50),
+      );
+      final file = ConflictView(
+        source: c.local.pathOf('here.txt'),
+        ours: fileEntry('here.txt', modified: 100),
+        theirs: fileEntry('here.txt', modified: 200),
+      );
+      app.server.conflictList = [folder, file];
+      c.local.selectAll();
+      await press(tester, LogicalKeyboardKey.enter);
+
+      List<ConflictChoice?> offered(String name) => [
+        for (final item
+            in tester
+                .widget<DropdownButton<ConflictChoice>>(
+                  find.descendant(
+                    of: find.byKey(ValueKey('conflict.$name')),
+                    matching: find.byType(DropdownButton<ConflictChoice>),
+                  ),
+                )
+                .items!)
+          item.value,
+      ];
+      expect(offered('docs'), [ConflictChoice.skip, ConflictChoice.keepBoth]);
+      expect(offered('here.txt'), [
+        ConflictChoice.replace,
+        ConflictChoice.skip,
+        ConflictChoice.keepBoth,
+      ]);
+      expect(
+        find.text('una carpeta y un fichero no se reemplazan'),
+        findsOneWidget,
+      );
+
+      // For all of them, it is left out of what it cannot do.
+      Finder all(String choice) => find.widgetWithText(OutlinedButton, choice);
+      for (final (choice, does) in [
+        ('Mantener los dos', 'Copiar 2'),
+        ('Solo si el mío es más nuevo', 'Saltar los 2'),
+        ('Reemplazar', 'Reemplazar 1 y saltar 1'),
+      ]) {
+        await tester.tap(all(choice));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: go, matching: find.text(does)),
+          findsOneWidget,
+          reason: choice,
+        );
+      }
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(app.calls, ['upload ${file.source}']);
+      expect(find.text('1 sin copiar: ya estaba en web-1.'), findsOneWidget);
+
+      // With nothing else to ask about, nobody offers it.
+      app.server.conflictList = [folder];
+      c.local.click('docs');
+      await press(tester, LogicalKeyboardKey.enter, [
+        isApple ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft,
+      ]);
+      expect(go, findsOneWidget);
+      expect(all('Reemplazar'), findsNothing);
+      expect(all('Solo si el mío es más nuevo'), findsNothing);
+      expect(all('Mantener los dos'), findsOneWidget);
+    }, variant: _here);
+
     testWidgets('replaced, it goes without a word', (tester) async {
       await asked(tester, theirs: 50);
       expect(find.widgetWithText(FilledButton, 'Reemplazar 1'), findsOneWidget);
