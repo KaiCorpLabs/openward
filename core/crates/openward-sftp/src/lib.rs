@@ -25,12 +25,14 @@ mod open;
 mod pipe;
 mod raw;
 mod transfer_local;
+mod work;
 
 pub use entry::{Entry, Kind};
-pub use remote::Remote;
+pub use remote::{Batch, Remote};
 pub use transfer::{
     Conflict, Direction, JobState, JobView, Link, Note, OnConflict, Request, Transfers, conflicts,
 };
+pub use work::Work;
 
 /// What went wrong, as the UI words it.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -71,6 +73,10 @@ pub enum Error {
     ReadOnly(String),
     #[error("{0}: the disk quota is used up")]
     Quota(String),
+    /// Whoever asked for it stopped it ([`Work::cancel`]). Not an answer: of
+    /// what was asked, nothing is known.
+    #[error("cancelled")]
+    Cancelled,
     #[error("{0}")]
     Other(String),
 }
@@ -130,6 +136,7 @@ impl Error {
             | Self::Full(_)
             | Self::ReadOnly(_)
             | Self::Quota(_)
+            | Self::Cancelled
             | Self::Other(_) => false,
         }
     }
@@ -150,7 +157,7 @@ impl Error {
             | Self::Full(p)
             | Self::ReadOnly(p)
             | Self::Quota(p) => path.clone_into(p),
-            Self::Lost | Self::Other(_) => {}
+            Self::Lost | Self::Cancelled | Self::Other(_) => {}
         }
         self
     }

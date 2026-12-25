@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use openward_sftp::transfer::{FILES_AT_ONCE, PART, RESUME_OVERLAP, part_path};
 use openward_sftp::{
-    Direction, Entry, Error, JobState, Kind, Link, OnConflict, Remote, Request, Transfers, join,
+    Batch, Direction, Entry, Error, JobState, Kind, Link, OnConflict, Remote, Request, Transfers,
+    Work, join,
 };
 use openward_ssh::client::{self, Auth, Hop, Options, Session, Target};
 use openward_ssh::known_hosts::{KnownHosts, Unknown};
@@ -3552,42 +3553,115 @@ async fn measure_many_small_files_far_away() {
     s.done().await;
 }
 
-/// How long a folder of 50,000 files takes to show, 20 ms there and back.
+/// A folder of 50,000 files, 20 ms there and back: its first names come long
+/// before the last ones, and whoever leaves it stops the listing.
 #[tokio::test]
-async fn measure_a_huge_folder() {
+async fn a_huge_folder_shows_before_it_ends_and_can_be_cancelled() {
     let fx = servers!();
     let s = server(&fx, OPENSSH, "huge").await;
     s.sh("mkdir huge && cd huge && seq 1 50000 | xargs touch")
         .await;
+    let huge = join(&s.dir, "huge");
     let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
     let sent = Sent::default();
     let (_ssh, remote) = far.remote(&fx, &sent).await;
     sent.take();
     let started = Instant::now();
-    let all = remote.list(&join(&s.dir, "huge")).await.unwrap();
+    let (mut first, mut parts, mut names) = (None, 0, Vec::new());
+    let work = Work::default();
+    let whole = remote.list_batches(&huge, &work, |batch| {
+        let Batch::Entries(more) = batch else {
+            panic!("there are no links")
+        };
+        first.get_or_insert_with(|| started.elapsed());
+        parts += 1;
+        names.extend(more.into_iter().map(|e| e.name.parse::<u32>().unwrap()));
+        true
+    });
+    whole.await.unwrap();
+    let (first, all) = (first.unwrap(), started.elapsed());
     measured(&format!(
-        "50,000 entries at 20 ms: first rows and all in {:?}, {}",
-        started.elapsed(),
-        requests(&sent.take(), all.len())
+        "50,000 entries at 20 ms: first rows in {first:?}, all in {all:?} and {parts} parts, {}",
+        requests(&sent.take(), names.len())
     ));
-    assert_eq!(all.len(), 50_000);
+    assert!(first < all / 4, "{first:?} of {all:?}");
+    names.sort_unstable();
+    assert!(names.into_iter().eq(1..=50_000), "each name, and once");
+
+    // Left as soon as it shows: it stops with the answers on their way, and
+    // the folder is closed. The next thing asked does not wait for it.
+    for by_hand in [true, false] {
+        let work = Work::default();
+        let mut got = 0;
+        let left = remote.list_batches(&huge, &work, |batch| {
+            if let Batch::Entries(more) = batch {
+                got += more.len();
+            }
+            if by_hand {
+                work.cancel();
+            }
+            by_hand
+        });
+        assert_eq!(left.await, Err(Error::Cancelled));
+        assert!((1..50_000).contains(&got), "{got}");
+        let started = Instant::now();
+        assert!(remote.stat(&huge).await.unwrap().is_some());
+        assert!(started.elapsed() < all / 4);
+        let sent = at_rest(async || sent.0.lock().unwrap().clone()).await;
+        let of = |kind: u8| sent.get(&kind).copied().unwrap_or(0);
+        assert_eq!(of(11), of(4), "every folder opened is closed");
+        assert!(of(12) < 50, "{}", requests(&sent, got));
+    }
     s.sh("rm -rf huge").await;
     s.done().await;
 }
 
-/// How long the links of a folder keep it from showing.
+/// The names of a folder do not wait for where its links lead, which comes
+/// after them; and what it says in the end is what [`Remote::list`] says.
 #[tokio::test]
-async fn measure_many_links() {
+async fn links_come_after_the_listing_and_at_once() {
     let fx = servers!();
     let s = server(&fx, OPENSSH, "links-far").await;
-    s.sh("printf hola > a && mkdir many && for i in $(seq 1 300); do ln -s ../a many/l$i; done")
-        .await;
-    let far = Far::new(OPENSSH, Duration::from_millis(25)).await;
+    s.sh(
+        "printf hola > a && mkdir sub many && for i in $(seq 1 100); do \
+         ln -s ../a many/file$i; ln -s ../sub many/dir$i; ln -s nothing many/broken$i; done",
+    )
+    .await;
+    let many = join(&s.dir, "many");
+    let rtt = Duration::from_millis(50);
+    let far = Far::new(OPENSSH, rtt / 2).await;
     let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
-    let started = Instant::now();
-    let all = remote.list(&join(&s.dir, "many")).await.unwrap();
-    assert_eq!(all.len(), 300);
-    measured(&format!("300 links at 50 ms: {:?}", started.elapsed()));
+    let mut there = BTreeMap::new();
+    let mut listed = None;
+    let work = Work::default();
+    let whole = remote.list_batches(&many, &work, |batch| {
+        let (entries, links) = match batch {
+            Batch::Entries(entries) => (entries, false),
+            Batch::Links(links) => (links, true),
+        };
+        for e in entries {
+            assert!(links || (e.link_target.is_none() && !e.link_dir));
+            let before = there.insert(e.name.clone(), e);
+            assert_eq!(before.is_some(), links);
+        }
+        if links {
+            assert_eq!(there.len(), 300, "all the names before any link");
+        } else {
+            listed = Some(Instant::now());
+        }
+        true
+    });
+    whole.await.unwrap();
+    let took = listed.unwrap().elapsed();
+    measured(&format!("300 links at 50 ms, followed: {took:?}"));
+    let as_before = rtt * 2 * 300 / 16;
+    assert!(took < as_before / 2, "{took:?}, it was {as_before:?}");
+    assert_eq!(there["file7"].link_target.as_deref(), Some("../a"));
+    assert_eq!((there["file7"].size, there["file7"].link_dir), (4, false));
+    assert!(there["dir7"].link_dir && !there["broken7"].link_dir);
+    let mut list = s.remote.list(&many).await.unwrap();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    assert_eq!(there.into_values().collect::<Vec<_>>(), list);
     s.done().await;
 }
 
