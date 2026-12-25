@@ -958,6 +958,7 @@ impl From<Error> for Fault {
 impl Fault {
     /// From reading what is copied.
     fn source(e: Error) -> Self {
+        let e = e.of_listed();
         if e.is_of_one() {
             Self::Item(e)
         } else {
@@ -1249,7 +1250,7 @@ async fn expand(
             let top = remote
                 .stat(&req.source)
                 .await?
-                .ok_or_else(|| Error::NotFound(req.source.clone()))?;
+                .ok_or_else(|| Error::NotFound(req.source.clone()).of_listed())?;
             let mut items = vec![item(String::new(), &top)];
             let mut left_out = Vec::new();
             if top.kind == Kind::Dir {
@@ -1970,6 +1971,7 @@ mod tests {
     fn entry(modified: Option<i64>) -> Entry {
         Entry {
             name: "x".into(),
+            garbled: false,
             kind: Kind::File,
             link_dir: false,
             link_target: None,

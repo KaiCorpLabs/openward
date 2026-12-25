@@ -17,7 +17,9 @@ pub fn list(dir: &Path) -> Result<Vec<Entry>> {
     for item in std::fs::read_dir(dir).map_err(err(dir))? {
         let Ok(item) = item else { continue };
         let Ok(meta) = item.metadata() else { continue };
-        let mut e = Entry::local(item.file_name().to_string_lossy().into_owned(), &meta);
+        let name = item.file_name();
+        let mut e = Entry::local(name.to_string_lossy().into_owned(), &meta);
+        e.garbled = name.to_str().is_none();
         if e.kind == Kind::Link {
             let path = item.path();
             e.link_target = std::fs::read_link(&path)
@@ -382,6 +384,29 @@ mod tests {
         );
         remove(&root.join("a")).unwrap();
         assert!(stat(&root.join("a")).unwrap().is_none());
+    }
+
+    /// Not on a Mac: its disks take only text.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_name_that_is_not_text_is_marked() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().unwrap();
+        let latin1 = std::ffi::OsStr::from_bytes(b"caf\xe9");
+        std::fs::write(dir.path().join(latin1), b"").unwrap();
+        // This one is: it is what it says.
+        std::fs::write(dir.path().join("\u{fffd}"), b"").unwrap();
+        let mut seen: Vec<_> = (list(dir.path()).unwrap().into_iter())
+            .map(|e| (e.name, e.garbled))
+            .collect();
+        seen.sort();
+        assert_eq!(
+            seen,
+            [
+                ("caf\u{fffd}".to_owned(), true),
+                ("\u{fffd}".to_owned(), false)
+            ]
+        );
     }
 
     #[cfg(unix)]

@@ -565,6 +565,7 @@ fn entry(name: String, meta: &Metadata) -> Entry {
     let mode = None;
     Entry {
         name,
+        garbled: false,
         kind,
         link_dir: false,
         link_target: None,

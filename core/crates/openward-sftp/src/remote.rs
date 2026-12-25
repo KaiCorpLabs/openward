@@ -621,7 +621,7 @@ impl Remote {
                         join(dir, &rel)
                     };
                     let entries = self.walk_one(&abs).await;
-                    (rel, entries)
+                    (rel, entries.map_err(Error::of_listed))
                 });
             }
             let Some((rel, entries)) = listing.next().await else {
@@ -687,7 +687,7 @@ impl Remote {
                 return Err(e);
             }
             entries.swap_remove(i);
-            left_out.push(e);
+            left_out.push(e.of_listed());
         }
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         Ok((entries, left_out))

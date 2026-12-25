@@ -1653,6 +1653,64 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
     }
 }
 
+/// A name that is not text (of an old system, in Latin-1) cannot be asked
+/// for: it is marked in the listing, and the rest of its folder is copied.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn names_that_are_not_text_are_left_out_both_ways() {
+    use std::os::unix::ffi::OsStrExt;
+    let fx = servers!();
+    for port in ALL {
+        let s = server(&fx, port, "not-text").await;
+        s.sh(
+            "mkdir far && cd far && printf ok > ok && printf no > \"$(printf 'caf\\351')\" \
+             && mkdir \"$(printf 'dir\\351')\" && printf in > \"$(printf 'dir\\351')/in\" \
+             && ln -s ok \"$(printf 'link\\351')\"",
+        )
+        .await;
+        let far = join(&s.dir, "far");
+        let mut list: Vec<_> = (s.remote.list(&far).await.unwrap().into_iter())
+            .map(|e| (e.name, e.garbled))
+            .collect();
+        list.sort();
+        let garbled = |name: &str| (format!("{name}\u{fffd}"), true);
+        let mut names = ["caf", "dir", "link"].map(garbled).to_vec();
+        names.push(("ok".into(), false));
+        assert_eq!(list, names, "port {port}");
+        let (t, l) = (transfers(), link(&s.remote));
+        let back = tempfile::tempdir().unwrap();
+        let replace = OnConflict::Replace;
+        let down = Direction::Download;
+        let done = copy(&t, &l, down, &far, path_str(back.path()), replace).await;
+        assert_eq!(done.state, JobState::Done, "port {port}: {:?}", done.error);
+        assert_eq!(
+            left_out(&done, &far),
+            ["name caf\u{fffd}", "name dir\u{fffd}", "name link\u{fffd}"],
+            "port {port}"
+        );
+        assert_eq!(done.files_done, 1);
+        // By itself, its name is what is wrong: it is there.
+        let alone = join(&far, "caf\u{fffd}");
+        let failed = copy(&t, &l, down, &alone, path_str(back.path()), replace).await;
+        assert_eq!(
+            (failed.state, failed.error),
+            (JobState::Failed, Some(Error::BadName(alone)))
+        );
+
+        let tree = back.path().join("near");
+        std::fs::create_dir(&tree).unwrap();
+        std::fs::write(tree.join("ok"), b"ok").unwrap();
+        std::fs::write(tree.join(std::ffi::OsStr::from_bytes(b"caf\xe9")), b"no").unwrap();
+        let up = Direction::Upload;
+        let done = copy(&t, &l, up, path_str(&tree), &s.dir, replace).await;
+        assert_eq!(done.state, JobState::Done, "port {port}: {:?}", done.error);
+        assert_eq!(left_out(&done, &path_str(&tree)), ["name caf\u{fffd}"]);
+        assert_eq!(done.files_done, 1);
+        assert_eq!(s.cat("near/ok").await, b"ok");
+        s.done().await;
+    }
+}
+
 /// A file whose name is as long as a name can be, by itself.
 #[cfg(unix)]
 #[tokio::test]

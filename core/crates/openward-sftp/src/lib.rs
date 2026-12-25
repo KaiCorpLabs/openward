@@ -153,6 +153,18 @@ impl Error {
         self
     }
 
+    /// The same, of something with a name a server gave. A name that is not
+    /// text comes with `U+FFFD` in the place of what is not: what is not
+    /// found by it is there, under a name that cannot be asked for.
+    pub(crate) fn of_listed(self) -> Self {
+        match self {
+            Self::NotFound(p) | Self::Broken(p) if p.contains(char::REPLACEMENT_CHARACTER) => {
+                Self::BadName(p)
+            }
+            e => e,
+        }
+    }
+
     /// From a local file system error about `path`.
     pub(crate) fn local(path: &std::path::Path, e: &std::io::Error) -> Self {
         use std::io::ErrorKind as K;
@@ -253,6 +265,17 @@ mod tests {
         for bad in ["", ".", "..", "../../.zshrc", "a/b", "/etc", "a\0b"] {
             assert!(!is_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn what_is_not_found_by_a_name_that_is_not_text() {
+        for lost in [Error::NotFound, Error::Broken] {
+            let bad = Error::BadName("/a/caf\u{fffd}".into());
+            assert_eq!(lost("/a/caf\u{fffd}".into()).of_listed(), bad);
+            assert_eq!(lost("/a/café".into()).of_listed(), lost("/a/café".into()));
+        }
+        let denied = Error::Denied("/a/caf\u{fffd}".into());
+        assert_eq!(denied.clone().of_listed(), denied);
     }
 
     /// What a disk has against writing on it is said, with the file.
