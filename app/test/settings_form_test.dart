@@ -210,7 +210,7 @@ void main() {
     expect(f.validate(l), isNull);
     expect(f.toSpec().env, banner);
     f.env.text = '${f.env.text} ';
-    expect(f.validate(l), (field: 'env', text: l.envVarsInvalid));
+    expect(f.validate(l), (field: 'env', text: l.envVarSpills('BANNER')));
     f.drop('env');
     expect(f.validate(l), isNull);
     expect(f.toSpec().env, isNull);
