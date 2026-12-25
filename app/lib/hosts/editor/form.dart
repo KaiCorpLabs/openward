@@ -41,21 +41,22 @@ List<EnvVar>? parseEnv(String text) {
   ];
 }
 
-/// A line break of any kind as `\n`: a file may have the others.
-String _lines(String text) => text.replaceAll(RegExp(r'\r\n?'), '\n');
-
-/// Whether `v`, whose value has a line break in it, is still in `text`: its
-/// name, and under it the rest of the value. Read as text, each line of it
-/// would be another variable, or none.
-bool _spills(EnvVar v, String text) {
-  final value = _lines(v.value);
-  final at = value.indexOf('\n');
-  return at >= 0 &&
-      RegExp(
-        '^[ \\t]*${RegExp.escape(v.name)}[ \\t]*='
-        '[^\\n]*${RegExp.escape(value.substring(at))}\$',
-        multiLine: true,
-      ).hasMatch(_lines(text));
+/// Whether anything of `v`, whose value has a line break in it, is left in
+/// `text`: the line with its name, or any of those under it. Read as text,
+/// each would be another variable, or none. A line that is also another of
+/// `vars` is that one's.
+bool _spills(EnvVar v, List<EnvVar> vars, String text) {
+  if (!v.value.contains(RegExp(r'[\r\n]'))) return false;
+  final left = LineSplitter.split(text).toList();
+  for (final other in vars) {
+    if (identical(other, v)) continue;
+    LineSplitter.split(envText([other])).forEach(left.remove);
+  }
+  final under = LineSplitter.split(envText([v]))
+      .skip(1)
+      .where((line) => line.trim().isNotEmpty);
+  final name = RegExp('^\\s*${RegExp.escape(v.name)}\\s*=');
+  return left.any((line) => name.hasMatch(line) || under.contains(line));
 }
 
 /// What stops an editor from saving, and the field it is on.
@@ -569,7 +570,7 @@ class SettingsForm extends ChangeNotifier {
 
   /// The first of those there were that the text, edited, would break up.
   EnvVar? get _spilled =>
-      _envFrom?.where((v) => _spills(v, env.text)).firstOrNull;
+      _envFrom?.where((v) => _spills(v, _envFrom!, env.text)).firstOrNull;
 
   /// As it is saved. What is wrong and has no row to put it right in (see
   /// [validate]) stays as it was: a port that is not one is not «inherit».
