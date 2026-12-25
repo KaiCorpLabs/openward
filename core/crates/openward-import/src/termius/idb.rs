@@ -491,6 +491,114 @@ mod tests {
         assert!(read(hostile.path()).is_err());
     }
 
+    /// What someone with `n` servers has in Termius when each has a login
+    /// of its own, linked through the join table: the fields Termius
+    /// keeps, `content` included.
+    fn inventory(n: i64) -> tempfile::TempDir {
+        use super::super::fixture::{Records, enc, object, reference, stored, text, write};
+        let table = |record: &dyn Fn(i64) -> Vec<(&'static str, Value)>| -> Records {
+            (1..=n)
+                .map(|i| {
+                    let mut fields = record(i);
+                    fields.extend([
+                        ("id", Value::Int(i)),
+                        ("local_id", Value::Int(i)),
+                        ("status", text("synchronized")),
+                        ("updated_at", text("2026-10-01T10:00:00")),
+                        ("encrypted_with", Value::Null),
+                    ]);
+                    (i, stored(&object(fields)))
+                })
+                .collect()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            &[
+                (
+                    "hosts",
+                    table(&|i| {
+                        let address = format!("server-{i}.example.com");
+                        vec![
+                            ("label", enc(&format!("server-{i}"))),
+                            ("address", enc(&address)),
+                            ("group", Value::Null),
+                            ("ssh_config", reference(i)),
+                            ("telnet_config", Value::Null),
+                            ("content", enc(&format!(r#"{{"address": "{address}"}}"#))),
+                        ]
+                    }),
+                ),
+                (
+                    "ssh_configs",
+                    table(&|_| {
+                        vec![
+                            ("port", Value::Int(2200)),
+                            ("identity", Value::Null),
+                            ("proxycommand", Value::Null),
+                            ("startup_snippet", Value::Null),
+                            ("use_mosh", Value::Bool(false)),
+                            ("agent_forwarding", Value::Bool(false)),
+                            ("strict_host_key_check", Value::Bool(false)),
+                            ("keep_alive_packages", Value::Null),
+                            ("env_variables", enc("{}")),
+                            ("content", enc(r#"{"port": 2200}"#)),
+                        ]
+                    }),
+                ),
+                (
+                    "ssh_identities",
+                    table(&|i| {
+                        let user = format!("user-{i}");
+                        vec![
+                            ("label", enc("")),
+                            ("username", enc(&user)),
+                            ("password", enc("")),
+                            ("is_visible", Value::Bool(false)),
+                            ("ssh_key", Value::Null),
+                            ("content", enc(&format!(r#"{{"username": "{user}"}}"#))),
+                        ]
+                    }),
+                ),
+                (
+                    "ssh_config_identities",
+                    table(&|i| vec![("ssh_config", reference(i)), ("identity", reference(i))]),
+                ),
+            ],
+        );
+        dir
+    }
+
+    /// DT-117: what importing 1,000 and 2,000 servers takes. It grows with
+    /// them, and leaves room in the budget.
+    #[test]
+    fn a_big_inventory_fits_its_budget() {
+        let key = super::super::fixture::KEY;
+        let mut said = String::new();
+        let mut used = |n: i64| {
+            let dir = inventory(n);
+            let mut budget = Budget::limited(usize::MAX, usize::MAX, 4096);
+            let db = read_with_budget(dir.path(), &mut budget).unwrap();
+            let read = budget.spent();
+            let b = super::super::model::bundle_with_budget(&db, &key, &budget).unwrap();
+            let all = budget.spent();
+            assert_eq!(b.hosts.len(), n as usize);
+            for h in &b.hosts {
+                let i = h.label.strip_prefix("server-").unwrap();
+                assert_eq!(h.settings.user, Some(format!("user-{i}")));
+            }
+            said.push_str(&format!(
+                "{n} servers: {read:?} bytes and work to read, {all:?} in all\n"
+            ));
+            all
+        };
+        let (thousand, two) = (used(1000), used(2000));
+        let limits = Budget::default().limits();
+        said.push_str(&format!("of {limits:?}"));
+        assert!(two.1 * 2 < thousand.1 * 5, "{said}");
+        assert!(two.0 * 2 <= limits.0 && two.1 * 2 <= limits.1, "{said}");
+    }
+
     #[test]
     fn a_shared_config_is_charged_for_every_output_host() {
         fn database(hosts: usize) -> Idb {

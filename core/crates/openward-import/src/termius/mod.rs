@@ -11,6 +11,8 @@
 
 mod budget;
 pub mod crypto;
+#[cfg(test)]
+mod fixture;
 pub mod idb;
 pub mod keychain;
 pub mod leveldb;
