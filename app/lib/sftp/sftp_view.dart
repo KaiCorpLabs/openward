@@ -607,7 +607,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     }
   }
 
+  /// With no folder on view there is nowhere to make one.
   Future<void> _newFolder(String dir) async {
+    if (dir.isEmpty) return;
     final l = context.l10n;
     final name = await askName(context, title: l.newFolder, action: l.create);
     if (name == null) return;
@@ -1072,7 +1074,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         item(
           l.newFolder,
           keys('⌘⇧N', '${l.ctrlShiftPrefix}N'),
-          () => _newFolder(dir),
+          dir.isEmpty ? null : () => _newFolder(dir),
         ),
         // On a phone, the way to type one.
         item(
