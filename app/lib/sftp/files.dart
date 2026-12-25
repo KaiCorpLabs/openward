@@ -149,9 +149,10 @@ class RemoteFileSystem implements FileSystem {
               },
             );
       },
+      // Nobody waits for it: the end of the listing would wait too.
       onCancel: () {
         work.cancel();
-        return from?.cancel();
+        unawaited(from?.cancel());
       },
     );
     return parts.stream;
