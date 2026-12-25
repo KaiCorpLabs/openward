@@ -185,6 +185,17 @@ struct Far {
 
 impl Far {
     async fn new(to: u16, delay: Duration) -> Self {
+        Self::through(to, delay, None).await
+    }
+
+    /// One that also lets only `rate` bytes a second through each way. Little
+    /// of what does not fit waits here: it does in whoever sends it, as
+    /// behind a narrow line.
+    async fn slow(to: u16, delay: Duration, rate: u32) -> Self {
+        Self::through(to, delay, Some(rate)).await
+    }
+
+    async fn through(to: u16, delay: Duration, rate: Option<u32>) -> Self {
         let listener = tokio::net::TcpListener::bind((HOST, 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let pipes = Arc::new(Mutex::new(Vec::new()));
@@ -198,8 +209,12 @@ impl Far {
                 let (near_read, near_write) = near.into_split();
                 let (far_read, far_write) = far.into_split();
                 let mut pipes = held.lock().unwrap();
-                pipes.extend(late(near_read, far_write, delay));
-                pipes.extend(late(far_read, near_write, delay));
+                for (from, to) in [(near_read, far_write), (far_read, near_write)] {
+                    pipes.extend(match rate {
+                        Some(rate) => narrow(from, to, delay, rate),
+                        None => late(from, to, delay),
+                    });
+                }
             }
         });
         Self { port, pipes }
@@ -249,6 +264,44 @@ fn late(mut from: OwnedReadHalf, mut to: OwnedWriteHalf, delay: Duration) -> [Ab
         }
     });
     [write.abort_handle(), read.abort_handle()]
+}
+
+/// [`late`], and no more than `rate` bytes a second.
+fn narrow(
+    mut from: OwnedReadHalf,
+    mut to: OwnedWriteHalf,
+    delay: Duration,
+    rate: u32,
+) -> [AbortHandle; 2] {
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<(tokio::time::Instant, Vec<u8>)>(8);
+    let write = tokio::spawn(async move {
+        let mut free = tokio::time::Instant::now();
+        while let Some((at, data)) = rx.recv().await {
+            free = free.max(at + delay);
+            tokio::time::sleep_until(free).await;
+            free += Duration::from_secs_f64(data.len() as f64 / f64::from(rate));
+            if to.write_all(&data).await.is_err() {
+                break;
+            }
+        }
+    });
+    let read = tokio::spawn(async move {
+        let mut buf = vec![0u8; 16 << 10];
+        while let Ok(n @ 1..) = from.read(&mut buf).await {
+            let sent = (tokio::time::Instant::now(), buf[..n].to_vec());
+            if tx.send(sent).await.is_err() {
+                break;
+            }
+        }
+    });
+    [write.abort_handle(), read.abort_handle()]
+}
+
+/// Says a number the documents quote, so that the run's log has it: of a test
+/// that passes, what `println` writes is not shown.
+fn measured(what: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "measured: {what}");
 }
 
 /// The SFTP requests sent on a stream, by type.
@@ -3496,5 +3549,204 @@ async fn measure_many_small_files_far_away() {
         down_time.as_secs_f64(),
         requests(&down_sent, n)
     );
+    s.done().await;
+}
+
+/// How long a folder of 50,000 files takes to show, 20 ms there and back.
+#[tokio::test]
+async fn measure_a_huge_folder() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "huge").await;
+    s.sh("mkdir huge && cd huge && seq 1 50000 | xargs touch")
+        .await;
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let sent = Sent::default();
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    sent.take();
+    let started = Instant::now();
+    let all = remote.list(&join(&s.dir, "huge")).await.unwrap();
+    measured(&format!(
+        "50,000 entries at 20 ms: first rows and all in {:?}, {}",
+        started.elapsed(),
+        requests(&sent.take(), all.len())
+    ));
+    assert_eq!(all.len(), 50_000);
+    s.sh("rm -rf huge").await;
+    s.done().await;
+}
+
+/// How long the links of a folder keep it from showing.
+#[tokio::test]
+async fn measure_many_links() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "links-far").await;
+    s.sh("printf hola > a && mkdir many && for i in $(seq 1 300); do ln -s ../a many/l$i; done")
+        .await;
+    let far = Far::new(OPENSSH, Duration::from_millis(25)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let started = Instant::now();
+    let all = remote.list(&join(&s.dir, "many")).await.unwrap();
+    assert_eq!(all.len(), 300);
+    measured(&format!("300 links at 50 ms: {:?}", started.elapsed()));
+    s.done().await;
+}
+
+/// How long it takes to delete 250 files, and to change their modes.
+#[tokio::test]
+async fn measure_changing_many_files() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "changing").await;
+    s.sh("mkdir many && cd many && seq 1 250 | xargs touch")
+        .await;
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let sent = Sent::default();
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    let many = join(&s.dir, "many");
+    sent.take();
+    let started = Instant::now();
+    remote.chmod(&many, 0o700, true).await.unwrap();
+    measured(&format!(
+        "chmod of 250 files at 20 ms: {:?}, {}",
+        started.elapsed(),
+        requests(&sent.take(), 250)
+    ));
+    let started = Instant::now();
+    remote.remove(&many).await.unwrap();
+    measured(&format!(
+        "deleting 250 files at 20 ms: {:?}, {}",
+        started.elapsed(),
+        requests(&sent.take(), 250)
+    ));
+    s.done().await;
+}
+
+/// What it takes to copy 300 files chosen one by one, against the folder
+/// that holds them.
+#[tokio::test]
+async fn measure_a_selection_and_its_folder() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "selection").await;
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let sent = Sent::default();
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    let sources: Vec<String> = (0..300)
+        .map(|i| {
+            let path = tree.join(format!("f{i:04}.txt"));
+            std::fs::write(&path, pattern(100 + i * 7, i as u8)).unwrap();
+            path_str(&path)
+        })
+        .collect();
+    let (t, l) = (transfers(), link(&remote));
+    sent.take();
+    let started = Instant::now();
+    let folder = copy(
+        &t,
+        &l,
+        Direction::Upload,
+        path_str(&tree),
+        &s.dir,
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(folder.state, JobState::Done, "{:?}", folder.error);
+    measured(&format!(
+        "300 files at 20 ms, as a folder: {:?}, {}",
+        started.elapsed(),
+        requests(&sent.take(), 300)
+    ));
+    s.sh("mkdir flat").await;
+    let flat = join(&s.dir, "flat");
+    let started = Instant::now();
+    let found = openward_sftp::conflicts(&remote, Direction::Upload, &sources, &flat).await;
+    assert!(found.unwrap().is_empty());
+    measured(&format!(
+        "300 files at 20 ms, asking what is there: {:?}, {}",
+        started.elapsed(),
+        requests(&sent.take(), 300)
+    ));
+    let started = Instant::now();
+    let ids: Vec<u64> = sources
+        .iter()
+        .map(|source| {
+            t.add(
+                Arc::clone(&l),
+                Request {
+                    direction: Direction::Upload,
+                    source: source.clone(),
+                    dest_dir: flat.clone(),
+                    on_conflict: OnConflict::Replace,
+                },
+            )
+        })
+        .collect();
+    for id in ids {
+        assert_eq!(t.wait(id).await.unwrap().state, JobState::Done);
+    }
+    measured(&format!(
+        "300 files at 20 ms, one by one: {:?}, {}",
+        started.elapsed(),
+        requests(&sent.take(), 300)
+    ));
+    s.done().await;
+}
+
+/// How long listing a small folder takes while something big is copied over
+/// a line of 4 MiB/s: on the channel of the copy, and on another of the same
+/// connection.
+#[tokio::test]
+async fn measure_browsing_behind_a_big_copy() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "behind").await;
+    s.sh("mkdir small && touch small/a small/b && truncate -s 96M there.bin")
+        .await;
+    let small = join(&s.dir, "small");
+    let local = tempfile::tempdir().unwrap();
+    let here = local.path().join("here.bin");
+    (std::fs::File::create(&here).unwrap())
+        .set_len(96 << 20)
+        .unwrap();
+    let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+    let (ssh, shared) = far.remote(&fx, &Sent::default()).await;
+    let apart = Remote::open(ssh.sftp().await.unwrap()).await.unwrap();
+    let (t, l) = (transfers(), link(&shared));
+    let listing = async |remote: &Remote| {
+        let started = Instant::now();
+        assert_eq!(remote.list(&small).await.unwrap().len(), 2);
+        started.elapsed()
+    };
+    measured(&format!(
+        "listing, nothing else: {:?}",
+        listing(&shared).await
+    ));
+    for (direction, source, dest_dir) in [
+        (Direction::Upload, path_str(&here), s.dir.clone()),
+        (
+            Direction::Download,
+            join(&s.dir, "there.bin"),
+            path_str(local.path()),
+        ),
+    ] {
+        let id = t.add(
+            Arc::clone(&l),
+            Request {
+                direction,
+                source,
+                dest_dir,
+                on_conflict: OnConflict::Replace,
+            },
+        );
+        // Until the copy has as much under way as it will have.
+        until_bytes(&t, id, 12 << 20).await;
+        let other = listing(&apart).await;
+        let same = listing(&shared).await;
+        measured(&format!(
+            "listing behind {direction:?}: {same:?} on its channel, {other:?} on another"
+        ));
+        assert_eq!(view(&t, id).state, JobState::Running);
+        t.cancel(id);
+    }
     s.done().await;
 }
