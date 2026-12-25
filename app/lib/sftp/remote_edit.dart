@@ -344,9 +344,11 @@ class RemoteEdits extends ChangeNotifier {
       id = app.transfer(
         browser: browser,
         direction: direction,
-        source: source,
+        sources: [
+          TransferSource(path: source, onConflict: ConflictChoice.replace),
+        ],
         destDir: destDir,
-        onConflict: ConflictChoice.replace,
+        interactive: true,
       );
       // It locked right then, and nothing was queued.
     } while (id == BigInt.zero && !vaultOpen(app));

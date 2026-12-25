@@ -13,6 +13,9 @@ export 'files.dart';
 /// is not copied. `null` cancels the whole copy.
 typedef ConflictAnswer = Map<String, ConflictChoice>?;
 
+/// What was there already, and what to do about it.
+typedef _Answered = (List<ConflictView>, ConflictAnswer);
+
 /// The answer about a source that exists there, `choice`, copies nothing.
 bool leavesOut(ConflictChoice? choice) =>
     choice == null || choice == ConflictChoice.skip;
@@ -91,48 +94,72 @@ class SftpController extends ConnectionController {
     }
   }
 
+  /// What a copy would find there is being looked into, or asked about.
+  /// Until that is known another one does not begin: it would be the same
+  /// one, asked for again, as nothing showed yet.
+  bool get checking =>
+      local.doing(FileTaskKind.checking) || remote.doing(FileTaskKind.checking);
+
   /// Copies `sources` (paths on the `from` side) into `destDir` on the
-  /// other. Those that already exist there are asked about with `ask`.
-  /// Returns how many copies were queued.
+  /// other, all in one transfer. Those that already exist there are asked
+  /// about with `ask`. Returns how many of them were queued: none if this is
+  /// [checking] another copy, or is stopped or closed before it knows.
   Future<int> copy(
     Side from,
     List<String> sources,
     String destDir, {
     required Future<ConflictAnswer> Function(List<ConflictView>) ask,
   }) async {
-    if (sources.isEmpty) return 0;
+    if (sources.isEmpty || checking || isDisposed) return 0;
     final direction = from == Side.local
         ? TransferDirection.upload
         : TransferDirection.download;
-    final conflicts = await browser.conflicts(
+    final task = FileTask(FileTaskKind.checking, sources.length);
+    final List<TransferSource> going;
+    try {
+      final looking = pane(from).during<_Answered>(task, () async {
+        final conflicts = await task.follow(
+          browser,
+          (work) => browser.conflicts(
+            direction: direction,
+            sources: sources,
+            destDir: destDir,
+            work: work,
+          ),
+        );
+        // The rest is up to whoever is asked.
+        task.end();
+        final nothing = conflicts.isEmpty || task.cancelled;
+        return (conflicts, nothing ? const {} : await ask(conflicts));
+      });
+      // Both sides copy, and neither can now.
+      notify();
+      final (conflicts, choices) = await looking;
+      if (choices == null || task.cancelled || isDisposed) return 0;
+      final asked = {for (final c in conflicts) c.source};
+      going = [
+        for (final s in sources)
+          // Nor a transfer that would say «done» having copied nothing. What
+          // was not there was not asked about, and the core is told so.
+          if (!asked.contains(s) || !leavesOut(choices[s]))
+            TransferSource(path: s, onConflict: choices[s]),
+      ];
+    } finally {
+      notify();
+    }
+    if (going.isEmpty) return 0;
+    final id = app.transfer(
+      browser: browser,
       direction: direction,
-      sources: sources,
+      sources: going,
       destDir: destDir,
+      interactive: false,
     );
-    var choices = <String, ConflictChoice>{};
-    if (conflicts.isNotEmpty) {
-      final answer = await ask(conflicts);
-      if (answer == null) return 0;
-      choices = answer;
-    }
-    final asked = {for (final c in conflicts) c.source};
-    var queued = 0;
-    for (final s in sources) {
-      final choice = choices[s];
-      // Nor a job that would say «done» having copied nothing.
-      if (asked.contains(s) && leavesOut(choice)) continue;
-      final id = app.transfer(
-        browser: browser,
-        direction: direction,
-        source: s,
-        destDir: destDir,
-        onConflict: choice ?? ConflictChoice.replace,
-      );
-      _mine[id] = (from == Side.local ? Side.remote : Side.local, destDir);
-      queued++;
-    }
+    // It locked right then, and nothing was queued.
+    if (id == BigInt.zero) return 0;
+    _mine[id] = (from == Side.local ? Side.remote : Side.local, destDir);
     queue.poke();
-    return queued;
+    return going.length;
   }
 
   /// Shows what copies brought, if their folder is on view: when one
@@ -165,10 +192,11 @@ class SftpController extends ConnectionController {
   void dispose() {
     queue.removeListener(_onQueue);
     edits.dispose();
-    browser.close();
-    browser.dispose();
+    // What they were asking for stops first.
     local.dispose();
     remote.dispose();
+    browser.close();
+    browser.dispose();
     super.dispose();
   }
 }

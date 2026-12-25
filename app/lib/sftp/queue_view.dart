@@ -40,6 +40,10 @@ String queueSummary(AppLocalizations l, List<TransferView> jobs) {
   return parts.join(' · ');
 }
 
+/// What a job copies: the file or folder, or the first of those chosen.
+String jobName(AppLocalizations l, TransferView j) =>
+    j.sources > 1 ? l.jobManyNames(j.shownName, j.sources - 1) : j.shownName;
+
 /// What a job is doing, in a line.
 String jobStatus(AppLocalizations l, TransferView j) {
   String size(int n) => formatSize(l, n);
@@ -119,7 +123,7 @@ bool _hasMore(TransferView j) =>
 /// know of what it copied.
 Future<void> showUncopied(BuildContext context, TransferView j) {
   final l = context.l10n;
-  final name = visibleName(j.name);
+  final name = jobName(l, j);
   final more = j.uncopied - j.uncopiedWhy.length;
   final leftOut = [
     for (final why in j.uncopiedWhy) fileErrorText(l, why),
@@ -308,7 +312,7 @@ class _QueueStrip extends StatelessWidget {
     final now = running == null
         ? null
         : Text(
-            '${running.shownName} · ${jobStatus(l, running)}',
+            '${jobName(l, running)} · ${jobStatus(l, running)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: monoStyle(context, color: c.textMuted),
@@ -553,7 +557,7 @@ class _JobRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          j.shownName,
+          jobName(l, j),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w500),
