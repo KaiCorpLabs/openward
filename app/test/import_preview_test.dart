@@ -1,5 +1,6 @@
 // The preview of an import: with an inventory as big as they get, what it
-// builds and what a click costs (UI-120).
+// builds and what a click costs (UI-120), and what it says will not come as
+// it was (UI-136).
 
 import 'dart:async';
 
@@ -43,7 +44,17 @@ List<ProgramItem> _inventory(int hosts) => [
   for (var h = 0; h < hosts; h++) _host('web-$h', parent: 'g-sede-${h % 100}'),
 ];
 
-ProgramPreview _preview(List<ProgramItem> items) => ProgramPreview(
+ProgramWarning _mosh(String? item, [String? subject]) => ProgramWarning(
+  item: item,
+  subject: subject ?? item,
+  kind: ProgramWarningKind.mosh,
+  detail: '',
+);
+
+ProgramPreview _preview(
+  List<ProgramItem> items, [
+  List<ProgramWarning> warnings = const [],
+]) => ProgramPreview(
   program: ProgramKind.termius,
   items: items,
   identities: 0,
@@ -52,7 +63,7 @@ ProgramPreview _preview(List<ProgramItem> items) => ProgramPreview(
   newSnippets: 0,
   newKnownHosts: 0,
   keys: const [],
-  warnings: const [],
+  warnings: warnings,
   passwords: 0,
   passphrases: 0,
 );
@@ -195,6 +206,76 @@ void main() {
       es.cancel,
       es.importN(2),
     ]);
+  });
+
+  testWidgets('it says what will not come as it was, of what is picked', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      _preview(
+        [
+          _group('prod'),
+          _host('web', parent: 'g-prod'),
+          _host('db'),
+          _host('api'),
+        ],
+        [
+          _mosh('h-web', 'web'),
+          _mosh('h-db', 'db'),
+          _mosh('g-prod', 'prod'),
+          _mosh('h-gone', 'gone'),
+          const ProgramWarning(kind: ProgramWarningKind.shared, detail: '2'),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder line(String text) => find.text('• $text');
+    expect(find.text(es.previewWarnings(1)), findsNWidgets(3));
+    for (final who in ['web', 'db', 'prod', 'gone']) {
+      expect(line(es.warnMosh(who)), findsOneWidget, reason: who);
+    }
+    expect(line(es.warnShared(2)), findsOneWidget);
+    expect(find.byKey(const ValueKey('import.changes.all')), findsNothing);
+    // Above what it is about.
+    expect(
+      tester.getTopLeft(line(es.warnShared(2))).dy,
+      lessThan(tester.getTopLeft(box(es.selectAll)).dy),
+    );
+
+    // Without web nothing goes in its group.
+    await tester.tap(box('web'));
+    await tester.pumpAndSettle();
+    expect(line(es.warnMosh('web')), findsNothing);
+    expect(line(es.warnMosh('prod')), findsNothing);
+    expect(line(es.warnMosh('db')), findsOneWidget);
+    // What is not here to be left out is said whatever is picked.
+    await tester.tap(box(es.selectAll));
+    await tester.pumpAndSettle();
+    await tester.tap(box(es.selectAll));
+    await tester.pumpAndSettle();
+    expect(line(es.warnMosh('db')), findsNothing);
+    expect(line(es.warnMosh('gone')), findsOneWidget);
+    expect(line(es.warnShared(2)), findsOneWidget);
+  });
+
+  testWidgets('many warnings are a few, and all of them if asked', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      _preview(
+        [for (var h = 0; h < 7; h++) _host('web-$h')],
+        [for (var h = 0; h < 7; h++) _mosh('h-web-$h', 'web-$h')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('• ${es.warnMosh('web-4')}'), findsOneWidget);
+    expect(find.text('• ${es.warnMosh('web-5')}'), findsNothing);
+    await tester.tap(find.text(es.previewShowAll(7)));
+    await tester.pumpAndSettle();
+    expect(find.text('• ${es.warnMosh('web-6')}'), findsOneWidget);
+    expect(find.text(es.previewShowAll(7)), findsNothing);
   });
 
   /// Said, not required: how long it takes depends on who runs it.

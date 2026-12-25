@@ -35,6 +35,9 @@ Future<ProgramChoice?> showProgramPreview(
   return choice;
 }
 
+/// The warnings on show before asking for all of them.
+const _firstChanges = 5;
+
 class _Preview extends StatefulWidget {
   const _Preview({required this.preview, required this.onImport});
 
@@ -49,7 +52,7 @@ class _PreviewState extends State<_Preview> {
   late final TextEditingController _group = TextEditingController(
     text: programName(widget.preview.program),
   );
-  late final PreviewTree _tree = PreviewTree(_p.items);
+  late final PreviewTree _tree = PreviewTree(_p.items, _p.warnings);
 
   /// The rows on show, by position in the tree.
   late List<int> _visible = _tree.visible(_closed);
@@ -57,6 +60,8 @@ class _PreviewState extends State<_Preview> {
   final Set<String> _knownHosts = {};
   final Set<String> _closed = {};
 
+  /// Every warning, and not just the first ones.
+  bool _allChanges = false;
   bool _importing = false;
   String? _error;
   Object? _cause;
@@ -202,6 +207,7 @@ class _PreviewState extends State<_Preview> {
             ],
           ),
         ),
+        ..._changes(context),
         _box(context, _visible.length + 1, (context, n) {
           if (n > 0) return _item(context, _visible[n - 1]);
           return _row(
@@ -292,6 +298,67 @@ class _PreviewState extends State<_Preview> {
     );
   }
 
+  /// What does not come as the other program had it, of what is picked: up
+  /// here, since nobody reads what is under two thousand hosts.
+  List<Widget> _changes(BuildContext context) {
+    final l = context.l10n;
+    final ow = context.ow;
+    final c = ow.colors;
+    final said = _tree.warningsNow;
+    if (said.isEmpty) return const [];
+    final shown = _allChanges || said.length <= _firstChanges
+        ? said.length
+        : _firstChanges;
+    final style = TextStyle(fontSize: OwText.small, color: c.text);
+    return [
+      DecoratedSliver(
+        key: const ValueKey('import.changes'),
+        decoration: BoxDecoration(
+          color: c.warnSoft,
+          border: Border.all(color: c.warnLine),
+          borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
+        ),
+        sliver: SliverPadding(
+          padding: const EdgeInsets.all(OwSpace.s6),
+          sliver: SliverList.builder(
+            itemCount: shown + (shown < said.length ? 2 : 1),
+            itemBuilder: (context, n) {
+              if (n == 0) {
+                return SectionLabel(
+                  l.previewChanges,
+                  trailing: '${said.length}',
+                );
+              }
+              if (n > shown) {
+                return Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    key: const ValueKey('import.changes.all'),
+                    onPressed: () => setState(() => _allChanges = true),
+                    child: Text(l.previewShowAll(said.length)),
+                  ),
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: OwSpace.s2),
+                child: Text.rich(
+                  // It quotes the other program's file.
+                  visibleText(
+                    '• ${warningText(l, said[n - 1])}',
+                    style: style,
+                    mark: style.copyWith(color: c.warn),
+                    lines: false,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+    ];
+  }
+
   Widget _known(BuildContext context, ProgramKnownHost k) {
     final c = context.ow.colors;
     return CheckboxListTile(
@@ -335,6 +402,7 @@ class _PreviewState extends State<_Preview> {
         onToggle: () => _toggle(i.id),
         trailing: '${row.hosts}',
         badges: [if (i.existing) l.alreadyImported],
+        warnings: _tree.warningsOf(n),
       );
     }
     return _row(
@@ -358,6 +426,7 @@ class _PreviewState extends State<_Preview> {
         if (i.tunnels > 0) l.bringsTunnels(i.tunnels),
         for (final t in i.tags) t,
       ],
+      warnings: _tree.warningsOf(n),
     );
   }
 
@@ -376,6 +445,7 @@ class _PreviewState extends State<_Preview> {
     VoidCallback? onToggle,
     String? trailing,
     List<String> badges = const [],
+    int warnings = 0,
   }) {
     final ow = context.ow;
     final c = ow.colors;
@@ -439,6 +509,11 @@ class _PreviewState extends State<_Preview> {
             ),
           ] else
             const Spacer(),
+          if (warnings > 0)
+            Padding(
+              padding: const EdgeInsets.only(left: OwSpace.s3),
+              child: Pill(l.previewWarnings(warnings), tone: PillTone.warm),
+            ),
           for (final b in badges)
             Padding(
               padding: const EdgeInsets.only(left: OwSpace.s3),
