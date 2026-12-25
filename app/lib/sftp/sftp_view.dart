@@ -652,8 +652,10 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     await _refreshAt(dir);
   }
 
-  /// The path of each to the clipboard, a line each; with none, `dir`.
+  /// The path of each to the clipboard, a line each; with none, `dir`. With
+  /// no folder on view there is none to copy: what was copied stays.
   void _copyPaths(List<FileEntry> entries, String dir) {
+    if (dir.isEmpty) return;
     final paths = entries.isEmpty
         ? [dir]
         : [for (final e in entries) _at(dir, e.name)];
@@ -869,10 +871,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         : k == LogicalKeyboardKey.keyL && cmdOnly) {
       return _typePath;
     }
-    // With Shift some layouts say another sign for the key of the dot.
+    // With Shift some layouts say another sign for the key of the dot. If it
+    // is the slash (a French one), the key asks for the shortcuts' sheet.
     final dot =
         k == LogicalKeyboardKey.period ||
-        event.physicalKey == PhysicalKeyboardKey.period;
+        event.physicalKey == PhysicalKeyboardKey.period &&
+            k != LogicalKeyboardKey.slash &&
+            event.character != '/';
     if (macShortcuts
         ? dot && cmdShift
         : k == LogicalKeyboardKey.keyH && cmdOnly) {
