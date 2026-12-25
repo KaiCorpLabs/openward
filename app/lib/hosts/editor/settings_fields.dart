@@ -73,7 +73,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   late bool _more =
       _advanced.any(widget.form.setHere.contains) ||
       _advanced.contains(widget.show) ||
-      _advanced.contains('agent_forward') && _forwardsAgent;
+      _rowForwardsAgent;
 
   /// The row of [SettingsFields.show], to bring it into view.
   final _shown = GlobalKey();
@@ -91,6 +91,13 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
         }
       });
     }
+  }
+
+  /// Moved to a group that has the agent forwarded, it says so at once.
+  @override
+  void didUpdateWidget(SettingsFields old) {
+    super.didUpdateWidget(old);
+    if (old.groupId != widget.groupId) _more = _more || _rowForwardsAgent;
   }
 
   @override
@@ -168,6 +175,10 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
           ? f.agentForward
           : _from.agentForward) ??
       false;
+
+  /// The same, where there is a row for it: not over Telnet, nor on a phone.
+  bool get _rowForwardsAgent =>
+      _advanced.contains('agent_forward') && _forwardsAgent;
 
   String _protocolName(AppLocalizations l, ProtocolKind p) => switch (p) {
     ProtocolKind.ssh => 'SSH',

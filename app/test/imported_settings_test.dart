@@ -29,13 +29,15 @@ class _Core extends LockCore {
     String? groupId,
     IdentityChoice? identity,
     required String identityId,
-  }) => InheritedView(
-    effective: fromGroup,
-    origins: [
-      for (final f in fields)
-        FieldOrigin(field: f, origin: OriginKind.group, groupId: 'prod'),
-    ],
-  );
+  }) => groupId == null
+      ? const InheritedView(effective: SettingsSpec(), origins: [])
+      : InheritedView(
+          effective: fromGroup,
+          origins: [
+            for (final f in fields)
+              FieldOrigin(field: f, origin: OriginKind.group, groupId: groupId),
+          ],
+        );
 }
 
 void main() {
@@ -48,6 +50,7 @@ void main() {
     SettingsSpec own, {
     SettingsSpec group = const SettingsSpec(),
     List<String> groupSets = const [],
+    ValueNotifier<String?>? groupId,
   }) async {
     // Tall enough for all of them.
     tester.view.physicalSize = const Size(1280, 4000);
@@ -55,6 +58,8 @@ void main() {
     addTearDown(tester.view.reset);
     final form = SettingsForm(own);
     addTearDown(form.dispose);
+    final inGroup = groupId ?? ValueNotifier('prod');
+    addTearDown(inGroup.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: fakeContainer(_Core(group, groupSets)),
@@ -65,12 +70,15 @@ void main() {
           locale: const Locale('es'),
           home: Scaffold(
             body: SingleChildScrollView(
-              child: SettingsFields(
-                form: form,
-                hosts: const [],
-                groupId: 'prod',
-                connectionTitle: 'Conexión',
-                system: const SizedBox(),
+              child: ValueListenableBuilder(
+                valueListenable: inGroup,
+                builder: (_, group, _) => SettingsFields(
+                  form: form,
+                  hosts: const [],
+                  groupId: group,
+                  connectionTitle: 'Conexión',
+                  system: const SizedBox(),
+                ),
               ),
             ),
           ),
@@ -125,6 +133,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(form.toSpec().agentForward, isFalse);
     expect(noteColor(tester), colors.textMuted);
+  });
+
+  testWidgets('moved to a group that forwards it, it says so', (tester) async {
+    final group = ValueNotifier<String?>(null);
+    await show(
+      tester,
+      const SettingsSpec(),
+      group: const SettingsSpec(agentForward: true),
+      groupSets: ['agent_forward'],
+      groupId: group,
+    );
+    expect(editor('agentForwardNote'), findsNothing, reason: 'folded');
+    group.value = 'prod';
+    await tester.pumpAndSettle();
+    expect(noteColor(tester), colors.warn);
   });
 
   testWidgets('without any of it, the rest stays folded', (tester) async {
