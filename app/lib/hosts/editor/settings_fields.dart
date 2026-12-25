@@ -68,12 +68,12 @@ class SettingsFields extends ConsumerStatefulWidget {
 }
 
 class _SettingsFieldsState extends ConsumerState<SettingsFields> {
+  /// Whether the agent was forwarded when it was last looked at.
+  late bool _forwarded;
+
   /// Open too when a group has the agent forwarded: what lets a server use
   /// the user's keys is not left folded.
-  late bool _more =
-      _advanced.any(widget.form.setHere.contains) ||
-      _advanced.contains(widget.show) ||
-      _rowForwardsAgent;
+  late bool _more;
 
   /// The row of [SettingsFields.show], to bring it into view.
   final _shown = GlobalKey();
@@ -81,6 +81,11 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   @override
   void initState() {
     super.initState();
+    _forwarded = _rowForwardsAgent;
+    _more =
+        _advanced.any(widget.form.setHere.contains) ||
+        _advanced.contains(widget.show) ||
+        _forwarded;
     widget.form.problem.addListener(_onProblem);
     widget.form.addListener(_onForm);
     if (widget.show != null) {
@@ -93,11 +98,18 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     }
   }
 
-  /// Moved to a group that has the agent forwarded, it says so at once.
   @override
   void didUpdateWidget(SettingsFields old) {
     super.didUpdateWidget(old);
-    if (old.groupId != widget.groupId) _more = _more || _rowForwardsAgent;
+    _unfold();
+  }
+
+  /// Moved to a group that has the agent forwarded, or reached by SSH from
+  /// now on, it says so at once; and only then, or it could not be folded.
+  void _unfold() {
+    final now = _rowForwardsAgent;
+    if (now && !_forwarded) _more = true;
+    _forwarded = now;
   }
 
   @override
@@ -107,7 +119,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     super.dispose();
   }
 
-  void _onForm() => setState(() {});
+  void _onForm() => setState(_unfold);
 
   /// A problem on a field: shown on it, «Advanced» opened if the field is
   /// under it, and the focus there.
