@@ -776,7 +776,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         if (waits()) _stopTyping();
       },
     );
-    if (!waits()) return;
+    if (!mounted || !waits()) return;
     switch (opened) {
       case Opened.listed:
         _stopTyping();

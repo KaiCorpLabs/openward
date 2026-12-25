@@ -40,7 +40,7 @@ import 'package:openward/src/rust/api/identities.dart';
 import 'package:openward/src/rust/api/local_data.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart'
-    show ConflictChoice, TransferDirection;
+    show ConflictChoice, TransferDirection, TransferSource;
 import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/hosts/hosts_page.dart';
 import 'package:openward/hosts/sidebar.dart';

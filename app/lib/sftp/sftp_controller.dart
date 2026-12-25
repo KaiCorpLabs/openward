@@ -129,8 +129,10 @@ class SftpController extends ConnectionController {
         );
         // The rest is up to whoever is asked.
         task.end();
-        final nothing = conflicts.isEmpty || task.cancelled;
-        return (conflicts, nothing ? const {} : await ask(conflicts));
+        if (conflicts.isEmpty || task.cancelled) {
+          return (conflicts, const <String, ConflictChoice>{});
+        }
+        return (conflicts, await ask(conflicts));
       });
       // Both sides copy, and neither can now.
       notify();
