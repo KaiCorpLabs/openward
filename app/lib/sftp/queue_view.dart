@@ -425,7 +425,8 @@ class QueuePanel extends StatelessWidget {
     final c = ow.colors;
     final l = context.l10n;
     final buttons = [
-      if (queue.moving > 0) _SmallButton(l.pauseAll, onPressed: queue.pauseAll),
+      if (queue.underway > 0)
+        _SmallButton(l.pauseAll, onPressed: queue.pauseAll),
       if (queue.jobs.any((j) => j.finished))
         _SmallButton(
           l.clearFinished,
@@ -625,7 +626,9 @@ class _JobRow extends StatelessWidget {
     final buttons = Wrap(
       spacing: 6,
       children: [
-        if (j.moving) _SmallButton(l.pause, onPressed: () => queue.pause(j.id)),
+        // One that waits for its connection would go on by itself.
+        if (j.underway)
+          _SmallButton(l.pause, onPressed: () => queue.pause(j.id)),
         if (j.state == TransferState.failed &&
             j.error?.kind == FileErrorKind.other)
           _SmallButton(
