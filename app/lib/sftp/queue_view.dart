@@ -221,7 +221,13 @@ Future<void> _showQueue(BuildContext context, TransferQueue queue) =>
     showDialog<void>(
       context: context,
       builder: (context) => Dialog(
-        child: SizedBox(width: 760, child: QueuePanel(queue: queue)),
+        child: SizedBox(
+          width: 760,
+          child: QueuePanel(
+            queue: queue,
+            onClose: () => Navigator.pop(context),
+          ),
+        ),
       ),
     );
 
@@ -337,19 +343,26 @@ class _QueueStrip extends StatelessWidget {
   }
 }
 
-/// Every job, with what can be done to it.
+/// Every job, with what can be done to it. It follows the queue by itself:
+/// a dialog over the app has nobody above to build it again.
 class QueuePanel extends StatelessWidget {
-  const QueuePanel({super.key, required this.queue, this.onHide});
+  const QueuePanel({super.key, required this.queue, this.onHide, this.onClose});
 
   final TransferQueue queue;
 
   /// Folds it back into a strip; without it, it is not offered.
   final VoidCallback? onHide;
 
+  /// Closes the dialog it is in, which stays when the queue empties.
+  final VoidCallback? onClose;
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) =>
-        _panel(context, narrow: box.maxWidth < _narrowQueue),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: queue,
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, box) =>
+          _panel(context, narrow: box.maxWidth < _narrowQueue),
+    ),
   );
 
   Widget _panel(BuildContext context, {required bool narrow}) {
@@ -365,6 +378,12 @@ class QueuePanel extends StatelessWidget {
           onPressed: queue.clearFinished,
         ),
       if (onHide != null) _SmallButton(l.hideQueue, onPressed: onHide),
+      if (onClose != null)
+        _SmallButton(
+          l.close,
+          key: const ValueKey('queue.close'),
+          onPressed: onClose,
+        ),
     ];
     return Container(
       height: math.min(
