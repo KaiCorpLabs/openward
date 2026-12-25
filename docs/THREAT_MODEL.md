@@ -107,7 +107,7 @@ En la carpeta de datos de la app (en macOS, `~/Library/Application Support/dev.o
 | `~/.ssh/<clave>` | Las claves que genera o importa la app; las de una llave FIDO2 solo dicen qué llave usar | 0600 (`.pub` 0644) | Cifradas si tienen frase de paso | Opción explícita de archivo o Secret cifrado con referencia opaca (D6) |
 | `~/.ssh/known_hosts` | Se lee al conectar. Solo se escribe al olvidar una línea, con una copia en `known_hosts.old` | Los que tenía | — | Igual |
 | `<temporal>/openward-open-*` | Copias de archivos remotos abiertos aquí («Abrir», «Abrir con…») | 0700; la copia, sin bit de ejecución y con la marca de origen | En claro. Se borran al cerrar la pestaña, y las que queden, al arrancar otra vez ([AM-6](#9-hallazgos-de-d0)) | Igual |
-| `<destino>.ow-*.part` | Transferencias a medias, que se quedan para reanudar | 0600 y los bits del servidor | En claro | Igual |
+| `<destino>.ow-*.part` | Transferencias a medias, que se quedan para reanudar | 0600 y los bits del servidor; en un disco sin permisos (FAT, exFAT), tan abiertas como el disco, igual que la copia acabada | En claro | Igual |
 | Llavero del sistema | Factor nativo opcional o clave aleatoria del modo temporal, con servicios distintos | Política del SO | Solo referencia opaca en SQLite; no se copia con el vault | D4, D8 |
 
 Las contraseñas y frases de paso pueden guardarse con consentimiento explícito y autenticación correcta; por defecto se preguntan. Los PIN y códigos 2FA no se guardan. Las claves privadas pueden permanecer por ruta o guardarse cifradas por elección. Al núcleo llegan en `Zeroizing`, aunque después quedan copias sin borrar ([AM-4](#9-hallazgos-de-d0)). En Dart solo se vacía el campo, porque una cadena de Dart no se puede borrar de la memoria.
