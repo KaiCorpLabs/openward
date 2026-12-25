@@ -201,10 +201,11 @@ impl Remote {
                     }
                     Step::Close(i) => {
                         let (path, modes) = (folders[i].path.clone(), folders[i].modes);
+                        let top = folders[i].parent.is_none();
                         flight.push(async move {
                             let closed = match modes {
                                 None => self.remove_empty(&path).await,
-                                Some(modes) => self.close_to_chmod(&path, modes).await,
+                                Some(modes) => self.close_to_chmod(&path, top, modes).await,
                             };
                             After::Close(i, closed)
                         });
@@ -330,11 +331,7 @@ impl Remote {
         }
         // Setting a mode follows links, so what is there is looked at just
         // before, whatever the listing said.
-        let there = if top {
-            self.stat(path).await?
-        } else {
-            self.lstat(path).await?
-        };
+        let there = self.to_chmod(path, top).await?;
         let there = there.ok_or_else(|| Error::NotFound(path.to_owned()).of_listed())?;
         if there.kind == Kind::Link || (!top && there.kind == Kind::Other) {
             return Ok(Visited::Done(0));
@@ -360,9 +357,19 @@ impl Remote {
         })
     }
 
-    async fn close_to_chmod(&self, path: &str, modes: FolderModes) -> Result<()> {
+    /// What is at `path`, whose mode is to be set. A link that was chosen is
+    /// what it leads to, even if the server does not say where that is.
+    async fn to_chmod(&self, path: &str, top: bool) -> Result<Option<Entry>> {
+        if top {
+            self.stat(path).await
+        } else {
+            self.lstat(path).await
+        }
+    }
+
+    async fn close_to_chmod(&self, path: &str, top: bool, modes: FolderModes) -> Result<()> {
         // A link may have taken its place since it was opened.
-        match self.lstat(path).await? {
+        match self.to_chmod(path, top).await? {
             Some(e) if e.kind == Kind::Dir => {
                 let now = e.mode.unwrap_or(modes.open);
                 self.set_and_see_mode(path, now, modes.last).await
@@ -393,7 +400,7 @@ impl Remote {
         for folder in folders.iter().rev().filter(|f| !f.closed) {
             if let Some(modes) = folder.modes
                 && modes.open != modes.had
-                && let Ok(Some(e)) = self.lstat(&folder.path).await
+                && let Ok(Some(e)) = (self.to_chmod(&folder.path, folder.parent.is_none())).await
                 && e.kind == Kind::Dir
             {
                 let _ = self.set_mode(&folder.path, modes.had).await;
