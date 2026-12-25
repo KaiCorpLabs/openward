@@ -20,6 +20,7 @@ use quick_xml::{Reader, XmlVersion};
 
 use crate::bundle::{
     Bundle, Group, Host, Ids, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind,
+    folder_left_out, folders_kept,
 };
 use crate::text;
 
@@ -58,6 +59,9 @@ pub fn from_xml(bytes: &[u8]) -> Result<Bundle, String> {
     // The value being read: its element, name and text (or list items).
     let mut value: Option<(String, String, String)> = None;
     let mut list: Option<(String, Vec<String>)> = None;
+    // The folders left out, and where on the path the one being read is.
+    let mut left_out = Vec::new();
+    let mut leaving: Option<usize> = None;
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
             // An empty folder may close itself (`<key name="…"/>`): nothing
@@ -81,9 +85,19 @@ pub fn from_xml(bytes: &[u8]) -> Result<Bundle, String> {
                         .iter()
                         .position(|x| x == "Sessions")
                         .map_or(0, |i| i + 1);
-                    sessions.push((path[start..].to_vec(), s));
+                    let inside = &path[start..];
+                    let folders = &inside[..inside.len().saturating_sub(1)];
+                    let kept = folders_kept(folders);
+                    if kept < folders.len() && leaving.is_none() {
+                        leaving = Some(start + kept);
+                        left_out.push(folder_left_out(&folders[kept]));
+                    }
+                    let mut full = folders[..kept].to_vec();
+                    full.extend(inside.last().cloned());
+                    sessions.push((full, s));
                 }
                 path.pop();
+                leaving = leaving.filter(|&at| at < path.len());
             }
             Event::Start(e) if matches!(e.name().as_ref(), "string" | "dword") => {
                 let tag = e.name().as_ref().to_owned();
@@ -152,7 +166,9 @@ pub fn from_xml(bytes: &[u8]) -> Result<Bundle, String> {
             _ => {}
         }
     }
-    Ok(bundle(sessions))
+    let mut out = bundle(sessions);
+    out.warnings.extend(left_out);
+    Ok(out)
 }
 
 fn attr(e: &quick_xml::events::BytesStart, name: &str) -> String {
@@ -678,6 +694,52 @@ mod tests {
         assert_eq!(brought, ["ok"]);
         let broken = |name: &str| Warning::about("web", name, WarningKind::BrokenTunnel);
         assert_eq!(b.warnings, ["big", "word", "none"].map(broken));
+    }
+
+    /// Each of its sessions would carry a name of megabytes.
+    #[test]
+    fn a_folder_with_an_endless_name_is_left_out() {
+        let session = |name: &str| {
+            format!(
+                "<key name=\"{name}\"><string name=\"Hostname\">{name}.example.com</string></key>"
+            )
+        };
+        let folder = |name: &str, inside: &str| format!("<key name=\"{name}\">{inside}</key>");
+        let endless = "x".repeat(100_000);
+        let inside = [
+            folder(&endless, &(session("a") + &session("b"))),
+            folder(&endless, &folder("Web", &session("c"))),
+            session("d"),
+        ];
+        let sessions = folder("Prod", &inside.concat()) + &folder(&"y".repeat(500), &session("e"));
+        let xml = format!(
+            "<?xml version=\"1.0\"?><VanDyke version=\"3.0\">{}</VanDyke>",
+            folder("Sessions", &sessions)
+        );
+        let b = from_xml(xml.as_bytes()).unwrap();
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.label.as_str(), h.group.as_deref().unwrap()))
+            .collect();
+        let long = "y".repeat(500);
+        let prod = |name| (name, "Prod");
+        assert_eq!(
+            hosts,
+            [
+                prod("a"),
+                prod("b"),
+                prod("c"),
+                prod("d"),
+                ("e", long.as_str())
+            ]
+        );
+        // Once for each folder, and briefly.
+        assert_eq!(
+            b.warnings,
+            [folder_left_out(&endless), folder_left_out(&endless)]
+        );
+        assert!(b.warnings[0].subject.as_ref().unwrap().len() < 50);
     }
 
     #[test]

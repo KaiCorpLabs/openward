@@ -41,8 +41,10 @@ pub fn sniff(text: &str) -> bool {
         && (text.contains("type: ssh") || text.contains("version:"))
 }
 
-/// The most nodes a configuration may have, aliases expanded.
+/// The most nodes a configuration may have, aliases expanded; a long text
+/// counts as several, one more for each [`NODE_TEXT`].
 const MAX_NODES: u64 = 1_000_000;
+const NODE_TEXT: usize = 64;
 /// How deep a configuration may nest; Tabby's own goes six levels down.
 const MAX_DEPTH: usize = 64;
 
@@ -51,8 +53,9 @@ const MAX_DEPTH: usize = 64;
 ///
 /// The loader calls itself at every level, and copies what an alias points
 /// to: a line of `- - - …` can run out of stack, and a few lines of aliases
-/// of aliases stand for billions of nodes. So both are counted from the
-/// parser's events, which come one by one.
+/// of aliases, or of aliases of one long text, stand for more than fits in
+/// memory. So both are counted from the parser's events, which come one by
+/// one.
 fn check(text: &str) -> Result<u64, String> {
     /// A sequence or mapping not closed yet.
     struct Open {
@@ -71,10 +74,11 @@ fn check(text: &str) -> Result<u64, String> {
         // The levels it has below the ones still open.
         let levels = match parser.next_token().map_err(|e| e.to_string())?.0 {
             Event::StreamEnd => return Ok(nodes),
-            Event::Scalar(_, _, anchor, _) => {
-                nodes += 1;
+            Event::Scalar(value, _, anchor, _) => {
+                let size = 1 + (value.len() / NODE_TEXT) as u64;
+                nodes += size;
                 if anchor > 0 {
-                    anchored.insert(anchor, (1, 0));
+                    anchored.insert(anchor, (size, 0));
                 }
                 0
             }
@@ -385,6 +389,15 @@ mod tests {
         }
         bomb.push_str("profiles: []\nversion: 1\n");
         let err = parse(bomb.as_bytes()).unwrap_err();
+        assert!(err.contains("aliases"), "{err}");
+
+        // One text a thousand times: few nodes, and too much to copy.
+        let copies = |n: usize| {
+            let (text, refs) = ("x".repeat(100_000), vec!["*a"; n].join(", "));
+            format!("a: &a {text}\nb: [{refs}]\nprofiles: []\nversion: 1\n")
+        };
+        assert!(parse(copies(10).as_bytes()).is_ok());
+        let err = parse(copies(1000).as_bytes()).unwrap_err();
         assert!(err.contains("aliases"), "{err}");
 
         let fine = "base: &base {type: ssh}\nprofiles:\n  - <<: *base\n    name: a\n  - name: b\n    options: *base\nversion: 1\n";

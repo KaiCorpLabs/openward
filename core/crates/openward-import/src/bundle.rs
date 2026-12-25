@@ -370,6 +370,42 @@ impl Ids {
     }
 }
 
+/// How many folders a session can be inside of, and how long all their
+/// names together, in bytes.
+pub(crate) const MAX_FOLDERS: usize = 64;
+pub(crate) const MAX_FOLDER_PATH: usize = 1024;
+
+/// How many of these folders, from the top, a session keeps. Each session
+/// has the names of all of its own, so one of megabytes, which nobody has,
+/// would be there as many times as sessions are in it.
+pub(crate) fn folders_kept(path: &[impl AsRef<str>]) -> usize {
+    let mut long = 0;
+    path.iter()
+        .take(MAX_FOLDERS)
+        .take_while(|f| {
+            long += f.as_ref().len() + 1;
+            long <= MAX_FOLDER_PATH
+        })
+        .count()
+}
+
+/// Says that a folder was left out, and what is in it is in the one above;
+/// by how its name starts.
+pub(crate) fn folder_left_out(name: &str) -> Warning {
+    const SHOWN: usize = 40;
+    let mut short: String = name.chars().take(SHOWN).collect();
+    if name.chars().nth(SHOWN).is_some() {
+        short.push('…');
+    }
+    Warning::named(
+        &short,
+        WarningKind::BadValue {
+            field: "folder".into(),
+            value: short.clone(),
+        },
+    )
+}
+
 /// The ids an item of `program` goes by. Termius's are `id:…|local:…`
 /// (its server's, this computer's), and the first only comes once it is
 /// synced: any of them names the item.
