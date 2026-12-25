@@ -364,6 +364,9 @@ struct Job {
     progress: Arc<AtomicU64>,
     /// The `.part` each item being copied writes, by item.
     parts: BTreeMap<usize, Part>,
+    /// Those of a copy of the same thing that is off the list, for this one
+    /// to go on from, or to delete.
+    left: Vec<Part>,
     /// The server's files being written over where they are, by item: from
     /// before they are emptied until they are whole.
     over: BTreeMap<usize, String>,
@@ -452,6 +455,7 @@ impl Transfers {
             dest_name: None,
             progress: Arc::new(AtomicU64::new(0)),
             parts: BTreeMap::new(),
+            left: Vec::new(),
             over: BTreeMap::new(),
             directories: Arc::new(Directories::default()),
             task: None,
@@ -550,7 +554,7 @@ impl Transfers {
     /// finished stays, and the folders it made end as open as their sources.
     pub fn cancel(&self, id: u64) {
         let mut jobs = lock(&self.inner.jobs);
-        let shared = shared_parts(&jobs, id);
+        let parts = parts_to_delete(&mut jobs, id);
         if let Some(j) = jobs.iter_mut().find(|j| j.view.id == id)
             && !j.view.state.finished()
         {
@@ -562,8 +566,8 @@ impl Transfers {
             let (local, again) = (j.local.take(), j.local_again());
             let directories = std::mem::take(&mut j.directories);
             j.view.ended_at = Some(now_secs());
-            let mut parts = std::mem::take(&mut j.parts);
-            parts.retain(|i, _| !shared.contains(i));
+            j.parts.clear();
+            j.left.clear();
             if !parts.is_empty() || !directories.is_empty() {
                 let link = Arc::clone(&j.link);
                 self.inner.runtime.spawn(async move {
@@ -575,7 +579,7 @@ impl Transfers {
                     directories.settled().await;
                     let local = local.or_else(|| again.take().ok().map(Arc::new));
                     // The parts first: a folder may end closed to writing.
-                    for part in parts.into_values() {
+                    for part in parts {
                         delete_part(&link, local.as_deref(), part).await;
                     }
                     let remote = link.get();
@@ -651,31 +655,49 @@ impl Job {
                 .collect(),
         }
     }
+
+    /// Whether it has `part`, which is one of `other`'s: of a folder and of a
+    /// file in it, the same one is not at the same place below each.
+    fn has(&self, part: &Part, other: &Self) -> bool {
+        let here = |job: &Self, rel: &Path| Path::new(&job.request.dest_dir).join(rel);
+        let mut mine = self.parts.values().chain(&self.left);
+        mine.any(|mine| match (mine, part) {
+            (Part::Local(a), Part::Local(b)) => here(self, a) == here(other, b),
+            _ => mine.is(part) && Arc::ptr_eq(&self.link, &other.link),
+        })
+    }
+
+    /// Whether it copies the same thing to the same place as `other`.
+    fn repeats(&self, other: &Self) -> bool {
+        let (a, b) = (&self.request, &other.request);
+        Arc::ptr_eq(&self.link, &other.link)
+            && (a.direction, &a.source, &a.dest_dir) == (b.direction, &b.source, &b.dest_dir)
+    }
 }
 
-/// The items of job `id` whose part another job not finished has too: a file
-/// copied again goes on from the part of the copy that failed. That job is
-/// the one to delete it.
-fn shared_parts(jobs: &[Job], id: u64) -> Vec<usize> {
-    let Some(job) = jobs.iter().find(|j| j.view.id == id) else {
+/// The parts that go with job `id`, which ends. A file copied again goes on from the part
+/// of the copy that failed: one that another job not finished has stays, and
+/// one that a copy of the same thing has not come to yet (it may be waiting)
+/// is left to it.
+fn parts_to_delete(jobs: &mut [Job], id: u64) -> Vec<Part> {
+    let Some(at) = jobs.iter().position(|j| j.view.id == id) else {
         return Vec::new();
     };
-    let others: Vec<&Job> = (jobs.iter())
-        .filter(|j| j.view.id != id && !j.view.state.finished())
-        .collect();
-    let shared = |part: &Part| {
-        others.iter().any(|other| {
-            let same_place = match part {
-                Part::Remote { .. } => Arc::ptr_eq(&other.link, &job.link),
-                Part::Local(_) => other.request.dest_dir == job.request.dest_dir,
-            };
-            same_place && other.parts.values().any(|p| p.is(part))
-        })
-    };
-    (job.parts.iter())
-        .filter(|(_, part)| shared(part))
-        .map(|(&i, _)| i)
-        .collect()
+    let job = &jobs[at];
+    let mut parts: Vec<Part> = job.parts.values().chain(&job.left).cloned().collect();
+    parts.retain(|part| {
+        let job = &jobs[at];
+        let goes_on = |j: &Job| j.view.id != id && !j.view.state.finished();
+        if jobs.iter().any(|j| goes_on(j) && j.has(part, job)) {
+            return false;
+        }
+        let Some(next) = jobs.iter().position(|j| goes_on(j) && j.repeats(job)) else {
+            return true;
+        };
+        jobs[next].left.push(part.clone());
+        false
+    });
+    parts
 }
 
 /// What it takes to hold a job's file or folder here, the first time or
@@ -747,8 +769,14 @@ fn pump(inner: &Arc<Inner>) {
 fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
     {
         let mut jobs = lock(&inner.jobs);
+        let running = (jobs.iter()).any(|j| j.view.id == id && j.view.state == JobState::Running);
+        let unused = if running && result.is_ok() {
+            parts_to_delete(&mut jobs, id)
+        } else {
+            Vec::new()
+        };
         if let Some(j) = jobs.iter_mut().find(|j| j.view.id == id)
-            && j.view.state == JobState::Running
+            && running
         {
             j.task = None;
             j.view.ended_at = Some(now_secs());
@@ -756,7 +784,16 @@ fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
                 Ok(()) => {
                     j.view.state = JobState::Done;
                     j.parts.clear();
-                    j.local = None;
+                    j.left.clear();
+                    let (link, local) = (Arc::clone(&j.link), j.local.take());
+                    // Left to it, and it had no use for them.
+                    if !unused.is_empty() {
+                        inner.runtime.spawn(async move {
+                            for part in unused {
+                                delete_part(&link, local.as_deref(), part).await;
+                            }
+                        });
+                    }
                     j.directories = Arc::new(Directories::default());
                 }
                 Err(e) => {
@@ -2207,16 +2244,22 @@ mod tests {
     }
 
     /// The same file copied again goes on from the part of the copy that
-    /// failed: taking that one off the list does not leave it without it.
+    /// failed, or will when its turn comes: taking that one off the list does
+    /// not leave it without it.
     #[tokio::test]
     async fn a_part_stays_while_another_job_has_it() {
         let dir = tempfile::tempdir().unwrap();
         let fake = Fake::default();
         let link = linked(&fake).await;
-        (fake.state().files).insert("/there/file.part".into(), b"half".to_vec());
         let here = dir.path().join("file.part");
-        std::fs::write(&here, b"half").unwrap();
-        for direction in [Direction::Upload, Direction::Download] {
+        for (direction, waiting) in [
+            (Direction::Upload, false),
+            (Direction::Upload, true),
+            (Direction::Download, false),
+            (Direction::Download, true),
+        ] {
+            (fake.state().files).insert("/there/file.part".into(), b"half".to_vec());
+            std::fs::write(&here, b"half").unwrap();
             let (dest_dir, part) = match direction {
                 Direction::Upload => {
                     let (path, confirmed) = ("/there/file.part".into(), Arc::default());
@@ -2233,7 +2276,7 @@ mod tests {
             };
             let t = Transfers::new(Handle::current());
             let add = || {
-                let id = t.add(
+                t.add(
                     Arc::clone(&link),
                     Request {
                         direction,
@@ -2241,20 +2284,26 @@ mod tests {
                         dest_dir: dest_dir.clone(),
                         on_conflict: OnConflict::Replace,
                     },
-                );
-                with_job(&t.inner, id, |j| j.parts.insert(0, part.clone()));
-                id
+                )
             };
             let failed = add();
+            with_job(&t.inner, failed, |j| j.parts.insert(0, part.clone()));
             assert_eq!(t.wait(failed).await.unwrap().state, JobState::Failed);
-            let paused = add();
-            t.pause(paused);
+            let other = add();
+            t.pause(other);
+            with_job(&t.inner, other, |j| {
+                if waiting {
+                    j.view.state = JobState::Queued;
+                } else {
+                    j.parts.insert(0, part.clone());
+                }
+            });
             t.clear_failed();
             assert_eq!(t.jobs().len(), 1);
             // Time for what must not happen.
             tokio::time::sleep(Duration::from_millis(200)).await;
             assert!(there(), "{direction:?}: the other job goes on from it");
-            t.cancel(paused);
+            t.cancel(other);
             let gone = async {
                 while there() {
                     tokio::time::sleep(Duration::from_millis(5)).await;
@@ -2263,6 +2312,54 @@ mod tests {
             let gone = tokio::time::timeout(Duration::from_secs(10), gone).await;
             assert!(gone.is_ok(), "{direction:?}: nobody deleted it");
         }
+    }
+
+    /// A part left to a copy that has no use for it goes when it ends: no
+    /// other job says that it is there.
+    #[tokio::test]
+    async fn a_part_left_to_a_copy_that_does_not_use_it_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("file");
+        std::fs::write(&source, b"file").unwrap();
+        let fake = Fake::default();
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let add = || {
+            t.add(
+                Arc::clone(&link),
+                Request {
+                    direction: Direction::Upload,
+                    source: source.display().to_string(),
+                    dest_dir: "/there".into(),
+                    on_conflict: OnConflict::Replace,
+                },
+            )
+        };
+        fake.state().refuse_open = true;
+        let failed = add();
+        assert_eq!(t.wait(failed).await.unwrap().state, JobState::Failed);
+        // Of what the file was before.
+        let old = "/there/file.old.part";
+        (fake.state().files).insert(old.into(), b"half".to_vec());
+        let part = Part::Remote {
+            path: old.into(),
+            confirmed: Arc::default(),
+        };
+        with_job(&t.inner, failed, |j| j.parts.insert(0, part));
+        let next = add();
+        t.pause(next);
+        t.clear_failed();
+        fake.state().refuse_open = false;
+        t.resume(next);
+        let done = t.wait(next).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        let alone = async {
+            while fake.state().files.len() > 1 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let alone = tokio::time::timeout(Duration::from_secs(10), alone).await;
+        assert!(alone.is_ok(), "{:?}", fake.state().files.keys());
+        assert_eq!(fake.state().files["/there/file"], b"file");
     }
 
     #[tokio::test]
