@@ -372,7 +372,8 @@ mod tests {
             ("label", sealed("x")),
         ]);
         fixture::write(&leveldb, &[("hosts", vec![(1, fixture::stored(&shared))])]);
-        std::fs::write(leveldb.join("CURRENT"), "").unwrap();
+        // It names no manifest, so every log counts.
+        std::fs::write(leveldb.join("CURRENT"), [0xff]).unwrap();
         let b = read(dir.path(), Some(vec![KEY])).unwrap();
         assert!(b.hosts.is_empty());
         let said = crate::bundle::WarningKind::Shared { count: 1 };
