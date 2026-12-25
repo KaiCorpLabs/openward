@@ -357,6 +357,21 @@ void main() {
     expect(pane.homePath, '/home/demo', reason: 'known now, all the same');
   });
 
+  test('a home that answers once the pane is gone is not listed', () async {
+    final home = Completer<String>();
+    final pane = FilePane(
+      Side.remote,
+      LateHome(home, {
+        '/home/demo': [entry('old.txt')],
+      }),
+    );
+    final going = pane.goHome();
+    pane.dispose();
+    home.complete('/home/demo');
+    await going;
+    expect(pane.path, isEmpty);
+  });
+
   group('a pane', () {
     late FilePane pane;
 
