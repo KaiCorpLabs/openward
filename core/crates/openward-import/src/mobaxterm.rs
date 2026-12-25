@@ -271,10 +271,8 @@ pub fn parse(bytes: &[u8]) -> Bundle {
                     .join("\\")
             }),
             settings,
-            identity: None,
             keys,
             jumps,
-            tags: Vec::new(),
             notes,
             unsupported: (![SSH, TELNET, SERIAL].contains(&kind)).then(|| {
                 KINDS
@@ -282,6 +280,7 @@ pub fn parse(bytes: &[u8]) -> Bundle {
                     .map(|k| (*k).to_owned())
                     .unwrap_or_else(|| format!("session type {}", field(0)))
             }),
+            ..Host::default()
         });
     }
     out

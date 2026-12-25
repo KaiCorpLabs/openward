@@ -273,9 +273,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             address: address.to_owned(),
             group,
             settings,
-            identity: None,
             keys,
-            jumps: Vec::new(),
             tags: get(Column::Tags)
                 .split([',', ';'])
                 .map(str::trim)
@@ -284,6 +282,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
                 .collect(),
             notes: (!notes.is_empty()).then(|| notes.to_owned()),
             unsupported,
+            ..Host::default()
         });
     }
     if out.hosts.is_empty() && out.warnings.is_empty() {
