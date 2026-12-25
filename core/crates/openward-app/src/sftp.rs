@@ -4,13 +4,16 @@
 //! when the connection drops.
 //!
 //! Transfers are the app's, not the browser's: closing a browser leaves
-//! them running, on the connection they had.
+//! them running, on the connection they had. If it drops, they go on once a
+//! browser has made it again: the one that was open, or the next to the same
+//! host.
 
+use std::any::Any;
 use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use openward_sftp::{Batch, Conflict, Direction, Entry, Link, Remote, Work};
+use openward_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Work};
 use openward_ssh::client::NoSftp;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
@@ -56,6 +59,13 @@ impl Links {
             if let Some(link) = links[index].1.upgrade() {
                 match link.kept::<Live>() {
                     Some(live) if still_trusted(&live) => return link,
+                    // It dropped, and what was left on it goes on once this
+                    // browser connects: to the same server, as the same
+                    // person and checking its key again, as the profile says.
+                    Some(live) if live.is_closed() => {
+                        link.unset(&(live as Arc<dyn Any + Send + Sync>));
+                        return link;
+                    }
                     // A connection for this profile is still being made.
                     None if link.get().is_none() => return link,
                     _ => {
@@ -253,6 +263,8 @@ pub(crate) fn start(
     *lock(&sftp.link) = Arc::clone(&link);
     let weak = Arc::downgrade(sftp);
     let task = sftp.runtime.spawn(async move {
+        // Until it gives up, or the browser goes away and this with it.
+        let watch = link.watch();
         let mut reconnect = Reconnect::new(false);
         loop {
             let (failure, connected) = session(&plan, &ctx, &link).await;
@@ -265,6 +277,7 @@ pub(crate) fn start(
             match again.await {
                 Ok(next) => (plan, epoch) = next,
                 Err(failure) => {
+                    drop(watch);
                     return ctx.sink.send(Event::Closed {
                         exit_code: None,
                         failure,
@@ -278,7 +291,7 @@ pub(crate) fn start(
 
 /// One connection: reused or made, SFTP started on it, then watched until
 /// it drops. Returns why it ended and whether SFTP got going.
-async fn session(plan: &Plan, ctx: &Ctx, link: &Link) -> (Option<Failure>, bool) {
+async fn session(plan: &Plan, ctx: &Ctx, link: &Arc<Link>) -> (Option<Failure>, bool) {
     let sink = &ctx.sink;
     sink.send(Event::Route {
         hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
@@ -311,10 +324,9 @@ async fn session(plan: &Plan, ctx: &Ctx, link: &Link) -> (Option<Failure>, bool)
         Ok(remote) => remote,
         Err(e) => return (Some(Failure::Other(format!("starting SFTP: {e}"))), false),
     };
-    link.set_kept(
-        remote,
-        Arc::clone(&live) as Arc<dyn std::any::Any + Send + Sync>,
-    );
+    let keep: Arc<dyn Any + Send + Sync> = live.clone();
+    link.set_kept(remote, Arc::clone(&keep), another(&live));
+    ctx.transfers.link_is_back(link);
     sink.send(Event::Connected(live.connected.clone()));
     // Closed under it (by the terminal's watcher, say), or not answering.
     let closed = async {
@@ -343,6 +355,19 @@ async fn session(plan: &Plan, ctx: &Ctx, link: &Link) -> (Option<Failure>, bool)
             Failure::silent(label, silent)
         }
     };
-    link.set(None);
+    link.unset(&keep);
     (Some(failure), true)
+}
+
+/// Opens other SFTP sessions on `live`, for the copies.
+fn another(live: &Arc<Live>) -> Opener {
+    let live = Arc::clone(live);
+    Arc::new(move || {
+        let live = Arc::clone(&live);
+        Box::pin(async move {
+            let stream =
+                (live.target().sftp().await).map_err(|e| SftpError::Other(e.to_string()))?;
+            Remote::open(stream).await
+        })
+    })
 }

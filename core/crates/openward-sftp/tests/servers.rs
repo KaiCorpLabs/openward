@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use openward_sftp::transfer::{FILES_AT_ONCE, PART, RESUME_OVERLAP, part_path};
 use openward_sftp::{
-    Batch, Direction, Entry, Error, JobState, Kind, Link, OnConflict, Remote, Request, Source,
-    Transfers, Work, join,
+    Batch, Direction, Entry, Error, JobState, Kind, Link, OnConflict, Opener, Remote, Request,
+    Source, Transfers, Wait, Work, join,
 };
 use openward_ssh::client::{self, Auth, Hop, Options, Session, Target};
 use openward_ssh::known_hosts::{KnownHosts, Unknown};
@@ -203,13 +203,25 @@ impl Far {
     }
 
     async fn through(to: u16, delay: Duration, rate: Option<u32>) -> Self {
-        let listener = tokio::net::TcpListener::bind((HOST, 0)).await.unwrap();
+        // A narrow line keeps little of what comes to it, and the system
+        // would keep megabytes here.
+        let socket = move || {
+            let socket = tokio::net::TcpSocket::new_v4().unwrap();
+            if rate.is_some() {
+                socket.set_recv_buffer_size(128 << 10).unwrap();
+            }
+            socket
+        };
+        let at = |port| std::net::SocketAddr::new(HOST.parse().unwrap(), port);
+        let near = socket();
+        near.bind(at(0)).unwrap();
+        let listener = near.listen(16).unwrap();
         let port = listener.local_addr().unwrap().port();
         let pipes = Arc::new(Mutex::new(Vec::new()));
         let held = Arc::clone(&pipes);
         tokio::spawn(async move {
             while let Ok((near, _)) = listener.accept().await {
-                let Ok(far) = tokio::net::TcpStream::connect((HOST, to)).await else {
+                let Ok(far) = socket().connect(at(to)).await else {
                     continue;
                 };
                 let _ = (near.set_nodelay(true), far.set_nodelay(true));
@@ -4257,14 +4269,26 @@ async fn a_selection_costs_about_what_its_folder_does() {
     s.done().await;
 }
 
-/// How long listing a small folder takes while something big is copied over
-/// a line of 4 MiB/s: on the channel of the copy, and on another of the same
-/// connection.
+/// Opens other SFTP sessions on `ssh`, as the app does for the copies.
+fn opener(ssh: Session) -> Opener {
+    let ssh = Arc::new(ssh);
+    Arc::new(move || {
+        let ssh = Arc::clone(&ssh);
+        Box::pin(async move {
+            let stream = (ssh.sftp().await).map_err(|e| Error::Other(e.to_string()))?;
+            Remote::open(stream).await
+        })
+    })
+}
+
+/// DT-115: a folder opened while something big is copied over a line of
+/// 4 MiB/s does not wait for all that the copy has on its way, as it goes on
+/// another channel of the same connection.
 #[tokio::test]
-async fn measure_browsing_behind_a_big_copy() {
+async fn browsing_does_not_wait_behind_a_big_upload() {
     let fx = servers!();
     let s = server(&fx, OPENSSH, "behind").await;
-    s.sh("mkdir small && touch small/a small/b && truncate -s 96M there.bin")
+    s.sh("mkdir small to0 to1 && touch small/a small/b && truncate -s 96M there.bin")
         .await;
     let small = join(&s.dir, "small");
     let local = tempfile::tempdir().unwrap();
@@ -4272,40 +4296,227 @@ async fn measure_browsing_behind_a_big_copy() {
     (std::fs::File::create(&here).unwrap())
         .set_len(96 << 20)
         .unwrap();
-    let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
-    let (ssh, shared) = far.remote(&fx, &Sent::default()).await;
-    let apart = Remote::open(ssh.sftp().await.unwrap()).await.unwrap();
-    let (t, l) = (transfers(), link(&shared));
-    let listing = async |remote: &Remote| {
-        let started = Instant::now();
-        assert_eq!(remote.list(&small).await.unwrap().len(), 2);
-        started.elapsed()
-    };
-    measured(&format!(
-        "listing, nothing else: {:?}",
-        listing(&shared).await
-    ));
-    for (direction, source, dest_dir) in [
-        (Direction::Upload, path_str(&here), s.dir.clone()),
-        (
-            Direction::Download,
-            join(&s.dir, "there.bin"),
-            path_str(local.path()),
-        ),
+    for (direction, source) in [
+        (Direction::Upload, path_str(&here)),
+        (Direction::Download, join(&s.dir, "there.bin")),
     ] {
-        let id = t.add(
-            Arc::clone(&l),
-            Request::one(direction, source, dest_dir, OnConflict::Replace),
-        );
-        // Until the copy has as much under way as it will have.
-        until_bytes(&t, id, 12 << 20).await;
-        let other = listing(&apart).await;
-        let same = listing(&shared).await;
-        measured(&format!(
-            "listing behind {direction:?}: {same:?} on its channel, {other:?} on another"
-        ));
-        assert_eq!(view(&t, id).state, JobState::Running);
+        let mut took = Vec::new();
+        for apart in [false, true] {
+            // Each has its own, or it would go on from the part of another.
+            let to = format!("to{}", u8::from(apart));
+            let dest_dir = match direction {
+                Direction::Upload => join(&s.dir, &to),
+                Direction::Download => {
+                    std::fs::create_dir(local.path().join(&to)).unwrap();
+                    path_str(&local.path().join(&to))
+                }
+            };
+            let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+            let (ssh, browsing) = far.remote(&fx, &Sent::default()).await;
+            let l = link(&browsing);
+            // Without the opener to hold it, the connection would close.
+            let held = if apart {
+                l.set_kept(Arc::clone(&browsing), Arc::new(()), opener(ssh));
+                None
+            } else {
+                Some(ssh)
+            };
+            let listing = async || {
+                let started = Instant::now();
+                assert_eq!(browsing.list(&small).await.unwrap().len(), 2);
+                started.elapsed()
+            };
+            let alone = listing().await;
+            let t = transfers();
+            let request = Request::one(direction, source.clone(), dest_dir, OnConflict::Unasked);
+            let id = t.add(Arc::clone(&l), request);
+            // Until the copy has as much under way as it will have.
+            until_bytes(&t, id, 12 << 20).await;
+            let behind = listing().await;
+            assert_eq!(view(&t, id).state, JobState::Running);
+            t.cancel(id);
+            far.cut();
+            drop(held);
+            let channels = if apart { "two channels" } else { "one channel" };
+            measured(&format!(
+                "listing behind {direction:?}, {channels}: {behind:?} ({alone:?} with no copy)"
+            ));
+            took.push(behind);
+        }
+        // What a download has on its way is in the server and the line, for
+        // both channels alike: it is only measured.
+        if direction == Direction::Upload {
+            assert!(took[1] * 2 < took[0], "{took:?}");
+        }
+    }
+    s.done().await;
+}
+
+/// The copies go on the browser's channel if the server gives no other.
+#[tokio::test]
+async fn a_server_with_one_session_still_copies() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "one-session").await;
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("a.txt");
+    std::fs::write(&file, b"a").unwrap();
+    let l = Link::new("test");
+    let refused: Opener =
+        Arc::new(|| Box::pin(async { Err(Error::Other("no more sessions".into())) }));
+    l.set_kept(Arc::clone(&s.remote), Arc::new(()), refused);
+    let t = transfers();
+    let done = copy(
+        &t,
+        &l,
+        Direction::Upload,
+        path_str(&file),
+        s.dir.clone(),
+        OnConflict::Unasked,
+    )
+    .await;
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    assert_eq!(s.cat("a.txt").await, b"a");
+    s.done().await;
+}
+
+/// DT-134: with as many copies to a server as may run, and more waiting, one
+/// that someone waits for goes past them all.
+#[tokio::test]
+async fn a_remote_edit_goes_past_two_big_copies() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "edit-past").await;
+    s.sh("echo config > edited.conf").await;
+    let local = tempfile::tempdir().unwrap();
+    let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+    let (ssh, browsing) = far.remote(&fx, &Sent::default()).await;
+    let l = Link::new("test");
+    l.set_kept(browsing, Arc::new(()), opener(ssh));
+    let t = transfers();
+    let big: Vec<u64> = (0..3)
+        .map(|n| {
+            let file = local.path().join(format!("big{n}"));
+            (std::fs::File::create(&file).unwrap())
+                .set_len(96 << 20)
+                .unwrap();
+            let request = Request::one(
+                Direction::Upload,
+                path_str(&file),
+                s.dir.clone(),
+                OnConflict::Unasked,
+            );
+            t.add(Arc::clone(&l), request)
+        })
+        .collect();
+    until_bytes(&t, big[0], 4 << 20).await;
+    let states = || {
+        big.iter()
+            .map(|&id| (view(&t, id).state, view(&t, id).waits))
+    };
+    let as_before = [
+        (JobState::Running, None),
+        (JobState::Running, None),
+        (JobState::Queued, Some(Wait::Host)),
+    ];
+    assert!(states().eq(as_before), "{:?}", states().collect::<Vec<_>>());
+    let mut request = Request::one(
+        Direction::Download,
+        join(&s.dir, "edited.conf"),
+        path_str(local.path()),
+        OnConflict::Replace,
+    );
+    request.interactive = true;
+    let id = t.add(Arc::clone(&l), request);
+    assert_eq!(t.wait(id).await.unwrap().state, JobState::Done);
+    assert!(states().eq(as_before), "{:?}", states().collect::<Vec<_>>());
+    let edited = std::fs::read(local.path().join("edited.conf")).unwrap();
+    assert_eq!(edited, b"config\n");
+    for id in big {
         t.cancel(id);
     }
+    far.cut();
+    s.done().await;
+}
+
+/// DT-105: what a cut stopped goes on when the connection is back, with
+/// nobody's help: not what was paused, nor what someone waited for.
+#[tokio::test]
+async fn a_lost_copy_goes_on_when_the_link_is_back() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "goes-on").await;
+    let far = Far::new(OPENSSH, Duration::from_millis(5)).await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 6, 300);
+    for name in ["paused", "edited"] {
+        (std::fs::File::create(local.path().join(name)).unwrap())
+            .set_len(256 << 20)
+            .unwrap();
+    }
+    let (t, l) = (transfers(), Link::new("test"));
+    let watch = l.watch();
+    let connect = async || {
+        let (ssh, remote) = far.remote(&fx, &Sent::default()).await;
+        l.set_kept(remote, Arc::new(()), opener(ssh));
+        t.link_is_back(&l);
+    };
+    connect().await;
+    let add = |name: &str, interactive| {
+        let mut request = Request::one(
+            Direction::Upload,
+            path_str(&local.path().join(name)),
+            s.dir.clone(),
+            OnConflict::Unasked,
+        );
+        request.interactive = interactive;
+        t.add(Arc::clone(&l), request)
+    };
+    let paused = add("paused", false);
+    until_bytes(&t, paused, 1).await;
+    t.pause(paused);
+    let id = add("tree", false);
+    // Twice: it goes on as often as it gets further.
+    for more in [40, 80] {
+        until(&t, id, more).await;
+        let edited = add("edited", true);
+        until_bytes(&t, edited, 1).await;
+        far.cut();
+        l.set(None);
+        for id in [id, edited] {
+            let failed = t.wait(id).await.unwrap();
+            assert_eq!(failed.error, Some(Error::Lost));
+        }
+        assert_eq!(view(&t, id).waits, Some(Wait::Connection));
+        assert!(view(&t, id).files_done < 300);
+        connect().await;
+        assert_eq!(view(&t, edited).state, JobState::Failed);
+        assert_eq!(view(&t, edited).waits, None);
+        t.cancel(edited);
+    }
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(
+        (done.state, done.files_done, done.skipped, done.uncopied),
+        (JobState::Done, 300, 0, 0),
+        "{:?} {:?}",
+        done.error,
+        done.uncopied_why
+    );
+    assert_eq!(done.done, done.total);
+    assert_eq!(view(&t, paused).state, JobState::Paused);
+    t.cancel(paused);
+    drop(watch);
+    assert!(s.parts_below("tree").await.is_empty());
+    assert_eq!(s.files_below("tree").await, 300);
+    let back = tempfile::tempdir().unwrap();
+    let down = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "tree"),
+        path_str(back.path()),
+        OnConflict::Unasked,
+    )
+    .await;
+    assert_eq!(down.state, JobState::Done, "{:?}", down.error);
+    same_files(&back.path().join("tree"), &files);
     s.done().await;
 }

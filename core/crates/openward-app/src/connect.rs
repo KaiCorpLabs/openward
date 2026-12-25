@@ -54,6 +54,8 @@ pub(crate) struct Ctx {
     /// Connections that are up, to share.
     pub live: Arc<Registry>,
     pub tunnels: Arc<Tunnels>,
+    /// The queue, to tell of the connections that are back.
+    pub transfers: openward_sftp::Transfers,
     pub runtime: tokio::runtime::Handle,
 }
 

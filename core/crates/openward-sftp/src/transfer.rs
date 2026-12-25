@@ -1,5 +1,7 @@
 //! The transfer queue. Each job copies one way what was chosen together,
-//! files and folders; a few run at once, the rest wait their turn.
+//! files and folders; a few run at once over each connection, and the rest
+//! wait their turn. They have a channel of their own there, apart from what
+//! the browser asks ([`Link::set_kept`]).
 //!
 //! What was chosen is one job, however much it is, with its own answer for
 //! each thing that was there already. Asked for again while it waits or runs,
@@ -7,17 +9,18 @@
 //! jobs write one file at once: the second waits, and then looks again at what
 //! is there. Nor does one go on from a part that another is deleting.
 //!
-//! A file is written under a `.part` name ([`part_path`]) and renamed when
-//! its size checks out, so the real name never holds half a file. A job
-//! that stops (paused, or the connection dropped) keeps that `.part` and
-//! the files it finished; resuming, or copying the same file again later,
-//! goes on from where it was. The part's name says which file it is a copy
-//! of, as it was then (its path, size and date): a part of anything else (a
-//! browser's `name.part`, an older version of the file) is never resumed
+//! A file is written under a `.part` name ([`part_path`]) and renamed when its
+//! size checks out, so the real name never holds half a file. A job that stops
+//! (paused, or the connection dropped) keeps that `.part` and the files it
+//! finished; resuming, or copying the same file again later, goes on from
+//! where it was. One that lost its connection does so by itself when it is
+//! back ([`Transfers::link_is_back`]). The part's name says which file it is a
+//! copy of, as it was then (its path, size and date): a part of anything else
+//! (a browser's `name.part`, an older version of the file) is never resumed
 //! nor deleted. An upload goes on from what the server had answered for: a
 //! part can be longer, and have holes there. Of a part that another job left
-//! that is not known, and the last [`RESUME_OVERLAP`] bytes are written
-//! again. Copies keep the date the file had.
+//! that is not known, and the last [`RESUME_OVERLAP`] bytes are written again.
+//! Copies keep the date the file had.
 //!
 //! A job copies [`FILES_AT_ONCE`] of its files at once: with many small
 //! ones, what each costs is mostly waiting for the server's answers. A
@@ -82,16 +85,19 @@ use crate::{Error, Result, join, pipe};
 mod check;
 mod expand;
 mod folders;
+mod link;
 mod names;
+mod turns;
 
 pub use check::{Conflict, conflicts};
 use expand::{Expanded, expand};
 use folders::{Directories, DirectoryDest, Folder};
+pub use link::{Link, Opener, Watch};
 pub use names::{PART, part_path};
 use names::{local_join, numbered, parent_rel, part_name, rel_join};
+pub use turns::Wait;
+use turns::{Running, next_to_start};
 
-/// Jobs running at once.
-const PARALLEL: usize = 2;
 /// Files (and folders) of one job being copied at once.
 pub const FILES_AT_ONCE: usize = 8;
 /// Things chosen that are asked about at once, before copying them.
@@ -142,49 +148,6 @@ pub enum JobState {
 impl JobState {
     pub fn finished(self) -> bool {
         matches!(self, Self::Done | Self::Cancelled)
-    }
-}
-
-/// Where a job reaches the server: the SFTP session of a connection, which
-/// is replaced when the connection comes back.
-pub struct Link {
-    label: String,
-    remote: Mutex<Option<Connection>>,
-}
-
-/// The session, and whatever must live as long as it (the SSH connection
-/// it runs on).
-type Connection = (Arc<Remote>, Option<Arc<dyn std::any::Any + Send + Sync>>);
-
-impl Link {
-    pub fn new(label: impl Into<String>) -> Arc<Self> {
-        Arc::new(Self {
-            label: label.into(),
-            remote: Mutex::new(None),
-        })
-    }
-
-    pub fn label(&self) -> &str {
-        &self.label
-    }
-
-    pub fn get(&self) -> Option<Arc<Remote>> {
-        lock(&self.remote).as_ref().map(|(r, _)| Arc::clone(r))
-    }
-
-    pub fn set(&self, remote: Option<Arc<Remote>>) {
-        *lock(&self.remote) = remote.map(|r| (r, None));
-    }
-
-    /// Sets the session and keeps `keep` (its connection) alive with it.
-    pub fn set_kept(&self, remote: Arc<Remote>, keep: Arc<dyn std::any::Any + Send + Sync>) {
-        *lock(&self.remote) = Some((remote, Some(keep)));
-    }
-
-    /// The value keeping the current remote alive, when it has this type.
-    pub fn kept<T: std::any::Any + Send + Sync>(&self) -> Option<Arc<T>> {
-        let keep = lock(&self.remote).as_ref()?.1.as_ref().map(Arc::clone)?;
-        keep.downcast().ok()
     }
 }
 
@@ -279,6 +242,8 @@ pub struct JobView {
     /// Bytes per second, while running.
     pub rate: f64,
     pub state: JobState,
+    /// What it waits for, if it goes on by itself then.
+    pub waits: Option<Wait>,
     pub error: Option<Error>,
     /// Seconds since the epoch when it ended (done, failed, cancelled).
     pub ended_at: Option<u64>,
@@ -416,6 +381,13 @@ struct Job {
     directories: Arc<Directories>,
     task: Option<JoinHandle<()>>,
     sample: Option<(Instant, u64)>,
+    /// Which connection of its link it runs on, or last did; `None` if there
+    /// was none when it started.
+    session: Option<u64>,
+    /// The most it had copied when it lost one: bytes, and files and folders.
+    farthest: (u64, usize),
+    /// How many times in a row it has lost it without getting any further.
+    losses: u32,
 }
 
 struct Inner {
@@ -425,6 +397,8 @@ struct Inner {
     /// them. Locked after `jobs`, or alone.
     doomed: Mutex<BTreeMap<u64, Doomed>>,
     next_id: AtomicU64,
+    /// How many jobs have started.
+    started: AtomicU64,
 }
 
 /// The queue, shared by every browser: closing one leaves its transfers
@@ -453,6 +427,7 @@ impl Transfers {
                 jobs: Mutex::new(Vec::new()),
                 doomed: Mutex::default(),
                 next_id: AtomicU64::new(1),
+                started: AtomicU64::new(0),
             }),
         }
     }
@@ -489,6 +464,7 @@ impl Transfers {
     pub fn jobs(&self) -> Vec<JobView> {
         let now = Instant::now();
         let mut jobs = lock(&self.inner.jobs);
+        let running = Running::of(&jobs);
         jobs.iter_mut()
             .map(|j| {
                 let done = j.progress.load(Ordering::Relaxed);
@@ -513,20 +489,24 @@ impl Transfers {
                     j.sample = None;
                 }
                 j.view.incomplete = j.over.values().cloned().collect();
+                j.view.waits = j.waits(&running);
                 j.view.clone()
             })
             .collect()
     }
 
     /// Jobs that would lose something if the app ended: those moving,
-    /// waiting or paused, as the queue goes with it, and those that failed
+    /// waiting or paused, as the queue goes with it; those that go on when
+    /// their connection is back, if it is being made; and those that failed
     /// knowing which file they left half written on the server.
     pub fn at_stake(&self) -> usize {
         lock(&self.inner.jobs)
             .iter()
             .filter(|j| match j.view.state {
                 JobState::Queued | JobState::Running | JobState::Paused => true,
-                JobState::Failed => !j.over.is_empty(),
+                JobState::Failed => {
+                    !j.over.is_empty() || j.waits_for_connection() == Some(Wait::Connection)
+                }
                 JobState::Done | JobState::Cancelled => false,
             })
             .count()
@@ -565,6 +545,18 @@ impl Transfers {
             j.queue_again();
         }
         drop(jobs);
+        pump(&self.inner);
+    }
+
+    /// Goes on with what stopped for want of `link`'s connection, which is
+    /// back. Not with what was paused, nor with what someone waited for, nor
+    /// with what gets no further however often it is tried.
+    pub fn link_is_back(&self, link: &Arc<Link>) {
+        for j in lock(&self.inner.jobs).iter_mut() {
+            if Arc::ptr_eq(&j.link, link) && j.goes_on_alone() {
+                j.go_on();
+            }
+        }
         pump(&self.inner);
     }
 
@@ -622,11 +614,16 @@ impl Transfers {
 
     /// Takes every failed job off the list, as [`remove`](Self::remove)
     /// does. Those that left a file half written on the server stay: nothing
-    /// else says which.
+    /// else says which. So do those that go on once their connection, which
+    /// is being made again, is back.
     pub fn clear_failed(&self) {
         let ids: Vec<u64> = lock(&self.inner.jobs)
             .iter()
-            .filter(|j| j.view.state == JobState::Failed && j.over.is_empty())
+            .filter(|j| {
+                j.view.state == JobState::Failed
+                    && j.over.is_empty()
+                    && j.waits_for_connection() != Some(Wait::Connection)
+            })
             .map(|j| j.view.id)
             .collect();
         for id in ids {
@@ -681,6 +678,7 @@ impl Job {
             done: 0,
             rate: 0.0,
             state: JobState::Queued,
+            waits: None,
             error: None,
             ended_at: None,
         };
@@ -705,14 +703,38 @@ impl Job {
             directories: Arc::new(Directories::default()),
             task: None,
             sample: None,
+            session: None,
+            farthest: (0, 0),
+            losses: 0,
             request: Arc::new(request),
         }
     }
 
+    /// Queues it as whoever looks at it asks.
     fn queue_again(&mut self) {
+        self.losses = 0;
+        self.go_on();
+    }
+
+    fn go_on(&mut self) {
         self.view.state = JobState::Queued;
         self.view.error = None;
         self.view.ended_at = None;
+    }
+
+    /// Notes that it lost its connection, if that is why it failed. One that
+    /// had none to begin with tried nothing.
+    fn count_loss(&mut self) {
+        if self.view.error != Some(Error::Lost) || self.session.is_none() {
+            return;
+        }
+        let (bytes, items) = (
+            self.progress.load(Ordering::Relaxed),
+            self.next + self.ahead.len(),
+        );
+        let further = bytes > self.farthest.0 || items > self.farthest.1;
+        self.losses = if further { 0 } else { self.losses + 1 };
+        self.farthest = (bytes.max(self.farthest.0), items.max(self.farthest.1));
     }
 
     fn side(&self) -> Side<'_> {
@@ -1016,18 +1038,14 @@ fn stopped() -> Error {
 /// Starts waiting jobs while there is room.
 fn pump(inner: &Arc<Inner>) {
     let mut jobs = lock(&inner.jobs);
-    let mut running = jobs
-        .iter()
-        .filter(|j| j.view.state == JobState::Running)
-        .count();
-    for j in jobs.iter_mut() {
-        if running >= PARALLEL {
-            break;
-        }
-        if j.view.state != JobState::Queued {
-            continue;
+    while let Some(i) = next_to_start(&jobs) {
+        let j = &mut jobs[i];
+        if !j.request.interactive {
+            let turn = inner.started.fetch_add(1, Ordering::Relaxed) + 1;
+            j.link.turn.store(turn, Ordering::Relaxed);
         }
         j.view.state = JobState::Running;
+        j.session = None;
         j.writing.clear();
         let (id, task_inner) = (j.view.id, Arc::clone(inner));
         let task = inner.runtime.spawn(async move {
@@ -1035,7 +1053,6 @@ fn pump(inner: &Arc<Inner>) {
             finish(&task_inner, id, result);
         });
         j.task = Some(task);
-        running += 1;
     }
 }
 
@@ -1060,6 +1077,12 @@ fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
                     j.view.state = JobState::Failed;
                     j.view.error = Some(e);
                     j.local = None;
+                    j.count_loss();
+                    // Its connection was back before this one was known to
+                    // be gone: nobody will say so again.
+                    if j.goes_on_alone() && j.link.nth().is_some_and(|n| j.session != Some(n)) {
+                        j.go_on();
+                    }
                 }
             }
         }
@@ -1073,7 +1096,6 @@ fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
 /// What `run` needs of a job, taken under the lock.
 struct Snapshot {
     request: Arc<Request>,
-    link: Arc<Link>,
     items: Option<Arc<Vec<Item>>>,
     next: usize,
     ahead: BTreeSet<usize>,
@@ -1090,10 +1112,29 @@ fn with_job<T>(inner: &Inner, id: u64, f: impl FnOnce(&mut Job) -> T) -> Option<
         .map(f)
 }
 
+/// Copies job `id`, or what is left of it, over its link as it is now.
 async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
+    let job = with_job(inner, id, |j| (Arc::clone(&j.link), j.request.interactive));
+    let Some((link, interactive)) = job else {
+        return Ok(());
+    };
+    let session = if interactive {
+        link.for_now()
+    } else {
+        link.for_copies().await
+    };
+    let (nth, remote) = session.ok_or(Error::Lost)?;
+    with_job(inner, id, |j| j.session = Some(nth));
+    let result = run_on(&remote, inner, id).await;
+    if result == Err(Error::Lost) {
+        link.forget_copies(&remote);
+    }
+    result
+}
+
+async fn run_on(remote: &Arc<Remote>, inner: &Arc<Inner>, id: u64) -> Result<()> {
     let Some(s) = with_job(inner, id, |j| Snapshot {
         request: Arc::clone(&j.request),
-        link: Arc::clone(&j.link),
         items: j.items.clone(),
         next: j.next,
         ahead: j.ahead.clone(),
@@ -1104,7 +1145,6 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
     }) else {
         return Ok(());
     };
-    let remote = s.link.get().ok_or(Error::Lost)?;
     let req = &s.request;
     let up = req.direction == Direction::Upload;
     // Waiting jobs consume no local descriptors. One acquires its authority
@@ -1127,7 +1167,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
                 skipped,
                 is_dir,
                 ids,
-            } = expand(&remote, req, local.as_ref()).await?;
+            } = expand(remote, req, local.as_ref()).await?;
             let items = Arc::new(items);
             let files = items.iter().filter(|i| !i.dir).count() as u32;
             let total = items.iter().map(|i| i.size).sum();
@@ -1158,7 +1198,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
     let job = &JobRun {
         inner,
         id,
-        remote: &remote,
+        remote,
         req,
         progress: &s.progress,
         pace: &pace,
@@ -1218,7 +1258,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
     let note = |note| {
         with_job(inner, id, |j| j.view.note(note));
     };
-    (s.directories.finish(&remote, local.as_deref(), note)).await
+    (s.directories.finish(remote, local.as_deref(), note)).await
 }
 
 /// What a run keeps while it hands out its items.
@@ -2370,6 +2410,76 @@ mod tests {
         let link = Link::new("fake");
         link.set(Some(fake.remote(Duration::from_secs(5)).await));
         link
+    }
+
+    /// DT-105: a cut stops them, and they go on with nobody's help.
+    #[tokio::test]
+    async fn a_cut_copy_goes_on_when_its_link_is_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let add = |t: &Transfers, link: &Arc<Link>, name: &str, interactive| {
+            let source = dir.path().join(name);
+            std::fs::write(&source, name).unwrap();
+            let source = source.display().to_string();
+            let unasked = OnConflict::Unasked;
+            let mut request = Request::one(Direction::Upload, source, "/there", unasked);
+            request.interactive = interactive;
+            t.add(Arc::clone(link), request)
+        };
+        // One whose server says nothing to what is written.
+        let mute = async || {
+            let fake = Fake::default();
+            fake.state().silent_from = Some(0);
+            let link = Link::new("fake");
+            link.set(Some(fake.remote(Duration::from_millis(300)).await));
+            (fake, link)
+        };
+        let (_mute, link) = mute().await;
+        let t = Transfers::new(Handle::current());
+        let ids = [
+            add(&t, &link, "queued", false),
+            add(&t, &link, "paused", false),
+            add(&t, &link, "awaited", true),
+        ];
+        t.pause(ids[1]);
+        for id in [ids[0], ids[2]] {
+            let failed = t.wait(id).await.unwrap();
+            let lost = (JobState::Failed, Some(Error::Lost));
+            assert_eq!((failed.state, failed.error), lost);
+        }
+        let views = || t.jobs().into_iter().map(|j| (j.state, j.waits));
+        // Nobody makes the connection again; then somebody does.
+        let failed = |waits| (JobState::Failed, waits);
+        let paused = (JobState::Paused, None);
+        assert!(views().eq([failed(Some(Wait::Browser)), paused, failed(None)]));
+        assert_eq!(t.at_stake(), 1);
+        let watch = link.watch();
+        link.set(None);
+        assert!(views().eq([failed(Some(Wait::Connection)), paused, failed(None)]));
+        assert_eq!(t.at_stake(), 2);
+        t.clear_failed();
+        assert_eq!(t.jobs().len(), 2, "that goes on by itself");
+        // It is not of another connection's.
+        t.link_is_back(&Link::new("fake"));
+        assert_eq!(t.jobs()[0].state, JobState::Failed);
+        let fake = Fake::default();
+        link.set(Some(fake.remote(Duration::from_secs(5)).await));
+        t.link_is_back(&link);
+        let done = t.wait(ids[0]).await.unwrap();
+        assert_eq!((done.state, done.waits), (JobState::Done, None));
+        assert_eq!(fake.state().files["/there/queued"], b"queued");
+        assert_eq!(t.wait(ids[1]).await.unwrap().state, JobState::Paused);
+        drop(watch);
+
+        // The connection may be back before the copy knows it was gone.
+        let (old, link) = mute().await;
+        let id = add(&t, &link, "late", false);
+        while old.state().writes == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        link.set(Some(fake.remote(Duration::from_secs(5)).await));
+        t.link_is_back(&link);
+        assert_eq!(t.wait(id).await.unwrap().state, JobState::Done);
+        assert_eq!(fake.state().files["/there/late"], b"late");
     }
 
     /// A failed job waits to be resumed, or not, without holding anything

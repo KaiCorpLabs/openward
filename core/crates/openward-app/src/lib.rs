@@ -497,6 +497,7 @@ impl App {
             sink: Arc::clone(sink),
             live: Arc::clone(&self.live),
             tunnels: Arc::clone(&self.tunnels),
+            transfers: self.transfers.clone(),
             runtime: self.runtime.handle().clone(),
         }
     }
