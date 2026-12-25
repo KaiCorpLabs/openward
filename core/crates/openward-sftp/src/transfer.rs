@@ -72,7 +72,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::runtime::Handle;
@@ -83,7 +83,8 @@ use crate::flight::InFlight;
 use crate::modes::Kept;
 use crate::open::Open;
 use crate::pipe::{Copying, Pace};
-use crate::remote::Remote;
+use crate::raw::Raw;
+use crate::remote::{Remote, remove_on};
 use crate::transfer_local::{LocalId, LocalRoot};
 use crate::{Error, Result, join, pipe};
 
@@ -315,6 +316,10 @@ enum Part {
         path: String,
         /// Up to where the server answered for all of it.
         confirmed: Arc<AtomicU64>,
+        /// The session it is opened on, which lives while something asked of
+        /// it has no answer. What deletes it goes the same way: on another
+        /// channel it could come before what makes it.
+        on: Weak<Raw>,
     },
     /// Below the folder the job downloads to.
     Local(PathBuf),
@@ -353,6 +358,7 @@ impl Part {
         Self::Remote {
             path: path.to_owned(),
             confirmed: Arc::default(),
+            on: Weak::new(),
         }
     }
 }
@@ -969,15 +975,22 @@ impl Doom {
         let what = (lock(&self.inner.doomed).get(&self.key))
             .map(|doomed| (doomed.part.clone(), doomed.link.get()));
         match what {
-            Some((Part::Remote { path, .. }, Some(remote))) => {
-                let _ = remote.remove_file(&path).await;
+            Some((Part::Remote { path, on, .. }, remote)) => {
+                if let Some(raw) = on.upgrade()
+                    && remove_on(&raw, &path).await != Err(Error::Lost)
+                {
+                    return;
+                }
+                if let Some(remote) = remote {
+                    let _ = remote.remove_file(&path).await;
+                }
             }
             Some((Part::Local(path), _)) => {
                 if let Some(root) = local {
                     let _ = root.remove_part(&path);
                 }
             }
-            _ => {}
+            None => {}
         }
     }
 }
@@ -2086,6 +2099,7 @@ impl JobRun<'_> {
         let ours = Part::Remote {
             path: part.clone(),
             confirmed: Arc::clone(&confirmed),
+            on: Arc::downgrade(&remote.raw),
         };
         let place = Part::there(&dest);
         let before = self.hold(i, ours, place, outdone, local).await?;
@@ -2848,7 +2862,10 @@ mod tests {
             // As if it had stopped with most of it there, and marked: only a
             // part that is gone on from keeps the mark.
             let part = with_job(&t.inner, id, |j| j.parts[&0].clone()).unwrap();
-            let Part::Remote { path, confirmed } = part else {
+            let Part::Remote {
+                path, confirmed, ..
+            } = part
+            else {
                 panic!("a download's part");
             };
             confirmed.store(90_000, Ordering::Relaxed);
@@ -2891,10 +2908,7 @@ mod tests {
             (fake.state().files).insert("/there/file.part".into(), b"half".to_vec());
             std::fs::write(&here, b"half").unwrap();
             let (dest_dir, part) = match direction {
-                Direction::Upload => {
-                    let (path, confirmed) = ("/there/file.part".into(), Arc::default());
-                    ("/there".into(), Part::Remote { path, confirmed })
-                }
+                Direction::Upload => ("/there".into(), Part::there("/there/file.part")),
                 Direction::Download => (
                     dir.path().display().to_string(),
                     Part::Local("file.part".into()),
@@ -2956,10 +2970,7 @@ mod tests {
         // Of what the file was before.
         let old = "/there/file.old.part";
         (fake.state().files).insert(old.into(), b"half".to_vec());
-        let part = Part::Remote {
-            path: old.into(),
-            confirmed: Arc::default(),
-        };
+        let part = Part::there(old);
         with_job(&t.inner, failed, |j| j.parts.insert(0, part));
         let next = add(OnConflict::Newer);
         t.pause(next);
@@ -3111,10 +3122,7 @@ mod tests {
             (fake.state().files).insert("/there/file.part".into(), b"half".to_vec());
             std::fs::write(&here, b"half").unwrap();
             let (dest_dir, part) = match direction {
-                Direction::Upload => {
-                    let (path, confirmed) = ("/there/file.part".to_owned(), Arc::default());
-                    ("/there".to_owned(), Part::Remote { path, confirmed })
-                }
+                Direction::Upload => ("/there".to_owned(), Part::there("/there/file.part")),
                 Direction::Download => (
                     dir.path().display().to_string(),
                     Part::Local("file.part".into()),

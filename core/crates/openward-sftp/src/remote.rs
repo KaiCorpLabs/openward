@@ -135,6 +135,13 @@ fn aside(path: &str, suffix: &str) -> String {
     )
 }
 
+/// Deletes the file at `path`, over the session `raw`.
+pub(crate) async fn remove_on(raw: &Raw, path: &str) -> Result<()> {
+    (raw.ask(|raw| raw.remove(path)).await)
+        .map(|_| ())
+        .map_err(|e| Error::sftp(path, e))
+}
+
 /// Renames `from` to `to`, that nothing has: a server refuses if it does.
 async fn rename_to_free(raw: &Raw, from: &str, to: &str) -> Result<()> {
     (raw.ask(|raw| raw.rename(from, to)).await)
@@ -645,11 +652,7 @@ impl Remote {
     }
 
     pub async fn remove_file(&self, path: &str) -> Result<()> {
-        self.raw
-            .ask(|raw| raw.remove(path))
-            .await
-            .map(|_| ())
-            .map_err(|e| Error::sftp(path, e))
+        remove_on(&self.raw, path).await
     }
 
     /// Sets the permission bits and the modification time (seconds since
