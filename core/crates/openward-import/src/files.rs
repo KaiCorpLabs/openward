@@ -32,11 +32,6 @@ pub fn read(path: &Path) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
-/// [`read`], as UTF-8.
-pub fn read_to_string(path: &Path) -> io::Result<String> {
-    String::from_utf8(read(path)?).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
-}
-
 /// One entry of a folder.
 pub struct Entry {
     pub path: PathBuf,
