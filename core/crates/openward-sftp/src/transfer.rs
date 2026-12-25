@@ -59,6 +59,7 @@ use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
 use crate::modes::Kept;
 use crate::open::Open;
+use crate::pipe::Copying;
 use crate::remote::Remote;
 use crate::transfer_local::LocalRoot;
 use crate::{Error, Result, join, local, pipe};
@@ -1284,7 +1285,7 @@ impl JobRun<'_> {
             .or(source.mode)
             .map(|m| m & 0o7777);
         let handle = remote.open_write(&part, had.is_none(), mode).await;
-        let handle = handle.map_err(to_dest)?;
+        let handle = handle.map_err(|e| to_dest(e.of(&dest)))?;
         // Someone else's file, or another group's: put in its place, ours
         // would be ours. It is written over where it is, as `sftp` does.
         if existing.is_some() {
@@ -1294,28 +1295,27 @@ impl JobRun<'_> {
                 remote.remove_file(&part).await?;
                 with_job(self.inner, self.id, |j| j.parts.remove(&i));
                 return Ok(self
-                    .upload_in_place(i, &mut file, &dest, size, source.modified)
+                    .upload_in_place(i, &mut file, src, &dest, &source)
                     .await?);
             }
         }
         self.progress.fetch_add(offset, Ordering::Relaxed);
-        let sent = pipe::upload(
+        let copying = Copying {
             remote,
-            &part,
-            handle.id(),
-            &mut file,
-            offset,
-            size,
-            self.progress,
-        )
-        .await;
-        close_written(&part, handle, sent).await?;
+            handle: &handle,
+            there: &dest,
+            here: &self.local.display(src),
+            progress: self.progress,
+        };
+        let sent = pipe::upload(&copying, &mut file, offset..size).await;
+        close_written(&dest, handle, sent).await?;
         // Its size is not asked back: every byte from `offset` to `size` was
         // acknowledged, on a part that had at least `offset` bytes and at
         // most `size` (or was emptied). Its date stays the one it had here,
         // so "only if newer" means something next time.
-        let kept = remote.keep_attrs(&part, mode, source.modified).await?;
-        remote.rename(&part, &dest, true).await?;
+        let kept = remote.keep_attrs(&part, mode, source.modified).await;
+        let kept = kept.map_err(|e| e.of(&dest))?;
+        (remote.rename(&part, &dest, true).await).map_err(|e| e.of(&dest))?;
         Ok(Done::Copied {
             size,
             sent: size - offset,
@@ -1330,11 +1330,12 @@ impl JobRun<'_> {
         &self,
         i: usize,
         file: &mut tokio::fs::File,
+        src: &Path,
         dest: &str,
-        size: u64,
-        modified: Option<i64>,
+        source: &Entry,
     ) -> Result<Done> {
         let remote = self.remote;
+        let size = source.size;
         let begun = self.hold_over(i, dest)?;
         let handle = match remote.open_write(dest, true, None).await {
             Ok(handle) => handle,
@@ -1347,10 +1348,17 @@ impl JobRun<'_> {
                 return Err(e);
             }
         };
-        let sent = pipe::upload(remote, dest, handle.id(), file, 0, size, self.progress).await;
+        let copying = Copying {
+            remote,
+            handle: &handle,
+            there: dest,
+            here: &self.local.display(src),
+            progress: self.progress,
+        };
+        let sent = pipe::upload(&copying, file, 0..size).await;
         close_written(dest, handle, sent).await?;
         // Its date, where the server lets us set it on someone else's file.
-        let _ = remote.set_attrs(dest, None, modified).await;
+        let _ = remote.set_attrs(dest, None, source.modified).await;
         Ok(Done::Copied {
             size,
             sent: size,
@@ -1425,9 +1433,15 @@ impl JobRun<'_> {
         let size = source.size;
         let file = dest.file_name().unwrap_or_default().to_string_lossy();
         let part = dest.with_file_name(part_name(&file, src, size, source.modified));
-        let got = self
-            .download_part(i, current.mode, src, handle.id(), &part, size)
-            .await;
+        let display = self.local.display(dest);
+        let copying = Copying {
+            remote,
+            handle: &handle,
+            there: src,
+            here: &display,
+            progress: self.progress,
+        };
+        let got = (self.download_part(i, &copying, &part, current.mode, size)).await;
         let (offset, file, mut kept) = got.map_err(to_dest)?;
         // What the disk does not take of them is no reason to have no copy.
         kept = kept.and(set_local_mode(&file, current.mode).unwrap_or(Kept::NotAll));
@@ -1437,8 +1451,8 @@ impl JobRun<'_> {
             kept = Kept::NotAll;
         }
         drop(file);
-        self.local.install(&part, dest)?;
-        let shown = || self.local.display(dest).display().to_string();
+        let shown = || display.display().to_string();
+        (self.local.install(&part, dest)).map_err(|e| e.of(&shown()))?;
         Ok(Done::Copied {
             size,
             sent: size - offset,
@@ -1446,23 +1460,22 @@ impl JobRun<'_> {
         })
     }
 
-    /// Writes the open remote `handle` into `part`, going on from what the
-    /// part has, until it has `size` bytes; what it had.
+    /// Writes what `c` copies into `part`, going on from what the part has,
+    /// until it has `size` bytes; what it had.
     async fn download_part(
         &self,
         i: usize,
-        mode: Option<u32>,
-        src: &str,
-        handle: &str,
+        c: &Copying<'_>,
         part: &Path,
+        mode: Option<u32>,
         size: u64,
     ) -> Result<(u64, std::fs::File, Kept)> {
         self.hold(i, Part::Local(Arc::clone(self.local), part.to_owned()))?;
-        let display = self.local.display(part);
-        let local_err = |e: std::io::Error| Error::local(&display, &e);
+        let local_err = |e: std::io::Error| Error::local(c.here, &e);
         // Made here, not on a thread of its own: once the job has stopped,
         // nothing it began makes a part after a cancel deleted it.
-        let (file, had, kept) = self.local.open_part(part, mode)?;
+        let opened = self.local.open_part(part, mode);
+        let (file, had, kept) = opened.map_err(|e| e.of(&c.here.display().to_string()))?;
         let offset = if had <= size { had } else { 0 };
         let mut file = tokio::fs::File::from_std(file);
         file.set_len(offset).await.map_err(local_err)?;
@@ -1470,23 +1483,14 @@ impl JobRun<'_> {
             .await
             .map_err(local_err)?;
         self.progress.fetch_add(offset, Ordering::Relaxed);
-        pipe::download(
-            self.remote,
-            src,
-            handle,
-            &mut file,
-            offset,
-            size,
-            self.progress,
-        )
-        .await?;
+        pipe::download(c, &mut file, offset..size).await?;
         tokio::io::AsyncWriteExt::flush(&mut file)
             .await
             .map_err(local_err)?;
         file.sync_all().await.map_err(local_err)?;
         let file = file.into_std().await;
         if file.metadata().map_err(local_err)?.len() != size {
-            return Err(Error::Changed(src.to_owned()));
+            return Err(Error::Changed(c.there.to_owned()));
         }
         Ok((offset, file, kept))
     }

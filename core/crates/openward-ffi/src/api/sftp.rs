@@ -110,7 +110,10 @@ impl From<files::Error> for FileError {
             files::Error::Outside(p) => (FileErrorKind::Outside, p),
             files::Error::Special(p) => (FileErrorKind::Special, p),
             files::Error::BadName(p) => (FileErrorKind::BadName, p),
-            files::Error::Other(_) => (FileErrorKind::Other, String::new()),
+            files::Error::Full(_)
+            | files::Error::ReadOnly(_)
+            | files::Error::Quota(_)
+            | files::Error::Other(_) => (FileErrorKind::Other, String::new()),
         };
         Self {
             kind,

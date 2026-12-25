@@ -57,6 +57,13 @@ pub enum Error {
     /// A name the system it would be written on does not take.
     #[error("{0}: not a valid name there")]
     BadName(String),
+    /// No room on this machine's disk. Of a server's, it says no reason.
+    #[error("{0}: the disk is full")]
+    Full(String),
+    #[error("{0}: the disk is read-only")]
+    ReadOnly(String),
+    #[error("{0}: the disk quota is used up")]
+    Quota(String),
     #[error("{0}")]
     Other(String),
 }
@@ -109,8 +116,34 @@ impl Error {
             | Self::Outside(_)
             | Self::Special(_)
             | Self::BadName(_) => true,
-            Self::Exists(_) | Self::Lost | Self::Changed(_) | Self::Other(_) => false,
+            Self::Exists(_)
+            | Self::Lost
+            | Self::Changed(_)
+            | Self::Full(_)
+            | Self::ReadOnly(_)
+            | Self::Quota(_)
+            | Self::Other(_) => false,
         }
+    }
+
+    /// The same, said of `path`: of what is being copied, not of the part it
+    /// is written under.
+    pub(crate) fn of(mut self, path: &str) -> Self {
+        match &mut self {
+            Self::NotFound(p)
+            | Self::Denied(p)
+            | Self::Exists(p)
+            | Self::Changed(p)
+            | Self::Broken(p)
+            | Self::Outside(p)
+            | Self::Special(p)
+            | Self::BadName(p)
+            | Self::Full(p)
+            | Self::ReadOnly(p)
+            | Self::Quota(p) => path.clone_into(p),
+            Self::Lost | Self::Other(_) => {}
+        }
+        self
     }
 
     /// From a local file system error about `path`.
@@ -125,6 +158,9 @@ impl Error {
             K::NotFound => Self::NotFound(path),
             K::PermissionDenied => Self::Denied(path),
             K::AlreadyExists => Self::Exists(path),
+            K::StorageFull => Self::Full(path),
+            K::ReadOnlyFilesystem => Self::ReadOnly(path),
+            K::QuotaExceeded => Self::Quota(path),
             _ => Self::Other(format!("{path}: {e}")),
         }
     }
@@ -210,6 +246,24 @@ mod tests {
         for bad in ["", ".", "..", "../../.zshrc", "a/b", "/etc", "a\0b"] {
             assert!(!is_name(bad), "{bad:?}");
         }
+    }
+
+    /// What a disk has against writing on it is said, with the file.
+    #[test]
+    fn what_a_disk_does_not_take() {
+        use std::io::ErrorKind as K;
+        let error =
+            |kind| Error::local(std::path::Path::new("/mnt/a"), &std::io::Error::from(kind));
+        for (kind, said) in [
+            (K::StorageFull, Error::Full("/mnt/a".into())),
+            (K::ReadOnlyFilesystem, Error::ReadOnly("/mnt/a".into())),
+            (K::QuotaExceeded, Error::Quota("/mnt/a".into())),
+        ] {
+            assert!(!said.is_of_one(), "the rest does not fit either");
+            assert_eq!(error(kind), said);
+        }
+        assert_eq!(error(K::StorageFull).of("/b"), Error::Full("/b".into()));
+        assert_eq!(Error::Lost.of("/b"), Error::Lost);
     }
 
     /// What Windows does not take as a file's name, or takes for something

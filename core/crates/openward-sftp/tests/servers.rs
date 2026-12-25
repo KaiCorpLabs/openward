@@ -2507,7 +2507,7 @@ fn not_kept(view: &openward_sftp::JobView, root: &str) -> bool {
     }
 }
 
-/// DT-126: a server that refuses to change permissions and dates (some
+/// A server that refuses to change permissions and dates (some
 /// devices, gateways to other storage) takes files and folders all the same.
 #[cfg(unix)]
 #[tokio::test]
@@ -2554,7 +2554,7 @@ async fn a_server_that_hides_modes_takes_files_and_folders() {
     assert_eq!(noted, [true, false]);
 }
 
-/// DT-126 for real: the server's folder is on a FAT disk.
+/// The same for real: the server's folder is on a FAT disk.
 #[cfg(unix)]
 #[tokio::test]
 async fn uploads_to_a_disk_without_modes() {
@@ -2592,7 +2592,7 @@ async fn uploads_to_a_disk_without_modes() {
     s.done().await;
 }
 
-/// DT-127: a download to a FAT disk of this machine's ends, with a private
+/// A download to a FAT disk of this machine's ends, with a private
 /// file in it too, and goes on after a pause from what it had.
 #[cfg(unix)]
 #[tokio::test]
@@ -2663,7 +2663,29 @@ async fn downloads_to_a_disk_without_modes() {
     s.done().await;
 }
 
-/// DT-116: in a folder of a group's, what is copied is the group's too, at
+/// A download that does not fit says so, and of which file.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_full_disk_is_said_with_its_path() {
+    let fx = servers!();
+    let Some(fat) = fat("full").await else { return };
+    let s = server(&fx, OPENSSH, "fat-full").await;
+    s.sh("truncate -s 80M big.bin").await;
+    let down = copy(
+        &transfers(),
+        &link(&s.remote),
+        Direction::Download,
+        join(&s.dir, "big.bin"),
+        path_str(&fat.here),
+        OnConflict::Replace,
+    )
+    .await;
+    let full = Error::Full(path_str(&fat.here.join("big.bin")));
+    assert_eq!((down.state, down.error), (JobState::Failed, Some(full)));
+    s.done().await;
+}
+
+/// In a folder of a group's, what is copied is the group's too, at
 /// every depth, and private until it is whole.
 #[cfg(unix)]
 #[tokio::test]
@@ -2731,7 +2753,7 @@ async fn new_folders_keep_the_group_of_a_setgid_parent() {
     }
 }
 
-/// DT-131: a server may answer the writes after one it has not, and then the
+/// A server may answer the writes after one it has not, and then the
 /// connection drops: the part is long, with a hole. Going on writes it, in
 /// the same job and in a new one that only finds the part.
 #[cfg(unix)]

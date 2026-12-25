@@ -6,6 +6,8 @@
 
 use std::collections::VecDeque;
 use std::io::SeekFrom;
+use std::ops::Range;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -15,6 +17,7 @@ use russh_sftp::protocol::StatusCode;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::task::{JoinHandle, JoinSet};
 
+use crate::open::Open;
 use crate::remote::Remote;
 use crate::{Error, Result};
 
@@ -35,19 +38,31 @@ pub(crate) fn window(bytes: u64, elapsed: Duration) -> u64 {
     ((rate * WINDOW_TIME) as u64).clamp(MIN_WINDOW, MAX_WINDOW)
 }
 
-/// Sends `local` from `offset` up to `end` to the open remote `handle`.
+/// The two ends of a copy.
+pub(crate) struct Copying<'a> {
+    pub(crate) remote: &'a Remote,
+    pub(crate) handle: &'a Open,
+    /// The files, as errors name them: each end's says which it is about.
+    pub(crate) there: &'a str,
+    pub(crate) here: &'a Path,
+    /// The bytes copied, added as they are.
+    pub(crate) progress: &'a AtomicU64,
+}
+
+/// Sends `local`, from where `range` starts to its end, to the server.
 pub(crate) async fn upload(
-    remote: &Remote,
-    path: &str,
-    handle: &str,
+    c: &Copying<'_>,
     local: &mut tokio::fs::File,
-    offset: u64,
-    end: u64,
-    progress: &AtomicU64,
+    range: Range<u64>,
 ) -> Result<()> {
-    let changed = |_| Error::Changed(path.to_owned());
-    local.seek(SeekFrom::Start(offset)).await.map_err(changed)?;
-    let chunk = u64::from(remote.write_len);
+    let Range { start: offset, end } = range;
+    let unread = |e: std::io::Error| match e.kind() {
+        // It is shorter than it was.
+        std::io::ErrorKind::UnexpectedEof => Error::Changed(c.here.display().to_string()),
+        _ => Error::local(c.here, &e),
+    };
+    local.seek(SeekFrom::Start(offset)).await.map_err(unread)?;
+    let chunk = u64::from(c.remote.write_len);
     let mut set: JoinSet<Result<u64>> = JoinSet::new();
     let (mut at, mut in_flight, mut answered) = (offset, 0u64, 0u64);
     let started = Instant::now();
@@ -56,8 +71,9 @@ pub(crate) async fn upload(
         while at < end && in_flight < cap {
             let n = chunk.min(end - at);
             let mut buf = vec![0u8; n as usize];
-            local.read_exact(&mut buf).await.map_err(changed)?;
-            let (raw, handle, path) = (Arc::clone(&remote.raw), handle.to_owned(), path.to_owned());
+            local.read_exact(&mut buf).await.map_err(unread)?;
+            let raw = Arc::clone(&c.remote.raw);
+            let (handle, path) = (c.handle.id().to_owned(), c.there.to_owned());
             set.spawn(async move {
                 raw.write(handle, at, buf)
                     .await
@@ -72,7 +88,7 @@ pub(crate) async fn upload(
             Some(Ok(Ok(n))) => {
                 in_flight -= n;
                 answered += n;
-                progress.fetch_add(n, Ordering::Relaxed);
+                c.progress.fetch_add(n, Ordering::Relaxed);
             }
             // Dropping the set cancels the requests still out.
             Some(Ok(Err(e))) => return Err(e),
@@ -105,18 +121,15 @@ impl Drop for Reads {
     }
 }
 
-/// Writes the remote `handle` from `offset` up to `end` into `local`,
-/// which is already at `offset`. Answers are written in order.
+/// Writes what the server has in `range` into `local`, which is already
+/// where it starts. Answers are written in order.
 pub(crate) async fn download(
-    remote: &Remote,
-    path: &str,
-    handle: &str,
+    c: &Copying<'_>,
     local: &mut tokio::fs::File,
-    offset: u64,
-    end: u64,
-    progress: &AtomicU64,
+    range: Range<u64>,
 ) -> Result<()> {
-    let chunk = remote.read_len;
+    let Range { start: offset, end } = range;
+    let chunk = c.remote.read_len;
     let mut reads = Reads(VecDeque::new());
     let (mut next, mut written, mut in_flight) = (offset, offset, 0u64);
     let started = Instant::now();
@@ -124,7 +137,8 @@ pub(crate) async fn download(
         let cap = window(written - offset, started.elapsed());
         while next < end && in_flight < cap {
             let n = (u64::from(chunk)).min(end - next) as u32;
-            let (raw, handle, at) = (Arc::clone(&remote.raw), handle.to_owned(), next);
+            let (raw, at) = (Arc::clone(&c.remote.raw), next);
+            let handle = c.handle.id().to_owned();
             reads.0.push_back((
                 at,
                 n,
@@ -139,21 +153,21 @@ pub(crate) async fn download(
         let data = match h.await {
             Ok(Ok(data)) if !data.is_empty() => data,
             // The file is shorter than it was: it changed.
-            Ok(Ok(_)) => return Err(Error::Changed(path.to_owned())),
+            Ok(Ok(_)) => return Err(Error::Changed(c.there.to_owned())),
             Ok(Err(SftpError::Status(s))) if s.status_code == StatusCode::Eof => {
-                return Err(Error::Changed(path.to_owned()));
+                return Err(Error::Changed(c.there.to_owned()));
             }
-            Ok(Err(e)) => return Err(Error::sftp(path, e)),
+            Ok(Err(e)) => return Err(Error::sftp(c.there, e)),
             Err(e) => return Err(Error::Other(e.to_string())),
         };
         debug_assert_eq!(at, written);
         local
             .write_all(&data)
             .await
-            .map_err(|e| Error::Other(format!("{path}: {e}")))?;
+            .map_err(|e| Error::local(c.here, &e))?;
         written += data.len() as u64;
         in_flight -= u64::from(n);
-        progress.fetch_add(data.len() as u64, Ordering::Relaxed);
+        (c.progress).fetch_add(data.len() as u64, Ordering::Relaxed);
         if data.len() < n as usize {
             // A short read: what was asked after it starts from the wrong
             // place. Ask again from where this one stopped.
@@ -166,6 +180,8 @@ pub(crate) async fn download(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::fake::Fake;
 
@@ -180,29 +196,37 @@ mod tests {
         assert_eq!(window(1 << 30, Duration::from_secs(1)), MAX_WINDOW);
     }
 
-    /// Uploads `len` bytes to `fake`, whose requests expire after a second:
-    /// how it went, and whether what is there is what was sent.
-    async fn send(fake: &Fake, len: usize) -> (Result<()>, bool) {
+    /// Uploads to `fake`, whose requests expire after a second, what `source`
+    /// has: how it went.
+    async fn send(fake: &Fake, source: &Path, len: u64) -> Result<()> {
+        let mut file = tokio::fs::File::open(source).await.unwrap();
+        let remote = fake.remote(1).await;
+        let handle = remote.open_write("/there", true, None).await.unwrap();
+        let copying = Copying {
+            remote: &remote,
+            handle: &handle,
+            there: "/there",
+            here: source,
+            progress: &AtomicU64::new(0),
+        };
+        upload(&copying, &mut file, 0..len).await
+    }
+
+    /// A file to send, in a folder of its own, and what it has.
+    fn source(len: usize) -> (tempfile::TempDir, PathBuf, Vec<u8>) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("source");
         let data: Vec<u8> = (0..len).map(|i| (i / 251) as u8).collect();
         std::fs::write(&path, &data).unwrap();
-        let mut file = tokio::fs::File::open(&path).await.unwrap();
-        let remote = fake.remote(1).await;
-        let handle = remote.open_write("/there", true, None).await.unwrap();
-        let progress = AtomicU64::new(0);
-        let sent = upload(
-            &remote,
-            "/there",
-            handle.id(),
-            &mut file,
-            0,
-            len as u64,
-            &progress,
-        )
-        .await;
-        let whole = fake.state().files["/there"] == data;
-        (sent, whole)
+        (dir, path, data)
+    }
+
+    /// It is the file here that changed, not the one there.
+    #[tokio::test]
+    async fn a_source_that_shrinks_names_the_local_file() {
+        let (_dir, path, data) = source(100 << 10);
+        let sent = send(&Fake::default(), &path, data.len() as u64 + 1).await;
+        assert_eq!(sent, Err(Error::Changed(path.display().to_string())));
     }
 
     /// Answers that come one after another, the last of them long after its
@@ -212,15 +236,19 @@ mod tests {
     async fn a_slow_server_is_not_a_lost_one() {
         let fake = Fake::default();
         fake.state().write_takes = Duration::from_millis(100);
-        assert_eq!(send(&fake, 40 * (32 << 10)).await, (Ok(()), true));
+        let (_dir, path, data) = source(40 * (32 << 10));
+        assert_eq!(send(&fake, &path, data.len() as u64).await, Ok(()));
+        assert!(fake.state().files["/there"] == data);
     }
 
     #[tokio::test]
     async fn a_silent_server_is_lost() {
         let fake = Fake::default();
         fake.state().silent_from = Some(4);
+        let (_dir, path, data) = source(1 << 20);
         let started = Instant::now();
-        assert_eq!(send(&fake, 1 << 20).await, (Err(Error::Lost), false));
+        let sent = send(&fake, &path, data.len() as u64).await;
+        assert_eq!(sent, Err(Error::Lost));
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 }
