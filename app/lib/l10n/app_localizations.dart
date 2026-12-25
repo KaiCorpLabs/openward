@@ -2360,6 +2360,12 @@ abstract class AppLocalizations {
   /// **'No existe: {path}'**
   String fileNotFound(String path);
 
+  /// No description provided for @fileNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'El nombre no es texto válido y no se puede copiar; cámbialo en el origen: {path}'**
+  String fileNotText(String path);
+
   /// No description provided for @fileOther.
   ///
   /// In es, this message translates to:

@@ -48,6 +48,13 @@ impl LocalId {
         self.dev == now.dev
             && (self.ino == now.ino || loosely || (self.file.is_some() && self.file == now.file))
     }
+
+    /// The same, as its disk may call it later.
+    #[cfg(test)]
+    pub(crate) fn renumbered(self) -> Self {
+        let ino = !self.ino;
+        Self { ino, ..self }
+    }
 }
 
 /// What [`LocalRoot::walk`] found below a folder.
@@ -171,9 +178,12 @@ impl LocalRoot {
         })
     }
 
-    /// Itself, if it is still what `was` before it was let go.
-    pub(crate) fn if_still(self, was: &LocalId, loosely: bool) -> Result<Self> {
-        if was.is(&self.id()?, loosely) {
+    /// Itself, if it is still what `was` before it was let go. Of a folder on
+    /// a disk that makes its numbers up, one of the `parts` left in it tells
+    /// as much: they are named after what they are of.
+    pub(crate) fn if_still(self, was: &LocalId, loosely: bool, parts: &[PathBuf]) -> Result<Self> {
+        let left = |part: &PathBuf| matches!(self.lstat(part), Ok(Some(e)) if e.kind == Kind::File);
+        if was.is(&self.id()?, loosely || parts.iter().any(left)) {
             Ok(self)
         } else {
             Err(Error::Changed(self.display.display().to_string()))
@@ -694,10 +704,20 @@ mod tests {
         // Both are written to, and go on being themselves.
         std::fs::write(&file, b"mine, and longer").unwrap();
         std::fs::write(folder.join("new"), b"new").unwrap();
-        let again = || LocalRoot::source(&file).unwrap().if_still(&was_file, false);
+        let again = || (LocalRoot::source(&file).unwrap()).if_still(&was_file, false, &[]);
         assert!(again().is_ok());
         let folder_again = || LocalRoot::destination(&folder).unwrap();
-        assert!(folder_again().if_still(&was_folder, false).is_ok());
+        let is_still = |was: &LocalId, loosely, parts: &[PathBuf]| {
+            folder_again().if_still(was, loosely, parts).is_ok()
+        };
+        assert!(is_still(&was_folder, false, &[]));
+        // Its disk calls it something else now: a part tells it, not a folder
+        // nor what is not there.
+        let other = was_folder.renumbered();
+        std::fs::create_dir(folder.join("folder")).unwrap();
+        assert!(!is_still(&other, false, &[]));
+        assert!(!is_still(&other, false, &["folder".into(), "gone".into()]));
+        assert!(is_still(&other, false, &["gone".into(), "new".into()]));
         // As an editor saves: another file, moved over it.
         std::fs::write(dir.path().join("saved"), b"another").unwrap();
         std::fs::rename(dir.path().join("saved"), &file).unwrap();
@@ -707,8 +727,8 @@ mod tests {
         );
         std::fs::rename(&folder, dir.path().join("before")).unwrap();
         std::fs::create_dir(&folder).unwrap();
-        assert!(folder_again().if_still(&was_folder, false).is_err());
-        assert!(folder_again().if_still(&was_folder, true).is_ok());
+        assert!(!is_still(&was_folder, false, &["new".into()]));
+        assert!(is_still(&was_folder, true, &[]));
     }
 
     #[test]

@@ -171,6 +171,27 @@ pub(crate) async fn upload(
     }
 }
 
+/// Sends what `local` has until there is no more, a block at a time; how much
+/// it was. For a file that says it is empty, and may not be, as
+/// [`download_to_end`].
+pub(crate) async fn upload_to_end(c: &Copying<'_>, local: &mut tokio::fs::File) -> Result<u64> {
+    let mut pace = Pace::new(Instant::now());
+    let mut buf = vec![0; c.remote.write_len as usize];
+    let mut at = 0;
+    loop {
+        let read = local.read(&mut buf).await;
+        let n = read.map_err(|e| Error::local(c.here, &e))?;
+        if n == 0 {
+            return Ok(at);
+        }
+        let block = buf[..n].to_vec();
+        let write = (c.remote.raw).ask(|raw| raw.write(c.handle.id(), at, block));
+        write.await.map_err(|e| Error::sftp(c.there, e))?;
+        at += n as u64;
+        c.copied(&mut pace, n as u64);
+    }
+}
+
 /// A read on its way: where, how much, and the answer to come.
 type Read = (
     u64,
@@ -314,8 +335,9 @@ mod tests {
         assert_eq!(pace.window(at(620)), MIN_WINDOW);
     }
 
-    /// Uploads to `fake`, which may say nothing for a second, what `source`
-    /// has: how it went, and up to where it was confirmed.
+    /// Uploads to `fake`, which may say nothing for a second, the `len` bytes
+    /// `source` has, or with 0 whatever it has: how it went, and up to where
+    /// it was confirmed.
     async fn send(fake: &Fake, source: &Path, len: u64) -> (Result<()>, u64) {
         let mut file = tokio::fs::File::open(source).await.unwrap();
         let remote = fake.remote(Duration::from_secs(1)).await;
@@ -329,7 +351,12 @@ mod tests {
             pace: &Mutex::new(Pace::new(Instant::now())),
         };
         let confirmed = AtomicU64::new(0);
-        let sent = upload(&copying, &mut file, 0..len, &confirmed).await;
+        let sent = if len == 0 {
+            let sent = upload_to_end(&copying, &mut file).await;
+            sent.map(|sent| confirmed.store(sent, Ordering::Relaxed))
+        } else {
+            upload(&copying, &mut file, 0..len, &confirmed).await
+        };
         (sent, confirmed.into_inner())
     }
 
@@ -348,6 +375,17 @@ mod tests {
         let (_dir, path, data) = source(100 << 10);
         let (sent, _) = send(&Fake::default(), &path, data.len() as u64 + 1).await;
         assert_eq!(sent, Err(Error::Changed(path.display().to_string())));
+    }
+
+    /// One that says it is empty is read until there is no more.
+    #[tokio::test]
+    async fn a_source_without_a_size_is_sent_whole() {
+        let fake = Fake::default();
+        for len in [0, 1, 3 * (32 << 10) + 5] {
+            let (_dir, path, data) = source(len);
+            assert_eq!(send(&fake, &path, 0).await, (Ok(()), len as u64));
+            assert!(fake.state().files["/there"] == data, "{len}");
+        }
     }
 
     /// What a server never answers for is not left far behind: a part that is

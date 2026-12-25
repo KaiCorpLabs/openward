@@ -448,6 +448,12 @@ void main() {
         fileErrorText(es, fault(FileErrorKind.badName, '/srv/a:b')),
         'Nombre no admitido en el destino: /srv/a:b',
       );
+      // What is wrong with one that is not text is at its source.
+      expect(
+        fileErrorText(es, fault(FileErrorKind.badName, '/srv/caf\u{FFFD}')),
+        'El nombre no es texto válido y no se puede copiar; cámbialo en el '
+        'origen: /srv/caf\u{FFFD}',
+      );
       for (final (kind, said) in [
         (
           FileErrorKind.folderLink,
@@ -496,6 +502,11 @@ void main() {
         'El archivo anterior no se pudo borrar y sigue como /srv/a.ow-1f.old',
       );
       expect(noted([kept], state: TransferState.running), isNull);
+      // A job that failed may be cleared, and nothing else says it.
+      expect(
+        noted([aside], state: TransferState.failed),
+        'El archivo anterior no se pudo borrar y sigue como /srv/a.ow-1f.old',
+      );
       // What is missing comes first.
       expect(
         noted([kept], uncopiedWhy: [broken]),
@@ -592,43 +603,50 @@ void main() {
       }
     });
 
-    testWidgets('with all its buttons the list still says how it goes', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(700, 600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final app = FakeOpenWard()
-        ..transferList = [
-          job(),
-          job(state: TransferState.done),
-          job(state: TransferState.failed),
-        ];
-      final queue = TransferQueue(app)..poke();
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('es'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: materialTheme(OwThemes.grafito),
-          home: Scaffold(
-            body: QueuePanel(queue: queue, onHide: () {}),
+    // The width of the window, and the size of the text.
+    for (final (width, scale) in [(700.0, 1.0), (780.0, 1.5), (900.0, 2.0)]) {
+      testWidgets('with all its buttons the list still says how it goes: '
+          '$width, $scale', (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 600));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final app = FakeOpenWard()
+          ..transferList = [
+            job(),
+            job(state: TransferState.done),
+            job(state: TransferState.failed),
+          ];
+        final queue = TransferQueue(app)..poke();
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: materialTheme(OwThemes.grafito),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: QueuePanel(queue: queue, onHide: () {}),
+            ),
           ),
-        ),
-      );
-      expect(tester.takeException(), isNull);
-      for (final button in [
-        'Pausar todo',
-        'Quitar las terminadas',
-        'Quitar las fallidas',
-        'Ocultar',
-      ]) {
-        expect(find.text(button), findsOneWidget);
-      }
-      final says = find.text('1 en curso · 1 con error');
-      expect(tester.getSize(says).width, greaterThan(200));
-      // One moves: the queue would go on asking.
-      queue.dispose();
-    });
+        );
+        expect(tester.takeException(), isNull);
+        for (final button in [
+          'Pausar todo',
+          'Quitar las terminadas',
+          'Quitar las fallidas',
+          'Ocultar',
+        ]) {
+          expect(find.text(button), findsOneWidget);
+        }
+        final says = find.text('1 en curso · 1 con error');
+        expect(tester.getSize(says).width, greaterThan(200));
+        // One moves: the queue would go on asking.
+        queue.dispose();
+      });
+    }
 
     test('a file half written on the server is named once it stops', () {
       const half = ['/srv/shared/notes.txt'];
@@ -687,6 +705,70 @@ void main() {
         findsOneWidget,
       );
     });
+
+    for (final (state, uncopied) in [
+      (TransferState.done, 0),
+      (TransferState.failed, 0),
+      (TransferState.failed, 1),
+    ]) {
+      testWidgets('its notes can all be read: ${state.name}, $uncopied left '
+          'out', (tester) async {
+        await tester.binding.setSurfaceSize(const Size(900, 700));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final app = FakeOpenWard()
+          ..transferList = [
+            job(
+              state: state,
+              uncopiedWhy: [if (uncopied > 0) broken],
+              notes: const [
+                TransferNote(
+                  kind: TransferNoteKind.stillPrivate,
+                  path: '/srv/a',
+                ),
+                TransferNote(
+                  kind: TransferNoteKind.setAside,
+                  path: '/srv/b.ow-1f.old',
+                ),
+              ],
+            ),
+          ];
+        final queue = TransferQueue(app)..poke();
+        addTearDown(queue.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: materialTheme(OwThemes.grafito),
+            home: Scaffold(body: QueuePanel(queue: queue)),
+          ),
+        );
+        await tester.tap(find.text('Ver cuáles'));
+        await tester.pumpAndSettle();
+        Finder said(String text) => find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(text),
+        );
+        expect(
+          said('Esta carpeta ya estaba y solo la abre su dueño: /srv/a'),
+          findsOneWidget,
+        );
+        expect(
+          said(
+            'El archivo anterior no se pudo borrar y sigue como '
+            '/srv/b.ow-1f.old',
+          ),
+          findsOneWidget,
+        );
+        // It does not say that something is missing, or that the rest is
+        // there, when it is not so.
+        final title = uncopied > 0
+            ? 'Sin copiar de «build.tar.gz»'
+            : 'build.tar.gz';
+        expect(said(title), findsOneWidget);
+        expect(find.textContaining('El resto está copiado'), findsNothing);
+      });
+    }
   });
 
   testWidgets('permissions: boxes and octal agree, and apply', (tester) async {

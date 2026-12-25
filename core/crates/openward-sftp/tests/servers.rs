@@ -51,9 +51,15 @@ fn fixtures() -> Option<PathBuf> {
     (up && dir.join("id_ed25519").is_file()).then_some(dir)
 }
 
-/// `make ci` and Linux's CI set it: there a skipped test would pass untested.
+/// Whether the variable `name` is set: where the tests that need something
+/// run, one skipped for not having it would pass untested.
+fn set(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|v| !v.is_empty())
+}
+
+/// `make ci` and Linux's CI start the servers.
 fn required() -> bool {
-    std::env::var_os("OPENWARD_REQUIRE_SERVERS").is_some_and(|v| !v.is_empty())
+    set("OPENWARD_REQUIRE_SERVERS")
 }
 
 macro_rules! servers {
@@ -571,13 +577,13 @@ impl Drop for Fat {
     }
 }
 
-/// `None` where there is no such disk (`OPENWARD_FAT_DIR`). Linux's CI makes
-/// one (ci.yml).
+/// `None` where there is no such disk (`OPENWARD_FAT_DIR`). It takes root to
+/// make one: only Linux's CI does (ci.yml), and asks for it.
 #[cfg(unix)]
 async fn fat(name: &str) -> Option<Fat> {
     let Some(disk) = std::env::var_os("OPENWARD_FAT_DIR").filter(|v| !v.is_empty()) else {
         assert!(
-            !(cfg!(target_os = "linux") && required()),
+            !set("OPENWARD_REQUIRE_FAT"),
             "no disk without permissions (OPENWARD_FAT_DIR)"
         );
         eprintln!("no disk without permissions: skipped");
@@ -1843,6 +1849,17 @@ async fn a_file_that_declares_no_size_is_copied_whole() {
     assert!(!cpus(&got[0]).is_empty());
     assert_eq!(cpus(&got[0]), cpus(&there.text()));
     assert_eq!(got[1], "");
+    // And the other way, where this machine has such files.
+    if cfg!(target_os = "linux") {
+        let up = Direction::Upload;
+        let up = copy(&t, &l, up, "/proc/cpuinfo", &s.dir, OnConflict::Replace).await;
+        assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+        let sent = s.cat("cpuinfo").await;
+        assert_eq!((up.done, up.total), (sent.len() as u64, up.done));
+        let here = std::fs::read_to_string("/proc/cpuinfo").unwrap();
+        assert!(!cpus(&here).is_empty());
+        assert_eq!(cpus(&String::from_utf8(sent).unwrap()), cpus(&here));
+    }
     s.done().await;
 }
 
@@ -3023,6 +3040,27 @@ async fn a_file_does_not_take_a_folders_place() {
     );
     assert_eq!(std::fs::read(there.join("keep")).unwrap(), b"keep");
     assert_eq!(std::fs::read_dir(back.path()).unwrap().count(), 1);
+    // One that is newer is left there for being so, and the rest is copied.
+    s.sh("mkdir tree && printf file > tree/build && printf other > tree/other")
+        .await;
+    s.sh("touch -d 2020-01-01 tree/build").await;
+    let build = back.path().join("tree/build");
+    std::fs::create_dir_all(&build).unwrap();
+    std::fs::write(build.join("keep"), b"keep").unwrap();
+    let newer = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "tree"),
+        path_str(back.path()),
+        OnConflict::Newer,
+    )
+    .await;
+    assert_eq!(newer.state, JobState::Done, "{:?}", newer.error);
+    assert_eq!((newer.files_done, newer.skipped), (1, 1));
+    assert_eq!(std::fs::read(build.join("keep")).unwrap(), b"keep");
+    let other = back.path().join("tree/other");
+    assert_eq!(std::fs::read(other).unwrap(), b"other");
     s.done().await;
 }
 
@@ -3120,6 +3158,61 @@ async fn a_server_that_refuses_setstat_takes_files_and_folders() {
         assert_eq!(modes, [Some(0o755); 2], "not left private for good");
         assert_eq!(noted, [true; 2]);
     }
+}
+
+/// One that takes no folder away either: they cannot be made again with
+/// their permissions, and are as good without them.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_refuses_setstat_and_rmdir_takes_folders() {
+    let _ = servers!();
+    let faults = Faults {
+        setstat: SetStat::Refuse(3),
+        refuse_rmdir: true,
+        ..Faults::default()
+    };
+    let (modes, noted) = copied_up_through("rmdir-denied", faults).await;
+    assert_eq!(modes, [Some(0o700); 2]);
+    assert_eq!(noted, [true; 2]);
+}
+
+/// A folder is made again where its permissions cannot be changed: a job
+/// that stops after it was taken away, and before, makes it when it goes on.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_taken_away_to_make_it_again_is_made_on_resume() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "folder-again").await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 2, 8);
+    let faults = Faults {
+        setstat: SetStat::Refuse(3),
+        fail_mkdir_after_rmdir: true,
+        ..Faults::default()
+    };
+    let through = faulty(&s.ssh, faults).await;
+    let t = transfers();
+    let id = t.add(
+        link(&through.remote),
+        Request {
+            direction: Direction::Upload,
+            source: path_str(&tree),
+            dest_dir: s.dir.clone(),
+            on_conflict: OnConflict::Replace,
+        },
+    );
+    let failed = t.wait(id).await.unwrap();
+    assert_eq!(failed.state, JobState::Failed, "{:?}", failed.error);
+    assert!(s.entry("tree").await.is_none());
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    for (rel, data) in &files {
+        assert_eq!(&s.cat(&format!("tree/{rel}")).await, data, "{rel}");
+    }
+    assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o755));
+    s.done().await;
 }
 
 /// And one that says it did, and did not. It is seen on a folder, which is

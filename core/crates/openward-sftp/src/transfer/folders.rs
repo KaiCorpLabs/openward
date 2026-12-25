@@ -121,6 +121,7 @@ impl Directories {
         local: &LocalRoot,
     ) -> Result<Folder> {
         let owned = lock(&self.made).get(&i).cloned();
+        let recorded = owned.is_some();
         let owned = if let Some(owned) = owned {
             owned
         } else {
@@ -175,6 +176,11 @@ impl Directories {
         {
             let ready = lock(modes).is_some();
             if !ready {
+                // An earlier run may have stopped between taking it away and
+                // making it again: it had nothing in it.
+                if recorded && remote.lstat(path).await?.is_none() {
+                    remote.mkdir_private(path).await?;
+                }
                 let seen = remote.prepare_directory(path, *mode).await?;
                 *lock(modes) = Some(seen);
             }

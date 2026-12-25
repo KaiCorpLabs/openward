@@ -53,6 +53,7 @@
 //! pushed to it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -75,7 +76,7 @@ mod names;
 
 use folders::{Directories, DirectoryDest, Folder};
 pub use names::{PART, part_path};
-use names::{local_join, namable, parent_rel, part_name, rel_join, split_name};
+use names::{local_join, namable, numbered, parent_rel, part_name, rel_join};
 
 /// Jobs running at once.
 const PARALLEL: usize = 2;
@@ -293,12 +294,28 @@ struct Item {
 /// Closes a file that was written; how the writing went, and the closing.
 /// With the connection lost no answer will come: it is not waited for, or the
 /// job would take a whole request timeout to say so.
-async fn close_written(path: &str, handle: Open, sent: Result<()>) -> Result<()> {
+async fn close_written(path: &str, handle: Open, sent: Result<u64>) -> Result<u64> {
     if sent == Err(Error::Lost) {
         return sent;
     }
     let closed = handle.close(path).await;
-    sent.and(closed)
+    sent.and_then(|size| closed.map(|()| size))
+}
+
+/// Sends `range` of `file`, which goes to its end; the bytes the file has, as
+/// one that says it is empty is read until there is no more.
+async fn send(
+    c: &Copying<'_>,
+    file: &mut tokio::fs::File,
+    range: Range<u64>,
+    confirmed: &AtomicU64,
+) -> Result<u64> {
+    let size = range.end;
+    if size == 0 {
+        return pipe::upload_to_end(c, file).await;
+    }
+    pipe::upload(c, file, range, confirmed).await?;
+    Ok(size)
 }
 
 /// The `.part` being written, to delete when the job is cancelled.
@@ -533,6 +550,7 @@ impl Transfers {
     /// finished stays, and the folders it made end as open as their sources.
     pub fn cancel(&self, id: u64) {
         let mut jobs = lock(&self.inner.jobs);
+        let shared = shared_parts(&jobs, id);
         if let Some(j) = jobs.iter_mut().find(|j| j.view.id == id)
             && !j.view.state.finished()
         {
@@ -544,7 +562,8 @@ impl Transfers {
             let (local, again) = (j.local.take(), j.local_again());
             let directories = std::mem::take(&mut j.directories);
             j.view.ended_at = Some(now_secs());
-            let parts = std::mem::take(&mut j.parts);
+            let mut parts = std::mem::take(&mut j.parts);
+            parts.retain(|i, _| !shared.contains(i));
             if !parts.is_empty() || !directories.is_empty() {
                 let link = Arc::clone(&j.link);
                 self.inner.runtime.spawn(async move {
@@ -624,8 +643,39 @@ impl Job {
             request: self.request.clone(),
             was: self.local_id,
             loosely: self.directories.without_modes(),
+            parts: (self.parts.values())
+                .filter_map(|part| match part {
+                    Part::Local(path) => Some(path.clone()),
+                    Part::Remote { .. } => None,
+                })
+                .collect(),
         }
     }
+}
+
+/// The items of job `id` whose part another job not finished has too: a file
+/// copied again goes on from the part of the copy that failed. That job is
+/// the one to delete it.
+fn shared_parts(jobs: &[Job], id: u64) -> Vec<usize> {
+    let Some(job) = jobs.iter().find(|j| j.view.id == id) else {
+        return Vec::new();
+    };
+    let others: Vec<&Job> = (jobs.iter())
+        .filter(|j| j.view.id != id && !j.view.state.finished())
+        .collect();
+    let shared = |part: &Part| {
+        others.iter().any(|other| {
+            let same_place = match part {
+                Part::Remote { .. } => Arc::ptr_eq(&other.link, &job.link),
+                Part::Local(_) => other.request.dest_dir == job.request.dest_dir,
+            };
+            same_place && other.parts.values().any(|p| p.is(part))
+        })
+    };
+    (job.parts.iter())
+        .filter(|(_, part)| shared(part))
+        .map(|(&i, _)| i)
+        .collect()
 }
 
 /// What it takes to hold a job's file or folder here, the first time or
@@ -635,6 +685,8 @@ struct LocalAgain {
     was: Option<LocalId>,
     /// Its disk may have given it another number since.
     loosely: bool,
+    /// What the job was writing in it.
+    parts: Vec<PathBuf>,
 }
 
 impl LocalAgain {
@@ -645,7 +697,7 @@ impl LocalAgain {
             Direction::Download => LocalRoot::destination(Path::new(&self.request.dest_dir)),
         }?;
         match self.was {
-            Some(was) => root.if_still(&was, self.loosely),
+            Some(was) => root.if_still(&was, self.loosely, &self.parts),
             None => Ok(root),
         }
     }
@@ -772,7 +824,8 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
                 if j.view.state.finished() {
                     return None;
                 }
-                j.local_id.get_or_insert(id_now);
+                // Its disk may call it something else than before.
+                j.local_id = Some(id_now);
                 Some(Arc::clone(j.local.get_or_insert(local)))
             })
             .flatten()
@@ -806,9 +859,10 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
             let name = with_job(inner, id, |j| j.view.name.clone()).unwrap_or_default();
             let top_dir = items.first().is_some_and(|i| i.dir);
             let exists = dest_exists(&remote, up, &req.dest_dir, &name, &local).await?;
+            let reserve = |name: &str| reserve(inner, id, name);
             let name = match (exists, req.on_conflict) {
-                (true, OnConflict::KeepBoth) => {
-                    free_name(&remote, up, &req.dest_dir, &name, top_dir, &local).await?
+                (_, OnConflict::KeepBoth) if exists || !reserve(&name) => {
+                    free_name(&remote, up, &req.dest_dir, &name, top_dir, &local, reserve).await?
                 }
                 (true, OnConflict::Skip) if top_dir => {
                     let files = items.iter().filter(|i| !i.dir).count() as u32;
@@ -1173,6 +1227,26 @@ impl JobRun<'_> {
         }
     }
 
+    /// Whether `item` is a file with a name that was free when it was chosen,
+    /// to keep what there was: what has come to have it since stays too.
+    fn keeps_both(&self, item: &Item) -> bool {
+        self.req.on_conflict == OnConflict::KeepBoth && item.rel.is_empty() && !item.dir
+    }
+
+    /// Another name for a whole copy that [keeps both](Self::keeps_both), if
+    /// its own is not free any more.
+    async fn name_now(&self, item: &Item) -> Result<Option<String>> {
+        let (remote, local, dir) = (self.remote, self.local, &self.req.dest_dir);
+        let up = self.req.direction == Direction::Upload;
+        if !self.keeps_both(item) || !dest_exists(remote, up, dir, self.dest_name, local).await? {
+            return Ok(None);
+        }
+        let name = with_job(self.inner, self.id, |j| j.view.name.clone()).unwrap_or_default();
+        let reserve = |name: &str| reserve(self.inner, self.id, name);
+        let free = free_name(remote, up, dir, &name, false, local, reserve).await?;
+        Ok(Some(free))
+    }
+
     /// Notes that item `i` is about to be written over `dest` where it is;
     /// whether an earlier run had begun to. Fails if the job stopped
     /// meanwhile.
@@ -1281,8 +1355,8 @@ async fn dest_exists(
     }
 }
 
-/// `name (1).ext`, `name (2).ext`… whichever is free; `is_dir` if it is a
-/// folder's.
+/// `name (1).ext`, `name (2).ext`… whichever is free and `reserve` gives;
+/// `is_dir` if it is a folder's.
 async fn free_name(
     remote: &Remote,
     up: bool,
@@ -1290,15 +1364,43 @@ async fn free_name(
     name: &str,
     is_dir: bool,
     local: &LocalRoot,
+    reserve: impl Fn(&str) -> bool,
 ) -> Result<String> {
-    let (stem, ext) = split_name(name, is_dir);
     for n in 1.. {
-        let candidate = format!("{stem} ({n}){ext}");
-        if !dest_exists(remote, up, dir, &candidate, local).await? {
+        let candidate = numbered(name, is_dir, n);
+        if !dest_exists(remote, up, dir, &candidate, local).await? && reserve(&candidate) {
             return Ok(candidate);
         }
     }
     unreachable!("some name is free")
+}
+
+/// Keeps `name` at its destination for job `id`, unless another not finished
+/// is copying something else to it: until that one is whole, nothing there
+/// says so. A copy of the same thing shares it, to go on from its part.
+fn reserve(inner: &Inner, id: u64, name: &str) -> bool {
+    let mut jobs = lock(&inner.jobs);
+    let Some(at) = jobs.iter().position(|j| j.view.id == id) else {
+        return true;
+    };
+    let job = &jobs[at];
+    let up = job.request.direction == Direction::Upload;
+    let taken = jobs.iter().any(|other| {
+        let same_server = Arc::ptr_eq(&other.link, &job.link);
+        // What is downloaded goes to this machine, whichever server it is in.
+        let same_folder = other.request.direction == job.request.direction
+            && other.request.dest_dir == job.request.dest_dir
+            && (same_server || !up);
+        let same_source = other.request.source == job.request.source && (same_server || up);
+        // Where case tells no names apart, two that differ in it are one.
+        let has_it = (other.dest_name.as_deref())
+            .is_some_and(|theirs| theirs.to_lowercase() == name.to_lowercase());
+        !other.view.state.finished() && same_folder && !same_source && has_it
+    });
+    if !taken {
+        jobs[at].dest_name = Some(name.to_owned());
+    }
+    !taken
 }
 
 /// Whether `existing` stays, by the conflict choice.
@@ -1375,7 +1477,7 @@ impl JobRun<'_> {
             // together.
             let part = part_of(&dest, &source);
             let (there, part_there) = tokio::join!(remote.lstat(&dest), remote.lstat(&part));
-            let there = there.map_err(to_dest)?;
+            let there = there.map_err(to_dest)?.filter(|_| !self.keeps_both(item));
             let link = there.as_ref().is_some_and(|e| e.kind == Kind::Link);
             existing = if link {
                 remote.stat(&dest).await?
@@ -1448,14 +1550,17 @@ impl JobRun<'_> {
             progress: self.progress,
             pace: self.pace,
         };
-        let sent = pipe::upload(&copying, &mut file, offset..size, &confirmed).await;
-        close_written(&dest, handle, sent).await?;
+        let sent = send(&copying, &mut file, offset..size, &confirmed).await;
+        let size = close_written(&dest, handle, sent).await?;
         // Its size is not asked back: every byte from `offset` to `size` was
         // acknowledged, on a part that had at least `offset` bytes and at
         // most `size` (or was emptied). Its date stays the one it had here,
         // so "only if newer" means something next time.
         let kept = remote.keep_attrs(&part, mode, source.modified).await;
         let kept = kept.map_err(|e| e.of(&dest))?;
+        if let Some(name) = self.name_now(item).await? {
+            dest = join(&self.req.dest_dir, &name);
+        }
         let aside = remote.rename(&part, &dest, true).await;
         let aside = aside.map_err(|e| e.of(&dest))?;
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(dest.clone()));
@@ -1481,7 +1586,6 @@ impl JobRun<'_> {
         source: &Entry,
     ) -> Result<Done> {
         let remote = self.remote;
-        let size = source.size;
         let begun = self.hold_over(i, dest)?;
         let handle = match remote.open_write(dest, true, None).await {
             Ok(handle) => handle,
@@ -1502,8 +1606,8 @@ impl JobRun<'_> {
             progress: self.progress,
             pace: self.pace,
         };
-        let sent = pipe::upload(&copying, file, 0..size, &AtomicU64::new(0)).await;
-        close_written(dest, handle, sent).await?;
+        let sent = send(&copying, file, 0..source.size, &AtomicU64::new(0)).await;
+        let size = close_written(dest, handle, sent).await?;
         // Its date, where the server lets us set it on someone else's file.
         let _ = remote.set_attrs(dest, None, source.modified).await;
         Ok(Done::Copied {
@@ -1540,16 +1644,12 @@ impl JobRun<'_> {
                 .await
                 .map_err(to_dest);
         }
+        let existing = existing.filter(|_| !self.keeps_both(item));
         if let Some(e) = &existing
             && (self.req.on_conflict == OnConflict::Skip
                 || (self.req.on_conflict == OnConflict::Newer && e.kind == Kind::Link))
         {
             return Ok(Done::Skipped);
-        }
-        // A file does not take a folder's place.
-        if existing.as_ref().is_some_and(Entry::is_dir) {
-            let shown = self.local.display(dest).display().to_string();
-            return Err(Error::Exists(shown).into());
         }
         let metadata = |source: &Entry| Item {
             mode: source.mode,
@@ -1565,6 +1665,11 @@ impl JobRun<'_> {
             if keep_existing(self.req.on_conflict, existing, &metadata(&source)) {
                 return Ok(Done::Skipped);
             }
+        }
+        // A file does not take a folder's place.
+        if existing.as_ref().is_some_and(Entry::is_dir) {
+            let shown = self.local.display(dest).display().to_string();
+            return Err(Error::Exists(shown).into());
         }
         let handle = remote.open_read(src).await.map_err(Fault::source)?;
         let source = (remote.stat_handle(src, &handle).await).map_err(Fault::source)?;
@@ -1604,7 +1709,11 @@ impl JobRun<'_> {
             kept = Kept::NotAll;
         }
         drop(file);
-        let shown = || display.display().to_string();
+        let another = self.name_now(item).await?;
+        let another = another.map(|name| local_join(Path::new(""), &name));
+        let another = another.transpose()?;
+        let dest = another.as_deref().unwrap_or(dest);
+        let shown = || self.local.display(dest).display().to_string();
         (self.local.install(&part, dest)).map_err(|e| e.of(&shown()))?;
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(shown()));
         Ok(Done::Copied {
@@ -1904,9 +2013,15 @@ mod tests {
             (JobState::Failed, Some(changed))
         );
         assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0);
-        // Back in its place, it goes on.
+        // Back in its place, it goes on, even if its disk gave it another
+        // number meanwhile (a FAT one may): the part in it is the job's.
         std::fs::remove_file(&dest).unwrap();
         std::fs::rename(dir.path().join("before"), &dest).unwrap();
+        std::fs::write(dest.join("file.part"), b"fi").unwrap();
+        with_job(&t.inner, id, |j| {
+            j.local_id = j.local_id.map(LocalId::renumbered);
+            j.parts.insert(0, Part::Local("file.part".into()));
+        });
         t.resume(id);
         let done = t.wait(id).await.unwrap();
         assert_eq!(done.state, JobState::Done, "{:?}", done.error);
@@ -1957,6 +2072,134 @@ mod tests {
         t.clear_failed();
         let left: Vec<String> = t.jobs().into_iter().map(|j| j.name).collect();
         assert_eq!(left, ["two"]);
+    }
+
+    /// Until a copy is whole only its part is there: what has its name when
+    /// it ends, another copy or not, stays.
+    #[tokio::test]
+    async fn copies_that_keep_both_replace_nothing() {
+        for direction in [Direction::Upload, Direction::Download] {
+            let up = direction == Direction::Upload;
+            let dir = tempfile::tempdir().unwrap();
+            let fake = Fake::default();
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            for folder in ["a", "b", "there"] {
+                std::fs::create_dir(dir.path().join(folder)).unwrap();
+            }
+            let put = |on_server: bool, path: &str, data: &str| {
+                if on_server {
+                    (fake.state().files).insert(format!("/{path}"), data.into());
+                } else {
+                    std::fs::write(dir.path().join(path), data).unwrap();
+                }
+            };
+            let copied = |path: &str| {
+                if up {
+                    fake.state().files.get(&format!("/{path}")).cloned()
+                } else {
+                    std::fs::read(dir.path().join(path)).ok()
+                }
+            };
+            let path = |on_server: bool, path: &str| {
+                if on_server {
+                    format!("/{path}")
+                } else {
+                    dir.path().join(path).display().to_string()
+                }
+            };
+            let add = |source: &str| {
+                t.add(
+                    Arc::clone(&link),
+                    Request {
+                        direction,
+                        source: path(!up, source),
+                        dest_dir: path(up, "there"),
+                        on_conflict: OnConflict::KeepBoth,
+                    },
+                )
+            };
+            put(!up, "a/x.txt", "a");
+            put(!up, "b/x.txt", "b");
+            // It stops once it has its name.
+            fake.state().refuse_open = true;
+            let first = add("a/x.txt");
+            assert_eq!(t.wait(first).await.unwrap().state, JobState::Failed);
+            fake.state().refuse_open = false;
+            let second = t.wait(add("b/x.txt")).await.unwrap();
+            assert_eq!(second.state, JobState::Done, "{:?}", second.error);
+            assert_eq!(copied("there/x.txt"), None, "{direction:?}: it is taken");
+            put(up, "there/x.txt", "theirs");
+            t.resume(first);
+            let first = t.wait(first).await.unwrap();
+            assert_eq!(first.state, JobState::Done, "{:?}", first.error);
+            for (name, data) in [("x", "theirs"), ("x (1)", "b"), ("x (2)", "a")] {
+                let got = copied(&format!("there/{name}.txt"));
+                assert_eq!(
+                    got.as_deref(),
+                    Some(data.as_bytes()),
+                    "{direction:?}: {name}"
+                );
+            }
+        }
+    }
+
+    /// The same file copied again goes on from the part of the copy that
+    /// failed: taking that one off the list does not leave it without it.
+    #[tokio::test]
+    async fn a_part_stays_while_another_job_has_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::default();
+        let link = linked(&fake).await;
+        (fake.state().files).insert("/there/file.part".into(), b"half".to_vec());
+        let here = dir.path().join("file.part");
+        std::fs::write(&here, b"half").unwrap();
+        for direction in [Direction::Upload, Direction::Download] {
+            let (dest_dir, part) = match direction {
+                Direction::Upload => {
+                    let (path, confirmed) = ("/there/file.part".into(), Arc::default());
+                    ("/there".into(), Part::Remote { path, confirmed })
+                }
+                Direction::Download => (
+                    dir.path().display().to_string(),
+                    Part::Local("file.part".into()),
+                ),
+            };
+            let there = || match direction {
+                Direction::Upload => fake.state().files.contains_key("/there/file.part"),
+                Direction::Download => here.exists(),
+            };
+            let t = Transfers::new(Handle::current());
+            let add = || {
+                let id = t.add(
+                    Arc::clone(&link),
+                    Request {
+                        direction,
+                        source: "/not-there/file".into(),
+                        dest_dir: dest_dir.clone(),
+                        on_conflict: OnConflict::Replace,
+                    },
+                );
+                with_job(&t.inner, id, |j| j.parts.insert(0, part.clone()));
+                id
+            };
+            let failed = add();
+            assert_eq!(t.wait(failed).await.unwrap().state, JobState::Failed);
+            let paused = add();
+            t.pause(paused);
+            t.clear_failed();
+            assert_eq!(t.jobs().len(), 1);
+            // Time for what must not happen.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert!(there(), "{direction:?}: the other job goes on from it");
+            t.cancel(paused);
+            let gone = async {
+                while there() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let gone = tokio::time::timeout(Duration::from_secs(10), gone).await;
+            assert!(gone.is_ok(), "{direction:?}: nobody deleted it");
+        }
     }
 
     #[tokio::test]

@@ -59,6 +59,20 @@ pub(super) fn split_name(name: &str, dir: bool) -> (&str, &str) {
     name.split_at(tar.unwrap_or(dot))
 }
 
+/// `name` with ` (n)` before its extension, cut short where it would be
+/// longer than a name can be.
+pub(super) fn numbered(name: &str, dir: bool, n: u32) -> String {
+    let number = format!(" ({n})");
+    let room = |ext: &str| NAME_MAX.saturating_sub(number.len() + ext.len());
+    let (mut stem, mut ext) = split_name(name, dir);
+    // One so long that nothing goes before it is no extension.
+    if stem.floor_char_boundary(room(ext)) == 0 {
+        (stem, ext) = (name, "");
+    }
+    let stem = &stem[..stem.floor_char_boundary(room(ext))];
+    format!("{stem}{number}{ext}")
+}
+
 /// The folder `rel` is in, relative to the job's (`""` is the copied item
 /// itself); `None` for the item itself.
 pub(super) fn parent_rel(rel: &str) -> Option<&str> {
@@ -234,5 +248,23 @@ mod tests {
         ] {
             assert_eq!(split_name(name, dir), split, "{name}");
         }
+    }
+
+    /// The number fits in a name that is as long as it can be.
+    #[test]
+    fn numbers_fit_in_long_names() {
+        assert_eq!(numbered("a.tar.gz", false, 1), "a (1).tar.gz");
+        assert_eq!(numbered("v1.2", true, 12), "v1.2 (12)");
+        let ascii = format!("{}.txt", "n".repeat(251));
+        let cut = format!("{} (1).txt", "n".repeat(247));
+        assert_eq!((ascii.len(), numbered(&ascii, false, 1)), (255, cut));
+        // Never through a character: these take three bytes.
+        let wide = format!("{}.txt", "名".repeat(83));
+        let cut = format!("{} (10).txt", "名".repeat(82));
+        assert_eq!((wide.len(), numbered(&wide, false, 10)), (253, cut));
+        // All extension: the number goes last.
+        let dots = format!("名.{}", "x".repeat(250));
+        let cut = format!("名.{} (1)", "x".repeat(247));
+        assert_eq!((dots.len(), numbered(&dots, false, 1)), (254, cut));
     }
 }
