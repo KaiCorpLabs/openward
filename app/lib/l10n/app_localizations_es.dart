@@ -49,7 +49,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get advancedList =>
-      'proxy, claves del host, sesión persistente, Mosh, terminal, snippet al conectar, comprobación y agente';
+      'proxy, claves del host, sesión persistente, Mosh, terminal, variables, snippet al conectar, comprobación, agente y su reenvío';
 
   @override
   String get advancedListSerial =>
@@ -72,6 +72,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get agent => 'Agente SSH';
+
+  @override
+  String get agentForward => 'Reenviar el agente';
+
+  @override
+  String get agentForwardInfo =>
+      'Sí: este servidor puede usar tus claves mientras dure la conexión';
+
+  @override
+  String get agentForwardNote =>
+      'Mientras dure la conexión, ese servidor y quien lo administre pueden usar las claves de tu agente. Actívalo solo si confías en él.';
 
   @override
   String get agentNone => 'Ninguno';
@@ -395,6 +406,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get certificateExpired => 'certificado caducado';
+
+  @override
+  String get certificateFiles => 'Certificados';
+
+  @override
+  String get certificateFilesHelp =>
+      'Una ruta por línea. Vacío: ninguno. El que está junto a la clave (-cert.pub) se usa sin añadirlo.';
+
+  @override
+  String get certificateFilesNone => 'Ninguno';
 
   @override
   String get certificateTitle => 'Certificado';
@@ -1233,6 +1254,20 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get envUse => 'Usar';
+
+  @override
+  String get envVars => 'Variables';
+
+  @override
+  String get envVarsHelp =>
+      'Una por línea: NOMBRE=valor. Vacío: ninguna. El servidor solo acepta las que permite su AcceptEnv.';
+
+  @override
+  String get envVarsInvalid =>
+      'Cada variable va en su línea, como NOMBRE=valor.';
+
+  @override
+  String get envVarsNone => 'Ninguna';
 
   @override
   String get environment => 'Entorno';
@@ -5932,6 +5967,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String terminalShortcuts(String key) {
     return '${key}F busca en el terminal y su historial. $key+ y $key− cambian el tamaño de la letra de la pestaña, y ${key}0 lo devuelve. Con $key pulsado, un clic abre un enlace.';
   }
+
+  @override
+  String get termType => 'Tipo de terminal (TERM)';
 
   @override
   String get termiusBrings => 'Se trae';

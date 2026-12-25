@@ -173,7 +173,7 @@ abstract class AppLocalizations {
   /// No description provided for @advancedList.
   ///
   /// In es, this message translates to:
-  /// **'proxy, claves del host, sesión persistente, Mosh, terminal, snippet al conectar, comprobación y agente'**
+  /// **'proxy, claves del host, sesión persistente, Mosh, terminal, variables, snippet al conectar, comprobación, agente y su reenvío'**
   String get advancedList;
 
   /// No description provided for @advancedListSerial.
@@ -199,6 +199,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Agente SSH'**
   String get agent;
+
+  /// No description provided for @agentForward.
+  ///
+  /// In es, this message translates to:
+  /// **'Reenviar el agente'**
+  String get agentForward;
+
+  /// No description provided for @agentForwardInfo.
+  ///
+  /// In es, this message translates to:
+  /// **'Sí: este servidor puede usar tus claves mientras dure la conexión'**
+  String get agentForwardInfo;
+
+  /// No description provided for @agentForwardNote.
+  ///
+  /// In es, this message translates to:
+  /// **'Mientras dure la conexión, ese servidor y quien lo administre pueden usar las claves de tu agente. Actívalo solo si confías en él.'**
+  String get agentForwardNote;
 
   /// No description provided for @agentNone.
   ///
@@ -649,6 +667,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'certificado caducado'**
   String get certificateExpired;
+
+  /// No description provided for @certificateFiles.
+  ///
+  /// In es, this message translates to:
+  /// **'Certificados'**
+  String get certificateFiles;
+
+  /// No description provided for @certificateFilesHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Una ruta por línea. Vacío: ninguno. El que está junto a la clave (-cert.pub) se usa sin añadirlo.'**
+  String get certificateFilesHelp;
+
+  /// No description provided for @certificateFilesNone.
+  ///
+  /// In es, this message translates to:
+  /// **'Ninguno'**
+  String get certificateFilesNone;
 
   /// No description provided for @certificateTitle.
   ///
@@ -1963,6 +1999,30 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Usar'**
   String get envUse;
+
+  /// No description provided for @envVars.
+  ///
+  /// In es, this message translates to:
+  /// **'Variables'**
+  String get envVars;
+
+  /// No description provided for @envVarsHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Una por línea: NOMBRE=valor. Vacío: ninguna. El servidor solo acepta las que permite su AcceptEnv.'**
+  String get envVarsHelp;
+
+  /// No description provided for @envVarsInvalid.
+  ///
+  /// In es, this message translates to:
+  /// **'Cada variable va en su línea, como NOMBRE=valor.'**
+  String get envVarsInvalid;
+
+  /// No description provided for @envVarsNone.
+  ///
+  /// In es, this message translates to:
+  /// **'Ninguna'**
+  String get envVarsNone;
 
   /// No description provided for @environment.
   ///
@@ -9181,6 +9241,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{key}F busca en el terminal y su historial. {key}+ y {key}− cambian el tamaño de la letra de la pestaña, y {key}0 lo devuelve. Con {key} pulsado, un clic abre un enlace.'**
   String terminalShortcuts(String key);
+
+  /// No description provided for @termType.
+  ///
+  /// In es, this message translates to:
+  /// **'Tipo de terminal (TERM)'**
+  String get termType;
 
   /// No description provided for @termiusBrings.
   ///

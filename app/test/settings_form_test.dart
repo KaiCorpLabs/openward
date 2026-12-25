@@ -124,6 +124,98 @@ void main() {
     expect(f.toSpec().terminalScheme, isNull);
   });
 
+  /// `ForwardAgent`, `SetEnv`… of a file, or a group's: fields like the rest.
+  test('what an imported host brought can be seen, changed and dropped', () {
+    const fields = [
+      'certificate_files',
+      'identities_only',
+      'agent_forward',
+      'term',
+      'env',
+    ];
+    const brought = SettingsSpec(
+      certificateFiles: ['~/.ssh/ci-cert.pub', '~/.ssh/ops-cert.pub'],
+      identitiesOnly: true,
+      agentForward: true,
+      term: 'vt100',
+      env: [EnvVar(name: 'LANG', value: 'es_ES.UTF-8')],
+    );
+    final f = SettingsForm(brought);
+    addTearDown(f.dispose);
+    expect(f.setHere, fields.toSet());
+    expect(f.certificates.text, '~/.ssh/ci-cert.pub\n~/.ssh/ops-cert.pub');
+    expect(f.toSpec().certificateFiles, brought.certificateFiles);
+    expect(f.toSpec().identitiesOnly, isTrue);
+    expect(f.toSpec().agentForward, isTrue);
+    expect(f.toSpec().term, 'vt100');
+    expect(f.toSpec().env, brought.env);
+
+    final before = f.signature;
+    f.update(() => f.agentForward = false);
+    expect(f.signature, isNot(before));
+    f.certificates.text = ' ~/.ssh/ci-cert.pub \n\n';
+    f.env.text = 'LANG=C\nEDITOR=vi';
+    expect(f.toSpec().agentForward, isFalse);
+    expect(f.toSpec().certificateFiles, ['~/.ssh/ci-cert.pub']);
+    expect(f.toSpec().env, const [
+      EnvVar(name: 'LANG', value: 'C'),
+      EnvVar(name: 'EDITOR', value: 'vi'),
+    ]);
+
+    fields.forEach(f.drop);
+    expect(f.setHere, isEmpty);
+    expect(f.toSpec(), const SettingsSpec());
+
+    // Taken from what it would inherit, and from the defaults.
+    for (final field in fields) {
+      f.take(field, brought);
+    }
+    expect(f.toSpec().certificateFiles, brought.certificateFiles);
+    expect(f.toSpec().env, brought.env);
+    expect(f.toSpec().agentForward, isTrue);
+    for (final field in fields) {
+      f.take(field, const SettingsSpec());
+    }
+    expect(f.toSpec().term, 'xterm-256color');
+    expect(f.toSpec().agentForward, isFalse);
+    expect(f.toSpec().identitiesOnly, isFalse);
+    // Empty is none, over a group's; a terminal without a type inherits.
+    expect(f.toSpec().certificateFiles, isEmpty);
+    expect(f.toSpec().env, isEmpty);
+    f.term.text = ' ';
+    expect(f.toSpec().term, isNull);
+  });
+
+  test('variables as text', () {
+    expect(envText(null), '');
+    expect(parseEnv(''), isEmpty);
+    expect(parseEnv(' LANG = C \r\n\n  \nOPTS=a=b=\nEMPTY='), const [
+      EnvVar(name: 'LANG', value: ' C '),
+      EnvVar(name: 'OPTS', value: 'a=b='),
+      EnvVar(name: 'EMPTY', value: ''),
+    ]);
+    expect(parseEnv('A=1\nB=2\nA=3'), const [
+      EnvVar(name: 'A', value: '3'),
+      EnvVar(name: 'B', value: '2'),
+    ]);
+    expect(parseEnv('LANG'), isNull);
+    expect(parseEnv('=C'), isNull);
+    expect(parseEnv('MY LANG=C'), isNull);
+
+    // One that does not fit in a line stays as it was while nobody edits it.
+    const banner = [EnvVar(name: 'BANNER', value: 'one\ntwo')];
+    final f = SettingsForm(const SettingsSpec(env: banner));
+    addTearDown(f.dispose);
+    f.user.text = 'deploy';
+    expect(f.validate(l), isNull);
+    expect(f.toSpec().env, banner);
+    f.env.text = '${f.env.text} ';
+    expect(f.validate(l), (field: 'env', text: l.envVarsInvalid));
+    f.drop('env');
+    expect(f.validate(l), isNull);
+    expect(f.toSpec().env, isNull);
+  });
+
   test('what stops it from saving, on its field', () {
     final f = SettingsForm(const SettingsSpec());
     addTearDown(f.dispose);

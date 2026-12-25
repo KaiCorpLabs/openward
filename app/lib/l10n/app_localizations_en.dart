@@ -49,7 +49,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get advancedList =>
-      'proxy, host keys, persistent session, Mosh, terminal, snippet on connect, checks and agent';
+      'proxy, host keys, persistent session, Mosh, terminal, variables, snippet on connect, checks, agent and its forwarding';
 
   @override
   String get advancedListSerial =>
@@ -72,6 +72,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agent => 'SSH agent';
+
+  @override
+  String get agentForward => 'Forward the agent';
+
+  @override
+  String get agentForwardInfo =>
+      'Yes: this server can use your keys while you are connected';
+
+  @override
+  String get agentForwardNote =>
+      'While you are connected, that server and whoever runs it can use your agent’s keys. Turn it on only if you trust it.';
 
   @override
   String get agentNone => 'None';
@@ -394,6 +405,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get certificateExpired => 'expired certificate';
+
+  @override
+  String get certificateFiles => 'Certificates';
+
+  @override
+  String get certificateFilesHelp =>
+      'One path per line. Empty: none. The one next to the key (-cert.pub) is used without adding it.';
+
+  @override
+  String get certificateFilesNone => 'None';
 
   @override
   String get certificateTitle => 'Certificate';
@@ -1231,6 +1252,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envUse => 'Use';
+
+  @override
+  String get envVars => 'Variables';
+
+  @override
+  String get envVarsHelp =>
+      'One per line: NAME=value. Empty: none. The server only takes those its AcceptEnv allows.';
+
+  @override
+  String get envVarsInvalid =>
+      'Each variable goes on its own line, as NAME=value.';
+
+  @override
+  String get envVarsNone => 'None';
 
   @override
   String get environment => 'Environment';
@@ -5911,6 +5946,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String terminalShortcuts(String key) {
     return '${key}F searches the terminal and its history. $key+ and $key− size the tab\'s text, and ${key}0 resets it. Holding $key, a click opens a link.';
   }
+
+  @override
+  String get termType => 'Terminal type (TERM)';
 
   @override
   String get termiusBrings => 'Comes along';

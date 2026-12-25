@@ -1,6 +1,7 @@
 // The connection settings a host or group edits, as a form: pure, and
 // told to whoever shows it when it changes.
 
+import 'dart:convert' show LineSplitter;
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -17,8 +18,35 @@ String get agentSocketExample => Platform.isMacOS
     ? r'\\.\pipe\openssh-ssh-agent'
     : '~/.1password/agent.sock';
 
+/// The variables sent to the server, as they are written: `NAME=value`, one
+/// per line.
+String envText(List<EnvVar>? vars) =>
+    [for (final v in vars ?? const <EnvVar>[]) '${v.name}=${v.value}']
+        .join('\n');
+
+/// The same, read back: the value is all that follows the first `=`, and of
+/// two with one name the last is kept. Null if a line is not a variable.
+List<EnvVar>? parseEnv(String text) {
+  final vars = <String, String>{};
+  for (final line in LineSplitter.split(text)) {
+    if (line.trim().isEmpty) continue;
+    final at = line.indexOf('=');
+    final name = at < 0 ? '' : line.substring(0, at).trim();
+    if (name.isEmpty || name.contains(RegExp(r'\s'))) return null;
+    vars[name] = line.substring(at + 1);
+  }
+  return [
+    for (final MapEntry(key: name, :value) in vars.entries)
+      EnvVar(name: name, value: value),
+  ];
+}
+
 /// What stops an editor from saving, and the field it is on.
 typedef FieldProblem = ({String field, String text});
+
+/// What the server is told the terminal is when nobody says otherwise (the
+/// core's own).
+const defaultTerm = 'xterm-256color';
 
 /// The connection settings a host or group may set. A field is either set
 /// here or inherited; [setHere] says which.
@@ -37,6 +65,13 @@ class SettingsForm extends ChangeNotifier {
       ),
       proxyUser = TextEditingController(text: original.proxyUser),
       moshServer = TextEditingController(text: original.moshServer ?? ''),
+      certificates = TextEditingController(
+        text: (original.certificateFiles ?? const []).join('\n'),
+      ),
+      term = TextEditingController(text: original.term ?? ''),
+      env = TextEditingController(text: envText(original.env)),
+      agentForward = original.agentForward,
+      identitiesOnly = original.identitiesOnly,
       mosh = original.mosh,
       proxy = original.proxy,
       agent = original.agent,
@@ -85,6 +120,11 @@ class SettingsForm extends ChangeNotifier {
         if (original.backspace != null) 'backspace',
         if (original.terminalScheme != null) 'terminal_scheme',
         if (original.startupSnippet != null) 'startup_snippet',
+        if (original.certificateFiles != null) 'certificate_files',
+        if (original.term != null) 'term',
+        if (original.env != null) 'env',
+        if (original.agentForward != null) 'agent_forward',
+        if (original.identitiesOnly != null) 'identities_only',
       };
 
   final SettingsSpec original;
@@ -93,6 +133,23 @@ class SettingsForm extends ChangeNotifier {
 
   /// Where mosh-server is on the server, when not on its PATH.
   final TextEditingController moshServer;
+
+  /// Certificates to show with the keys, one path per line; none at all if
+  /// it is empty, whatever the group has.
+  final TextEditingController certificates;
+
+  /// What the server is told this terminal is.
+  final TextEditingController term;
+
+  /// The variables sent to the server, as [envText]; none if it is empty,
+  /// as with [certificates].
+  final TextEditingController env;
+
+  /// The server can use this device's agent, and so the user's keys.
+  bool? agentForward;
+
+  /// Only the keys above, and not the agent's others.
+  bool? identitiesOnly;
 
   /// The shell over Mosh.
   bool? mosh;
@@ -146,7 +203,8 @@ class SettingsForm extends ChangeNotifier {
 
   /// The fields a problem can be on, to take the focus.
   final focus = {
-    for (final f in ['port', 'socket', 'command', 'proxy']) f: FocusNode(),
+    for (final f in ['port', 'socket', 'command', 'proxy', 'env'])
+      f: FocusNode(),
   };
 
   /// The problem's text if it is on `field`.
@@ -171,6 +229,9 @@ class SettingsForm extends ChangeNotifier {
       proxyPort,
       proxyUser,
       moshServer,
+      certificates,
+      term,
+      env,
     ]) {
       c.dispose();
     }
@@ -252,6 +313,16 @@ class SettingsForm extends ChangeNotifier {
         terminalScheme = inherited.terminalScheme ?? '';
       case 'startup_snippet':
         startupSnippet = inherited.startupSnippet ?? '';
+      case 'certificate_files':
+        certificates.text = (inherited.certificateFiles ?? const []).join('\n');
+      case 'term':
+        term.text = inherited.term ?? defaultTerm;
+      case 'env':
+        env.text = envText(inherited.env);
+      case 'agent_forward':
+        agentForward = inherited.agentForward ?? false;
+      case 'identities_only':
+        identitiesOnly = inherited.identitiesOnly ?? false;
     }
     notifyListeners();
   }
@@ -320,6 +391,16 @@ class SettingsForm extends ChangeNotifier {
         terminalScheme = null;
       case 'startup_snippet':
         startupSnippet = null;
+      case 'certificate_files':
+        certificates.clear();
+      case 'term':
+        term.clear();
+      case 'env':
+        env.clear();
+      case 'agent_forward':
+        agentForward = null;
+      case 'identities_only':
+        identitiesOnly = null;
     }
     notifyListeners();
   }
@@ -336,6 +417,11 @@ class SettingsForm extends ChangeNotifier {
     proxyPort.text,
     proxyUser.text,
     moshServer.text,
+    certificates.text,
+    term.text,
+    env.text,
+    agentForward,
+    identitiesOnly,
     mosh,
     encoding,
     backspace,
@@ -421,30 +507,46 @@ class SettingsForm extends ChangeNotifier {
         return (field: 'proxy', text: l.missingProxy);
       }
     }
+    if (setHere.contains('env') && _env == null) {
+      return (field: 'env', text: l.envVarsInvalid);
+    }
     if (setHere.contains('serial') && (serial?.baud ?? 0) < 1) {
       return (field: 'serial', text: l.serialBaudMissing);
     }
     return null;
   }
 
+  /// The variables, or null if they are not written as such. Untouched,
+  /// those there were: one with a line break in it does not fit in a line.
+  List<EnvVar>? get _env =>
+      original.env != null && env.text == envText(original.env)
+      ? original.env
+      : parseEnv(env.text);
+
   SettingsSpec toSpec() {
     String? text(String field, TextEditingController c) =>
         setHere.contains(field) && c.text.trim().isNotEmpty
         ? c.text.trim()
         : null;
-    final files = (text('identity_files', keys) ?? '')
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
+    List<String> paths(TextEditingController c) => [
+      for (final line in LineSplitter.split(c.text))
+        if (line.trim().isNotEmpty) line.trim(),
+    ];
+    final files = setHere.contains('identity_files')
+        ? paths(keys)
+        : const <String>[];
     final r = setHere.contains('route') ? route : null;
     final a = setHere.contains('agent') ? agent : null;
     return SettingsSpec(
       user: text('user', user),
       port: int.tryParse(text('port', port) ?? ''),
       identityFiles: files.isEmpty ? null : files,
-      certificateFiles: original.certificateFiles,
-      identitiesOnly: original.identitiesOnly,
+      certificateFiles: setHere.contains('certificate_files')
+          ? paths(certificates)
+          : null,
+      identitiesOnly: setHere.contains('identities_only')
+          ? identitiesOnly
+          : null,
       agent: a,
       agentSocket: a == AgentKind.socket ? socket.text.trim() : '',
       route: r,
@@ -458,13 +560,13 @@ class SettingsForm extends ChangeNotifier {
       connectTimeoutSecs: setHere.contains('connect_timeout_secs')
           ? connectTimeout
           : null,
-      agentForward: original.agentForward,
+      agentForward: setHere.contains('agent_forward') ? agentForward : null,
       persistentSession: setHere.contains('persistent_session')
           ? persistent
           : null,
       sessionLog: setHere.contains('session_log') ? sessionLog : null,
-      term: original.term,
-      env: original.env,
+      term: text('term', term),
+      env: setHere.contains('env') ? _env : null,
       hostKeyPolicy: setHere.contains('host_key_policy') ? policy : null,
       legacyHostKeys: setHere.contains('legacy_host_keys')
           ? legacyHostKeys
