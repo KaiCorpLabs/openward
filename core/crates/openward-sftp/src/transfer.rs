@@ -53,8 +53,15 @@ use tokio::task::JoinHandle;
 use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
 use crate::remote::Remote;
-use crate::transfer_local::{LocalDirectory, LocalRoot};
-use crate::{Error, Result, is_name, join, local, pipe, takes_name};
+use crate::transfer_local::LocalRoot;
+use crate::{Error, Result, join, local, pipe};
+
+mod folders;
+mod names;
+
+use folders::{Directories, DirectoryDest};
+pub use names::{PART, part_path};
+use names::{local_join, namable, parent_rel, part_suffix, rel_join};
 
 /// Jobs running at once.
 const PARALLEL: usize = 2;
@@ -65,27 +72,6 @@ pub const RESUME_OVERLAP: u64 = 16 << 20;
 /// How many of the things a job left out it names ([`JobView::uncopied_why`]);
 /// it counts them all. Whoever shows the queue asks for it often.
 pub const UNCOPIED_SHOWN: usize = 200;
-/// The suffix of a file being written.
-pub const PART: &str = ".part";
-
-/// Where a copy of `source` (with this size and date) writes `dest` until
-/// it is whole: `dest.ow-<id>.part`, the id naming the source as it is.
-pub fn part_path(dest: &str, source: &str, size: u64, modified: Option<i64>) -> String {
-    format!("{dest}{}", part_suffix(source, size, modified))
-}
-
-fn part_suffix(source: &str, size: u64, modified: Option<i64>) -> String {
-    // FNV-1a: the same in every version, so a part outlives an upgrade.
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    let bytes = source
-        .bytes()
-        .chain(size.to_le_bytes())
-        .chain(modified.unwrap_or(i64::MIN).to_le_bytes());
-    for b in bytes {
-        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-    }
-    format!(".ow-{:08x}{PART}", (h ^ (h >> 32)) as u32)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -331,118 +317,6 @@ struct Job {
     directories: Arc<Directories>,
     task: Option<JoinHandle<()>>,
     sample: Option<(Instant, u64)>,
-}
-
-/// Directory creation completes even if its waiting run is paused. Ownership
-/// and final metadata survive into the next run; existing folders are never
-/// enrolled for chmod. Only a completed tree can publish final permissions.
-#[derive(Default)]
-struct Directories {
-    made: Mutex<BTreeMap<usize, Arc<CreatedDirectory>>>,
-    local: Mutex<HashMap<(u64, u64), Arc<CreatedDirectory>>>,
-    work: Mutex<HashMap<usize, tokio::sync::watch::Receiver<Option<Result<bool>>>>>,
-}
-
-enum CreatedDirectory {
-    Local {
-        dir: LocalDirectory,
-        mode: Mutex<Option<u32>>,
-        modified: Option<i64>,
-    },
-    Remote {
-        path: String,
-        mode: Option<u32>,
-        modified: Option<i64>,
-        allowed: Mutex<Option<u32>>,
-    },
-}
-
-enum DirectoryDest {
-    Local(PathBuf),
-    Remote(String),
-}
-
-impl Directories {
-    fn record(&self, i: usize, created: CreatedDirectory) -> Arc<CreatedDirectory> {
-        let created = Arc::new(created);
-        if let CreatedDirectory::Local { dir, .. } = created.as_ref() {
-            lock(&self.local).insert(dir.identity(), Arc::clone(&created));
-        }
-        lock(&self.made).insert(i, Arc::clone(&created));
-        created
-    }
-
-    fn merge_local_mode(&self, local: &LocalRoot, path: &Path, source: Option<u32>) -> Result<()> {
-        let identity = local.directory_identity(path)?;
-        if let Some(owned) = lock(&self.local).get(&identity)
-            && let CreatedDirectory::Local { mode, .. } = owned.as_ref()
-        {
-            let mut mode = lock(mode);
-            *mode = Some(mode.unwrap_or(0o700) & source.unwrap_or(0o700));
-        }
-        Ok(())
-    }
-
-    async fn prepare(
-        &self,
-        i: usize,
-        source: Entry,
-        dest: DirectoryDest,
-        fresh: bool,
-        remote: &Remote,
-        local: &LocalRoot,
-    ) -> Result<bool> {
-        let owned = lock(&self.made).get(&i).cloned();
-        let owned = if let Some(owned) = owned {
-            owned
-        } else {
-            let created = match dest {
-                DirectoryDest::Local(path) => {
-                    if download_existing(local, &path, OnConflict::Replace, true)?
-                        .is_some_and(|e| e.is_dir())
-                    {
-                        // Case folding, Unicode normalization and contained
-                        // directory links can name a directory this job made.
-                        // Its final mode must satisfy every source merged into it.
-                        self.merge_local_mode(local, &path, source.mode)?;
-                        return Ok(false);
-                    }
-                    CreatedDirectory::Local {
-                        dir: local.mkdir(&path)?,
-                        mode: Mutex::new(source.mode),
-                        modified: source.modified,
-                    }
-                }
-                DirectoryDest::Remote(path) => {
-                    if !fresh && remote.stat(&path).await?.is_some_and(|e| e.is_dir()) {
-                        let ambiguous = lock(&self.made).values().any(|owned| {
-                            matches!(owned.as_ref(), CreatedDirectory::Remote { path: made, .. } if made != &path && made.to_lowercase() == path.to_lowercase())
-                        });
-                        if ambiguous {
-                            return Err(Error::Other(format!("{path}: ambiguous directory name")));
-                        }
-                        return Ok(false);
-                    }
-                    remote.mkdir_private(&path).await?;
-                    CreatedDirectory::Remote {
-                        path,
-                        mode: source.mode,
-                        modified: source.modified,
-                        allowed: Mutex::new(None),
-                    }
-                }
-            };
-            self.record(i, created)
-        };
-        if let CreatedDirectory::Remote { path, allowed, .. } = owned.as_ref() {
-            let ready = lock(allowed).is_some();
-            if !ready {
-                let mask = remote.prepare_directory(path).await?;
-                *lock(allowed) = Some(mask);
-            }
-        }
-        Ok(true)
-    }
 }
 
 struct Inner {
@@ -914,8 +788,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
     while let Some((k, done)) = flight.next().await {
         job.settle(k, &items, done?, &mut flow);
     }
-    job.finalize_directories().await?;
-    Ok(())
+    s.directories.finish(&remote, &local).await
 }
 
 /// What a run keeps while it hands out its items.
@@ -1066,47 +939,6 @@ impl JobRun<'_> {
         }
     }
 
-    async fn finalize_directories(&self) -> Result<()> {
-        let pending: Vec<_> = lock(&self.directories.made)
-            .iter()
-            .rev()
-            .map(|(&i, dir)| (i, Arc::clone(dir)))
-            .collect();
-        for (i, dir) in pending {
-            match dir.as_ref() {
-                CreatedDirectory::Local {
-                    dir,
-                    mode,
-                    modified,
-                } => dir.finish(self.local, *lock(mode), *modified)?,
-                CreatedDirectory::Remote {
-                    path,
-                    mode,
-                    modified,
-                    allowed,
-                } => {
-                    let allowed = (*lock(allowed)).ok_or_else(|| {
-                        Error::Other(format!("{path}: directory creation is incomplete"))
-                    })?;
-                    let mode = mode.unwrap_or(0o700) & allowed & 0o777;
-                    self.remote.set_attrs(path, Some(mode), *modified).await?;
-                    if self
-                        .remote
-                        .lstat(path)
-                        .await?
-                        .is_none_or(|e| e.kind != Kind::Dir || e.mode != Some(mode))
-                    {
-                        return Err(Error::Other(format!(
-                            "{path}: directory permissions could not be applied"
-                        )));
-                    }
-                }
-            }
-            lock(&self.directories.made).remove(&i);
-        }
-        Ok(())
-    }
-
     /// Copies item `i`; `fresh` if it goes in a folder this run made and
     /// has no twin.
     async fn copy(&self, i: usize, item: &Item, fresh: bool) -> Result<Done> {
@@ -1233,35 +1065,6 @@ fn mark_finished(next: &mut usize, ahead: &mut BTreeSet<usize>, i: usize) {
     }
 }
 
-/// The folder `rel` is in, relative to the job's (`""` is the copied item
-/// itself); `None` for the item itself.
-fn parent_rel(rel: &str) -> Option<&str> {
-    (!rel.is_empty()).then(|| rel.rfind('/').map_or("", |k| &rel[..k]))
-}
-
-/// `base` joined with `rel` (`""` is `base` itself).
-fn rel_join(base: &str, rel: &str) -> String {
-    if rel.is_empty() {
-        base.to_owned()
-    } else {
-        join(base, rel)
-    }
-}
-
-/// `base` with `rel` (`/`-separated names) below it. A name that would lead
-/// elsewhere fails, so a download never writes outside its folder.
-fn local_join(base: &Path, rel: &str) -> Result<PathBuf> {
-    let mut path = base.to_owned();
-    for name in rel.split('/').filter(|p| !p.is_empty()) {
-        // On Windows `\` separates too, and `:` names a drive or a stream.
-        if !is_name(name) || (cfg!(windows) && name.contains(['\\', ':'])) {
-            return Err(Error::BadName(rel.to_owned()));
-        }
-        path.push(name);
-    }
-    Ok(path)
-}
-
 /// The files and folders a request copies, the item itself first; and what
 /// of a folder cannot be copied, and why.
 async fn expand(
@@ -1319,29 +1122,6 @@ async fn expand(
             Ok((items, left_out))
         }
     }
-}
-
-/// Those of `found` below `source` whose names this machine takes; the
-/// others go to `left_out`, a folder with all it holds.
-fn namable(
-    source: &str,
-    mut found: Vec<(String, Entry)>,
-    windows: bool,
-    left_out: &mut Vec<Error>,
-) -> Vec<(String, Entry)> {
-    let mut out = HashSet::new();
-    found.retain(|(rel, _)| {
-        let inside = parent_rel(rel).is_some_and(|p| out.contains(p));
-        if !inside && takes_name(crate::file_name(rel), windows) {
-            return true;
-        }
-        if !inside {
-            left_out.push(Error::BadName(join(source, rel)));
-        }
-        out.insert(rel.clone());
-        false
-    });
-    found
 }
 
 async fn dest_exists(
@@ -1851,59 +1631,6 @@ mod tests {
         std::fs::File::open(&probe).expect("the waiting queue must leave descriptors available");
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn aliases_restrict_new_directory_modes_but_do_not_rewrite_preexisting_directories() {
-        use std::os::unix::fs::{PermissionsExt, symlink};
-        let tmp = tempfile::tempdir().unwrap();
-        let root = LocalRoot::destination(tmp.path()).unwrap();
-        let directories = Directories::default();
-        let created = directories.record(
-            0,
-            CreatedDirectory::Local {
-                dir: root.mkdir(Path::new("A")).unwrap(),
-                mode: Mutex::new(Some(0o755)),
-                modified: None,
-            },
-        );
-        if !tmp.path().join("a").exists() {
-            symlink("A", tmp.path().join("a")).unwrap();
-        }
-        directories
-            .merge_local_mode(&root, Path::new("a"), Some(0o700))
-            .unwrap();
-        if let CreatedDirectory::Local { dir, mode, .. } = created.as_ref() {
-            dir.finish(&root, *lock(mode), None).unwrap();
-        } else {
-            unreachable!();
-        }
-        assert_eq!(
-            std::fs::metadata(tmp.path().join("A"))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o700
-        );
-        std::fs::create_dir(tmp.path().join("preexisting")).unwrap();
-        std::fs::set_permissions(
-            tmp.path().join("preexisting"),
-            std::fs::Permissions::from_mode(0o700),
-        )
-        .unwrap();
-        directories
-            .merge_local_mode(&root, Path::new("preexisting"), Some(0o755))
-            .unwrap();
-        assert_eq!(
-            std::fs::metadata(tmp.path().join("preexisting"))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o700
-        );
-    }
-
     fn entry(modified: Option<i64>) -> Entry {
         Entry {
             name: "x".into(),
@@ -1945,20 +1672,6 @@ mod tests {
             &entry(None),
             &item(Some(1))
         ));
-    }
-
-    #[test]
-    fn relative_paths() {
-        assert_eq!(rel_join("/srv/app", ""), "/srv/app");
-        assert_eq!(rel_join("/srv/app", "a/b.txt"), "/srv/app/a/b.txt");
-        assert_eq!(
-            local_join(Path::new("/tmp/x"), "a/b.txt").unwrap(),
-            Path::new("/tmp/x").join("a").join("b.txt")
-        );
-        assert_eq!(
-            local_join(Path::new("/tmp/x"), "").unwrap(),
-            Path::new("/tmp/x")
-        );
     }
 
     /// Items finish out of order; a resumed job starts after the first
@@ -2007,73 +1720,5 @@ mod tests {
         assert!(flow.room(0, big));
         flow.weight = 7 * small;
         assert!(flow.room(7, small));
-    }
-
-    #[test]
-    fn the_folder_an_item_goes_in() {
-        assert_eq!(parent_rel(""), None);
-        assert_eq!(parent_rel("a"), Some(""));
-        assert_eq!(parent_rel("a/b/c.txt"), Some("a/b"));
-    }
-
-    /// A server's names never lead out of the folder a download goes to.
-    #[test]
-    fn downloads_stay_in_their_folder() {
-        for rel in ["..", "a/../../.zshrc", "site/./x", "a/\0"] {
-            assert!(local_join(Path::new("/tmp/x"), rel).is_err(), "{rel:?}");
-        }
-        let windows = local_join(Path::new("/tmp/x"), "a\\..\\..\\x");
-        assert_eq!(windows.is_err(), cfg!(windows));
-        assert_eq!(
-            local_join(Path::new("/tmp/x"), "c:x").is_err(),
-            cfg!(windows)
-        );
-    }
-
-    /// A name this machine does not take is left out and said once; a folder
-    /// with one, with all it holds.
-    #[test]
-    fn names_not_taken_here_are_left_out_with_what_they_hold() {
-        let found = || {
-            [
-                "a",
-                "b:c",
-                "logs",
-                "b:c/in",
-                "b:c/deep",
-                "b:c/deep/x",
-                "logs/10:30.log",
-                "logs/ok",
-            ]
-            .map(|rel| (rel.to_owned(), entry(None)))
-            .to_vec()
-        };
-        let rels =
-            |found: Vec<(String, Entry)>| found.into_iter().map(|(r, _)| r).collect::<Vec<_>>();
-        let mut left_out = Vec::new();
-        let taken = namable("/srv/app", found(), true, &mut left_out);
-        assert_eq!(rels(taken), ["a", "logs", "logs/ok"]);
-        assert_eq!(
-            left_out,
-            ["/srv/app/b:c", "/srv/app/logs/10:30.log"].map(|p| Error::BadName(p.into()))
-        );
-        left_out.clear();
-        assert_eq!(namable("/srv/app", found(), false, &mut left_out).len(), 8);
-        assert!(left_out.is_empty());
-    }
-
-    /// The part names its source: another file, size or date, another part.
-    /// The value is fixed so a part left by this version resumes in the next.
-    #[test]
-    fn parts_name_their_source() {
-        let part = |source, size, modified| part_path("/srv/big.bin", source, size, modified);
-        let mine = part("/home/me/big.bin", 10, Some(1_700_000_000));
-        assert_eq!(mine, part("/home/me/big.bin", 10, Some(1_700_000_000)));
-        assert!(mine.starts_with("/srv/big.bin.ow-") && mine.ends_with(PART));
-        assert_ne!(mine, part("/home/me/big.bin", 11, Some(1_700_000_000)));
-        assert_ne!(mine, part("/home/me/big.bin", 10, Some(1_700_000_001)));
-        assert_ne!(mine, part("/home/you/big.bin", 10, Some(1_700_000_000)));
-        assert_ne!(mine, part("/home/me/big.bin", 10, None));
-        assert_eq!(part_suffix("a", 1, None), ".ow-3a363c90.part");
     }
 }
