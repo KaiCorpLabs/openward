@@ -350,7 +350,7 @@ enum Part {
 }
 
 impl Part {
-    /// Whether it is the same file.
+    /// Whether it is the same file, for one job.
     fn is(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Remote { path: a, .. }, Self::Remote { path: b, .. }) => a == b,
@@ -359,11 +359,14 @@ impl Part {
         }
     }
 
-    /// Whether `a` and `b` mean the same place by it.
-    fn same_side(&self, a: Side<'_>, b: Side<'_>) -> bool {
-        match self {
-            Self::Remote { .. } => Arc::ptr_eq(a.link, b.link),
-            Self::Local(_) => a.dest_dir == b.dest_dir,
+    /// Whether it, of a job at `side`, is the same file as `other` of one at
+    /// `theirs`. A folder and a file of it copied alone to where the folder
+    /// has it do not have it at the same place below each.
+    fn same(&self, side: Side<'_>, other: &Self, theirs: Side<'_>) -> bool {
+        let whole = |side: Side<'_>, part: &Path| Path::new(side.dest_dir).join(part);
+        match (self, other) {
+            (Self::Local(a), Self::Local(b)) => whole(side, a) == whole(theirs, b),
+            _ => self.is(other) && Arc::ptr_eq(side.link, theirs.link),
         }
     }
 }
@@ -842,7 +845,7 @@ fn doom(
         };
         let has_it = |j: &Job| {
             let mut theirs = (j.parts.values()).chain(j.inherited.iter().map(|(_, part)| part));
-            other(j) && part.same_side(j.side(), side) && theirs.any(|p| p.is(&part))
+            other(j) && theirs.any(|p| part.same(side, p, j.side()))
         };
         let wants_it = |j: &Job| {
             let theirs = &j.request;
@@ -934,8 +937,7 @@ fn busy(inner: &Inner, jobs: &[Job], id: u64, part: &Part) -> bool {
     let written = jobs.iter().any(|other| {
         other.view.id != id
             && other.view.state == JobState::Running
-            && part.same_side(other.side(), job.side())
-            && other.writing.values().any(|p| p.is(part))
+            && (other.writing.values()).any(|p| part.same(job.side(), p, other.side()))
     });
     written
         || lock(&inner.doomed).values().any(|doomed| {
@@ -943,7 +945,7 @@ fn busy(inner: &Inner, jobs: &[Job], id: u64, part: &Part) -> bool {
                 link: &doomed.link,
                 dest_dir: &doomed.dest_dir,
             };
-            part.same_side(side, job.side()) && doomed.part.is(part)
+            part.same(job.side(), &doomed.part, side)
         })
 }
 
@@ -1904,20 +1906,34 @@ impl JobRun<'_> {
             confirmed: Arc::clone(&confirmed),
         };
         let before = self.hold(i, ours, local).await?;
-        let offset = had.map_or(0, |had| match &before {
+        let mut offset = had.map_or(0, |had| match &before {
             // Unless the server lost it since.
             Some(Part::Remote { confirmed, .. }) => confirmed.load(Ordering::Relaxed).min(had),
             _ => had.saturating_sub(RESUME_OVERLAP),
         });
-        confirmed.store(offset, Ordering::Relaxed);
         // A replaced file keeps its permissions; a new one gets ours.
         let mode = existing
             .as_ref()
             .and_then(|e| e.mode)
             .or(source.mode)
             .map(|m| m & 0o7777);
-        let handle = remote.open_write(&part, had.is_none(), mode).await;
+        let mut handle = remote.open_write(&part, had.is_none(), mode).await;
+        // Between being seen and being opened somebody may have deleted it, or
+        // begun it again: going on where it ended would leave a hole, with
+        // every write acknowledged.
+        if had.is_some() && matches!(handle, Err(Error::NotFound(_))) {
+            offset = 0;
+            handle = remote.open_write(&part, true, mode).await;
+        }
         let handle = handle.map_err(|e| to_dest(e.of(&dest)))?;
+        if offset > 0 {
+            match remote.stat_handle(&part, &handle).await {
+                Ok(now) if Some(now.size) >= had => {}
+                Err(Error::Lost) => return Err(Error::Lost.into()),
+                _ => offset = 0,
+            }
+        }
+        confirmed.store(offset, Ordering::Relaxed);
         // Someone else's file, or another group's: put in its place, ours
         // would be ours. It is written over where it is, as `sftp` does.
         if existing.is_some() {
@@ -2546,17 +2562,68 @@ mod tests {
         }
     }
 
+    /// A part that another job deletes just before this one opens it is begun
+    /// again: gone on from, it would have a hole that nothing tells.
+    #[tokio::test]
+    async fn a_part_deleted_before_it_is_opened_leaves_no_hole() {
+        for deleted in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let source = dir.path().join("file");
+            let data: Vec<u8> = (0..100_000).map(|n| (n % 251) as u8 + 1).collect();
+            std::fs::write(&source, &data).unwrap();
+            let fake = Fake::default();
+            fake.state().refuse_open = true;
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let id = t.add(
+                link,
+                upload(&[&source.display().to_string()], OnConflict::Replace),
+            );
+            assert_eq!(t.wait(id).await.unwrap().state, JobState::Failed);
+            // As if it had stopped with most of it there, and marked: only a
+            // part that is gone on from keeps the mark.
+            let part = with_job(&t.inner, id, |j| j.parts[&0].clone()).unwrap();
+            let Part::Remote { path, confirmed } = part else {
+                panic!("a download's part");
+            };
+            confirmed.store(90_000, Ordering::Relaxed);
+            let mut sent = data[..90_000].to_vec();
+            sent[0] = 0;
+            {
+                let mut state = fake.state();
+                state.refuse_open = false;
+                state.files.insert(path.clone(), sent);
+                state.deleted_on_open = deleted.then_some(path);
+            }
+            t.resume(id);
+            let done = t.wait(id).await.unwrap();
+            assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+            assert_eq!((done.done, done.total), (100_000, 100_000));
+            let mut wanted = data;
+            if !deleted {
+                wanted[0] = 0;
+            }
+            let same = fake.state().files["/there/file"] == wanted;
+            assert!(same, "deleted: {deleted}");
+        }
+    }
+
     /// The same file copied again goes on from the part of the copy that
-    /// failed: taking that one off the list does not leave it without it.
+    /// failed, or will when its turn comes: taking that one off the list does
+    /// not leave it without it.
     #[tokio::test]
     async fn a_part_stays_while_another_job_has_it() {
         let dir = tempfile::tempdir().unwrap();
         let fake = Fake::default();
         let link = linked(&fake).await;
-        (fake.state().files).insert("/there/file.part".into(), b"half".to_vec());
         let here = dir.path().join("file.part");
-        std::fs::write(&here, b"half").unwrap();
-        for direction in [Direction::Upload, Direction::Download] {
+        for (direction, waiting) in [
+            (Direction::Upload, false),
+            (Direction::Upload, true),
+            (Direction::Download, false),
+            (Direction::Download, true),
+        ] {
+            (fake.state().files).insert("/there/file.part".into(), b"half".to_vec());
+            std::fs::write(&here, b"half").unwrap();
             let (dest_dir, part) = match direction {
                 Direction::Upload => {
                     let (path, confirmed) = ("/there/file.part".into(), Arc::default());
@@ -2572,24 +2639,30 @@ mod tests {
                 Direction::Download => here.exists(),
             };
             let t = Transfers::new(Handle::current());
+            // Asked for the same, the one that failed would go on.
             let add = |on_conflict| {
-                let id = t.add(
-                    Arc::clone(&link),
-                    Request::one(direction, "/not-there/file", dest_dir.clone(), on_conflict),
-                );
-                with_job(&t.inner, id, |j| j.parts.insert(0, part.clone()));
-                id
+                let source = "/not-there/file";
+                let request = Request::one(direction, source, dest_dir.clone(), on_conflict);
+                t.add(Arc::clone(&link), request)
             };
             let failed = add(OnConflict::Replace);
+            with_job(&t.inner, failed, |j| j.parts.insert(0, part.clone()));
             assert_eq!(t.wait(failed).await.unwrap().state, JobState::Failed);
-            let paused = add(OnConflict::Newer);
-            t.pause(paused);
+            let other = add(OnConflict::Newer);
+            t.pause(other);
+            with_job(&t.inner, other, |j| {
+                if waiting {
+                    j.view.state = JobState::Queued;
+                } else {
+                    j.parts.insert(0, part.clone());
+                }
+            });
             t.clear_failed();
             assert_eq!(t.jobs().len(), 1);
             // Time for what must not happen.
             tokio::time::sleep(Duration::from_millis(200)).await;
             assert!(there(), "{direction:?}: the other job goes on from it");
-            t.cancel(paused);
+            t.cancel(other);
             let gone = async {
                 while there() {
                     tokio::time::sleep(Duration::from_millis(5)).await;
@@ -2598,6 +2671,45 @@ mod tests {
             let gone = tokio::time::timeout(Duration::from_secs(10), gone).await;
             assert!(gone.is_ok(), "{direction:?}: nobody deleted it");
         }
+    }
+
+    /// A part left to a copy that has no use for it goes when it ends: no
+    /// other job says that it is there.
+    #[tokio::test]
+    async fn a_part_left_to_a_copy_that_does_not_use_it_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("file");
+        std::fs::write(&source, b"file").unwrap();
+        let fake = Fake::default();
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let source = source.display().to_string();
+        let add = |on| t.add(Arc::clone(&link), upload(&[&source], on));
+        fake.state().refuse_open = true;
+        let failed = add(OnConflict::Replace);
+        assert_eq!(t.wait(failed).await.unwrap().state, JobState::Failed);
+        // Of what the file was before.
+        let old = "/there/file.old.part";
+        (fake.state().files).insert(old.into(), b"half".to_vec());
+        let part = Part::Remote {
+            path: old.into(),
+            confirmed: Arc::default(),
+        };
+        with_job(&t.inner, failed, |j| j.parts.insert(0, part));
+        let next = add(OnConflict::Newer);
+        t.pause(next);
+        t.clear_failed();
+        fake.state().refuse_open = false;
+        t.resume(next);
+        let done = t.wait(next).await.unwrap();
+        assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+        let alone = async {
+            while fake.state().files.len() > 1 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let alone = tokio::time::timeout(Duration::from_secs(10), alone).await;
+        assert!(alone.is_ok(), "{:?}", fake.state().files.keys());
+        assert_eq!(fake.state().files["/there/file"], b"file");
     }
 
     /// What nobody was asked about, as it was not there, is not replaced: not

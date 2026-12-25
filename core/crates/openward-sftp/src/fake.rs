@@ -17,6 +17,8 @@ pub(crate) struct State {
     pub(crate) files: BTreeMap<String, Vec<u8>>,
     /// Nothing can be opened.
     pub(crate) refuse_open: bool,
+    /// This file is deleted just before it is next opened.
+    pub(crate) deleted_on_open: Option<String>,
     /// What each write takes.
     pub(crate) write_takes: Duration,
     /// From this write on, none is answered.
@@ -90,6 +92,9 @@ impl Handler for Fake {
         let mut state = self.state();
         if state.refuse_open {
             return Err(StatusCode::Failure);
+        }
+        if state.deleted_on_open.take_if(|it| *it == path).is_some() {
+            state.files.remove(&path);
         }
         if !flags.contains(OpenFlags::CREATE) && !state.files.contains_key(&path) {
             return Err(StatusCode::NoSuchFile);

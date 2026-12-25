@@ -2824,6 +2824,56 @@ async fn a_part_in_a_folder_the_job_made_resumes() {
     s.done().await;
 }
 
+/// A folder that failed half way through a file, and then the file alone
+/// copied to where the folder has it: it goes on from the same part, which
+/// stays when the folder is taken off the list.
+#[tokio::test]
+async fn a_part_of_a_folder_stays_for_the_file_copied_alone() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "folder-then-file").await;
+    s.sh("mkdir tree && head -c 50331648 /dev/urandom > tree/big.bin")
+        .await;
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let (t, l) = (transfers(), link(&remote));
+    let back = tempfile::tempdir().unwrap();
+    let tree = back.path().join("tree");
+    let down = |source, dest: &Path| {
+        t.add(
+            Arc::clone(&l),
+            Request::one(
+                Direction::Download,
+                join(&s.dir, source),
+                path_str(dest),
+                OnConflict::Replace,
+            ),
+        )
+    };
+    let folder = down("tree", back.path());
+    until_bytes(&t, folder, 4 << 20).await;
+    far.cut();
+    assert_eq!(t.wait(folder).await.unwrap().state, JobState::Failed);
+    let parts = local_parts(back.path());
+    assert_eq!(parts.len(), 1, "{parts:?}");
+
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    l.set(Some(remote));
+    let file = down("tree/big.bin", &tree);
+    until_bytes(&t, file, 1).await;
+    t.pause(file);
+    assert_eq!(local_parts(back.path()), parts, "the same one");
+    t.clear_failed();
+    // Time for what must not happen.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(local_parts(back.path()), parts);
+    t.resume(file);
+    let done = t.wait(file).await.unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    let got = std::fs::read(tree.join("big.bin")).unwrap();
+    assert!(got == s.cat("tree/big.bin").await);
+    s.done().await;
+}
+
 /// Whatever a job or a listing was doing when it stopped, no file or folder
 /// is left open on the server, which gives a session only so many.
 #[tokio::test]
