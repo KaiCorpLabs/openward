@@ -2018,6 +2018,12 @@ abstract class AppLocalizations {
   /// **'Cada variable va en su línea, como NOMBRE=valor.'**
   String get envVarsInvalid;
 
+  /// No description provided for @envVarSpills.
+  ///
+  /// In es, this message translates to:
+  /// **'«{name}» ocupa varias líneas y escrita aquí se partiría en varias variables. Quítala entera o deja las variables como estaban.'**
+  String envVarSpills(String name);
+
   /// No description provided for @envVarsNone.
   ///
   /// In es, this message translates to:
@@ -6794,6 +6800,12 @@ abstract class AppLocalizations {
   /// **'Qué cambia al traerlo'**
   String get previewChanges;
 
+  /// No description provided for @previewChangeOff.
+  ///
+  /// In es, this message translates to:
+  /// **'No afecta a lo marcado: {warning}'**
+  String previewChangeOff(String warning);
+
   /// No description provided for @previewCompletes.
   ///
   /// In es, this message translates to:
@@ -6863,7 +6875,7 @@ abstract class AppLocalizations {
   /// No description provided for @previewKeyReaches.
   ///
   /// In es, this message translates to:
-  /// **'La usarán también los que ya trajiste y se quedaron sin clave.'**
+  /// **'Si algo de lo que ya trajiste la usaba y se quedó sin ella, también la usará, salvo que le hayas puesto otra clave o una identidad, a él o a su grupo.'**
   String get previewKeyReaches;
 
   /// No description provided for @previewKeys.
@@ -7189,6 +7201,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'No se ha podido leer la clave de Termius del llavero del sistema. Comprueba que está abierto y vuelve a intentarlo.'**
   String get readTermiusKeychainOther;
+
+  /// No description provided for @readTermiusKeychainWindows.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido leer la clave de Termius del Administrador de credenciales de Windows. Vuelve a intentarlo.'**
+  String get readTermiusKeychainWindows;
 
   /// No description provided for @readTermiusNoKey.
   ///

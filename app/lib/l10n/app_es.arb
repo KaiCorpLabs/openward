@@ -1000,6 +1000,14 @@
   "envVars": "Variables",
   "envVarsHelp": "Una por línea: NOMBRE=valor. Vacío: ninguna. El servidor solo acepta las que permite su AcceptEnv.",
   "envVarsInvalid": "Cada variable va en su línea, como NOMBRE=valor.",
+  "envVarSpills": "«{name}» ocupa varias líneas y escrita aquí se partiría en varias variables. Quítala entera o deja las variables como estaban.",
+  "@envVarSpills": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "envVarsNone": "Ninguna",
   "environment": "Entorno",
   "equalizePanes": "Igualar tamaños",
@@ -3224,6 +3232,14 @@
     }
   },
   "previewChanges": "Qué cambia al traerlo",
+  "previewChangeOff": "No afecta a lo marcado: {warning}",
+  "@previewChangeOff": {
+    "placeholders": {
+      "warning": {
+        "type": "String"
+      }
+    }
+  },
   "previewCompletes": "se puede completar",
   "previewHostsOf": "{selected} de {total} hosts",
   "@previewHostsOf": {
@@ -3273,7 +3289,7 @@
       }
     }
   },
-  "previewKeyReaches": "La usarán también los que ya trajiste y se quedaron sin clave.",
+  "previewKeyReaches": "Si algo de lo que ya trajiste la usaba y se quedó sin ella, también la usará, salvo que le hayas puesto otra clave o una identidad, a él o a su grupo.",
   "previewKeys": "Claves",
   "previewKnownHosts": "{count, plural, =1{1 host conocido} other{{count} hosts conocidos}}",
   "@previewKnownHosts": {
@@ -3485,6 +3501,7 @@
   "readTermius": "Leer Termius",
   "readTermiusKeychain": "El sistema no dejó usar la clave de Termius del llavero. Vuelve a intentarlo y elige «Permitir».",
   "readTermiusKeychainOther": "No se ha podido leer la clave de Termius del llavero del sistema. Comprueba que está abierto y vuelve a intentarlo.",
+  "readTermiusKeychainWindows": "No se ha podido leer la clave de Termius del Administrador de credenciales de Windows. Vuelve a intentarlo.",
   "readTermiusNoKey": "La clave de Termius no está en el llavero. Abre Termius una vez en este equipo y vuelve a intentarlo.",
   "readTermiusNoSecretTool": "Falta el programa secret-tool, con el que se lee la clave de Termius del llavero. Instala libsecret-tools (Debian, Ubuntu) o libsecret (Fedora, Arch) y vuelve a intentarlo.",
   "readTermiusNotFound": "No hay datos de Termius en este equipo.",

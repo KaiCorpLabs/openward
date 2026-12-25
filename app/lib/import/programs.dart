@@ -223,8 +223,8 @@ String readFailureText(AppLocalizations l, ReadFailure f) {
     // The second is asked about instead of shown.
     ReadFailureKind.termiusKeychain ||
     ReadFailureKind.termiusUnconfirmed => switch (defaultTargetPlatform) {
-      // Nothing to «Allow» there: it is locked, or gave nothing.
-      TargetPlatform.windows ||
+      // Nothing to «Allow» there: it gave nothing, or on Linux is locked.
+      TargetPlatform.windows => l.readTermiusKeychainWindows,
       TargetPlatform.linux => l.readTermiusKeychainOther,
       _ => l.readTermiusKeychain,
     },

@@ -1265,6 +1265,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Each variable goes on its own line, as NAME=value.';
 
   @override
+  String envVarSpills(String name) {
+    return '“$name” takes several lines, and written here it would break into several variables. Remove all of it, or leave the variables as they were.';
+  }
+
+  @override
   String get envVarsNone => 'None';
 
   @override
@@ -4342,6 +4347,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get previewChanges => 'What changes on the way in';
 
   @override
+  String previewChangeOff(String warning) {
+    return 'Not about what is ticked: $warning';
+  }
+
+  @override
   String get previewCompletes => 'can be completed';
 
   @override
@@ -4401,7 +4411,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previewKeyReaches =>
-      'What you brought before and was left without a key will use it too.';
+      'Anything you brought before that used it and was left without it will use it too, unless you have set another key or an identity for it or its group.';
 
   @override
   String get previewKeys => 'Keys';
@@ -4686,6 +4696,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get readTermiusKeychainOther =>
       'Termius’s key could not be read from the system keyring. Check that it is unlocked and try again.';
+
+  @override
+  String get readTermiusKeychainWindows =>
+      'Termius’s key could not be read from Windows Credential Manager. Try again.';
 
   @override
   String get readTermiusNoKey =>
