@@ -302,7 +302,7 @@ class FilePane extends ChangeNotifier {
     _notify();
     try {
       final home = homePath = await fs.home();
-      if (asked == _opening) await open(home);
+      if (asked == _opening && !_disposed) await open(home);
     } on FileError catch (e) {
       if (asked == _opening) error = e;
     } finally {
@@ -351,7 +351,7 @@ class FilePane extends ChangeNotifier {
     } on FileError catch (e) {
       if (asked != _opening) return Opened.superseded;
       error = why ?? e;
-      if (!_stale) return Opened.failed;
+      if (!_stale || _disposed) return Opened.failed;
       // Nobody left after all, and what was done here does not show yet.
       _stale = false;
       final again = await _open(path, keepSelection: true, why: e);
@@ -380,9 +380,10 @@ class FilePane extends ChangeNotifier {
 
   /// Lists `dir` again if it is the one on view and nobody is leaving it:
   /// showing what a question or a copy did there must not undo a way
-  /// elsewhere. If that way leads nowhere, it is listed then.
+  /// elsewhere. If that way leads nowhere, it is listed then. With the tab
+  /// closed there is nobody to show it to, nor a server to ask.
   Future<void> refreshAt(String dir) async {
-    if (path != dir || dir.isEmpty) return;
+    if (_disposed || path != dir || dir.isEmpty) return;
     if ((_going ?? dir) == dir) return refresh();
     _stale = true;
   }
