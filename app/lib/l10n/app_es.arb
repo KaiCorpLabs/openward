@@ -631,7 +631,14 @@
   },
   "copyOnSelect": "Copiar al seleccionar",
   "copyOnSelectHelp": "Lo que seleccionas con el ratón va al portapapeles, sin pulsar copiar.",
-  "copyPath": "Copiar la ruta",
+  "copyPaths": "{count, plural, =1{Copiar la ruta} other{Copiar las {count} rutas}}",
+  "@copyPaths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "copyPublicKey": "Copiar la clave pública",
   "copyReport": "Copiar el informe",
   "create": "Crear",
@@ -3990,13 +3997,16 @@
   "shiftPrefix": "Mayús+",
   "shortcutAll": "todos los atajos",
   "shortcutConnectTyped": "Conectar a lo escrito, en el inicio",
+  "shortcutCopyAcross": "Copiar la selección al otro lado",
   "shortcutFindNewer": "Coincidencia siguiente, más abajo",
   "shortcutFindOlder": "Coincidencia anterior, más arriba",
   "shortcutGoToPane": "Ir al panel en esa dirección",
   "shortcutGoToTab": "Ir a la pestaña 1 a 8",
+  "shortcutHidden": "Mostrar u ocultar los ocultos",
   "shortcutHosts": "Todos los hosts, en su página",
   "shortcutLastTab": "Ir a la última pestaña",
   "shortcutLocal": "Abre un terminal local",
+  "shortcutMenu": "Abrir el menú",
   "shortcutNewHost": "Guarda un host nuevo",
   "shortcutNextTab": "Pestaña siguiente",
   "shortcutPalette": "Buscar en todo: hosts, pestañas y acciones",
@@ -4120,6 +4130,9 @@
       }
     }
   },
+  "sortByModified": "Ordenar por fecha",
+  "sortByName": "Ordenar por nombre",
+  "sortBySize": "Ordenar por tamaño",
   "splitDown": "Dividir abajo",
   "splitRight": "Dividir a la derecha",
   "splitWith": "Dividir con {name}",

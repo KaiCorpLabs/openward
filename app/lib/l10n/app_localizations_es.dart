@@ -797,7 +797,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'Lo que seleccionas con el ratón va al portapapeles, sin pulsar copiar.';
 
   @override
-  String get copyPath => 'Copiar la ruta';
+  String copyPaths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copiar las $count rutas',
+      one: 'Copiar la ruta',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get copyPublicKey => 'Copiar la clave pública';
@@ -5354,6 +5362,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutConnectTyped => 'Conectar a lo escrito, en el inicio';
 
   @override
+  String get shortcutCopyAcross => 'Copiar la selección al otro lado';
+
+  @override
   String get shortcutFindNewer => 'Coincidencia siguiente, más abajo';
 
   @override
@@ -5366,6 +5377,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutGoToTab => 'Ir a la pestaña 1 a 8';
 
   @override
+  String get shortcutHidden => 'Mostrar u ocultar los ocultos';
+
+  @override
   String get shortcutHosts => 'Todos los hosts, en su página';
 
   @override
@@ -5373,6 +5387,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get shortcutLocal => 'Abre un terminal local';
+
+  @override
+  String get shortcutMenu => 'Abrir el menú';
 
   @override
   String get shortcutNewHost => 'Guarda un host nuevo';
@@ -5603,6 +5620,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String snippetsIntro(String braces) {
     return 'Comandos guardados que envías a un terminal con un atajo. Lo que va entre $braces se pregunta al ejecutarlo.';
   }
+
+  @override
+  String get sortByModified => 'Ordenar por fecha';
+
+  @override
+  String get sortByName => 'Ordenar por nombre';
+
+  @override
+  String get sortBySize => 'Ordenar por tamaño';
 
   @override
   String get splitDown => 'Dividir abajo';

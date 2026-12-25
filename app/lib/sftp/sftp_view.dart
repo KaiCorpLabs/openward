@@ -167,6 +167,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   final TextEditingController _path = TextEditingController();
   final ScrollController _scroll = ScrollController();
 
+  /// Where the rows go, to open the menu on one of them.
+  final GlobalKey _area = GlobalKey();
+
   /// The path is being typed, where the breadcrumb was.
   bool _typing = false;
 
@@ -185,6 +188,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   FilePane get _pane => _c.pane(widget.side);
   bool get _remote => widget.side == Side.remote;
   FilePane get _other => _c.pane(_remote ? Side.local : Side.remote);
+
+  /// There is where to copy to: both ends, and a folder on view there.
+  bool get _joined => _c.connected != null && _other.path.isNotEmpty;
+
+  /// What is selected can be copied to the other side: the one rule, for
+  /// the button, the menu and the keys.
+  bool get _canCopy => _joined && _pane.selection.isNotEmpty;
 
   /// The other side's name, for "upload to" and "download".
   String get _otherName => _remote ? context.l10n.thisComputer : _c.label;
@@ -380,7 +390,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return program;
   }
 
-  Future<void> _copySelection() => _copyEntries(_pane.selection, _pane.path);
+  Future<void> _copySelection() async {
+    if (_canCopy) await _copyEntries(_pane.selection, _pane.path);
+  }
 
   Future<void> _copyEntries(
     List<FileEntry> entries,
@@ -391,7 +403,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<void> _activate(FileEntry e) async {
     if (e.isDir) {
       await _pane.enter(e);
-    } else {
+    } else if (_joined) {
       await _copy([_pane.pathOf(e.name)]);
     }
   }
@@ -487,9 +499,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     await _refreshAt(dir);
   }
 
-  void _copyPath(FileEntry? e, String dir) {
-    final path = e == null ? dir : _at(dir, e.name);
-    unawaited(Clipboard.setData(ClipboardData(text: path)));
+  /// The path of each to the clipboard, a line each; with none, `dir`.
+  void _copyPaths(List<FileEntry> entries, String dir) {
+    final paths = entries.isEmpty
+        ? [dir]
+        : [for (final e in entries) _at(dir, e.name)];
+    unawaited(Clipboard.setData(ClipboardData(text: paths.join('\n'))));
   }
 
   // ------------------------------------------------------------------- path
@@ -536,13 +551,37 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   // --------------------------------------------------------------- keyboard
 
+  /// The modifier of the shortcuts: the profile's, as in the names shown.
+  static bool get _cmdHeld {
+    final keys = HardwareKeyboard.instance;
+    return macShortcuts ? keys.isMetaPressed : keys.isControlPressed;
+  }
+
+  static bool _enters(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+
+  /// The keyboard's right click.
+  static bool _opensMenu(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.contextMenu ||
+      k == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed;
+
   /// Keys of the pane's that mean something else to a text field.
-  static bool _writes(LogicalKeyboardKey k, {required bool cmd}) =>
-      k == LogicalKeyboardKey.enter ||
-      k == LogicalKeyboardKey.numpadEnter ||
+  static bool _writes(LogicalKeyboardKey k) =>
+      _enters(k) ||
+      _opensMenu(k) ||
+      k == LogicalKeyboardKey.tab ||
       k == LogicalKeyboardKey.backspace ||
       k == LogicalKeyboardKey.delete ||
-      cmd && (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+      _cmdHeld &&
+          (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+
+  /// How far the keys that move the cursor take it.
+  static final _steps = {
+    LogicalKeyboardKey.arrowDown: 1,
+    LogicalKeyboardKey.arrowUp: -1,
+    LogicalKeyboardKey.pageDown: 10,
+    LogicalKeyboardKey.pageUp: -10,
+  };
 
   /// The side was the one with the keyboard at the last build.
   bool _wasActive = false;
@@ -570,72 +609,129 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       return KeyEventResult.ignored;
     }
     final k = event.logicalKey;
-    final keys = HardwareKeyboard.instance;
-    final cmd = isApple ? keys.isMetaPressed : keys.isControlPressed;
     // The keys come here on their way up from whatever in the pane has the
     // focus. A card's field or a button keeps its own; the filter keeps
     // those that write, and leaves the rest: the arrows move among the
     // files it leaves.
     if (_filterFocus.hasPrimaryFocus) {
-      if (_writes(k, cmd: cmd)) return KeyEventResult.ignored;
+      if (_writes(k)) return KeyEventResult.ignored;
     } else if (!_focus.hasPrimaryFocus) {
       return KeyEventResult.ignored;
     }
-    final shift = keys.isShiftPressed;
-    final one = _pane.selection.length == 1 ? _pane.selection.first : null;
-    void move(int d) {
-      _pane.moveCursor(d, extend: shift);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _ensureVisible());
+    if (k != LogicalKeyboardKey.arrowUp || !_cmdHeld) {
+      if (_steps[k] case final step?) {
+        _pane.moveCursor(
+          step,
+          extend: HardwareKeyboard.instance.isShiftPressed,
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) => _ensureVisible());
+        return KeyEventResult.handled;
+      }
     }
+    final action = _actionOf(event);
+    if (action == null) return KeyEventResult.ignored;
+    // Held down, only the cursor goes on: a copy is made once, and one
+    // folder opened.
+    if (event is KeyDownEvent) action();
+    return KeyEventResult.handled;
+  }
 
-    if (k == LogicalKeyboardKey.arrowDown) {
-      move(1);
-    } else if (k == LogicalKeyboardKey.arrowUp && cmd) {
-      unawaited(_pane.up());
-    } else if (k == LogicalKeyboardKey.arrowUp) {
-      move(-1);
-    } else if (k == LogicalKeyboardKey.pageDown) {
-      move(10);
-    } else if (k == LogicalKeyboardKey.pageUp) {
-      move(-10);
-    } else if (k == LogicalKeyboardKey.enter ||
-        k == LogicalKeyboardKey.numpadEnter) {
-      if (one != null) unawaited(_activate(one));
-    } else if (k == LogicalKeyboardKey.backspace && cmd ||
-        k == LogicalKeyboardKey.delete) {
-      unawaited(_delete(_pane.selection, _pane.path));
-    } else if (k == LogicalKeyboardKey.backspace) {
-      unawaited(_pane.up());
-    } else if (k == LogicalKeyboardKey.tab) {
-      _c.focus(_remote ? Side.local : Side.remote);
-    } else if (k == LogicalKeyboardKey.keyA && cmd) {
-      _pane.selectAll();
-    } else if (k == LogicalKeyboardKey.keyF && cmd) {
-      _filterFocus.requestFocus();
-    } else if (k == LogicalKeyboardKey.keyN && cmd && shift) {
-      unawaited(_newFolder(_pane.path));
-    } else if (macShortcuts
-        ? k == LogicalKeyboardKey.keyG && cmd && shift && !keys.isAltPressed
-        : k == LogicalKeyboardKey.keyL && cmd && !shift && !keys.isAltPressed) {
-      _typePath();
-    } else if (k == LogicalKeyboardKey.keyI && cmd) {
-      if (one != null) unawaited(_permissions(one, _pane.path));
-    } else if (k == LogicalKeyboardKey.f2) {
-      if (one != null) unawaited(_rename(one, _pane.path));
-    } else if (k == LogicalKeyboardKey.f5 ||
-        (k == LogicalKeyboardKey.keyR && cmd)) {
-      unawaited(_pane.refresh());
-    } else if (k == LogicalKeyboardKey.escape) {
-      if (_pane.filter.isNotEmpty) {
-        _pane.setFilter('');
-      } else {
+  /// What a key does to the files; null, nothing: it is the window's. Its
+  /// shortcuts differ from these in a modifier (⌘⇧↩, ⌘⇧R, Ctrl+Tab), and
+  /// AltGr, which writes, comes as Ctrl+Alt on some systems.
+  VoidCallback? _actionOf(KeyEvent event) {
+    final k = event.logicalKey;
+    final keys = HardwareKeyboard.instance;
+    final shift = keys.isShiftPressed, alt = keys.isAltPressed;
+    final cmd = _cmdHeld;
+    final alone = !keys.isControlPressed && !keys.isMetaPressed && !alt;
+    final cmdOnly = cmd && !shift && !alt;
+    final cmdShift = cmd && shift && !alt;
+    final dir = _pane.path;
+    final selection = _pane.selection;
+    final one = selection.length == 1 ? selection.first : null;
+
+    if (_enters(k)) {
+      if (cmdOnly) return _copySelection;
+      if (!alone || shift) return null;
+      return one == null ? _copySelection : () => _activate(one);
+    }
+    if (_opensMenu(k)) return _menuByKey;
+    if (k == LogicalKeyboardKey.tab) {
+      if (!alone) return null;
+      return () => _c.focus(_remote ? Side.local : Side.remote);
+    }
+    if (k == LogicalKeyboardKey.arrowUp) return _pane.up;
+    if (k == LogicalKeyboardKey.delete ||
+        k == LogicalKeyboardKey.backspace && cmd) {
+      return () => _delete(selection, dir);
+    }
+    if (k == LogicalKeyboardKey.backspace) return _pane.up;
+    if (k == LogicalKeyboardKey.f2) {
+      return () {
+        if (one != null) unawaited(_rename(one, dir));
+      };
+    }
+    if (k == LogicalKeyboardKey.f5 || k == LogicalKeyboardKey.keyR && cmdOnly) {
+      return _pane.refresh;
+    }
+    if (k == LogicalKeyboardKey.escape) {
+      return () {
+        if (_pane.filter.isNotEmpty) return _pane.setFilter('');
         _pane.selected.clear();
         _onPane();
-      }
-    } else {
-      return KeyEventResult.ignored;
+      };
     }
-    return KeyEventResult.handled;
+    if (k == LogicalKeyboardKey.keyA && cmdOnly) return _pane.selectAll;
+    if (k == LogicalKeyboardKey.keyF && cmdOnly) {
+      return _filterFocus.requestFocus;
+    }
+    if (k == LogicalKeyboardKey.keyI && cmdOnly) {
+      return () {
+        if (one != null) unawaited(_permissions(one, dir));
+      };
+    }
+    if (k == LogicalKeyboardKey.keyN && cmdShift) return () => _newFolder(dir);
+    if (k == LogicalKeyboardKey.keyC &&
+        (macShortcuts ? cmd && alt && !shift : cmdShift)) {
+      return () => _copyPaths(selection, dir);
+    }
+    if (macShortcuts
+        ? k == LogicalKeyboardKey.keyG && cmdShift
+        : k == LogicalKeyboardKey.keyL && cmdOnly) {
+      return _typePath;
+    }
+    // With Shift some layouts say another sign for the key of the dot.
+    final dot =
+        k == LogicalKeyboardKey.period ||
+        event.physicalKey == PhysicalKeyboardKey.period;
+    if (macShortcuts
+        ? dot && cmdShift
+        : k == LogicalKeyboardKey.keyH && cmdOnly) {
+      return _pane.toggleHidden;
+    }
+    return null;
+  }
+
+  /// The menu of the row with the cursor, under it; without one, that of
+  /// the folder.
+  void _menuByKey() {
+    _ensureVisible();
+    final area = _area.currentContext?.findRenderObject();
+    if (area is! RenderBox) return;
+    final name = _pane.cursor;
+    final i = name == null ? -1 : _pane.indexOf(name);
+    final bottom = i < 0 || !_scroll.hasClients
+        ? 0.0
+        : (i + 1) * _rowHeightIn(context) - _scroll.offset;
+    unawaited(
+      _menu(
+        area.localToGlobal(
+          Offset(OwSpace.s8, bottom.clamp(0.0, area.size.height)),
+        ),
+        i < 0 ? null : _pane.visible[i],
+      ),
+    );
   }
 
   // ------------------------------------------------------------------ mouse
@@ -671,12 +767,17 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   Future<void> _menu(Offset at, FileEntry? e) async {
     final l = context.l10n;
-    final key = isApple ? '⌘' : 'Ctrl+';
     if (e != null && !_pane.selected.contains(e.name)) _pane.click(e.name);
     final dir = _pane.path, to = _other.path;
     final selection = _pane.selection;
     final one = selection.length == 1 ? selection.first : null;
     final connected = _c.connected != null;
+    // The column that orders the files, and which way.
+    String order(SortBy by) => _pane.sortBy != by
+        ? ''
+        : _pane.ascending
+        ? '↑'
+        : '↓';
     PopupMenuItem<VoidCallback> item(
       String text,
       String keys,
@@ -706,10 +807,8 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         if (selection.isNotEmpty) ...[
           item(
             _remote ? l.downloadTo(visibleName(to)) : l.uploadToHost(_c.label),
-            '',
-            connected && to.isNotEmpty
-                ? () => _copyEntries(selection, dir, to: to)
-                : null,
+            keysFor('⌘↩', 'Ctrl+↩'),
+            _canCopy ? () => _copyEntries(selection, dir, to: to) : null,
           ),
           // Into the phone's own files, through the system's sheet.
           if (!_remote && !Device.userFiles && one != null && !one.isDir)
@@ -726,12 +825,16 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               connected ? () => _openHere(one, dir, choose: true) : null,
             ),
           ],
-          item(l.copyPath, isApple ? '⌥⌘C' : '', () => _copyPath(one, dir)),
+          item(
+            l.copyPaths(selection.length),
+            keysFor('⌘⌥C', '${l.ctrlShiftPrefix}C'),
+            () => _copyPaths(selection, dir),
+          ),
           const PopupMenuDivider(),
           item(l.rename, 'F2', one == null ? null : () => _rename(one, dir)),
           item(
             l.permissionsEllipsis,
-            '${key}I',
+            keysFor('⌘I', 'Ctrl+I'),
             one == null || (!_remote && !isUnix)
                 ? null
                 : () => _permissions(one, dir),
@@ -751,12 +854,20 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           keysFor('⌘⇧G', 'Ctrl+L'),
           _remote && !connected ? null : _typePath,
         ),
-        item(l.reload, isApple ? '⌘R' : 'F5', _pane.refresh),
+        item(l.reload, keysFor('⌘R', 'F5'), _pane.refresh),
         item(
           _pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
-          '',
+          keysFor('⌘⇧.', 'Ctrl+H'),
           _pane.toggleHidden,
         ),
+        // The headers do it too, where there is room for them.
+        const PopupMenuDivider(),
+        for (final (text, by) in [
+          (l.sortByName, SortBy.name),
+          (l.sortBySize, SortBy.size),
+          (l.sortByModified, SortBy.modified),
+        ])
+          item(text, order(by), () => _pane.sort(by)),
         if (selection.isNotEmpty) ...[
           const PopupMenuDivider(),
           item(
@@ -962,7 +1073,10 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             ),
             _iconButton(
               pane.showHidden ? Icons.visibility : Icons.visibility_outlined,
-              pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
+              withKeys(
+                pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
+                keysFor('⌘⇧.', 'Ctrl+H'),
+              ),
               pane.toggleHidden,
               on: pane.showHidden,
             ),
@@ -1149,7 +1263,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                 : Padding(
                     padding: const EdgeInsets.only(right: OwSpace.s4),
                     child: Text(
-                      isApple ? '⌘F' : 'Ctrl+F',
+                      keysFor('⌘F', 'Ctrl+F'),
                       style: monoStyle(context, size: 12, color: c.textSubtle),
                     ),
                   ),
@@ -1305,6 +1419,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           ),
         Expanded(
           child: GestureDetector(
+            key: _area,
             behavior: HitTestBehavior.translucent,
             onSecondaryTapDown: (d) => _menu(d.globalPosition, null),
             // A touch screen's right click.
@@ -1466,33 +1581,40 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       ),
     );
     final drag = selected ? _dragSelection() : _dragOf([e]);
-    return Listener(
+    return Semantics(
       key: ValueKey('${widget.side.name}.row.${e.name}'),
-      onPointerDown: (d) => _pointerDown(e, d),
-      onPointerUp: (_) => pane.release(e.name),
-      onPointerCancel: (_) => pane.keepSelection(),
-      child: GestureDetector(
-        onSecondaryTapDown: (d) => _menu(d.globalPosition, e),
-        // A touch screen's right click.
-        onLongPressStart: touchFirst
-            ? ((d) => _menu(d.globalPosition, e))
-            : null,
-        // A tap opens a folder, as a double click does here.
-        onTap: touchFirst && e.isDir ? () => _activate(e) : null,
-        // Nothing else here wants the press: a plain Draggable would take
-        // it at once and flash its badge on every click.
-        child: MoveDraggable<FileDrag>(
-          data: drag,
-          dragAnchorStrategy: pointerDragAnchorStrategy,
-          onDragStarted: () {
-            drag.paths;
-            pane.keepSelection();
-          },
-          feedback: _DragBadge(
-            count: selected ? pane.selection.length : 1,
-            name: e.shownName,
+      container: true,
+      selected: selected,
+      // A screen reader selects, as a click does. On a phone a tap already
+      // opens a folder.
+      onTap: touchFirst ? null : () => pane.click(e.name),
+      child: Listener(
+        onPointerDown: (d) => _pointerDown(e, d),
+        onPointerUp: (_) => pane.release(e.name),
+        onPointerCancel: (_) => pane.keepSelection(),
+        child: GestureDetector(
+          onSecondaryTapDown: (d) => _menu(d.globalPosition, e),
+          // A touch screen's right click.
+          onLongPressStart: touchFirst
+              ? ((d) => _menu(d.globalPosition, e))
+              : null,
+          // A tap opens a folder, as a double click does here.
+          onTap: touchFirst && e.isDir ? () => _activate(e) : null,
+          // Nothing else here wants the press: a plain Draggable would take
+          // it at once and flash its badge on every click.
+          child: MoveDraggable<FileDrag>(
+            data: drag,
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            onDragStarted: () {
+              drag.paths;
+              pane.keepSelection();
+            },
+            feedback: _DragBadge(
+              count: selected ? pane.selection.length : 1,
+              name: e.shownName,
+            ),
+            child: row,
           ),
-          child: row,
         ),
       ),
     );
@@ -1504,7 +1626,6 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final pane = _pane;
     final n = pane.selection.length;
-    final connected = _c.connected != null && _other.path.isNotEmpty;
     final count = l.itemCount(pane.visible.length);
     return Container(
       height: OwSize.bar(42),
@@ -1540,11 +1661,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           ),
           OutlinedButton(
             key: ValueKey('${widget.side.name}.copy'),
-            onPressed: n > 0 && connected ? _copySelection : null,
+            onPressed: _canCopy ? _copySelection : null,
             style: OutlinedButton.styleFrom(
               minimumSize: Size(0, OwSize.control(30)),
               foregroundColor: c.accentText,
-              backgroundColor: n > 0 && connected ? c.accentSoft : null,
+              backgroundColor: _canCopy ? c.accentSoft : null,
             ),
             child: Text(
               _remote ? l.downloadArrow : l.uploadToArrow(_otherName),
@@ -1701,7 +1822,7 @@ class _SftpStatusBar extends StatelessWidget {
               ),
               // Keys a phone does not have.
               if (!compactLayout(context))
-                Text(isApple ? l.sftpKeysApple : l.sftpKeysOther, style: hint),
+                Text(keysFor(l.sftpKeysApple, l.sftpKeysOther), style: hint),
             ],
           ),
         );

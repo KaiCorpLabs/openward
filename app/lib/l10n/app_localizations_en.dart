@@ -796,7 +796,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'What you select with the mouse goes to the clipboard, without pressing copy.';
 
   @override
-  String get copyPath => 'Copy path';
+  String copyPaths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copy $count paths',
+      one: 'Copy path',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get copyPublicKey => 'Copy the public key';
@@ -5335,6 +5343,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connect to what you typed, on the start page';
 
   @override
+  String get shortcutCopyAcross => 'Copy the selection to the other side';
+
+  @override
   String get shortcutFindNewer => 'Next match, further down';
 
   @override
@@ -5347,6 +5358,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutGoToTab => 'Go to tab 1 to 8';
 
   @override
+  String get shortcutHidden => 'Show or hide hidden files';
+
+  @override
   String get shortcutHosts => 'All hosts, on their page';
 
   @override
@@ -5354,6 +5368,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutLocal => 'Opens a local terminal';
+
+  @override
+  String get shortcutMenu => 'Open the menu';
 
   @override
   String get shortcutNewHost => 'Saves a new host';
@@ -5584,6 +5601,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String snippetsIntro(String braces) {
     return 'Saved commands you send to a terminal with a shortcut. What goes between $braces is asked when it runs.';
   }
+
+  @override
+  String get sortByModified => 'Sort by date';
+
+  @override
+  String get sortByName => 'Sort by name';
+
+  @override
+  String get sortBySize => 'Sort by size';
 
   @override
   String get splitDown => 'Split down';

@@ -1274,11 +1274,11 @@ abstract class AppLocalizations {
   /// **'Lo que seleccionas con el ratón va al portapapeles, sin pulsar copiar.'**
   String get copyOnSelectHelp;
 
-  /// No description provided for @copyPath.
+  /// No description provided for @copyPaths.
   ///
   /// In es, this message translates to:
-  /// **'Copiar la ruta'**
-  String get copyPath;
+  /// **'{count, plural, =1{Copiar la ruta} other{Copiar las {count} rutas}}'**
+  String copyPaths(int count);
 
   /// No description provided for @copyPublicKey.
   ///
@@ -8234,6 +8234,12 @@ abstract class AppLocalizations {
   /// **'Conectar a lo escrito, en el inicio'**
   String get shortcutConnectTyped;
 
+  /// No description provided for @shortcutCopyAcross.
+  ///
+  /// In es, this message translates to:
+  /// **'Copiar la selección al otro lado'**
+  String get shortcutCopyAcross;
+
   /// No description provided for @shortcutFindNewer.
   ///
   /// In es, this message translates to:
@@ -8258,6 +8264,12 @@ abstract class AppLocalizations {
   /// **'Ir a la pestaña 1 a 8'**
   String get shortcutGoToTab;
 
+  /// No description provided for @shortcutHidden.
+  ///
+  /// In es, this message translates to:
+  /// **'Mostrar u ocultar los ocultos'**
+  String get shortcutHidden;
+
   /// No description provided for @shortcutHosts.
   ///
   /// In es, this message translates to:
@@ -8275,6 +8287,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Abre un terminal local'**
   String get shortcutLocal;
+
+  /// No description provided for @shortcutMenu.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir el menú'**
+  String get shortcutMenu;
 
   /// No description provided for @shortcutNewHost.
   ///
@@ -8659,6 +8677,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Comandos guardados que envías a un terminal con un atajo. Lo que va entre {braces} se pregunta al ejecutarlo.'**
   String snippetsIntro(String braces);
+
+  /// No description provided for @sortByModified.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por fecha'**
+  String get sortByModified;
+
+  /// No description provided for @sortByName.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por nombre'**
+  String get sortByName;
+
+  /// No description provided for @sortBySize.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por tamaño'**
+  String get sortBySize;
 
   /// No description provided for @splitDown.
   ///
