@@ -60,11 +60,16 @@ class FileDrag {
 class PaneFocus {
   final FocusNode list = FocusNode(debugLabel: 'file pane');
   final FocusNode head = _region('file pane head');
+
+  /// Where the files go, for the buttons that show there instead of them, or
+  /// above them.
+  final FocusNode body = _region('file pane body');
   final FocusNode foot = _region('file pane foot');
 
   void dispose() {
     list.dispose();
     head.dispose();
+    body.dispose();
     foot.dispose();
   }
 }
@@ -143,9 +148,9 @@ class _SftpViewState extends State<SftpView> {
       return KeyEventResult.ignored;
     }
     final side = compactLayout(context) ? _shown : widget.controller.active;
-    final PaneFocus(:list, :head, :foot) = _panes[side]!;
+    final PaneFocus(:list, :head, :body, :foot) = _panes[side]!;
     final places = [list, head, foot, _edits, _queue];
-    final at = list.hasPrimaryFocus
+    final at = list.hasPrimaryFocus || body.hasFocus
         ? 0
         : places.indexWhere((n) => n != list && n.hasFocus);
     // The password's card, over them all, keeps the keyboard.
@@ -778,10 +783,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     // files it leaves.
     final inFilter = _filterFocus.hasPrimaryFocus;
     if (inFilter ? _writes(k) : !_focus.hasPrimaryFocus) {
-      // From the header or the footer, the way back.
+      // From a button, wherever in the pane, the way back.
+      final PaneFocus(:head, :body, :foot) = widget.focus;
       final back =
           k == LogicalKeyboardKey.escape &&
-          (widget.focus.head.hasFocus || widget.focus.foot.hasFocus);
+          (head.hasFocus || body.hasFocus || foot.hasFocus);
       if (!back) return KeyEventResult.ignored;
       _focus.requestFocus();
       return KeyEventResult.handled;
@@ -1097,7 +1103,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             key: ValueKey('sftp.working'),
             minHeight: 2,
           ),
-        Expanded(child: _list()),
+        Expanded(child: _Region(widget.focus.body, child: _list())),
         _Region(widget.focus.foot, child: _footer()),
       ],
     );
