@@ -2941,8 +2941,8 @@ async fn a_file_does_not_take_a_folders_place() {
             (JobState::Failed, Some(Error::Exists(notes.clone())))
         );
         // Nor by a rename that would replace.
-        let renamed = through.remote.rename(&join(&s.dir, "file"), &notes, true);
-        assert!(renamed.await.is_err());
+        let file = join(&s.dir, "file");
+        assert!(through.remote.rename(&file, &notes, true).await.is_err());
         assert_eq!(names(&s).await, ["file", "notes"]);
         assert_eq!(s.cat("notes/keep").await, b"keep");
     }
