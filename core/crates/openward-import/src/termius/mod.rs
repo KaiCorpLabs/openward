@@ -68,6 +68,8 @@ pub enum Error {
     Io(std::io::Error),
     /// The keychain could not be asked, or said no.
     Keychain(String),
+    /// `secret-tool`, which reads the keychain on Linux, is not installed.
+    NoSecretTool,
     /// Termius's key is not in the keychain.
     NoKey,
     /// No key in the keychain opens Termius's data.
@@ -82,6 +84,7 @@ impl std::fmt::Display for Error {
             Self::NotFound => f.write_str("no Termius data there"),
             Self::Io(e) => write!(f, "{e}"),
             Self::Keychain(e) => write!(f, "keychain: {e}"),
+            Self::NoSecretTool => f.write_str("secret-tool is not installed"),
             Self::NoKey => f.write_str("Termius's key is not in the keychain"),
             Self::WrongKey => f.write_str("the keychain's key does not open Termius's data"),
             Self::TooBig => f.write_str("Termius's data exceeds what an import may take"),
@@ -112,7 +115,10 @@ fn read_within(
     })?;
     let keys = zeroize::Zeroizing::new(match keys {
         Some(k) => k,
-        None => keychain::local_keys().map_err(Error::Keychain)?,
+        None => keychain::local_keys().map_err(|refusal| match refusal {
+            keychain::Refusal::NoTool => Error::NoSecretTool,
+            keychain::Refusal::Said(why) => Error::Keychain(why),
+        })?,
     });
     if keys.is_empty() {
         return Err(Error::NoKey);

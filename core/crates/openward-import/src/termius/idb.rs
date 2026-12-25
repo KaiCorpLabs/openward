@@ -654,7 +654,8 @@ mod tests {
         let limits = Budget::default().limits();
         said.push_str(&format!("of {limits:?}"));
         assert!(two.1 * 2 < thousand.1 * 5, "{said}");
-        assert!(two.0 * 2 <= limits.0 && two.1 * 2 <= limits.1, "{said}");
+        // As the comment of the limits says.
+        assert!(two.0 * 2 <= limits.0 && two.1 * 4 <= limits.1, "{said}");
     }
 
     #[test]
