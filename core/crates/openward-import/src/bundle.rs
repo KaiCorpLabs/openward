@@ -192,7 +192,7 @@ pub struct Tunnel {
 
 impl Tunnel {
     /// What to call it in a warning: its label, or its host and port.
-    fn name(&self, host: &str) -> String {
+    pub fn name(&self, host: &str) -> String {
         if self.label.trim().is_empty() {
             format!("{host} :{}", self.listen_port)
         } else {

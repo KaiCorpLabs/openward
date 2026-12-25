@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use openward_import::bundle::{self, Bundle, JumpRef, KeyRef, Program, Warning};
+use openward_import::bundle::{self, Bundle, JumpRef, KeyRef, Program, Warning, WarningKind};
 use openward_ssh::keyfile::{self, decode_secret_key};
 use openward_ssh::russh::keys::HashAlg;
 use openward_ssh::russh::keys::ssh_key::PublicKey;
@@ -614,13 +614,14 @@ pub fn apply(
             extra: Default::default(),
         })
     };
-    let mut report = Report {
-        warnings: b.warnings.clone(),
-        ..Report::default()
-    };
+    let mut report = Report::default();
 
-    // The hosts picked, and the ones they jump through, all the way.
+    // The hosts picked, and the new ones they jump through, all the way.
+    // One that was here before stays as it is and drags nothing along: it
+    // was picked for its new tunnels, and its groups or its jumps may be
+    // gone because the user deleted them.
     let by_id: HashMap<&str, &bundle::Host> = b.hosts.iter().map(|h| (h.id.as_str(), h)).collect();
+    let is_new = |h: &bundle::Host| have.host(h).is_none();
     let mut chosen: BTreeSet<&str> = choice
         .hosts
         .iter()
@@ -628,9 +629,13 @@ pub fn apply(
         .collect();
     let mut queue: Vec<&str> = chosen.iter().copied().collect();
     while let Some(id) = queue.pop() {
+        if !is_new(by_id[id]) {
+            continue;
+        }
         for j in &by_id[id].jumps {
             if let JumpRef::Host(t) = j
                 && let Some(h) = by_id.get(t.as_str())
+                && is_new(h)
                 && chosen.insert(h.id.as_str())
             {
                 queue.push(h.id.as_str());
@@ -638,6 +643,20 @@ pub fn apply(
         }
     }
     chosen.retain(|id| by_id[id].unsupported.is_none());
+    let new_hosts: BTreeSet<&str> = chosen
+        .iter()
+        .copied()
+        .filter(|id| is_new(by_id[id]))
+        .collect();
+    // The tunnels of all of them, once each.
+    let new_tunnels: Vec<(&bundle::Host, &bundle::Tunnel)> = b
+        .tunnels
+        .iter()
+        .filter_map(|t| {
+            let h = *by_id.get(t.host.as_str())?;
+            (chosen.contains(h.id.as_str()) && !have.tunnel(h, t)).then_some((h, t))
+        })
+        .collect();
 
     // Keys: the same in ~/.ssh, or saved there if asked. Written aside
     // now and put in place once the vault has what uses them: a vault that
@@ -670,35 +689,32 @@ pub fn apply(
     };
 
     let mut items: Vec<(ItemId, Data)> = Vec::new();
-    // The top-level group, reused when an earlier import made it.
-    let top = match have.top {
-        Some(id) => id,
-        None => {
-            let id = ItemId::new();
-            let name = choice.group_name.trim();
-            items.push((
-                id,
-                Data::Group(Group {
-                    name: if name.is_empty() {
-                        program.name().to_owned()
-                    } else {
-                        name.to_owned()
-                    },
-                    imported: imported(TOP),
-                    ..Group::default()
-                }),
-            ));
-            report.groups += 1;
-            id
-        }
-    };
-    report.group = Some(top);
+    // The top-level group, reused when an earlier import made it, and made
+    // when there is a host to go in it.
+    let top = have.top.unwrap_or_else(ItemId::new);
+    if have.top.is_none() && !new_hosts.is_empty() {
+        let name = choice.group_name.trim();
+        items.push((
+            top,
+            Data::Group(Group {
+                name: if name.is_empty() {
+                    program.name().to_owned()
+                } else {
+                    name.to_owned()
+                },
+                imported: imported(TOP),
+                ..Group::default()
+            }),
+        ));
+        report.groups += 1;
+    }
+    report.group = (have.top.is_some() || !new_hosts.is_empty()).then_some(top);
 
     // Identities the chosen hosts (or their groups) use.
     let groups_of: HashMap<&str, &bundle::Group> =
         b.groups.iter().map(|g| (g.id.as_str(), g)).collect();
     let mut needed_groups: BTreeSet<&str> = BTreeSet::new();
-    for id in &chosen {
+    for id in &new_hosts {
         let mut g = by_id[id].group.as_deref();
         while let Some(gid) = g {
             if !needed_groups.insert(gid) {
@@ -707,8 +723,23 @@ pub fn apply(
             g = groups_of.get(gid).and_then(|x| x.parent.as_deref());
         }
     }
+    let new_groups: BTreeSet<&str> = needed_groups
+        .iter()
+        .copied()
+        .filter(|g| have.group(g).is_none())
+        .collect();
+    let comes = Comes {
+        tunnels: new_tunnels
+            .iter()
+            .map(|(h, t)| (h.id.as_str(), t.name(&h.label)))
+            .collect(),
+        hosts: new_hosts.clone(),
+        groups: new_groups,
+    };
+    let said = b.warnings.iter().filter(|w| comes.concerns(w));
+    report.warnings = said.cloned().collect();
     let mut identity_ids: HashMap<&str, ItemId> = HashMap::new();
-    let wanted: BTreeSet<&str> = chosen
+    let wanted: BTreeSet<&str> = new_hosts
         .iter()
         .filter_map(|id| by_id[id].identity.as_deref())
         .chain(
@@ -853,14 +884,8 @@ pub fn apply(
         report.hosts += 1;
     }
 
-    // Tunnels of the hosts brought now or before, once each.
-    for t in &b.tunnels {
-        let Some(h) = by_id.get(t.host.as_str()) else {
-            continue;
-        };
-        if !chosen.contains(h.id.as_str()) || have.tunnel(h, t) {
-            continue;
-        }
+    // Tunnels of the hosts brought now or before.
+    for (h, t) in new_tunnels {
         let key = tunnel_id(&h.id, t);
         let mut t = t.clone();
         for warning in t.hold_back(&h.label) {
@@ -936,6 +961,35 @@ pub fn apply(
         report.saved_keys.push(path);
     }
     Ok(report)
+}
+
+/// What an import brings now, by the program's ids.
+struct Comes<'a> {
+    hosts: BTreeSet<&'a str>,
+    groups: BTreeSet<&'a str>,
+    /// Each with its host, by the name warnings give it.
+    tunnels: HashSet<(&'a str, String)>,
+}
+
+impl Comes<'_> {
+    /// Whether a warning is worth saying once the import is done: about
+    /// the whole file, or about something that comes now.
+    fn concerns(&self, w: &Warning) -> bool {
+        let Some(id) = w.item.as_deref() else {
+            return true;
+        };
+        if self.hosts.contains(id) || self.groups.contains(id) {
+            return true;
+        }
+        // A new tunnel of a host already here.
+        matches!(
+            w.kind,
+            WarningKind::OpenTunnel(_) | WarningKind::TunnelAutostart
+        ) && w
+            .subject
+            .as_ref()
+            .is_some_and(|name| self.tunnels.contains(&(id, name.clone())))
+    }
 }
 
 /// Shared by preview and apply, so approval binds to the exact line used.
@@ -1878,6 +1932,167 @@ mod tests {
         let report = apply(&mut vault, &local, &synced, &all(&synced)).unwrap();
         assert_eq!(report.tunnels, 0);
         assert_eq!(vault.port_forwards().len(), 1);
+    }
+
+    /// One picked host's id, and no more.
+    fn only(id: &str) -> Choice {
+        Choice {
+            hosts: vec![id.into()],
+            ..Choice::default()
+        }
+    }
+
+    #[test]
+    fn a_new_tunnel_of_a_host_already_here_comes_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut vault = Vault::open_in_memory().unwrap();
+        let first = read(Program::Termius, bundle(), &local);
+        apply(&mut vault, &local, &first, &all(&first)).unwrap();
+
+        let mut b = bundle();
+        b.tunnels.push(Tunnel {
+            label: "Redis".into(),
+            listen_port: 6379,
+            ..b.tunnels[0].clone()
+        });
+        let second = read(Program::Termius, b, &local);
+        let seen = preview(&vault, &second);
+        let web = seen.items.iter().find(|i| i.id == "h2").unwrap();
+        assert!(web.existing);
+        assert_eq!((web.tunnels, seen.new_tunnels), (1, 1));
+        let report = apply(&mut vault, &local, &second, &only("h2")).unwrap();
+        assert_eq!((report.tunnels, report.hosts, report.groups), (1, 0, 0));
+        assert_eq!(report.skipped, 1, "the host stays as it was");
+        let (web, _) = *vault
+            .hosts()
+            .iter()
+            .find(|(_, h)| h.label == "web-1")
+            .unwrap();
+        assert!(vault.port_forwards().iter().all(|(_, t)| t.host == web));
+
+        assert_eq!(preview(&vault, &second).new_tunnels, 0);
+        let report = apply(&mut vault, &local, &second, &all(&second)).unwrap();
+        assert_eq!((report.tunnels, report.hosts, report.groups), (0, 0, 0));
+        assert_eq!(vault.port_forwards().len(), 2);
+    }
+
+    /// The groups the user deleted, or a jump added in the program since,
+    /// are not what was picked.
+    #[test]
+    fn a_tunnel_alone_brings_no_group_or_jump() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut vault = Vault::open_in_memory().unwrap();
+        let first = read(Program::Termius, bundle(), &local);
+        apply(&mut vault, &local, &first, &only("h2")).unwrap();
+        // The user kept the host and its tunnel, and deleted the rest.
+        let (web, _) = *vault
+            .hosts()
+            .iter()
+            .find(|(_, h)| h.label == "web-1")
+            .unwrap();
+        let mut loose = vault.host(web).unwrap().clone();
+        loose.settings.route = None;
+        let rev = vault.get(web).unwrap().rev;
+        vault.update(web, rev, Data::Host(loose)).unwrap();
+        let mut gone: Vec<ItemId> = vault.groups().iter().map(|(id, _)| *id).collect();
+        gone.extend(vault.identities().iter().map(|(id, _)| *id));
+        gone.extend(
+            vault
+                .hosts()
+                .iter()
+                .map(|(id, _)| *id)
+                .filter(|id| *id != web),
+        );
+        for id in gone {
+            vault.delete(id).unwrap();
+        }
+        assert_eq!((vault.hosts().len(), vault.groups().len()), (1, 0));
+
+        let mut b = bundle();
+        b.hosts.push(bundle::Host {
+            id: "h9".into(),
+            label: "new gate".into(),
+            address: "gate.example.com".into(),
+            ..Default::default()
+        });
+        b.hosts[1].jumps.push(JumpRef::Host("h9".into()));
+        b.tunnels[0].listen_port = 6379;
+        let second = read(Program::Termius, b, &local);
+        let report = apply(&mut vault, &local, &second, &only("h2")).unwrap();
+        assert_eq!(report.tunnels, 1);
+        assert_eq!(
+            (report.hosts, report.groups, report.identities),
+            (0, 0, 0),
+            "{report:?}"
+        );
+        assert_eq!(report.group, None);
+        assert_eq!((vault.hosts().len(), vault.groups().len()), (1, 0));
+        assert!(vault.identities().is_empty());
+        assert_eq!(vault.port_forwards().len(), 2);
+    }
+
+    /// The preview has all the warnings; the report, those of what came.
+    #[test]
+    fn the_report_only_speaks_of_what_came() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let about = |item: &str, kind: WarningKind| Warning::about(item, item, kind);
+        let mut b = bundle();
+        b.groups.push(bundle::Group {
+            id: "g3".into(),
+            name: "Vacío".into(),
+            ..Default::default()
+        });
+        b.warnings = vec![
+            about("h1", WarningKind::Mosh),
+            about("h2", WarningKind::StartupCommand),
+            about("h3", WarningKind::Mosh),
+            about("g1", WarningKind::AgentForward),
+            about("g3", WarningKind::AgentForward),
+            Warning::named("a key", WarningKind::HostChain),
+            Warning::general(WarningKind::Shared { count: 2 }),
+        ];
+        let first = read(Program::Termius, b.clone(), &local);
+        let mut vault = Vault::open_in_memory().unwrap();
+        assert_eq!(preview(&vault, &first).warnings.len(), 7);
+        let general = [
+            Warning::named("a key", WarningKind::HostChain),
+            Warning::general(WarningKind::Shared { count: 2 }),
+        ];
+
+        // The bastion alone: not a word of the others, nor of groups.
+        let report = apply(&mut vault, &local, &first, &only("h1")).unwrap();
+        assert_eq!(report.warnings[0], about("h1", WarningKind::Mosh));
+        assert_eq!(report.warnings[1..], general);
+
+        // Web, whose group comes with it; the bastion was here already.
+        let report = apply(&mut vault, &local, &first, &only("h2")).unwrap();
+        assert_eq!(
+            report.warnings[..2],
+            [
+                about("h2", WarningKind::StartupCommand),
+                about("g1", WarningKind::AgentForward)
+            ]
+        );
+        assert_eq!(report.warnings[2..], general);
+
+        // Later, one new tunnel of a host that is here, held back when it
+        // was read: that one is said, and not the one that came before.
+        b.tunnels.push(Tunnel {
+            label: "Redis".into(),
+            listen_port: 6379,
+            ..b.tunnels[0].clone()
+        });
+        let open =
+            |name: &str| Warning::about("h2", name, WarningKind::OpenTunnel("0.0.0.0".into()));
+        b.warnings.extend([open("Postgres"), open("Redis")]);
+        let second = read(Program::Termius, b, &local);
+        let report = apply(&mut vault, &local, &second, &only("h2")).unwrap();
+        assert_eq!(report.tunnels, 1);
+        assert_eq!(report.warnings[..2], general);
+        assert_eq!(report.warnings[2..], [open("Redis")]);
     }
 
     #[test]
