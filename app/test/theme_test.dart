@@ -44,6 +44,7 @@ void main() {
         'danger/dangerSoft': (c.danger, c.dangerSoft),
         'danger/raised': (c.danger, c.raised),
         'text/warnSoft': (c.text, c.warnSoft),
+        'muted/warnSoft': (c.textMuted, c.warnSoft),
         'text/infoSoft': (c.text, c.infoSoft),
         'terminal': (theme.terminal.foreground, theme.terminal.background),
         // As the app uses them: the snack bar and its action, the buttons

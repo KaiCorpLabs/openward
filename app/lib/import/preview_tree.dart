@@ -58,6 +58,12 @@ class PreviewTree {
       _warnings.add((item, w));
     }
     _count();
+    // With all of it picked, what is not about any of it never will be.
+    _warnings = [
+      for (final (n, w) in _warnings.indexed)
+        if (_applies[n]) w,
+    ];
+    _applies = List.filled(_warnings.length, true);
   }
 
   /// Each group followed by what is in it (its groups first), then the
@@ -79,9 +85,22 @@ class PreviewTree {
   int freshPicked = 0;
   int tunnels = 0;
 
-  /// What there is to know of what is picked: what is about it, and what is
-  /// about the whole file. As the report will say it.
-  List<ProgramWarning> warningsNow = const [];
+  /// What there is to know of all that can come, and of the whole file: the
+  /// same whatever is picked, in the file's order.
+  late final List<ProgramWarning> warnings = [
+    for (final (_, w) in _warnings) w,
+  ];
+
+  /// Whether the one at `n` is about what is picked, or about the whole
+  /// file.
+  bool appliesNow(int n) => _applies[n];
+  List<bool> _applies = const [];
+
+  /// Those that do, as the report will say them.
+  List<ProgramWarning> get warningsNow => [
+    for (final (n, w) in warnings.indexed)
+      if (_applies[n]) w,
+  ];
 
   /// The hosts, by id: what a jump goes to. Never by its label, that two
   /// hosts can have.
@@ -93,7 +112,7 @@ class PreviewTree {
   /// The warnings about each item, by its id; and all of them in the file's
   /// order, with the item or none if it is not here to say it.
   final Map<String, List<ProgramWarning>> _about = {};
-  final List<(String?, ProgramWarning)> _warnings = [];
+  List<(String?, ProgramWarning)> _warnings = [];
 
   /// Something of it can come: it is new, or it was brought before and has
   /// more now.
@@ -269,9 +288,8 @@ class PreviewTree {
         .._picked += row._picked
         .._filled |= row._filled;
     }
-    warningsNow = [
-      for (final (item, w) in _warnings)
-        if (item == null || coming.contains(item)) w,
+    _applies = [
+      for (final (item, _) in _warnings) item == null || coming.contains(item),
     ];
   }
 }

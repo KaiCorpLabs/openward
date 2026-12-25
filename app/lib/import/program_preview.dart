@@ -57,6 +57,10 @@ class _PreviewState extends State<_Preview> {
   /// Some of it is here from before.
   late final bool _again = _p.items.any((i) => i.existing);
 
+  /// It has tunnels, by what is picked at first: all that can come. With
+  /// none left it still says so, and the rows stay where they are.
+  late final bool _brings = _tree.tunnels > 0;
+
   /// The rows on show, by position in the tree.
   late List<int> _visible = _tree.visible(_closed);
   final Set<String> _saveKeys = {};
@@ -195,7 +199,7 @@ class _PreviewState extends State<_Preview> {
                       l.previewIdentities(_p.identities),
                       tone: PillTone.neutral,
                     ),
-                  if (tunnels > 0)
+                  if (_brings)
                     Pill(l.previewTunnels(tunnels), tone: PillTone.neutral),
                   if (_p.newSnippets > 0)
                     Pill(
@@ -304,18 +308,17 @@ class _PreviewState extends State<_Preview> {
     );
   }
 
-  /// What does not come as the other program had it, of what is picked: up
-  /// here, since nobody reads what is under two thousand hosts.
+  /// What does not come as the other program had it: up here, since nobody
+  /// reads what is under two thousand hosts. What is not about what is
+  /// picked is struck and not taken away, that would move the rows under
+  /// the pointer.
   List<Widget> _changes(BuildContext context) {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
-    final said = _tree.warningsNow;
-    if (said.isEmpty) return const [];
-    final shown = _allChanges || said.length <= _firstChanges
-        ? said.length
-        : _firstChanges;
-    final style = TextStyle(fontSize: OwText.small, color: c.text);
+    final all = _tree.warnings.length;
+    if (all == 0) return const [];
+    final shown = _allChanges || all <= _firstChanges ? all : _firstChanges;
     return [
       DecoratedSliver(
         key: const ValueKey('import.changes'),
@@ -327,12 +330,12 @@ class _PreviewState extends State<_Preview> {
         sliver: SliverPadding(
           padding: const EdgeInsets.all(OwSpace.s6),
           sliver: SliverList.builder(
-            itemCount: shown + (shown < said.length ? 2 : 1),
+            itemCount: shown + (shown < all ? 2 : 1),
             itemBuilder: (context, n) {
               if (n == 0) {
                 return SectionLabel(
                   l.previewChanges,
-                  trailing: '${said.length}',
+                  trailing: '${_tree.warningsNow.length}',
                 );
               }
               if (n > shown) {
@@ -341,21 +344,13 @@ class _PreviewState extends State<_Preview> {
                   child: TextButton(
                     key: const ValueKey('import.changes.all'),
                     onPressed: () => setState(() => _allChanges = true),
-                    child: Text(l.previewShowAll(said.length)),
+                    child: Text(l.previewShowAll(all)),
                   ),
                 );
               }
               return Padding(
                 padding: const EdgeInsets.only(top: OwSpace.s2),
-                child: Text.rich(
-                  // It quotes the other program's file.
-                  visibleText(
-                    '• ${warningText(l, said[n - 1])}',
-                    style: style,
-                    mark: style.copyWith(color: c.warn),
-                    lines: false,
-                  ),
-                ),
+                child: _change(context, n - 1),
               );
             },
           ),
@@ -363,6 +358,28 @@ class _PreviewState extends State<_Preview> {
       ),
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
     ];
+  }
+
+  Widget _change(BuildContext context, int n) {
+    final l = context.l10n;
+    final c = context.ow.colors;
+    final on = _tree.appliesNow(n);
+    final style = TextStyle(
+      fontSize: OwText.small,
+      color: on ? c.text : c.textMuted,
+      decoration: on ? null : TextDecoration.lineThrough,
+    );
+    // It quotes the other program's file.
+    final said = visibleText(
+      warningText(l, _tree.warnings[n]),
+      style: style,
+      mark: style.copyWith(color: c.warn),
+      lines: false,
+    );
+    return Text.rich(
+      TextSpan(text: '• ', style: style, children: [said]),
+      semanticsLabel: on ? null : l.previewChangeOff(said.toPlainText()),
+    );
   }
 
   Widget _known(BuildContext context, ProgramKnownHost k) {

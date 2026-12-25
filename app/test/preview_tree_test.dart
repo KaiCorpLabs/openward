@@ -228,7 +228,8 @@ void main() {
       ],
     );
     List<String?> said() => [for (final w in t.warningsNow) w.subject];
-    expect(said(), ['web', 'file', 'g', 'h', 'its tunnel', 'gone']);
+    const all = ['web', 'file', 'g', 'h', 'its tunnel', 'gone'];
+    expect(said(), all);
     expect(t.warningsOf(row(t, 'web')), 1);
     expect(t.warningsOf(row(t, 'g')), 1);
     expect(t.warningsOf(row(t, 'db')), 0);
@@ -239,6 +240,33 @@ void main() {
     expect(said(), ['file', 'its tunnel', 'gone']);
     t.pickUnder(null, false);
     expect(said(), ['file', 'gone']);
+    // All the others are still in the list, in their place.
+    expect([for (final w in t.warnings) w.subject], all);
+    expect(
+      [for (var n = 0; n < all.length; n++) t.appliesNow(n)],
+      [false, true, false, false, false, true],
+    );
+  });
+
+  test('what cannot come is not in the list of what may change', () {
+    final t = PreviewTree(
+      [
+        _group('g'),
+        _host('rdp', parent: 'g', unsupported: 'rdp'),
+        _host('old', existing: true),
+        _host('web'),
+      ],
+      [
+        _warning('rdp', 'rdp'),
+        _warning('g', 'g'),
+        _warning('old', 'old'),
+        _warning('web', 'web'),
+      ],
+    );
+    expect([for (final w in t.warnings) w.subject], ['web']);
+    t.pickUnder(null, false);
+    expect([for (final w in t.warnings) w.subject], ['web']);
+    expect(t.warningsNow, isEmpty);
   });
 
   test('a tunnel that a host here still lacks is always said', () {
