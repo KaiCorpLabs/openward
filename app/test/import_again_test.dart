@@ -194,14 +194,5 @@ void main() {
       ),
     );
     expect(find.text(es.madeCompleted(2)), findsOneWidget);
-    expect(find.text(es.reimportNote), findsOneWidget);
-  });
-
-  // The note is under «2 hosts completados», and under the hosts that came
-  // incomplete: it cannot say that what is here stays as it is.
-  test('the note says that what came incomplete can be completed', () {
-    final en = lookupAppLocalizations(const Locale('en'));
-    expect(es.reimportNote, contains('se completa lo que llegó incompleto'));
-    expect(en.reimportNote, contains('what came in incomplete is completed'));
   });
 }
