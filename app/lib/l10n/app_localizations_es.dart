@@ -4395,6 +4395,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get permStopped =>
+      'Cancelado: puede que algunos permisos ya hayan cambiado.';
+
+  @override
   String permBefore(String mode) {
     return 'Antes: $mode';
   }

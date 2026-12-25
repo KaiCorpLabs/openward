@@ -1468,6 +1468,7 @@
   "percent": "{number}%",
   "permApplied": "{count, plural, =1{Permissions changed on 1 item} other{Permissions changed on {count} items}}",
   "permProgress": "Changing permissions… {done} of {found} found",
+  "permStopped": "Cancelled: some permissions may already have changed.",
   "permBefore": "Before: {mode}",
   "permEnter": "Enter",
   "permExecute": "Execute",

@@ -6704,6 +6704,12 @@ abstract class AppLocalizations {
   /// **'Cambiando permisos… {done} de {found} encontrados'**
   String permProgress(int done, int found);
 
+  /// No description provided for @permStopped.
+  ///
+  /// In es, this message translates to:
+  /// **'Cancelado: puede que algunos permisos ya hayan cambiado.'**
+  String get permStopped;
+
   /// No description provided for @permBefore.
   ///
   /// In es, this message translates to:

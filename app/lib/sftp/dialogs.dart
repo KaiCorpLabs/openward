@@ -364,15 +364,19 @@ class _ConflictDialogState extends State<_ConflictDialog> {
   }
 }
 
+/// What came of changing permissions: how many entries changed; or it was
+/// `stopped` on the way, and some may have.
+typedef PermissionsDone = ({int changed, bool stopped});
+
 /// The permission bits of `entry`, to change; for a folder, also of what
-/// it holds. Returns how many entries changed, or null if nothing did.
-Future<int?> showPermissions(
+/// it holds. Null if nothing changed.
+Future<PermissionsDone?> showPermissions(
   BuildContext context, {
   required FileEntry entry,
   required String path,
   required FileSystem fs,
 }) {
-  return showDialog<int>(
+  return showDialog<PermissionsDone>(
     context: context,
     builder: (_) => _PermissionsDialog(entry: entry, path: path, fs: fs),
   );
@@ -475,20 +479,17 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       _cause = null;
     });
     try {
-      final n = await widget.fs.chmod(
+      final changed = await widget.fs.chmod(
         widget.path,
         _mode,
         recursive: _recursive,
         preserveSpecial: _preserveSpecial,
         task: task,
       );
-      if (mounted) Navigator.pop(context, n);
+      _close((changed: changed, stopped: false));
     } on FileError catch (e) {
       if (!mounted) return;
-      // Whoever stopped it is told how many it had changed.
-      if (e.kind == FileErrorKind.cancelled) {
-        return Navigator.pop(context, task.done);
-      }
+      if (e.kind == FileErrorKind.cancelled) return _close(_stopped);
       setState(() {
         _task = null;
         _error = fileErrorText(context.l10n, e);
@@ -499,11 +500,24 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
     }
   }
 
-  /// Out of here: what is being changed stops first, if it can.
+  /// How many it had changed is not known: what it has gone through counts
+  /// links and devices too, which it leaves alone.
+  static const PermissionsDone _stopped = (changed: 0, stopped: true);
+
+  /// Out of here: what is being changed stops first, if it can. Told again
+  /// it does not wait for the answer, which may take long to come.
   void _cancel() {
     final task = _task;
-    if (task == null || !task.canCancel) return Navigator.pop(context);
-    task.cancel();
+    if (task == null) return _close();
+    if (task.canCancel) return task.cancel();
+    _close(task.cancelled ? _stopped : (changed: 0, stopped: false));
+  }
+
+  /// Closes the dialog, unless it is on its way out: that would close what
+  /// is below it.
+  void _close([PermissionsDone? done]) {
+    if (!mounted || !(ModalRoute.of(context)?.isActive ?? false)) return;
+    Navigator.pop(context, done);
   }
 
   @override

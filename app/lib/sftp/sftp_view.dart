@@ -693,14 +693,18 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<void> _permissions(FileEntry e, String dir) async {
     if (e.garbled) return _sayUnnamed();
     final l = context.l10n;
-    final n = await showPermissions(
+    final done = await showPermissions(
       context,
       entry: e,
       path: _at(dir, e.name),
       fs: _pane.fs,
     );
-    if (n == null) return;
-    if (n > 1) _show(l.permApplied(n));
+    if (done == null) return;
+    if (done.stopped) {
+      _show(l.permStopped);
+    } else if (done.changed > 1) {
+      _show(l.permApplied(done.changed));
+    }
     await _refreshAt(dir);
   }
 
