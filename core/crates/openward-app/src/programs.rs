@@ -63,6 +63,22 @@ pub struct KeyMatch {
 pub fn read(program: Program, bundle: Bundle, local: &Local) -> Read {
     let mine = ssh_dir_keys(&local.ssh_dir);
     let mut taken = HashSet::new();
+    let mut used_by: HashMap<&str, usize> = HashMap::new();
+    for keys in bundle
+        .hosts
+        .iter()
+        .map(|h| &h.keys)
+        .chain(bundle.identities.iter().map(|i| &i.keys))
+        .chain(bundle.groups.iter().map(|g| &g.keys))
+    {
+        for (n, k) in keys.iter().enumerate() {
+            if let KeyRef::Stored(id) = k
+                && !keys[..n].contains(k)
+            {
+                *used_by.entry(id).or_default() += 1;
+            }
+        }
+    }
     let keys = bundle
         .keys
         .iter()
@@ -73,14 +89,6 @@ pub fn read(program: Program, bundle: Bundle, local: &Local) -> Read {
                     .find(|(_, q)| q.key_data() == p.key_data())
                     .map(|(path, _)| tilde(local, path))
             });
-            let used_by = bundle
-                .hosts
-                .iter()
-                .map(|h| &h.keys)
-                .chain(bundle.identities.iter().map(|i| &i.keys))
-                .chain(bundle.groups.iter().map(|g| &g.keys))
-                .filter(|keys| keys.contains(&KeyRef::Stored(k.id.clone())))
-                .count();
             KeyMatch {
                 id: k.id.clone(),
                 label: k.label.clone(),
@@ -93,7 +101,7 @@ pub fn read(program: Program, bundle: Bundle, local: &Local) -> Read {
                     local,
                     &free_name(&local.ssh_dir, program, &k.label, &mut taken),
                 ),
-                used_by,
+                used_by: used_by.get(k.id.as_str()).copied().unwrap_or(0),
                 encrypted: crate::keychain::is_encrypted(&k.private_key),
             }
         })
@@ -240,118 +248,159 @@ pub struct KnownHostPreview {
     pub fingerprint: String,
 }
 
-/// Items of `program` already in the vault, by type and program id.
+/// Items of `program` already in the vault, by type and program id, each
+/// of the ones it goes by.
 struct Existing {
     program: Program,
-    groups: Vec<(String, ItemId)>,
-    hosts: Vec<(String, ItemId)>,
-    identities: Vec<(String, ItemId)>,
-    snippets: Vec<String>,
+    groups: HashMap<String, ItemId>,
+    hosts: HashMap<String, ItemId>,
+    identities: HashMap<String, ItemId>,
+    snippets: HashSet<String>,
+    /// As [`tunnel_id`] makes them.
     tunnels: HashSet<String>,
     known: HashSet<(String, String)>,
-    known_ids: Vec<String>,
+    known_ids: HashSet<String>,
     top: Option<ItemId>,
 }
 
 impl Existing {
     fn new(vault: &Vault, program: Program) -> Self {
-        let from = program.id();
-        let mine =
-            |i: &Option<Imported>| i.as_ref().filter(|i| i.from == from).map(|i| i.id.clone());
-        let mut groups = Vec::new();
+        let mine = |i: &Option<Imported>| {
+            let i = i.as_ref().filter(|i| i.from == program.id())?;
+            Some(i.id.clone())
+        };
+        let names = |i: &Option<Imported>| -> Vec<String> {
+            let Some(id) = mine(i) else {
+                return Vec::new();
+            };
+            bundle::alternatives(program, &id)
+                .map(str::to_owned)
+                .collect()
+        };
+        // Of two items with one id, the first.
         let mut top = None;
+        let mut groups = HashMap::new();
         for (id, g) in vault.groups() {
-            match mine(&g.imported) {
-                Some(key) if key == TOP => top = Some(id),
-                Some(key) => groups.push((key, id)),
-                None => {}
+            if mine(&g.imported).as_deref() == Some(TOP) {
+                top = Some(id);
+                continue;
+            }
+            for name in names(&g.imported) {
+                groups.entry(name).or_insert(id);
             }
         }
+        let mut hosts = HashMap::new();
+        for (id, h) in vault.hosts() {
+            for name in names(&h.imported) {
+                hosts.entry(name).or_insert(id);
+            }
+        }
+        let mut identities = HashMap::new();
+        for (id, i) in vault.identities() {
+            for name in names(&i.imported) {
+                identities.entry(name).or_insert(id);
+            }
+        }
+        // A tunnel's id has its host's inside.
+        let mut tunnels = HashSet::new();
+        for (_, f) in vault.port_forwards() {
+            let Some(id) = mine(&f.imported) else {
+                continue;
+            };
+            let mut parts = id.rsplitn(3, '#');
+            if let (Some(port), Some(kind), Some(host)) = (parts.next(), parts.next(), parts.next())
+            {
+                for name in bundle::alternatives(program, host) {
+                    tunnels.insert(format!("{name}#{kind}#{port}"));
+                }
+            }
+            tunnels.insert(id);
+        }
+        let trusted: Vec<&KnownHost> = vault
+            .known_hosts()
+            .into_iter()
+            .map(|(_, k)| k)
+            .filter(|k| k.usable_for_connections())
+            .collect();
         Self {
             program,
             groups,
-            hosts: vault
-                .hosts()
-                .into_iter()
-                .filter_map(|(id, h)| mine(&h.imported).map(|k| (k, id)))
-                .collect(),
-            identities: vault
-                .identities()
-                .into_iter()
-                .filter_map(|(id, i)| mine(&i.imported).map(|k| (k, id)))
-                .collect(),
+            hosts,
+            identities,
             snippets: vault
                 .snippets()
                 .into_iter()
-                .filter_map(|(_, s)| mine(&s.imported))
+                .flat_map(|(_, s)| names(&s.imported))
                 .collect(),
-            tunnels: vault
-                .port_forwards()
-                .into_iter()
-                .filter_map(|(_, f)| mine(&f.imported))
+            tunnels,
+            known: trusted
+                .iter()
+                .map(|k| (k.hosts.clone(), k.key.clone()))
                 .collect(),
-            known: vault
-                .known_hosts()
-                .into_iter()
-                .filter(|(_, k)| k.usable_for_connections())
-                .map(|(_, k)| (k.hosts.clone(), k.key.clone()))
-                .collect(),
-            known_ids: vault
-                .known_hosts()
-                .into_iter()
-                .filter(|(_, k)| k.usable_for_connections())
-                .filter_map(|(_, k)| mine(&k.imported))
-                .collect(),
+            known_ids: trusted.iter().flat_map(|k| names(&k.imported)).collect(),
             top,
         }
     }
 
-    fn find(&self, list: &[(String, ItemId)], id: &str) -> Option<ItemId> {
-        list.iter()
-            .find(|(k, _)| bundle::same_item(self.program, k, id))
-            .map(|(_, v)| *v)
-    }
-
     fn group(&self, id: &str) -> Option<ItemId> {
-        self.find(&self.groups, id)
-    }
-
-    fn host(&self, id: &str) -> Option<ItemId> {
-        self.find(&self.hosts, id)
+        bundle::alternatives(self.program, id).find_map(|x| self.groups.get(x).copied())
     }
 
     fn identity(&self, id: &str) -> Option<ItemId> {
-        self.find(&self.identities, id)
+        bundle::alternatives(self.program, id).find_map(|x| self.identities.get(x).copied())
+    }
+
+    /// The ids a host may be known by: its own, and the one an earlier
+    /// version gave it.
+    fn names<'a>(&self, h: &'a bundle::Host) -> impl Iterator<Item = &'a str> {
+        bundle::alternatives(self.program, &h.id).chain(h.former.as_deref())
+    }
+
+    fn host(&self, h: &bundle::Host) -> Option<ItemId> {
+        self.names(h).find_map(|x| self.hosts.get(x).copied())
+    }
+
+    /// Whether a tunnel of `h` came before. By what it was then: the user
+    /// may have changed its port or moved it since.
+    fn tunnel(&self, h: &bundle::Host, t: &bundle::Tunnel) -> bool {
+        self.names(h)
+            .any(|x| self.tunnels.contains(&tunnel_id(x, t)))
     }
 
     fn snippet(&self, id: &str) -> bool {
-        self.snippets
-            .iter()
-            .any(|k| bundle::same_item(self.program, k, id))
+        bundle::alternatives(self.program, id).any(|x| self.snippets.contains(x))
     }
 
     fn known_host(&self, k: &bundle::KnownHost) -> bool {
         self.known.contains(&(k.hosts.clone(), k.key.clone()))
-            || self
-                .known_ids
-                .iter()
-                .any(|x| bundle::same_item(self.program, x, &k.id))
+            || bundle::alternatives(self.program, &k.id).any(|x| self.known_ids.contains(x))
     }
 }
 
 /// A tunnel's `imported.id`: its host's, kind and port.
-fn tunnel_id(t: &bundle::Tunnel) -> String {
-    format!("{}#{:?}#{}", t.host, t.kind, t.listen_port)
+fn tunnel_id(host: &str, t: &bundle::Tunnel) -> String {
+    format!("{host}#{:?}#{}", t.kind, t.listen_port)
 }
 
 pub fn preview(vault: &Vault, read: &Read) -> Preview {
     let b = &read.bundle;
     let have = Existing::new(vault, read.program);
-    let labels: HashMap<&str, &str> = b
-        .hosts
+    let by_id: HashMap<&str, &bundle::Host> = b.hosts.iter().map(|h| (h.id.as_str(), h)).collect();
+    let users: HashMap<&str, &str> = b
+        .identities
         .iter()
-        .map(|h| (h.id.as_str(), h.label.as_str()))
+        .filter_map(|i| Some((i.id.as_str(), i.user.as_deref()?)))
         .collect();
+    // The tunnels each host that can come would bring.
+    let mut tunnels: HashMap<&str, usize> = HashMap::new();
+    for t in &b.tunnels {
+        if let Some(h) = by_id.get(t.host.as_str())
+            && h.unsupported.is_none()
+            && !have.tunnel(h, t)
+        {
+            *tunnels.entry(&h.id).or_default() += 1;
+        }
+    }
     let mut items = Vec::new();
     // Groups first, parents before children, then hosts.
     for g in ordered_groups(&b.groups) {
@@ -369,11 +418,9 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
         });
     }
     for h in &b.hosts {
-        let user = h.settings.user.clone().or_else(|| {
-            h.identity
-                .as_ref()
-                .and_then(|i| b.identities.iter().find(|x| &x.id == i))
-                .and_then(|i| i.user.clone())
+        let user = h.settings.user.as_deref().or_else(|| {
+            let identity = h.identity.as_deref()?;
+            users.get(identity).copied()
         });
         items.push(PreviewItem {
             id: h.id.clone(),
@@ -384,21 +431,17 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
                 None => h.address.clone(),
             },
             parent: h.group.clone(),
-            existing: have.host(&h.id).is_some(),
+            existing: have.host(h).is_some(),
             unsupported: h.unsupported.clone(),
             jumps: h
                 .jumps
                 .iter()
                 .map(|j| match j {
-                    JumpRef::Host(id) => labels.get(id.as_str()).copied().unwrap_or(id).to_owned(),
+                    JumpRef::Host(id) => by_id.get(id.as_str()).map_or(id, |h| &h.label).clone(),
                     JumpRef::Address { host, .. } => host.clone(),
                 })
                 .collect(),
-            tunnels: b
-                .tunnels
-                .iter()
-                .filter(|t| t.host == h.id && !have.tunnels.contains(&tunnel_id(t)))
-                .count(),
+            tunnels: tunnels.get(h.id.as_str()).copied().unwrap_or(0),
             tags: h.tags.clone(),
         });
     }
@@ -433,11 +476,7 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
             .iter()
             .filter(|i| have.identity(&i.id).is_none())
             .count(),
-        new_tunnels: b
-            .tunnels
-            .iter()
-            .filter(|t| !have.tunnels.contains(&tunnel_id(t)))
-            .count(),
+        new_tunnels: tunnels.values().sum(),
         new_snippets: b.snippets.iter().filter(|s| !have.snippet(&s.id)).count(),
         new_known_hosts: known_hosts.len(),
         known_hosts,
@@ -750,14 +789,14 @@ pub fn apply(
     // Hosts: new ids first, so jumps can point at any of them.
     let mut host_ids: HashMap<&str, ItemId> = HashMap::new();
     for h in &b.hosts {
-        if let Some(old) = have.host(&h.id) {
+        if let Some(old) = have.host(h) {
             host_ids.insert(&h.id, old);
         } else if chosen.contains(h.id.as_str()) {
             host_ids.insert(&h.id, ItemId::new());
         }
     }
     for h in b.hosts.iter().filter(|h| chosen.contains(h.id.as_str())) {
-        if have.host(&h.id).is_some() {
+        if have.host(h).is_some() {
             report.skipped += 1;
             continue;
         }
@@ -816,19 +855,15 @@ pub fn apply(
 
     // Tunnels of the hosts brought now or before, once each.
     for t in &b.tunnels {
-        let key = tunnel_id(t);
-        let Some(host) = host_ids.get(t.host.as_str()) else {
+        let Some(h) = by_id.get(t.host.as_str()) else {
             continue;
         };
-        if have.tunnels.contains(&key) || !chosen.contains(t.host.as_str()) {
+        if !chosen.contains(h.id.as_str()) || have.tunnel(h, t) {
             continue;
         }
+        let key = tunnel_id(&h.id, t);
         let mut t = t.clone();
-        let host_name = by_id
-            .get(t.host.as_str())
-            .map_or(t.host.as_str(), |h| h.label.as_str())
-            .to_owned();
-        for warning in t.hold_back(&host_name) {
+        for warning in t.hold_back(&h.label) {
             if !report.warnings.contains(&warning) {
                 report.warnings.push(warning);
             }
@@ -842,7 +877,7 @@ pub fn apply(
             ItemId::new(),
             Data::PortForward(PortForward {
                 label,
-                host: *host,
+                host: host_ids[h.id.as_str()],
                 kind: t.kind,
                 listen_port: t.listen_port,
                 listen_address: t.listen_address.clone(),
@@ -1644,6 +1679,205 @@ mod tests {
         let found = ssh_dir_keys(dir.path());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].1.key_data(), public.key_data());
+    }
+
+    /// All that can come, as the preview opens.
+    fn all(read: &Read) -> Choice {
+        let hosts = read.bundle.hosts.iter();
+        Choice {
+            hosts: hosts
+                .filter(|h| h.unsupported.is_none())
+                .map(|h| h.id.clone())
+                .collect(),
+            ..Choice::default()
+        }
+    }
+
+    /// Reads a file or folder as if it had been dropped on the window.
+    fn read_file(path: &Path, local: &Local) -> Read {
+        let (program, bundle) = openward_import::detect::read(path, None).unwrap();
+        read(program, bundle, local)
+    }
+
+    /// Whether each host of the preview was already here, by its id.
+    fn known(vault: &Vault, read: &Read) -> Vec<(String, bool)> {
+        let items = preview(vault, read).items.into_iter();
+        items
+            .filter(|i| !i.is_group)
+            .map(|i| (i.id, i.existing))
+            .collect()
+    }
+
+    #[test]
+    fn a_kitty_folder_added_later_is_a_new_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let sessions = dir.path().join("Sessions");
+        let save = |folder: &str, address: &str| {
+            fs::create_dir_all(sessions.join(folder)).unwrap();
+            fs::write(
+                sessions.join(folder).join("web"),
+                format!("HostName\\{address}\\\nPortForwardings\\D1080\\\n"),
+            )
+            .unwrap();
+        };
+        save("Prod", "prod.example.com");
+        let mut vault = Vault::open_in_memory().unwrap();
+        let first = read_file(&sessions, &local);
+        let report = apply(&mut vault, &local, &first, &all(&first)).unwrap();
+        assert_eq!((report.hosts, report.tunnels), (1, 1));
+
+        save("Dev", "dev.example.com");
+        let second = read_file(&sessions, &local);
+        assert_eq!(
+            known(&vault, &second),
+            [("Dev/web".into(), false), ("Prod/web".into(), true)]
+        );
+        assert_eq!(preview(&vault, &second).new_tunnels, 1);
+        let report = apply(&mut vault, &local, &second, &all(&second)).unwrap();
+        assert_eq!((report.hosts, report.tunnels), (1, 1));
+        let mut addresses: Vec<_> = vault.hosts().iter().map(|(_, h)| &h.address).collect();
+        addresses.sort();
+        assert_eq!(addresses, ["dev.example.com", "prod.example.com"]);
+    }
+
+    /// The ids in the vaults of earlier versions, written out: whatever
+    /// changes in an importer, what it brought then is not new now.
+    #[test]
+    fn what_earlier_versions_brought_is_still_known() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let write = |name: &str, text: &str| {
+            let file = dir.path().join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        };
+        write(
+            "putty.reg",
+            "Windows Registry Editor Version 5.00\n\n\
+             [HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\my%20web]\n\
+             \"HostName\"=\"a.example.com\"\n\"PortForwardings\"=\"D1080=\"\n\n\
+             [HKEY_CURRENT_USER\\Software\\9bis.com\\KiTTY\\Sessions\\my%20web]\n\
+             \"HostName\"=\"b.example.com\"\n",
+        );
+        write("putty/sessions/my%20web", "HostName=a.example.com\n");
+        write(
+            "kitty/Sessions/Prod/web",
+            "HostName\\a.example.com\\\nPortForwardings\\D1080\\\n",
+        );
+        write(
+            "securecrt.xml",
+            "<?xml version=\"1.0\"?><VanDyke><key name=\"Sessions\"><key name=\"Prod\">\
+             <key name=\"web\"><string name=\"Hostname\">a.example.com</string></key>\
+             <key name=\"web\"><string name=\"Hostname\">b.example.com</string></key>\
+             </key></key></VanDyke>",
+        );
+        write(
+            "securecrt/Sessions/Prod/web.ini",
+            "S:\"Hostname\"=a.example.com\n",
+        );
+        write(
+            "moba.mxtsessions",
+            "[Bookmarks_1]\nSubRep=Prod\\EU\nImgNum=41\n\
+             web=#109#0%a.example.com%22%ana%#x#0# #-1\n\
+             web=#109#0%b.example.com%22%ana%#x#0# #-1\n",
+        );
+        write(
+            "tabby.yaml",
+            "version: 8\nprofiles:\n\
+             - {id: 'ssh:custom:web:1', type: ssh, name: web, options: {host: a.example.com}}\n\
+             - {id: 'ssh:custom:web:1', type: ssh, name: web, options: {host: b.example.com}}\n",
+        );
+        write(
+            "hosts.csv",
+            "Groups,Label,Hostname/IP,Port\nProd,web,a.example.com,2222\n,db,b.example.com,\n",
+        );
+        for (file, brought) in [
+            ("putty.reg", &["my web", "my web#2"][..]),
+            ("putty", &["my web"][..]),
+            ("kitty", &["web"][..]),
+            ("securecrt.xml", &["Prod/web", "Prod/web#2"][..]),
+            ("securecrt", &["Prod/web"][..]),
+            (
+                "moba.mxtsessions",
+                &["Prod\\EU\\web", "Prod\\EU\\web#2"][..],
+            ),
+            (
+                "tabby.yaml",
+                &["ssh:custom:web:1", "ssh:custom:web:1#2"][..],
+            ),
+            (
+                "hosts.csv",
+                &["Prod|web|a.example.com:2222", "|db|b.example.com:22"][..],
+            ),
+        ] {
+            let read = read_file(&dir.path().join(file), &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            let from = |id: String| {
+                Some(Imported {
+                    from: read.program.id().into(),
+                    id,
+                    extra: Default::default(),
+                })
+            };
+            for id in brought {
+                let host = vault
+                    .create(Data::Host(Host {
+                        label: "renamed since".into(),
+                        address: "moved.example.com".into(),
+                        imported: from((*id).to_owned()),
+                        ..Host::default()
+                    }))
+                    .unwrap();
+                vault
+                    .create(Data::PortForward(PortForward {
+                        label: "moved since".into(),
+                        host,
+                        kind: ForwardKind::Dynamic,
+                        listen_port: 9999,
+                        listen_address: None,
+                        dest_host: None,
+                        dest_port: None,
+                        autostart: false,
+                        source: None,
+                        imported: from(format!("{id}#Dynamic#1080")),
+                        extra: Default::default(),
+                    }))
+                    .unwrap();
+            }
+            let seen = known(&vault, &read);
+            assert_eq!(seen.len(), brought.len(), "{file}");
+            assert!(seen.iter().all(|(_, known)| *known), "{file}: {seen:?}");
+            assert_eq!(preview(&vault, &read).new_tunnels, 0, "{file}");
+            let report = apply(&mut vault, &local, &read, &all(&read)).unwrap();
+            assert_eq!((report.hosts, report.tunnels), (0, 0), "{file}");
+            assert_eq!(vault.hosts().len(), brought.len(), "{file}");
+        }
+    }
+
+    /// Termius numbers a tunnel's host again once it is synced.
+    #[test]
+    fn a_tunnel_is_known_once_its_host_syncs() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let with_id = |id: &str| {
+            let mut b = bundle();
+            b.hosts[1].id = id.into();
+            b.tunnels[0].host = id.into();
+            read(Program::Termius, b, &local)
+        };
+        let mut vault = Vault::open_in_memory().unwrap();
+        let before = with_id("local:5");
+        apply(&mut vault, &local, &before, &all(&before)).unwrap();
+        assert_eq!(vault.port_forwards().len(), 1);
+
+        let synced = with_id("id:9|local:5");
+        let seen = preview(&vault, &synced);
+        assert!(seen.items.iter().any(|i| i.label == "web-1" && i.existing));
+        assert_eq!(seen.new_tunnels, 0);
+        let report = apply(&mut vault, &local, &synced, &all(&synced)).unwrap();
+        assert_eq!(report.tunnels, 0);
+        assert_eq!(vault.port_forwards().len(), 1);
     }
 
     #[test]

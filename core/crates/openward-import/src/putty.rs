@@ -12,8 +12,10 @@
 //! an address. Port forwards come as tunnels that wait to be started, not
 //! opened on connect as in PuTTY.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
+use std::ops::Range;
 use std::path::Path;
 
 use openward_proto::{
@@ -22,7 +24,7 @@ use openward_proto::{
 };
 
 use crate::bundle::{
-    Bundle, Group, Host, JumpRef, KeyRef, Missing, Program, Tunnel, Warning, WarningKind,
+    Bundle, Group, Host, Ids, JumpRef, KeyRef, Missing, Program, Tunnel, Warning, WarningKind,
 };
 use crate::text;
 
@@ -50,6 +52,13 @@ impl Val {
 
 type Session = BTreeMap<String, Val>;
 
+struct Found {
+    name: String,
+    /// The folders it is in, KiTTY's: outermost first.
+    folder: Vec<String>,
+    values: Session,
+}
+
 /// Whether a `.reg` file holds PuTTY's or KiTTY's sessions.
 pub fn sniff_reg(text: &str) -> Option<Program> {
     let head = text.trim_start_matches('\u{feff}').trim_start();
@@ -70,7 +79,7 @@ pub fn sniff_reg(text: &str) -> Option<Program> {
 pub fn from_reg(bytes: &[u8]) -> Result<(Program, Bundle), String> {
     let text = text::decode(bytes);
     let program = sniff_reg(&text).ok_or("not a PuTTY or KiTTY registry export")?;
-    let mut sessions: Vec<(String, Session)> = Vec::new();
+    let mut sessions: Vec<Found> = Vec::new();
     let mut current: Option<usize> = None;
     let mut lines = text.lines().peekable();
     while let Some(line) = lines.next() {
@@ -93,7 +102,11 @@ pub fn from_reg(bytes: &[u8]) -> Result<(Program, Bundle), String> {
             if let Some(at) = lower.find("\\sessions\\") {
                 let escaped = &section[at + "\\sessions\\".len()..];
                 if !escaped.contains('\\') {
-                    sessions.push((unescape(escaped), Session::new()));
+                    sessions.push(Found {
+                        name: unescape(escaped),
+                        folder: Vec::new(),
+                        values: Session::new(),
+                    });
                     current = Some(sessions.len() - 1);
                 }
             }
@@ -119,9 +132,9 @@ pub fn from_reg(bytes: &[u8]) -> Result<(Program, Bundle), String> {
         } else {
             continue;
         };
-        sessions[i].1.insert(name.to_owned(), value);
+        sessions[i].values.insert(name.to_owned(), value);
     }
-    Ok((program, bundle(sessions, &HashMap::new())))
+    Ok((program, bundle(sessions)))
 }
 
 /// Sessions from a folder: PuTTY's `sessions` (Unix), or KiTTY's portable
@@ -138,7 +151,7 @@ pub fn from_dir(dir: &Path) -> io::Result<Option<(Program, Bundle)>> {
     } else {
         Program::Putty
     };
-    let mut out = bundle(walk.found, &walk.folders);
+    let mut out = bundle(walk.found);
     out.unread_files(walk.unread);
     Ok(Some((program, out)))
 }
@@ -147,8 +160,7 @@ pub fn from_dir(dir: &Path) -> io::Result<Option<(Program, Bundle)>> {
 struct Walk {
     /// Entries of all the folders so far.
     seen: usize,
-    found: Vec<(String, Session)>,
-    folders: HashMap<String, Vec<String>>,
+    found: Vec<Found>,
     /// Whether any session is written KiTTY's way.
     kitty: bool,
     /// Files and folders that could not be read.
@@ -180,15 +192,15 @@ impl Walk {
                     continue;
                 }
             };
-            let Some((session, kitty)) = parse_file(&text::decode(&bytes)) else {
+            let Some((values, kitty)) = parse_file(&text::decode(&bytes)) else {
                 continue;
             };
             self.kitty |= kitty;
-            let name = unescape(name.strip_suffix(".ktx").unwrap_or(&name));
-            if !path.is_empty() {
-                self.folders.insert(name.clone(), path.clone());
-            }
-            self.found.push((name, session));
+            self.found.push(Found {
+                name: unescape(name.strip_suffix(".ktx").unwrap_or(&name)),
+                folder: path.clone(),
+                values,
+            });
         }
         Ok(())
     }
@@ -223,31 +235,46 @@ fn unescape(s: &str) -> String {
     text::percent_decode(s)
 }
 
-fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String>>) -> Bundle {
+fn bundle(mut sessions: Vec<Found>) -> Bundle {
     let mut out = Bundle::default();
-    let names: Vec<String> = sessions.iter().map(|(n, _)| n.clone()).collect();
+    sessions.retain(|s| s.name != "Default Settings");
     // Groups from KiTTY's folders, nested by path.
-    let mut group_ids: BTreeMap<Vec<String>, String> = BTreeMap::new();
-    for path in folders.values() {
-        for depth in 1..=path.len() {
-            let p = path[..depth].to_vec();
-            if group_ids.contains_key(&p) {
-                continue;
+    let mut groups: HashSet<String> = HashSet::new();
+    for Found { folder, .. } in &sessions {
+        for depth in 1..=folder.len() {
+            let id = folder[..depth].join("/");
+            if groups.insert(id.clone()) {
+                out.groups.push(Group {
+                    id,
+                    name: folder[depth - 1].clone(),
+                    parent: (depth > 1).then(|| folder[..depth - 1].join("/")),
+                    ..Group::default()
+                });
             }
-            let id = p.join("/");
-            out.groups.push(Group {
-                id: id.clone(),
-                name: p[depth - 1].clone(),
-                parent: (depth > 1).then(|| path[..depth - 1].join("/")),
-                ..Group::default()
-            });
-            group_ids.insert(p, id);
         }
     }
-    for (name, s) in sessions {
-        if name == "Default Settings" {
-            continue;
-        }
+    // A name is only unique in its folder, so it goes with it in the id.
+    let mut ids = Ids::default();
+    let ids: Vec<String> = sessions
+        .iter()
+        .map(|s| {
+            let mut path = s.folder.clone();
+            path.push(s.name.clone());
+            ids.unique(path.join("/"))
+        })
+        .collect();
+    // The sessions of each name, to find the one a jump means.
+    let mut named: HashMap<String, Vec<usize>> = HashMap::new();
+    for (n, s) in sessions.iter().enumerate() {
+        named.entry(s.name.clone()).or_default().push(n);
+    }
+    let folders: Vec<Vec<String>> = sessions.iter().map(|s| s.folder.clone()).collect();
+    // The first host of each name in each folder, and its tunnels.
+    let mut made: HashMap<(String, String), (usize, Range<usize>)> = HashMap::new();
+    for (n, found) in sessions.into_iter().enumerate() {
+        let (id, name, s) = (ids[n].clone(), found.name, found.values);
+        let mut warnings = Vec::new();
+        let mut tunnels = Vec::new();
         let get = |k: &str| s.get(k);
         let text = |k: &str| get(k).map(Val::text).filter(|t| !t.is_empty());
         let num = |k: &str| get(k).and_then(Val::number);
@@ -271,13 +298,10 @@ fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String
             Some(22) | None => {}
             Some(p) => match u16::try_from(p) {
                 Ok(p) if p > 0 => settings.port = Some(p),
-                _ => out.warnings.push(Warning::about(
-                    &name,
-                    WarningKind::BadValue {
-                        field: "PortNumber".into(),
-                        value: p.to_string(),
-                    },
-                )),
+                _ => warnings.push(WarningKind::BadValue {
+                    field: "PortNumber".into(),
+                    value: p.to_string(),
+                }),
             },
         }
         let keys: Vec<KeyRef> = text("PublicKeyFile")
@@ -293,13 +317,10 @@ fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String
                 settings.port = None;
                 host = text("SerialLine").unwrap_or_default();
                 let mut odd = |field: &str, value: Option<u32>| {
-                    out.warnings.push(Warning::about(
-                        &name,
-                        WarningKind::BadValue {
-                            field: field.into(),
-                            value: value.map(|v| v.to_string()).unwrap_or_default(),
-                        },
-                    ));
+                    warnings.push(WarningKind::BadValue {
+                        field: field.into(),
+                        value: value.map(|v| v.to_string()).unwrap_or_default(),
+                    });
                 };
                 let mut line = SerialLine::default();
                 if let Some(baud) = num("SerialSpeed").filter(|&b| b > 0) {
@@ -349,18 +370,12 @@ fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String
             settings.agent = Some(Agent::Off);
         }
         if flag("X11Forward") == Some(true) {
-            out.warnings.push(Warning::about(
-                &name,
-                WarningKind::Unsupported(Missing::X11),
-            ));
+            warnings.push(WarningKind::Unsupported(Missing::X11));
         }
         if text("RemoteCommand").is_some() {
-            out.warnings
-                .push(Warning::about(&name, WarningKind::StartupCommand));
+            warnings.push(WarningKind::StartupCommand);
         }
-        if text("ProxyPassword").is_some() || text("Password").is_some() {
-            out.passwords += 1;
-        }
+        let password = text("ProxyPassword").is_some() || text("Password").is_some();
 
         // Proxies, and jumps through "SSH proxy".
         let mut jumps = Vec::new();
@@ -391,49 +406,41 @@ fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String
             3 => settings.proxy = server().map(Proxy::Http),
             5 => {
                 if let Some(cmd) = text("ProxyTelnetCommand") {
-                    out.warnings.push(Warning::about(
-                        &name,
-                        WarningKind::ProxyCommand(
-                            cmd.replace("%host", "%h").replace("%port", "%p"),
-                        ),
+                    warnings.push(WarningKind::ProxyCommand(
+                        cmd.replace("%host", "%h").replace("%port", "%p"),
                     ));
                 }
             }
             6..=8 => {
                 if let Some(target) = proxy_host.clone() {
-                    jumps.push(if names.contains(&target) {
-                        JumpRef::Host(target)
-                    } else {
-                        JumpRef::Address {
+                    // By its name: the one in this same folder first.
+                    let saved = named.get(&target).and_then(|all| {
+                        let near = all.iter().find(|&&m| folders[m] == found.folder);
+                        near.or(all.first())
+                    });
+                    jumps.push(match saved {
+                        Some(&m) => JumpRef::Host(ids[m].clone()),
+                        None => JumpRef::Address {
                             host: target,
                             user: proxy_user.clone(),
                             port: proxy_port.filter(|p| *p != 22),
-                        }
+                        },
                     });
                 }
             }
-            1 => out.warnings.push(Warning::about(
-                &name,
-                WarningKind::Unsupported(Missing::Socks4Proxy),
-            )),
-            _ => out.warnings.push(Warning::about(
-                &name,
-                WarningKind::Unsupported(Missing::TelnetProxy),
-            )),
+            1 => warnings.push(WarningKind::Unsupported(Missing::Socks4Proxy)),
+            _ => warnings.push(WarningKind::Unsupported(Missing::TelnetProxy)),
         }
 
         if let Some(spec) = text("PortForwardings") {
             let all_local = flag("LocalPortAcceptAll") == Some(true);
             let all_remote = flag("RemotePortAcceptAll") == Some(true);
             for entry in port_forwardings(&spec) {
-                let Some(mut t) = port_forwarding(&entry, &name) else {
-                    out.warnings.push(Warning::about(
-                        &name,
-                        WarningKind::BadValue {
-                            field: "PortForwardings".into(),
-                            value: entry,
-                        },
-                    ));
+                let Some(mut t) = port_forwarding(&entry, &id) else {
+                    warnings.push(WarningKind::BadValue {
+                        field: "PortForwardings".into(),
+                        value: entry,
+                    });
                     continue;
                 };
                 if t.listen_address.is_none()
@@ -442,45 +449,86 @@ fn bundle(sessions: Vec<(String, Session)>, folders: &HashMap<String, Vec<String
                 {
                     t.listen_address = Some("0.0.0.0".into());
                 }
-                out.tunnels.push(t);
+                tunnels.push(t);
             }
         }
 
-        let group = folders
-            .get(&name)
-            .and_then(|p| group_ids.get(p))
-            .cloned()
-            .or_else(|| {
-                // KiTTY also names a session's folder in a value.
-                text("Folder").filter(|f| f != "Default").inspect(|f| {
-                    if let std::collections::btree_map::Entry::Vacant(e) =
-                        group_ids.entry(vec![f.clone()])
-                    {
-                        e.insert(f.clone());
-                        out.groups.push(Group {
-                            id: f.clone(),
-                            name: f.clone(),
-                            ..Group::default()
-                        });
-                    }
-                })
+        // KiTTY also names a session's folder in a value.
+        let group = if found.folder.is_empty() {
+            text("Folder").filter(|f| f != "Default")
+        } else {
+            Some(found.folder.join("/"))
+        };
+        if let Some(id) = &group
+            && groups.insert(id.clone())
+        {
+            out.groups.push(Group {
+                id: id.clone(),
+                name: id.clone(),
+                ..Group::default()
             });
-        out.hosts.push(Host {
-            id: name.clone(),
-            label: name,
+        }
+        let host = Host {
+            // Its name alone was its id once, whatever its folder. Of two
+            // with that name, there is no telling which it was.
+            former: (!found.folder.is_empty() && named[&name].len() == 1).then(|| name.clone()),
+            id,
+            label: name.clone(),
             address: host,
             group,
             settings,
-            identity: None,
             keys,
             jumps,
-            tags: Vec::new(),
-            notes: None,
             unsupported: (!matches!(protocol.as_str(), "ssh" | "telnet" | "serial"))
                 .then_some(protocol),
-        });
+            ..Host::default()
+        };
+        // An export of the registry may hold PuTTY's sessions and the copy
+        // KiTTY makes of them, with values of its own: what they say of the
+        // host tells whether they are one.
+        match made.entry((found.folder.join("/"), name.clone())) {
+            Entry::Occupied(e) => {
+                let (first, its) = e.get();
+                let first = &mut out.hosts[*first];
+                if same_host(first, &host) && same_tunnels(&out.tunnels[its.clone()], &tunnels) {
+                    if first.group.is_none() {
+                        first.group = host.group;
+                    }
+                    continue;
+                }
+            }
+            Entry::Vacant(e) => {
+                let start = out.tunnels.len();
+                e.insert((out.hosts.len(), start..start + tunnels.len()));
+            }
+        }
+        out.passwords += usize::from(password);
+        out.warnings
+            .extend(warnings.into_iter().map(|w| Warning::about(&name, w)));
+        out.tunnels.extend(tunnels);
+        out.hosts.push(host);
     }
     out
+}
+
+/// Whether two sessions of one name are the same, wherever they are kept.
+fn same_host(a: &Host, b: &Host) -> bool {
+    let bare = |h: &Host| Host {
+        id: String::new(),
+        group: None,
+        ..h.clone()
+    };
+    bare(a) == bare(b)
+}
+
+fn same_tunnels(a: &[Tunnel], b: &[Tunnel]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            *a == Tunnel {
+                host: a.host.clone(),
+                ..b.clone()
+            }
+        })
 }
 
 /// The entries of `PortForwardings`, separated by commas. `\` escapes `=`,
@@ -746,6 +794,129 @@ mod tests {
         let mine = b.hosts.iter().find(|h| h.label == "my box").unwrap();
         assert_eq!(mine.settings.port, Some(2222));
         assert_eq!(b.tunnels[0].kind, ForwardKind::Dynamic);
+    }
+
+    /// One session a line: `tree\name|key=value|…`.
+    fn reg(sessions: &[&str]) -> Bundle {
+        let mut out = String::from("Windows Registry Editor Version 5.00\n");
+        for session in sessions {
+            let mut parts = session.split('|');
+            let path = parts.next().unwrap().replace('\\', "\\Sessions\\");
+            out.push_str(&format!("\n[HKEY_CURRENT_USER\\Software\\{path}]\n"));
+            for (k, v) in parts.map(|p| p.split_once('=').unwrap()) {
+                out.push_str(&format!("\"{k}\"=\"{v}\"\n"));
+            }
+        }
+        let out = out
+            .replace("Software\\PuTTY", "Software\\SimonTatham\\PuTTY")
+            .replace("Software\\KiTTY", "Software\\9bis.com\\KiTTY");
+        from_reg(out.as_bytes()).unwrap().1
+    }
+
+    fn ids(b: &Bundle) -> Vec<(&str, &str)> {
+        b.hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.address.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn twins_keep_their_own_tunnels() {
+        let b = reg(&[
+            "PuTTY\\web|HostName=a.example.com|PortForwardings=D1111",
+            "KiTTY\\web|HostName=b.example.com|PortForwardings=D2222",
+        ]);
+        assert_eq!(
+            ids(&b),
+            [("web", "a.example.com"), ("web#2", "b.example.com")]
+        );
+        let tunnels: Vec<_> = b
+            .tunnels
+            .iter()
+            .map(|t| (t.host.as_str(), t.listen_port))
+            .collect();
+        assert_eq!(tunnels, [("web", 1111), ("web#2", 2222)]);
+    }
+
+    /// KiTTY copies PuTTY's sessions to its own part of the registry, and
+    /// adds values of its own.
+    #[test]
+    fn the_same_session_in_both_trees_is_one_host() {
+        let b = reg(&[
+            "PuTTY\\web|HostName=a.example.com|PortForwardings=D1111|X11Forward=1|Password=x",
+            "PuTTY\\db|HostName=db.example.com",
+            "KiTTY\\web|HostName=a.example.com|PortForwardings=D1111|X11Forward=1|Password=x|Folder=Prod|BCDelay=0",
+            // The same but for where it leads: another host.
+            "KiTTY\\db|HostName=db.example.com|PortForwardings=D1080",
+        ]);
+        assert_eq!(
+            ids(&b),
+            [
+                ("web", "a.example.com"),
+                ("db", "db.example.com"),
+                ("db#2", "db.example.com")
+            ]
+        );
+        assert_eq!(b.hosts[0].group.as_deref(), Some("Prod"));
+        let tunnels: Vec<_> = b.tunnels.iter().map(|t| t.host.as_str()).collect();
+        assert_eq!(tunnels, ["web", "db#2"]);
+        assert_eq!((b.warnings.len(), b.passwords), (1, 1));
+    }
+
+    #[test]
+    fn kitty_sessions_of_one_name_keep_their_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        for (file, text) in [
+            ("Dev/web", "HostName\\dev.example.com\\\n"),
+            ("Prod/EU/web", "HostName\\eu.example.com\\\n"),
+            (
+                "Prod/EU/db",
+                "HostName\\db.example.com\\\nProxyMethod\\6\\\nProxyHost\\web\\\n",
+            ),
+            (
+                "far",
+                "HostName\\far.example.com\\\nProxyMethod\\6\\\nProxyHost\\web\\\n",
+            ),
+        ] {
+            let file = dir.path().join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        let (program, b) = from_dir(dir.path()).unwrap().unwrap();
+        assert_eq!(program, Program::Kitty);
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.label.as_str(), h.group.as_deref()))
+            .collect();
+        assert_eq!(
+            hosts,
+            [
+                ("Dev/web", "web", Some("Dev")),
+                ("Prod/EU/db", "db", Some("Prod/EU")),
+                ("Prod/EU/web", "web", Some("Prod/EU")),
+                ("far", "far", None),
+            ]
+        );
+        // A jump goes by name: to the one beside it, or else to the first.
+        assert_eq!(b.hosts[1].jumps, [JumpRef::Host("Prod/EU/web".into())]);
+        assert_eq!(b.hosts[3].jumps, [JumpRef::Host("Dev/web".into())]);
+        // What it was called before, unless it says nothing.
+        let former: Vec<_> = b.hosts.iter().map(|h| h.former.as_deref()).collect();
+        assert_eq!(former, [None, Some("db"), None, None]);
+        let groups: Vec<_> = b
+            .groups
+            .iter()
+            .map(|g| (g.id.as_str(), g.name.as_str(), g.parent.as_deref()))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("Dev", "Dev", None),
+                ("Prod", "Prod", None),
+                ("Prod/EU", "EU", Some("Prod"))
+            ]
+        );
     }
 
     /// `HostName` may hold `user@host` with a `UserName` beside it: with the

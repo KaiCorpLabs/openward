@@ -104,6 +104,9 @@ pub struct Group {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Host {
     pub id: String,
+    /// The id earlier versions gave it, where that has changed: the vault
+    /// may know it by that one.
+    pub former: Option<String>,
     pub label: String,
     pub address: String,
     pub group: Option<String>,
@@ -343,14 +346,12 @@ impl Ids {
     }
 }
 
-/// Whether two ids of the same program name the same item. Termius's ids
-/// are `id:…|local:…` alternatives (its server's id, this computer's):
-/// any shared alternative is a match.
-pub fn same_item(program: Program, a: &str, b: &str) -> bool {
-    if program != Program::Termius {
-        return a == b;
-    }
-    a.split('|').any(|x| b.split('|').any(|y| x == y))
+/// The ids an item of `program` goes by. Termius's are `id:…|local:…`
+/// (its server's, this computer's), and the first only comes once it is
+/// synced: any of them names the item.
+pub fn alternatives(program: Program, id: &str) -> impl Iterator<Item = &str> {
+    let several = program == Program::Termius;
+    id.split(move |c| several && c == '|')
 }
 
 impl Warning {
@@ -391,6 +392,10 @@ impl Bundle {
     pub fn normalize(&mut self) {
         let blank = |s: &str| s.trim().is_empty();
         let mut said = Vec::new();
+        // One id is one group, the first of them: its hosts and groups say
+        // no more than the id.
+        let mut groups = HashSet::new();
+        self.groups.retain(|g| groups.insert(g.id.clone()));
         for g in &mut self.groups {
             if blank(&g.name) {
                 g.name = if blank(&g.id) { "?" } else { &g.id }.to_owned();
@@ -496,11 +501,14 @@ impl Bundle {
                 }
             }
         }
+        let labels: HashMap<&str, &str> = self
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.label.as_str()))
+            .collect();
         for t in &mut self.tunnels {
-            let host = self.hosts.iter().find(|h| h.id == t.host);
-            let host = host
-                .map_or(t.host.as_str(), |h| h.label.as_str())
-                .to_owned();
+            let host = labels.get(t.host.as_str()).copied();
+            let host = host.unwrap_or(&t.host).to_owned();
             said.extend(t.hold_back(&host));
         }
         self.warnings.extend(said);
@@ -517,10 +525,11 @@ fn cycles(groups: &[Group]) -> Vec<usize> {
         /// On the walk from this group.
         From(usize),
     }
-    let mut by_id = HashMap::new();
-    for (n, g) in groups.iter().enumerate() {
-        by_id.entry(g.id.as_str()).or_insert(n);
-    }
+    let by_id: HashMap<&str, usize> = groups
+        .iter()
+        .enumerate()
+        .map(|(n, g)| (g.id.as_str(), n))
+        .collect();
     let parent = |n: usize| by_id.get(groups[n].parent.as_deref()?).copied();
     let mut seen = vec![Seen::No; groups.len()];
     let mut found = Vec::new();
@@ -740,6 +749,22 @@ mod tests {
         let once = b.clone();
         b.normalize();
         assert_eq!(b, once, "settled once, nothing more to say");
+    }
+
+    #[test]
+    fn a_repeated_group_is_the_first() {
+        let group = |id: &str, name: &str| Group {
+            id: id.into(),
+            name: name.into(),
+            ..Group::default()
+        };
+        let mut b = Bundle {
+            groups: vec![group("g", "One"), group("h", "Two"), group("g", "Three")],
+            ..Bundle::default()
+        };
+        b.normalize();
+        let names: Vec<_> = b.groups.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(names, ["One", "Two"]);
     }
 
     /// They would hang from no group at the top, and so never be seen.
