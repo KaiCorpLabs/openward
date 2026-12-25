@@ -567,10 +567,14 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
         .unwrap();
         set_mode(&tree, 0o550);
         set_mode(&tree.join("private"), 0o500);
+        // Some systems' homes hand their group down (Dropbear's here, an
+        // Alpine): what is made there keeps saying it.
+        let home = s.remote.stat(&s.dir).await.unwrap().unwrap();
+        let group = home.mode.unwrap() & 0o2000;
         let through = faulty(
             &s.ssh,
             Faults {
-                fail_mode_once: Some((join(&s.dir, "tree"), 0o550)),
+                fail_mode_once: Some((join(&s.dir, "tree"), 0o550 | group)),
                 ..Faults::default()
             },
         )
@@ -592,8 +596,9 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
             "{port}: {:?}",
             failed.error
         );
-        assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o700));
-        assert_eq!(s.entry("tree/private").await.unwrap().mode, Some(0o500));
+        let mode = async |rel| s.entry(rel).await.unwrap().mode;
+        assert_eq!(mode("tree").await, Some(0o700 | group));
+        assert_eq!(mode("tree/private").await, Some(0o500 | group));
         t.resume(id);
         let done = t.wait(id).await.unwrap();
         assert_eq!(
@@ -602,7 +607,7 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
             "{port}: {:?}",
             done.error
         );
-        assert_eq!(s.entry("tree").await.unwrap().mode, Some(0o550));
+        assert_eq!(mode("tree").await, Some(0o550 | group));
         let back = tempfile::tempdir().unwrap();
         let down = copy(
             &t,
@@ -2767,7 +2772,7 @@ async fn copied_up_through(name: &str, faults: Faults) -> ([Option<u32>; 2], [bo
     assert_eq!(s.cat("alone.txt").await, b"by itself");
     assert!(s.parts_below("").await.is_empty(), "{name}");
     let mut modes = [None; 2];
-    for (mode, rel) in modes.iter_mut().zip(["tree", "tree/d00/inner"]) {
+    for (mode, rel) in modes.iter_mut().zip(["tree", "tree/d01/inner"]) {
         *mode = s.entry(rel).await.unwrap().mode;
     }
     s.done().await;
