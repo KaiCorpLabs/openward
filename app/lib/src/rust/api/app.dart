@@ -487,8 +487,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Reads a file or folder of another program, recognizing whose it
   /// is. Termius's data only if the user has said so: if not, it fails
   /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
-  /// Then the system asks them, to let OpenWard use Termius's key from
-  /// the keychain.
+  /// Then Termius's key comes from the keychain, which only on macOS asks
+  /// them too: Windows and an open Linux keyring just give it.
   Future<ProgramRead> readProgram({
     required String path,
     required bool termiusConfirmed,

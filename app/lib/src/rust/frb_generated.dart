@@ -12264,8 +12264,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProgramItem dco_decode_program_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return ProgramItem(
       id: dco_decode_String(arr[0]),
       isGroup: dco_decode_bool(arr[1]),
@@ -12275,10 +12275,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       existing: dco_decode_bool(arr[5]),
       unsupported: dco_decode_opt_String(arr[6]),
       jumps: dco_decode_list_String(arr[7]),
-      tunnels: dco_decode_u_32(arr[8]),
-      tags: dco_decode_list_String(arr[9]),
-      incomplete: dco_decode_bool(arr[10]),
-      completes: dco_decode_bool(arr[11]),
+      jumpIds: dco_decode_list_String(arr[8]),
+      tunnels: dco_decode_u_32(arr[9]),
+      tags: dco_decode_list_String(arr[10]),
+      incomplete: dco_decode_bool(arr[11]),
+      completes: dco_decode_bool(arr[12]),
     );
   }
 
@@ -16284,6 +16285,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_existing = sse_decode_bool(deserializer);
     var var_unsupported = sse_decode_opt_String(deserializer);
     var var_jumps = sse_decode_list_String(deserializer);
+    var var_jumpIds = sse_decode_list_String(deserializer);
     var var_tunnels = sse_decode_u_32(deserializer);
     var var_tags = sse_decode_list_String(deserializer);
     var var_incomplete = sse_decode_bool(deserializer);
@@ -16297,6 +16299,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       existing: var_existing,
       unsupported: var_unsupported,
       jumps: var_jumps,
+      jumpIds: var_jumpIds,
       tunnels: var_tunnels,
       tags: var_tags,
       incomplete: var_incomplete,
@@ -20290,6 +20293,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.existing, serializer);
     sse_encode_opt_String(self.unsupported, serializer);
     sse_encode_list_String(self.jumps, serializer);
+    sse_encode_list_String(self.jumpIds, serializer);
     sse_encode_u_32(self.tunnels, serializer);
     sse_encode_list_String(self.tags, serializer);
     sse_encode_bool(self.incomplete, serializer);
@@ -21831,8 +21835,8 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// Reads a file or folder of another program, recognizing whose it
   /// is. Termius's data only if the user has said so: if not, it fails
   /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
-  /// Then the system asks them, to let OpenWard use Termius's key from
-  /// the keychain.
+  /// Then Termius's key comes from the keychain, which only on macOS asks
+  /// them too: Windows and an open Linux keyring just give it.
   Future<ProgramRead> readProgram({
     required String path,
     required bool termiusConfirmed,

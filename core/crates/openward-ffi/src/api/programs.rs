@@ -112,7 +112,12 @@ pub struct ProgramItem {
     pub existing: bool,
     /// Why it cannot come: a protocol (`rdp`, `aws s3`…), or `no-address`.
     pub unsupported: Option<String>,
+    /// The labels of what it jumps through.
     pub jumps: Vec<String>,
+    /// The ids of those that are in this list, in the same order: two
+    /// hosts can have one label.
+    #[frb(default = "const []")]
+    pub jump_ids: Vec<String>,
     /// New ones it would bring.
     pub tunnels: u32,
     pub tags: Vec<String>,
@@ -303,6 +308,7 @@ fn item(i: PreviewItem) -> ProgramItem {
         jumps: i.jumps,
         tunnels: i.tunnels as u32,
         tags: i.tags,
+        jump_ids: i.jump_ids,
         incomplete: i.incomplete,
         completes: i.completes,
     }

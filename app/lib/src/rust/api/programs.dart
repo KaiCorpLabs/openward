@@ -144,7 +144,13 @@ class ProgramItem {
 
   /// Why it cannot come: a protocol (`rdp`, `aws s3`…), or `no-address`.
   final String? unsupported;
+
+  /// The labels of what it jumps through.
   final List<String> jumps;
+
+  /// The ids of those that are in this list, in the same order: two
+  /// hosts can have one label.
+  final List<String> jumpIds;
 
   /// New ones it would bring.
   final int tunnels;
@@ -166,6 +172,7 @@ class ProgramItem {
     required this.existing,
     this.unsupported,
     required this.jumps,
+    this.jumpIds = const [],
     required this.tunnels,
     required this.tags,
     this.incomplete = false,
@@ -182,6 +189,7 @@ class ProgramItem {
       existing.hashCode ^
       unsupported.hashCode ^
       jumps.hashCode ^
+      jumpIds.hashCode ^
       tunnels.hashCode ^
       tags.hashCode ^
       incomplete.hashCode ^
@@ -200,6 +208,7 @@ class ProgramItem {
           existing == other.existing &&
           unsupported == other.unsupported &&
           jumps == other.jumps &&
+          jumpIds == other.jumpIds &&
           tunnels == other.tunnels &&
           tags == other.tags &&
           incomplete == other.incomplete &&

@@ -77,6 +77,12 @@ struct Trouble {
     shared: usize,
 }
 
+/// Whether it is an item of a shared vault: those are encrypted with the
+/// team's key.
+pub(super) fn is_shared(record: &Value) -> bool {
+    record.get("encrypted_with").is_some_and(|e| !e.is_unset())
+}
+
 impl<'a> Table<'a> {
     fn new(
         db: &'a Idb,
@@ -109,8 +115,7 @@ impl<'a> Table<'a> {
             if v.get("status").and_then(Value::as_str) == Some("deleted") {
                 continue;
             }
-            // Items of a shared vault are encrypted with the team's key.
-            if v.get("encrypted_with").is_some_and(|e| !e.is_unset()) {
+            if is_shared(v) {
                 trouble.shared += 1;
                 lost.extend(
                     v.get("local_id")
@@ -350,7 +355,7 @@ impl Row<'_> {
 
 /// The id of a bundle item: `id:…|local:…` once synced, so an item first
 /// imported with only its local id is still recognized; see
-/// [`crate::bundle::alternatives`].
+/// [`crate::bundle::names`].
 fn both(row: &Row) -> String {
     match (row.id, row.local_id) {
         (Some(id), Some(l)) => format!("id:{id}|local:{l}"),
@@ -579,7 +584,8 @@ pub(super) fn bundle_with_budget(
         let said = c.said.into_iter().map(|w| Warning::about(&id, &name, w));
         out.warnings.extend(said);
         let parent = groups.get(g.raw("parent_group")).map(both);
-        let incomplete = c.incomplete || g.gap.get() || groups.is_lost(g.raw("parent_group"));
+        let unplaced = groups.is_lost(g.raw("parent_group"));
+        let incomplete = c.incomplete || g.gap.get() || unplaced;
         lineage.insert(id.clone(), (parent.clone(), incomplete));
         out.groups.push(Group {
             id,
@@ -589,6 +595,7 @@ pub(super) fn bundle_with_budget(
             identity: c.identity,
             keys: c.keys,
             incomplete,
+            unplaced,
         });
     }
 
@@ -628,7 +635,8 @@ pub(super) fn bundle_with_budget(
         }
         // It has what its groups have: what they lack, it lacks.
         let group = groups.get(h.raw("group")).map(both);
-        let mut incomplete = c.incomplete || h.gap.get() || groups.is_lost(h.raw("group"));
+        let unplaced = groups.is_lost(h.raw("group"));
+        let mut incomplete = c.incomplete || h.gap.get() || unplaced;
         let mut above = group.as_ref();
         for _ in 0..groups.records.len() {
             let Some((parent, partial)) = above.and_then(|id| lineage.get(id)) else {
@@ -659,6 +667,7 @@ pub(super) fn bundle_with_budget(
             keys: c.keys,
             tags: host_tags,
             incomplete,
+            unplaced,
             ..Host::default()
         });
     }
@@ -668,70 +677,94 @@ pub(super) fn bundle_with_budget(
         let Some(host) = hosts.get(r.raw("host")).map(both) else {
             continue;
         };
-        let kind = match r
+        let known = match r
             .text("pf_type", key)
             .unwrap_or_default()
             .to_ascii_lowercase()
         {
-            t if t.starts_with("remote") => ForwardKind::Remote,
-            t if t.starts_with("dynamic") => ForwardKind::Dynamic,
-            _ => ForwardKind::Local,
+            t if t.starts_with("remote") => Some(ForwardKind::Remote),
+            t if t.starts_with("dynamic") => Some(ForwardKind::Dynamic),
+            t if t.starts_with("local") || t.is_empty() => Some(ForwardKind::Local),
+            _ => None,
         };
-        let Some(listen_port) = r
-            .number("local_port", key)
-            .and_then(|p| u16::try_from(p).ok())
-        else {
-            continue;
-        };
+        let kind = known.unwrap_or(ForwardKind::Local);
         let dynamic = kind == ForwardKind::Dynamic;
+        let port = |field| {
+            let port = r.number(field, key);
+            port.and_then(|p| u16::try_from(p).ok())
+        };
+        let listen_port = port("local_port");
+        let listen_address = r
+            .text("bound_address", key)
+            .filter(|a| a != "127.0.0.1" && a != "localhost");
+        let dest_host = (!dynamic).then(|| r.text("hostname", key)).flatten();
+        let dest_port = (!dynamic).then(|| port("remote_port")).flatten();
+        // Where it goes is not to be guessed: without a port,
+        // [`Bundle::normalize`] leaves it out and says so. Its label does
+        // not count.
+        let clear = known.is_some() && !r.gap.get();
         out.tunnels.push(Tunnel {
             host,
             label: r.text("label", key).unwrap_or_default(),
             kind,
-            listen_address: r
-                .text("bound_address", key)
-                .filter(|a| a != "127.0.0.1" && a != "localhost"),
-            listen_port,
-            dest_host: (!dynamic).then(|| r.text("hostname", key)).flatten(),
-            dest_port: (!dynamic)
-                .then(|| {
-                    r.number("remote_port", key)
-                        .and_then(|p| u16::try_from(p).ok())
-                })
-                .flatten(),
+            listen_address,
+            listen_port: listen_port.filter(|_| clear).unwrap_or(0),
+            dest_host,
+            dest_port,
             autostart: false,
         });
     }
 
     for s in &snippets.records {
         budget.work(1)?;
-        if let Some(script) = s.text("script", key) {
-            out.snippets.push(Snippet {
-                id: both(s),
-                label: s
-                    .text("label", key)
-                    .unwrap_or_else(|| script.lines().next().unwrap_or_default().to_owned()),
-                script,
-            });
+        let script = s.text("script", key);
+        if script.is_none() && !s.gap.get() {
+            continue;
         }
+        // One that did not open goes on without it: [`Bundle::normalize`]
+        // leaves it out and says so.
+        let script = script.unwrap_or_default();
+        out.snippets.push(Snippet {
+            id: both(s),
+            label: s
+                .text("label", key)
+                .unwrap_or_else(|| script.lines().next().unwrap_or_default().to_owned()),
+            script,
+        });
     }
 
+    let mut unread = 0;
     for k in &known.records {
         budget.work(1)?;
-        let (Some(hosts), Some(public)) = (k.text("hostnames", key), k.text("key", key)) else {
+        let (hosts, public) = (k.text("hostnames", key), k.text("key", key));
+        // One not understood is not a server's plain key: it may say not
+        // to trust it.
+        let marker = match k.text("marker", key).as_deref() {
+            None => Some(None),
+            Some("@cert-authority" | "cert-authority") => Some(Some(Marker::CertAuthority)),
+            Some("@revoked" | "revoked") => Some(Some(Marker::Revoked)),
+            Some(_) => None,
+        };
+        let Some(marker) = marker.filter(|_| !k.gap.get()) else {
+            unread += 1;
+            continue;
+        };
+        let (Some(hosts), Some(public)) = (hosts, public) else {
             continue;
         };
         out.known_hosts.push(KnownHost {
             id: both(k),
             hosts,
             key: public,
-            marker: match k.text("marker", key).as_deref() {
-                Some("@cert-authority" | "cert-authority") => Some(Marker::CertAuthority),
-                Some("@revoked" | "revoked") => Some(Marker::Revoked),
-                _ => None,
-            },
+            marker,
             comment: k.text("comment", key),
         });
+    }
+    if unread > 0 {
+        out.warnings.push(Warning::general(WarningKind::Unreadable {
+            count: unread,
+            why: "known hosts".into(),
+        }));
     }
     budget.work(0)?;
     Ok(out)
@@ -1088,6 +1121,156 @@ mod tests {
         assert_eq!(
             incomplete(&b),
             ["no-user", "no-key", "no-identity", "linked", "team"]
+        );
+    }
+
+    /// What is lost is told apart from what it is in.
+    #[test]
+    fn only_a_lost_group_leaves_its_hosts_unplaced() {
+        use super::super::fixture::{enc, reference};
+        let b = read(vec![
+            (
+                "hosts",
+                vec![
+                    host(1, "inside", vec![("group", reference(1))]),
+                    host(2, "lost", vec![("group", reference(3))]),
+                    host(3, "no-port", vec![("ssh_config", reference(1))]),
+                ],
+            ),
+            (
+                "groups",
+                vec![
+                    record(
+                        1,
+                        vec![("label", enc("Web")), ("parent_group", reference(3))],
+                    ),
+                    record(2, vec![("label", enc("Top")), ("ssh_config", reference(1))]),
+                    (3, None),
+                ],
+            ),
+            (
+                "ssh_configs",
+                vec![record(1, vec![("port", sealed("2222"))])],
+            ),
+        ]);
+        assert_eq!(incomplete(&b), ["inside", "lost", "no-port"]);
+        let unplaced: Vec<_> = b.hosts.iter().map(|h| h.unplaced).collect();
+        assert_eq!(unplaced, [false, true, false]);
+        let groups: Vec<_> = b
+            .groups
+            .iter()
+            .map(|g| (g.incomplete, g.unplaced))
+            .collect();
+        assert_eq!(groups, [(true, true), (true, false)]);
+    }
+
+    /// A remote forward does not come in as a local one, nor is one lost
+    /// without a word.
+    #[test]
+    fn a_tunnel_with_something_that_does_not_open_is_said() {
+        use super::super::fixture::{enc, reference, text};
+        let rule = |id: i64, label: &str, changed: Vec<(&str, Value)>| {
+            let mut all = vec![
+                ("host", reference(1)),
+                ("label", enc(label)),
+                ("pf_type", enc("Remote Rule")),
+                ("bound_address", enc("127.0.0.1")),
+                ("local_port", enc("8080")),
+                ("hostname", enc("10.0.0.2")),
+                ("remote_port", Value::Int(80)),
+            ];
+            for (field, value) in changed {
+                all.retain(|(f, _)| *f != field);
+                all.push((field, value));
+            }
+            record(id, all)
+        };
+        let mut b = read(vec![
+            ("hosts", vec![host(1, "web", vec![])]),
+            (
+                "pf_rules",
+                vec![
+                    rule(1, "whole", vec![]),
+                    rule(2, "type", vec![("pf_type", sealed("Remote Rule"))]),
+                    rule(3, "port", vec![("local_port", sealed("8080"))]),
+                    rule(4, "big", vec![("local_port", Value::Int(70_000))]),
+                    rule(5, "address", vec![("bound_address", sealed("0.0.0.0"))]),
+                    rule(6, "other", vec![("pf_type", text("Sideways"))]),
+                    // What it is called is not where it goes.
+                    rule(7, "", vec![("label", sealed("name"))]),
+                ],
+            ),
+        ]);
+        b.normalize();
+        let brought: Vec<_> = b
+            .tunnels
+            .iter()
+            .map(|t| (t.label.as_str(), t.kind, t.listen_port))
+            .collect();
+        let remote = |name| (name, ForwardKind::Remote, 8080);
+        assert_eq!(brought, ["whole", ""].map(remote));
+        let id = &b.hosts[0].id;
+        let broken = |name: &str| Warning::about(id, name, WarningKind::BrokenTunnel);
+        assert_eq!(
+            b.warnings,
+            ["type", "port", "big", "address", "other"].map(broken)
+        );
+    }
+
+    #[test]
+    fn snippets_and_known_hosts_that_do_not_open_are_counted() {
+        use super::super::fixture::{enc, text};
+        let known = |id: i64, changed: Vec<(&str, Value)>| {
+            let mut all = vec![
+                ("hostnames", enc("web.example.com")),
+                ("key", enc("ssh-ed25519 AAAA")),
+            ];
+            for (field, value) in changed {
+                all.retain(|(f, _)| *f != field);
+                all.push((field, value));
+            }
+            record(id, all)
+        };
+        let mut b = read(vec![
+            (
+                "snippets",
+                vec![
+                    record(1, vec![("label", enc("fine")), ("script", enc("uptime"))]),
+                    record(
+                        2,
+                        vec![("label", enc("lost")), ("script", sealed("uptime"))],
+                    ),
+                    // Termius has nothing in it.
+                    record(3, vec![("label", enc("empty"))]),
+                ],
+            ),
+            (
+                "known_hosts",
+                vec![
+                    known(1, vec![("comment", sealed("x"))]),
+                    known(2, vec![("key", sealed("ssh-ed25519 AAAA"))]),
+                    known(3, vec![("hostnames", sealed("db.example.com"))]),
+                    known(4, vec![("marker", sealed("@revoked"))]),
+                    known(5, vec![("marker", text("@distrusted"))]),
+                    known(6, vec![("marker", text("@revoked"))]),
+                ],
+            ),
+        ]);
+        b.normalize();
+        let snippets: Vec<_> = b.snippets.iter().map(|s| s.label.as_str()).collect();
+        assert_eq!(snippets, ["fine"]);
+        let known: Vec<_> = b.known_hosts.iter().map(|k| k.marker).collect();
+        assert_eq!(known, [None, Some(Marker::Revoked)]);
+        let unread = |count, why: &str| {
+            let why = why.to_owned();
+            Warning::general(WarningKind::Unreadable { count, why })
+        };
+        assert_eq!(
+            b.warnings,
+            [
+                unread(4, "known hosts"),
+                unread(1, "snippets without a script")
+            ]
         );
     }
 }

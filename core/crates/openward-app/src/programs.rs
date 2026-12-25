@@ -18,7 +18,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use openward_import::bundle::{self, Bundle, JumpRef, KeyRef, Program, Warning, WarningKind};
+use openward_import::bundle::{
+    self, Bundle, JumpRef, KeyRef, Names, Program, Warning, WarningKind,
+};
 use openward_ssh::keyfile::{self, decode_secret_key};
 use openward_ssh::russh::keys::HashAlg;
 use openward_ssh::russh::keys::ssh_key::PublicKey;
@@ -218,6 +220,9 @@ pub struct PreviewItem {
     pub unsupported: Option<String>,
     /// Labels it jumps through.
     pub jumps: Vec<String>,
+    /// Of those that are in this list, their ids, in the same order: two
+    /// hosts can have one label.
+    pub jump_ids: Vec<String>,
     /// New tunnels it would bring.
     pub tunnels: usize,
     pub tags: Vec<String>,
@@ -256,130 +261,169 @@ pub struct KnownHostPreview {
     pub fingerprint: String,
 }
 
-/// Items of `program` already in the vault, by type and program id, each
-/// of the ones it goes by.
+/// The items of one kind in the vault, by what their program calls them.
+#[derive(Default)]
+struct Index {
+    own: HashMap<String, ItemId>,
+    /// By [`Names::local`], for what is read without a name of its own.
+    local: HashMap<String, ItemId>,
+}
+
+impl Index {
+    /// `found` if what was read has the item under its own name: then
+    /// whatever has its number on this computer now is another one. Of two
+    /// items with one name, the first.
+    fn add(&mut self, names: Names, id: ItemId, found: bool) {
+        self.own.entry(names.own.to_owned()).or_insert(id);
+        if let Some(local) = names.local.filter(|_| !found) {
+            self.local.entry(local.to_owned()).or_insert(id);
+        }
+    }
+
+    fn get(&self, names: Names) -> Option<ItemId> {
+        let other = || match names.local {
+            // One that came before it had a name of its own.
+            Some(local) => self.own.get(local),
+            None => self.local.get(names.own),
+        };
+        self.own.get(names.own).or_else(other).copied()
+    }
+}
+
+/// Items of `program` already in the vault, by type and program id.
 struct Existing {
     program: Program,
-    groups: HashMap<String, ItemId>,
-    hosts: HashMap<String, ItemId>,
-    identities: HashMap<String, ItemId>,
-    snippets: HashSet<String>,
+    groups: Index,
+    hosts: Index,
+    identities: Index,
+    snippets: Index,
     /// As [`tunnel_id`] makes them.
-    tunnels: HashSet<String>,
+    tunnels: Index,
     known: HashSet<(String, String)>,
-    known_ids: HashSet<String>,
+    known_ids: Index,
     /// The hosts, groups and identities that came incomplete.
     incomplete: HashSet<ItemId>,
+    /// Of those, the ones whose group could not be read.
+    unplaced: HashSet<ItemId>,
     top: Option<ItemId>,
 }
 
 impl Existing {
-    fn new(vault: &Vault, program: Program) -> Self {
-        let mine = |i: &Option<Imported>| {
+    fn new(vault: &Vault, read: &Read) -> Self {
+        let program = read.program;
+        let b = &read.bundle;
+        fn mine(i: &Option<Imported>, program: Program) -> Option<&str> {
             let i = i.as_ref().filter(|i| i.from == program.id())?;
-            Some(i.id.clone())
-        };
-        let names = |i: &Option<Imported>| -> Vec<String> {
-            let Some(id) = mine(i) else {
-                return Vec::new();
-            };
-            bundle::alternatives(program, &id)
-                .map(str::to_owned)
-                .collect()
-        };
-        let mut incomplete = HashSet::new();
-        let mut note = |id: ItemId, i: &Option<Imported>| {
-            if i.as_ref()
-                .is_some_and(|i| i.from == program.id() && i.incomplete())
-            {
-                incomplete.insert(id);
+            Some(&i.id)
+        }
+        // The names of what was read, of each kind.
+        fn own<'a>(ids: impl Iterator<Item = &'a String>, program: Program) -> HashSet<&'a str> {
+            ids.map(|id| bundle::names(program, id).own).collect()
+        }
+        let index = |index: &mut Index, read: &HashSet<&str>, id, i: &Option<Imported>| {
+            if let Some(name) = mine(i, program) {
+                let names = bundle::names(program, name);
+                index.add(names, id, read.contains(names.own));
             }
         };
-        // Of two items with one id, the first.
+        let mut incomplete = HashSet::new();
+        let mut unplaced = HashSet::new();
+        let mut note = |id: ItemId, i: &Option<Imported>| {
+            let Some(i) = i.as_ref().filter(|i| i.from == program.id()) else {
+                return;
+            };
+            if i.incomplete() {
+                incomplete.insert(id);
+            }
+            if i.unplaced() {
+                unplaced.insert(id);
+            }
+        };
         let mut top = None;
-        let mut groups = HashMap::new();
+        let mut groups = Index::default();
+        let read_groups = own(b.groups.iter().map(|g| &g.id), program);
         for (id, g) in vault.groups() {
-            if mine(&g.imported).as_deref() == Some(TOP) {
+            if mine(&g.imported, program) == Some(TOP) {
                 top = Some(id);
                 continue;
             }
             note(id, &g.imported);
-            for name in names(&g.imported) {
-                groups.entry(name).or_insert(id);
-            }
+            index(&mut groups, &read_groups, id, &g.imported);
         }
-        let mut hosts = HashMap::new();
+        let mut hosts = Index::default();
+        let read_hosts = own(b.hosts.iter().map(|h| &h.id), program);
         for (id, h) in vault.hosts() {
             note(id, &h.imported);
-            for name in names(&h.imported) {
-                hosts.entry(name).or_insert(id);
-            }
+            index(&mut hosts, &read_hosts, id, &h.imported);
         }
-        let mut identities = HashMap::new();
+        let mut identities = Index::default();
+        let read_identities = own(b.identities.iter().map(|i| &i.id), program);
         for (id, i) in vault.identities() {
             note(id, &i.imported);
-            for name in names(&i.imported) {
-                identities.entry(name).or_insert(id);
-            }
+            index(&mut identities, &read_identities, id, &i.imported);
+        }
+        let mut snippets = Index::default();
+        let read_snippets = own(b.snippets.iter().map(|s| &s.id), program);
+        for (id, s) in vault.snippets() {
+            index(&mut snippets, &read_snippets, id, &s.imported);
         }
         // A tunnel's id has its host's inside.
-        let mut tunnels = HashSet::new();
-        for (_, f) in vault.port_forwards() {
-            let Some(id) = mine(&f.imported) else {
+        let mut tunnels = Index::default();
+        for (id, f) in vault.port_forwards() {
+            let Some(name) = mine(&f.imported, program) else {
                 continue;
             };
-            let mut parts = id.rsplitn(3, '#');
-            if let (Some(port), Some(kind), Some(host)) = (parts.next(), parts.next(), parts.next())
-            {
-                for name in bundle::alternatives(program, host) {
-                    tunnels.insert(format!("{name}#{kind}#{port}"));
-                }
-            }
-            tunnels.insert(id);
+            let mut parts = name.rsplitn(3, '#');
+            let (port, kind, host) = (parts.next(), parts.next(), parts.next());
+            let (Some(port), Some(kind), Some(host)) = (port, kind, host) else {
+                tunnels.add(bundle::names(program, name), id, false);
+                continue;
+            };
+            let host = bundle::names(program, host);
+            let of = |host: &str| format!("{host}#{kind}#{port}");
+            let (own, local) = (of(host.own), host.local.map(of));
+            let names = Names {
+                own: &own,
+                local: local.as_deref(),
+            };
+            tunnels.add(names, id, read_hosts.contains(host.own));
         }
-        let trusted: Vec<&KnownHost> = vault
-            .known_hosts()
-            .into_iter()
-            .map(|(_, k)| k)
-            .filter(|k| k.usable_for_connections())
-            .collect();
+        let mut known = HashSet::new();
+        let mut known_ids = Index::default();
+        let read_known = own(b.known_hosts.iter().map(|k| &k.id), program);
+        for (id, k) in vault.known_hosts() {
+            if k.usable_for_connections() {
+                known.insert((k.hosts.clone(), k.key.clone()));
+                index(&mut known_ids, &read_known, id, &k.imported);
+            }
+        }
         Self {
             program,
             groups,
             hosts,
             identities,
-            snippets: vault
-                .snippets()
-                .into_iter()
-                .flat_map(|(_, s)| names(&s.imported))
-                .collect(),
+            snippets,
             tunnels,
-            known: trusted
-                .iter()
-                .map(|k| (k.hosts.clone(), k.key.clone()))
-                .collect(),
-            known_ids: trusted.iter().flat_map(|k| names(&k.imported)).collect(),
+            known,
+            known_ids,
             incomplete,
+            unplaced,
             top,
         }
     }
 
     fn group(&self, id: &str) -> Option<ItemId> {
-        bundle::alternatives(self.program, id).find_map(|x| self.groups.get(x).copied())
+        self.groups.get(bundle::names(self.program, id))
     }
 
     fn identity(&self, id: &str) -> Option<ItemId> {
-        bundle::alternatives(self.program, id).find_map(|x| self.identities.get(x).copied())
+        self.identities.get(bundle::names(self.program, id))
     }
 
-    /// The ids a host may be known by: its own, and the one an earlier
-    /// version gave it.
-    fn names<'a>(&self, h: &'a bundle::Host) -> impl Iterator<Item = &'a str> {
-        bundle::alternatives(self.program, &h.id).chain(h.former.as_deref())
-    }
-
+    /// By its id, or by the one an earlier version gave it.
     fn host(&self, h: &bundle::Host) -> Option<ItemId> {
-        self.names(h).find_map(|x| self.hosts.get(x).copied())
+        let known = |id: &str| self.hosts.get(bundle::names(self.program, id));
+        known(&h.id).or_else(|| known(h.former.as_deref()?))
     }
 
     /// The host in the vault that came incomplete, if `h` is it, whole.
@@ -397,17 +441,28 @@ impl Existing {
     /// Whether a tunnel of `h` came before. By what it was then: the user
     /// may have changed its port or moved it since.
     fn tunnel(&self, h: &bundle::Host, t: &bundle::Tunnel) -> bool {
-        self.names(h)
-            .any(|x| self.tunnels.contains(&tunnel_id(x, t)))
+        let known = |id: &str| {
+            let host = bundle::names(self.program, id);
+            let own = tunnel_id(host.own, t);
+            let local = host.local.map(|h| tunnel_id(h, t));
+            let names = Names {
+                own: &own,
+                local: local.as_deref(),
+            };
+            self.tunnels.get(names).is_some()
+        };
+        known(&h.id) || h.former.as_deref().is_some_and(known)
     }
 
     fn snippet(&self, id: &str) -> bool {
-        bundle::alternatives(self.program, id).any(|x| self.snippets.contains(x))
+        let names = bundle::names(self.program, id);
+        self.snippets.get(names).is_some()
     }
 
     fn known_host(&self, k: &bundle::KnownHost) -> bool {
+        let names = bundle::names(self.program, &k.id);
         self.known.contains(&(k.hosts.clone(), k.key.clone()))
-            || bundle::alternatives(self.program, &k.id).any(|x| self.known_ids.contains(x))
+            || self.known_ids.get(names).is_some()
     }
 }
 
@@ -418,7 +473,7 @@ fn tunnel_id(host: &str, t: &bundle::Tunnel) -> String {
 
 pub fn preview(vault: &Vault, read: &Read) -> Preview {
     let b = &read.bundle;
-    let have = Existing::new(vault, read.program);
+    let have = Existing::new(vault, read);
     let by_id: HashMap<&str, &bundle::Host> = b.hosts.iter().map(|h| (h.id.as_str(), h)).collect();
     let users: HashMap<&str, &str> = b
         .identities
@@ -477,6 +532,7 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
             existing: have.group(&g.id).is_some(),
             unsupported: None,
             jumps: Vec::new(),
+            jump_ids: Vec::new(),
             tunnels: 0,
             tags: Vec::new(),
             incomplete: g.incomplete,
@@ -505,6 +561,14 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
                 .map(|j| match j {
                     JumpRef::Host(id) => by_id.get(id.as_str()).map_or(id, |h| &h.label).clone(),
                     JumpRef::Address { host, .. } => host.clone(),
+                })
+                .collect(),
+            jump_ids: h
+                .jumps
+                .iter()
+                .filter_map(|j| match j {
+                    JumpRef::Host(id) => Some(by_id.get(id.as_str())?.id.clone()),
+                    JumpRef::Address { .. } => None,
                 })
                 .collect(),
             tunnels: tunnels.get(h.id.as_str()).copied().unwrap_or(0),
@@ -682,12 +746,13 @@ pub fn apply(
 ) -> Result<Report, Error> {
     let b = &read.bundle;
     let program = read.program;
-    let have = Existing::new(vault, program);
+    let have = Existing::new(vault, read);
     let imported = |id: &str| Some(Imported::new(program.id(), id));
     // The same, of what may not have been read whole.
-    let imported_as = |id: &str, incomplete: bool| {
+    let imported_as = |id: &str, incomplete: bool, unplaced: bool| {
         let mut i = Imported::new(program.id(), id);
         i.set_incomplete(incomplete);
+        i.set_unplaced(unplaced);
         Some(i)
     };
     let mut report = Report::default();
@@ -750,40 +815,37 @@ pub fn apply(
         })
         .collect();
 
-    // Keys: the same in ~/.ssh, or saved there if asked. Written aside
-    // now and put in place once the vault has what uses them: a vault that
-    // fails leaves no keys behind.
-    let mut key_paths: HashMap<&str, String> = HashMap::new();
+    // Keys: the same in ~/.ssh, or saved there if asked. All written
+    // aside before any gets its name, and those before anything uses them:
+    // one that cannot have it is told in the report, and nothing points to
+    // a file that is not that key. Gone again if the vault then fails.
+    let mut keys = Keys::default();
     let mut staged = Vec::new();
     for m in &read.keys {
         if let Some(found) = &m.found {
-            key_paths.insert(&m.id, found.clone());
+            keys.paths.insert(&m.id, found.clone());
         } else if choice.save_keys.contains(&m.id)
             && let Some(stored) = b.keys.iter().find(|k| k.id == m.id)
         {
             let key = stage_key(local, &m.save_as, stored)?;
-            key_paths.insert(&m.id, key.shown.clone());
-            staged.push((m.id.as_str(), key));
+            staged.push((m, key));
         }
     }
-    // Who uses each of them, and who is left without.
-    let mut key_users: HashMap<String, Vec<String>> = HashMap::new();
-    let mut files = |keys: &[KeyRef], label: &str| -> Option<Vec<String>> {
-        let mut out = Vec::new();
-        for k in keys {
-            match k {
-                KeyRef::Path(p) => out.push(p.clone()),
-                KeyRef::Stored(id) => {
-                    key_users
-                        .entry(id.clone())
-                        .or_default()
-                        .push(label.to_owned());
-                    out.extend(key_paths.get(id.as_str()).cloned());
-                }
+    let mut placed_keys = Vec::new();
+    // Those tried now: where, and whether something else has that name.
+    let mut tried: HashMap<&str, (&str, bool)> = HashMap::new();
+    for (m, key) in staged {
+        let taken = match key.place() {
+            Ok(key) => {
+                keys.paths.insert(&m.id, key.shown.clone());
+                placed_keys.push(key);
+                false
             }
-        }
-        (!out.is_empty()).then_some(out)
-    };
+            Err(Error::Key { error, .. }) => error.kind() == io::ErrorKind::AlreadyExists,
+            Err(e) => return Err(e),
+        };
+        tried.insert(&m.id, (m.save_as.as_str(), taken));
+    }
 
     let mut items: Vec<(ItemId, Data)> = Vec::new();
     let mut changes: Vec<(ItemId, u64, Data)> = Vec::new();
@@ -814,16 +876,20 @@ pub fn apply(
     // still where that left it, is put in its place.
     let groups_of: HashMap<&str, &bundle::Group> =
         b.groups.iter().map(|g| (g.id.as_str(), g)).collect();
-    let unplaced = |parent: Option<ItemId>| parent.is_some() && parent == have.top;
+    let unplaced = |id: ItemId, parent: Option<ItemId>| {
+        have.unplaced.contains(&id) && parent.is_some() && parent == have.top
+    };
     let mut new_groups: BTreeSet<&str> = BTreeSet::new();
     let mut filled_groups: BTreeSet<&str> = BTreeSet::new();
     for id in new_hosts.iter().chain(completed.keys()) {
-        let mut placing = completed.get(id).is_none_or(|(_, _, h)| unplaced(h.group));
+        let mut placing = completed
+            .get(id)
+            .is_none_or(|(old, _, h)| unplaced(*old, h.group));
         let mut next = by_id[id].group.as_deref();
         while let Some(g) = next.and_then(|g| groups_of.get(g)) {
             let seen = match have.group(&g.id) {
                 Some(old) if have.fills(old, g.incomplete) => {
-                    placing = vault.group(old).is_ok_and(|g| unplaced(g.parent));
+                    placing = vault.group(old).is_ok_and(|g| unplaced(old, g.parent));
                     !filled_groups.insert(&g.id)
                 }
                 None if placing => !new_groups.insert(&g.id),
@@ -887,7 +953,7 @@ pub fn apply(
                 && let Data::Identity(was) = &item.body.data
             {
                 if lacks_keys(&was.settings) {
-                    settings.identity_files = files(&i.keys, &i.label);
+                    settings.identity_files = keys.files(&i.keys, &i.label);
                 }
                 let filled = Identity {
                     settings: fill(&was.settings, settings),
@@ -900,13 +966,13 @@ pub fn apply(
         }
         let id = ItemId::new();
         identity_ids.insert(&i.id, id);
-        settings.identity_files = files(&i.keys, &i.label);
+        settings.identity_files = keys.files(&i.keys, &i.label);
         items.push((
             id,
             Data::Identity(Identity {
                 label: i.label.clone(),
                 settings,
-                imported: imported_as(&i.id, i.incomplete),
+                imported: imported_as(&i.id, i.incomplete, false),
                 ..Identity::default()
             }),
         ));
@@ -944,7 +1010,7 @@ pub fn apply(
                 && let Data::Group(was) = &item.body.data
             {
                 if lacks_keys(&was.settings) {
-                    settings.identity_files = files(&g.keys, &g.name);
+                    settings.identity_files = keys.files(&g.keys, &g.name);
                 }
                 // Unless the user has put that one inside this one.
                 let above = |id: &ItemId| match placed.get(id) {
@@ -954,7 +1020,7 @@ pub fn apply(
                 let inside = std::iter::successors(Some(parent), above)
                     .take(deepest)
                     .any(|id| id == old);
-                let parent = if unplaced(was.parent) && !inside {
+                let parent = if unplaced(old, was.parent) && !inside {
                     Some(parent)
                 } else {
                     was.parent
@@ -970,7 +1036,7 @@ pub fn apply(
             }
             continue;
         }
-        settings.identity_files = files(&g.keys, &g.name);
+        settings.identity_files = keys.files(&g.keys, &g.name);
         let id = ItemId::new();
         group_ids.insert(&g.id, id);
         placed.insert(id, Some(parent));
@@ -980,7 +1046,7 @@ pub fn apply(
                 name: g.name.clone(),
                 parent: Some(parent),
                 settings,
-                imported: imported_as(&g.id, g.incomplete),
+                imported: imported_as(&g.id, g.incomplete, g.unplaced),
                 ..Group::default()
             }),
         ));
@@ -1004,7 +1070,7 @@ pub fn apply(
         }
         let mut settings = h.settings.clone();
         if old.is_none_or(|(_, _, was)| lacks_keys(&was.settings)) {
-            settings.identity_files = files(&h.keys, &h.label);
+            settings.identity_files = keys.files(&h.keys, &h.label);
         }
         settings.identity = use_identity(&h.identity);
         if !h.jumps.is_empty() && !matches!(settings.route, Some(Route::Command(_))) {
@@ -1040,7 +1106,7 @@ pub fn apply(
             .unwrap_or(top);
         if let Some((old, rev, was)) = old {
             let filled = Host {
-                group: if unplaced(was.group) {
+                group: if unplaced(*old, was.group) {
                     Some(group)
                 } else {
                     was.group
@@ -1068,11 +1134,74 @@ pub fn apply(
                 tags: h.tags.clone(),
                 settings,
                 notes: h.notes.clone(),
-                imported: imported_as(&h.id, h.incomplete),
+                imported: imported_as(&h.id, h.incomplete, h.unplaced),
                 ..Default::default()
             }),
         ));
         report.hosts += 1;
+    }
+
+    // What was here already and uses a key tried now: one that came
+    // without it has it from here on.
+    let identities = b
+        .identities
+        .iter()
+        .filter_map(|i| Some((have.identity(&i.id)?, &i.keys, &i.label)));
+    let groups = b
+        .groups
+        .iter()
+        .filter_map(|g| Some((have.group(&g.id)?, &g.keys, &g.name)));
+    let hosts = b
+        .hosts
+        .iter()
+        .filter_map(|h| Some((have.host(h)?, &h.keys, &h.label)));
+    for (old, uses, label) in identities.chain(groups).chain(hosts) {
+        let uses_tried: Vec<_> = uses
+            .iter()
+            .filter_map(|k| match k {
+                KeyRef::Stored(id) => Some((id, *tried.get(id.as_str())?)),
+                KeyRef::Path(_) => None,
+            })
+            .collect();
+        if uses_tried.is_empty() {
+            continue;
+        }
+        // As it is to be, if something else of it changes now.
+        let queued = changes.iter().position(|(id, _, _)| *id == old);
+        let now = match queued {
+            Some(n) => Some((changes[n].1, changes[n].2.clone())),
+            None => vault.get(old).map(|i| (i.rev, i.body.data.clone())),
+        };
+        let Some((rev, mut data)) = now else {
+            continue;
+        };
+        let Some(settings) = settings_of(&mut data) else {
+            continue;
+        };
+        let before = settings.identity_files.clone();
+        if lacks_keys(settings) {
+            settings.identity_files = keys.files(uses, label);
+        } else if let Some(paths) = &mut settings.identity_files {
+            for (id, (path, taken)) in uses_tried {
+                if !paths.iter().any(|p| p == path) {
+                    continue;
+                }
+                keys.used(id, label);
+                if taken {
+                    paths.retain(|p| p != path);
+                }
+            }
+            if paths.is_empty() {
+                settings.identity_files = None;
+            }
+        }
+        if settings.identity_files == before {
+            continue;
+        }
+        match queued {
+            Some(n) => changes[n].2 = data,
+            None => changes.push((old, rev, data)),
+        }
     }
 
     // Tunnels of the hosts brought now or before.
@@ -1146,30 +1275,67 @@ pub fn apply(
     if !items.is_empty() || !changes.is_empty() {
         vault.create_and_update(items, changes)?;
     }
-    // Everything is in by now, so a key that cannot be put in its place is
-    // told in the report: an error would leave the user not knowing what
-    // came. Its path stays: importing again offers to save it there.
-    for (id, key) in staged {
-        match key.place() {
-            Ok((path, private)) => {
-                if !private {
-                    report.exposed_keys.push(path.clone());
+    for key in placed_keys {
+        let path = key.shown.clone();
+        if !key.private {
+            report.exposed_keys.push(path.clone());
+        }
+        report.saved_keys.push(path);
+        key.keep();
+    }
+    report.without_key = keys.without();
+    Ok(report)
+}
+
+/// The keys the program had, by its id for them.
+#[derive(Default)]
+struct Keys<'a> {
+    /// Where the ones in `~/.ssh` are.
+    paths: HashMap<&'a str, String>,
+    /// Who uses each, by label.
+    users: HashMap<String, Vec<String>>,
+}
+
+impl Keys<'_> {
+    fn used(&mut self, id: &str, label: &str) {
+        let users = self.users.entry(id.to_owned()).or_default();
+        users.push(label.to_owned());
+    }
+
+    /// The files of `keys`, which `label` uses.
+    fn files(&mut self, keys: &[KeyRef], label: &str) -> Option<Vec<String>> {
+        let mut out = Vec::new();
+        for k in keys {
+            match k {
+                KeyRef::Path(p) => out.push(p.clone()),
+                KeyRef::Stored(id) => {
+                    self.used(id, label);
+                    out.extend(self.paths.get(id.as_str()).cloned());
                 }
-                report.saved_keys.push(path);
-            }
-            Err(_) => {
-                key_paths.remove(id);
             }
         }
+        (!out.is_empty()).then_some(out)
     }
-    report.without_key = key_users
-        .into_iter()
-        .filter(|(id, _)| !key_paths.contains_key(id.as_str()))
-        .flat_map(|(_, labels)| labels)
-        .collect();
-    report.without_key.sort();
-    report.without_key.dedup();
-    Ok(report)
+
+    /// Who is left without one.
+    fn without(self) -> Vec<String> {
+        let gone = self
+            .users
+            .into_iter()
+            .filter(|(id, _)| !self.paths.contains_key(id.as_str()));
+        let labels: BTreeSet<String> = gone.flat_map(|(_, labels)| labels).collect();
+        labels.into_iter().collect()
+    }
+}
+
+/// The settings of an item that has them.
+fn settings_of(data: &mut Data) -> Option<&mut Settings> {
+    match data {
+        Data::Host(h) => Some(&mut h.settings),
+        Data::Group(g) => Some(&mut g.settings),
+        Data::Identity(i) => Some(&mut i.settings),
+        _ => None,
+    }
 }
 
 /// What a whole read says, under what there is: it fills in what is
@@ -1198,6 +1364,7 @@ fn lacks_keys(was: &Settings) -> bool {
 fn whole(was: &Option<Imported>) -> Option<Imported> {
     let mut i = was.clone()?;
     i.set_incomplete(false);
+    i.set_unplaced(false);
     Some(i)
 }
 
@@ -1264,6 +1431,16 @@ struct StagedKey {
     files: Vec<Aside>,
 }
 
+/// A key with its name in `~/.ssh`. Dropped before it is
+/// [`keep`](Self::keep)t, it is deleted.
+struct PlacedKey {
+    shown: String,
+    /// Only the user can read it.
+    private: bool,
+    /// The key, then its `.pub`.
+    files: Vec<PathBuf>,
+}
+
 /// A file written under a name of its own, and the one it is to have.
 struct Aside {
     tmp: PathBuf,
@@ -1313,14 +1490,21 @@ fn stage_key(local: &Local, shown: &str, key: &bundle::StoredKey) -> Result<Stag
 }
 
 impl StagedKey {
-    /// Gives the files their names, never replacing one: the key as
-    /// `~/.ssh/…`, and whether only the user can read it.
-    fn place(mut self) -> Result<(String, bool), Error> {
-        let mut private = true;
+    /// Gives the files their names, never replacing one.
+    fn place(mut self) -> Result<PlacedKey, Error> {
+        let mut placed = PlacedKey {
+            shown: self.shown.clone(),
+            private: true,
+            files: Vec::new(),
+        };
         for (i, file) in self.files.iter().enumerate() {
             match file.put(|tmp, path| fs::hard_link(tmp, path)) {
-                Ok(as_asked) if i == 0 => private = as_asked,
-                Ok(_) => {}
+                Ok(as_asked) => {
+                    if i == 0 {
+                        placed.private = as_asked;
+                    }
+                    placed.files.push(file.path.clone());
+                }
                 Err(error) if i == 0 => {
                     return Err(Error::Key {
                         path: std::mem::take(&mut self.shown),
@@ -1332,12 +1516,9 @@ impl StagedKey {
             }
         }
         // The names they have now last, and so does the end of the others.
-        let path = self.files.first().map(|f| f.path.clone());
         self.clear();
-        if let Some(dir) = path.as_deref().and_then(Path::parent) {
-            private_file::sync_dir(dir);
-        }
-        Ok((std::mem::take(&mut self.shown), private))
+        placed.sync();
+        Ok(placed)
     }
 
     fn clear(&mut self) {
@@ -1350,6 +1531,28 @@ impl StagedKey {
 impl Drop for StagedKey {
     fn drop(&mut self) {
         self.clear();
+    }
+}
+
+impl PlacedKey {
+    fn keep(mut self) {
+        self.files.clear();
+    }
+
+    /// Makes their names, or their end, last through a power cut.
+    fn sync(&self) {
+        if let Some(dir) = self.files.first().and_then(|f| f.parent()) {
+            private_file::sync_dir(dir);
+        }
+    }
+}
+
+impl Drop for PlacedKey {
+    fn drop(&mut self) {
+        for file in &self.files {
+            let _ = fs::remove_file(file);
+        }
+        self.sync();
     }
 }
 
@@ -1942,7 +2145,7 @@ mod tests {
             "«web-1»: a host needs a label and an address"
         );
         assert!(vault.hosts().is_empty() && vault.groups().is_empty());
-        assert!(!local.ssh_dir.join("termius-ci-runner").exists());
+        assert!(names(&local.ssh_dir).is_empty());
     }
 
     /// DT-101: one session without «Host Name» stays out; the rest come.
@@ -2218,6 +2421,116 @@ mod tests {
         assert_eq!(vault.port_forwards().len(), 1);
     }
 
+    /// This computer's number for a host goes to another one when Termius
+    /// numbers them again: its server's is what tells them apart.
+    #[test]
+    fn a_host_with_the_number_another_had_is_not_that_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        // Every kind of item, by the ids of two of each.
+        let with = |ids: &[&str]| {
+            let some = bundle();
+            let mut b = Bundle::default();
+            for id in ids {
+                let tail = id.replace(['|', ':'], "-");
+                b.groups.push(bundle::Group {
+                    id: (*id).into(),
+                    name: format!("group {tail}"),
+                    ..Default::default()
+                });
+                b.identities.push(bundle::Identity {
+                    id: (*id).into(),
+                    label: format!("identity {tail}"),
+                    user: Some("deploy".into()),
+                    ..Default::default()
+                });
+                b.hosts.push(bundle::Host {
+                    id: (*id).into(),
+                    label: format!("host {tail}"),
+                    address: format!("{tail}.example.com"),
+                    group: Some((*id).into()),
+                    identity: Some((*id).into()),
+                    ..Default::default()
+                });
+                b.tunnels.push(Tunnel {
+                    host: (*id).into(),
+                    ..some.tunnels[0].clone()
+                });
+                b.snippets.push(bundle::Snippet {
+                    id: (*id).into(),
+                    label: format!("snippet {tail}"),
+                    script: "uptime".into(),
+                });
+                b.known_hosts.push(bundle::KnownHost {
+                    id: (*id).into(),
+                    hosts: format!("{tail}.example.com"),
+                    ..some.known_hosts[0].clone()
+                });
+            }
+            read(Program::Termius, b, &local)
+        };
+        let everything = |read: &Read| Choice {
+            known_hosts: vec!["0".into(), "1".into()],
+            ..all(read)
+        };
+        for (before, now, new) in [
+            // Synced, and numbered again.
+            ("id:9|local:5", ["id:9|local:7", "id:12|local:5"], 1),
+            // The other one is not synced yet.
+            ("id:9|local:5", ["id:9|local:7", "local:5"], 1),
+            // Before either was, or read without what the server says: the
+            // number is all there is.
+            ("local:5", ["local:7", "id:9|local:5"], 1),
+            ("id:9|local:5", ["local:7", "local:5"], 1),
+            // The one that was here is gone, and its number with another.
+            ("id:9|local:5", ["id:11|local:7", "id:12|local:5"], 2),
+        ] {
+            let mut vault = Vault::open_in_memory().unwrap();
+            let first = with(&[before]);
+            apply(&mut vault, &local, &first, &everything(&first)).unwrap();
+            let (was, _) = vault.hosts()[0];
+
+            let second = with(&now);
+            let seen = preview(&vault, &second);
+            let hosts = seen.items.iter().filter(|i| !i.is_group);
+            assert_eq!(hosts.filter(|i| !i.existing).count(), new, "{now:?}");
+            let counts = (
+                seen.new_identities,
+                seen.new_tunnels,
+                seen.new_snippets,
+                seen.new_known_hosts,
+            );
+            assert_eq!(counts, (new, new, new, new), "{now:?}");
+            let r = apply(&mut vault, &local, &second, &everything(&second)).unwrap();
+            assert_eq!((r.hosts, r.groups, r.identities), (new, new, new));
+            assert_eq!((r.tunnels, r.snippets, r.known_hosts), (new, new, new));
+            // Each with its own, and the first one's as they were.
+            let tunnels = vault.port_forwards();
+            for (id, host) in vault.hosts() {
+                assert_eq!(tunnels.iter().filter(|(_, t)| t.host == id).count(), 1);
+                let tail = host.label.strip_prefix("host ").unwrap();
+                let group = vault.group(host.group.unwrap()).unwrap();
+                assert_eq!(group.name, format!("group {tail}"));
+                let Some(UseIdentity::Id(i)) = host.settings.identity else {
+                    panic!("{host:?}");
+                };
+                let label = format!("identity {tail}");
+                assert!(
+                    vault
+                        .identities()
+                        .iter()
+                        .any(|(id, x)| *id == i && x.label == label)
+                );
+            }
+            assert!(vault.hosts().iter().any(|(id, _)| *id == was));
+            // And once.
+            assert_eq!(preview(&vault, &second).new_tunnels, 0);
+            let r = apply(&mut vault, &local, &second, &everything(&second)).unwrap();
+            assert_eq!((r.hosts, r.tunnels, r.skipped), (0, 0, 2));
+            assert_eq!((r.groups, r.snippets, r.known_hosts), (0, 0, 0));
+        }
+    }
+
     /// One picked host's id, and no more.
     fn only(id: &str) -> Choice {
         Choice {
@@ -2479,14 +2792,22 @@ mod tests {
 
         fs::remove_file(local.ssh_dir.join("termius-deploy")).unwrap();
         let staged = stage_key(&local, "~/.ssh/termius-deploy", stored).unwrap();
-        assert_eq!(staged.place().unwrap().0, "~/.ssh/termius-deploy");
-        assert_eq!(
-            names(&local.ssh_dir),
-            ["termius-deploy", "termius-deploy.pub"]
-        );
+        let placed = staged.place().unwrap();
+        assert_eq!(placed.shown, "~/.ssh/termius-deploy");
+        let both = ["termius-deploy", "termius-deploy.pub"];
+        assert_eq!(names(&local.ssh_dir), both);
+        // The vault failed after all.
+        drop(placed);
+        assert!(names(&local.ssh_dir).is_empty());
+
+        let staged = stage_key(&local, "~/.ssh/termius-deploy", stored).unwrap();
+        staged.place().unwrap().keep();
+        assert_eq!(names(&local.ssh_dir), both);
     }
-    /// Everything else is in the vault by then: what came has to be told,
-    /// and who was left without the key.
+
+    /// Everything else comes in: what came has to be told, and who was
+    /// left without the key. Nor does the host point to a file that is not
+    /// its key: saved later under another name, it is.
     #[test]
     fn a_key_that_cannot_be_placed_does_not_lose_the_report() {
         let dir = tempfile::tempdir().unwrap();
@@ -2511,6 +2832,179 @@ mod tests {
             fs::read_to_string(local.ssh_dir.join("termius-ci-runner")).unwrap(),
             "mine"
         );
+        assert_eq!(named(&vault, "bastion").settings.identity_files, None);
+
+        let read = super::read(Program::Termius, bundle(), &local);
+        assert_eq!(read.keys[1].save_as, "~/.ssh/termius-ci-runner-2");
+        let r = apply(&mut vault, &local, &read, &only_key()).unwrap();
+        assert_eq!(r.saved_keys, ["~/.ssh/termius-ci-runner-2"]);
+        assert!(r.without_key.is_empty());
+        assert_eq!(
+            named(&vault, "bastion").settings.identity_files,
+            Some(vec!["~/.ssh/termius-ci-runner-2".to_owned()])
+        );
+    }
+
+    /// Two sessions with one label: which one is jumped through is in the
+    /// id.
+    #[test]
+    fn the_preview_says_which_of_two_twins_is_jumped_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("moba.mxtsessions");
+        let text = "[Bookmarks]\r\nSubRep=\r\nImgNum=42\r\n\
+            gate=#109#0%a.example.com%22%ana%#x#0# #-1\r\n\
+            gate=#109#0%b.example.com%22%ana%#x#0# #-1\r\n\
+            web=#109#0%web.example.com%22%ana%%%%%b.example.com__PIPE__c.example.com%22__PIPE__22%ana%#x#0# #-1\r\n";
+        fs::write(&file, text).unwrap();
+        let read = read_file(&file, &local(dir.path()));
+        let seen = preview(&Vault::open_in_memory().unwrap(), &read);
+        let web = seen.items.iter().find(|i| i.label == "web").unwrap();
+        assert_eq!(web.jumps, ["gate", "c.example.com"]);
+        assert_eq!(web.jump_ids, ["gate#2"]);
+        assert!(seen.items.iter().any(|i| i.id == "gate#2"));
+    }
+
+    /// The key `k2`, and nothing else.
+    fn only_key() -> Choice {
+        Choice {
+            save_keys: vec!["k2".into()],
+            ..Choice::default()
+        }
+    }
+
+    /// A host, a group and an identity that use `k2`.
+    fn all_with_one_key() -> Bundle {
+        let mut b = bundle();
+        let uses = vec![KeyRef::Stored("k2".into())];
+        b.identities[0].keys = uses.clone();
+        b.groups[0].identity = None;
+        b.groups[0].keys = uses;
+        b.hosts[1].identity = Some("i1".into());
+        b
+    }
+
+    /// The key files of each of them, in the vault.
+    fn files_of(vault: &Vault) -> [Option<Vec<String>>; 3] {
+        let groups = vault.groups();
+        let (_, group) = groups.iter().find(|(_, g)| g.name == "Producción").unwrap();
+        [
+            named(vault, "bastion").settings.identity_files,
+            group.settings.identity_files.clone(),
+            vault.identities()[0].1.settings.identity_files.clone(),
+        ]
+    }
+
+    /// Someone who did not save a key, sees who was left without it and
+    /// comes back only for the key.
+    #[test]
+    fn a_key_saved_later_is_given_to_what_came_without_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut vault = Vault::open_in_memory().unwrap();
+        let read = read(Program::Termius, all_with_one_key(), &local);
+        let without = Choice {
+            hosts: vec!["h1".into(), "h2".into()],
+            ..Choice::default()
+        };
+        let r = apply(&mut vault, &local, &read, &without).unwrap();
+        assert_eq!(r.without_key, ["Producción", "bastion", "deploy"]);
+        assert_eq!(files_of(&vault), [None, None, None]);
+
+        let r = apply(&mut vault, &local, &read, &only_key()).unwrap();
+        assert_eq!((r.hosts, r.groups, r.identities), (0, 0, 0));
+        assert_eq!(r.saved_keys, ["~/.ssh/termius-ci-runner"]);
+        assert!(r.without_key.is_empty());
+        let path = || Some(vec!["~/.ssh/termius-ci-runner".to_owned()]);
+        assert_eq!(files_of(&vault), [path(), path(), path()]);
+        assert_eq!(named(&vault, "web-1").settings.identity_files, None);
+    }
+
+    /// Who has chosen another way to log in since keeps it.
+    #[test]
+    fn a_key_saved_later_does_not_go_over_the_users_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let read = read(Program::Termius, bundle(), &local);
+        let mut vault = Vault::open_in_memory().unwrap();
+        apply(&mut vault, &local, &read, &only("h1")).unwrap();
+        let mine = Some(vec!["~/.ssh/mine".to_owned()]);
+        change(&mut vault, "bastion", |h| {
+            h.settings.identity_files = mine.clone();
+        });
+        let r = apply(&mut vault, &local, &read, &only_key()).unwrap();
+        assert_eq!(r.saved_keys.len(), 1);
+        assert_eq!(named(&vault, "bastion").settings.identity_files, mine);
+    }
+
+    /// One that cannot be saved on its own is told too, and what had been
+    /// left pointing to where it was to go does not keep somebody else's
+    /// file.
+    #[test]
+    fn a_key_alone_that_cannot_be_placed_is_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut b = bundle();
+        b.hosts[0].incomplete = true;
+        let half = super::read(Program::Termius, b, &local);
+        let read = super::read(Program::Termius, bundle(), &local);
+        let theirs = local.ssh_dir.join("termius-ci-runner");
+        let path = "~/.ssh/termius-ci-runner".to_owned();
+        for (pointing, completing) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut vault = Vault::open_in_memory().unwrap();
+            let first = if completing { &half } else { &read };
+            apply(&mut vault, &local, first, &only("h1")).unwrap();
+            if pointing {
+                change(&mut vault, "bastion", |h| {
+                    h.settings.identity_files = Some(vec![path.clone()]);
+                });
+            }
+            fs::create_dir_all(&local.ssh_dir).unwrap();
+            fs::write(&theirs, "theirs").unwrap();
+            let choice = Choice {
+                hosts: if completing {
+                    vec!["h1".into()]
+                } else {
+                    Vec::new()
+                },
+                ..only_key()
+            };
+            let r = apply(&mut vault, &local, &read, &choice).unwrap();
+            assert_eq!(r.completed, usize::from(completing));
+            assert!(r.saved_keys.is_empty());
+            assert_eq!(r.without_key, ["bastion"]);
+            assert_eq!(named(&vault, "bastion").settings.identity_files, None);
+            assert_eq!(fs::read_to_string(&theirs).unwrap(), "theirs");
+            fs::remove_file(&theirs).unwrap();
+        }
+    }
+
+    /// What was missing and its key, at once: one change of one host.
+    #[test]
+    fn a_host_is_completed_and_given_its_key_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut vault = Vault::open_in_memory().unwrap();
+        let mut b = bundle();
+        b.hosts[0].incomplete = true;
+        b.hosts[0].keys = Vec::new();
+        let half = super::read(Program::Termius, b, &local);
+        apply(&mut vault, &local, &half, &only("h1")).unwrap();
+        let mut b = bundle();
+        b.hosts[0].settings.port = Some(2222);
+        let whole = super::read(Program::Termius, b, &local);
+        let choice = Choice {
+            hosts: vec!["h1".into()],
+            ..only_key()
+        };
+        let r = apply(&mut vault, &local, &whole, &choice).unwrap();
+        assert_eq!((r.completed, r.saved_keys.len()), (1, 1));
+        let bastion = named(&vault, "bastion");
+        assert_eq!(bastion.settings.port, Some(2222));
+        assert_eq!(
+            bastion.settings.identity_files,
+            Some(vec!["~/.ssh/termius-ci-runner".to_owned()])
+        );
+        assert!(!bastion.imported.unwrap().incomplete());
     }
 
     #[test]
@@ -2710,6 +3204,7 @@ mod tests {
         let (mut half, whole) = half_and_whole();
         half.groups = Vec::new();
         half.hosts[0].group = None;
+        half.hosts[0].unplaced = true;
         let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
         for moved in [false, true] {
             let mut vault = Vault::open_in_memory().unwrap();
@@ -2731,6 +3226,53 @@ mod tests {
         }
     }
 
+    /// What came knowing where it went is where the user has left it, even
+    /// if that is the top: they deleted its group.
+    #[test]
+    fn completing_does_not_bring_back_a_group_the_user_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
+        let group = |vault: &Vault, name: &str| {
+            let groups = vault.groups();
+            let (id, g) = groups.iter().find(|(_, g)| g.name == name)?;
+            Some((*id, g.parent))
+        };
+        let (mut half, mut whole) = half_and_whole();
+
+        let mut vault = Vault::open_in_memory().unwrap();
+        let r = apply(&mut vault, &local, &of(&half), &only("h1")).unwrap();
+        let top = r.group;
+        let (production, _) = group(&vault, "Producción").unwrap();
+        vault.delete(production).unwrap();
+        assert_eq!(named(&vault, "web").group, top);
+        let r = apply(&mut vault, &local, &of(&whole), &only("h1")).unwrap();
+        assert_eq!((r.completed, r.groups), (1, 0));
+        assert_eq!(named(&vault, "web").group, top);
+        assert!(group(&vault, "Producción").is_none());
+
+        // The one its group was in.
+        for b in [&mut half, &mut whole] {
+            b.groups[0].parent = Some("g0".into());
+            b.groups.push(bundle::Group {
+                id: "g0".into(),
+                name: "Empresa".into(),
+                ..Default::default()
+            });
+        }
+        let mut vault = Vault::open_in_memory().unwrap();
+        let r = apply(&mut vault, &local, &of(&half), &only("h1")).unwrap();
+        let top = r.group;
+        let (company, _) = group(&vault, "Empresa").unwrap();
+        vault.delete(company).unwrap();
+        let r = apply(&mut vault, &local, &of(&whole), &only("h1")).unwrap();
+        assert_eq!((r.completed, r.groups), (1, 0));
+        assert!(group(&vault, "Empresa").is_none());
+        let (production, parent) = group(&vault, "Producción").unwrap();
+        assert_eq!(parent, top);
+        assert_eq!(named(&vault, "web").group, Some(production));
+    }
+
     /// The same for a group, which must not end up inside itself.
     #[test]
     fn a_group_that_lost_its_parent_goes_into_it() {
@@ -2747,6 +3289,7 @@ mod tests {
         half.groups = whole.groups.clone();
         half.groups[0].parent = None;
         half.groups[0].incomplete = true;
+        half.groups[0].unplaced = true;
         half.hosts[1].group = Some("g0".into());
         let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
         for inside in [false, true] {

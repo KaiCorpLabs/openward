@@ -15314,6 +15314,7 @@ impl SseDecode for crate::api::programs::ProgramItem {
         let mut var_existing = <bool>::sse_decode(deserializer);
         let mut var_unsupported = <Option<String>>::sse_decode(deserializer);
         let mut var_jumps = <Vec<String>>::sse_decode(deserializer);
+        let mut var_jumpIds = <Vec<String>>::sse_decode(deserializer);
         let mut var_tunnels = <u32>::sse_decode(deserializer);
         let mut var_tags = <Vec<String>>::sse_decode(deserializer);
         let mut var_incomplete = <bool>::sse_decode(deserializer);
@@ -15327,6 +15328,7 @@ impl SseDecode for crate::api::programs::ProgramItem {
             existing: var_existing,
             unsupported: var_unsupported,
             jumps: var_jumps,
+            jump_ids: var_jumpIds,
             tunnels: var_tunnels,
             tags: var_tags,
             incomplete: var_incomplete,
@@ -19406,6 +19408,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramItem {
             self.existing.into_into_dart().into_dart(),
             self.unsupported.into_into_dart().into_dart(),
             self.jumps.into_into_dart().into_dart(),
+            self.jump_ids.into_into_dart().into_dart(),
             self.tunnels.into_into_dart().into_dart(),
             self.tags.into_into_dart().into_dart(),
             self.incomplete.into_into_dart().into_dart(),
@@ -23625,6 +23628,7 @@ impl SseEncode for crate::api::programs::ProgramItem {
         <bool>::sse_encode(self.existing, serializer);
         <Option<String>>::sse_encode(self.unsupported, serializer);
         <Vec<String>>::sse_encode(self.jumps, serializer);
+        <Vec<String>>::sse_encode(self.jump_ids, serializer);
         <u32>::sse_encode(self.tunnels, serializer);
         <Vec<String>>::sse_encode(self.tags, serializer);
         <bool>::sse_encode(self.incomplete, serializer);

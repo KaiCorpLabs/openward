@@ -16,7 +16,10 @@ use std::collections::BTreeMap;
 
 use openward_proto::{Agent, Protocol, Proxy, ProxyServer, SerialLine, Settings};
 
-use crate::bundle::{Bundle, Group, Host, Ids, JumpRef, KeyRef, Missing, Warning, WarningKind};
+use crate::bundle::{
+    Bundle, Group, Host, Ids, JumpRef, KeyRef, MAX_FOLDER_PATH, MAX_FOLDERS, Missing, Warning,
+    WarningKind, folder_left_out, folders_kept,
+};
 use crate::text;
 
 /// Whether the text looks like MobaXterm's sessions.
@@ -67,7 +70,19 @@ pub fn parse(bytes: &[u8]) -> Bundle {
             continue;
         };
         match key {
-            "SubRep" => folder = Some(value.trim().to_owned()),
+            "SubRep" => {
+                let path = value.trim();
+                let all = path.split('\\').filter(|p| !p.is_empty());
+                let parts: Vec<&str> = all.take(MAX_FOLDERS + 1).collect();
+                let kept = folders_kept(&parts);
+                let left_out = parts.get(kept).copied();
+                out.warnings.extend(left_out.map(folder_left_out));
+                folder = Some(if left_out.is_none() && path.len() <= MAX_FOLDER_PATH {
+                    path.to_owned()
+                } else {
+                    parts[..kept].join("\\")
+                });
+            }
             "ImgNum" => {}
             _ if value.starts_with('#') => lines.push(Line {
                 folder: folder.clone().unwrap_or_default(),
@@ -410,6 +425,48 @@ web=#109#0%web.example.com%22%ana%%%%%b.example.com%22%ana%#x#0# #-1\r\n";
         let ids: Vec<_> = b.hosts.iter().map(|h| h.id.as_str()).collect();
         assert_eq!(ids, ["gate", "gate#2", "web"]);
         assert_eq!(b.hosts[2].jumps, [JumpRef::Host("gate#2".into())]);
+    }
+
+    /// Each of its sessions would carry a name of megabytes.
+    #[test]
+    fn a_folder_with_an_endless_name_is_left_out() {
+        let endless = "x".repeat(100_000);
+        let session = |name: &str| format!("{name}=#109#0%{name}.example.com%22%ana%#x#0# #-1\r\n");
+        let folder = |n: usize, path: &str, inside: &str| {
+            format!("[Bookmarks_{n}]\r\nSubRep={path}\r\nImgNum=41\r\n{inside}")
+        };
+        let deep = vec!["f"; MAX_FOLDERS + 1].join("\\");
+        let file = [
+            folder(1, "Prod\\Web", &session("a")),
+            folder(
+                2,
+                &format!("Prod\\{endless}\\Web"),
+                &(session("b") + &session("c")),
+            ),
+            folder(3, &endless, &session("d")),
+            folder(4, &deep, &session("e")),
+            folder(5, &"\\".repeat(5000), &session("f")),
+        ];
+        let b = parse(file.concat().as_bytes());
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.group.as_deref()))
+            .collect();
+        let at_most = vec!["f"; MAX_FOLDERS].join("\\");
+        assert_eq!(
+            hosts,
+            [
+                ("Prod\\Web\\a", Some("Prod\\Web")),
+                ("Prod\\b", Some("Prod")),
+                ("Prod\\c", Some("Prod")),
+                ("d", None),
+                (format!("{at_most}\\e").as_str(), Some(at_most.as_str())),
+                ("f", None),
+            ]
+        );
+        let said = [endless.as_str(), &endless, "f"].map(folder_left_out);
+        assert_eq!(b.warnings, said);
     }
 
     /// Not the default without a word, nor a port 0 that nothing answers.
