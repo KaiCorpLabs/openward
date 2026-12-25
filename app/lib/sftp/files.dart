@@ -412,6 +412,10 @@ class FilePane extends ChangeNotifier {
     final text = typed.trim();
     // As it is on view, whatever its name starts or ends with.
     if (typed == path || text.isEmpty) return path;
+    // A drive alone is its root, where `paths` would see a name.
+    final drive =
+        paths.style == p.Style.windows && RegExp(r'^[A-Za-z]:$').hasMatch(text);
+    if (drive) return '$text${paths.separator}';
     final home = homePath;
     final inHome =
         text == '~' ||
