@@ -7,7 +7,8 @@
 //! `S:"…"=`, `D:"…"=` (eight hex digits) and `Z:"…"=` (a count, then one
 //! indented line each). Folders become groups. A firewall `Session:…`
 //! names another session to jump through; a global firewall is SecureCRT's
-//! own and not read. Forwards open on connect, as in SecureCRT.
+//! own and not read. Port forwards come as tunnels that wait to be started,
+//! not opened on connect as in SecureCRT.
 
 use std::collections::BTreeMap;
 use std::io;

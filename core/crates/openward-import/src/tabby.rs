@@ -4,7 +4,8 @@
 //! `parentGroupId`) groups. A jump is another profile's id. Keys go by
 //! `file://` URL, or live in Tabby's vault, which is not read. Tabby's
 //! default user is `root`, so a profile without one keeps `root`. Its
-//! forwarded ports open on connect, as in Tabby.
+//! forwarded ports come as tunnels that wait to be started, not opened on
+//! connect as in Tabby.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

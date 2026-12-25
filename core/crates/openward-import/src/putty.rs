@@ -7,9 +7,10 @@
 //! `~/.putty/sessions` (or `~/.config/putty/sessions`), `Key=Value` lines;
 //! portable KiTTY keeps `Sessions/` files with `Key\value\` lines.
 //!
-//! Only SSH sessions come in. PuTTY has no groups; KiTTY's folders do. A
-//! jump through "SSH proxy" names another saved session or an address.
-//! Port forwards open whenever the session connects, as in PuTTY.
+//! SSH, Telnet and serial sessions come in. PuTTY has no groups; KiTTY's
+//! folders are. A jump through "SSH proxy" names another saved session or
+//! an address. Port forwards come as tunnels that wait to be started, not
+//! opened on connect as in PuTTY.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
