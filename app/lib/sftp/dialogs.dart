@@ -510,7 +510,11 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                 ),
                 if (name != null) ...[
                   const TextSpan(text: '  '),
-                  TextSpan(text: name, style: monoStyle(context, size: 12)),
+                  // The server says whose it is, too.
+                  TextSpan(
+                    text: visibleName(name),
+                    style: monoStyle(context, size: 12),
+                  ),
                 ],
               ],
             ),
