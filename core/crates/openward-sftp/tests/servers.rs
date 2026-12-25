@@ -4500,7 +4500,7 @@ async fn browsing_does_not_wait_behind_a_big_copy() {
 async fn browsing_leaves_a_copy_its_speed() {
     let fx = servers!();
     let s = server(&fx, OPENSSH, "speed").await;
-    s.sh("mkdir small && touch small/a small/b && truncate -s 64M there.bin")
+    s.sh("mkdir small && touch small/a small/b && truncate -s 512M there.bin")
         .await;
     let small = join(&s.dir, "small");
     let local = tempfile::tempdir().unwrap();
@@ -4508,13 +4508,27 @@ async fn browsing_leaves_a_copy_its_speed() {
     (std::fs::File::create(&here).unwrap())
         .set_len(64 << 20)
         .unwrap();
-    for (line, delay, rate, bytes) in [
-        ("4 MiB/s", 5, Some(4 << 20), 24 << 20),
-        ("100 ms away", 50, None, 48 << 20),
+    // How much is copied before it is measured, and by its end. That from far
+    // away takes a while to know how fast it goes.
+    for (line, delay, rate, up, down) in [
+        (
+            "4 MiB/s",
+            5,
+            Some(4 << 20),
+            (4 << 20, 24 << 20),
+            (4 << 20, 24 << 20),
+        ),
+        (
+            "100 ms away",
+            50,
+            None,
+            (4 << 20, 48 << 20),
+            (128 << 20, 384 << 20),
+        ),
     ] {
-        for (direction, source) in [
-            (Direction::Upload, path_str(&here)),
-            (Direction::Download, join(&s.dir, "there.bin")),
+        for (direction, source, (start, end)) in [
+            (Direction::Upload, path_str(&here), up),
+            (Direction::Download, join(&s.dir, "there.bin"), down),
         ] {
             let mut speeds = Vec::new();
             for browsed in [false, true] {
@@ -4541,19 +4555,18 @@ async fn browsing_leaves_a_copy_its_speed() {
                 let on = OnConflict::Unasked;
                 let request = Request::one(direction, source.clone(), dest_dir, on);
                 let id = t.add(Arc::clone(&l), request);
-                // Not the start, when it does not know how fast it goes.
-                until_bytes(&t, id, 4 << 20).await;
+                until_bytes(&t, id, start).await;
                 let (started, from) = (Instant::now(), view(&t, id).done);
                 let look = async {
                     let mut looked = 0;
-                    while view(&t, id).done < bytes && browsed {
+                    while view(&t, id).done < end && browsed {
                         assert_eq!(browsing.list(&small).await.unwrap().len(), 2);
                         looked += 1;
                         tokio::time::sleep(Duration::from_millis(200)).await;
                     }
                     looked
                 };
-                let (looked, ()) = tokio::join!(look, until_bytes(&t, id, bytes));
+                let (looked, ()) = tokio::join!(look, until_bytes(&t, id, end));
                 let copied = (view(&t, id).done - from) as f64 / (1 << 20) as f64;
                 let speed = copied / started.elapsed().as_secs_f64();
                 t.cancel(id);
