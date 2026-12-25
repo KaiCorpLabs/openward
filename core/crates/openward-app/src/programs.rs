@@ -687,7 +687,8 @@ pub struct Report {
     /// keep permissions, or Windows would not change them.
     pub exposed_keys: Vec<String>,
     /// Hosts, groups and identities left without the key they had, by
-    /// label: it was not saved, or could not be.
+    /// label: it was not saved, or could not be. Not those that log in
+    /// with what the user has chosen in their group.
     pub without_key: Vec<String>,
     pub warnings: Vec<Warning>,
 }
@@ -820,7 +821,14 @@ pub fn apply(
     // aside before any gets its name, and those before anything uses them:
     // one that cannot have it is told in the report, and nothing points to
     // a file that is not that key. Gone again if the vault then fails.
-    let mut keys = Keys::default();
+    let mut keys = Keys {
+        names: read
+            .keys
+            .iter()
+            .map(|m| (m.id.as_str(), m.save_as.as_str()))
+            .collect(),
+        ..Keys::default()
+    };
     let mut staged = Vec::new();
     for m in &read.keys {
         if let Some(found) = &m.found {
@@ -912,31 +920,52 @@ pub fn apply(
     };
     let said = b.warnings.iter().filter(|w| comes.concerns(w));
     report.warnings = said.cloned().collect();
+    let mut logins = Logins {
+        vault,
+        now: HashMap::new(),
+        groups: b
+            .groups
+            .iter()
+            .filter_map(|g| Some((have.group(&g.id)?, g)))
+            .collect(),
+        identities: b
+            .identities
+            .iter()
+            .filter_map(|i| Some((have.identity(&i.id)?, i)))
+            .collect(),
+    };
     let mut identity_ids: HashMap<&str, ItemId> = HashMap::new();
     // The identities they use: what is only filled in needs one that is not
-    // here if it has none.
+    // here if it has none, and none was chosen for it.
     let identities_of: HashMap<&str, &bundle::Identity> =
         b.identities.iter().map(|i| (i.id.as_str(), i)).collect();
     let mut wanted: BTreeSet<&str> = BTreeSet::new();
-    let mut want = |id: &Option<String>, was: Option<&Settings>| {
+    let mut want = |id: &Option<String>, takes_it: bool| {
         if let Some(i) = id.as_deref().and_then(|i| identities_of.get(i))
-            && (have.identity(&i.id).is_some() || was.is_none_or(|s| s.identity.is_none()))
+            && (have.identity(&i.id).is_some() || takes_it)
         {
             wanted.insert(&i.id);
         }
     };
     for id in &new_hosts {
-        want(&by_id[id].identity, None);
+        want(&by_id[id].identity, true);
     }
-    for (id, (_, _, was)) in &completed {
-        want(&by_id[id].identity, Some(&was.settings));
+    for (id, (old, _, was)) in &completed {
+        let takes_it = was.settings.identity.is_none()
+            && (unplaced(*old, was.group) || !logins.chosen_over(was, was.group, &keys).any());
+        want(&by_id[id].identity, takes_it);
     }
     for id in &new_groups {
-        want(&groups_of[id].identity, None);
+        want(&groups_of[id].identity, true);
     }
     for id in &filled_groups {
-        let was = have.group(id).and_then(|g| vault.group(g).ok());
-        want(&groups_of[id].identity, was.map(|g| &g.settings));
+        let takes_it = have.group(id).is_none_or(|old| {
+            vault.group(old).is_ok_and(|was| {
+                was.settings.identity.is_none()
+                    && (unplaced(old, was.parent) || !logins.chosen(Some(old), &keys).any())
+            })
+        });
+        want(&groups_of[id].identity, takes_it);
     }
     for i in b
         .identities
@@ -953,11 +982,11 @@ pub fn apply(
                 && let Some(item) = vault.get(old)
                 && let Data::Identity(was) = &item.body.data
             {
-                if lacks_keys(&was.settings) {
+                if lacks_keys(&was.settings) && !logins.covers(old, &keys) {
                     settings.identity_files = keys.files(&i.keys, &i.label);
                 }
                 let filled = Identity {
-                    settings: fill(&was.settings, settings),
+                    settings: fill(&was.settings, settings, Chosen::default()),
                     imported: whole(&was.imported),
                     ..was.clone()
                 };
@@ -987,9 +1016,6 @@ pub fn apply(
 
     // Groups, parents first, inside the top group.
     let mut group_ids: HashMap<&str, ItemId> = HashMap::new();
-    // The parents they get now, and how many there can be one above another.
-    let mut placed: HashMap<ItemId, Option<ItemId>> = HashMap::new();
-    let deepest = vault.groups().len() + b.groups.len() + 1;
     for g in ordered_groups(&b.groups) {
         let old = have.group(&g.id);
         if let Some(old) = old {
@@ -1010,47 +1036,49 @@ pub fn apply(
             if let Some(item) = vault.get(old)
                 && let Data::Group(was) = &item.body.data
             {
-                if lacks_keys(&was.settings) {
-                    settings.identity_files = keys.files(&g.keys, &g.name);
-                }
                 // Unless the user has put that one inside this one.
-                let above = |id: &ItemId| match placed.get(id) {
-                    Some(parent) => *parent,
-                    None => vault.group(*id).ok()?.parent,
-                };
-                let inside = std::iter::successors(Some(parent), above)
-                    .take(deepest)
-                    .any(|id| id == old);
+                let inside = logins
+                    .outwards(Some(parent))
+                    .iter()
+                    .any(|(id, _)| *id == old);
                 let parent = if unplaced(old, was.parent) && !inside {
                     Some(parent)
                 } else {
                     was.parent
                 };
-                placed.insert(old, parent);
-                let filled = Group {
+                let mut filled = Group {
                     parent,
-                    settings: fill(&was.settings, settings),
                     imported: whole(&was.imported),
                     ..was.clone()
                 };
+                logins.now.insert(old, filled.clone());
+                let chosen = logins.chosen(Some(old), &keys);
+                if lacks_keys(&was.settings) && !chosen.any() {
+                    settings.identity_files = keys.files(&g.keys, &g.name);
+                }
+                filled.settings = fill(&was.settings, settings, chosen);
+                logins.now.insert(old, filled.clone());
                 changes.push((old, item.rev, Data::Group(filled)));
             }
             continue;
         }
-        settings.identity_files = keys.files(&g.keys, &g.name);
+        settings.identity_files = if logins.chosen(Some(parent), &keys).any() {
+            keys.of(&g.keys)
+        } else {
+            keys.files(&g.keys, &g.name)
+        };
         let id = ItemId::new();
         group_ids.insert(&g.id, id);
-        placed.insert(id, Some(parent));
-        items.push((
-            id,
-            Data::Group(Group {
-                name: g.name.clone(),
-                parent: Some(parent),
-                settings,
-                imported: imported_as(&g.id, g.incomplete, g.unplaced),
-                ..Group::default()
-            }),
-        ));
+        let new = Group {
+            name: g.name.clone(),
+            parent: Some(parent),
+            settings,
+            imported: imported_as(&g.id, g.incomplete, g.unplaced),
+            ..Group::default()
+        };
+        logins.groups.insert(id, g);
+        logins.now.insert(id, new.clone());
+        items.push((id, Data::Group(new)));
         report.groups += 1;
     }
 
@@ -1069,10 +1097,34 @@ pub fn apply(
             report.skipped += 1;
             continue;
         }
+        let mut group = h
+            .group
+            .as_deref()
+            .and_then(|g| group_ids.get(g).copied())
+            .or(Some(top));
         let mut settings = h.settings.clone();
-        if old.is_none_or(|(_, _, was)| lacks_keys(&was.settings)) {
-            settings.identity_files = keys.files(&h.keys, &h.label);
-        }
+        let chosen = match old {
+            Some((old, _, was)) => {
+                if !unplaced(*old, was.group) {
+                    group = was.group;
+                }
+                let chosen = logins.chosen_over(was, group, &keys);
+                if lacks_keys(&was.settings) && !chosen.any() {
+                    settings.identity_files = keys.files(&h.keys, &h.label);
+                }
+                chosen
+            }
+            // As the program has it, whatever its group says.
+            None => {
+                let chosen = logins.chosen(group, &keys);
+                settings.identity_files = if chosen.any() {
+                    keys.of(&h.keys)
+                } else {
+                    keys.files(&h.keys, &h.label)
+                };
+                chosen
+            }
+        };
         settings.identity = use_identity(&h.identity);
         if !h.jumps.is_empty() && !matches!(settings.route, Some(Route::Command(_))) {
             settings.route = Some(Route::Jump(
@@ -1100,24 +1152,15 @@ pub fn apply(
                     .collect(),
             ));
         }
-        let group = h
-            .group
-            .as_deref()
-            .and_then(|g| group_ids.get(g).copied())
-            .unwrap_or(top);
         if let Some((old, rev, was)) = old {
             let filled = Host {
-                group: if unplaced(*old, was.group) {
-                    Some(group)
-                } else {
-                    was.group
-                },
+                group,
                 tags: if was.tags.is_empty() {
                     h.tags.clone()
                 } else {
                     was.tags.clone()
                 },
-                settings: fill(&was.settings, settings),
+                settings: fill(&was.settings, settings, chosen),
                 notes: was.notes.clone().or_else(|| h.notes.clone()),
                 imported: whole(&was.imported),
                 ..(*was).clone()
@@ -1131,7 +1174,7 @@ pub fn apply(
             Data::Host(Host {
                 label: h.label.clone(),
                 address: h.address.clone(),
-                group: Some(group),
+                group,
                 tags: h.tags.clone(),
                 settings,
                 notes: h.notes.clone(),
@@ -1143,14 +1186,15 @@ pub fn apply(
     }
 
     // What was here already and uses a key tried now: one that came
-    // without it has it from here on.
+    // without it has it from here on, unless the user has given it another
+    // login since, there or in a group it is in. Groups go from the outside
+    // in and before the hosts, which may get it from them.
     let identities = b
         .identities
         .iter()
         .filter_map(|i| Some((have.identity(&i.id)?, &i.keys, &i.label)));
-    let groups = b
-        .groups
-        .iter()
+    let groups = ordered_groups(&b.groups)
+        .into_iter()
         .filter_map(|g| Some((have.group(&g.id)?, &g.keys, &g.name)));
     let hosts = b
         .hosts
@@ -1176,28 +1220,44 @@ pub fn apply(
         let Some((rev, mut data)) = now else {
             continue;
         };
+        let (group, covers) = match &data {
+            Data::Host(h) => (h.group, false),
+            Data::Group(g) => (g.parent, false),
+            _ => (None, logins.covers(old, &keys)),
+        };
+        let chosen = logins.chosen(group, &keys).any();
         let Some(settings) = settings_of(&mut data) else {
             continue;
         };
         let before = settings.identity_files.clone();
         if lacks_keys(settings) {
+            let has_it = keys.of(uses).is_some_and(|f| logins.gives(group, &f));
+            if chosen || covers || has_it {
+                continue;
+            }
             settings.identity_files = keys.files(uses, label);
         } else if let Some(paths) = &mut settings.identity_files {
+            let mut lost = Vec::new();
             for (id, (path, taken)) in uses_tried {
-                if !paths.iter().any(|p| p == path) {
-                    continue;
-                }
-                keys.used(id, label);
-                if taken {
+                if taken && paths.iter().any(|p| p == path) {
                     paths.retain(|p| p != path);
+                    lost.push(id);
                 }
             }
             if paths.is_empty() {
                 settings.identity_files = None;
             }
+            if !chosen || settings.identity_files.is_some() {
+                for id in lost {
+                    keys.used(id, label);
+                }
+            }
         }
         if settings.identity_files == before {
             continue;
+        }
+        if let Data::Group(g) = &data {
+            logins.now.insert(old, g.clone());
         }
         match queued {
             Some(n) => changes[n].2 = data,
@@ -1293,6 +1353,9 @@ pub fn apply(
 struct Keys<'a> {
     /// Where the ones in `~/.ssh` are.
     paths: HashMap<&'a str, String>,
+    /// Where one that is not there would be saved, and was if it has been
+    /// deleted since.
+    names: HashMap<&'a str, &'a str>,
     /// Who uses each, by label.
     users: HashMap<String, Vec<String>>,
 }
@@ -1303,19 +1366,39 @@ impl Keys<'_> {
         users.push(label.to_owned());
     }
 
-    /// The files of `keys`, which `label` uses.
+    /// The files of `keys`.
+    fn of(&self, keys: &[KeyRef]) -> Option<Vec<String>> {
+        let files: Vec<String> = keys
+            .iter()
+            .filter_map(|k| match k {
+                KeyRef::Path(p) => Some(p.clone()),
+                KeyRef::Stored(id) => self.paths.get(id.as_str()).cloned(),
+            })
+            .collect();
+        (!files.is_empty()).then_some(files)
+    }
+
+    /// The files of `keys` for `label`, which is told of if one is missing.
     fn files(&mut self, keys: &[KeyRef], label: &str) -> Option<Vec<String>> {
-        let mut out = Vec::new();
         for k in keys {
-            match k {
-                KeyRef::Path(p) => out.push(p.clone()),
-                KeyRef::Stored(id) => {
-                    self.used(id, label);
-                    out.extend(self.paths.get(id.as_str()).cloned());
-                }
+            if let KeyRef::Stored(id) = k {
+                self.used(id, label);
             }
         }
-        (!out.is_empty()).then_some(out)
+        self.of(keys)
+    }
+
+    /// Whether `files` are what an import leaves for `keys`, and not some
+    /// the user has chosen.
+    fn are(&self, files: &[String], keys: &[KeyRef]) -> bool {
+        let is = |file: &String, key: &KeyRef| match key {
+            KeyRef::Path(p) => p == file,
+            KeyRef::Stored(id) => {
+                self.paths.get(id.as_str()) == Some(file)
+                    || self.names.get(id.as_str()) == Some(&file.as_str())
+            }
+        };
+        !files.is_empty() && files.iter().all(|f| keys.iter().any(|k| is(f, k)))
     }
 
     /// Who is left without one.
@@ -1326,6 +1409,134 @@ impl Keys<'_> {
             .filter(|(id, _)| !self.paths.contains_key(id.as_str()));
         let labels: BTreeSet<String> = gone.flat_map(|(_, labels)| labels).collect();
         labels.into_iter().collect()
+    }
+}
+
+/// What the groups say of how to log in to what is in them, as they are to
+/// be. In the program, a host's own key goes over what its group had
+/// there, and so it does here; what the user has chosen since for the
+/// whole group is another matter, and an import leaves it in use.
+struct Logins<'a> {
+    vault: &'a Vault,
+    /// The groups that come or change now.
+    now: HashMap<ItemId, Group>,
+    /// What the program has for each.
+    groups: HashMap<ItemId, &'a bundle::Group>,
+    identities: HashMap<ItemId, &'a bundle::Identity>,
+}
+
+/// What the user has chosen, in the groups something is in, to log in to it.
+#[derive(Clone, Copy, Default)]
+struct Chosen {
+    identity: bool,
+    files: bool,
+}
+
+impl Chosen {
+    fn any(self) -> bool {
+        self.identity || self.files
+    }
+}
+
+impl Logins<'_> {
+    /// `group` and those it is in, from the inside out.
+    fn outwards(&self, group: Option<ItemId>) -> Vec<(ItemId, &Group)> {
+        let mut chain: Vec<(ItemId, &Group)> = Vec::new();
+        let mut next = group;
+        while let Some(id) = next
+            && !chain.iter().any(|(seen, _)| *seen == id)
+            && let Some(g) = self.now.get(&id).or_else(|| self.vault.group(id).ok())
+        {
+            chain.push((id, g));
+            next = g.parent;
+        }
+        chain
+    }
+
+    /// What is chosen for what is in `group`, there or further out: as the
+    /// vault resolves it, the nearest identity, whose key files go over
+    /// those of the groups.
+    fn chosen(&self, group: Option<ItemId>, keys: &Keys) -> Chosen {
+        let chain = self.outwards(group);
+        let identity = chain
+            .iter()
+            .find_map(|(g, was)| Some((*g, was.settings.identity?)));
+        if let Some((group, UseIdentity::Id(id))) = identity {
+            let theirs = self.groups.get(&group).and_then(|g| g.identity.as_deref());
+            let read = self
+                .identities
+                .get(&id)
+                .filter(|i| theirs == Some(i.id.as_str()));
+            match (self.vault.identity(id), read) {
+                (Ok(i), Some(read)) => {
+                    if let Some(files) = &i.settings.identity_files {
+                        return Chosen {
+                            identity: false,
+                            files: !keys.are(files, &read.keys),
+                        };
+                    }
+                }
+                // One that comes now, or that was deleted, which is none.
+                (Err(openward_vault::Error::NotFound(_)), _) => {}
+                _ => {
+                    return Chosen {
+                        identity: true,
+                        files: false,
+                    };
+                }
+            }
+        }
+        Chosen {
+            identity: false,
+            files: self.files_chosen(&chain, keys),
+        }
+    }
+
+    /// The same for a host that is here, going into `group`: its own key
+    /// files, if it has some, already go over the group's.
+    fn chosen_over(&self, was: &Host, group: Option<ItemId>, keys: &Keys) -> Chosen {
+        let mut chosen = self.chosen(group, keys);
+        chosen.files &= was.settings.identity_files.is_none();
+        chosen
+    }
+
+    /// Whether the key files these groups give are the user's.
+    fn files_chosen(&self, chain: &[(ItemId, &Group)], keys: &Keys) -> bool {
+        chain
+            .iter()
+            .find_map(|(id, g)| Some((id, g.settings.identity_files.as_ref()?)))
+            .is_some_and(|(id, files)| {
+                !self
+                    .groups
+                    .get(id)
+                    .is_some_and(|g| keys.are(files, &g.keys))
+            })
+    }
+
+    /// Whether a key for `identity` would go over files the user chose in a
+    /// group: some host that logs in with it gets them from there.
+    fn covers(&self, identity: ItemId, keys: &Keys) -> bool {
+        self.vault.hosts().iter().any(|(_, h)| {
+            if h.settings.identity_files.is_some() {
+                return false;
+            }
+            let chain = self.outwards(h.group);
+            let uses = h
+                .settings
+                .identity
+                .or_else(|| chain.iter().find_map(|(_, g)| g.settings.identity));
+            uses == Some(UseIdentity::Id(identity)) && self.files_chosen(&chain, keys)
+        })
+    }
+
+    /// Whether what is in `group` logs in with just `files` already.
+    fn gives(&self, group: Option<ItemId>, files: &[String]) -> bool {
+        let chain = self.outwards(group);
+        let identity = chain.iter().find_map(|(_, g)| g.settings.identity);
+        let theirs = chain
+            .iter()
+            .find_map(|(_, g)| g.settings.identity_files.as_deref());
+        matches!(identity, None | Some(UseIdentity::None)) && theirs == Some(files)
     }
 }
 
@@ -1340,12 +1551,17 @@ fn settings_of(data: &mut Data) -> Option<&mut Settings> {
 }
 
 /// What a whole read says, under what there is: it fills in what is
-/// missing, and whatever the user has set since stays.
-fn fill(was: &Settings, mut read: Settings) -> Settings {
+/// missing, and whatever the user has set since stays, in the groups it is
+/// in too.
+fn fill(was: &Settings, mut read: Settings, chosen: Chosen) -> Settings {
     // Who has chosen an identity has chosen its user and its keys, which a
     // host's own would go over; and no proxy goes with a command.
-    if was.identity.is_some() {
+    let identity = was.identity.is_some() || chosen.identity;
+    if identity {
         read.user = None;
+    }
+    if identity || chosen.files {
+        read.identity = None;
         read.identity_files = None;
     }
     if matches!(was.route, Some(Route::Command(_))) {
@@ -1356,7 +1572,8 @@ fn fill(was: &Settings, mut read: Settings) -> Settings {
     read
 }
 
-/// Whether [`fill`] would take the keys that were read.
+/// Whether [`fill`] would take the keys that were read, if no others are
+/// chosen in its groups.
 fn lacks_keys(was: &Settings) -> bool {
     was.identity.is_none() && was.identity_files.is_none()
 }
@@ -2901,6 +3118,44 @@ mod tests {
         ]
     }
 
+    /// How a host logs in, its groups counted: the identity and the files.
+    fn login(vault: &Vault, label: &str) -> (Option<ItemId>, Option<Vec<String>>) {
+        let hosts = vault.hosts();
+        let (id, _) = hosts.iter().find(|(_, h)| h.label == label).unwrap();
+        let e = vault.effective(*id).unwrap();
+        (e.identity, e.settings.identity_files)
+    }
+
+    fn group_named(vault: &Vault, name: &str) -> (ItemId, Group) {
+        let groups = vault.groups();
+        let (id, g) = groups.iter().find(|(_, g)| g.name == name).unwrap();
+        (*id, (*g).clone())
+    }
+
+    /// The user sets how to log in to everything in a group: with an
+    /// identity of theirs, or with a key file.
+    fn log_in_with(vault: &mut Vault, group: &str, an_identity: bool) {
+        let files = Some(vec!["~/.ssh/mine".to_owned()]);
+        let (id, mut g) = group_named(vault, group);
+        if an_identity {
+            let mine = Identity {
+                label: "mine".into(),
+                settings: Settings {
+                    user: Some("ana".into()),
+                    identity_files: files,
+                    ..Settings::default()
+                },
+                ..Identity::default()
+            };
+            let mine = vault.create(Data::Identity(mine)).unwrap();
+            g.settings.identity = Some(UseIdentity::Id(mine));
+        } else {
+            g.settings.identity_files = files;
+        }
+        let rev = vault.get(id).unwrap().rev;
+        vault.update(id, rev, Data::Group(g)).unwrap();
+    }
+
     /// Someone who did not save a key, sees who was left without it and
     /// comes back only for the key.
     #[test]
@@ -2946,6 +3201,148 @@ mod tests {
     /// One that cannot be saved on its own is told too, and what had been
     /// left pointing to where it was to go does not keep somebody else's
     /// file.
+    #[test]
+    fn a_key_saved_later_does_not_go_over_the_login_of_a_group() {
+        let mut b = bundle();
+        b.groups[0].identity = None;
+        b.groups[1].keys = b.hosts[0].keys.clone();
+        b.hosts[0].group = Some("g2".into());
+        for group in ["Web", "Producción", "Termius"] {
+            for (an_identity, placed) in
+                [(true, true), (true, false), (false, true), (false, false)]
+            {
+                let dir = tempfile::tempdir().unwrap();
+                let local = local(dir.path());
+                let read = read(Program::Termius, b.clone(), &local);
+                let mut vault = Vault::open_in_memory().unwrap();
+                let r = apply(&mut vault, &local, &read, &only("h1")).unwrap();
+                assert_eq!(r.without_key, ["Web", "bastion"]);
+                log_in_with(&mut vault, group, an_identity);
+                let before = (
+                    named(&vault, "bastion"),
+                    group_named(&vault, "Web"),
+                    login(&vault, "bastion"),
+                );
+                assert_eq!(before.2.0.is_some(), an_identity);
+                assert_eq!(before.2.1, Some(vec!["~/.ssh/mine".to_owned()]));
+
+                if !placed {
+                    fs::create_dir_all(&local.ssh_dir).unwrap();
+                    fs::write(local.ssh_dir.join("termius-ci-runner"), "theirs").unwrap();
+                }
+                let r = apply(&mut vault, &local, &read, &only_key()).unwrap();
+                assert_eq!(r.saved_keys.len(), usize::from(placed));
+                assert!(r.without_key.is_empty(), "{group}: {:?}", r.without_key);
+                let after = (
+                    named(&vault, "bastion"),
+                    group_named(&vault, "Web"),
+                    login(&vault, "bastion"),
+                );
+                assert_eq!(after, before, "{group}");
+            }
+        }
+    }
+
+    /// An identity's key files go over a group's, wherever each was set.
+    #[test]
+    fn a_key_saved_later_for_an_identity_does_not_go_over_a_groups_files() {
+        for group in ["Web", "Producción", "Termius"] {
+            let dir = tempfile::tempdir().unwrap();
+            let local = local(dir.path());
+            let read = read(Program::Termius, bundle(), &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            apply(&mut vault, &local, &read, &only("h2")).unwrap();
+            log_in_with(&mut vault, group, false);
+            let before = login(&vault, "web-1");
+            assert!(before.0.is_some());
+            assert_eq!(before.1, Some(vec!["~/.ssh/mine".to_owned()]));
+            let choice = Choice {
+                save_keys: vec!["k1".into()],
+                ..Choice::default()
+            };
+            let r = apply(&mut vault, &local, &read, &choice).unwrap();
+            assert_eq!(r.saved_keys.len(), 1);
+            assert_eq!(login(&vault, "web-1"), before, "{group}");
+        }
+    }
+
+    #[test]
+    fn a_key_given_to_a_group_is_inherited() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut b = bundle();
+        let uses = b.hosts[0].keys.clone();
+        b.hosts[0].group = Some("g2".into());
+        for g in &mut b.groups {
+            g.identity = None;
+            g.keys = uses.clone();
+        }
+        // The inner one first, as a program may have them.
+        b.groups.reverse();
+        let read = read(Program::Termius, b, &local);
+        let mut vault = Vault::open_in_memory().unwrap();
+        let r = apply(&mut vault, &local, &read, &only("h1")).unwrap();
+        assert_eq!(r.without_key, ["Producción", "Web", "bastion"]);
+        let r = apply(&mut vault, &local, &read, &only_key()).unwrap();
+        assert!(r.without_key.is_empty());
+        let path = Some(vec!["~/.ssh/termius-ci-runner".to_owned()]);
+        let (_, outer) = group_named(&vault, "Producción");
+        assert_eq!(outer.settings.identity_files, path);
+        let (_, inner) = group_named(&vault, "Web");
+        assert_eq!(inner.settings.identity_files, None);
+        assert_eq!(named(&vault, "bastion").settings.identity_files, None);
+        assert_eq!(login(&vault, "bastion"), (None, path));
+    }
+
+    /// What the import itself put in the group is not the user's choice: in
+    /// the program the host's key goes over it.
+    #[test]
+    fn a_key_saved_later_goes_over_what_its_group_had_in_the_program() {
+        for by_identity in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let local = local(dir.path());
+            let mut b = bundle();
+            if !by_identity {
+                b.groups[0].identity = None;
+                b.groups[0].keys = b.identities[0].keys.clone();
+            }
+            b.hosts[0].group = Some("g2".into());
+            let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            let first = Choice {
+                save_keys: vec!["k1".into()],
+                ..only("h1")
+            };
+            let r = apply(&mut vault, &local, &of(&b), &first).unwrap();
+            assert_eq!(r.without_key, ["bastion"]);
+            let (identity, files) = login(&vault, "bastion");
+            assert_eq!(identity.is_some(), by_identity);
+            assert_eq!(files, Some(vec!["~/.ssh/termius-deploy".to_owned()]));
+
+            apply(&mut vault, &local, &of(&b), &only_key()).unwrap();
+            let own = Some(vec!["~/.ssh/termius-ci-runner".to_owned()]);
+            assert_eq!(named(&vault, "bastion").settings.identity_files, own);
+            assert_eq!(login(&vault, "bastion"), (identity, own));
+        }
+    }
+
+    #[test]
+    fn a_new_host_that_logs_in_as_its_group_does_is_not_without_a_key() {
+        for an_identity in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let local = local(dir.path());
+            let mut b = bundle();
+            b.hosts[1].jumps = Vec::new();
+            let read = read(Program::Termius, b, &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            apply(&mut vault, &local, &read, &only("h2")).unwrap();
+            log_in_with(&mut vault, "Termius", an_identity);
+            let r = apply(&mut vault, &local, &read, &only("h1")).unwrap();
+            assert_eq!(r.hosts, 1);
+            assert!(r.without_key.is_empty(), "{:?}", r.without_key);
+        }
+    }
+
     #[test]
     fn a_key_alone_that_cannot_be_placed_is_told() {
         let dir = tempfile::tempdir().unwrap();
@@ -3200,6 +3597,46 @@ mod tests {
         assert_eq!(web.settings.port, Some(2222));
         assert_eq!(web.settings.identity, Some(UseIdentity::Id(mine)));
         assert_eq!(web.settings.user, None);
+    }
+
+    /// Nor what is set for the whole group: in the host, or in the group
+    /// when that is what is completed.
+    #[test]
+    fn completing_leaves_the_login_of_a_group_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        for (of_the_group, group, an_identity) in [
+            (false, "Producción", true),
+            (false, "Producción", false),
+            (false, "Termius", true),
+            (false, "Termius", false),
+            (true, "Producción", true),
+            (true, "Producción", false),
+            (true, "Termius", true),
+            (true, "Termius", false),
+        ] {
+            let (half, mut whole) = half_and_whole();
+            if of_the_group {
+                whole.groups[0].identity = whole.hosts[0].identity.take();
+            }
+            let of = |b: &Bundle| read(Program::Termius, b.clone(), &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            apply(&mut vault, &local, &of(&half), &only("h1")).unwrap();
+            log_in_with(&mut vault, group, an_identity);
+            let before = login(&vault, "web");
+            assert_eq!(before.1, Some(vec!["~/.ssh/mine".to_owned()]));
+
+            let r = apply(&mut vault, &local, &of(&whole), &only("h1")).unwrap();
+            assert_eq!((r.completed, r.identities), (1, 0));
+            assert_eq!(login(&vault, "web"), before, "{group}");
+            let web = named(&vault, "web");
+            assert_eq!(web.settings.port, Some(2222));
+            // An identity says the user too; a file does not.
+            let user = (!an_identity).then(|| "deploy".to_owned());
+            assert_eq!(web.settings.user, user);
+            let (_, prod) = group_named(&vault, "Producción");
+            assert_eq!(prod.settings.keepalive_secs, Some(30));
+        }
     }
 
     /// One whose group was lost is at the top; completing it puts it where
