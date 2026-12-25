@@ -52,6 +52,10 @@ pub enum Error {
     /// copied into: never followed (SF-5).
     #[error("{0}: a link that leads outside the folder")]
     Outside(String),
+    /// A link to a folder inside a folder being copied: not followed, as it
+    /// could go round for ever or copy the same twice.
+    #[error("{0}: a link to a folder, which is not followed")]
+    FolderLink(String),
     /// A device, a socket or a pipe where a file was expected.
     #[error("{0}: not a regular file")]
     Special(String),
@@ -115,6 +119,7 @@ impl Error {
             | Self::Denied(_)
             | Self::Broken(_)
             | Self::Outside(_)
+            | Self::FolderLink(_)
             | Self::Special(_)
             | Self::BadName(_) => true,
             Self::Exists(_)
@@ -137,6 +142,7 @@ impl Error {
             | Self::Changed(p)
             | Self::Broken(p)
             | Self::Outside(p)
+            | Self::FolderLink(p)
             | Self::Special(p)
             | Self::BadName(p)
             | Self::Full(p)

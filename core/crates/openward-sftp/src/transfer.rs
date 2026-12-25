@@ -27,7 +27,8 @@
 //! What is wrong with one thing of a folder (a link to nothing or out of
 //! the folder, something unreadable, a name the other side does not take)
 //! does not stop the rest: it is left out, and the job ends done, saying
-//! which and why ([`JobView::uncopied`]). What is wrong with the job (the
+//! which and why ([`JobView::uncopied`]). So are a link to another folder,
+//! which is not followed, and what is no file: a device, a pipe. What is wrong with the job (the
 //! connection, the disk, the folder chosen to copy into) fails it, and so
 //! does anything wrong with the very file or folder it was asked to copy.
 //! A link is never followed out of the folder being copied (SF-5).
@@ -242,9 +243,9 @@ pub struct JobView {
     pub files_done: u32,
     /// Left as they were because of the conflict choice.
     pub skipped: u32,
-    /// What of the folder could not be copied, and was left out: a link to
-    /// nothing or out of the folder, something unreadable, a name the other
-    /// side does not take. A folder counts once, with all it holds.
+    /// What of the folder was not copied: a link to nothing, to a folder or
+    /// out of the one copied, a device, something unreadable, a name the
+    /// other side does not take. A folder counts once, with all it holds.
     pub uncopied: u32,
     /// Which, and why: the first [`UNCOPIED_SHOWN`].
     pub uncopied_why: Vec<Error>,

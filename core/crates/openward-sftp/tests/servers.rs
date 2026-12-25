@@ -880,7 +880,10 @@ async fn walks_a_folder_several_listings_at_once() {
              && printf z > t/d/z && ln -s a t/dirlink && ln -s a/one t/filelink",
         )
         .await;
-        let walked = s.remote.walk(&join(&s.dir, "t")).await.unwrap().found;
+        let walked = s.remote.walk(&join(&s.dir, "t")).await.unwrap();
+        let dirlink = Error::FolderLink(join(&s.dir, "t/dirlink"));
+        assert_eq!(walked.left_out, [dirlink], "port {port}");
+        let walked = walked.found;
         let rels: Vec<&str> = walked.iter().map(|(rel, _)| rel.as_str()).collect();
         // Folders before what they hold, in the order of one listing after
         // another; the link to a folder is not followed.
@@ -1518,6 +1521,7 @@ fn left_out(view: &openward_sftp::JobView, root: &str) -> Vec<String> {
             let (why, path) = match e {
                 Error::Broken(p) => ("broken", p),
                 Error::Outside(p) => ("outside", p),
+                Error::FolderLink(p) => ("folder", p),
                 Error::Special(p) => ("special", p),
                 Error::BadName(p) => ("name", p),
                 Error::Denied(p) => ("denied", p),
@@ -1554,6 +1558,7 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
         std::fs::write(tree.join(&long), b"long").unwrap();
         symlink("missing", tree.join("broken")).unwrap();
         symlink("sub/ok", tree.join("inside")).unwrap();
+        symlink("sub", tree.join("tosub")).unwrap();
         let fifo = std::process::Command::new("mkfifo")
             .arg(tree.join("pipe"))
             .status();
@@ -1581,11 +1586,13 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
                 "broken broken",
                 "denied denied",
                 "denied shut",
+                "folder tosub",
+                "special pipe",
                 "special topipe"
             ],
             "port {port}"
         );
-        assert_eq!((up.uncopied, up.files_done, up.skipped), (4, 4, 0));
+        assert_eq!((up.uncopied, up.files_done, up.skipped), (6, 4, 0));
         // The bytes of the four, not of what was left out.
         assert_eq!((up.done, up.total), (12, 12), "port {port}");
         for (rel, data) in [
@@ -1605,6 +1612,7 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
             "mkdir -p far/sub far/shut && printf ok > far/sub/ok && printf last > far/last \
              && printf no > far/denied && printf no > far/shut/in && printf long > far/{long} \
              && ln -s missing far/broken && ln -s sub/ok far/inside && ln -s /dev/null far/dev \
+             && ln -s sub far/tosub \
              && mkfifo far/pipe && ln -s pipe far/topipe && chmod 000 far/shut far/denied"
         ))
         .await;
@@ -1625,12 +1633,14 @@ async fn a_folder_leaves_out_what_cannot_be_copied_and_names_it() {
                 "broken broken",
                 "denied denied",
                 "denied shut",
+                "folder tosub",
                 "special dev",
+                "special pipe",
                 "special topipe"
             ],
             "port {port}"
         );
-        assert_eq!((down.uncopied, down.files_done), (5, 4));
+        assert_eq!((down.uncopied, down.files_done), (7, 4));
         assert_eq!((down.done, down.total), (12, 12), "port {port}");
         let got = back.path().join("far");
         assert_eq!(std::fs::read(got.join("sub/ok")).unwrap(), b"ok");

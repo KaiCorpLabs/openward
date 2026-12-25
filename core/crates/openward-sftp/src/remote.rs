@@ -594,12 +594,11 @@ impl Remote {
     }
 
     /// Everything under `dir`, depth first: (path relative to `dir`, entry),
-    /// directories before what they hold. Links to directories are not
-    /// followed (they could loop); links to files count as the file.
+    /// directories before what they hold. Links to files count as the file.
     /// [`DIRS_AT_ONCE`] directories are listed at once, and the order is
-    /// that of listing them one after another. A folder that cannot be read
-    /// and a link to nothing are left out, and said; `dir` itself has to be
-    /// readable.
+    /// that of listing them one after another. A folder that cannot be read,
+    /// a device and a link to nothing or to a folder (it could loop) are left
+    /// out, and said; `dir` itself has to be readable.
     pub async fn walk(&self, dir: &str) -> Result<Walked> {
         // What each directory holds, by its path relative to `dir`; of one
         // that cannot be read, nothing.
@@ -661,7 +660,8 @@ impl Remote {
                     }
                     Kind::File => out.push((r, e)),
                     Kind::Link if !e.link_dir => out.push((r, e)),
-                    _ => {}
+                    Kind::Link => left_out.push(Error::FolderLink(join(dir, &r))),
+                    Kind::Other => left_out.push(Error::Special(join(dir, &r))),
                 }
             }
         }

@@ -265,9 +265,10 @@ impl LocalRoot {
     }
 
     /// Everything under the selected directory, directories before what they
-    /// hold. What cannot be copied (a folder that cannot be read, a link to
-    /// nothing or out of the selection, a name that is not text) is left out,
-    /// and said; the selection itself has to be readable.
+    /// hold. What is not copied (a folder that cannot be read, a link to a
+    /// folder, to nothing or out of the selection, a device, a name that is
+    /// not text) is left out, and said; the selection itself has to be
+    /// readable.
     pub(crate) fn walk(&self) -> Result<LocalWalk> {
         let dir = self.directory()?;
         let mut out: Vec<Option<(PathBuf, Entry)>> = Vec::new();
@@ -316,7 +317,7 @@ impl LocalRoot {
                     // directory: ../ links within the selection remain useful.
                     match dir.metadata(&r).map_err(|e| self.error(&r, e)) {
                         Ok(to) if to.is_file() => out.push(Some((r, entry(text.into(), &to)))),
-                        Ok(to) if to.is_dir() => {}
+                        Ok(to) if to.is_dir() => left_out.push(Error::FolderLink(shown())),
                         Ok(_) => left_out.push(Error::Special(shown())),
                         Err(e @ (Error::Outside(_) | Error::Denied(_))) => left_out.push(e),
                         // Not there, or going round in circles.
@@ -327,6 +328,8 @@ impl LocalRoot {
                     out.push(Some((r, entry(text.into(), &meta))));
                 } else if meta.is_file() {
                     out.push(Some((r, entry(text.into(), &meta))));
+                } else {
+                    left_out.push(Error::Special(shown()));
                 }
             }
         }
@@ -744,6 +747,32 @@ mod tests {
         let mut text = String::new();
         file.read_to_string(&mut text).unwrap();
         assert_eq!(text, "not selected");
+    }
+
+    /// Nothing of a folder is passed over in silence.
+    #[cfg(unix)]
+    #[test]
+    fn walk_names_folder_links_and_special_files() {
+        let selected = tempfile::tempdir().unwrap();
+        let at = |rel: &str| selected.path().join(rel);
+        std::fs::create_dir(at("folder")).unwrap();
+        std::fs::write(at("folder/file"), b"file").unwrap();
+        std::os::unix::fs::symlink("folder", at("link")).unwrap();
+        let fifo = std::process::Command::new("mkfifo")
+            .arg(at("pipe"))
+            .status();
+        assert!(fifo.unwrap().success());
+        let walked = LocalRoot::source(selected.path()).unwrap().walk().unwrap();
+        let rels: Vec<_> = walked.found.iter().map(|(p, _)| p.as_path()).collect();
+        assert_eq!(rels, [Path::new("folder"), Path::new("folder/file")]);
+        let shown = |rel| at(rel).display().to_string();
+        assert_eq!(
+            walked.left_out,
+            [
+                Error::FolderLink(shown("link")),
+                Error::Special(shown("pipe"))
+            ]
+        );
     }
 
     #[cfg(unix)]
