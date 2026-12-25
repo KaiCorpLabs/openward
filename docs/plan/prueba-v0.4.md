@@ -20,6 +20,75 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 3. Preparar un host de pruebas. Anotar recuentos y contenido de hosts, grupos,
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
 
+## Lo nuevo de Q3 (sin publicar)
+
+Con el perfil de prueba, y con carpetas y servidores de prueba.
+
+**Copiar**
+
+- Una carpeta a un USB en FAT o exFAT y de vuelta: termina, y la cola dice que los
+  permisos no se han conservado.
+- Llenar un disco pequeño con una bajada: el error dice que está lleno y su ruta.
+- Cortar la red en una copia grande y recuperarla con la pestaña abierta: sigue sola
+  y el archivo final es idéntico. Repetirlo cerrando la pestaña (sigue al abrir el
+  host en SFTP) y con el vault bloqueado (sigue al desbloquear).
+- Cortar la red, **Pausar** o **Pausar todo**, y recuperarla: sigue en pausa hasta
+  **Reanudar**.
+- Cortar la red, cambiar la dirección o el usuario del host y reconectar la pestaña:
+  la copia no sigue en el servidor nuevo, y el panel se vacía y empieza en su carpeta
+  de inicio. Con la pregunta de **Eliminar** abierta desde antes, aceptar no borra nada
+  y lo dice.
+- Cortar la red, **Reintentar ahora**, pedir eliminar un archivo mientras conecta y
+  aceptar cuando haya vuelto: se elimina.
+- Copiar una carpeta grande, cambiar un archivo mientras tanto y copiarla otra vez:
+  queda la versión nueva.
+- Dos archivos distintos con el mismo nombre a una carpeta, a la vez y con
+  **Mantener los dos**: están los dos.
+- Descargar a la vez dos archivos distintos con el mismo nombre, de dos carpetas, donde
+  no hay ninguno: queda el primero, y el segundo dice que ya existe.
+- Tres copias grandes a un servidor y una a otro: la del otro no espera.
+- Dejar que falle una copia grande, arrastrar otra vez el mismo archivo, pausarla,
+  **Quitar las fallidas** y reanudar: sigue donde iba.
+- Copiar 40 archivos que ya existen: se llega al último, y **A todos** está a la vista.
+- En Windows, descargar sobre un archivo abierto en otro programa.
+
+**Carpetas y panel**
+
+- Abrir una carpeta remota enorme: usarla mientras llega, pararla y recargar.
+- Eliminar una de miles de archivos y cancelar a medias: el aviso dice cuántos se han
+  eliminado. Cambiar los permisos de otra y pulsar **Cancelar** dos veces: se cierra
+  solo el diálogo.
+- Por una línea lenta, abrir carpetas durante una subida y durante una bajada grandes:
+  la primera tarda 2 o 3 segundos, y las siguientes, uno.
+- Todo el camino sin ratón: escribir una ruta (⌘⇧G o Ctrl+L), copiar, renombrar,
+  eliminar y volver. En Windows, `D:` a secas va a esa unidad.
+- ⌘⇧. y ⌘⌥C con un teclado español. En un Mac con teclado francés, ⌘⇧ y la tecla de
+  `:` abren los atajos, no los archivos ocultos.
+- Con VoiceOver, Narrador u Orca: elegir una fila, moverse con las flechas y abrir una
+  ruta que no existe.
+- «Abrir con…» con un programa que existe y con otro que no, en Mac y en Windows.
+- En un teléfono: la tira de la cola de lado, y los botones de la cola con el texto al
+  150 y al 200 %.
+
+**Importar**
+
+- PuTTY o Tabby: importar, añadir un túnel en el programa y volver a importar. Sale
+  marcado y entra.
+- Soltar la carpeta de Termius: pregunta. **Cancelar** no lee nada; **Continuar** lleva
+  al llavero. En los tres sistemas, con el llavero abierto y cerrado, y en Linux sin
+  `secret-tool`. En Windows, si falla, el aviso nombra el Administrador de credenciales.
+- Un Termius de verdad: ningún host sale «incompleto» sin motivo.
+- Un host con la clave fuera de `~/.ssh` y sin guardar: volver a importar solo la clave
+  y comprobar que la usa. Repetirlo con una identidad puesta antes en su grupo: sigue
+  entrando con ella.
+- `~/.ssh/config` con `ForwardAgent yes`: lo dicen el informe, el editor y los detalles
+  de la conexión, y se puede quitar.
+- Volver a importar un inventario largo que ya estaba casi entero y recorrer la vista
+  previa con Tab, Mayús+Tab y las flechas, también tras **Ver los N** y cerrándola con
+  Esc a medias. Con un lector de pantalla, dice «No afecta a lo marcado».
+- Soltar `~/.putty`, y una carpeta que solo tenga un `desktop.ini`: la segunda no es de
+  ningún programa.
+
 ## Lo nuevo de la beta 6
 
 Con el perfil de prueba, nunca con el único perfil real. Un vault cifrado aquí, o
