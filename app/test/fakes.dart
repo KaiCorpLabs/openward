@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/providers.dart';
 import 'package:openward/core/settings.dart';
+import 'package:openward/sftp/transfers.dart' show TransferViewX;
 import 'package:openward/src/rust/api/app.dart';
 import 'package:openward/src/rust/api/backups.dart';
 import 'package:openward/src/rust/api/local_data.dart';
@@ -331,7 +332,13 @@ class FakeOpenWard extends Fake implements OpenWard {
   void pauseTransfers() => calls.add('pause all');
 
   @override
-  void clearFinishedTransfers() => calls.add('clear finished');
+  void clearFinishedTransfers() {
+    calls.add('clear finished');
+    transferList = [
+      for (final j in transferList)
+        if (!j.finished) j,
+    ];
+  }
 }
 
 /// A container with [app] for the core and its files in a folder of its

@@ -106,6 +106,8 @@ class SlowFiles extends FakeFiles {
 TransferView job({
   TransferState state = TransferState.running,
   TransferDirection direction = TransferDirection.upload,
+  String name = 'build.tar.gz',
+  String dir = '/Users/ana/dist',
   int total = 0,
   int done = 0,
   double rate = 0,
@@ -117,8 +119,8 @@ TransferView job({
 }) => TransferView(
   id: BigInt.one,
   direction: direction,
-  name: 'build.tar.gz',
-  source: '/Users/ana/dist/build.tar.gz',
+  name: name,
+  source: '$dir/$name',
   destDir: '/var/www/app',
   host: 'web-1',
   isDir: false,
@@ -495,6 +497,60 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Y 7 más.'), findsOneWidget);
+    });
+  });
+
+  group('what a name of the server hides is marked', () {
+    const name = 'factura\u202Efdp.exe', shown = 'factura⟨RLO⟩fdp.exe';
+
+    test('in every error of a file, and in where a job goes', () {
+      for (final kind in FileErrorKind.values) {
+        final text = fileErrorText(
+          es,
+          FileError(kind: kind, path: '/srv/$name', message: ''),
+        );
+        expect(text, isNot(contains('\u202E')), reason: kind.name);
+      }
+      expect(
+        fileErrorText(
+          es,
+          const FileError(
+            kind: FileErrorKind.denied,
+            path: '/srv/$name',
+            message: '',
+          ),
+        ),
+        'Sin permiso: /srv/$shown',
+      );
+      expect(
+        jobRoute(es, job(dir: '/Users/ana/$name')),
+        '/Users/ana/$shown → web-1:/var/www/app',
+      );
+    });
+
+    testWidgets('in the queue', (tester) async {
+      final app = FakeOpenWard()
+        ..transferList = [
+          job(
+            state: TransferState.paused,
+            name: name,
+            incomplete: ['/srv/$name'],
+          ),
+        ];
+      final queue = TransferQueue(app)..poke();
+      addTearDown(queue.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: materialTheme(OwThemes.grafito),
+          home: Scaffold(body: QueuePanel(queue: queue)),
+        ),
+      );
+      expect(find.text(shown), findsOneWidget);
+      expect(find.text('A medias en el servidor: /srv/$shown'), findsOneWidget);
+      expect(find.textContaining('\u202E'), findsNothing);
     });
   });
 

@@ -48,41 +48,70 @@ class LocalSideApi extends Fake implements RustLibApi {
       tree[path] ?? const [];
 }
 
-/// The files of a server: their text and when each was last written.
+/// A server in memory: the text of its files, when each was last written,
+/// and the folders, those the files need and those made.
 class FakeServer extends Fake implements SftpBrowser {
   final files = <String, (String, int)>{};
+  final folders = <String>{'/home/demo'};
   int _clock = 1000;
 
   /// Thrown by whatever is asked, while set.
   FileError? down;
 
+  /// Folders that do not let themselves be listed.
+  final denied = <String>{};
+
+  /// Folders whose listing waits.
+  final slow = <String, Completer<void>>{};
+
   /// Done first by the next [stat].
   void Function()? onStat;
+
+  /// What [conflicts] finds there already.
+  List<ConflictView> conflictList = const [];
+
+  /// What was asked for, in order.
+  final removed = <String>[];
+  final renamed = <(String, String)>[];
 
   void write(String path, String text) => files[path] = (text, ++_clock);
   String? text(String path) => files[path]?.$1;
 
+  bool isFolder(String path) =>
+      path == '/' ||
+      [...files.keys, ...folders].any((p) => p.startsWith('$path/')) ||
+      folders.contains(path);
+
+  bool _exists(String path) => files.containsKey(path) || isFolder(path);
+
   FileEntry _entry(String path) {
-    final (text, modified) = files[path]!;
-    return fileEntry(
-      path.split('/').last,
-      size: text.length,
-      modified: modified,
-    );
+    final name = path.split('/').last;
+    final file = files[path];
+    if (file == null) return fileEntry(name, kind: FileKind.dir);
+    return fileEntry(name, size: file.$1.length, modified: file.$2);
   }
+
+  Never _fail(FileErrorKind kind, String path) =>
+      // The core's own error type, which is neither.
+      // ignore: only_throw_errors
+      throw down ?? FileError(kind: kind, path: path, message: '');
 
   @override
   Future<String> home() async => '/home/demo';
 
   @override
   Future<List<FileEntry>> list({required String path}) async {
-    // The core's own error type, which is neither.
-    // ignore: only_throw_errors
-    if (down case final e?) throw e;
-    return [
-      for (final f in files.keys)
-        if (f.substring(0, f.lastIndexOf('/')) == path) _entry(f),
-    ];
+    if (slow[path] case final wait?) await wait.future;
+    if (down != null || denied.contains(path)) {
+      _fail(FileErrorKind.denied, path);
+    }
+    if (!isFolder(path)) _fail(FileErrorKind.notFound, path);
+    final root = path == '/' ? '/' : '$path/';
+    final names = {
+      for (final p in [...folders, ...files.keys])
+        if (p.startsWith(root)) p.substring(root.length).split('/').first,
+    };
+    return [for (final name in names) _entry('$root$name')];
   }
 
   @override
@@ -90,10 +119,42 @@ class FakeServer extends Fake implements SftpBrowser {
     final first = onStat;
     onStat = null;
     first?.call();
-    // The core's own error type, which is neither.
-    // ignore: only_throw_errors
-    if (down case final e?) throw e;
-    return files.containsKey(path) ? _entry(path) : null;
+    if (down != null) _fail(FileErrorKind.lost, path);
+    return _exists(path) ? _entry(path) : null;
+  }
+
+  @override
+  Future<void> mkdir({required String path}) async {
+    if (_exists(path)) _fail(FileErrorKind.exists, path);
+    folders.add(path);
+  }
+
+  @override
+  Future<void> rename({required String from, required String to}) async {
+    renamed.add((from, to));
+    if (!_exists(from)) _fail(FileErrorKind.notFound, from);
+    if (_exists(to)) _fail(FileErrorKind.exists, to);
+    String moved(String p) => '$to${p.substring(from.length)}';
+    bool inside(String p) => p == from || p.startsWith('$from/');
+    for (final p in files.keys.where(inside).toList()) {
+      files[moved(p)] = files.remove(p)!;
+    }
+    for (final p in folders.where(inside).toList()) {
+      folders
+        ..remove(p)
+        ..add(moved(p));
+    }
+  }
+
+  @override
+  Future<void> remove({required List<String> paths}) async {
+    removed.addAll(paths);
+    for (final path in paths) {
+      if (!_exists(path)) _fail(FileErrorKind.notFound, path);
+      bool inside(String p) => p == path || p.startsWith('$path/');
+      files.removeWhere((p, _) => inside(p));
+      folders.removeWhere(inside);
+    }
   }
 
   @override
@@ -101,7 +162,7 @@ class FakeServer extends Fake implements SftpBrowser {
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
-  }) async => const [];
+  }) async => conflictList;
 
   @override
   void close() {}
@@ -118,6 +179,10 @@ class SftpOpenWard extends FakeOpenWard {
 
   /// Done once the next copy is queued.
   void Function()? onTransfer;
+
+  /// How the copies end, with nothing copied; done, unless told.
+  TransferState? ends;
+  int _ids = 0;
   // Ends with the test.
   // ignore: close_sinks
   final sftpEvents = StreamController<SessionEvent>();
@@ -146,13 +211,18 @@ class SftpOpenWard extends FakeOpenWard {
     required ConflictChoice onConflict,
   }) {
     calls.add('${direction.name} $source');
-    final id = BigInt.from(transferList.length + 1);
+    final id = BigInt.from(++_ids);
     final name = source.split(Platform.pathSeparator).last.split('/').last;
     final error = server.down;
-    if (error == null) {
-      direction == TransferDirection.download
-          ? File('$destDir/$name').writeAsStringSync(server.text(source)!)
-          : server.write('$destDir/$name', File(source).readAsStringSync());
+    if (error == null && ends == null) {
+      // [LocalSideApi]'s files are on no disk.
+      if (direction == TransferDirection.upload) {
+        final file = File(source);
+        final text = file.existsSync() ? file.readAsStringSync() : '';
+        server.write('$destDir/$name', text);
+      } else if (Directory(destDir).existsSync()) {
+        File('$destDir/$name').writeAsStringSync(server.text(source)!);
+      }
     }
     transferList = [
       ...transferList,
@@ -173,7 +243,9 @@ class SftpOpenWard extends FakeOpenWard {
         total: 1,
         done: 1,
         rate: 0,
-        state: error == null ? TransferState.done : TransferState.failed,
+        state: error != null
+            ? TransferState.failed
+            : ends ?? TransferState.done,
         error: error,
       ),
     ];
