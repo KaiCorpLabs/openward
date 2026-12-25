@@ -2,6 +2,7 @@
 // over them, keeps for itself.
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
@@ -26,23 +27,6 @@ import 'sftp_fakes.dart';
 /// The system the test runs on, whose shortcuts the panes use too.
 final _here = TargetPlatformVariant.only(
   isApple ? TargetPlatform.macOS : TargetPlatform.linux,
-);
-
-const _lost = FailureView(
-  kind: FailureKind.network,
-  message: 'no answer for 20 s',
-  label: 'web-1',
-  host: 'web-1.example.com',
-  port: 22,
-  user: 'deploy',
-  algorithm: '',
-  fingerprint: '',
-  key: '',
-  methods: [],
-  reason: '',
-  previous: [],
-  seconds: 20,
-  expiredCertificate: '',
 );
 
 void main() {
@@ -1404,7 +1388,7 @@ void main() {
     testWidgets('on another server by the time it is answered, nothing is '
         'copied', (tester) async {
       await asked(tester, theirs: 50);
-      app.sftpEvents.add(sftpMoved);
+      app.moves();
       await tester.pumpAndSettle();
       await tester.tap(go);
       await tester.pumpAndSettle();
@@ -1857,7 +1841,7 @@ void main() {
     c.remote.click('there.txt');
     await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.delete);
-    app.sftpEvents.add(sftpMoved);
+    app.moves();
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
     await tester.pumpAndSettle();
@@ -1869,6 +1853,74 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('what was on view of one server is not deleted on another', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click('there.txt');
+    await tester.pumpAndSettle();
+    // The new one takes its time to say what it has.
+    final wait = app.server.slow['/home/demo'] = Completer();
+    app.moves();
+    await tester.pump();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump(const Duration(milliseconds: 400));
+    final delete = find.widgetWithText(FilledButton, 'Eliminar');
+    if (delete.evaluate().isNotEmpty) await tester.tap(delete);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(app.server.text('/home/demo/there.txt'), 'x');
+    expect(row(Side.remote, 'there.txt'), findsNothing);
+    wait.complete();
+    await tester.pumpAndSettle();
+    expect(row(Side.remote, 'there.txt'), findsOneWidget);
+    expect(c.remote.selected, isEmpty);
+  });
+
+  testWidgets('what one server has is not run from another', (tester) async {
+    await open(tester);
+    app.server.write('/home/demo/setup.jar', 'x');
+    await ready(tester);
+    c.focus(Side.remote);
+    await tester.tap(row(Side.remote, 'setup.jar'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    final run = find.byKey(const ValueKey('sftp.openRuns.run'));
+    expect(run, findsOneWidget);
+    app.moves();
+    await tester.pumpAndSettle();
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    expect(app.calls, isEmpty);
+    expect(c.edits.edits, isEmpty);
+    expect(find.textContaining('con otro servidor'), findsOneWidget);
+  }, skip: Platform.isWindows);
+
+  testWidgets('what is asked while it connects again is done once it has', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click('there.txt');
+    await tester.pumpAndSettle();
+    app.sftpEvents.add(sftpCut);
+    await tester.pump();
+    c.start();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump(const Duration(milliseconds: 400));
+    app.sftpEvents.add(sftpConnected);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+    await tester.pumpAndSettle();
+    expect(app.server.text('/home/demo/there.txt'), isNull);
+    expect(find.textContaining('No se ha hecho nada'), findsNothing);
   });
 
   testWidgets('the queue hears of a cut, and of its end', (tester) async {
@@ -1903,17 +1955,7 @@ void main() {
     expect(c.queue.underway, 0);
     // It is known to be gone a little after the copy says so.
     app.transferList = [copy(TransferState.failed, TransferWait.connection)];
-    app.sftpEvents.add(
-      event(
-        SessionEventKind.reconnecting,
-        reconnecting: ReconnectingView(
-          attempt: 1,
-          delayMs: BigInt.from(1000),
-          reason: _lost,
-          awaitingUnlock: false,
-        ),
-      ),
-    );
+    app.sftpEvents.add(sftpCut);
     await tester.pump();
     await tester.pump();
     expect((c.queue.underway, c.queue.moving), (1, 0));

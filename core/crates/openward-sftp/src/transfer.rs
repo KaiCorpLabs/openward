@@ -3359,8 +3359,18 @@ mod tests {
     /// on last, there stays what was asked for last.
     #[tokio::test]
     async fn what_was_asked_for_last_is_what_stays() {
-        let directions = [Direction::Upload, Direction::Download];
-        for (direction, stopped) in directions.iter().flat_map(|d| [(*d, false), (*d, true)]) {
+        the_last_one_stays(OnConflict::Replace).await;
+    }
+
+    /// Nor was anybody asked about the first one, when nothing had the name
+    /// yet: it is no reason to leave out the second.
+    #[tokio::test]
+    async fn what_an_earlier_copy_put_there_is_not_in_the_way() {
+        the_last_one_stays(OnConflict::Unasked).await;
+    }
+
+    async fn the_last_one_stays(on: OnConflict) {
+        for (direction, stopped) in both_ways() {
             let up = direction == Direction::Upload;
             let dir = tempfile::tempdir().unwrap();
             // The second one takes less.
@@ -3371,6 +3381,7 @@ mod tests {
                 let mut state = fake.state();
                 state.files.insert("/a/x".into(), big);
                 state.files.insert("/b/x".into(), b"last".to_vec());
+                state.dates = [("/a/x".to_owned(), 100), ("/b/x".to_owned(), 200)].into();
                 state.write_takes = Duration::from_millis(10);
                 state.read_takes = Duration::from_millis(10);
             }
@@ -3384,7 +3395,7 @@ mod tests {
                 } else {
                     (["/a/x", "/b/x"][n].to_owned(), to.display().to_string())
                 };
-                let mut request = Request::one(direction, source, dest_dir, OnConflict::Replace);
+                let mut request = Request::one(direction, source, dest_dir, on);
                 // On another channel, it does not wait behind the first.
                 request.interactive = n == 1;
                 t.add(Arc::clone(&link), request)
@@ -3408,6 +3419,178 @@ mod tests {
             assert!(
                 last,
                 "{direction:?}, stopped: {stopped}: the first one is there"
+            );
+        }
+    }
+
+    /// Up and down, and the first of two copies going on or stopped meanwhile.
+    fn both_ways() -> impl Iterator<Item = (Direction, bool)> {
+        [Direction::Upload, Direction::Download]
+            .into_iter()
+            .flat_map(|direction| [(direction, false), (direction, true)])
+    }
+
+    /// What somebody else puts there, over what an earlier copy of the queue
+    /// did, was not asked about: before the second one looks, or while it is
+    /// written.
+    #[tokio::test]
+    async fn what_comes_over_an_earlier_copy_stays() {
+        for meanwhile in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let (paths, _) = files(dir.path(), &["a/x", "b/x"]);
+            let fake = Fake::default();
+            fake.state().write_takes = Duration::from_millis(5);
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let add = |n: usize| {
+                let request = upload(&[&paths[n]], OnConflict::Unasked);
+                t.add(Arc::clone(&link), request)
+            };
+            let first = add(0);
+            writing(&fake).await;
+            let second = add(1);
+            t.pause(second);
+            assert_eq!(t.wait(first).await.unwrap().state, JobState::Done);
+            let theirs = || {
+                let mut state = fake.state();
+                state.files.insert("/there/x".into(), b"theirs".to_vec());
+                state.dates.insert("/there/x".into(), 100);
+            };
+            if !meanwhile {
+                theirs();
+            }
+            let writes = fake.state().writes;
+            t.resume(second);
+            if meanwhile {
+                let begun = soon(|| fake.state().writes > writes).await;
+                theirs();
+                assert!(begun, "{:?}", t.jobs()[1].error);
+            }
+            let second = t.wait(second).await.unwrap();
+            let exists = Error::Exists("/there/x".into());
+            assert_eq!(
+                (second.state, second.error),
+                (JobState::Failed, Some(exists))
+            );
+            assert_eq!(fake.state().files["/there/x"], b"theirs");
+        }
+    }
+
+    /// One that keeps both takes a name that is free now, and that a folder
+    /// asked for before may bring too: there it stays, whichever name it got.
+    #[tokio::test]
+    async fn a_folder_leaves_what_kept_both_in_it() {
+        for (direction, stopped) in both_ways() {
+            let up = direction == Direction::Upload;
+            let dir = tempfile::tempdir().unwrap();
+            let names = ["photos/a", "photos/x (1)", "x", "to/photos/x"];
+            let (paths, big) = files(dir.path(), &names);
+            std::fs::write(&paths[2], b"kept").unwrap();
+            let fake = Fake::default();
+            {
+                let mut state = fake.state();
+                state.folders = ["/photos", "/there", "/there/photos"]
+                    .map(str::to_owned)
+                    .into();
+                for name in ["/photos/a", "/photos/x (1)", "/there/photos/x"] {
+                    state.files.insert(name.into(), big.clone());
+                }
+                state.files.insert("/x".into(), b"kept".to_vec());
+                state.write_takes = Duration::from_millis(10);
+                state.read_takes = Duration::from_millis(10);
+            }
+            let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+            let (browser, (open, _)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+            link.set_kept(browser, Arc::new(()), open);
+            let here = |path: &str| dir.path().join(path).display().to_string();
+            let (from, to) = if up {
+                (here(""), "/there".to_owned())
+            } else {
+                ("/".to_owned(), here("to"))
+            };
+            let folder = Request::one(
+                direction,
+                format!("{from}photos"),
+                to.clone(),
+                OnConflict::Replace,
+            );
+            let folder = t.add(Arc::clone(&link), folder);
+            assert!(soon(|| t.jobs()[0].done > 0).await);
+            if stopped {
+                t.pause(folder);
+            }
+            let mut file = Request::one(
+                direction,
+                format!("{from}x"),
+                format!("{to}/photos"),
+                OnConflict::KeepBoth,
+            );
+            // On another channel, it does not wait behind the folder.
+            file.interactive = true;
+            let file = t.wait(t.add(Arc::clone(&link), file)).await.unwrap();
+            assert_eq!(file.state, JobState::Done, "{:?}", file.error);
+            t.resume(folder);
+            let folder = t.wait(folder).await.unwrap();
+            assert_eq!(folder.state, JobState::Done, "{:?}", folder.error);
+            let there: Vec<Vec<u8>> = if up {
+                let state = fake.state();
+                let there = state.files.iter();
+                (there.filter(|(path, _)| path.starts_with("/there/")))
+                    .map(|(_, data)| data.clone())
+                    .collect()
+            } else {
+                let there = std::fs::read_dir(dir.path().join("to/photos")).unwrap();
+                (there.map(|e| std::fs::read(e.unwrap().path()).unwrap())).collect()
+            };
+            let kept = there.iter().any(|data| data == b"kept");
+            assert!(kept, "{direction:?}, stopped: {stopped}: it is gone");
+        }
+    }
+
+    /// Whether two names that differ only in case are one file is for the
+    /// server to say: if they are, there stays what was asked for last; if
+    /// not, both.
+    #[tokio::test]
+    async fn names_that_differ_in_case_may_be_one_file() {
+        for (folds_case, stopped) in [(true, false), (true, true), (false, false), (false, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let (paths, big) = files(dir.path(), &["a/README.md", "b/readme.md"]);
+            std::fs::write(&paths[1], b"last").unwrap();
+            let fake = Fake::default();
+            {
+                let mut state = fake.state();
+                state.folds_case = folds_case;
+                state.write_takes = Duration::from_millis(10);
+                (state.files).insert("/there/README.md".into(), b"old".to_vec());
+            }
+            let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+            let (browser, (open, _)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+            link.set_kept(browser, Arc::new(()), open);
+            let add = |n: usize| {
+                let mut request = upload(&[&paths[n]], OnConflict::Replace);
+                request.interactive = n == 1;
+                t.add(Arc::clone(&link), request)
+            };
+            let first = add(0);
+            writing(&fake).await;
+            if stopped {
+                t.pause(first);
+            }
+            let second = t.wait(add(1)).await.unwrap();
+            assert_eq!(second.state, JobState::Done, "{:?}", second.error);
+            t.resume(first);
+            let first = t.wait(first).await.unwrap();
+            assert_eq!(first.state, JobState::Done, "{:?}", first.error);
+            let state = fake.state();
+            let there: Vec<&[u8]> = state.files.values().map(Vec::as_slice).collect();
+            let expected: &[&[u8]] = if folds_case {
+                &[b"last"]
+            } else {
+                &[&big, b"last"]
+            };
+            let names = state.files.keys();
+            assert!(
+                there == expected,
+                "one file: {folds_case}, stopped: {stopped}: {names:?}"
             );
         }
     }
@@ -3608,6 +3791,26 @@ mod tests {
             assert_eq!(t.wait(add(n)).await.unwrap().state, JobState::Done);
         }
         assert_eq!(asked.load(Ordering::Relaxed), 1);
+    }
+
+    /// Its channel takes a while to close: a server that lets in no more would
+    /// refuse the next one, and from then on the copies would be on the
+    /// browser's.
+    #[tokio::test]
+    async fn a_copy_stopped_for_a_moment_keeps_its_channel() {
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, _) = files(dir.path(), &["file"]);
+        let fake = Fake::default();
+        fake.state().write_takes = Duration::from_millis(10);
+        let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+        let (browser, (open, opened)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+        link.set_kept(browser, Arc::new(()), open);
+        let id = t.add(link, upload(&[&paths[0]], OnConflict::Replace));
+        writing(&fake).await;
+        t.pause(id);
+        t.resume(id);
+        assert_eq!(t.wait(id).await.unwrap().state, JobState::Done);
+        assert_eq!(lock(&opened).len(), 1);
     }
 
     /// Cancelling a copy leaves its part to another of the same file that

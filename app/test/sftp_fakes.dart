@@ -89,6 +89,25 @@ class FakeServer extends Fake implements SftpBrowser {
   final folders = <String>{'/home/demo'};
   int _clock = 1000;
 
+  /// The one that answers now.
+  String on = 'web-1';
+  final _others = <String, (Map<String, (String, int)>, Set<String>)>{};
+
+  /// Another one answers from now on. The first time it has what this one
+  /// does.
+  void become(String other) {
+    if (other == on) return;
+    final here = _others[on] = ({...files}, {...folders});
+    final (its, folds) = _others.remove(other) ?? here;
+    on = other;
+    files
+      ..clear()
+      ..addAll(its);
+    folders
+      ..clear()
+      ..addAll(folds);
+  }
+
   /// Nothing can be asked of it any more: as with the core's, that is a
   /// mistake of the app's and no error of a file.
   bool _gone = false;
@@ -349,7 +368,20 @@ class SftpOpenWard extends FakeOpenWard {
   int _ids = 0;
   // Ends with the test.
   // ignore: close_sinks
-  final sftpEvents = StreamController<SessionEvent>();
+  var sftpEvents = StreamController<SessionEvent>();
+  bool _connected = false;
+
+  /// The tab comes back on another server, in the place of the one it was on.
+  void moves() {
+    server.become('another');
+    sftpEvents.add(sftpMoved);
+  }
+
+  /// And then on the first one.
+  void movesBack() {
+    server.become('web-1');
+    sftpEvents.add(sftpConnected);
+  }
 
   @override
   int reconnectAttempts() => 5;
@@ -367,7 +399,12 @@ class SftpOpenWard extends FakeOpenWard {
   Stream<SessionEvent> connectSftp({
     required SftpBrowser browser,
     required String hostId,
-  }) => sftpEvents.stream;
+  }) {
+    // Each time it is another session.
+    if (_connected) sftpEvents = StreamController();
+    _connected = true;
+    return sftpEvents.stream;
+  }
 
   @override
   BigInt transfer({
@@ -435,6 +472,32 @@ final sftpConnected = _connected('10.0.0.1', 'SHA256:x');
 
 /// Another one does, in its place: its host was edited.
 final sftpMoved = _connected('10.0.0.2', 'SHA256:y');
+
+/// The connection dropped, and the core is making it again.
+final sftpCut = event(
+  SessionEventKind.reconnecting,
+  reconnecting: ReconnectingView(
+    attempt: 1,
+    delayMs: BigInt.from(1000),
+    reason: const FailureView(
+      kind: FailureKind.network,
+      message: 'no answer for 20 s',
+      label: 'web-1',
+      host: 'web-1.example.com',
+      port: 22,
+      user: 'deploy',
+      algorithm: '',
+      fingerprint: '',
+      key: '',
+      methods: [],
+      reason: '',
+      previous: [],
+      seconds: 20,
+      expiredCertificate: '',
+    ),
+    awaitingUnlock: false,
+  ),
+);
 
 SessionEvent _connected(String host, String fingerprint) => event(
   SessionEventKind.connected,
