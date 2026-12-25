@@ -4542,13 +4542,10 @@ async fn browsing_leaves_a_copy_its_speed() {
                 let (started, from) = (Instant::now(), view(&t, id).done);
                 let look = async {
                     let mut looked = 0;
-                    while browsed {
+                    while view(&t, id).done < bytes && browsed {
                         assert_eq!(browsing.list(&small).await.unwrap().len(), 2);
                         looked += 1;
                         tokio::time::sleep(Duration::from_millis(200)).await;
-                        if view(&t, id).done >= bytes {
-                            break;
-                        }
                     }
                     looked
                 };
