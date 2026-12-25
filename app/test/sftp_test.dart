@@ -15,7 +15,7 @@ import 'package:openward/ui/themes.dart';
 import 'package:path/path.dart' as p;
 
 import 'fakes.dart';
-import 'sftp_fakes.dart' show FakeServer, FakeWork;
+import 'sftp_fakes.dart' show FakeServer, FakeWork, fileEntry;
 
 FileEntry entry(
   String name, {
@@ -1132,6 +1132,34 @@ void main() {
       await tester.pump(const Duration(milliseconds: 260));
     });
 
+    testWidgets('one that waits for its connection can be paused', (
+      tester,
+    ) async {
+      final app = FakeOpenWard()
+        ..transferList = [
+          job(
+            state: TransferState.failed,
+            waits: TransferWait.connection,
+            error: fault(FileErrorKind.lost, ''),
+          ),
+        ];
+      final queue = TransferQueue(app)..poke();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: materialTheme(OwThemes.grafito),
+          home: Scaffold(body: QueuePanel(queue: queue)),
+        ),
+      );
+      await tester.tap(find.text('Pausar'));
+      await tester.tap(find.text('Pausar todo'));
+      expect(app.calls, ['pause 1', 'pause all']);
+      // It would go on asking.
+      queue.dispose();
+    });
+
     testWidgets('with what the names of a server hide written out', (
       tester,
     ) async {
@@ -1429,6 +1457,48 @@ void main() {
     });
   });
 
+  testWidgets('of many files that are there, each can be reached', (
+    tester,
+  ) async {
+    const count = 40;
+    ConflictView conflict(int n) => ConflictView(
+      source: '/here/f$n',
+      ours: fileEntry('f$n', modified: 100),
+      theirs: fileEntry('f$n', modified: 50),
+    );
+    final answers = await _askConflicts(tester, [
+      for (var n = 0; n < count; n++) conflict(n),
+    ]);
+    expect(tester.takeException(), isNull);
+    // What is for all of them, without going through them.
+    final skip = find.widgetWithText(OutlinedButton, 'Saltar');
+    expect(skip.hitTestable(), findsOneWidget);
+    await tester.tap(skip);
+    await tester.pumpAndSettle();
+    final last = find.byKey(const ValueKey('conflict.f${count - 1}'));
+    await tester.scrollUntilVisible(
+      last,
+      400,
+      scrollable: find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reemplazar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('conflict.go')));
+    await tester.pumpAndSettle();
+    expect(answers.single, {
+      for (var n = 0; n < count - 1; n++) '/here/f$n': ConflictChoice.skip,
+      '/here/f${count - 1}': ConflictChoice.replace,
+    });
+  });
+
   testWidgets('permissions: boxes and octal agree, and apply', (tester) async {
     final fs = FakeFiles({
       '/srv': [entry('run.sh', mode: 0x1ed, owner: 'deploy')],
@@ -1603,6 +1673,25 @@ void main() {
     expect(find.text('Permisos de run.sh'), findsNothing);
   });
 
+  testWidgets('permissions: Cancel twice leaves the page below', (
+    tester,
+  ) async {
+    final fs = ApplyingFiles();
+    await _showPermissions(tester, fs);
+    await tester.tap(find.text('Aplicar'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 20));
+    // The server answers while the dialog is on its way out.
+    expect(find.text('Permisos de run.sh'), findsOneWidget);
+    fs.applied.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Permisos de run.sh'), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+  });
+
   testWidgets('incomplete octal input cannot apply the previous mode', (
     tester,
   ) async {
@@ -1620,6 +1709,41 @@ void main() {
     );
     expect(fs.chmods, isEmpty);
   });
+}
+
+/// The question about `conflicts`, in the app's theme; what it answers.
+Future<List<Map<String, ConflictChoice>?>> _askConflicts(
+  WidgetTester tester,
+  List<ConflictView> conflicts,
+) async {
+  final answers = <Map<String, ConflictChoice>?>[];
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: materialTheme(OwThemes.grafito),
+      locale: const Locale('es'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async => answers.add(
+              await askConflicts(
+                context,
+                conflicts: conflicts,
+                total: conflicts.length,
+                where: 'web-1',
+                dest: '/srv',
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+  return answers;
 }
 
 /// The permissions dialog, in the app's theme.

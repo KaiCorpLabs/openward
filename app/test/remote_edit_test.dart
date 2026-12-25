@@ -434,6 +434,25 @@ void main() {
       expect(app.server.text(_remote), 'mine, longer');
     });
 
+    testWidgets('nothing goes up to another server, whoever says so', (
+      tester,
+    ) async {
+      await open(tester);
+      app.sftpEvents.add(sftpMoved);
+      await tester.pumpAndSettle();
+      File(e.local).writeAsStringSync('mine, longer');
+      await tester.runAsync(c.edits.check);
+      expect(app.server.text(_remote), 'one');
+      await tester.runAsync(() => c.edits.upload(e, over: true));
+      expect(app.server.text(_remote), 'one');
+      expect(e.unsaved, isTrue);
+      // The one it came from is back.
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => c.edits.upload(e));
+      expect(app.server.text(_remote), 'mine, longer');
+    });
+
     testWidgets('the tab closes at once if nothing is missing', (tester) async {
       await open(tester);
       final copy = File(e.local);

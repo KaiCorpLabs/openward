@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openward/core/errors.dart' show appMessenger, appNavigator;
 import 'package:openward/l10n/l10n.dart';
@@ -27,6 +29,7 @@ FileEntry fileEntry(
   int? modified,
   bool garbled = false,
   bool linkDir = false,
+  int? mode,
 }) => FileEntry(
   name: name,
   garbled: garbled,
@@ -34,6 +37,7 @@ FileEntry fileEntry(
   linkDir: linkDir,
   size: size,
   modified: modified,
+  mode: mode,
 );
 
 /// This machine's side as the core tells it: a home with a folder in it.
@@ -114,12 +118,18 @@ class FakeServer extends Fake implements SftpBrowser {
   /// It takes until then to delete.
   Completer<void>? deleting;
 
+  /// It takes until then to change permissions.
+  Completer<void>? changing;
+
   /// Folders of which only so many entries come at first, and the rest once
   /// [slow] says.
   final first = <String, int>{};
 
   /// Whose names are not text.
   final garbled = <String>{};
+
+  /// The permissions of the folders it says them of.
+  final modes = <String, int>{};
 
   /// Links, and where they lead: said after the rest, once [slow] says.
   final links = <String, String>{};
@@ -156,7 +166,12 @@ class FakeServer extends Fake implements SftpBrowser {
     final garbled = this.garbled.contains(path);
     if (links.containsKey(path)) return fileEntry(name, kind: FileKind.link);
     if (file == null) {
-      return fileEntry(name, kind: FileKind.dir, garbled: garbled);
+      return fileEntry(
+        name,
+        kind: FileKind.dir,
+        garbled: garbled,
+        mode: modes[path],
+      );
     }
     return fileEntry(
       name,
@@ -283,6 +298,20 @@ class FakeServer extends Fake implements SftpBrowser {
   }
 
   @override
+  Future<PlatformInt64> chmod({
+    required String path,
+    required int mode,
+    required bool recursive,
+    bool? preserveSpecial,
+    required FileWork work,
+  }) async {
+    _use();
+    await changing?.future;
+    (work as FakeWork).check();
+    return PlatformInt64Util.from(1);
+  }
+
+  @override
   Future<List<ConflictView>> conflicts({
     required TransferDirection direction,
     required List<String> sources,
@@ -402,18 +431,23 @@ class SftpOpenWard extends FakeOpenWard {
 }
 
 /// The server answers.
-final sftpConnected = event(
+final sftpConnected = _connected('10.0.0.1', 'SHA256:x');
+
+/// Another one does, in its place: its host was edited.
+final sftpMoved = _connected('10.0.0.2', 'SHA256:y');
+
+SessionEvent _connected(String host, String fingerprint) => event(
   SessionEventKind.connected,
-  connected: const ConnectedView(
+  connected: ConnectedView(
     protocol: ProtocolKind.ssh,
     mosh: false,
-    host: '10.0.0.1',
+    host: host,
     port: 22,
     kex: 'mlkem768x25519-sha256',
     postQuantum: true,
     cipher: 'aes256-gcm@openssh.com',
     hostKeyAlgorithm: 'ssh-ed25519',
-    fingerprint: 'SHA256:x',
+    fingerprint: fingerprint,
     trust: TrustKind.known,
     ca: '',
     hops: 0,

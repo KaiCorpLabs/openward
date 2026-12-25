@@ -1401,6 +1401,23 @@ void main() {
       );
     }, variant: _here);
 
+    testWidgets('on another server by the time it is answered, nothing is '
+        'copied', (tester) async {
+      await asked(tester, theirs: 50);
+      app.sftpEvents.add(sftpMoved);
+      await tester.pumpAndSettle();
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(
+        find.text(
+          'No se ha copiado nada: la conexión es ahora con otro servidor o '
+          'con otro usuario.',
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('replaced, it goes without a word', (tester) async {
       await asked(tester, theirs: 50);
       expect(find.widgetWithText(FilledButton, 'Reemplazar 1'), findsOneWidget);
@@ -1652,6 +1669,38 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('changing permissions stops too, and does not say how many', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server
+        ..folders.add('/home/demo/site')
+        ..modes['/home/demo/site'] = 0x1ed
+        ..changing = Completer();
+      await ready(tester);
+      c.focus(Side.remote);
+      c.remote.click('site');
+      await tester.pumpAndSettle();
+      await withCommand(tester, LogicalKeyboardKey.keyI);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar'));
+      await tester.pump();
+      final work = app.server.works.last
+        // Of them, some links it does not touch.
+        ..done = 20
+        ..found = 30;
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(work.cancelled, isTrue);
+      app.server.changing!.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('20'), findsNothing);
+      expect(
+        find.text('Cancelado: puede que algunos permisos ya hayan cambiado.'),
+        findsOneWidget,
+      );
+    }, variant: _here);
 
     testWidgets('and with its tab', (tester) async {
       final work = await delete(tester);
