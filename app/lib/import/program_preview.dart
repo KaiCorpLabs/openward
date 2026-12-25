@@ -7,6 +7,7 @@ import '../src/rust/api/programs.dart';
 import '../terminal/visible_text.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'preview_tree.dart';
 import 'programs.dart';
 
 /// What importing would bring, as a tree to pick from, with the keys and
@@ -48,46 +49,19 @@ class _PreviewState extends State<_Preview> {
   late final TextEditingController _group = TextEditingController(
     text: programName(widget.preview.program),
   );
-  late final Set<String> _picked = {for (final h in _pickable) h.id};
+  late final PreviewTree _tree = PreviewTree(_p.items);
+
+  /// The rows on show, by position in the tree.
+  late List<int> _visible = _tree.visible(_closed);
   final Set<String> _saveKeys = {};
   final Set<String> _knownHosts = {};
   final Set<String> _closed = {};
+
   bool _importing = false;
   String? _error;
   Object? _cause;
 
   ProgramPreview get _p => widget.preview;
-
-  /// As a tree: each group followed by what is in it (its groups first),
-  /// then the hosts outside any group.
-  late final List<ProgramItem> _tree = () {
-    final groups = {for (final i in _p.items.where((i) => i.isGroup)) i.id};
-    String? parentOf(ProgramItem i) =>
-        groups.contains(i.parent) ? i.parent : null;
-    final out = <ProgramItem>[];
-    void add(String? parent) {
-      for (final g in _p.items.where(
-        (i) => i.isGroup && parentOf(i) == parent,
-      )) {
-        out.add(g);
-        add(g.id);
-      }
-      out.addAll(_p.items.where((i) => !i.isGroup && parentOf(i) == parent));
-    }
-
-    add(null);
-    return out;
-  }();
-  Iterable<ProgramItem> get _hosts => _p.items.where((i) => !i.isGroup);
-  Iterable<ProgramItem> get _pickable => _hosts.where(_open);
-
-  /// Something of it can come: it is new, or it was brought before and has
-  /// more now.
-  bool _open(ProgramItem h) =>
-      h.unsupported == null && (!h.existing || h.completes || h.tunnels > 0);
-
-  ProgramItem? _byLabel(String label) =>
-      _hosts.where((h) => h.label == label).firstOrNull;
 
   @override
   void dispose() {
@@ -95,97 +69,19 @@ class _PreviewState extends State<_Preview> {
     super.dispose();
   }
 
-  /// The hosts under a group, all the way down.
-  Iterable<ProgramItem> _under(String group) sync* {
-    for (final i in _p.items) {
-      if (i.parent != group) continue;
-      if (i.isGroup) {
-        yield* _under(i.id);
-      } else {
-        yield i;
-      }
-    }
-  }
+  void _pick(ProgramItem host, bool on) => setState(() => _tree.pick(host, on));
 
-  void _pick(ProgramItem h, bool on) {
-    setState(() {
-      if (h.existing) {
-        // It is here already, and so are its jumps: only what it brings
-        // comes or not.
-        if (on) {
-          _picked.add(h.id);
-        } else {
-          _picked.remove(h.id);
-        }
-      } else if (on) {
-        // And what it jumps through.
-        final queue = [h];
-        while (queue.isNotEmpty) {
-          final next = queue.removeLast();
-          if (next.existing || next.unsupported != null) continue;
-          if (!_picked.add(next.id) && !identical(next, h)) continue;
-          queue.addAll(next.jumps.map(_byLabel).whereType<ProgramItem>());
-        }
-      } else {
-        // And whatever jumps through it.
-        final queue = [h];
-        while (queue.isNotEmpty) {
-          final gone = queue.removeLast();
-          _picked.remove(gone.id);
-          queue.addAll(
-            _hosts.where(
-              (o) =>
-                  !o.existing &&
-                  _picked.contains(o.id) &&
-                  o.jumps.contains(gone.label),
-            ),
-          );
-        }
-      }
-    });
-  }
+  /// All that is under a group's row, or all there is: picked, unless it
+  /// was already.
+  void _pickUnder(int? group) => setState(() {
+    final state = group == null ? _tree.state : _tree.stateOf(group);
+    _tree.pickUnder(group, state != true);
+  });
 
-  bool? _state(Iterable<ProgramItem> hosts) {
-    final open = hosts.where(_open);
-    if (open.isEmpty) return false;
-    final n = open.where((h) => _picked.contains(h.id)).length;
-    return n == 0
-        ? false
-        : n == open.length
-        ? true
-        : null;
-  }
-
-  void _pickAll(Iterable<ProgramItem> hosts, bool on) {
-    for (final h in hosts.toList()) {
-      if (_open(h)) _pick(h, on);
-    }
-  }
-
-  int _depth(ProgramItem i) {
-    var d = 0;
-    var parent = i.parent;
-    while (parent != null) {
-      d++;
-      parent = _p.items
-          .where((g) => g.isGroup && g.id == parent)
-          .firstOrNull
-          ?.parent;
-    }
-    return d;
-  }
-
-  bool _hidden(ProgramItem i) {
-    var parent = i.parent;
-    while (parent != null) {
-      if (_closed.contains(parent)) return true;
-      parent = _p.items
-          .where((g) => g.isGroup && g.id == parent)
-          .firstOrNull
-          ?.parent;
-    }
-    return false;
-  }
+  void _toggle(String group) => setState(() {
+    if (!_closed.remove(group)) _closed.add(group);
+    _visible = _tree.visible(_closed);
+  });
 
   Future<void> _import() async {
     final l = context.l10n;
@@ -202,7 +98,7 @@ class _PreviewState extends State<_Preview> {
     try {
       await widget.onImport(
         ProgramChoice(
-          hosts: _picked.toList(),
+          hosts: _tree.picked.toList(),
           groupName: _group.text.trim().isEmpty
               ? programName(_p.program)
               : _group.text.trim(),
@@ -228,15 +124,12 @@ class _PreviewState extends State<_Preview> {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
-    final hosts = _hosts.length;
-    final groups = _p.items.where((i) => i.isGroup).length;
-    final picked = _hosts.where((h) => _picked.contains(h.id));
-    final fresh = picked.where((h) => !h.existing).length;
-    final tunnels = picked.fold(0, (sum, h) => sum + h.tunnels);
+    final PreviewTree(:hosts, :groups, :freshPicked, :tunnels) = _tree;
+    const gap = SliverToBoxAdapter(child: SizedBox(height: 16));
     // Snippets always come, and a key can be saved for what came without
     // it; an identity alone, only with who uses it.
     final canImport =
-        _picked.isNotEmpty ||
+        _tree.picked.isNotEmpty ||
         _saveKeys.isNotEmpty ||
         _p.newSnippets > 0 ||
         _knownHosts.isNotEmpty;
@@ -246,183 +139,210 @@ class _PreviewState extends State<_Preview> {
       error: _error,
       errorCause: _cause,
       onSave: _import,
-      saveLabel: l.importN(fresh),
+      saveLabel: _importing ? l.importingNow : l.importN(freshPicked),
       saveEnabled: canImport && !_importing,
-      children: [
-        Row(
-          children: [
-            Text(l.previewIntoGroup, style: TextStyle(color: c.text)),
-            const SizedBox(width: 10),
-            if (_p.group != null)
-              Expanded(
-                child: Text(
-                  l.previewIntoExisting(_p.group!),
-                  style: TextStyle(color: c.textMuted),
-                ),
-              )
-            else
-              SizedBox(
-                width: 200,
-                child: TextField(
-                  controller: _group,
-                  style: fieldTextStyle(context),
-                  decoration: InputDecoration(
-                    isDense: OwSize.dense,
-                    labelText: l.previewIntoGroup,
-                    floatingLabelBehavior: FloatingLabelBehavior.never,
-                  ),
-                ),
+      working: _importing,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(l.previewIntoGroup, style: TextStyle(color: c.text)),
+                  const SizedBox(width: 10),
+                  if (_p.group != null)
+                    Expanded(
+                      child: Text(
+                        l.previewIntoExisting(_p.group!),
+                        style: TextStyle(color: c.textMuted),
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      width: 200,
+                      child: TextField(
+                        controller: _group,
+                        style: fieldTextStyle(context),
+                        decoration: InputDecoration(
+                          isDense: OwSize.dense,
+                          labelText: l.previewIntoGroup,
+                          floatingLabelBehavior: FloatingLabelBehavior.never,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-          ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  Pill(l.previewHostsOf(freshPicked, _tree.fresh)),
+                  if (_p.identities > 0)
+                    Pill(
+                      l.previewIdentities(_p.identities),
+                      tone: PillTone.neutral,
+                    ),
+                  if (tunnels > 0)
+                    Pill(l.previewTunnels(tunnels), tone: PillTone.neutral),
+                  if (_p.newSnippets > 0)
+                    Pill(
+                      l.previewSnippets(_p.newSnippets),
+                      tone: PillTone.neutral,
+                    ),
+                  if (_p.newKnownHosts > 0)
+                    Pill(
+                      l.previewKnownHosts(_p.newKnownHosts),
+                      tone: PillTone.neutral,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            Pill(
-              l.previewHostsOf(
-                fresh,
-                _pickable.where((h) => !h.existing).length,
-              ),
-            ),
-            if (_p.identities > 0)
-              Pill(l.previewIdentities(_p.identities), tone: PillTone.neutral),
-            if (tunnels > 0)
-              Pill(l.previewTunnels(tunnels), tone: PillTone.neutral),
-            if (_p.newSnippets > 0)
-              Pill(l.previewSnippets(_p.newSnippets), tone: PillTone.neutral),
-            if (_p.newKnownHosts > 0)
-              Pill(
-                l.previewKnownHosts(_p.newKnownHosts),
-                tone: PillTone.neutral,
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _box(context, [
-          _row(
+        _box(context, _visible.length + 1, (context, n) {
+          if (n > 0) return _item(context, _visible[n - 1]);
+          return _row(
             context,
             depth: 0,
             header: true,
-            value: _state(_hosts),
-            onChanged: _pickable.isEmpty
-                ? null
-                : (_) => _pickAll(_hosts, _state(_hosts) != true),
+            value: _tree.state,
+            onChanged: _tree.pickable == 0 ? null : (_) => _pickUnder(null),
             title: l.selectAll,
             trailing: l.previewSubtitle(hosts, groups),
-          ),
-          for (final i in _tree)
-            if (!_hidden(i)) _item(context, i),
-        ]),
+          );
+        }),
         if (_p.keys.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          _box(context, [
-            Container(
-              color: c.sunken,
-              padding: const EdgeInsets.fromLTRB(
-                OwSpace.s6,
-                OwSpace.s4,
-                OwSpace.s6,
-                OwSpace.s4,
-              ),
-              child: SectionLabel(l.previewKeys),
-            ),
-            for (final k in _p.keys) _key(context, k),
-          ]),
+          gap,
+          _box(
+            context,
+            _p.keys.length + 1,
+            (context, n) => n > 0
+                ? _key(context, _p.keys[n - 1])
+                : Container(
+                    decoration: _boxTop(context),
+                    padding: const EdgeInsets.fromLTRB(
+                      OwSpace.s6,
+                      OwSpace.s4,
+                      OwSpace.s6,
+                      OwSpace.s4,
+                    ),
+                    child: SectionLabel(l.previewKeys),
+                  ),
+          ),
         ],
         if (_p.knownHosts.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          _box(context, [
-            Padding(
-              padding: const EdgeInsets.all(OwSpace.s6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SectionLabel(l.previewTrustTitle),
-                  const SizedBox(height: 8),
-                  Text(l.previewTrustHelp),
-                ],
-              ),
-            ),
-            for (final k in _p.knownHosts)
-              CheckboxListTile(
-                key: ValueKey('import.known.${k.id}'),
-                value: _knownHosts.contains(k.id),
-                controlAffinity: ListTileControlAffinity.leading,
-                onChanged: (on) => setState(() {
-                  if (on == true) {
-                    _knownHosts.add(k.id);
-                  } else {
-                    _knownHosts.remove(k.id);
-                  }
-                }),
-                title: Text.rich(
-                  visibleText(
-                    k.line,
-                    style: monoStyle(context, size: 12, color: c.text),
-                    mark: monoStyle(context, size: 12, color: c.warn),
-                    lines: false,
+          gap,
+          _box(
+            context,
+            _p.knownHosts.length + 1,
+            (context, n) => n > 0
+                ? _known(context, _p.knownHosts[n - 1])
+                : Padding(
+                    padding: const EdgeInsets.all(OwSpace.s6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SectionLabel(l.previewTrustTitle),
+                        const SizedBox(height: 8),
+                        Text(l.previewTrustHelp),
+                      ],
+                    ),
                   ),
-                ),
-                subtitle: Text(k.fingerprint),
-              ),
-          ]),
+          ),
         ],
         if (_p.passwords + _p.passphrases > 0) ...[
-          const SizedBox(height: 16),
-          Callout(
-            tone: Tone.info,
-            padding: const EdgeInsets.all(OwSpace.s6),
-            child: Text(l.previewNoPasswords(_p.passwords + _p.passphrases)),
+          gap,
+          SliverToBoxAdapter(
+            child: Callout(
+              tone: Tone.info,
+              padding: const EdgeInsets.all(OwSpace.s6),
+              child: Text(l.previewNoPasswords(_p.passwords + _p.passphrases)),
+            ),
           ),
         ],
       ],
     );
   }
 
-  Widget _box(BuildContext context, List<Widget> children) {
+  /// A bordered box, with its rows built as they come into view.
+  Widget _box(BuildContext context, int rows, IndexedWidgetBuilder row) {
     final ow = context.ow;
-    return Container(
-      clipBehavior: Clip.antiAlias,
+    return DecoratedSliver(
+      // Over the rows, whose own lines and colors reach the edge.
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         border: Border.all(color: ow.colors.border),
         borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+      sliver: SliverList.builder(itemCount: rows, itemBuilder: row),
+    );
+  }
+
+  /// The first row of a box: nothing clips it to the box's corners.
+  BoxDecoration _boxTop(BuildContext context) {
+    final ow = context.ow;
+    return BoxDecoration(
+      color: ow.colors.sunken,
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(ow.shape.radiusLarge),
       ),
     );
   }
 
-  Widget _item(BuildContext context, ProgramItem i) {
+  Widget _known(BuildContext context, ProgramKnownHost k) {
+    final c = context.ow.colors;
+    return CheckboxListTile(
+      key: ValueKey('import.known.${k.id}'),
+      value: _knownHosts.contains(k.id),
+      controlAffinity: ListTileControlAffinity.leading,
+      onChanged: (on) => setState(() {
+        if (on == true) {
+          _knownHosts.add(k.id);
+        } else {
+          _knownHosts.remove(k.id);
+        }
+      }),
+      title: Text.rich(
+        visibleText(
+          k.line,
+          style: monoStyle(context, size: 12, color: c.text),
+          mark: monoStyle(context, size: 12, color: c.warn),
+          lines: false,
+        ),
+      ),
+      subtitle: Text(k.fingerprint),
+    );
+  }
+
+  /// A row of the tree, by its position in it.
+  Widget _item(BuildContext context, int n) {
     final l = context.l10n;
+    final row = _tree.rows[n];
+    final i = row.item;
     if (i.isGroup) {
-      final under = _under(i.id).toList();
-      final closed = _closed.contains(i.id);
       return _row(
         context,
-        depth: _depth(i),
-        value: _state(under),
-        onChanged: under.any(_open)
-            ? (_) => _pickAll(under, _state(under) != true)
-            : null,
+        key: ValueKey('import.group.${i.id}'),
+        depth: row.depth,
+        value: _tree.stateOf(n),
+        onChanged: row.pickable == 0 ? null : (_) => _pickUnder(n),
         title: i.label,
         group: true,
-        open: !closed,
-        onToggle: () =>
-            setState(() => closed ? _closed.remove(i.id) : _closed.add(i.id)),
-        trailing: '${under.length}',
+        open: !_closed.contains(i.id),
+        onToggle: () => _toggle(i.id),
+        trailing: '${row.hosts}',
         badges: [if (i.existing) l.alreadyImported],
       );
     }
-    final open = _open(i);
     return _row(
       context,
-      depth: _depth(i),
-      value: open && _picked.contains(i.id),
-      onChanged: open ? (v) => _pick(i, v ?? false) : null,
+      key: ValueKey('import.host.${i.id}'),
+      depth: row.depth,
+      value: _tree.stateOf(n),
+      onChanged: row.pickable == 0 ? null : (v) => _pick(i, v ?? false),
       title: i.label,
       subtitle: i.unsupported == null
           ? i.address
@@ -443,6 +363,7 @@ class _PreviewState extends State<_Preview> {
 
   Widget _row(
     BuildContext context, {
+    Key? key,
     required int depth,
     required bool? value,
     required ValueChanged<bool?>? onChanged,
@@ -461,10 +382,12 @@ class _PreviewState extends State<_Preview> {
     final l = context.l10n;
     final enabled = onChanged != null;
     return Container(
-      decoration: BoxDecoration(
-        color: header ? c.sunken : null,
-        border: header ? null : Border(top: BorderSide(color: c.border)),
-      ),
+      key: key,
+      decoration: header
+          ? _boxTop(context)
+          : BoxDecoration(
+              border: Border(top: BorderSide(color: c.border)),
+            ),
       padding: EdgeInsets.only(left: 4.0 + depth * 22, right: OwSpace.s6),
       constraints: BoxConstraints(minHeight: OwSize.control(36)),
       child: Row(

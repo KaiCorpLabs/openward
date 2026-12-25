@@ -227,7 +227,8 @@ class PreviewTree {
       picked.remove(h.id);
       final queue = [h];
       while (queue.isNotEmpty) {
-        for (final o in _jumpers[queue.removeLast().id] ?? const <ProgramItem>[]) {
+        for (final o
+            in _jumpers[queue.removeLast().id] ?? const <ProgramItem>[]) {
           if (!o.existing && picked.remove(o.id)) queue.add(o);
         }
       }

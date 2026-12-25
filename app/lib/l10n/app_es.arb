@@ -1663,6 +1663,7 @@
   },
   "importSchemeFailed": "Ese fichero no es un tema de iTerm2 (.itermcolors) ni de Ghostty.",
   "importTitle": "Importar ~/.ssh/config",
+  "importingNow": "Importando…",
   "inDark": "En oscuro",
   "inGroup": "en el grupo {name}",
   "@inGroup": {
@@ -3199,6 +3200,7 @@
       }
     }
   },
+  "previewChanges": "Qué cambia al traerlo",
   "previewCompletes": "se puede completar",
   "previewHostsOf": "{selected} de {total} hosts",
   "@previewHostsOf": {
@@ -3274,6 +3276,14 @@
       }
     }
   },
+  "previewShowAll": "Ver los {count}",
+  "@previewShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "previewKeyUnencrypted": "No tiene frase de paso: el archivo quedará sin cifrar.",
   "previewSnippets": "{count, plural, =1{1 snippet} other{{count} snippets}}",
   "@previewSnippets": {
@@ -3304,6 +3314,14 @@
   },
   "previewTunnels": "{count, plural, =1{1 túnel} other{{count} túneles}}",
   "@previewTunnels": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewWarnings": "{count, plural, =1{1 aviso} other{{count} avisos}}",
+  "@previewWarnings": {
     "placeholders": {
       "count": {
         "type": "int"

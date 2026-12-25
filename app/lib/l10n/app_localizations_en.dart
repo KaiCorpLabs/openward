@@ -2090,6 +2090,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importTitle => 'Import ~/.ssh/config';
 
   @override
+  String get importingNow => 'Importing…';
+
+  @override
   String get inDark => 'In dark';
 
   @override
@@ -4284,6 +4287,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get previewChanges => 'What changes on the way in';
+
+  @override
   String get previewCompletes => 'can be completed';
 
   @override
@@ -4376,6 +4382,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String previewShowAll(int count) {
+    return 'Show all $count';
+  }
+
+  @override
   String get previewKeyUnencrypted =>
       'It has no passphrase: the file will not be encrypted.';
 
@@ -4420,6 +4431,17 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$count tunnels',
       one: '1 tunnel',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewWarnings(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count warnings',
+      one: '1 warning',
     );
     return '$_temp0';
   }

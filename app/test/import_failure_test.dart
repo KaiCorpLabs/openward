@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/errors.dart' show DetailsButton;
@@ -236,6 +237,36 @@ void main() {
     await tester.pumpAndSettle();
     await done;
     expect((core.reads.length, core.data.disposed), (1, 1));
+  });
+
+  testWidgets('while it comes in the button says so', (tester) async {
+    final (core, done) = await open(tester);
+    Finder button(String label) => find.widgetWithText(FilledButton, label);
+    await tester.tap(button(es.importN(2)));
+    await tester.pump();
+    expect(button(es.importN(2)), findsNothing);
+    expect(tester.widget<FilledButton>(button(es.importingNow)).enabled, false);
+    expect(
+      find.descendant(
+        of: button(es.importingNow),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    // Nor do the keys start it twice.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.pump();
+    expect(core.choices, hasLength(1));
+
+    core.answers.last.completeError(_refused);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(button(es.importN(2))).enabled, true);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.tap(find.text(es.cancel));
+    await tester.pumpAndSettle();
+    await done;
   });
 
   /// Cancelled with the import on its way: that cannot be undone, so what

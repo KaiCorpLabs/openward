@@ -3278,6 +3278,12 @@ abstract class AppLocalizations {
   /// **'Importar ~/.ssh/config'**
   String get importTitle;
 
+  /// No description provided for @importingNow.
+  ///
+  /// In es, this message translates to:
+  /// **'Importando…'**
+  String get importingNow;
+
   /// No description provided for @inDark.
   ///
   /// In es, this message translates to:
@@ -6704,6 +6710,12 @@ abstract class AppLocalizations {
   /// **'{protocol}: aún no se puede usar'**
   String previewCannotImport(String protocol);
 
+  /// No description provided for @previewChanges.
+  ///
+  /// In es, this message translates to:
+  /// **'Qué cambia al traerlo'**
+  String get previewChanges;
+
   /// No description provided for @previewCompletes.
   ///
   /// In es, this message translates to:
@@ -6800,6 +6812,12 @@ abstract class AppLocalizations {
   /// **'Guardarla en {path}'**
   String previewSaveKey(String path);
 
+  /// No description provided for @previewShowAll.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver los {count}'**
+  String previewShowAll(int count);
+
   /// No description provided for @previewKeyUnencrypted.
   ///
   /// In es, this message translates to:
@@ -6829,6 +6847,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{1 túnel} other{{count} túneles}}'**
   String previewTunnels(int count);
+
+  /// No description provided for @previewWarnings.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 aviso} other{{count} avisos}}'**
+  String previewWarnings(int count);
 
   /// No description provided for @privateKey.
   ///

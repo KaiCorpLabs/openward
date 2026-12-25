@@ -1,10 +1,12 @@
-// The preview of an import with an inventory as big as they get: what it
-// builds, and what a click costs (UI-120).
+// The preview of an import: with an inventory as big as they get, what it
+// builds and what a click costs (UI-120).
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/hosts/editors.dart' show EditorFrame;
 import 'package:openward/import/program_preview.dart';
 import 'package:openward/l10n/l10n.dart';
 import 'package:openward/src/rust/api/programs.dart';
@@ -58,8 +60,13 @@ ProgramPreview _preview(List<ProgramItem> items) => ProgramPreview(
 void main() {
   final es = lookupAppLocalizations(const Locale('es'));
 
-  /// The preview of `preview`, open over an empty window; not settled.
-  Future<void> open(WidgetTester tester, ProgramPreview preview) async {
+  /// What was picked in the preview of `preview`, which opens over an empty
+  /// window; not settled.
+  Future<List<ProgramChoice>> open(
+    WidgetTester tester,
+    ProgramPreview preview,
+  ) async {
+    final choices = <ProgramChoice>[];
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -80,11 +87,38 @@ void main() {
         ),
       ),
     );
-    unawaited(showProgramPreview(root, preview));
+    unawaited(
+      showProgramPreview(root, preview, onImport: (c) async => choices.add(c)),
+    );
+    return choices;
   }
 
   Finder box(String label) =>
       find.byWidgetPredicate((w) => w is Checkbox && w.semanticLabel == label);
+  bool? on(WidgetTester tester, String label) =>
+      tester.widget<Checkbox>(box(label)).value;
+  EditorFrame frame(WidgetTester tester) =>
+      tester.widget<EditorFrame>(find.byType(EditorFrame));
+
+  /// Presses Tab `times` times: what had the keyboard after each, a row by
+  /// its name and a button by its text.
+  Future<List<String>> tabs(WidgetTester tester, int times) async {
+    final seen = <String>[];
+    for (var i = 0; i < times; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final at = primaryFocus!.context!;
+      final button =
+          at.findAncestorWidgetOfExactType<OutlinedButton>() ??
+          at.findAncestorWidgetOfExactType<FilledButton>();
+      if (at.findAncestorWidgetOfExactType<Checkbox>() case final box?) {
+        seen.add(box.semanticLabel!);
+      } else if (button case ButtonStyleButton(child: Text(:final data?))) {
+        seen.add(data);
+      }
+    }
+    return seen;
+  }
 
   testWidgets('only the rows in view are built', (tester) async {
     await open(tester, _preview(_inventory(5000)));
@@ -93,6 +127,74 @@ void main() {
       tester.widgetList(find.byType(Checkbox, skipOffstage: false)).length,
       lessThan(100),
     );
+  });
+
+  testWidgets('what is out of view is picked and closed all the same', (
+    tester,
+  ) async {
+    final choices = await open(tester, _preview(_inventory(5000)));
+    await tester.pumpAndSettle();
+    expect(frame(tester).saveLabel, es.importN(5000));
+    await tester.tap(box('sede-0'));
+    await tester.pumpAndSettle();
+    expect(frame(tester).saveLabel, es.importN(4950));
+    expect(on(tester, 'web-0'), isFalse);
+    expect(on(tester, es.selectAll), isNull);
+    // Closed, the next group follows it, with nothing of it left out.
+    await tester.tap(find.byTooltip(es.collapse).first);
+    await tester.pumpAndSettle();
+    expect(box('web-0'), findsNothing);
+    expect(on(tester, 'sede-1'), isTrue);
+    expect(on(tester, 'web-1'), isTrue);
+    expect(frame(tester).saveLabel, es.importN(4950));
+    await tester.tap(box(es.selectAll));
+    await tester.pumpAndSettle();
+    expect(frame(tester).saveLabel, es.importN(5000));
+    await tester.tap(box(es.selectAll));
+    await tester.pumpAndSettle();
+    expect(frame(tester).saveLabel, es.importN(0));
+    expect(frame(tester).saveEnabled, isFalse);
+    await tester.tap(box('sede-1'));
+    await tester.pumpAndSettle();
+    frame(tester).onSave();
+    await tester.pumpAndSettle();
+    expect(choices.single.hosts, [
+      for (var h = 1; h < 5000; h += 100) 'h-web-$h',
+    ]);
+  });
+
+  testWidgets('Tab goes down the rows, and on to the buttons', (tester) async {
+    await open(tester, _preview(_inventory(5000)));
+    await tester.pumpAndSettle();
+    final down = await tabs(tester, 80);
+    final rows = [
+      es.selectAll,
+      for (var g = 0; g < 2; g++) ...[
+        'sede-$g',
+        for (var h = g; h < 5000; h += 100) 'web-$h',
+      ],
+    ];
+    expect(down.length, greaterThan(70));
+    expect(down, rows.take(down.length));
+    // The keyboard picks where it is.
+    expect(on(tester, down.last), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(on(tester, down.last), isFalse);
+    expect(frame(tester).saveLabel, es.importN(4999));
+    await tester.tap(find.text(es.cancel));
+    await tester.pumpAndSettle();
+
+    await open(tester, _preview([_host('web'), _host('db')]));
+    await tester.pumpAndSettle();
+    final all = await tabs(tester, 7);
+    expect(all.skip(all.indexOf(es.selectAll)).take(5), [
+      es.selectAll,
+      'web',
+      'db',
+      es.cancel,
+      es.importN(2),
+    ]);
   });
 
   /// Said, not required: how long it takes depends on who runs it.

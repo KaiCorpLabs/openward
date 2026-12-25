@@ -42,6 +42,7 @@ import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart'
     show ConflictChoice, TransferDirection;
 import 'package:openward/src/rust/api/vault.dart';
+import 'package:openward/hosts/editors.dart' show EditorFrame;
 import 'package:openward/hosts/hosts_page.dart';
 import 'package:openward/hosts/sidebar.dart';
 import 'package:openward/logs/log_viewer.dart';
@@ -1274,8 +1275,21 @@ done
       expect(find.text(t), findsOneWidget, reason: t);
     }
     expect(find.textContaining('aún no se puede usar'), findsNothing);
-    // Neither stored key is in this home's ~/.ssh: save the ci one.
-    await tester.tap(find.text('Guardarla en ~/.ssh/termius-ci'));
+    // Neither stored key is in this home's ~/.ssh: save the ci one. It is
+    // under the hosts, and not built until it is in view.
+    final save = find.text('Guardarla en ~/.ssh/termius-ci');
+    await tester.scrollUntilVisible(
+      save,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(EditorFrame),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pump();
+    await tester.tap(save);
     await tester.pump();
     await _shot(tester, '52-import-preview');
     await tester.tap(find.text('Importar 5 hosts'));
