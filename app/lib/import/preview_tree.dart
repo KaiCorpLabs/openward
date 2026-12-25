@@ -48,7 +48,12 @@ class PreviewTree {
     }
     final ids = {for (final r in rows) r.item.id};
     for (final w in warnings) {
-      final item = ids.contains(w.item) ? w.item : null;
+      // Of a host that is here there is nothing to pick for a tunnel that
+      // was left out: it lacks it whatever comes.
+      final lacking =
+          w.kind == ProgramWarningKind.brokenTunnel &&
+          (_targets[w.item]?.existing ?? false);
+      final item = ids.contains(w.item) && !lacking ? w.item : null;
       if (item != null) (_about[item] ??= []).add(w);
       _warnings.add((item, w));
     }

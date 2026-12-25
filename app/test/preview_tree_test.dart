@@ -43,12 +43,11 @@ ProgramItem _host(
   tags: const [],
 );
 
-ProgramWarning _warning(String? item, String subject) => ProgramWarning(
-  item: item,
-  subject: subject,
-  kind: ProgramWarningKind.mosh,
-  detail: '',
-);
+ProgramWarning _warning(
+  String? item,
+  String subject, [
+  ProgramWarningKind kind = ProgramWarningKind.mosh,
+]) => ProgramWarning(item: item, subject: subject, kind: kind, detail: '');
 
 /// One that counts who asks where it is.
 class _Counted extends ProgramItem {
@@ -240,6 +239,20 @@ void main() {
     expect(said(), ['file', 'its tunnel', 'gone']);
     t.pickUnder(null, false);
     expect(said(), ['file', 'gone']);
+  });
+
+  test('a tunnel that a host here still lacks is always said', () {
+    const broken = ProgramWarningKind.brokenTunnel;
+    final t = PreviewTree(
+      [_host('old', existing: true), _host('new')],
+      [_warning('old', 'Redis', broken), _warning('new', 'Mongo', broken)],
+    );
+    List<String?> said() => [for (final w in t.warningsNow) w.subject];
+    expect(said(), ['Redis', 'Mongo']);
+    expect(t.warningsOf(row(t, 'old')), 0);
+    expect(t.warningsOf(row(t, 'new')), 1);
+    t.pickUnder(null, false);
+    expect(said(), ['Redis']);
   });
 
   test('a click does not walk the inventory again', () {

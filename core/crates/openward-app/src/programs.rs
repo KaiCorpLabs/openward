@@ -500,7 +500,8 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
             }
         }
     }
-    // What is here already was warned about when it came.
+    // What is here already was warned about when it came. Not so a tunnel
+    // left out: it may be newer than its host, which still lacks it.
     let can_come = Comes {
         hosts: b
             .hosts
@@ -616,7 +617,7 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
         warnings: b
             .warnings
             .iter()
-            .filter(|w| can_come.concerns(w))
+            .filter(|w| can_come.concerns(w) || w.kind == WarningKind::BrokenTunnel)
             .cloned()
             .collect(),
         passwords: b.passwords,
@@ -2725,6 +2726,12 @@ mod tests {
         b.warnings.extend([open("Postgres"), open("Redis")]);
         let again = preview(&vault, &read(Program::Termius, b.clone(), &local));
         assert_eq!(again.warnings, [b.warnings[3].clone(), open("Redis")]);
+
+        // And one that cannot come, however long its host has been here.
+        let broken = Warning::about("h2", "Mongo", WarningKind::BrokenTunnel);
+        b.warnings = vec![broken.clone()];
+        let again = preview(&vault, &read(Program::Termius, b, &local));
+        assert_eq!(again.warnings, [broken]);
     }
 
     #[test]
