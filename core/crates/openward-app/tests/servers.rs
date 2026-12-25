@@ -1715,6 +1715,93 @@ fn a_copy_left_by_a_closed_tab_goes_on_when_the_host_opens_again() {
     copy.done(&f, &again);
 }
 
+/// A host edited while its tab is open is another server the next time it
+/// connects. What was cut on the first one was answered about that one, and
+/// stays there until somebody opens it again.
+#[test]
+fn a_cut_copy_does_not_go_on_in_another_server() {
+    use openward_app::files::{Direction, Error, JobState, OnConflict, Request, Wait};
+    const OTHER: u16 = 22089;
+    let f = Fixture::new(servers!());
+    let copy = BigCopy::start(&f, "edited");
+    let sftp = copy.sftp.as_ref().unwrap();
+    let link = sftp.link();
+    // It would find where to go there too.
+    let other = f.host(
+        "other",
+        "127.0.0.1",
+        OTHER,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519"),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    let (there, files) = f.sftp(other, |_| Answer::Cancel);
+    outcome(&files).0.unwrap();
+    block_on(there.remove(vec![copy.dir.clone()])).unwrap();
+    block_on(there.mkdir(copy.dir.clone())).unwrap();
+
+    let edit = |port| {
+        let mut vault = f.app.vault();
+        let item = vault.get(copy.host).unwrap();
+        let (rev, Data::Host(mut h)) = (item.rev, item.body.data.clone()) else {
+            unreachable!()
+        };
+        h.settings.port = Some(port);
+        vault.update(copy.host, rev, Data::Host(h)).unwrap();
+    };
+    edit(OTHER);
+    kill_bastion(&copy.pid);
+    // The tab makes a folder there as soon as it is back.
+    let made = format!("{}/made", copy.dir);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while block_on(there.stat(made.clone())).unwrap().is_none() {
+        assert!(Instant::now() < deadline, "the tab is not back");
+        let _ = block_on(sftp.mkdir(made.clone()));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // Time for what must not happen.
+    std::thread::sleep(Duration::from_secs(2));
+    let left = copy.until(&f, "as it was", |_| true);
+    assert_eq!(
+        (left.state, left.error, left.waits),
+        (JobState::Failed, Some(Error::Lost), Some(Wait::Browser))
+    );
+    let names = || -> Vec<String> {
+        let entries = block_on(there.list(copy.dir.clone())).unwrap();
+        entries.into_iter().map(|e| e.name).collect()
+    };
+    assert_eq!(names(), ["made"]);
+    // What is asked for now is for the server there is now.
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("now.txt");
+    std::fs::write(&file, b"now").unwrap();
+    let source = file.display().to_string();
+    let dest = made.clone();
+    let id = (f.app).transfer(
+        sftp,
+        Request::one(Direction::Upload, source, dest, OnConflict::Unasked),
+    );
+    let done = block_on(f.app.transfers().wait(id)).unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    let now = block_on(there.stat(format!("{made}/now.txt"))).unwrap();
+    assert_eq!(now.unwrap().size, 3);
+    assert_eq!(
+        copy.until(&f, "as it was", |_| true).state,
+        JobState::Failed
+    );
+    block_on(there.remove(vec![copy.dir.clone()])).unwrap();
+
+    // The first server is back in its place, and so is what was left on it.
+    edit(BASTION);
+    let (again, events) = f.sftp(copy.host, |_| Answer::Cancel);
+    outcome(&events).0.unwrap();
+    assert!(Arc::ptr_eq(&again.link(), &link));
+    copy.done(&f, &again);
+}
+
 // ----------------------------------------------------------------- tunnels
 
 use openward_app::vault::proto::{ForwardKind, PortForward, Proxy, ProxyServer};
