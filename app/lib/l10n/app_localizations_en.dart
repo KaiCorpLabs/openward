@@ -1114,6 +1114,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get editCancelled => 'The copy was cancelled.';
+
+  @override
   String get editEllipsis => 'Edit…';
 
   @override
@@ -1127,6 +1130,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editIdentity => 'Edit identity';
+
+  @override
+  String get editNoApp =>
+      'This computer could not open it with any app. Try “Open with…”.';
+
+  @override
+  String editNoProgram(String program) {
+    return '“$program” did not start: it may not be installed, or have another name.';
+  }
 
   @override
   String get editSnippet => 'Edit snippet';
@@ -3907,6 +3919,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openRemote => 'Open';
 
   @override
+  String openRemoteFailed(String name, String reason) {
+    return '$name: could not open. $reason';
+  }
+
+  @override
   String openRemoteFollowing(String name) {
     return '$name opened here: it goes up to the server each time you save it.';
   }
@@ -3954,11 +3971,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openWithHelp =>
-      'A command, such as code, gedit or kate; the file goes at the end.';
+      'A command, such as code, gedit or kate; the file goes at the end. If its path has spaces, put it in quotes.';
 
   @override
   String get openWithHelpMac =>
-      'An app\'s name (TextEdit, Visual Studio Code) or a command (/usr/local/bin/subl).';
+      'An app\'s name (TextEdit, Visual Studio Code) or a command (/usr/local/bin/subl). If the path of a command has spaces, put it in quotes.';
 
   @override
   String get openWithProgram => 'Program';

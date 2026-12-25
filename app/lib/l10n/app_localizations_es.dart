@@ -1116,6 +1116,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get editCancelled => 'La copia se canceló.';
+
+  @override
   String get editEllipsis => 'Editar…';
 
   @override
@@ -1129,6 +1132,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get editIdentity => 'Editar identidad';
+
+  @override
+  String get editNoApp =>
+      'Este equipo no ha podido abrirlo con ninguna app. Prueba «Abrir con…».';
+
+  @override
+  String editNoProgram(String program) {
+    return '«$program» no ha arrancado: puede que no esté instalado o que se llame de otra forma.';
+  }
 
   @override
   String get editSnippet => 'Editar snippet';
@@ -3921,6 +3933,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get openRemote => 'Abrir';
 
   @override
+  String openRemoteFailed(String name, String reason) {
+    return '$name: no se ha podido abrir. $reason';
+  }
+
+  @override
   String openRemoteFollowing(String name) {
     return '$name abierto aquí: se sube al servidor cada vez que lo guardes.';
   }
@@ -3968,11 +3985,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get openWithHelp =>
-      'Un comando, como code, gedit o kate; se le pasa el archivo al final.';
+      'Un comando, como code, gedit o kate; se le pasa el archivo al final. Si la ruta lleva espacios, ponla entre comillas.';
 
   @override
   String get openWithHelpMac =>
-      'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl).';
+      'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl). Si la ruta de un comando lleva espacios, ponla entre comillas.';
 
   @override
   String get openWithProgram => 'Programa';

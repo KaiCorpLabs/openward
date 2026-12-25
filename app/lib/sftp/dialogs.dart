@@ -10,12 +10,14 @@ import '../core/errors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
 import '../terminal/visible_text.dart' show visibleName;
+import '../ui/announcer.dart';
 import '../ui/confirm.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'files.dart';
 import 'format.dart';
 import 'remote_edit.dart' show RemoteEdit;
+import 'unsaved_edits.dart' show editStatus;
 
 /// Asks what to do with each source whose name `dest` already has. `where`
 /// names the other side (a host, or this computer). A source left out of
@@ -792,6 +794,14 @@ Future<bool> askChangedThere(RemoteEdit e) async {
     action: l.remoteChangedUpload,
     danger: true,
   );
+}
+
+/// Says to screen readers that a save did not go up, and why: whoever
+/// saved is in another program, or has another tab in front.
+void sayUploadFailed(RemoteEdit e) {
+  final context = appNavigator.currentContext;
+  if (context == null || !context.mounted) return;
+  announce(context, editStatus(context.l10n, e));
 }
 
 /// A file error in words.

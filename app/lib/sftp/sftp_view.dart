@@ -224,14 +224,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       await op();
       return true;
     } on FileError catch (e) {
-      if (!mounted) return false;
-      final text = fileErrorText(context.l10n, e);
-      e.kind == FileErrorKind.other
-          ? showErrorNotice(ScaffoldMessenger.of(context), text, e)
-          : _show(text);
+      if (mounted) _sayFailed(fileErrorText(context.l10n, e), e);
       return false;
     }
   }
+
+  /// A failure in words, with the system's own if they say more.
+  void _sayFailed(String text, Object e) => hasDetails(e)
+      ? showErrorNotice(ScaffoldMessenger.of(context), text, e)
+      : _show(text);
 
   void _ensureVisible() {
     final name = _pane.cursor;
@@ -292,7 +293,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   /// it, or one chosen; each save goes back up while this tab is open.
   Future<void> _openHere(FileEntry e, String dir, {bool choose = false}) async {
     final l = context.l10n;
-    Future<void> Function(String)? opener = openWithSystem;
+    Future<void> Function(String) opener = openWithSystem;
     if (choose) {
       if (Platform.isWindows) {
         opener = openWithChooser;
@@ -314,11 +315,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       );
       if (!run || !mounted) return;
     }
-    final edits = _c.edits;
-    await _run(() async {
-      await edits.open(_at(dir, e.name), e, opener!);
+    try {
+      await _c.edits.open(_at(dir, e.name), e, opener);
       if (mounted) announce(context, l.openRemoteFollowing(e.shownName));
-    });
+    } on Object catch (error) {
+      // Not only the server's: the program, or a disk with no room.
+      final text = l.openRemoteFailed(e.shownName, errorReason(l, error));
+      mounted ? _sayFailed(text, error) : showLateError(text, error);
+    }
   }
 
   /// The program to open a file with, the last one used offered again.
@@ -1100,7 +1104,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                       style: const TextStyle(fontSize: OwText.small),
                     ),
                   ),
-                  if (error.kind == FileErrorKind.other) DetailsButton(error),
+                  if (hasDetails(error)) DetailsButton(error),
                 ],
               ),
             ),
@@ -1133,8 +1137,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               textAlign: TextAlign.center,
               style: TextStyle(color: error ? c.danger : c.textMuted),
             ),
-            if (details != null && details.kind == FileErrorKind.other)
-              DetailsButton(details),
+            if (details != null && hasDetails(details)) DetailsButton(details),
           ],
         ),
       ),
@@ -1562,6 +1565,8 @@ class _EditsBar extends StatelessWidget {
                         e.failure != null ? l.retry : l.remoteChangedUpload,
                       ),
                     ),
+                  if (e.failure case final why? when !e.busy && hasDetails(why))
+                    DetailsButton(why),
                   IconButton(
                     tooltip: l.remoteEditStop,
                     iconSize: 14,

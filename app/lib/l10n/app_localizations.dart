@@ -1754,6 +1754,12 @@ abstract class AppLocalizations {
   /// **'Usa {here} como proxy SOCKS5: las conexiones salen de {host}.'**
   String dynamicSentence(String here, String host);
 
+  /// No description provided for @editCancelled.
+  ///
+  /// In es, this message translates to:
+  /// **'La copia se canceló.'**
+  String get editCancelled;
+
   /// No description provided for @editEllipsis.
   ///
   /// In es, this message translates to:
@@ -1783,6 +1789,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Editar identidad'**
   String get editIdentity;
+
+  /// No description provided for @editNoApp.
+  ///
+  /// In es, this message translates to:
+  /// **'Este equipo no ha podido abrirlo con ninguna app. Prueba «Abrir con…».'**
+  String get editNoApp;
+
+  /// No description provided for @editNoProgram.
+  ///
+  /// In es, this message translates to:
+  /// **'«{program}» no ha arrancado: puede que no esté instalado o que se llame de otra forma.'**
+  String editNoProgram(String program);
 
   /// No description provided for @editSnippet.
   ///
@@ -6080,6 +6098,12 @@ abstract class AppLocalizations {
   /// **'Abrir'**
   String get openRemote;
 
+  /// No description provided for @openRemoteFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: no se ha podido abrir. {reason}'**
+  String openRemoteFailed(String name, String reason);
+
   /// No description provided for @openRemoteFollowing.
   ///
   /// In es, this message translates to:
@@ -6143,13 +6167,13 @@ abstract class AppLocalizations {
   /// No description provided for @openWithHelp.
   ///
   /// In es, this message translates to:
-  /// **'Un comando, como code, gedit o kate; se le pasa el archivo al final.'**
+  /// **'Un comando, como code, gedit o kate; se le pasa el archivo al final. Si la ruta lleva espacios, ponla entre comillas.'**
   String get openWithHelp;
 
   /// No description provided for @openWithHelpMac.
   ///
   /// In es, this message translates to:
-  /// **'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl).'**
+  /// **'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl). Si la ruta de un comando lleva espacios, ponla entre comillas.'**
   String get openWithHelpMac;
 
   /// No description provided for @openWithProgram.

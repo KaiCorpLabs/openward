@@ -942,11 +942,21 @@
       }
     }
   },
+  "editCancelled": "La copia se canceló.",
   "editEllipsis": "Editar…",
   "editGroup": "Editar grupo…",
   "editGroupTitle": "Editar grupo",
   "editHostTitle": "Editar host",
   "editIdentity": "Editar identidad",
+  "editNoApp": "Este equipo no ha podido abrirlo con ninguna app. Prueba «Abrir con…».",
+  "editNoProgram": "«{program}» no ha arrancado: puede que no esté instalado o que se llame de otra forma.",
+  "@editNoProgram": {
+    "placeholders": {
+      "program": {
+        "type": "String"
+      }
+    }
+  },
   "editSnippet": "Editar snippet",
   "editTheIdentity": "Editar la identidad",
   "editTunnel": "Editar túnel",
@@ -2969,6 +2979,17 @@
   "openOnConnectNote": "Desde un terminal o un SFTP. Si el puerto está ocupado, la conexión sigue y el túnel avisa.",
   "openOtherHere": "Abrir otra cosa aquí…",
   "openRemote": "Abrir",
+  "openRemoteFailed": "{name}: no se ha podido abrir. {reason}",
+  "@openRemoteFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "openRemoteFollowing": "{name} abierto aquí: se sube al servidor cada vez que lo guardes.",
   "@openRemoteFollowing": {
     "placeholders": {
@@ -3014,8 +3035,8 @@
       }
     }
   },
-  "openWithHelp": "Un comando, como code, gedit o kate; se le pasa el archivo al final.",
-  "openWithHelpMac": "El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl).",
+  "openWithHelp": "Un comando, como code, gedit o kate; se le pasa el archivo al final. Si la ruta lleva espacios, ponla entre comillas.",
+  "openWithHelpMac": "El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl). Si la ruta de un comando lleva espacios, ponla entre comillas.",
   "openWithProgram": "Programa",
   "openWithTitle": "Abrir «{name}» con",
   "@openWithTitle": {

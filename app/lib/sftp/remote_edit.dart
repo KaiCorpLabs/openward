@@ -3,6 +3,7 @@
 // if the server's changed meanwhile, the user is asked first.
 
 import 'dart:async';
+import 'dart:convert' show Utf8Codec;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -12,7 +13,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 import '../core/providers.dart' show vaultOpen;
 import '../src/rust/api/app.dart';
 import '../src/rust/api/sftp.dart';
-import 'dialogs.dart' show askChangedThere;
+import 'dialogs.dart' show askChangedThere, sayUploadFailed;
 import 'open_safety.dart';
 import 'transfers.dart';
 
@@ -37,6 +38,34 @@ _Look? _look(String path) {
   } on FileSystemException {
     return null;
   }
+}
+
+enum EditFailureKind {
+  /// Its copy was cancelled in the queue, or taken out of it.
+  cancelled,
+
+  /// The program asked for did not start.
+  noProgram,
+
+  /// No app of this computer opened it.
+  noApp,
+}
+
+/// Why a remote file did not open here, or did not go up, when no file had
+/// the fault ([FileError]).
+class EditFailure implements Exception {
+  const EditFailure(this.kind, {this.program = '', this.detail = ''});
+
+  final EditFailureKind kind;
+
+  /// The one asked for.
+  final String program;
+
+  /// The system's own words, for «Detalles».
+  final String detail;
+
+  @override
+  String toString() => detail;
 }
 
 /// One remote file with its copy here.
@@ -103,6 +132,9 @@ class RemoteEdits extends ChangeNotifier {
   /// file is gone.
   ChangedThere onChangedThere = askChangedThere;
 
+  /// Told when a save does not go up, for the same reason.
+  void Function(RemoteEdit edit) onUploadFailed = sayUploadFailed;
+
   final List<RemoteEdit> edits = [];
 
   /// Those no longer followed: their copies stay until the tab closes.
@@ -134,8 +166,9 @@ class RemoteEdits extends ChangeNotifier {
     return _dir = dir;
   }
 
-  /// Brings `remote` here and calls `open` with its copy; from then on,
-  /// each save goes up. One open already is opened again, not copied.
+  /// Brings `remote` here and calls `opener` with its copy; from then on,
+  /// each save goes up. One open already is opened again, not copied. If
+  /// nothing opens a new one, there is nothing to follow.
   Future<void> open(
     String remote,
     FileEntry entry,
@@ -148,6 +181,7 @@ class RemoteEdits extends ChangeNotifier {
       '${_folder.path}/${DateTime.now().microsecondsSinceEpoch}',
     )..createSync(recursive: true);
     await _transfer(TransferDirection.download, remote, dir.path);
+    if (_disposed) return;
     final local = '${dir.path}/${entry.name}';
     await markFromOutside(local);
     final edit = RemoteEdit(
@@ -159,17 +193,39 @@ class RemoteEdits extends ChangeNotifier {
     edits.add(edit);
     notifyListeners();
     _watch ??= Timer.periodic(const Duration(seconds: 1), (_) => check());
-    await opener(local);
+    try {
+      await opener(local);
+    } on Object {
+      _forget(edit);
+      rethrow;
+    }
   }
 
   /// Stops following `edit`: its saves stay here.
   void stop(RemoteEdit edit) {
     if (edits.remove(edit)) _stopped.add(edit);
-    if (edits.isEmpty) {
-      _watch?.cancel();
-      _watch = null;
+    _unwatch();
+    notifyListeners();
+  }
+
+  /// Leaves `edit` as if it had never been here, its copy too; one with
+  /// changes the server does not have stays.
+  void _forget(RemoteEdit edit) {
+    if (_disposed || edit.unsaved || !edits.remove(edit)) return;
+    _unwatch();
+    try {
+      File(edit.local).parent.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Something holds it: it goes with the tab.
     }
     notifyListeners();
+  }
+
+  /// With nothing left to follow, stops looking.
+  void _unwatch() {
+    if (edits.isNotEmpty) return;
+    _watch?.cancel();
+    _watch = null;
   }
 
   /// Completes once the vault is open. Locked, the core answers nothing
@@ -268,6 +324,7 @@ class RemoteEdits extends ChangeNotifier {
       e.busy = false;
       _tell();
     }
+    if (e.failure != null && !_disposed) onUploadFailed(e);
   }
 
   void _tell() {
@@ -308,7 +365,7 @@ class RemoteEdits extends ChangeNotifier {
         case TransferState.failed || TransferState.cancelled || null:
           // The core's own error type (generated), as the queue shows it.
           // ignore: only_throw_errors
-          throw job?.error ?? StateError('the copy stopped');
+          throw job?.error ?? const EditFailure(EditFailureKind.cancelled);
         default:
           await Future<void>.delayed(const Duration(milliseconds: 200));
       }
@@ -396,43 +453,113 @@ Future<bool> _left(Directory dir, DateTime cutoff) async {
   }
 }
 
+/// Runs `exe`, or throws what `failed` makes of the system's words. With
+/// `wait` it is one that hands the file over and ends (`open`), so how it
+/// ended counts; without, it may be the program itself, which stays while
+/// the file is open: one that starts and fails later is not noticed.
+Future<void> _launch(
+  String exe,
+  List<String> args,
+  EditFailure Function(String detail) failed, {
+  bool wait = false,
+}) async {
+  try {
+    if (!wait) {
+      await Process.start(exe, args, mode: ProcessStartMode.detached);
+      return;
+    }
+    final ended = await Process.run(
+      exe,
+      args,
+      stdoutEncoding: null,
+      stderrEncoding: const Utf8Codec(allowMalformed: true),
+    );
+    if (ended.exitCode == 0) return;
+    throw failed('$exe: ${ended.exitCode}\n${ended.stderr}'.trim());
+  } on ProcessException catch (e) {
+    throw failed('$e');
+  }
+}
+
 /// Opens `path` with this computer's app for it. `os` is
 /// [Platform.operatingSystem]'s name, to try another's way.
 Future<void> openWithSystem(String path, {String? os}) async {
+  EditFailure failed(String detail) =>
+      EditFailure(EditFailureKind.noApp, detail: detail);
   switch (os ?? Platform.operatingSystem) {
     case 'macos':
-      await Process.start('open', [path], mode: ProcessStartMode.detached);
+      await _launch('open', [path], failed, wait: true);
     case 'windows':
       // ShellExecute with the path as the file to open: no `cmd` reads
       // the name, which the server chose (`x&calc` ran `calc`). The plain
       // path, not a file: URL: nothing to encode and decode on the way.
       if (!await launchUrlString(path)) await openWithChooser(path);
     default:
-      await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
+      await _launch('xdg-open', [path], failed);
   }
 }
 
 /// Opens `path` with `program`: an app's name or bundle on macOS
 /// (`TextEdit`, `/Applications/Visual Studio Code.app`), a command
-/// elsewhere (`code`, `gedit`).
+/// elsewhere (`code --wait`, `"/opt/My Editor/bin/edit" -n`).
 Future<void> openWithProgram(String path, String program) async {
   final asked = program.trim();
+  // The path of a program, spaces and all, needs no quotes on its own.
+  final whole = p.isAbsolute(asked) && FileSystemEntity.isFileSync(asked);
+  final words = whole ? [asked] : splitCommand(asked);
+  final exe = words.firstOrNull ?? '';
+  if (exe.isEmpty) throw EditFailure(EditFailureKind.noProgram, program: asked);
   if (Platform.isMacOS &&
-      !asked.startsWith('/usr') &&
+      !whole &&
+      !exe.startsWith('/usr') &&
       !asked.contains('/bin/')) {
-    await Process.start('open', [
-      '-a',
-      asked,
-      path,
-    ], mode: ProcessStartMode.detached);
+    // An app's name is all of it, spaces and apostrophes too; only a pair
+    // of quotes round it is not.
+    final quoted = RegExp(r'''^(["'])(.*)\1$''').firstMatch(asked);
+    final app = quoted?[2] ?? asked;
+    await _launch(
+      'open',
+      ['-a', app, path],
+      (detail) =>
+          EditFailure(EditFailureKind.noProgram, program: app, detail: detail),
+      wait: true,
+    );
     return;
   }
-  // `code --wait`: the command's own words, then the file.
-  final words = asked.split(RegExp(r'\s+'));
-  await Process.start(words.first, [
-    ...words.skip(1),
-    path,
-  ], mode: ProcessStartMode.detached);
+  await _launch(
+    exe,
+    [...words.skip(1), path],
+    (detail) =>
+        EditFailure(EditFailureKind.noProgram, program: exe, detail: detail),
+  );
+}
+
+/// The words of a typed command. Spaces separate them, unless they are
+/// within quotes, simple or double; one left open ends with the text. No
+/// shell reads it: `$` and `*` are only letters, and so is a backslash.
+List<String> splitCommand(String text) {
+  final words = <String>[];
+  final word = StringBuffer();
+  // `""` is a word too, an empty one.
+  var within = false;
+  String? quote;
+  for (final ch in text.split('')) {
+    if (quote != null) {
+      ch == quote ? quote = null : word.write(ch);
+    } else if (ch == '"' || ch == "'") {
+      quote = ch;
+      within = true;
+    } else if (ch.trim().isNotEmpty) {
+      word.write(ch);
+      within = true;
+    } else if (within) {
+      words.add('$word');
+      word.clear();
+      within = false;
+    }
+  }
+  if (within) words.add('$word');
+  return words;
 }
 
 /// Windows' own «Open with» dialog for `path`.
