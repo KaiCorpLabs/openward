@@ -265,6 +265,7 @@ class _ImportPickerState extends State<ImportPicker> {
       if (p.tunnels > 0) l.bringsTunnels(p.tunnels),
     ];
     final note = notes.isEmpty ? null : notes.join(' · ');
+    final forwards = p.agentForward && !p.existing;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: c.border)),
@@ -296,24 +297,30 @@ class _ImportPickerState extends State<ImportPicker> {
                 style: monoStyle(context),
               ),
             ),
-            if (p.agentForward && !p.existing)
-              Padding(
-                padding: const EdgeInsets.only(left: OwSpace.s4),
-                child: Text(
-                  l.forwardsAgent,
-                  style: TextStyle(fontSize: OwText.small, color: c.warn),
-                ),
-              ),
-            if (note != null)
-              Padding(
-                padding: const EdgeInsets.only(left: OwSpace.s4),
-                child: Text(
-                  note,
-                  style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
-                ),
-              ),
           ],
         ),
+        // Under it: as long as the way to it, and beside the address it
+        // would leave no room for it.
+        subtitle: !forwards && note == null
+            ? null
+            : Wrap(
+                spacing: OwSpace.s4,
+                children: [
+                  if (forwards)
+                    Text(
+                      l.forwardsAgent,
+                      style: TextStyle(fontSize: OwText.small, color: c.warn),
+                    ),
+                  if (note != null)
+                    Text(
+                      note,
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: c.textSubtle,
+                      ),
+                    ),
+                ],
+              ),
       ),
     );
   }
