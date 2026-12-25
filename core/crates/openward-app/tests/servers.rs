@@ -1753,13 +1753,16 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
         vault.update(copy.host, rev, Data::Host(h)).unwrap();
     };
     edit(OTHER);
-    kill_bastion(&copy.pid);
+    copy.cut(&f, Wait::Connection);
     // The tab makes a folder there as soon as it is back.
     let made = format!("{}/made", copy.dir);
     let deadline = Instant::now() + Duration::from_secs(60);
-    while block_on(there.stat(made.clone())).unwrap().is_none() {
-        assert!(Instant::now() < deadline, "the tab is not back");
-        let _ = block_on(sftp.mkdir(made.clone()));
+    loop {
+        let went = block_on(sftp.mkdir(made.clone()));
+        if block_on(there.stat(made.clone())).unwrap().is_some() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the tab is not back: {went:?}");
         std::thread::sleep(Duration::from_millis(50));
     }
     // Time for what must not happen.
