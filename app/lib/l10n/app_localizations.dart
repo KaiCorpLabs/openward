@@ -1088,6 +1088,12 @@ abstract class AppLocalizations {
   /// **'En '**
   String get conflictIn;
 
+  /// No description provided for @conflictLink.
+  ///
+  /// In es, this message translates to:
+  /// **'enlace'**
+  String get conflictLink;
+
   /// No description provided for @conflictMerge.
   ///
   /// In es, this message translates to:
