@@ -1707,6 +1707,8 @@ async fn names_that_are_not_text_are_left_out_both_ways() {
         assert_eq!(left_out(&done, &path_str(&tree)), ["name caf\u{fffd}"]);
         assert_eq!(done.files_done, 1);
         assert_eq!(s.cat("near/ok").await, b"ok");
+        // Nor can it be deleted over SFTP.
+        s.sh("rm -r far").await;
         s.done().await;
     }
 }
