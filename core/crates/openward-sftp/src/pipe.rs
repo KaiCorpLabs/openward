@@ -1,15 +1,15 @@
 //! A file's bytes with many requests in flight. How many bytes may be
-//! waiting for an answer follows the speed measured so far: about two
+//! waiting for an answer follows the speed measured lately: about two
 //! seconds' worth, so a far server gets enough to stay busy and a slow one
-//! (Dropbear's 24 KiB window) is not given more than it answers before the
-//! request timeout.
+//! (Dropbear's 24 KiB window), or one that has become slow, is not given
+//! much more than it answers.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::SeekFrom;
 use std::ops::Range;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use russh_sftp::client::error::Error as SftpError;
@@ -30,9 +30,55 @@ pub(crate) const MAX_WINDOW: u64 = 32 << 20;
 const WINDOW_TIME: f64 = 2.0;
 /// Before this, the speed says little: keep the starting window.
 const SETTLE: Duration = Duration::from_millis(250);
+/// How far back the speed is measured.
+const RECENT: Duration = Duration::from_secs(5);
+
+/// How fast answers have been coming.
+pub(crate) struct Pace {
+    started: Instant,
+    /// What was answered lately, and when.
+    recent: VecDeque<(Instant, u64)>,
+    /// All of `recent`.
+    bytes: u64,
+}
+
+impl Pace {
+    pub(crate) fn new(now: Instant) -> Self {
+        Self {
+            started: now,
+            recent: VecDeque::new(),
+            bytes: 0,
+        }
+    }
+
+    pub(crate) fn answered(&mut self, now: Instant, bytes: u64) {
+        self.recent.push_back((now, bytes));
+        self.bytes += bytes;
+        self.forget(now);
+    }
+
+    fn forget(&mut self, now: Instant) {
+        while let Some(&(at, bytes)) = self.recent.front()
+            && now.saturating_duration_since(at) >= RECENT
+        {
+            self.recent.pop_front();
+            self.bytes -= bytes;
+        }
+    }
+
+    /// How many bytes may be on their way.
+    pub(crate) fn window(&mut self, now: Instant) -> u64 {
+        self.forget(now);
+        let elapsed = now.saturating_duration_since(self.started);
+        if self.recent.is_empty() && elapsed >= RECENT {
+            return MIN_WINDOW;
+        }
+        window(self.bytes, elapsed.min(RECENT))
+    }
+}
 
 /// The window for `bytes` answered in `elapsed`.
-pub(crate) fn window(bytes: u64, elapsed: Duration) -> u64 {
+fn window(bytes: u64, elapsed: Duration) -> u64 {
     if elapsed < SETTLE || bytes == 0 {
         return START_WINDOW;
     }
@@ -49,6 +95,20 @@ pub(crate) struct Copying<'a> {
     pub(crate) here: &'a Path,
     /// The bytes copied, added as they are.
     pub(crate) progress: &'a AtomicU64,
+    /// Of all that is being copied along with this.
+    pub(crate) pace: &'a Mutex<Pace>,
+}
+
+impl Copying<'_> {
+    /// Counts `bytes` more; `pace` is this file's.
+    fn copied(&self, pace: &mut Pace, bytes: u64) {
+        let now = Instant::now();
+        pace.answered(now, bytes);
+        let mut all = self.pace.lock().unwrap_or_else(PoisonError::into_inner);
+        all.answered(now, bytes);
+        drop(all);
+        self.progress.fetch_add(bytes, Ordering::Relaxed);
+    }
 }
 
 /// Sends `local`, from where `range` starts to its end, to the server.
@@ -70,13 +130,13 @@ pub(crate) async fn upload(
     let chunk = u64::from(c.remote.write_len);
     // Each says which block it was.
     let mut set: JoinSet<Result<Range<u64>>> = JoinSet::new();
-    let (mut at, mut in_flight, mut answered) = (offset, 0u64, 0u64);
+    let (mut at, mut in_flight) = (offset, 0u64);
     // Those answered after one that has not been: where they start and end.
     let mut ahead = BTreeMap::new();
     let mut whole = offset;
-    let started = Instant::now();
+    let mut pace = Pace::new(Instant::now());
     loop {
-        let cap = window(answered, started.elapsed());
+        let cap = pace.window(Instant::now());
         while at < end && in_flight < cap && at + chunk <= whole + MAX_WINDOW {
             let n = chunk.min(end - at);
             let mut buf = vec![0u8; n as usize];
@@ -84,7 +144,7 @@ pub(crate) async fn upload(
             let raw = Arc::clone(&c.remote.raw);
             let (handle, path) = (c.handle.id().to_owned(), c.there.to_owned());
             set.spawn(async move {
-                raw.write(handle, at, buf)
+                raw.ask(|raw| raw.write(handle, at, buf))
                     .await
                     .map(|_| at..at + n)
                     .map_err(|e| Error::sftp(&path, e))
@@ -102,8 +162,7 @@ pub(crate) async fn upload(
                 }
                 confirmed.store(whole, Ordering::Relaxed);
                 in_flight -= n;
-                answered += n;
-                c.progress.fetch_add(n, Ordering::Relaxed);
+                c.copied(&mut pace, n);
             }
             // Dropping the set cancels the requests still out.
             Some(Ok(Err(e))) => return Err(e),
@@ -147,9 +206,9 @@ pub(crate) async fn download(
     let chunk = c.remote.read_len;
     let mut reads = Reads(VecDeque::new());
     let (mut next, mut written, mut in_flight) = (offset, offset, 0u64);
-    let started = Instant::now();
+    let mut pace = Pace::new(Instant::now());
     loop {
-        let cap = window(written - offset, started.elapsed());
+        let cap = pace.window(Instant::now());
         while next < end && in_flight < cap {
             let n = (u64::from(chunk)).min(end - next) as u32;
             let (raw, at) = (Arc::clone(&c.remote.raw), next);
@@ -157,7 +216,9 @@ pub(crate) async fn download(
             reads.0.push_back((
                 at,
                 n,
-                tokio::spawn(async move { raw.read(handle, at, n).await.map(|d| d.data) }),
+                tokio::spawn(async move {
+                    raw.ask(|raw| raw.read(handle, at, n)).await.map(|d| d.data)
+                }),
             ));
             next += u64::from(n);
             in_flight += u64::from(n);
@@ -182,7 +243,7 @@ pub(crate) async fn download(
             .map_err(|e| Error::local(c.here, &e))?;
         written += data.len() as u64;
         in_flight -= u64::from(n);
-        (c.progress).fetch_add(data.len() as u64, Ordering::Relaxed);
+        c.copied(&mut pace, data.len() as u64);
         if data.len() < n as usize {
             // A short read: what was asked after it starts from the wrong
             // place. Ask again from where this one stopped.
@@ -211,11 +272,30 @@ mod tests {
         assert_eq!(window(1 << 30, Duration::from_secs(1)), MAX_WINDOW);
     }
 
-    /// Uploads to `fake`, whose requests expire after a second, what `source`
+    /// After a fast start, the window is that of the speed there is.
+    #[test]
+    fn the_window_forgets_a_fast_start() {
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        let mut pace = Pace::new(start);
+        assert_eq!(pace.window(start), START_WINDOW);
+        for s in 1..=600 {
+            pace.answered(at(s), 20 << 20);
+        }
+        assert_eq!(pace.window(at(600)), MAX_WINDOW);
+        for s in 601..=605 {
+            pace.answered(at(s), 300 << 10);
+        }
+        assert_eq!(pace.window(at(605)), 600 << 10);
+        // It says nothing for a while.
+        assert_eq!(pace.window(at(620)), MIN_WINDOW);
+    }
+
+    /// Uploads to `fake`, which may say nothing for a second, what `source`
     /// has: how it went, and up to where it was confirmed.
     async fn send(fake: &Fake, source: &Path, len: u64) -> (Result<()>, u64) {
         let mut file = tokio::fs::File::open(source).await.unwrap();
-        let remote = fake.remote(1).await;
+        let remote = fake.remote(Duration::from_secs(1)).await;
         let handle = remote.open_write("/there", true, None).await.unwrap();
         let copying = Copying {
             remote: &remote,
@@ -223,6 +303,7 @@ mod tests {
             there: "/there",
             here: source,
             progress: &AtomicU64::new(0),
+            pace: &Mutex::new(Pace::new(Instant::now())),
         };
         let confirmed = AtomicU64::new(0);
         let sent = upload(&copying, &mut file, 0..len, &confirmed).await;
@@ -266,7 +347,6 @@ mod tests {
 
     /// Answers that come one after another, the last of them long after its
     /// request, are a slow server's: the connection is there.
-    #[ignore = "it is taken for lost: measured, to be mended"]
     #[tokio::test]
     async fn a_slow_server_is_not_a_lost_one() {
         let fake = Fake::default();

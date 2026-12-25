@@ -21,6 +21,7 @@ mod flight;
 mod modes;
 mod open;
 mod pipe;
+mod raw;
 mod transfer_local;
 
 pub use entry::{Entry, Kind};

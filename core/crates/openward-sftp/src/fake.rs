@@ -32,11 +32,11 @@ impl Fake {
         self.0.lock().unwrap()
     }
 
-    /// SFTP with it, giving up on a request after `timeout` seconds.
-    pub(crate) async fn remote(&self, timeout: u64) -> Arc<Remote> {
+    /// SFTP with it, taken for lost once it says nothing for `patience`.
+    pub(crate) async fn remote(&self, patience: Duration) -> Arc<Remote> {
         let (client, server) = tokio::io::duplex(1 << 20);
         russh_sftp::server::run(server, self.clone()).await;
-        Remote::open_with(client, timeout).await.unwrap()
+        Remote::open_with(client, patience).await.unwrap()
     }
 }
 

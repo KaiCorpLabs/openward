@@ -5,16 +5,16 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use russh_sftp::client::RawSftpSession;
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::Handle;
 
+use crate::raw::Raw;
 use crate::{Error, Result};
 
 /// A file or folder open on the server. Dropped (its reader is done, the job
 /// was paused), it is closed without waiting for the answer.
 pub(crate) struct Open {
-    raw: Arc<RawSftpSession>,
+    raw: Arc<Raw>,
     handle: String,
 }
 
@@ -23,10 +23,7 @@ impl Open {
     /// once sent, its answer still comes, and what it opened is closed.
     /// It is sent from here and not from a task of its own: that one could
     /// make a part after a cancel deleted it.
-    pub(crate) async fn when<F>(
-        raw: &Arc<RawSftpSession>,
-        request: F,
-    ) -> std::result::Result<Self, SftpError>
+    pub(crate) async fn when<F>(raw: &Arc<Raw>, request: F) -> std::result::Result<Self, SftpError>
     where
         F: Future<Output = std::result::Result<Handle, SftpError>> + Send + 'static,
     {
@@ -49,7 +46,7 @@ impl Open {
     /// Closes it; what was written may only fail to be there now.
     pub(crate) async fn close(mut self, path: &str) -> Result<()> {
         let handle = std::mem::take(&mut self.handle);
-        let closed = self.raw.close(handle).await;
+        let closed = self.raw.ask(|raw| raw.close(handle)).await;
         closed.map(|_| ()).map_err(|e| Error::sftp(path, e))
     }
 }
@@ -64,7 +61,7 @@ impl Drop for Open {
 }
 
 /// Closes what `handle` ends up being, in a task of its own.
-fn close_later<F>(raw: Arc<RawSftpSession>, handle: F)
+fn close_later<F>(raw: Arc<Raw>, handle: F)
 where
     F: Future<Output = std::result::Result<String, SftpError>> + Send + 'static,
 {
@@ -72,7 +69,7 @@ where
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         runtime.spawn(async move {
             if let Ok(handle) = handle.await {
-                let _ = raw.close(handle).await;
+                let _ = raw.ask(|raw| raw.close(handle)).await;
             }
         });
     }
@@ -82,7 +79,7 @@ type Request = Pin<Box<dyn Future<Output = std::result::Result<Handle, SftpError
 
 /// The answer to come of something being opened.
 struct Opening {
-    raw: Arc<RawSftpSession>,
+    raw: Arc<Raw>,
     request: Option<Request>,
     sent: bool,
 }

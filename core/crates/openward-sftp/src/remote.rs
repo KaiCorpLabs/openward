@@ -3,10 +3,9 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use russh_sftp::client::rawsession::Limits;
-use russh_sftp::client::{Config, RawSftpSession};
 use russh_sftp::protocol::{FileAttributes, OpenFlags, StatusCode};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::task::JoinSet;
@@ -15,6 +14,7 @@ use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
 use crate::modes::{Kept, Modes, applied};
 use crate::open::Open;
+use crate::raw::Raw;
 use crate::{Error, Result, is_name, join};
 
 /// How many links of a listing are asked about at once: a directory of
@@ -32,9 +32,9 @@ const DIRS_AT_ONCE: usize = 8;
 const MAX_CHUNK: u32 = 255 * 1024;
 /// Without the limits extension: what every server must take.
 const SAFE_CHUNK: u32 = 32 * 1024;
-/// Seconds a request may wait for its answer. Generous: with a slow link
-/// and a full pipeline, the last request waits for all the others.
-const REQUEST_TIMEOUT: u64 = 60;
+/// How long a server that has something to answer may say nothing before it
+/// is taken for lost.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// What a [`walk`](Remote::walk) found below a folder.
 #[derive(Clone, Debug)]
@@ -46,7 +46,7 @@ pub struct Walked {
 }
 
 pub struct Remote {
-    pub(crate) raw: Arc<RawSftpSession>,
+    pub(crate) raw: Arc<Raw>,
     posix_rename: bool,
     pub(crate) read_len: u32,
     pub(crate) write_len: u32,
@@ -59,27 +59,21 @@ impl Remote {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        Self::open_with(stream, REQUEST_TIMEOUT).await
+        Self::open_with(stream, PATIENCE).await
     }
 
-    /// [`open`](Self::open) with another request timeout, in seconds.
-    pub(crate) async fn open_with<S>(stream: S, request_timeout: u64) -> Result<Arc<Self>>
+    /// [`open`](Self::open) with another patience.
+    pub(crate) async fn open_with<S>(stream: S, patience: Duration) -> Result<Arc<Self>>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
         let lost = |e| Error::sftp("sftp", e);
-        let mut raw = RawSftpSession::new_with_config(
-            stream,
-            Config {
-                request_timeout_secs: request_timeout,
-                ..Config::default()
-            },
-        );
-        let version = raw.init().await.map_err(lost)?;
+        let mut raw = Raw::new(stream, patience);
+        let version = raw.ask(|raw| raw.init()).await.map_err(lost)?;
         let has = |name: &str, v: &str| version.extensions.get(name).is_some_and(|x| x == v);
         let (mut read_len, mut write_len) = (SAFE_CHUNK, SAFE_CHUNK);
         if has(russh_sftp::extensions::LIMITS, "1") {
-            let limits = raw.limits().await.map_err(lost)?;
+            let limits = raw.ask(|raw| raw.limits()).await.map_err(lost)?;
             let cap = |n: u64| {
                 if n == 0 {
                     MAX_CHUNK
@@ -91,7 +85,7 @@ impl Remote {
             write_len = cap(limits.max_write_len);
             raw.set_limits(Limits::from(limits));
         }
-        let home = match raw.realpath(".").await {
+        let home = match raw.ask(|raw| raw.realpath(".")).await {
             Ok(name) => name.files.into_iter().next().map(|f| f.filename),
             Err(_) => None,
         }
@@ -114,7 +108,7 @@ impl Remote {
     pub async fn realpath(&self, path: &str) -> Result<String> {
         let name = self
             .raw
-            .realpath(path)
+            .ask(|raw| raw.realpath(path))
             .await
             .map_err(|e| Error::sftp(path, e))?;
         name.files
@@ -141,7 +135,7 @@ impl Remote {
         let open = self.open_dir(dir).await?;
         let mut out = Vec::new();
         let result = loop {
-            match self.raw.readdir(open.id()).await {
+            match self.raw.ask(|raw| raw.readdir(open.id())).await {
                 Ok(name) => {
                     for f in name.files {
                         // `.`, `..`, and names no server should send.
@@ -167,9 +161,12 @@ impl Remote {
     /// Opens a folder to list it.
     pub(crate) async fn open_dir(&self, path: &str) -> Result<Open> {
         let (raw, dir) = (Arc::clone(&self.raw), path.to_owned());
-        Open::when(&self.raw, async move { raw.opendir(dir).await })
-            .await
-            .map_err(|e| Error::sftp(path, e))
+        Open::when(
+            &self.raw,
+            async move { raw.ask(|raw| raw.opendir(dir)).await },
+        )
+        .await
+        .map_err(|e| Error::sftp(path, e))
     }
 
     /// Fills in what links point to, [`LINKS_AT_ONCE`] at a time, and with
@@ -197,7 +194,7 @@ impl Remote {
                 let raw = Arc::clone(&self.raw);
                 asks.spawn(async move {
                     let to = if target {
-                        raw.readlink(path.as_str())
+                        raw.ask(|raw| raw.readlink(path.as_str()))
                             .await
                             .ok()
                             .and_then(|n| n.files.into_iter().next())
@@ -205,7 +202,7 @@ impl Remote {
                     } else {
                         None
                     };
-                    let attrs = match raw.stat(path.as_str()).await {
+                    let attrs = match raw.ask(|raw| raw.stat(path.as_str())).await {
                         Ok(a) => Ok(a.attrs),
                         Err(e) => Err(match Error::sftp(&path, e) {
                             e @ (Error::Lost | Error::Denied(_)) => e,
@@ -247,7 +244,7 @@ impl Remote {
     /// The user and group ids `path` itself belongs to, when the server
     /// says; `None` if there is nothing.
     pub async fn owner_ids(&self, path: &str) -> Result<Option<(u32, u32)>> {
-        match self.raw.lstat(path).await {
+        match self.raw.ask(|raw| raw.lstat(path)).await {
             Ok(a) => Ok(a.attrs.uid.zip(a.attrs.gid)),
             Err(e) => match Error::sftp(path, e) {
                 Error::NotFound(_) => Ok(None),
@@ -258,9 +255,9 @@ impl Remote {
 
     async fn attrs(&self, path: &str, follow: bool) -> Result<Option<Entry>> {
         let r = if follow {
-            self.raw.stat(path).await
+            self.raw.ask(|raw| raw.stat(path)).await
         } else {
-            self.raw.lstat(path).await
+            self.raw.ask(|raw| raw.lstat(path)).await
         };
         match r {
             Ok(a) => Ok(Some(Entry::remote(
@@ -276,7 +273,8 @@ impl Remote {
     }
 
     pub async fn mkdir(&self, path: &str) -> Result<()> {
-        match self.raw.mkdir(path, FileAttributes::empty()).await {
+        let made = self.raw.ask(|raw| raw.mkdir(path, FileAttributes::empty()));
+        match made.await {
             Ok(_) => Ok(()),
             // Servers answer a plain "failure" when it exists: say so.
             Err(e) => match self.lstat(path).await {
@@ -293,14 +291,12 @@ impl Remote {
     }
 
     async fn mkdir_new(&self, path: &str, mode: u32) -> Result<()> {
+        let attrs = FileAttributes {
+            permissions: Some(mode),
+            ..FileAttributes::empty()
+        };
         self.raw
-            .mkdir(
-                path,
-                FileAttributes {
-                    permissions: Some(mode),
-                    ..FileAttributes::empty()
-                },
-            )
+            .ask(|raw| raw.mkdir(path, attrs))
             .await
             .map(|_| ())
             .map_err(|e| Error::sftp_name(path, e))
@@ -330,7 +326,7 @@ impl Remote {
         if !private {
             if let Some(mode) = Modes::instead(source, born) {
                 self.raw
-                    .rmdir(path)
+                    .ask(|raw| raw.rmdir(path))
                     .await
                     .map_err(|e| Error::sftp(path, e))?;
                 self.mkdir_new(path, mode).await?;
@@ -398,7 +394,7 @@ impl Remote {
             }
             let reply = self
                 .raw
-                .extended("posix-rename@openssh.com", data)
+                .ask(|raw| raw.extended("posix-rename@openssh.com", data))
                 .await
                 .map_err(|e| Error::sftp(to, e))?;
             return match reply {
@@ -413,7 +409,7 @@ impl Remote {
         }
         let rename = |from: String, to: String| async move {
             self.raw
-                .rename(from.clone(), to)
+                .ask(|raw| raw.rename(from.clone(), to))
                 .await
                 .map(|_| ())
                 .map_err(|e| Error::sftp(&from, e))
@@ -445,7 +441,7 @@ impl Remote {
 
     pub async fn remove_file(&self, path: &str) -> Result<()> {
         self.raw
-            .remove(path)
+            .ask(|raw| raw.remove(path))
             .await
             .map(|_| ())
             .map_err(|e| Error::sftp(path, e))
@@ -461,7 +457,7 @@ impl Remote {
                     Box::pin(self.remove(&join(path, &child.name))).await?;
                 }
                 self.raw
-                    .rmdir(path)
+                    .ask(|raw| raw.rmdir(path))
                     .await
                     .map(|_| ())
                     .map_err(|e| Error::sftp(path, e))
@@ -556,16 +552,14 @@ impl Remote {
         if mode.is_none() && time.is_none() {
             return Ok(());
         }
+        let attrs = FileAttributes {
+            permissions: mode.map(|m| m & 0o7777),
+            atime: time,
+            mtime: time,
+            ..FileAttributes::empty()
+        };
         self.raw
-            .setstat(
-                path,
-                FileAttributes {
-                    permissions: mode.map(|m| m & 0o7777),
-                    atime: time,
-                    mtime: time,
-                    ..FileAttributes::empty()
-                },
-            )
+            .ask(|raw| raw.setstat(path, attrs))
             .await
             .map(|_| ())
             .map_err(|e| Error::sftp(path, e))
@@ -596,17 +590,7 @@ impl Remote {
     }
 
     pub(crate) async fn set_mode(&self, path: &str, mode: u32) -> Result<()> {
-        self.raw
-            .setstat(
-                path,
-                FileAttributes {
-                    permissions: Some(mode & 0o7777),
-                    ..FileAttributes::empty()
-                },
-            )
-            .await
-            .map(|_| ())
-            .map_err(|e| Error::sftp(path, e))
+        self.set_attrs(path, Some(mode), None).await
     }
 
     /// Everything under `dir`, depth first: (path relative to `dir`, entry),
@@ -721,7 +705,7 @@ impl Remote {
         let result = loop {
             match self
                 .raw
-                .read(handle.id(), out.len() as u64, self.read_len)
+                .ask(|raw| raw.read(handle.id(), out.len() as u64, self.read_len))
                 .await
             {
                 Ok(d) if d.data.is_empty() => break Ok(()),
@@ -751,7 +735,8 @@ impl Remote {
         let mut at = 0u64;
         let mut result = Ok(());
         for chunk in data.chunks(self.write_len as usize) {
-            if let Err(e) = self.raw.write(handle.id(), at, chunk.to_vec()).await {
+            let write = (self.raw).ask(|raw| raw.write(handle.id(), at, chunk.to_vec()));
+            if let Err(e) = write.await {
                 result = Err(Error::sftp(path, e));
                 break;
             }
@@ -775,14 +760,17 @@ impl Remote {
         attrs: FileAttributes,
     ) -> std::result::Result<Open, russh_sftp::client::error::Error> {
         let (raw, path) = (Arc::clone(&self.raw), path.to_owned());
-        Open::when(&self.raw, async move { raw.open(path, flags, attrs).await }).await
+        Open::when(&self.raw, async move {
+            raw.ask(|raw| raw.open(path, flags, attrs)).await
+        })
+        .await
     }
 
     /// Metadata of the opened source, not a path that may now name another file.
     pub(crate) async fn stat_handle(&self, path: &str, handle: &Open) -> Result<Entry> {
         let attrs = self
             .raw
-            .fstat(handle.id())
+            .ask(|raw| raw.fstat(handle.id()))
             .await
             .map_err(|e| Error::sftp(path, e))?;
         Ok(Entry::remote(

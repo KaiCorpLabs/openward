@@ -60,7 +60,7 @@ use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
 use crate::modes::Kept;
 use crate::open::Open;
-use crate::pipe::Copying;
+use crate::pipe::{Copying, Pace};
 use crate::remote::Remote;
 use crate::transfer_local::LocalRoot;
 use crate::{Error, Result, join, local, pipe};
@@ -746,6 +746,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
         .map(|(_, item)| item.size)
         .sum();
     s.progress.store(base, Ordering::Relaxed);
+    let pace = Mutex::new(Pace::new(Instant::now()));
     let job = &JobRun {
         inner,
         id,
@@ -754,6 +755,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
         req,
         dest_name: &dest_name,
         progress: &s.progress,
+        pace: &pace,
         directories: &s.directories,
     };
     let mut flight = InFlight::default();
@@ -761,8 +763,7 @@ async fn run(inner: &Arc<Inner>, id: u64) -> Result<()> {
         dirs: HashMap::new(),
         out: HashSet::new(),
         weight: 0,
-        moved: 0,
-        started: Instant::now(),
+        pace: &pace,
     };
     // Every name in lower case, to tell twins: names that a server, or
     // this machine, may take for the same.
@@ -810,19 +811,18 @@ struct Flow<'a> {
     out: HashSet<usize>,
     /// What the items in flight may have on their way at once.
     weight: u64,
-    /// Bytes sent by the files this run finished, and since when.
-    moved: u64,
-    started: Instant,
+    /// How fast this run goes.
+    pace: &'a Mutex<Pace>,
 }
 
 impl Flow<'_> {
     /// Whether one more item that may have `weight` bytes on its way goes
     /// along with the `in_flight` ones. Together they have no more on their
     /// way than one file would (its window: about two seconds' worth at the
-    /// speed measured so far), so a slow server never has more waiting
-    /// than it answers before the request timeout. Alone, any item goes.
+    /// speed measured lately), so a slow server is not given much more than
+    /// it answers. Alone, any item goes.
     fn room(&self, in_flight: usize, weight: u64) -> bool {
-        let budget = pipe::window(self.moved, self.started.elapsed());
+        let budget = lock(self.pace).window(Instant::now());
         in_flight == 0 || (in_flight < FILES_AT_ONCE && self.weight + weight <= budget)
     }
 }
@@ -841,12 +841,8 @@ enum Done {
     /// Left as it was, by the conflict choice.
     Skipped,
     /// Copied, with `size` bytes as it was then (counted in the progress as
-    /// they went), `sent` of them by this run.
-    Copied {
-        size: u64,
-        sent: u64,
-        note: Option<Note>,
-    },
+    /// they went).
+    Copied { size: u64, note: Option<Note> },
     /// It cannot be copied, and the rest goes on without it.
     LeftOut(Error),
 }
@@ -915,6 +911,7 @@ struct JobRun<'a> {
     req: &'a Request,
     dest_name: &'a str,
     progress: &'a AtomicU64,
+    pace: &'a Mutex<Pace>,
     directories: &'a Arc<Directories>,
 }
 
@@ -1008,10 +1005,7 @@ impl JobRun<'_> {
                 0
             }
             Done::Skipped => 0,
-            Done::Copied { size, sent, .. } => {
-                flow.moved += sent;
-                size
-            }
+            Done::Copied { size, .. } => size,
         };
         if item.size >= counted {
             self.progress
@@ -1318,6 +1312,7 @@ impl JobRun<'_> {
             there: &dest,
             here: &self.local.display(src),
             progress: self.progress,
+            pace: self.pace,
         };
         let sent = pipe::upload(&copying, &mut file, offset..size, &confirmed).await;
         close_written(&dest, handle, sent).await?;
@@ -1330,7 +1325,6 @@ impl JobRun<'_> {
         (remote.rename(&part, &dest, true).await).map_err(|e| e.of(&dest))?;
         Ok(Done::Copied {
             size,
-            sent: size - offset,
             note: (kept == Kept::NotAll).then_some(Note::NotKept(dest)),
         })
     }
@@ -1366,16 +1360,13 @@ impl JobRun<'_> {
             there: dest,
             here: &self.local.display(src),
             progress: self.progress,
+            pace: self.pace,
         };
         let sent = pipe::upload(&copying, file, 0..size, &AtomicU64::new(0)).await;
         close_written(dest, handle, sent).await?;
         // Its date, where the server lets us set it on someone else's file.
         let _ = remote.set_attrs(dest, None, source.modified).await;
-        Ok(Done::Copied {
-            size,
-            sent: size,
-            note: None,
-        })
+        Ok(Done::Copied { size, note: None })
     }
 
     /// Copies one item down.
@@ -1452,9 +1443,10 @@ impl JobRun<'_> {
             there: src,
             here: &display,
             progress: self.progress,
+            pace: self.pace,
         };
         let got = (self.download_part(i, &copying, &part, current.mode, size)).await;
-        let (offset, file, mut kept) = got.map_err(to_dest)?;
+        let (file, mut kept) = got.map_err(to_dest)?;
         // What the disk does not take of them is no reason to have no copy.
         kept = kept.and(set_local_mode(&file, current.mode).unwrap_or(Kept::NotAll));
         if let Some(t) = source.modified.and_then(|t| u64::try_from(t).ok())
@@ -1467,13 +1459,12 @@ impl JobRun<'_> {
         (self.local.install(&part, dest)).map_err(|e| e.of(&shown()))?;
         Ok(Done::Copied {
             size,
-            sent: size - offset,
             note: (kept == Kept::NotAll).then(|| Note::NotKept(shown())),
         })
     }
 
     /// Writes what `c` copies into `part`, going on from what the part has,
-    /// until it has `size` bytes; what it had.
+    /// until it has `size` bytes.
     async fn download_part(
         &self,
         i: usize,
@@ -1481,7 +1472,7 @@ impl JobRun<'_> {
         part: &Path,
         mode: Option<u32>,
         size: u64,
-    ) -> Result<(u64, std::fs::File, Kept)> {
+    ) -> Result<(std::fs::File, Kept)> {
         self.hold(i, Part::Local(Arc::clone(self.local), part.to_owned()))?;
         let local_err = |e: std::io::Error| Error::local(c.here, &e);
         // Made here, not on a thread of its own: once the job has stopped,
@@ -1504,7 +1495,7 @@ impl JobRun<'_> {
         if file.metadata().map_err(local_err)?.len() != size {
             return Err(Error::Changed(c.there.to_owned()));
         }
-        Ok((offset, file, kept))
+        Ok((file, kept))
     }
 }
 
@@ -1732,12 +1723,18 @@ mod tests {
     /// the server takes more.
     #[test]
     fn what_goes_along() {
+        let now = Instant::now();
+        let pace = Mutex::new(Pace::new(now));
+        let in_a_second = |bytes| {
+            let mut pace = Pace::new(now.checked_sub(Duration::from_secs(1)).unwrap());
+            pace.answered(now, bytes);
+            pace
+        };
         let mut flow = Flow {
             dirs: HashMap::new(),
             out: HashSet::new(),
             weight: 0,
-            moved: 0,
-            started: Instant::now(),
+            pace: &pace,
         };
         let small = 4 << 10;
         let big = pipe::START_WINDOW;
@@ -1749,11 +1746,10 @@ mod tests {
         flow.weight = big;
         assert!(!flow.room(1, small));
         // 10 MiB in a second: room for two seconds of it, 20 MiB.
-        flow.started = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
-        flow.moved = 10 << 20;
+        *lock(&pace) = in_a_second(10 << 20);
         assert!(flow.room(1, big));
         // 50 KiB in a second: one big file at a time, small ones together.
-        flow.moved = 50 << 10;
+        *lock(&pace) = in_a_second(50 << 10);
         assert!(!flow.room(1, big));
         assert!(flow.room(0, big));
         flow.weight = 7 * small;
