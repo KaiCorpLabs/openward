@@ -3546,17 +3546,6 @@ mod tests {
     /// on last, there stays what was asked for last.
     #[tokio::test]
     async fn what_was_asked_for_last_is_what_stays() {
-        the_last_one_stays(OnConflict::Replace).await;
-    }
-
-    /// Nor was anybody asked about the first one, when nothing had the name
-    /// yet: it is no reason to leave out the second.
-    #[tokio::test]
-    async fn what_an_earlier_copy_put_there_is_not_in_the_way() {
-        the_last_one_stays(OnConflict::Unasked).await;
-    }
-
-    async fn the_last_one_stays(on: OnConflict) {
         for (direction, stopped) in both_ways() {
             let up = direction == Direction::Upload;
             let dir = tempfile::tempdir().unwrap();
@@ -3582,7 +3571,7 @@ mod tests {
                 } else {
                     (["/a/x", "/b/x"][n].to_owned(), to.display().to_string())
                 };
-                let mut request = Request::one(direction, source, dest_dir, on);
+                let mut request = Request::one(direction, source, dest_dir, OnConflict::Replace);
                 // On another channel, it does not wait behind the first.
                 request.interactive = n == 1;
                 t.add(Arc::clone(&link), request)
@@ -3610,6 +3599,119 @@ mod tests {
         }
     }
 
+    /// Nor was anybody asked about the first copy of a file, when nothing had
+    /// the name yet: it is no reason to leave out the second, with what was
+    /// saved since.
+    #[tokio::test]
+    async fn what_an_earlier_copy_put_there_is_not_in_the_way() {
+        for direction in [Direction::Upload, Direction::Download] {
+            let up = direction == Direction::Upload;
+            let dir = tempfile::tempdir().unwrap();
+            let (paths, big) = files(dir.path(), &["x", "to/none"]);
+            let fake = Fake::default();
+            {
+                let mut state = fake.state();
+                state.files.insert("/x".into(), big);
+                state.dates.insert("/x".into(), 100);
+                state.write_takes = Duration::from_millis(10);
+                state.read_takes = Duration::from_millis(10);
+            }
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let to = dir.path().join("to");
+            let add = || {
+                let (source, dest_dir) = if up {
+                    (paths[0].clone(), "/there".to_owned())
+                } else {
+                    ("/x".to_owned(), to.display().to_string())
+                };
+                let request = Request::one(direction, source, dest_dir, OnConflict::Unasked);
+                t.add(Arc::clone(&link), request)
+            };
+            let first = add();
+            assert!(soon(|| t.jobs()[0].done > 0).await);
+            let second = add();
+            assert_ne!(first, second, "{direction:?}");
+            t.pause(second);
+            let first = t.wait(first).await.unwrap();
+            assert_eq!(first.state, JobState::Done, "{:?}", first.error);
+            if up {
+                std::fs::write(&paths[0], b"saved again").unwrap();
+            } else {
+                let mut state = fake.state();
+                state.files.insert("/x".into(), b"saved again".to_vec());
+                state.dates.insert("/x".into(), 200);
+            }
+            t.resume(second);
+            let second = t.wait(second).await.unwrap();
+            assert_eq!(second.state, JobState::Done, "{:?}", second.error);
+            let there = if up {
+                fake.state().files["/there/x"].clone()
+            } else {
+                std::fs::read(to.join("x")).unwrap()
+            };
+            assert!(there == b"saved again", "{direction:?}: the first is there");
+        }
+    }
+
+    /// Another file that only has the name of the first, which was not there
+    /// yet when nobody was asked: it does not take its place. Nor if that name
+    /// is the one the first took to keep both.
+    #[tokio::test]
+    async fn another_file_does_not_take_the_place_of_an_earlier_copy() {
+        for direction in [Direction::Upload, Direction::Download] {
+            for (on, name) in [(OnConflict::Unasked, "x"), (OnConflict::KeepBoth, "x (1)")] {
+                let up = direction == Direction::Upload;
+                let dir = tempfile::tempdir().unwrap();
+                let other = format!("b/{name}");
+                let (paths, big) = files(dir.path(), &["a/x", &other, "to/none"]);
+                std::fs::write(&paths[1], b"another").unwrap();
+                let to = dir.path().join("to");
+                let fake = Fake::default();
+                {
+                    let mut state = fake.state();
+                    let other = format!("/{other}");
+                    state.dates = [("/a/x".to_owned(), 100), (other.clone(), 200)].into();
+                    state.files.insert("/a/x".into(), big.clone());
+                    state.files.insert(other, b"another".to_vec());
+                    state.write_takes = Duration::from_millis(10);
+                    state.read_takes = Duration::from_millis(10);
+                    if on == OnConflict::KeepBoth {
+                        state.files.insert("/there/x".into(), b"old".to_vec());
+                        std::fs::write(to.join("x"), b"old").unwrap();
+                    }
+                }
+                let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+                let add = |n: usize, on| {
+                    let (source, dest_dir) = if up {
+                        (paths[n].clone(), "/there".to_owned())
+                    } else {
+                        let source = ["/a/x".to_owned(), format!("/{other}")][n].clone();
+                        (source, to.display().to_string())
+                    };
+                    let request = Request::one(direction, source, dest_dir, on);
+                    t.add(Arc::clone(&link), request)
+                };
+                let first = add(0, on);
+                assert!(soon(|| t.jobs()[0].done > 0).await);
+                let second = t.wait(add(1, OnConflict::Unasked)).await.unwrap();
+                let first = t.wait(first).await.unwrap();
+                assert_eq!(first.state, JobState::Done, "{:?}", first.error);
+                let there = if up {
+                    fake.state().files[&format!("/there/{name}")].clone()
+                } else {
+                    std::fs::read(to.join(name)).unwrap()
+                };
+                assert!(
+                    there == big,
+                    "{direction:?}, {name}: the other one is there"
+                );
+                assert_eq!(second.state, JobState::Failed, "{direction:?}, {name}");
+                let exists = matches!(second.error, Some(Error::Exists(_)));
+                assert!(exists, "{direction:?}, {name}: {:?}", second.error);
+            }
+        }
+    }
+
     /// Up and down, and the first of two copies going on or stopped meanwhile.
     fn both_ways() -> impl Iterator<Item = (Direction, bool)> {
         [Direction::Upload, Direction::Download]
@@ -3624,17 +3726,17 @@ mod tests {
     async fn what_comes_over_an_earlier_copy_stays() {
         for meanwhile in [false, true] {
             let dir = tempfile::tempdir().unwrap();
-            let (paths, _) = files(dir.path(), &["a/x", "b/x"]);
+            let (paths, _) = files(dir.path(), &["x"]);
             let fake = Fake::default();
             fake.state().write_takes = Duration::from_millis(5);
             let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
-            let add = |n: usize| {
-                let request = upload(&[&paths[n]], OnConflict::Unasked);
+            let add = || {
+                let request = upload(&[&paths[0]], OnConflict::Unasked);
                 t.add(Arc::clone(&link), request)
             };
-            let first = add(0);
+            let first = add();
             writing(&fake).await;
-            let second = add(1);
+            let second = add();
             t.pause(second);
             assert_eq!(t.wait(first).await.unwrap().state, JobState::Done);
             let theirs = || {
