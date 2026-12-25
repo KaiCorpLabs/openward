@@ -538,6 +538,44 @@ void main() {
       expect(app.calls, ['clear failed']);
     });
 
+    testWidgets('with all its buttons the list still says how it goes', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(700, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final app = FakeOpenWard()
+        ..transferList = [
+          job(),
+          job(state: TransferState.done),
+          job(state: TransferState.failed),
+        ];
+      final queue = TransferQueue(app)..poke();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: materialTheme(OwThemes.grafito),
+          home: Scaffold(
+            body: QueuePanel(queue: queue, onHide: () {}),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      for (final button in [
+        'Pausar todo',
+        'Quitar las terminadas',
+        'Quitar las fallidas',
+        'Ocultar',
+      ]) {
+        expect(find.text(button), findsOneWidget);
+      }
+      final says = find.text('1 en curso · 1 con error');
+      expect(tester.getSize(says).width, greaterThan(200));
+      // One moves: the queue would go on asking.
+      queue.dispose();
+    });
+
     test('a file half written on the server is named once it stops', () {
       const half = ['/srv/shared/notes.txt'];
       TransferView at(TransferState state) =>

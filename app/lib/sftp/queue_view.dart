@@ -239,6 +239,10 @@ Future<void> _showQueue(BuildContext context, TransferQueue queue) =>
 /// Narrower than this the queue goes in more lines: a phone's.
 const _narrowQueue = 600.0;
 
+/// Narrower than this the list's four buttons, when all are there, leave no
+/// room beside them for how it goes.
+const _allButtons = 760.0;
+
 class _QueueStrip extends StatelessWidget {
   const _QueueStrip({required this.queue, required this.onOpen});
 
@@ -358,12 +362,11 @@ class QueuePanel extends StatelessWidget {
   final VoidCallback? onHide;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) =>
-        _panel(context, narrow: box.maxWidth < _narrowQueue),
-  );
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _panel(context, box.maxWidth));
 
-  Widget _panel(BuildContext context, {required bool narrow}) {
+  Widget _panel(BuildContext context, double width) {
+    final narrow = width < _narrowQueue;
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
@@ -386,6 +389,7 @@ class QueuePanel extends StatelessWidget {
         ),
       if (onHide != null) _SmallButton(l.hideQueue, onPressed: onHide),
     ];
+    final buttonsBelow = narrow || (buttons.length > 3 && width < _allButtons);
     return Container(
       height: math.min(
         280,
@@ -424,12 +428,12 @@ class QueuePanel extends StatelessWidget {
                     style: TextStyle(color: c.textMuted),
                   ),
                 ),
-                if (!narrow)
+                if (!buttonsBelow)
                   for (final b in buttons) ...[const SizedBox(width: 6), b],
               ],
             ),
           ),
-          if (narrow && buttons.isNotEmpty)
+          if (buttonsBelow && buttons.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 OwSpace.s6,
