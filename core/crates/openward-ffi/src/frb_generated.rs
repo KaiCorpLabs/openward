@@ -15364,6 +15364,17 @@ impl SseDecode for Option<crate::api::session::TermFrame> {
     }
 }
 
+impl SseDecode for Option<crate::api::sftp::TransferWait> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::sftp::TransferWait>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::tunnels::TunnelErrorView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16704,6 +16715,7 @@ impl SseDecode for crate::api::sftp::TransferView {
         let mut var_done = <i64>::sse_decode(deserializer);
         let mut var_rate = <f64>::sse_decode(deserializer);
         let mut var_state = <crate::api::sftp::TransferState>::sse_decode(deserializer);
+        let mut var_waits = <Option<crate::api::sftp::TransferWait>>::sse_decode(deserializer);
         let mut var_error = <Option<crate::api::sftp::FileError>>::sse_decode(deserializer);
         let mut var_endedAt = <Option<i64>>::sse_decode(deserializer);
         return crate::api::sftp::TransferView {
@@ -16726,8 +16738,23 @@ impl SseDecode for crate::api::sftp::TransferView {
             done: var_done,
             rate: var_rate,
             state: var_state,
+            waits: var_waits,
             error: var_error,
             ended_at: var_endedAt,
+        };
+    }
+}
+
+impl SseDecode for crate::api::sftp::TransferWait {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::sftp::TransferWait::Host,
+            1 => crate::api::sftp::TransferWait::Turn,
+            2 => crate::api::sftp::TransferWait::Connection,
+            3 => crate::api::sftp::TransferWait::Browser,
+            _ => unreachable!("Invalid variant for TransferWait: {}", inner),
         };
     }
 }
@@ -21189,6 +21216,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sftp::TransferView {
             self.done.into_into_dart().into_dart(),
             self.rate.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
+            self.waits.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
             self.ended_at.into_into_dart().into_dart(),
         ]
@@ -21203,6 +21231,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::sftp::TransferView>
     for crate::api::sftp::TransferView
 {
     fn into_into_dart(self) -> crate::api::sftp::TransferView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sftp::TransferWait {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Host => 0.into_dart(),
+            Self::Turn => 1.into_dart(),
+            Self::Connection => 2.into_dart(),
+            Self::Browser => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sftp::TransferWait
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sftp::TransferWait>
+    for crate::api::sftp::TransferWait
+{
+    fn into_into_dart(self) -> crate::api::sftp::TransferWait {
         self
     }
 }
@@ -23930,6 +23981,16 @@ impl SseEncode for Option<crate::api::session::TermFrame> {
     }
 }
 
+impl SseEncode for Option<crate::api::sftp::TransferWait> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::sftp::TransferWait>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::tunnels::TunnelErrorView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -25014,8 +25075,27 @@ impl SseEncode for crate::api::sftp::TransferView {
         <i64>::sse_encode(self.done, serializer);
         <f64>::sse_encode(self.rate, serializer);
         <crate::api::sftp::TransferState>::sse_encode(self.state, serializer);
+        <Option<crate::api::sftp::TransferWait>>::sse_encode(self.waits, serializer);
         <Option<crate::api::sftp::FileError>>::sse_encode(self.error, serializer);
         <Option<i64>>::sse_encode(self.ended_at, serializer);
+    }
+}
+
+impl SseEncode for crate::api::sftp::TransferWait {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::sftp::TransferWait::Host => 0,
+                crate::api::sftp::TransferWait::Turn => 1,
+                crate::api::sftp::TransferWait::Connection => 2,
+                crate::api::sftp::TransferWait::Browser => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

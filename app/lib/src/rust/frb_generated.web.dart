@@ -383,6 +383,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TermFrame dco_decode_box_autoadd_term_frame(dynamic raw);
 
   @protected
+  TransferWait dco_decode_box_autoadd_transfer_wait(dynamic raw);
+
+  @protected
   TunnelErrorView dco_decode_box_autoadd_tunnel_error_view(dynamic raw);
 
   @protected
@@ -932,6 +935,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TermFrame? dco_decode_opt_box_autoadd_term_frame(dynamic raw);
 
   @protected
+  TransferWait? dco_decode_opt_box_autoadd_transfer_wait(dynamic raw);
+
+  @protected
   TunnelErrorView? dco_decode_opt_box_autoadd_tunnel_error_view(dynamic raw);
 
   @protected
@@ -1161,6 +1167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TransferView dco_decode_transfer_view(dynamic raw);
+
+  @protected
+  TransferWait dco_decode_transfer_wait(dynamic raw);
 
   @protected
   TrustKind dco_decode_trust_kind(dynamic raw);
@@ -1601,6 +1610,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame sse_decode_box_autoadd_term_frame(SseDeserializer deserializer);
+
+  @protected
+  TransferWait sse_decode_box_autoadd_transfer_wait(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TunnelErrorView sse_decode_box_autoadd_tunnel_error_view(
@@ -2284,6 +2298,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TransferWait? sse_decode_opt_box_autoadd_transfer_wait(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TunnelErrorView? sse_decode_opt_box_autoadd_tunnel_error_view(
     SseDeserializer deserializer,
   );
@@ -2531,6 +2550,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TransferView sse_decode_transfer_view(SseDeserializer deserializer);
+
+  @protected
+  TransferWait sse_decode_transfer_wait(SseDeserializer deserializer);
 
   @protected
   TrustKind sse_decode_trust_kind(SseDeserializer deserializer);
@@ -3106,6 +3128,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_term_frame(
     TermFrame self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_transfer_wait(
+    TransferWait self,
     SseSerializer serializer,
   );
 
@@ -3966,6 +3994,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_transfer_wait(
+    TransferWait? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_tunnel_error_view(
     TunnelErrorView? self,
     SseSerializer serializer,
@@ -4288,6 +4322,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_transfer_view(TransferView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_transfer_wait(TransferWait self, SseSerializer serializer);
 
   @protected
   void sse_encode_trust_kind(TrustKind self, SseSerializer serializer);

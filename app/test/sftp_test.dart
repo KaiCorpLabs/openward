@@ -207,6 +207,7 @@ TransferView job({
   List<FileError> uncopiedWhy = const [],
   List<String> incomplete = const [],
   List<TransferNote> notes = const [],
+  TransferWait? waits,
   FileError? error,
 }) => TransferView(
   id: BigInt.one,
@@ -228,6 +229,7 @@ TransferView job({
   done: done,
   rate: rate,
   state: state,
+  waits: waits,
   error: error,
 );
 
@@ -942,6 +944,37 @@ void main() {
       ),
       'Se cortó la conexión con 312 MB de 1,2 GB copiados',
     );
+    // What it waits for: its connection, or somebody to open the host.
+    TransferView cut(TransferWait waits) => job(
+      state: TransferState.failed,
+      total: 1229 * mb,
+      done: 312 * mb,
+      waits: waits,
+      error: const FileError(kind: FileErrorKind.lost, path: '', message: ''),
+    );
+    final (again, closed) = (
+      cut(TransferWait.connection),
+      cut(TransferWait.browser),
+    );
+    expect(
+      jobStatus(es, again),
+      'Se cortó la conexión con 312 MB de 1,2 GB; sigue al reconectar',
+    );
+    expect(
+      jobStatus(es, closed),
+      'Se cortó con 312 MB de 1,2 GB; abre web-1 en SFTP para seguir',
+    );
+    expect(queueSummary(es, [again, closed]), '1 en cola · 1 con error');
+    TransferView queued(TransferWait waits) =>
+        job(state: TransferState.queued, total: 1229 * mb, waits: waits);
+    expect(
+      jobStatus(es, queued(TransferWait.host)),
+      'En cola: espera a otras copias de web-1',
+    );
+    expect(
+      jobStatus(es, queued(TransferWait.turn)),
+      'En cola: espera su turno',
+    );
     expect(
       jobStatus(es, job(state: TransferState.done, total: 2048, skipped: 2)),
       'Hecho · 2,0 KB · 2 ya estaban',
@@ -1054,12 +1087,19 @@ void main() {
     });
 
     testWidgets('those that failed can be cleared, but not one that only it '
-        'says what it left half written', (tester) async {
+        'says what it left half written, nor goes on by itself', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(900, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final app = FakeOpenWard()
         ..transferList = [
           job(state: TransferState.failed, incomplete: ['/srv/notes.txt']),
+          job(
+            state: TransferState.failed,
+            waits: TransferWait.connection,
+            error: fault(FileErrorKind.lost, ''),
+          ),
           job(state: TransferState.done),
         ];
       final queue = TransferQueue(app)..poke();
@@ -1079,6 +1119,7 @@ void main() {
         ),
       );
       expect(find.text('Quitar las fallidas'), findsNothing);
+      expect(find.text('Reanudar'), findsOneWidget);
       app.transferList = [
         ...app.transferList,
         job(state: TransferState.failed),

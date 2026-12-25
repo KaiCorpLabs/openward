@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `entries`, `transfer`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The user's home folder.
 String localHome() => RustLib.instance.api.crateApiSftpLocalHome();
@@ -410,6 +410,9 @@ class TransferView {
   /// Bytes per second, while running.
   final double rate;
   final TransferState state;
+
+  /// Queued, or failed for want of its connection.
+  final TransferWait? waits;
   final FileError? error;
 
   /// Seconds since the epoch.
@@ -435,6 +438,7 @@ class TransferView {
     required this.done,
     required this.rate,
     required this.state,
+    this.waits,
     this.error,
     this.endedAt,
   });
@@ -460,6 +464,7 @@ class TransferView {
       done.hashCode ^
       rate.hashCode ^
       state.hashCode ^
+      waits.hashCode ^
       error.hashCode ^
       endedAt.hashCode;
 
@@ -487,8 +492,25 @@ class TransferView {
           done == other.done &&
           rate == other.rate &&
           state == other.state &&
+          waits == other.waits &&
           error == other.error &&
           endedAt == other.endedAt;
+}
+
+/// What a transfer that is not running waits for.
+enum TransferWait {
+  /// Others to its host.
+  host,
+
+  /// Others, to any.
+  turn,
+
+  /// Its connection, which is being made again: it goes on by itself then.
+  connection,
+
+  /// The same, but nobody is making it: it goes on once a browser is open
+  /// to that host.
+  browser,
 }
 
 /// How far something long has got.

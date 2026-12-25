@@ -10819,6 +10819,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TransferWait dco_decode_box_autoadd_transfer_wait(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_transfer_wait(raw);
+  }
+
+  @protected
   TunnelErrorView dco_decode_box_autoadd_tunnel_error_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_tunnel_error_view(raw);
@@ -12326,6 +12332,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TransferWait? dco_decode_opt_box_autoadd_transfer_wait(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_transfer_wait(raw);
+  }
+
+  @protected
   TunnelErrorView? dco_decode_opt_box_autoadd_tunnel_error_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_tunnel_error_view(raw);
@@ -13197,8 +13209,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TransferView dco_decode_transfer_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 21)
-      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
+    if (arr.length != 22)
+      throw Exception('unexpected arr length: expect 22 but see ${arr.length}');
     return TransferView(
       id: dco_decode_u_64(arr[0]),
       direction: dco_decode_transfer_direction(arr[1]),
@@ -13219,9 +13231,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       done: dco_decode_i_64(arr[16]),
       rate: dco_decode_f_64(arr[17]),
       state: dco_decode_transfer_state(arr[18]),
-      error: dco_decode_opt_box_autoadd_file_error(arr[19]),
-      endedAt: dco_decode_opt_box_autoadd_i_64(arr[20]),
+      waits: dco_decode_opt_box_autoadd_transfer_wait(arr[19]),
+      error: dco_decode_opt_box_autoadd_file_error(arr[20]),
+      endedAt: dco_decode_opt_box_autoadd_i_64(arr[21]),
     );
+  }
+
+  @protected
+  TransferWait dco_decode_transfer_wait(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TransferWait.values[raw as int];
   }
 
   @protected
@@ -14179,6 +14198,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TermFrame sse_decode_box_autoadd_term_frame(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_term_frame(deserializer));
+  }
+
+  @protected
+  TransferWait sse_decode_box_autoadd_transfer_wait(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_transfer_wait(deserializer));
   }
 
   @protected
@@ -16424,6 +16451,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TransferWait? sse_decode_opt_box_autoadd_transfer_wait(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_transfer_wait(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   TunnelErrorView? sse_decode_opt_box_autoadd_tunnel_error_view(
     SseDeserializer deserializer,
   ) {
@@ -17484,6 +17524,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_done = sse_decode_i_64(deserializer);
     var var_rate = sse_decode_f_64(deserializer);
     var var_state = sse_decode_transfer_state(deserializer);
+    var var_waits = sse_decode_opt_box_autoadd_transfer_wait(deserializer);
     var var_error = sse_decode_opt_box_autoadd_file_error(deserializer);
     var var_endedAt = sse_decode_opt_box_autoadd_i_64(deserializer);
     return TransferView(
@@ -17506,9 +17547,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       done: var_done,
       rate: var_rate,
       state: var_state,
+      waits: var_waits,
       error: var_error,
       endedAt: var_endedAt,
     );
+  }
+
+  @protected
+  TransferWait sse_decode_transfer_wait(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TransferWait.values[inner];
   }
 
   @protected
@@ -18617,6 +18666,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_term_frame(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_transfer_wait(
+    TransferWait self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_transfer_wait(self, serializer);
   }
 
   @protected
@@ -20582,6 +20640,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_transfer_wait(
+    TransferWait? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_transfer_wait(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_tunnel_error_view(
     TunnelErrorView? self,
     SseSerializer serializer,
@@ -21402,8 +21473,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.done, serializer);
     sse_encode_f_64(self.rate, serializer);
     sse_encode_transfer_state(self.state, serializer);
+    sse_encode_opt_box_autoadd_transfer_wait(self.waits, serializer);
     sse_encode_opt_box_autoadd_file_error(self.error, serializer);
     sse_encode_opt_box_autoadd_i_64(self.endedAt, serializer);
+  }
+
+  @protected
+  void sse_encode_transfer_wait(TransferWait self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

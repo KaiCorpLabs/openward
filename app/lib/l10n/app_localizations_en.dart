@@ -2423,6 +2423,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String jobLostNoTab(String done, String total, String host) {
+    return 'It dropped at $done of $total; open $host in SFTP to go on';
+  }
+
+  @override
+  String jobLostWaits(String done, String total) {
+    return 'The connection dropped at $done of $total; it goes on when it is back';
+  }
+
+  @override
   String jobManyNames(String name, int more) {
     return '$name and $more more';
   }
@@ -2459,6 +2469,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jobQueuedNoSize => 'Queued';
+
+  @override
+  String jobWaitsHost(String host) {
+    return 'Queued: waiting for other copies on $host';
+  }
+
+  @override
+  String get jobWaitsTurn => 'Queued: waiting its turn';
 
   @override
   String jobSkipped(int count) {

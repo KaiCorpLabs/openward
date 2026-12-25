@@ -28,6 +28,23 @@ final _here = TargetPlatformVariant.only(
   isApple ? TargetPlatform.macOS : TargetPlatform.linux,
 );
 
+const _lost = FailureView(
+  kind: FailureKind.network,
+  message: 'no answer for 20 s',
+  label: 'web-1',
+  host: 'web-1.example.com',
+  port: 22,
+  user: 'deploy',
+  algorithm: '',
+  fingerprint: '',
+  key: '',
+  methods: [],
+  reason: '',
+  previous: [],
+  seconds: 20,
+  expiredCertificate: '',
+);
+
 void main() {
   setUpAll(() => RustLib.initMock(api: LocalSideApi()));
 
@@ -1780,6 +1797,63 @@ void main() {
         '/home/demo/two.txt',
       ]);
     }, variant: _here);
+  });
+
+  testWidgets('the queue hears of a cut, and of its end', (tester) async {
+    TransferView copy(TransferState state, [TransferWait? waits]) =>
+        TransferView(
+          id: BigInt.one,
+          direction: TransferDirection.upload,
+          name: 'big.bin',
+          source: '/tmp/big.bin',
+          sources: 1,
+          destDir: '/srv',
+          host: 'web-1',
+          isDir: false,
+          files: 1,
+          filesDone: 0,
+          skipped: 0,
+          uncopied: 0,
+          uncopiedWhy: const [],
+          incomplete: const [],
+          notes: const [],
+          total: 100,
+          done: 40,
+          rate: 0,
+          state: state,
+          waits: waits,
+        );
+    await open(tester);
+    await connect(tester);
+    app.transferList = [copy(TransferState.failed)];
+    c.queue.poke();
+    await tester.pump(const Duration(seconds: 1));
+    expect(c.queue.underway, 0);
+    // It is known to be gone a little after the copy says so.
+    app.transferList = [copy(TransferState.failed, TransferWait.connection)];
+    app.sftpEvents.add(
+      event(
+        SessionEventKind.reconnecting,
+        reconnecting: ReconnectingView(
+          attempt: 1,
+          delayMs: BigInt.from(1000),
+          reason: _lost,
+          awaitingUnlock: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect((c.queue.underway, c.queue.moving), (1, 0));
+    app.transferList = [copy(TransferState.running)];
+    app.sftpEvents.add(event(SessionEventKind.connected));
+    await tester.pump();
+    await tester.pump();
+    expect(c.queue.moving, 1);
+    app.transferList = [copy(TransferState.done)];
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pumpAndSettle();
+    expect(c.queue.moving, 0);
   });
 
   testWidgets('the selected rows share one drag, with all of them', (

@@ -3644,6 +3644,18 @@ abstract class AppLocalizations {
   /// **'Se cortó la conexión con {done} de {total} copiados'**
   String jobLost(String done, String total);
 
+  /// No description provided for @jobLostNoTab.
+  ///
+  /// In es, this message translates to:
+  /// **'Se cortó con {done} de {total}; abre {host} en SFTP para seguir'**
+  String jobLostNoTab(String done, String total, String host);
+
+  /// No description provided for @jobLostWaits.
+  ///
+  /// In es, this message translates to:
+  /// **'Se cortó la conexión con {done} de {total}; sigue al reconectar'**
+  String jobLostWaits(String done, String total);
+
   /// No description provided for @jobManyNames.
   ///
   /// In es, this message translates to:
@@ -3691,6 +3703,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'En cola'**
   String get jobQueuedNoSize;
+
+  /// No description provided for @jobWaitsHost.
+  ///
+  /// In es, this message translates to:
+  /// **'En cola: espera a otras copias de {host}'**
+  String jobWaitsHost(String host);
+
+  /// No description provided for @jobWaitsTurn.
+  ///
+  /// In es, this message translates to:
+  /// **'En cola: espera su turno'**
+  String get jobWaitsTurn;
 
   /// No description provided for @jobSkipped.
   ///

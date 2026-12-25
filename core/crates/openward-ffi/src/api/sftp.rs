@@ -9,7 +9,7 @@ use std::sync::Arc;
 use flutter_rust_bridge::frb;
 use openward_app::files::{
     self, Batch, Conflict, Direction, Entry, JobState, JobView, Kind, Note, OnConflict, Request,
-    Source, Work, local,
+    Source, Wait, Work, local,
 };
 use openward_app::{App, Sftp};
 
@@ -313,6 +313,31 @@ impl From<Note> for TransferNote {
     }
 }
 
+/// What a transfer that is not running waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransferWait {
+    /// Others to its host.
+    Host,
+    /// Others, to any.
+    Turn,
+    /// Its connection, which is being made again: it goes on by itself then.
+    Connection,
+    /// The same, but nobody is making it: it goes on once a browser is open
+    /// to that host.
+    Browser,
+}
+
+impl From<Wait> for TransferWait {
+    fn from(w: Wait) -> Self {
+        match w {
+            Wait::Host => Self::Host,
+            Wait::Turn => Self::Turn,
+            Wait::Connection => Self::Connection,
+            Wait::Browser => Self::Browser,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TransferView {
     pub id: u64,
@@ -347,6 +372,8 @@ pub struct TransferView {
     /// Bytes per second, while running.
     pub rate: f64,
     pub state: TransferState,
+    /// Queued, or failed for want of its connection.
+    pub waits: Option<TransferWait>,
     pub error: Option<FileError>,
     /// Seconds since the epoch.
     pub ended_at: Option<i64>,
@@ -384,6 +411,7 @@ impl From<JobView> for TransferView {
                 JobState::Done => TransferState::Done,
                 JobState::Cancelled => TransferState::Cancelled,
             },
+            waits: j.waits.map(TransferWait::from),
             error: j.error.map(FileError::from),
             ended_at: j.ended_at.map(|t| t as i64),
         }

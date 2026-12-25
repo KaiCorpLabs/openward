@@ -92,6 +92,13 @@ class SftpController extends ConnectionController {
       // The first time it starts at home; after a reconnection, where it was.
       unawaited(remote.path.isEmpty ? remote.goHome() : remote.refresh());
     }
+    if (e.kind
+        case SessionEventKind.connected ||
+            SessionEventKind.reconnecting ||
+            SessionEventKind.closed) {
+      // The copies over it go on, or wait for it.
+      queue.poke();
+    }
   }
 
   /// What a copy would find there is being looked into, or asked about.

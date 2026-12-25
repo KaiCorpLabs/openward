@@ -1991,6 +1991,31 @@
       }
     }
   },
+  "jobLostNoTab": "Se cortó con {done} de {total}; abre {host} en SFTP para seguir",
+  "@jobLostNoTab": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "jobLostWaits": "Se cortó la conexión con {done} de {total}; sigue al reconectar",
+  "@jobLostWaits": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "jobManyNames": "{name} y {more} más",
   "@jobManyNames": {
     "placeholders": {
@@ -2057,6 +2082,15 @@
     }
   },
   "jobQueuedNoSize": "En cola",
+  "jobWaitsHost": "En cola: espera a otras copias de {host}",
+  "@jobWaitsHost": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "jobWaitsTurn": "En cola: espera su turno",
   "jobSkipped": "{count, plural, =1{1 ya estaba} other{{count} ya estaban}}",
   "@jobSkipped": {
     "placeholders": {
