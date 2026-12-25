@@ -4015,6 +4015,44 @@ async fn a_cancelled_chmod_leaves_no_folder_wider() {
     s.done().await;
 }
 
+/// Not every server says where a link leads when asked for the real path. The
+/// folder behind one that was chosen ends all the same with the permissions
+/// asked for, or, if it could not be done, with those it had.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_chosen_link_to_a_folder_gets_its_mode() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "chmod-link").await;
+    s.sh(
+        "mkdir -p real/in && touch real/in/run && chmod 755 real/in/run && chmod 500 real/in && \
+         chmod 500 real && ln -s real chosen",
+    )
+    .await;
+    let faults = |fail| Faults {
+        plain_realpath: true,
+        fail_mode_once: fail,
+        ..Faults::default()
+    };
+    let chosen = join(&s.dir, "chosen");
+    let modes = async || {
+        let modes = "stat -c %a real real/in real/in/run | xargs";
+        let out = s.ssh.exec(&format!("cd {} && {modes}", s.dir)).await;
+        out.unwrap().text().trim().to_owned()
+    };
+    let run = Some((join(&chosen, "in/run"), 0o740));
+    let through = faulty(&s.ssh, faults(run)).await;
+    let failed = through.remote.chmod(&chosen, 0o740, true).await;
+    assert!(failed.is_err());
+    assert_eq!(modes().await, "500 500 755", "as they were");
+    let through = faulty(&s.ssh, faults(None)).await;
+    let changed = through.remote.chmod(&chosen, 0o740, true).await;
+    assert_eq!(changed, Ok(3));
+    assert_eq!(modes().await, "740 740 740");
+    let is_link = s.entry("chosen").await.unwrap().kind == Kind::Link;
+    assert!(is_link);
+    s.done().await;
+}
+
 /// `paths` in one request, with what to do about each.
 fn selection(
     direction: Direction,
@@ -4269,6 +4307,110 @@ async fn a_selection_costs_about_what_its_folder_does() {
     s.done().await;
 }
 
+/// A folder copied again while it is being copied may have changed: what the
+/// first copy had already sent goes again, and so does what came since.
+#[tokio::test]
+async fn a_folder_copied_again_takes_what_changed() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "again").await;
+    s.sh("mkdir dist && echo before > dist/a.js").await;
+    let local = tempfile::tempdir().unwrap();
+    let dist = local.path().join("dist");
+    std::fs::create_dir(&dist).unwrap();
+    // As a build does: another file with its name.
+    let put = |name: &str, data: &[u8]| {
+        let new = local.path().join("new");
+        std::fs::write(&new, data).unwrap();
+        std::fs::rename(&new, dist.join(name)).unwrap();
+    };
+    let big = [pattern(12 << 20, 1), pattern(5 << 20, 2)];
+    put("a.js", b"first");
+    put("z.bin", &big[0]);
+    let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let (t, l) = (transfers(), link(&remote));
+    let add = || {
+        let (dist, dest) = (path_str(&dist), s.dir.clone());
+        let request = Request::one(Direction::Upload, dist, dest, OnConflict::Replace);
+        t.add(Arc::clone(&l), request)
+    };
+    let first = add();
+    until(&t, first, 1).await;
+    assert_eq!(view(&t, first).state, JobState::Running);
+    put("a.js", b"second");
+    put("b.js", b"new");
+    put("z.bin", &big[1]);
+    let second = add();
+    for id in [first, second] {
+        let done = t.wait(id).await.unwrap();
+        assert_eq!((done.state, done.uncopied), (JobState::Done, 0), "{done:?}");
+    }
+    assert_eq!(s.cat("dist/a.js").await, b"second");
+    assert_eq!(s.cat("dist/b.js").await, b"new");
+    assert!(s.cat("dist/z.bin").await == big[1], "the old one was left");
+    assert!(s.parts_below("dist").await.is_empty());
+    s.done().await;
+}
+
+/// Of several things chosen, one that finds a folder where a file of it goes,
+/// or that is something else by the time its turn comes, does not stop the
+/// rest.
+#[tokio::test]
+async fn one_that_cannot_be_put_there_does_not_stop_the_rest() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "not-there").await;
+    let local = tempfile::tempdir().unwrap();
+    for (name, data) in [("a/x", "ax"), ("a/y", "ay"), ("b/x", "bx")] {
+        let path = local.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, data).unwrap();
+    }
+    s.sh("mkdir -p to/a/x").await;
+    let (t, l) = (transfers(), link(&s.remote));
+    let replaced = |paths: Vec<String>| paths.into_iter().map(|p| (p, OnConflict::Replace));
+    let folders = replaced(vec![
+        path_str(&local.path().join("a")),
+        path_str(&local.path().join("b")),
+    ]);
+    let to = join(&s.dir, "to");
+    let id = t.add(
+        Arc::clone(&l),
+        selection(Direction::Upload, folders, to.clone()),
+    );
+    let done = t.wait(id).await.unwrap();
+    assert_eq!((done.state, done.files_done), (JobState::Done, 2));
+    assert_eq!(done.uncopied_why, [Error::Exists(join(&to, "a/x"))]);
+    assert_eq!(s.cat("to/a/y").await, b"ay");
+    assert_eq!(s.cat("to/b/x").await, b"bx");
+
+    // Down: one is a folder by the time it is opened.
+    s.sh(
+        "mkdir from && truncate -s 16M from/big && echo two > from/two && echo three > from/three",
+    )
+    .await;
+    let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let from = |name: &str| join(&s.dir, &format!("from/{name}"));
+    let files = replaced(["big", "two", "three"].map(from).into());
+    let here = local.path().join("here");
+    std::fs::create_dir(&here).unwrap();
+    let id = t.add(
+        link(&remote),
+        selection(Direction::Download, files, path_str(&here)),
+    );
+    // It goes alone at first.
+    until_bytes(&t, id, 1).await;
+    t.pause(id);
+    assert_eq!(view(&t, id).files_done, 0);
+    s.sh("rm from/two && mkdir from/two").await;
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!((done.state, done.files_done), (JobState::Done, 2));
+    assert_eq!(done.uncopied_why, [Error::Changed(from("two"))]);
+    assert_eq!(std::fs::read(here.join("three")).unwrap(), b"three\n");
+    s.done().await;
+}
+
 /// Opens other SFTP sessions on `ssh`, as the app does for the copies.
 fn opener(ssh: Session) -> Opener {
     let ssh = Arc::new(ssh);
@@ -4347,6 +4489,83 @@ async fn browsing_does_not_wait_behind_a_big_upload() {
         // both channels alike: it is only measured.
         if direction == Direction::Upload {
             assert!(took[1] * 2 < took[0], "{took:?}");
+        }
+    }
+    s.done().await;
+}
+
+/// A copy goes as fast as its line lets it, a narrow one or one to a far
+/// server, and not much slower while somebody opens one folder after another.
+#[tokio::test]
+async fn browsing_leaves_a_copy_its_speed() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "speed").await;
+    s.sh("mkdir small && touch small/a small/b && truncate -s 64M there.bin")
+        .await;
+    let small = join(&s.dir, "small");
+    let local = tempfile::tempdir().unwrap();
+    let here = local.path().join("here.bin");
+    (std::fs::File::create(&here).unwrap())
+        .set_len(64 << 20)
+        .unwrap();
+    for (line, delay, rate, bytes) in [
+        ("4 MiB/s", 5, Some(4 << 20), 24 << 20),
+        ("100 ms away", 50, None, 48 << 20),
+    ] {
+        for (direction, source) in [
+            (Direction::Upload, path_str(&here)),
+            (Direction::Download, join(&s.dir, "there.bin")),
+        ] {
+            let mut speeds = Vec::new();
+            for browsed in [false, true] {
+                let name = format!("{line} {direction:?} {browsed}").replace(['/', ' '], "-");
+                let dest_dir = match direction {
+                    Direction::Upload => {
+                        s.sh(&format!("mkdir {name}")).await;
+                        join(&s.dir, &name)
+                    }
+                    Direction::Download => {
+                        std::fs::create_dir(local.path().join(&name)).unwrap();
+                        path_str(&local.path().join(&name))
+                    }
+                };
+                let far = Far::through(OPENSSH, Duration::from_millis(delay), rate).await;
+                let (ssh, browsing) = far.remote(&fx, &Sent::default()).await;
+                let l = link(&browsing);
+                l.set_kept(Arc::clone(&browsing), Arc::new(()), opener(ssh));
+                let t = transfers();
+                let on = OnConflict::Unasked;
+                let request = Request::one(direction, source.clone(), dest_dir, on);
+                let id = t.add(Arc::clone(&l), request);
+                // Not the start, when it does not know how fast it goes.
+                until_bytes(&t, id, 4 << 20).await;
+                let (started, from) = (Instant::now(), view(&t, id).done);
+                let look = async {
+                    let mut looked = 0;
+                    while browsed {
+                        assert_eq!(browsing.list(&small).await.unwrap().len(), 2);
+                        looked += 1;
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        if view(&t, id).done >= bytes {
+                            break;
+                        }
+                    }
+                    looked
+                };
+                let (looked, ()) = tokio::join!(look, until_bytes(&t, id, bytes));
+                let copied = (view(&t, id).done - from) as f64 / (1 << 20) as f64;
+                let speed = copied / started.elapsed().as_secs_f64();
+                t.cancel(id);
+                far.cut();
+                measured(&format!(
+                    "{direction:?}, {line}: {speed:.2} MiB/s, {looked} folders opened"
+                ));
+                speeds.push(speed);
+            }
+            assert!(
+                speeds[1] * 2.0 > speeds[0],
+                "{direction:?}, {line}: {speeds:?}"
+            );
         }
     }
     s.done().await;
