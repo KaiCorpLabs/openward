@@ -41,11 +41,13 @@ This applies to SSH, SFTP, serial, local shells and tunnel startup.
 
 Established SSH/PTY/SFTP sessions, transfers and tunnels continue. Their live
 Rust state is an explicit exception to “no plaintext while locked”: terminating
-connections is not the lock operation. UI terminal frame, selection, search and
-input APIs return empty/denied results while locked; trusted network output
-continues. Flutter hides the entire navigator, including dialogs, from painting,
-focus, input and semantics, and drops cached terminal pictures/text. Home is not
-mounted on an initial locked startup.
+connections is not the lock operation. A connection that drops while locked is
+not made again until the unlock; the transfers it cut wait for it, and go on by
+themselves then. UI terminal frame, selection, search and input APIs return
+empty/denied results while locked; trusted network output continues. Flutter
+hides the entire navigator, including dialogs, from painting, focus, input and
+semantics, and drops cached terminal pictures/text. Home is not mounted on an
+initial locked startup.
 
 Hidden is not closed: tabs, pages, editors and dialogs stay as they were, and
 what was being typed is there after unlocking, with the keyboard focus where it
