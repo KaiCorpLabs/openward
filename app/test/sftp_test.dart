@@ -1090,7 +1090,8 @@ void main() {
         'says what it left half written, nor goes on by itself', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(900, 700));
+      // Room for three buttons in the letters of the tests, which are wide.
+      await tester.binding.setSurfaceSize(const Size(1200, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final app = FakeOpenWard()
         ..transferList = [
