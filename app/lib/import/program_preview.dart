@@ -69,6 +69,10 @@ class _PreviewState extends State<_Preview> {
 
   /// Every warning, and not just the first ones.
   bool _allChanges = false;
+
+  /// The first of those that were not on show, for the keyboard: what
+  /// asked for them is gone.
+  final _firstMore = FocusNode(debugLabel: 'changes', skipTraversal: true);
   bool _importing = false;
   String? _error;
   Object? _cause;
@@ -78,6 +82,7 @@ class _PreviewState extends State<_Preview> {
   @override
   void dispose() {
     _group.dispose();
+    _firstMore.dispose();
     super.dispose();
   }
 
@@ -94,6 +99,19 @@ class _PreviewState extends State<_Preview> {
     if (!_closed.remove(group)) _closed.add(group);
     _visible = _tree.visible(_closed);
   });
+
+  void _showChanges() {
+    setState(() => _allChanges = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = _firstMore.context;
+      if (at == null || !at.mounted) return;
+      // As Tab would: it is in the list, and goes out of view with it.
+      FocusTraversalGroup.of(at).requestFocusCallback(
+        _firstMore,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
 
   Future<void> _import() async {
     final l = context.l10n;
@@ -343,14 +361,19 @@ class _PreviewState extends State<_Preview> {
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(
                     key: const ValueKey('import.changes.all'),
-                    onPressed: () => setState(() => _allChanges = true),
+                    onPressed: _showChanges,
                     child: Text(l.previewShowAll(all)),
                   ),
                 );
               }
+              final line = _change(context, n - 1);
               return Padding(
                 padding: const EdgeInsets.only(top: OwSpace.s2),
-                child: _change(context, n - 1),
+                child: n == _firstChanges + 1
+                    ? FocusOutline(
+                        child: Focus(focusNode: _firstMore, child: line),
+                      )
+                    : line,
               );
             },
           ),

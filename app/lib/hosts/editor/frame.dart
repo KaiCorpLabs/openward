@@ -12,6 +12,7 @@ import '../../src/rust/api/vault.dart';
 import '../../ui/confirm.dart';
 import '../../ui/environment.dart';
 import '../../ui/keep_focus.dart';
+import '../../ui/list_focus.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';
 
@@ -79,10 +80,19 @@ class _EditorFrameState extends State<EditorFrame> {
   /// The form as it opened.
   String? _opened;
 
+  /// The keyboard with [EditorFrame.slivers].
+  final _keyboard = ListFocus();
+
   @override
   void initState() {
     super.initState();
     _opened = widget.snapshot?.call();
+  }
+
+  @override
+  void dispose() {
+    _keyboard.dispose();
+    super.dispose();
   }
 
   void save() {
@@ -154,6 +164,7 @@ class _EditorFrameState extends State<EditorFrame> {
             const SingleActivator(LogicalKeyboardKey.escape): _leave,
           },
           child: FocusTraversalGroup(
+            policy: slivers == null ? null : _keyboard.policy,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -216,15 +227,13 @@ class _EditorFrameState extends State<EditorFrame> {
                       // A group of its own: the rows ready below what is in
                       // view are where the buttons are, and Tab would go
                       // from ones to others.
-                      : FocusTraversalGroup(
-                          child: CustomScrollView(
-                            slivers: [
-                              SliverPadding(
-                                padding: padding,
-                                sliver: SliverMainAxisGroup(slivers: slivers),
-                              ),
-                            ],
-                          ),
+                      : _keyboard.list(
+                          slivers: [
+                            SliverPadding(
+                              padding: padding,
+                              sliver: SliverMainAxisGroup(slivers: slivers),
+                            ),
+                          ],
                         ),
                 ),
                 if (error != null)
