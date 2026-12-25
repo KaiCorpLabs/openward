@@ -1764,25 +1764,25 @@ impl JobRun<'_> {
         self.choice(item) == OnConflict::KeepBoth && item.rel.is_empty() && !item.dir
     }
 
-    /// What becomes of item `i`, that nobody was asked about, with `there` in
-    /// its place, called `dest`: it is left out. Unless an earlier run of the
-    /// job put it there, and the connection was cut before it was told so.
-    fn unasked(
+    /// What became of item `i` if `there`, which is in its place, called
+    /// `dest`, is what an earlier run of the job put there, and the connection
+    /// was cut before it was told so.
+    fn landed(
         &self,
         i: usize,
         there: &Entry,
         source: &Entry,
-        dest: String,
+        dest: &str,
         up: bool,
-    ) -> std::result::Result<Done, Fault> {
+    ) -> Option<Done> {
         let begun = with_job(self.inner, self.id, |j| j.parts.contains_key(&i));
         if begun != Some(true) || !is_copy_of(there, source) {
-            return Err(Fault::Item(Error::Exists(dest)));
+            return None;
         }
         self.progress.fetch_add(source.size, Ordering::Relaxed);
-        Ok(Done::Copied {
+        Some(Done::Copied {
             size: source.size,
-            there: up.then_some(dest),
+            there: up.then(|| dest.to_owned()),
             notes: Vec::new(),
         })
     }
@@ -2034,12 +2034,20 @@ impl JobRun<'_> {
             // together.
             let part = part_of(&dest, &source);
             let (there, part_there) = tokio::join!(remote.lstat(&dest), remote.lstat(&part));
-            let there = there.map_err(to_dest)?.filter(|_| !self.keeps_both(item));
+            let there = there.map_err(to_dest)?;
+            // What nobody was asked about is left out; what keeps both takes
+            // another name.
             if let Some(there) = &there
-                && self.choice(item) == OnConflict::Unasked
+                && (self.keeps_both(item) || self.choice(item) == OnConflict::Unasked)
             {
-                return self.unasked(i, there, &source, dest.clone(), true);
+                if let Some(done) = self.landed(i, there, &source, &dest, true) {
+                    return Ok(done);
+                }
+                if !self.keeps_both(item) {
+                    return Err(Fault::Item(Error::Exists(dest)));
+                }
             }
+            let there = there.filter(|_| !self.keeps_both(item));
             let link = there.as_ref().is_some_and(|e| e.kind == Kind::Link);
             existing = if link {
                 remote.stat(&dest).await?
@@ -2257,8 +2265,9 @@ impl JobRun<'_> {
         if let Some(there) = &existing
             && on_conflict == OnConflict::Unasked
         {
-            let source = source().await?;
-            return self.unasked(i, there, &source, shown(dest), false);
+            let (source, dest) = (source().await?, shown(dest));
+            let done = self.landed(i, there, &source, &dest, false);
+            return done.ok_or(Fault::Item(Error::Exists(dest)));
         }
         if let Some(e) = &existing
             && (on_conflict == OnConflict::Skip
