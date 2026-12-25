@@ -10,10 +10,11 @@
 //! jobs write one file at once, be it the same version of it or not: the
 //! second waits, and then looks again at what is there. Of two that copy
 //! something to the same place, what was asked for last is what stays, in
-//! whichever order they get to it: also if nobody was asked about what the
-//! first one put there, as it was not there yet. Names that differ only in
-//! case count as one until the destination says that they are two. Nor does
-//! one go on from a part that another is deleting.
+//! whichever order they get to it. If nobody was asked about what the first
+//! one put there, as it was not there yet, only the same file takes its place:
+//! another with its name is left out. Names that differ only in case count as
+//! one until the destination says that they are two. Nor does one go on from a
+//! part that another is deleting.
 //!
 //! A file is written under a `.part` name ([`part_path`]) and renamed when its
 //! size checks out, so the real name never holds half a file. A job that stops
@@ -854,9 +855,14 @@ impl Job {
         })
     }
 
-    /// Whether it copied something to `place`, for a source asked for before
-    /// `asked`, and `there` is that, as it left it.
-    fn put_there(&self, there: &Entry, place: &Path, asked: u64) -> bool {
+    /// Where what `item` copies is, whole.
+    fn origin_of(&self, item: &Item) -> PathBuf {
+        rel_join(&self.request.sources[item.top].path, &item.rel).into()
+    }
+
+    /// Whether it copied `origin` to `place`, asked for before `asked`, and
+    /// `there` is that, as it left it.
+    fn put_there(&self, there: &Entry, place: &Path, origin: &Path, asked: u64) -> bool {
         let Some(items) = &self.items else {
             return false;
         };
@@ -867,6 +873,7 @@ impl Job {
                 (there.size, there.modified) == (size, *modified)
                     && modified.is_some()
                     && self.asked[item.top] < asked
+                    && self.origin_of(item) == origin
                     && self.place_of(item).is_some_and(|own| own == place)
             })
     }
@@ -1901,20 +1908,21 @@ impl JobRun<'_> {
     }
 
     /// Whether `there`, found at `dest`, is what another job of the queue put
-    /// there, as it left it, having been asked for before `item`. It was not
-    /// there yet when nobody was asked about it.
+    /// there, as it left it, having been asked for before `item`: the same
+    /// file, as it was then. It was not there yet when nobody was asked about
+    /// it. Another file that only has its name is not to take its place.
     fn put_before(&self, item: &Item, dest: &Part, there: &Entry) -> bool {
         let jobs = lock(&self.inner.jobs);
         let Some(ours) = jobs.iter().find(|j| j.view.id == self.id) else {
             return false;
         };
-        let (place, asked) = (dest.whole(ours.side()), ours.asked[item.top]);
+        let (place, origin) = (dest.whole(ours.side()), ours.origin_of(item));
+        let asked = ours.asked[item.top];
         jobs.iter().any(|other| {
-            let direction = other.request.direction;
             other.view.id != self.id
-                && direction == self.req.direction
-                && (direction == Direction::Download || Arc::ptr_eq(&other.link, &ours.link))
-                && other.put_there(there, &place, asked)
+                && other.request.direction == self.req.direction
+                && Arc::ptr_eq(&other.link, &ours.link)
+                && other.put_there(there, &place, &origin, asked)
         })
     }
 
