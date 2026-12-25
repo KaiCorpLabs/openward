@@ -1350,6 +1350,8 @@ impl Aside {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+
     use super::*;
     use openward_import::bundle::{StoredKey, Tunnel};
     use openward_import::detect::{self, TermiusKey};
@@ -2696,6 +2698,67 @@ mod tests {
             let top = r.group.unwrap();
             let parent = group(&vault, "Producción").1.parent;
             assert_eq!(parent, Some(if inside { top } else { company }));
+        }
+    }
+
+    /// How long it takes is said, past the capture, and not required: it
+    /// depends on who runs it.
+    #[test]
+    fn a_big_inventory_is_previewed_and_imported() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        for size in [2_000, 5_000] {
+            let numbers = 0..size;
+            let b = Bundle {
+                groups: (0..100)
+                    .map(|g| bundle::Group {
+                        id: format!("g{g}"),
+                        name: format!("Sede {g}"),
+                        ..Default::default()
+                    })
+                    .collect(),
+                hosts: numbers
+                    .clone()
+                    .map(|n| bundle::Host {
+                        id: format!("id:{n}|local:{n}"),
+                        label: format!("web-{n}"),
+                        address: format!("web-{n}.example.com"),
+                        group: Some(format!("g{}", n % 100)),
+                        ..Default::default()
+                    })
+                    .collect(),
+                tunnels: numbers
+                    .map(|n| Tunnel {
+                        host: format!("id:{n}|local:{n}"),
+                        label: format!("SOCKS {n}"),
+                        kind: ForwardKind::Dynamic,
+                        listen_address: None,
+                        listen_port: 1080,
+                        dest_host: None,
+                        dest_port: None,
+                        autostart: false,
+                    })
+                    .collect(),
+                ..Default::default()
+            };
+            let read = read(Program::Termius, b, &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            let clock = std::time::Instant::now();
+            let first = preview(&vault, &read);
+            let previewed = clock.elapsed();
+            assert_eq!(first.new_tunnels, size);
+            let report = apply(&mut vault, &local, &read, &all(&read)).unwrap();
+            let applied = clock.elapsed() - previewed;
+            assert_eq!((report.hosts, report.tunnels), (size, size));
+            let clock = std::time::Instant::now();
+            let again = preview(&vault, &read);
+            let known = clock.elapsed();
+            assert_eq!(again.new_tunnels, 0);
+            assert!(again.items.iter().all(|i| i.existing));
+            let _ = writeln!(
+                io::stderr(),
+                "{size} hosts: preview {previewed:?}, import {applied:?}, preview again {known:?}"
+            );
         }
     }
 
