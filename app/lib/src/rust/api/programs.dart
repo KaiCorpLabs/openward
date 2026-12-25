@@ -138,14 +138,24 @@ class ProgramItem {
   final String address;
   final String? parent;
 
-  /// Imported before: it stays as it is.
+  /// Imported before: it stays as it is, but for its new `tunnels` and
+  /// what `completes` says.
   final bool existing;
 
   /// Why it cannot come: a protocol (`rdp`, `aws s3`…), or `no-address`.
   final String? unsupported;
   final List<String> jumps;
+
+  /// New ones it would bring.
   final int tunnels;
   final List<String> tags;
+
+  /// Part of it could not be read this time.
+  final bool incomplete;
+
+  /// A host that came incomplete and has now been read whole: importing
+  /// it again fills in what it lacks, and changes nothing else.
+  final bool completes;
 
   const ProgramItem({
     required this.id,
@@ -158,6 +168,8 @@ class ProgramItem {
     required this.jumps,
     required this.tunnels,
     required this.tags,
+    this.incomplete = false,
+    this.completes = false,
   });
 
   @override
@@ -171,7 +183,9 @@ class ProgramItem {
       unsupported.hashCode ^
       jumps.hashCode ^
       tunnels.hashCode ^
-      tags.hashCode;
+      tags.hashCode ^
+      incomplete.hashCode ^
+      completes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -187,7 +201,9 @@ class ProgramItem {
           unsupported == other.unsupported &&
           jumps == other.jumps &&
           tunnels == other.tunnels &&
-          tags == other.tags;
+          tags == other.tags &&
+          incomplete == other.incomplete &&
+          completes == other.completes;
 }
 
 class ProgramKey {
@@ -363,6 +379,9 @@ class ProgramRead {
 class ProgramReport {
   final String? groupId;
   final int hosts;
+
+  /// Hosts that had come incomplete, and are not any more.
+  final int completed;
   final int groups;
   final int identities;
   final int tunnels;
@@ -379,6 +398,7 @@ class ProgramReport {
   const ProgramReport({
     this.groupId,
     required this.hosts,
+    this.completed = 0,
     required this.groups,
     required this.identities,
     required this.tunnels,
@@ -395,6 +415,7 @@ class ProgramReport {
   int get hashCode =>
       groupId.hashCode ^
       hosts.hashCode ^
+      completed.hashCode ^
       groups.hashCode ^
       identities.hashCode ^
       tunnels.hashCode ^
@@ -413,6 +434,7 @@ class ProgramReport {
           runtimeType == other.runtimeType &&
           groupId == other.groupId &&
           hosts == other.hosts &&
+          completed == other.completed &&
           groups == other.groups &&
           identities == other.identities &&
           tunnels == other.tunnels &&
@@ -426,12 +448,16 @@ class ProgramReport {
 }
 
 class ProgramWarning {
+  /// The [`ProgramItem`] it is about, by id (a tunnel's is its host);
+  /// none if it is about the whole file, or something else in it.
+  final String? item;
   final String? subject;
   final ProgramWarningKind kind;
   final String detail;
   final MissingKind? missing;
 
   const ProgramWarning({
+    this.item,
     this.subject,
     required this.kind,
     required this.detail,
@@ -440,13 +466,18 @@ class ProgramWarning {
 
   @override
   int get hashCode =>
-      subject.hashCode ^ kind.hashCode ^ detail.hashCode ^ missing.hashCode;
+      item.hashCode ^
+      subject.hashCode ^
+      kind.hashCode ^
+      detail.hashCode ^
+      missing.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ProgramWarning &&
           runtimeType == other.runtimeType &&
+          item == other.item &&
           subject == other.subject &&
           kind == other.kind &&
           detail == other.detail &&
@@ -493,6 +524,13 @@ enum ProgramWarningKind {
 
   /// Part of the data could not be read; `detail` is how many items.
   unreadable,
+
+  /// A host that came without something the program has and could not be
+  /// read: its port, its user, its key…
+  incomplete,
+
+  /// A group inside itself, which is at the top now.
+  groupCycle,
 }
 
 class ReadFailure {
@@ -536,4 +574,14 @@ enum ReadFailureKind {
 
   /// The keychain's key does not open Termius's data.
   termiusWrongKey,
+
+  /// Termius's data, and the user has not said to read it: nothing was
+  /// opened. Ask, and read it again with `termius_confirmed`.
+  termiusUnconfirmed,
+
+  /// Linux without `secret-tool`, which asks the keychain.
+  termiusNoSecretTool,
+
+  /// More data than an import may take: nothing was read.
+  termiusTooBig,
 }

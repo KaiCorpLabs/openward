@@ -6014,6 +6014,7 @@ fn wire__crate__api__app__OpenWard_read_program_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<OpenWard>,
             >>::sse_decode(&mut deserializer);
             let api_path = <String>::sse_decode(&mut deserializer);
+            let api_termius_confirmed = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::vault::VaultError>((move || {
@@ -6031,8 +6032,11 @@ fn wire__crate__api__app__OpenWard_read_program_impl(
                         }
                     }
                     let api_that_guard = api_that_guard.unwrap();
-                    let output_ok =
-                        crate::api::app::OpenWard::read_program(&*api_that_guard, api_path)?;
+                    let output_ok = crate::api::app::OpenWard::read_program(
+                        &*api_that_guard,
+                        api_path,
+                        api_termius_confirmed,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -6066,6 +6070,7 @@ fn wire__crate__api__app__OpenWard_read_program_with_key_impl(
             >>::sse_decode(&mut deserializer);
             let api_path = <String>::sse_decode(&mut deserializer);
             let api_termius_key = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_termius_confirmed = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::vault::VaultError>((move || {
@@ -6087,6 +6092,7 @@ fn wire__crate__api__app__OpenWard_read_program_with_key_impl(
                         &*api_that_guard,
                         api_path,
                         api_termius_key,
+                        api_termius_confirmed,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -15299,6 +15305,8 @@ impl SseDecode for crate::api::programs::ProgramItem {
         let mut var_jumps = <Vec<String>>::sse_decode(deserializer);
         let mut var_tunnels = <u32>::sse_decode(deserializer);
         let mut var_tags = <Vec<String>>::sse_decode(deserializer);
+        let mut var_incomplete = <bool>::sse_decode(deserializer);
+        let mut var_completes = <bool>::sse_decode(deserializer);
         return crate::api::programs::ProgramItem {
             id: var_id,
             is_group: var_isGroup,
@@ -15310,6 +15318,8 @@ impl SseDecode for crate::api::programs::ProgramItem {
             jumps: var_jumps,
             tunnels: var_tunnels,
             tags: var_tags,
+            incomplete: var_incomplete,
+            completes: var_completes,
         };
     }
 }
@@ -15422,6 +15432,7 @@ impl SseDecode for crate::api::programs::ProgramReport {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_groupId = <Option<String>>::sse_decode(deserializer);
         let mut var_hosts = <u32>::sse_decode(deserializer);
+        let mut var_completed = <u32>::sse_decode(deserializer);
         let mut var_groups = <u32>::sse_decode(deserializer);
         let mut var_identities = <u32>::sse_decode(deserializer);
         let mut var_tunnels = <u32>::sse_decode(deserializer);
@@ -15436,6 +15447,7 @@ impl SseDecode for crate::api::programs::ProgramReport {
         return crate::api::programs::ProgramReport {
             group_id: var_groupId,
             hosts: var_hosts,
+            completed: var_completed,
             groups: var_groups,
             identities: var_identities,
             tunnels: var_tunnels,
@@ -15453,11 +15465,13 @@ impl SseDecode for crate::api::programs::ProgramReport {
 impl SseDecode for crate::api::programs::ProgramWarning {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_item = <Option<String>>::sse_decode(deserializer);
         let mut var_subject = <Option<String>>::sse_decode(deserializer);
         let mut var_kind = <crate::api::programs::ProgramWarningKind>::sse_decode(deserializer);
         let mut var_detail = <String>::sse_decode(deserializer);
         let mut var_missing = <Option<crate::api::programs::MissingKind>>::sse_decode(deserializer);
         return crate::api::programs::ProgramWarning {
+            item: var_item,
             subject: var_subject,
             kind: var_kind,
             detail: var_detail,
@@ -15483,6 +15497,8 @@ impl SseDecode for crate::api::programs::ProgramWarningKind {
             9 => crate::api::programs::ProgramWarningKind::Shared,
             10 => crate::api::programs::ProgramWarningKind::HostChain,
             11 => crate::api::programs::ProgramWarningKind::Unreadable,
+            12 => crate::api::programs::ProgramWarningKind::Incomplete,
+            13 => crate::api::programs::ProgramWarningKind::GroupCycle,
             _ => unreachable!("Invalid variant for ProgramWarningKind: {}", inner),
         };
     }
@@ -15650,6 +15666,9 @@ impl SseDecode for crate::api::programs::ReadFailureKind {
             4 => crate::api::programs::ReadFailureKind::TermiusKeychain,
             5 => crate::api::programs::ReadFailureKind::TermiusNoKey,
             6 => crate::api::programs::ReadFailureKind::TermiusWrongKey,
+            7 => crate::api::programs::ReadFailureKind::TermiusUnconfirmed,
+            8 => crate::api::programs::ReadFailureKind::TermiusNoSecretTool,
+            9 => crate::api::programs::ReadFailureKind::TermiusTooBig,
             _ => unreachable!("Invalid variant for ReadFailureKind: {}", inner),
         };
     }
@@ -19373,6 +19392,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramItem {
             self.jumps.into_into_dart().into_dart(),
             self.tunnels.into_into_dart().into_dart(),
             self.tags.into_into_dart().into_dart(),
+            self.incomplete.into_into_dart().into_dart(),
+            self.completes.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -19522,6 +19543,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramReport {
         [
             self.group_id.into_into_dart().into_dart(),
             self.hosts.into_into_dart().into_dart(),
+            self.completed.into_into_dart().into_dart(),
             self.groups.into_into_dart().into_dart(),
             self.identities.into_into_dart().into_dart(),
             self.tunnels.into_into_dart().into_dart(),
@@ -19551,6 +19573,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::programs::ProgramReport>
 impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramWarning {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.item.into_into_dart().into_dart(),
             self.subject.into_into_dart().into_dart(),
             self.kind.into_into_dart().into_dart(),
             self.detail.into_into_dart().into_dart(),
@@ -19586,6 +19609,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::ProgramWarningKind 
             Self::Shared => 9.into_dart(),
             Self::HostChain => 10.into_dart(),
             Self::Unreadable => 11.into_dart(),
+            Self::Incomplete => 12.into_dart(),
+            Self::GroupCycle => 13.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19824,6 +19849,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::programs::ReadFailureKind {
             Self::TermiusKeychain => 4.into_dart(),
             Self::TermiusNoKey => 5.into_dart(),
             Self::TermiusWrongKey => 6.into_dart(),
+            Self::TermiusUnconfirmed => 7.into_dart(),
+            Self::TermiusNoSecretTool => 8.into_dart(),
+            Self::TermiusTooBig => 9.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -23580,6 +23608,8 @@ impl SseEncode for crate::api::programs::ProgramItem {
         <Vec<String>>::sse_encode(self.jumps, serializer);
         <u32>::sse_encode(self.tunnels, serializer);
         <Vec<String>>::sse_encode(self.tags, serializer);
+        <bool>::sse_encode(self.incomplete, serializer);
+        <bool>::sse_encode(self.completes, serializer);
     }
 }
 
@@ -23659,6 +23689,7 @@ impl SseEncode for crate::api::programs::ProgramReport {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<String>>::sse_encode(self.group_id, serializer);
         <u32>::sse_encode(self.hosts, serializer);
+        <u32>::sse_encode(self.completed, serializer);
         <u32>::sse_encode(self.groups, serializer);
         <u32>::sse_encode(self.identities, serializer);
         <u32>::sse_encode(self.tunnels, serializer);
@@ -23675,6 +23706,7 @@ impl SseEncode for crate::api::programs::ProgramReport {
 impl SseEncode for crate::api::programs::ProgramWarning {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.item, serializer);
         <Option<String>>::sse_encode(self.subject, serializer);
         <crate::api::programs::ProgramWarningKind>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.detail, serializer);
@@ -23699,6 +23731,8 @@ impl SseEncode for crate::api::programs::ProgramWarningKind {
                 crate::api::programs::ProgramWarningKind::Shared => 9,
                 crate::api::programs::ProgramWarningKind::HostChain => 10,
                 crate::api::programs::ProgramWarningKind::Unreadable => 11,
+                crate::api::programs::ProgramWarningKind::Incomplete => 12,
+                crate::api::programs::ProgramWarningKind::GroupCycle => 13,
                 _ => {
                     unimplemented!("");
                 }
@@ -23850,6 +23884,9 @@ impl SseEncode for crate::api::programs::ReadFailureKind {
                 crate::api::programs::ReadFailureKind::TermiusKeychain => 4,
                 crate::api::programs::ReadFailureKind::TermiusNoKey => 5,
                 crate::api::programs::ReadFailureKind::TermiusWrongKey => 6,
+                crate::api::programs::ReadFailureKind::TermiusUnconfirmed => 7,
+                crate::api::programs::ReadFailureKind::TermiusNoSecretTool => 8,
+                crate::api::programs::ReadFailureKind::TermiusTooBig => 9,
                 _ => {
                     unimplemented!("");
                 }

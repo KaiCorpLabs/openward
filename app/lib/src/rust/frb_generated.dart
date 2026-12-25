@@ -631,12 +631,14 @@ abstract class RustLibApi extends BaseApi {
   Future<ProgramRead> crateApiAppOpenWardReadProgram({
     required OpenWard that,
     required String path,
+    required bool termiusConfirmed,
   });
 
   Future<ProgramRead> crateApiAppOpenWardReadProgramWithKey({
     required OpenWard that,
     required String path,
     required List<int> termiusKey,
+    required bool termiusConfirmed,
   });
 
   int crateApiAppOpenWardReconnectAttempts({required OpenWard that});
@@ -5366,6 +5368,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<ProgramRead> crateApiAppOpenWardReadProgram({
     required OpenWard that,
     required String path,
+    required bool termiusConfirmed,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -5376,6 +5379,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(path, serializer);
+          sse_encode_bool(termiusConfirmed, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5388,7 +5392,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_vault_error,
         ),
         constMeta: kCrateApiAppOpenWardReadProgramConstMeta,
-        argValues: [that, path],
+        argValues: [that, path, termiusConfirmed],
         apiImpl: this,
       ),
     );
@@ -5397,7 +5401,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppOpenWardReadProgramConstMeta =>
       const TaskConstMeta(
         debugName: "OpenWard_read_program",
-        argNames: ["that", "path"],
+        argNames: ["that", "path", "termiusConfirmed"],
       );
 
   @override
@@ -5405,6 +5409,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required OpenWard that,
     required String path,
     required List<int> termiusKey,
+    required bool termiusConfirmed,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -5416,6 +5421,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(path, serializer);
           sse_encode_list_prim_u_8_loose(termiusKey, serializer);
+          sse_encode_bool(termiusConfirmed, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -5428,7 +5434,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_vault_error,
         ),
         constMeta: kCrateApiAppOpenWardReadProgramWithKeyConstMeta,
-        argValues: [that, path, termiusKey],
+        argValues: [that, path, termiusKey, termiusConfirmed],
         apiImpl: this,
       ),
     );
@@ -5437,7 +5443,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppOpenWardReadProgramWithKeyConstMeta =>
       const TaskConstMeta(
         debugName: "OpenWard_read_program_with_key",
-        argNames: ["that", "path", "termiusKey"],
+        argNames: ["that", "path", "termiusKey", "termiusConfirmed"],
       );
 
   @override
@@ -12254,8 +12260,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProgramItem dco_decode_program_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return ProgramItem(
       id: dco_decode_String(arr[0]),
       isGroup: dco_decode_bool(arr[1]),
@@ -12267,6 +12273,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       jumps: dco_decode_list_String(arr[7]),
       tunnels: dco_decode_u_32(arr[8]),
       tags: dco_decode_list_String(arr[9]),
+      incomplete: dco_decode_bool(arr[10]),
+      completes: dco_decode_bool(arr[11]),
     );
   }
 
@@ -12349,21 +12357,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProgramReport dco_decode_program_report(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return ProgramReport(
       groupId: dco_decode_opt_String(arr[0]),
       hosts: dco_decode_u_32(arr[1]),
-      groups: dco_decode_u_32(arr[2]),
-      identities: dco_decode_u_32(arr[3]),
-      tunnels: dco_decode_u_32(arr[4]),
-      snippets: dco_decode_u_32(arr[5]),
-      knownHosts: dco_decode_u_32(arr[6]),
-      skipped: dco_decode_u_32(arr[7]),
-      savedKeys: dco_decode_list_String(arr[8]),
-      exposedKeys: dco_decode_list_String(arr[9]),
-      withoutKey: dco_decode_list_String(arr[10]),
-      warnings: dco_decode_list_program_warning(arr[11]),
+      completed: dco_decode_u_32(arr[2]),
+      groups: dco_decode_u_32(arr[3]),
+      identities: dco_decode_u_32(arr[4]),
+      tunnels: dco_decode_u_32(arr[5]),
+      snippets: dco_decode_u_32(arr[6]),
+      knownHosts: dco_decode_u_32(arr[7]),
+      skipped: dco_decode_u_32(arr[8]),
+      savedKeys: dco_decode_list_String(arr[9]),
+      exposedKeys: dco_decode_list_String(arr[10]),
+      withoutKey: dco_decode_list_String(arr[11]),
+      warnings: dco_decode_list_program_warning(arr[12]),
     );
   }
 
@@ -12371,13 +12380,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProgramWarning dco_decode_program_warning(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return ProgramWarning(
-      subject: dco_decode_opt_String(arr[0]),
-      kind: dco_decode_program_warning_kind(arr[1]),
-      detail: dco_decode_String(arr[2]),
-      missing: dco_decode_opt_box_autoadd_missing_kind(arr[3]),
+      item: dco_decode_opt_String(arr[0]),
+      subject: dco_decode_opt_String(arr[1]),
+      kind: dco_decode_program_warning_kind(arr[2]),
+      detail: dco_decode_String(arr[3]),
+      missing: dco_decode_opt_box_autoadd_missing_kind(arr[4]),
     );
   }
 
@@ -16266,6 +16276,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_jumps = sse_decode_list_String(deserializer);
     var var_tunnels = sse_decode_u_32(deserializer);
     var var_tags = sse_decode_list_String(deserializer);
+    var var_incomplete = sse_decode_bool(deserializer);
+    var var_completes = sse_decode_bool(deserializer);
     return ProgramItem(
       id: var_id,
       isGroup: var_isGroup,
@@ -16277,6 +16289,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       jumps: var_jumps,
       tunnels: var_tunnels,
       tags: var_tags,
+      incomplete: var_incomplete,
+      completes: var_completes,
     );
   }
 
@@ -16372,6 +16386,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_groupId = sse_decode_opt_String(deserializer);
     var var_hosts = sse_decode_u_32(deserializer);
+    var var_completed = sse_decode_u_32(deserializer);
     var var_groups = sse_decode_u_32(deserializer);
     var var_identities = sse_decode_u_32(deserializer);
     var var_tunnels = sse_decode_u_32(deserializer);
@@ -16385,6 +16400,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return ProgramReport(
       groupId: var_groupId,
       hosts: var_hosts,
+      completed: var_completed,
       groups: var_groups,
       identities: var_identities,
       tunnels: var_tunnels,
@@ -16401,11 +16417,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   ProgramWarning sse_decode_program_warning(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_item = sse_decode_opt_String(deserializer);
     var var_subject = sse_decode_opt_String(deserializer);
     var var_kind = sse_decode_program_warning_kind(deserializer);
     var var_detail = sse_decode_String(deserializer);
     var var_missing = sse_decode_opt_box_autoadd_missing_kind(deserializer);
     return ProgramWarning(
+      item: var_item,
       subject: var_subject,
       kind: var_kind,
       detail: var_detail,
@@ -20261,6 +20279,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.jumps, serializer);
     sse_encode_u_32(self.tunnels, serializer);
     sse_encode_list_String(self.tags, serializer);
+    sse_encode_bool(self.incomplete, serializer);
+    sse_encode_bool(self.completes, serializer);
   }
 
   @protected
@@ -20329,6 +20349,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.groupId, serializer);
     sse_encode_u_32(self.hosts, serializer);
+    sse_encode_u_32(self.completed, serializer);
     sse_encode_u_32(self.groups, serializer);
     sse_encode_u_32(self.identities, serializer);
     sse_encode_u_32(self.tunnels, serializer);
@@ -20347,6 +20368,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.item, serializer);
     sse_encode_opt_String(self.subject, serializer);
     sse_encode_program_warning_kind(self.kind, serializer);
     sse_encode_String(self.detail, serializer);
@@ -21792,23 +21814,32 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
       RustLib.instance.api.crateApiAppOpenWardReadOsRelease(that: this, id: id);
 
   /// Reads a file or folder of another program, recognizing whose it
-  /// is. For Termius's data the system asks the user first, to let
-  /// OpenWard use Termius's key from the keychain.
-  Future<ProgramRead> readProgram({required String path}) => RustLib
-      .instance
-      .api
-      .crateApiAppOpenWardReadProgram(that: this, path: path);
+  /// is. Termius's data only if the user has said so: if not, it fails
+  /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
+  /// Then the system asks them, to let OpenWard use Termius's key from
+  /// the keychain.
+  Future<ProgramRead> readProgram({
+    required String path,
+    required bool termiusConfirmed,
+  }) => RustLib.instance.api.crateApiAppOpenWardReadProgram(
+    that: this,
+    path: path,
+    termiusConfirmed: termiusConfirmed,
+  );
 
   /// As [`Self::read_program`], with Termius's key given (tests). A
-  /// release build does not take it (see `for_tests`): there it is
-  /// [`Self::read_program`].
+  /// release build does not take it (see `for_tests`), nor reads
+  /// Termius's data this way: the keychain is only asked by who asks for
+  /// it.
   Future<ProgramRead> readProgramWithKey({
     required String path,
     required List<int> termiusKey,
+    required bool termiusConfirmed,
   }) => RustLib.instance.api.crateApiAppOpenWardReadProgramWithKey(
     that: this,
     path: path,
     termiusKey: termiusKey,
+    termiusConfirmed: termiusConfirmed,
   );
 
   /// Tries after losing a connection, before giving up.

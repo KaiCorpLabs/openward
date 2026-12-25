@@ -1352,6 +1352,7 @@ impl Aside {
 mod tests {
     use super::*;
     use openward_import::bundle::{StoredKey, Tunnel};
+    use openward_import::detect::{self, TermiusKey};
     use openward_ssh::russh::keys::ssh_key::private::Ed25519Keypair;
     use openward_ssh::russh::keys::ssh_key::{LineEnding, PrivateKey};
     use openward_vault::proto::ForwardKind;
@@ -1926,7 +1927,7 @@ mod tests {
         }
         let file = dir.path().join("putty.reg");
         fs::write(&file, reg).unwrap();
-        let (program, b) = openward_import::detect::read(&file, None).unwrap();
+        let (program, b) = detect::read(&file, TermiusKey::Unconfirmed).unwrap();
         let read = read(program, b, &local);
         let mut vault = Vault::open_in_memory().unwrap();
 
@@ -1995,7 +1996,7 @@ mod tests {
 
     /// Reads a file or folder as if it had been dropped on the window.
     fn read_file(path: &Path, local: &Local) -> Read {
-        let (program, bundle) = openward_import::detect::read(path, None).unwrap();
+        let (program, bundle) = detect::read(path, TermiusKey::Unconfirmed).unwrap();
         read(program, bundle, local)
     }
 

@@ -483,16 +483,23 @@ abstract class OpenWard implements RustOpaqueInterface {
   Future<bool> readOsRelease({required String id});
 
   /// Reads a file or folder of another program, recognizing whose it
-  /// is. For Termius's data the system asks the user first, to let
-  /// OpenWard use Termius's key from the keychain.
-  Future<ProgramRead> readProgram({required String path});
+  /// is. Termius's data only if the user has said so: if not, it fails
+  /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
+  /// Then the system asks them, to let OpenWard use Termius's key from
+  /// the keychain.
+  Future<ProgramRead> readProgram({
+    required String path,
+    required bool termiusConfirmed,
+  });
 
   /// As [`Self::read_program`], with Termius's key given (tests). A
-  /// release build does not take it (see `for_tests`): there it is
-  /// [`Self::read_program`].
+  /// release build does not take it (see `for_tests`), nor reads
+  /// Termius's data this way: the keychain is only asked by who asks for
+  /// it.
   Future<ProgramRead> readProgramWithKey({
     required String path,
     required List<int> termiusKey,
+    required bool termiusConfirmed,
   });
 
   /// Tries after losing a connection, before giving up.

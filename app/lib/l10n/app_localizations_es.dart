@@ -3135,6 +3135,17 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String madeCompleted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts completados',
+      one: '1 host completado',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String madeGroups(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4290,6 +4301,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get previewCompletes => 'se puede completar';
+
+  @override
   String previewHostsOf(int selected, int total) {
     return '$selected de $total hosts';
   }
@@ -4304,6 +4318,9 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get previewIncomplete => 'incompleto';
 
   @override
   String previewIntoExisting(String name) {
@@ -4612,7 +4629,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'La clave de Termius no está en el llavero. Abre Termius una vez en este equipo y vuelve a intentarlo.';
 
   @override
+  String get readTermiusNoSecretTool =>
+      'Falta el programa secret-tool, con el que se lee la clave de Termius del llavero. Instala libsecret-tools (Debian, Ubuntu) o libsecret (Fedora, Arch) y vuelve a intentarlo.';
+
+  @override
   String get readTermiusNotFound => 'No hay datos de Termius en este equipo.';
+
+  @override
+  String get readTermiusTooBig =>
+      'Los datos de Termius superan lo que OpenWard puede leer de una vez. No se ha importado nada.';
 
   @override
   String get readTermiusWrongKey =>
@@ -5863,7 +5888,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get termiusBrings => 'Se trae';
 
   @override
-  String get termiusBringsHosts => 'Hosts y grupos anidados, con sus ajustes';
+  String get termiusBringsHosts =>
+      'Hosts, también los de Telnet, y grupos anidados, con sus ajustes';
 
   @override
   String get termiusBringsIdentities => 'Identidades: usuario y clave';
@@ -5893,8 +5919,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get termiusLeavesPasswords => 'Contraseñas y frases de paso';
 
   @override
-  String get termiusLeavesTelnet =>
-      'Hosts de Telnet o serie; los de Mosh entran como SSH';
+  String get termiusLeavesSerial =>
+      'Hosts de puerto serie; los de Mosh entran como SSH';
 
   @override
   String get termiusReadOnly =>
@@ -5905,7 +5931,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get termiusUnofficial =>
-      'No es una función de Termius: OpenWard entiende su formato, y una versión nueva de Termius puede cambiarlo. Si algo no se entiende, no se importa nada a medias y te lo decimos.';
+      'No es una función de Termius: OpenWard entiende su formato, y una versión nueva de Termius puede cambiarlo. Si algo no se entiende, te decimos qué hosts llegan incompletos y podrás completarlos al volver a importar.';
 
   @override
   String get textSize => 'Tamaño del texto';
@@ -6354,12 +6380,22 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String warnGroupCycle(String group) {
+    return 'El grupo $group estaba dentro de sí mismo: queda en el primer nivel.';
+  }
+
+  @override
   String get warnHostChain =>
       'Las cadenas de saltos de Termius no se han traído: añade los saltos a mano en cada host.';
 
   @override
   String warnIncludeTooDeep(String at) {
     return 'Include anidado demasiado hondo$at.';
+  }
+
+  @override
+  String warnIncomplete(String host) {
+    return '$host: parte de sus datos no se ha podido leer y llega incompleto. Revisa su puerto, usuario y clave.';
   }
 
   @override

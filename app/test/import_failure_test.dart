@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/errors.dart' show DetailsButton;
 import 'package:openward/hosts/editors.dart' show EditorFrame;
 import 'package:openward/import/programs.dart';
 import 'package:openward/l10n/l10n.dart';
@@ -37,17 +38,41 @@ ProgramItem _item(String label, {String? unsupported}) => ProgramItem(
 );
 
 class _Core extends FakeOpenWard {
+  _Core({this.termius = false, this.failure});
+
+  /// What is there is Termius's.
+  final bool termius;
+
+  /// Why it cannot be read, asked or not.
+  final ReadFailure? failure;
+
   final data = _Data();
 
   /// How each import ends, in order; the choices they were given.
   final answers = <Completer<ProgramReport>>[];
   final choices = <ProgramChoice>[];
-  var reads = 0;
+
+  /// Each time it was read, and whether the user had said yes to Termius.
+  final reads = <bool>[];
 
   @override
-  Future<ProgramRead> readProgram({required String path}) async {
-    reads++;
-    return ProgramRead(data: data);
+  Future<ProgramRead> readProgram({
+    required String path,
+    required bool termiusConfirmed,
+  }) async {
+    reads.add(termiusConfirmed);
+    if (termius && !termiusConfirmed) {
+      return const ProgramRead(
+        failure: ReadFailure(
+          kind: ReadFailureKind.termiusUnconfirmed,
+          program: ProgramKind.termius,
+          message: '',
+        ),
+      );
+    }
+    return failure == null
+        ? ProgramRead(data: data)
+        : ProgramRead(failure: failure);
   }
 
   @override
@@ -109,11 +134,14 @@ ProgramReport _report(int hosts) => ProgramReport(
 void main() {
   final es = lookupAppLocalizations(const Locale('es'));
 
-  Future<(_Core, Future<void>)> open(WidgetTester tester) async {
+  Future<(_Core, Future<void>)> open(
+    WidgetTester tester, [
+    _Core? given,
+  ]) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final core = _Core();
+    final core = given ?? _Core();
     final container = fakeContainer(core);
     late BuildContext root;
     await tester.pumpWidget(
@@ -178,7 +206,7 @@ void main() {
     await tester.tap(find.byType(FilledButton).last);
     await tester.pumpAndSettle();
     await done;
-    expect((core.reads, core.data.disposed), (1, 1));
+    expect((core.reads.length, core.data.disposed), (1, 1));
   });
 
   /// Cancelled with the import on its way: that cannot be undone, so what
@@ -208,6 +236,74 @@ void main() {
       await done;
       expect(find.text('la ventana'), findsOneWidget);
       expect(core.data.disposed, 1);
+    }
+  });
+
+  /// A folder dropped on the window may be Termius's: nothing of it is read
+  /// before the user knows what that is (SG-113).
+  testWidgets('Termius\'s data is asked about however it got here', (
+    tester,
+  ) async {
+    var (core, done) = await open(tester, _Core(termius: true));
+    expect(find.text(es.termiusTitle), findsOneWidget);
+    expect(find.byType(EditorFrame), findsNothing);
+    await tester.tap(find.text(es.cancel));
+    await tester.pumpAndSettle();
+    await done;
+    expect(core.reads, [false]);
+    expect(find.byType(AlertDialog), findsNothing, reason: 'nothing failed');
+
+    (core, done) = await open(tester, _Core(termius: true));
+    await tester.tap(find.text(es.continueLabel));
+    await tester.pumpAndSettle();
+    expect(core.reads, [false, true]);
+    expect(find.byType(EditorFrame), findsOneWidget);
+    await tester.tap(find.text(es.cancel));
+    await tester.pumpAndSettle();
+    await done;
+    expect(core.data.disposed, 1);
+  });
+
+  /// Telnet hosts come; what it says does not come must not name them.
+  testWidgets('what Termius leaves behind is what is left behind', (
+    tester,
+  ) async {
+    final (_, done) = await open(tester, _Core(termius: true));
+    expect(find.text(es.termiusLeavesSerial), findsOneWidget);
+    await tester.tap(find.text(es.cancel));
+    await tester.pumpAndSettle();
+    await done;
+    for (final language in ['es', 'en']) {
+      final l = lookupAppLocalizations(Locale(language));
+      expect(l.termiusBringsHosts, contains('Telnet'));
+      expect(l.termiusLeavesSerial, isNot(contains('Telnet')));
+    }
+  });
+
+  testWidgets('why Termius could not be read, each in its words', (
+    tester,
+  ) async {
+    for (final (kind, text, details) in [
+      (ReadFailureKind.termiusKeychain, es.readTermiusKeychain, true),
+      (ReadFailureKind.termiusTooBig, es.readTermiusTooBig, true),
+      (ReadFailureKind.termiusNoKey, es.readTermiusNoKey, false),
+      (ReadFailureKind.termiusNoSecretTool, es.readTermiusNoSecretTool, false),
+    ]) {
+      final failure = ReadFailure(
+        kind: kind,
+        program: ProgramKind.termius,
+        message: 'the core\'s words',
+      );
+      final (_, done) = await open(tester, _Core(failure: failure));
+      expect(find.text(text), findsOneWidget, reason: '$kind');
+      expect(
+        find.byType(DetailsButton),
+        details ? findsOneWidget : findsNothing,
+        reason: '$kind',
+      );
+      await tester.tap(find.text(es.ok));
+      await tester.pumpAndSettle();
+      await done;
     }
   });
 }

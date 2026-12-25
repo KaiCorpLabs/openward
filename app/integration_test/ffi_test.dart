@@ -1069,7 +1069,7 @@ Host db
         'Prod/Web,web-1,"prod,nginx",10.0.0.1,ssh,22,deploy,secret\n'
         'Prod,db,,db.example.com,ssh,2222,postgres,\n',
       );
-    final read = await app.readProgram(path: csv.path);
+    final read = await app.readProgram(path: csv.path, termiusConfirmed: false);
     final data = read.data!;
     expect(data.program, ProgramKind.csv);
     final preview = app.previewProgram(data: data);
@@ -1090,7 +1090,10 @@ Host db
     final db = app.hosts().firstWhere((h) => h.label == 'db');
     expect((db.user, db.port), ('postgres', 2222));
     // Read again: what is in already is marked, and skipped.
-    final again = await app.readProgram(path: csv.path);
+    final again = await app.readProgram(
+      path: csv.path,
+      termiusConfirmed: false,
+    );
     expect(
       app
           .previewProgram(data: again.data!)
@@ -1099,6 +1102,34 @@ Host db
           .every((i) => i.existing),
       isTrue,
     );
+  });
+
+  /// SG-113: not even with its key given, which only a yes may use.
+  test("Termius's data is read after a yes, not before", () async {
+    final folder = Directory('${dir.path}/Termius');
+    Directory('${folder.path}/IndexedDB/file__0.indexeddb.leveldb')
+        .createSync(recursive: true);
+    File('${folder.path}/IndexedDB/file__0.indexeddb.leveldb/CURRENT')
+        .writeAsStringSync('junk');
+    final asked = await app.readProgram(
+      path: folder.path,
+      termiusConfirmed: false,
+    );
+    expect(asked.data, isNull);
+    expect(asked.failure!.kind, ReadFailureKind.termiusUnconfirmed);
+    expect(asked.failure!.program, ProgramKind.termius);
+    final given = await app.readProgramWithKey(
+      path: folder.path,
+      termiusKey: List.filled(32, 0x42),
+      termiusConfirmed: false,
+    );
+    expect(given.failure!.kind, ReadFailureKind.termiusUnconfirmed);
+    final read = await app.readProgramWithKey(
+      path: folder.path,
+      termiusKey: List.filled(32, 0x42),
+      termiusConfirmed: true,
+    );
+    expect(read.failure!.kind, ReadFailureKind.unreadable);
   });
 
   test('workspaces: saved, read back, changed and deleted', () async {

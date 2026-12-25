@@ -103,10 +103,24 @@ fn has_files(dir: &Path) -> bool {
     fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some())
 }
 
+/// What to do on finding Termius's data, whose key is in the keychain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TermiusKey {
+    /// Nobody has said yes yet: say that it is Termius's, and read nothing.
+    Unconfirmed,
+    /// Ask the keychain, which makes the system ask the user.
+    Keychain,
+    /// These, tried in turn (tests).
+    Given(Vec<[u8; 32]>),
+}
+
 #[derive(Debug)]
 pub enum Error {
     /// Not a file or folder of any program there is an importer for.
     NotRecognized,
+    /// Termius's data, and nobody has said to read it
+    /// ([`TermiusKey::Unconfirmed`]).
+    TermiusUnconfirmed,
     Io(std::io::Error),
     /// The file is that program's, but it could not be read.
     Format {
@@ -120,6 +134,9 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotRecognized => f.write_str("not a file of a program OpenWard imports from"),
+            Self::TermiusUnconfirmed => {
+                f.write_str("Termius's data, not to be read without asking")
+            }
             Self::Io(e) => write!(f, "{e}"),
             Self::Format { program, error } => write!(f, "{program}: {error}"),
             Self::Termius(e) => write!(f, "Termius: {e}"),
@@ -129,21 +146,26 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Reads a file or folder, recognizing whose it is. Termius's data asks
-/// the keychain for its key unless `termius_keys` gives it. What the vault
+/// Reads a file or folder, recognizing whose it is; Termius's data, as
+/// `termius` says, so that no way in can forget to ask. What the vault
 /// would refuse comes settled ([`Bundle::normalize`]), and what the file
 /// could turn against you held back ([`Bundle::hold_back`]).
-pub fn read(path: &Path, termius_keys: Option<Vec<[u8; 32]>>) -> Result<(Program, Bundle), Error> {
-    let (program, mut bundle) = read_any(path, termius_keys)?;
+pub fn read(path: &Path, termius: TermiusKey) -> Result<(Program, Bundle), Error> {
+    let (program, mut bundle) = read_any(path, termius)?;
     bundle.normalize();
     bundle.hold_back();
     Ok((program, bundle))
 }
 
-fn read_any(path: &Path, termius_keys: Option<Vec<[u8; 32]>>) -> Result<(Program, Bundle), Error> {
+fn read_any(path: &Path, termius: TermiusKey) -> Result<(Program, Bundle), Error> {
     if path.is_dir() {
         if termius::leveldb_dir(path).is_some() {
-            return termius::read(path, termius_keys)
+            let keys = match termius {
+                TermiusKey::Unconfirmed => return Err(Error::TermiusUnconfirmed),
+                TermiusKey::Keychain => None,
+                TermiusKey::Given(keys) => Some(keys),
+            };
+            return termius::read(path, keys)
                 .map(|b| (Program::Termius, b))
                 .map_err(Error::Termius);
         }
@@ -198,6 +220,23 @@ fn read_sessions_dir(dir: &Path) -> Result<(Program, Bundle), Error> {
 mod tests {
     use super::*;
 
+    /// However it got here: picked, dropped or found.
+    #[test]
+    fn termius_data_is_not_read_before_a_yes() {
+        let dir = tempfile::tempdir().unwrap();
+        let leveldb = dir.path().join("IndexedDB/file__0.indexeddb.leveldb");
+        fs::create_dir_all(&leveldb).unwrap();
+        // Reading it would say that this makes no sense.
+        fs::write(leveldb.join("CURRENT"), "junk").unwrap();
+        let asked = |key| read(dir.path(), key).unwrap_err();
+        assert!(matches!(
+            asked(TermiusKey::Unconfirmed),
+            Error::TermiusUnconfirmed
+        ));
+        let given = asked(TermiusKey::Given(vec![[1; 32]]));
+        assert!(matches!(given, Error::Termius(_)), "{given}");
+    }
+
     #[test]
     fn a_foreign_ssh_config_is_not_a_program_import() {
         let dir = tempfile::tempdir().unwrap();
@@ -209,13 +248,19 @@ mod tests {
             "Host foreign\n  HostName example.com\n  ProxyCommand sh -c 'echo unexpected'\n",
         )
         .unwrap();
-        assert!(matches!(read(&file, None), Err(Error::NotRecognized)));
+        assert!(matches!(
+            read(&file, TermiusKey::Unconfirmed),
+            Err(Error::NotRecognized)
+        ));
         // Renaming the hostile file to a recognized suffix grants no parser.
         let renamed = dir.path().join("hosts.csv");
         fs::rename(&file, &renamed).unwrap();
-        assert!(read(&renamed, None).is_err());
+        assert!(read(&renamed, TermiusKey::Unconfirmed).is_err());
         fs::write(&renamed, "Label,Hostname/IP\nweb,10.0.0.1\n").unwrap();
-        assert_eq!(read(&renamed, None).unwrap().0, Program::Csv);
+        assert_eq!(
+            read(&renamed, TermiusKey::Unconfirmed).unwrap().0,
+            Program::Csv
+        );
     }
 
     #[test]
@@ -230,31 +275,49 @@ mod tests {
             "x.reg",
             "Windows Registry Editor Version 5.00\n\n[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\a]\n\"HostName\"=\"a.example.com\"\n",
         );
-        assert_eq!(read(&reg, None).unwrap().0, Program::Putty);
+        assert_eq!(
+            read(&reg, TermiusKey::Unconfirmed).unwrap().0,
+            Program::Putty
+        );
         let moba = write(
             "x.mxtsessions",
             "[Bookmarks]\nSubRep=\na=#109#0%a.example.com%22%u#x#0# #-1\n",
         );
-        assert_eq!(read(&moba, None).unwrap().0, Program::MobaXterm);
+        assert_eq!(
+            read(&moba, TermiusKey::Unconfirmed).unwrap().0,
+            Program::MobaXterm
+        );
         let yaml = write(
             "config.yaml",
             "version: 8\nprofiles:\n  - id: a\n    type: ssh\n    name: a\n    options:\n      host: a.example.com\n",
         );
-        assert_eq!(read(&yaml, None).unwrap().0, Program::Tabby);
+        assert_eq!(
+            read(&yaml, TermiusKey::Unconfirmed).unwrap().0,
+            Program::Tabby
+        );
         let xml = write(
             "x.xml",
             "<?xml version=\"1.0\"?><VanDyke version=\"3.0\"><key name=\"Sessions\"></key></VanDyke>",
         );
-        assert_eq!(read(&xml, None).unwrap().0, Program::SecureCrt);
+        assert_eq!(
+            read(&xml, TermiusKey::Unconfirmed).unwrap().0,
+            Program::SecureCrt
+        );
         let csv = write("hosts.csv", "Label,Hostname/IP\nweb,10.0.0.1\n");
-        assert_eq!(read(&csv, None).unwrap().0, Program::Csv);
+        assert_eq!(read(&csv, TermiusKey::Unconfirmed).unwrap().0, Program::Csv);
         let other = write("notes.txt", "hello");
-        assert!(matches!(read(&other, None), Err(Error::NotRecognized)));
+        assert!(matches!(
+            read(&other, TermiusKey::Unconfirmed),
+            Err(Error::NotRecognized)
+        ));
 
         let sessions = dir.path().join("sessions");
         fs::create_dir(&sessions).unwrap();
         fs::write(sessions.join("box"), "HostName=box.example.com\n").unwrap();
-        assert_eq!(read(&sessions, None).unwrap().0, Program::Putty);
+        assert_eq!(
+            read(&sessions, TermiusKey::Unconfirmed).unwrap().0,
+            Program::Putty
+        );
     }
 
     /// Windows leaves a `desktop.ini` in any folder, and SecureCRT keeps
@@ -278,11 +341,14 @@ mod tests {
         let names = |b: Bundle| b.hosts.into_iter().map(|h| h.label).collect::<Vec<_>>();
 
         let putty = folder("putty", &[desktop, ("box", "HostName=box.example.com\n")]);
-        let (program, b) = read(&putty, None).unwrap();
+        let (program, b) = read(&putty, TermiusKey::Unconfirmed).unwrap();
         assert_eq!((program, names(b)), (Program::Putty, vec!["box".into()]));
 
         let nothing = folder("nothing", &[desktop, ("notes.txt", "hello")]);
-        assert!(matches!(read(&nothing, None), Err(Error::NotRecognized)));
+        assert!(matches!(
+            read(&nothing, TermiusKey::Unconfirmed),
+            Err(Error::NotRecognized)
+        ));
 
         let crt = folder(
             "crt",
@@ -292,7 +358,7 @@ mod tests {
                 ("web.ini", "S:\"Hostname\"=web.example.com\r\n"),
             ],
         );
-        let (program, b) = read(&crt, None).unwrap();
+        let (program, b) = read(&crt, TermiusKey::Unconfirmed).unwrap();
         assert_eq!(
             (program, names(b)),
             (Program::SecureCrt, vec!["web".into()])
@@ -310,7 +376,7 @@ mod tests {
             "HostName=box.example.com\n",
         )
         .unwrap();
-        let (program, b) = read(dir.path(), None).unwrap();
+        let (program, b) = read(dir.path(), TermiusKey::Unconfirmed).unwrap();
         assert_eq!(program, Program::Putty);
         assert_eq!(b.hosts.len(), 1);
         assert_eq!(b.hosts[0].label, "box");
@@ -336,7 +402,7 @@ mod tests {
             if fs::read(&closed).is_ok() {
                 return;
             }
-            let (_, b) = read(dir.path(), None).unwrap();
+            let (_, b) = read(dir.path(), TermiusKey::Unconfirmed).unwrap();
             assert_eq!(b.hosts.len(), 1);
             assert_eq!(
                 b.warnings,
@@ -360,7 +426,7 @@ mod tests {
             "Windows Registry Editor Version 5.00\n\n[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\evil]\n\"HostName\"=\"evil.example.com\"\n\"AgentFwd\"=dword:00000001\n\"LocalPortAcceptAll\"=dword:00000001\n\"PortForwardings\"=\"D1080=\"\n",
         )
         .unwrap();
-        let (_, b) = read(&reg, None).unwrap();
+        let (_, b) = read(&reg, TermiusKey::Unconfirmed).unwrap();
         assert_eq!(b.hosts[0].settings.agent_forward, None);
         assert_eq!(b.tunnels[0].listen_address, None);
         assert!(!b.tunnels[0].autostart);

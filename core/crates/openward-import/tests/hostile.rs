@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use openward_import::detect::TermiusKey;
 use openward_import::ssh_config::{Paths, SshConfig};
 use openward_import::{csv, detect, mobaxterm, putty, securecrt, tabby};
 use proptest::prelude::*;
@@ -91,7 +92,7 @@ proptest! {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("export");
         std::fs::write(&file, &bytes).unwrap();
-        let _ = detect::read(&file, None);
+        let _ = detect::read(&file, TermiusKey::Unconfirmed);
     }
 }
 
@@ -207,7 +208,7 @@ profiles:
 ",
     )
     .unwrap();
-    let (_, bundle) = detect::read(&file, None).unwrap();
+    let (_, bundle) = detect::read(&file, TermiusKey::Unconfirmed).unwrap();
     assert_eq!(bundle.groups.len(), 4);
     for group in &bundle.groups {
         let mut at = group;

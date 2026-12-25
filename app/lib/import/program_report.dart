@@ -52,6 +52,7 @@ class _Report extends StatelessWidget {
   List<(IconData, String)> _lines(AppLocalizations l) {
     final r = report;
     return [
+      if (r.completed > 0) (Icons.dns_outlined, l.madeCompleted(r.completed)),
       if (r.groups > 0) (Icons.folder_outlined, l.madeGroups(r.groups)),
       if (r.identities > 0)
         (Icons.badge_outlined, l.madeIdentities(r.identities)),

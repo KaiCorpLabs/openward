@@ -4838,6 +4838,12 @@ abstract class AppLocalizations {
   /// **'Lo que escribas ahora no se envía. Al volver se abre un terminal nuevo: lo que corría en {host} no sigue.'**
   String lostNewShell(String host);
 
+  /// No description provided for @madeCompleted.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 host completado} other{{count} hosts completados}}'**
+  String madeCompleted(int count);
+
   /// No description provided for @madeGroups.
   ///
   /// In es, this message translates to:
@@ -6698,6 +6704,12 @@ abstract class AppLocalizations {
   /// **'{protocol}: aún no se puede usar'**
   String previewCannotImport(String protocol);
 
+  /// No description provided for @previewCompletes.
+  ///
+  /// In es, this message translates to:
+  /// **'se puede completar'**
+  String get previewCompletes;
+
   /// No description provided for @previewHostsOf.
   ///
   /// In es, this message translates to:
@@ -6709,6 +6721,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{1 identidad} other{{count} identidades}}'**
   String previewIdentities(int count);
+
+  /// No description provided for @previewIncomplete.
+  ///
+  /// In es, this message translates to:
+  /// **'incompleto'**
+  String get previewIncomplete;
 
   /// No description provided for @previewIntoExisting.
   ///
@@ -7064,11 +7082,23 @@ abstract class AppLocalizations {
   /// **'La clave de Termius no está en el llavero. Abre Termius una vez en este equipo y vuelve a intentarlo.'**
   String get readTermiusNoKey;
 
+  /// No description provided for @readTermiusNoSecretTool.
+  ///
+  /// In es, this message translates to:
+  /// **'Falta el programa secret-tool, con el que se lee la clave de Termius del llavero. Instala libsecret-tools (Debian, Ubuntu) o libsecret (Fedora, Arch) y vuelve a intentarlo.'**
+  String get readTermiusNoSecretTool;
+
   /// No description provided for @readTermiusNotFound.
   ///
   /// In es, this message translates to:
   /// **'No hay datos de Termius en este equipo.'**
   String get readTermiusNotFound;
+
+  /// No description provided for @readTermiusTooBig.
+  ///
+  /// In es, this message translates to:
+  /// **'Los datos de Termius superan lo que OpenWard puede leer de una vez. No se ha importado nada.'**
+  String get readTermiusTooBig;
 
   /// No description provided for @readTermiusWrongKey.
   ///
@@ -9107,7 +9137,7 @@ abstract class AppLocalizations {
   /// No description provided for @termiusBringsHosts.
   ///
   /// In es, this message translates to:
-  /// **'Hosts y grupos anidados, con sus ajustes'**
+  /// **'Hosts, también los de Telnet, y grupos anidados, con sus ajustes'**
   String get termiusBringsHosts;
 
   /// No description provided for @termiusBringsIdentities.
@@ -9158,11 +9188,11 @@ abstract class AppLocalizations {
   /// **'Contraseñas y frases de paso'**
   String get termiusLeavesPasswords;
 
-  /// No description provided for @termiusLeavesTelnet.
+  /// No description provided for @termiusLeavesSerial.
   ///
   /// In es, this message translates to:
-  /// **'Hosts de Telnet o serie; los de Mosh entran como SSH'**
-  String get termiusLeavesTelnet;
+  /// **'Hosts de puerto serie; los de Mosh entran como SSH'**
+  String get termiusLeavesSerial;
 
   /// No description provided for @termiusReadOnly.
   ///
@@ -9179,7 +9209,7 @@ abstract class AppLocalizations {
   /// No description provided for @termiusUnofficial.
   ///
   /// In es, this message translates to:
-  /// **'No es una función de Termius: OpenWard entiende su formato, y una versión nueva de Termius puede cambiarlo. Si algo no se entiende, no se importa nada a medias y te lo decimos.'**
+  /// **'No es una función de Termius: OpenWard entiende su formato, y una versión nueva de Termius puede cambiarlo. Si algo no se entiende, te decimos qué hosts llegan incompletos y podrás completarlos al volver a importar.'**
   String get termiusUnofficial;
 
   /// No description provided for @textSize.
@@ -9812,6 +9842,12 @@ abstract class AppLocalizations {
   /// **'No se ha traído {feature}.'**
   String warnFeatureGeneral(String feature);
 
+  /// No description provided for @warnGroupCycle.
+  ///
+  /// In es, this message translates to:
+  /// **'El grupo {group} estaba dentro de sí mismo: queda en el primer nivel.'**
+  String warnGroupCycle(String group);
+
   /// No description provided for @warnHostChain.
   ///
   /// In es, this message translates to:
@@ -9823,6 +9859,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Include anidado demasiado hondo{at}.'**
   String warnIncludeTooDeep(String at);
+
+  /// No description provided for @warnIncomplete.
+  ///
+  /// In es, this message translates to:
+  /// **'{host}: parte de sus datos no se ha podido leer y llega incompleto. Revisa su puerto, usuario y clave.'**
+  String warnIncomplete(String host);
 
   /// No description provided for @warnJumpItself.
   ///
