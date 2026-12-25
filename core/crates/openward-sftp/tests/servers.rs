@@ -50,9 +50,15 @@ fn fixtures() -> Option<PathBuf> {
     (up && dir.join("id_ed25519").is_file()).then_some(dir)
 }
 
-/// `make ci` and Linux's CI set it: there a skipped test would pass untested.
+/// Whether the variable `name` is set: where the tests that need something
+/// run, one skipped for not having it would pass untested.
+fn set(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|v| !v.is_empty())
+}
+
+/// `make ci` and Linux's CI start the servers.
 fn required() -> bool {
-    std::env::var_os("OPENWARD_REQUIRE_SERVERS").is_some_and(|v| !v.is_empty())
+    set("OPENWARD_REQUIRE_SERVERS")
 }
 
 macro_rules! servers {
@@ -517,13 +523,13 @@ impl Drop for Fat {
     }
 }
 
-/// `None` where there is no such disk (`OPENWARD_FAT_DIR`). Linux's CI makes
-/// one (ci.yml).
+/// `None` where there is no such disk (`OPENWARD_FAT_DIR`). It takes root to
+/// make one: only Linux's CI does (ci.yml), and asks for it.
 #[cfg(unix)]
 async fn fat(name: &str) -> Option<Fat> {
     let Some(disk) = std::env::var_os("OPENWARD_FAT_DIR").filter(|v| !v.is_empty()) else {
         assert!(
-            !(cfg!(target_os = "linux") && required()),
+            !set("OPENWARD_REQUIRE_FAT"),
             "no disk without permissions (OPENWARD_FAT_DIR)"
         );
         eprintln!("no disk without permissions: skipped");
