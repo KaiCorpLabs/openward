@@ -185,7 +185,7 @@ String jobRoute(AppLocalizations l, TransferView j) {
   final from = up ? _parent(j.source) : '${j.host}:${_parent(j.source)}';
   final to = up ? '${j.host}:${j.destDir}' : j.destDir;
   final what = j.isDir ? '${l.jobFolder(j.files)} ' : '';
-  return '$what$from → $to';
+  return visibleName('$what$from → $to');
 }
 
 String _parent(String path) {
@@ -257,7 +257,13 @@ Future<void> _showQueue(BuildContext context, TransferQueue queue) =>
     showDialog<void>(
       context: context,
       builder: (context) => Dialog(
-        child: SizedBox(width: 760, child: QueuePanel(queue: queue)),
+        child: SizedBox(
+          width: 760,
+          child: QueuePanel(
+            queue: queue,
+            onClose: () => Navigator.pop(context),
+          ),
+        ),
       ),
     );
 
@@ -302,7 +308,7 @@ class _QueueStrip extends StatelessWidget {
     final now = running == null
         ? null
         : Text(
-            '${running.name} · ${jobStatus(l, running)}',
+            '${running.shownName} · ${jobStatus(l, running)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: monoStyle(context, color: c.textMuted),
@@ -377,18 +383,25 @@ class _QueueStrip extends StatelessWidget {
   }
 }
 
-/// Every job, with what can be done to it.
+/// Every job, with what can be done to it. It follows the queue by itself:
+/// a dialog over the app has nobody above to build it again.
 class QueuePanel extends StatelessWidget {
-  const QueuePanel({super.key, required this.queue, this.onHide});
+  const QueuePanel({super.key, required this.queue, this.onHide, this.onClose});
 
   final TransferQueue queue;
 
   /// Folds it back into a strip; without it, it is not offered.
   final VoidCallback? onHide;
 
+  /// Closes the dialog it is in, which stays when the queue empties.
+  final VoidCallback? onClose;
+
   @override
-  Widget build(BuildContext context) =>
-      LayoutBuilder(builder: (context, box) => _panel(context, box.maxWidth));
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: queue,
+    builder: (context, _) =>
+        LayoutBuilder(builder: (context, box) => _panel(context, box.maxWidth)),
+  );
 
   Widget _panel(BuildContext context, double width) {
     // What the buttons and the names take grows with the text.
@@ -415,6 +428,12 @@ class QueuePanel extends StatelessWidget {
           onPressed: queue.clearFailed,
         ),
       if (onHide != null) _SmallButton(l.hideQueue, onPressed: onHide),
+      if (onClose != null)
+        _SmallButton(
+          l.close,
+          key: const ValueKey('queue.close'),
+          onPressed: onClose,
+        ),
     ];
     // Below, they go with the list: with large text they may be as high as
     // the panel, and leave no room for it.
@@ -518,7 +537,10 @@ class _JobRow extends StatelessWidget {
     final progress = j.state == TransferState.running && j.total > 0
         ? j.done / j.total
         : null;
-    final note = jobNote(l, j);
+    final note = switch (jobNote(l, j)) {
+      final text? => visibleName(text),
+      null => null,
+    };
     final icon = Tooltip(
       message: up ? l.upload : l.download,
       child: Icon(
@@ -531,7 +553,7 @@ class _JobRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          j.name,
+          j.shownName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w500),

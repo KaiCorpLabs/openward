@@ -653,6 +653,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get conflictChoose => '. Elige qué hacer con cada uno:';
 
   @override
+  String conflictCopy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copiar $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get conflictFile => 'Fichero';
 
   @override
@@ -663,6 +673,19 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get conflictMerge => 'las dos carpetas se juntan';
+
+  @override
+  String get conflictMixed => 'una carpeta y un fichero no se reemplazan';
+
+  @override
+  String conflictReplace(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Reemplazar $count',
+    );
+    return '$_temp0';
+  }
 
   @override
   String conflictRest(int count) {
@@ -677,6 +700,33 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get conflictSame => 'igual tamaño y fecha';
+
+  @override
+  String conflictSkip(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Saltar los $count',
+      one: 'Saltar, no copiarlo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String conflictSkipped(int count, String where) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sin copiar: ya estaban en $where.',
+      one: '1 sin copiar: ya estaba en $where.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String conflictAndSkip(String action, int count) {
+    return '$action y saltar $count';
+  }
 
   @override
   String conflictTheirs(String where) {
@@ -702,6 +752,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String conflictTitleOne(String where) {
     return 'Ya existe en $where';
+  }
+
+  @override
+  String conflictUnasked(String where) {
+    return 'No se ha copiado nada: en $where ya hay algo con el mismo nombre.';
   }
 
   @override
@@ -755,9 +810,6 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get continueAction => 'Seguir';
-
-  @override
   String get continueLabel => 'Continuar';
 
   @override
@@ -800,7 +852,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'Lo que seleccionas con el ratón va al portapapeles, sin pulsar copiar.';
 
   @override
-  String get copyPath => 'Copiar la ruta';
+  String copyPaths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copiar las $count rutas',
+      one: 'Copiar la ruta',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get copyPublicKey => 'Copiar la clave pública';
@@ -1119,6 +1179,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get editCancelled => 'La copia se canceló.';
+
+  @override
   String get editEllipsis => 'Editar…';
 
   @override
@@ -1132,6 +1195,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get editIdentity => 'Editar identidad';
+
+  @override
+  String get editNoApp =>
+      'Este equipo no ha podido abrirlo con ninguna app. Prueba «Abrir con…».';
+
+  @override
+  String editNoProgram(String program) {
+    return '«$program» no ha arrancado: puede que no esté instalado o que se llame de otra forma.';
+  }
 
   @override
   String get editSnippet => 'Editar snippet';
@@ -1722,6 +1794,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String goToPage(String page) {
     return 'Ir a $page';
   }
+
+  @override
+  String get goToPath => 'Ir a una ruta';
+
+  @override
+  String get goToPathEllipsis => 'Ir a una ruta…';
 
   @override
   String get group => 'Grupo';
@@ -3964,6 +4042,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get openRemote => 'Abrir';
 
   @override
+  String openRemoteFailed(String name, String reason) {
+    return '$name: no se ha podido abrir. $reason';
+  }
+
+  @override
   String openRemoteFollowing(String name) {
     return '$name abierto aquí: se sube al servidor cada vez que lo guardes.';
   }
@@ -4011,11 +4094,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get openWithHelp =>
-      'Un comando, como code, gedit o kate; se le pasa el archivo al final.';
+      'Un comando, como code, gedit o kate; se le pasa el archivo al final. Si la ruta lleva espacios, ponla entre comillas.';
 
   @override
   String get openWithHelpMac =>
-      'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl).';
+      'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl). Si la ruta de un comando lleva espacios, ponla entre comillas.';
 
   @override
   String get openWithProgram => 'Programa';
@@ -5374,6 +5457,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutConnectTyped => 'Conectar a lo escrito, en el inicio';
 
   @override
+  String get shortcutCopyAcross => 'Copiar la selección al otro lado';
+
+  @override
   String get shortcutFindNewer => 'Coincidencia siguiente, más abajo';
 
   @override
@@ -5386,6 +5472,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutGoToTab => 'Ir a la pestaña 1 a 8';
 
   @override
+  String get shortcutHidden => 'Mostrar u ocultar los ocultos';
+
+  @override
   String get shortcutHosts => 'Todos los hosts, en su página';
 
   @override
@@ -5393,6 +5482,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get shortcutLocal => 'Abre un terminal local';
+
+  @override
+  String get shortcutMenu => 'Abrir el menú';
 
   @override
   String get shortcutNewHost => 'Guarda un host nuevo';
@@ -5424,6 +5516,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get shortcutProfileSystem => 'Este equipo';
+
+  @override
+  String get shortcutRegions => 'Ir a la cabecera, el pie y la cola';
 
   @override
   String get shortcutSearch => 'Busca entre tus hosts';
@@ -5623,6 +5718,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String snippetsIntro(String braces) {
     return 'Comandos guardados que envías a un terminal con un atajo. Lo que va entre $braces se pregunta al ejecutarlo.';
   }
+
+  @override
+  String get sortByModified => 'Ordenar por fecha';
+
+  @override
+  String get sortByName => 'Ordenar por nombre';
+
+  @override
+  String get sortBySize => 'Ordenar por tamaño';
 
   @override
   String get splitDown => 'Dividir abajo';

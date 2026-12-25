@@ -1070,6 +1070,12 @@ abstract class AppLocalizations {
   /// **'. Elige qué hacer con cada uno:'**
   String get conflictChoose;
 
+  /// No description provided for @conflictCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, other{Copiar {count}}}'**
+  String conflictCopy(int count);
+
   /// No description provided for @conflictFile.
   ///
   /// In es, this message translates to:
@@ -1094,6 +1100,18 @@ abstract class AppLocalizations {
   /// **'las dos carpetas se juntan'**
   String get conflictMerge;
 
+  /// No description provided for @conflictMixed.
+  ///
+  /// In es, this message translates to:
+  /// **'una carpeta y un fichero no se reemplazan'**
+  String get conflictMixed;
+
+  /// No description provided for @conflictReplace.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, other{Reemplazar {count}}}'**
+  String conflictReplace(int count);
+
   /// No description provided for @conflictRest.
   ///
   /// In es, this message translates to:
@@ -1105,6 +1123,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'igual tamaño y fecha'**
   String get conflictSame;
+
+  /// No description provided for @conflictSkip.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Saltar, no copiarlo} other{Saltar los {count}}}'**
+  String conflictSkip(int count);
+
+  /// No description provided for @conflictSkipped.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 sin copiar: ya estaba en {where}.} other{{count} sin copiar: ya estaban en {where}.}}'**
+  String conflictSkipped(int count, String where);
+
+  /// No description provided for @conflictAndSkip.
+  ///
+  /// In es, this message translates to:
+  /// **'{action} y saltar {count}'**
+  String conflictAndSkip(String action, int count);
 
   /// No description provided for @conflictTheirs.
   ///
@@ -1129,6 +1165,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Ya existe en {where}'**
   String conflictTitleOne(String where);
+
+  /// No description provided for @conflictUnasked.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha copiado nada: en {where} ya hay algo con el mismo nombre.'**
+  String conflictUnasked(String where);
 
   /// No description provided for @conflictWhat.
   ///
@@ -1208,12 +1250,6 @@ abstract class AppLocalizations {
   /// **'Se perdió la conexión con {host}'**
   String connectionLostTitle(String host);
 
-  /// No description provided for @continueAction.
-  ///
-  /// In es, this message translates to:
-  /// **'Seguir'**
-  String get continueAction;
-
   /// No description provided for @continueLabel.
   ///
   /// In es, this message translates to:
@@ -1280,11 +1316,11 @@ abstract class AppLocalizations {
   /// **'Lo que seleccionas con el ratón va al portapapeles, sin pulsar copiar.'**
   String get copyOnSelectHelp;
 
-  /// No description provided for @copyPath.
+  /// No description provided for @copyPaths.
   ///
   /// In es, this message translates to:
-  /// **'Copiar la ruta'**
-  String get copyPath;
+  /// **'{count, plural, =1{Copiar la ruta} other{Copiar las {count} rutas}}'**
+  String copyPaths(int count);
 
   /// No description provided for @copyPublicKey.
   ///
@@ -1760,6 +1796,12 @@ abstract class AppLocalizations {
   /// **'Usa {here} como proxy SOCKS5: las conexiones salen de {host}.'**
   String dynamicSentence(String here, String host);
 
+  /// No description provided for @editCancelled.
+  ///
+  /// In es, this message translates to:
+  /// **'La copia se canceló.'**
+  String get editCancelled;
+
   /// No description provided for @editEllipsis.
   ///
   /// In es, this message translates to:
@@ -1789,6 +1831,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Editar identidad'**
   String get editIdentity;
+
+  /// No description provided for @editNoApp.
+  ///
+  /// In es, this message translates to:
+  /// **'Este equipo no ha podido abrirlo con ninguna app. Prueba «Abrir con…».'**
+  String get editNoApp;
+
+  /// No description provided for @editNoProgram.
+  ///
+  /// In es, this message translates to:
+  /// **'«{program}» no ha arrancado: puede que no esté instalado o que se llame de otra forma.'**
+  String editNoProgram(String program);
 
   /// No description provided for @editSnippet.
   ///
@@ -2707,6 +2761,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Ir a {page}'**
   String goToPage(String page);
+
+  /// No description provided for @goToPath.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a una ruta'**
+  String get goToPath;
+
+  /// No description provided for @goToPathEllipsis.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a una ruta…'**
+  String get goToPathEllipsis;
 
   /// No description provided for @group.
   ///
@@ -6134,6 +6200,12 @@ abstract class AppLocalizations {
   /// **'Abrir'**
   String get openRemote;
 
+  /// No description provided for @openRemoteFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: no se ha podido abrir. {reason}'**
+  String openRemoteFailed(String name, String reason);
+
   /// No description provided for @openRemoteFollowing.
   ///
   /// In es, this message translates to:
@@ -6197,13 +6269,13 @@ abstract class AppLocalizations {
   /// No description provided for @openWithHelp.
   ///
   /// In es, this message translates to:
-  /// **'Un comando, como code, gedit o kate; se le pasa el archivo al final.'**
+  /// **'Un comando, como code, gedit o kate; se le pasa el archivo al final. Si la ruta lleva espacios, ponla entre comillas.'**
   String get openWithHelp;
 
   /// No description provided for @openWithHelpMac.
   ///
   /// In es, this message translates to:
-  /// **'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl).'**
+  /// **'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl). Si la ruta de un comando lleva espacios, ponla entre comillas.'**
   String get openWithHelpMac;
 
   /// No description provided for @openWithProgram.
@@ -8252,6 +8324,12 @@ abstract class AppLocalizations {
   /// **'Conectar a lo escrito, en el inicio'**
   String get shortcutConnectTyped;
 
+  /// No description provided for @shortcutCopyAcross.
+  ///
+  /// In es, this message translates to:
+  /// **'Copiar la selección al otro lado'**
+  String get shortcutCopyAcross;
+
   /// No description provided for @shortcutFindNewer.
   ///
   /// In es, this message translates to:
@@ -8276,6 +8354,12 @@ abstract class AppLocalizations {
   /// **'Ir a la pestaña 1 a 8'**
   String get shortcutGoToTab;
 
+  /// No description provided for @shortcutHidden.
+  ///
+  /// In es, this message translates to:
+  /// **'Mostrar u ocultar los ocultos'**
+  String get shortcutHidden;
+
   /// No description provided for @shortcutHosts.
   ///
   /// In es, this message translates to:
@@ -8293,6 +8377,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Abre un terminal local'**
   String get shortcutLocal;
+
+  /// No description provided for @shortcutMenu.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir el menú'**
+  String get shortcutMenu;
 
   /// No description provided for @shortcutNewHost.
   ///
@@ -8353,6 +8443,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Este equipo'**
   String get shortcutProfileSystem;
+
+  /// No description provided for @shortcutRegions.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a la cabecera, el pie y la cola'**
+  String get shortcutRegions;
 
   /// No description provided for @shortcutSearch.
   ///
@@ -8677,6 +8773,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Comandos guardados que envías a un terminal con un atajo. Lo que va entre {braces} se pregunta al ejecutarlo.'**
   String snippetsIntro(String braces);
+
+  /// No description provided for @sortByModified.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por fecha'**
+  String get sortByModified;
+
+  /// No description provided for @sortByName.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por nombre'**
+  String get sortByName;
+
+  /// No description provided for @sortBySize.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por tamaño'**
+  String get sortBySize;
 
   /// No description provided for @splitDown.
   ///

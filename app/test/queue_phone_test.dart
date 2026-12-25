@@ -2,6 +2,7 @@
 // clear of the button, and the list's rows and buttons in the width.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/platform.dart';
 import 'package:openward/sftp/queue_view.dart';
 import 'package:openward/sftp/transfers.dart';
 import 'package:openward/src/rust/api/sftp.dart';
@@ -33,6 +34,7 @@ void main() {
   setUpAll(initPhone);
 
   late PhoneCore core;
+  late TransferQueue queue;
 
   Future<void> show(
     WidgetTester tester,
@@ -51,7 +53,7 @@ void main() {
         for (final (i, state) in states.indexed) _job(i + 1, state),
       ];
     final ref = phoneContainer(core);
-    ref.read(transferQueueProvider).poke();
+    queue = ref.read(transferQueueProvider)..poke();
     await startPhone(
       tester,
       ref,
@@ -130,6 +132,63 @@ void main() {
     expect(tester.takeException(), isNull);
     await end(tester);
   });
+
+  testWidgets('the strip marks what a name hides', (tester) async {
+    await show(tester, const Size(1000, 700));
+    core.transferList = [
+      _job(1, TransferState.running, name: 'factura\u202Efdp.exe'),
+    ];
+    queue.poke();
+    await tester.pump();
+    expect(find.textContaining('factura⟨RLO⟩fdp.exe'), findsOneWidget);
+    await end(tester);
+  });
+
+  for (final size in [const Size(320, 568), const Size(1000, 700)]) {
+    testWidgets('opened from the tab bar at ${size.width}, the list follows '
+        'the queue, and closes', (tester) async {
+      core = PhoneCore()
+        ..transferList = [
+          _job(1, TransferState.running, name: 'uno.iso'),
+          _job(2, TransferState.queued, name: 'dos.iso'),
+        ];
+      final ref = phoneContainer(core);
+      queue = ref.read(transferQueueProvider)..poke();
+      Device.debugMobile = size.width < 600;
+      await startPhone(
+        tester,
+        ref,
+        size: size,
+        home: const Scaffold(body: Center(child: TransferIndicator())),
+      );
+      await tester.tap(find.byKey(const ValueKey('queue.indicator')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+      expect(find.text('1 en curso · 1 en cola'), findsOneWidget);
+      final clear = find.byKey(const ValueKey('queue.clear'));
+      expect(clear, findsNothing);
+
+      core.transferList = [
+        _job(1, TransferState.done, name: 'uno.iso'),
+        _job(2, TransferState.done, name: 'dos.iso'),
+      ];
+      queue.poke();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Todo terminado'), findsOneWidget);
+      expect(find.text('uno.iso'), findsOneWidget);
+      await tester.tap(clear);
+      await tester.pump();
+      expect(find.text('uno.iso'), findsNothing);
+      // It does not go from under the pointer.
+      expect(find.byType(QueuePanel), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('queue.close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(QueuePanel), findsNothing);
+      await end(tester);
+    });
+  }
 
   testWidgets('on its side the strip leaves room for the files, and the list '
       'goes over them', (tester) async {

@@ -8,6 +8,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart' show openFiles;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,10 +45,63 @@ double _rowHeightIn(BuildContext context) =>
 
 /// What is dragged from one side to the other.
 class FileDrag {
-  const FileDrag(this.from, this.paths);
+  FileDrag(this.from, List<String> Function() paths) : _paths = paths;
 
   final Side from;
-  final List<String> paths;
+  final List<String> Function() _paths;
+
+  /// Worked out once, as the drag starts: every row on view has its own
+  /// ready, and the selection may be thousands.
+  late final List<String> paths = _paths();
+}
+
+/// The places of one side the keyboard goes to: the files, and what is
+/// above and below them.
+class PaneFocus {
+  final FocusNode list = FocusNode(debugLabel: 'file pane');
+  final FocusNode head = _region('file pane head');
+
+  /// Where the files go, for the buttons that show there instead of them, or
+  /// above them.
+  final FocusNode body = _region('file pane body');
+  final FocusNode foot = _region('file pane foot');
+
+  void dispose() {
+    list.dispose();
+    head.dispose();
+    body.dispose();
+    foot.dispose();
+  }
+}
+
+/// A place that never has the keyboard itself: what is in it does.
+FocusNode _region(String name) =>
+    FocusNode(debugLabel: name, canRequestFocus: false, skipTraversal: true);
+
+/// Marks out a [_region]; a screen reader has no use for it.
+class _Region extends StatelessWidget {
+  const _Region(this.node, {required this.child});
+
+  final FocusNode node;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Focus(focusNode: node, includeSemantics: false, child: child);
+}
+
+/// Gives the keyboard to the first thing of `region` that takes it, as it is
+/// read; false if there is none.
+bool _enterRegion(FocusNode region) {
+  if (region.context == null) return false;
+  final nodes = [for (final n in region.traversalDescendants) (n.rect, n)];
+  if (nodes.isEmpty) return false;
+  final top = nodes.reduce((a, b) => b.$1.top < a.$1.top ? b : a).$1;
+  // In a row the lower ones start further down, and may come first.
+  final row = nodes.where((n) => n.$1.top < top.bottom);
+  final first = row.reduce((a, b) => b.$1.left < a.$1.left ? b : a).$2;
+  FocusTraversalPolicy.defaultTraversalRequestFocusCallback(first);
+  return true;
 }
 
 class SftpView extends StatefulWidget {
@@ -65,13 +119,81 @@ class _SftpViewState extends State<SftpView> {
   /// On a phone, the side shown: one at a time, the server's first.
   Side _shown = Side.remote;
 
+  final Map<Side, PaneFocus> _panes = {
+    for (final side in Side.values) side: PaneFocus(),
+  };
+  final FocusNode _edits = _region('remote edits');
+  final FocusNode _queue = _region('transfer queue');
+
+  @override
+  void dispose() {
+    for (final pane in _panes.values) {
+      pane.dispose();
+    }
+    _edits.dispose();
+    _queue.dispose();
+    super.dispose();
+  }
+
+  /// F6, and with Shift the other way: from the files to what is above them,
+  /// what is below, and the queue. From the files Tab does not lead there: it
+  /// changes sides.
+  KeyEventResult _onRegionKey(FocusNode node, KeyEvent event) {
+    final keys = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.f6 ||
+        keys.isControlPressed ||
+        keys.isAltPressed ||
+        keys.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final side = compactLayout(context) ? _shown : widget.controller.active;
+    final PaneFocus(:list, :head, :body, :foot) = _panes[side]!;
+    final places = [list, head, foot, _edits, _queue];
+    final at = list.hasPrimaryFocus || body.hasFocus
+        ? 0
+        : places.indexWhere((n) => n != list && n.hasFocus);
+    // The password's card, over them all, keeps the keyboard.
+    if (at < 0) return KeyEventResult.ignored;
+    final step = keys.isShiftPressed ? -1 : 1;
+    for (var i = 1; i < places.length; i++) {
+      final place = places[(at + step * i) % places.length];
+      if (place == list) {
+        list.requestFocus();
+        break;
+      }
+      if (_enterRegion(place)) break;
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Opens or closes the list of the queue. The button that did it goes, and
+  /// the keyboard, if it was there, goes on in what takes its place.
+  void _toggleQueue() {
+    final there = _queue.hasFocus;
+    setState(() => _queueOpen = !_queueOpen);
+    if (!there) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_enterRegion(_queue)) return;
+      // Now: a pane that sees nobody with the keyboard takes it.
+      FocusManager.instance.applyFocusChangesIfNeeded();
+    });
+  }
+
+  FilePaneView _pane(Side side, {Key? key}) => FilePaneView(
+    key: key,
+    controller: widget.controller,
+    side: side,
+    focus: _panes[side]!,
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     final ow = context.ow;
     final l = context.l10n;
     final compact = compactLayout(context);
-    return ColoredBox(
+    final view = ColoredBox(
       color: ow.colors.window,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -111,54 +233,69 @@ class _SftpViewState extends State<SftpView> {
             child: Padding(
               padding: const EdgeInsets.all(OwSpace.s4),
               child: compact
-                  ? FilePaneView(
-                      key: ValueKey(_shown),
-                      controller: c,
-                      side: _shown,
-                    )
+                  ? _pane(_shown, key: ValueKey(_shown))
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: FilePaneView(controller: c, side: Side.local),
-                        ),
+                        Expanded(child: _pane(Side.local)),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: FilePaneView(controller: c, side: Side.remote),
-                        ),
+                        Expanded(child: _pane(Side.remote)),
                       ],
                     ),
             ),
           ),
-          _EditsBar(edits: c.edits),
-          QueueView(
-            open: _queueOpen,
-            onToggle: () => setState(() => _queueOpen = !_queueOpen),
+          _Region(_edits, child: _EditsBar(edits: c.edits)),
+          _Region(
+            _queue,
+            child: QueueView(open: _queueOpen, onToggle: _toggleQueue),
           ),
           // A phone on its side leaves its height for the files.
           if (!shortLayout(context)) _SftpStatusBar(controller: c),
         ],
       ),
     );
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: _onRegionKey,
+      child: view,
+    );
   }
 }
 
 /// One side: where it is, the files there and what can be done with them.
 class FilePaneView extends ConsumerStatefulWidget {
-  const FilePaneView({super.key, required this.controller, required this.side});
+  const FilePaneView({
+    super.key,
+    required this.controller,
+    required this.side,
+    required this.focus,
+  });
 
   final SftpController controller;
   final Side side;
+  final PaneFocus focus;
 
   @override
   ConsumerState<FilePaneView> createState() => _FilePaneViewState();
 }
 
 class _FilePaneViewState extends ConsumerState<FilePaneView> {
-  final FocusNode _focus = FocusNode(debugLabel: 'file pane');
   final FocusNode _filterFocus = FocusNode(debugLabel: 'file filter');
   final TextEditingController _filter = TextEditingController();
+  final FocusNode _pathFocus = FocusNode(debugLabel: 'file path');
+  final TextEditingController _path = TextEditingController();
   final ScrollController _scroll = ScrollController();
+
+  /// Where the rows go, to open the menu on one of them.
+  final GlobalKey _area = GlobalKey();
+
+  /// The path is being typed, where the breadcrumb was.
+  bool _typing = false;
+
+  /// The breadcrumb has more to its left than fits.
+  bool _crumbsCut = false;
   bool _dropping = false;
 
   /// Files being brought in or saved elsewhere, on a phone.
@@ -168,10 +305,18 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   String? _lastClick;
   DateTime _lastClickAt = DateTime(0);
 
+  FocusNode get _focus => widget.focus.list;
   SftpController get _c => widget.controller;
   FilePane get _pane => _c.pane(widget.side);
   bool get _remote => widget.side == Side.remote;
   FilePane get _other => _c.pane(_remote ? Side.local : Side.remote);
+
+  /// There is where to copy to: both ends, and a folder on view there.
+  bool get _joined => _c.connected != null && _other.path.isNotEmpty;
+
+  /// What is selected can be copied to the other side: the one rule, for
+  /// the button, the menu and the keys.
+  bool get _canCopy => _joined && _pane.selection.isNotEmpty;
 
   /// The other side's name, for "upload to" and "download".
   String get _otherName => _remote ? context.l10n.thisComputer : _c.label;
@@ -183,9 +328,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     _filter.text = _pane.filter;
     _pane.addListener(_onPane);
     _c.addListener(_onController);
-    _focus.addListener(() {
-      if (_focus.hasFocus) _c.focus(widget.side);
-    });
+    _focus.addListener(_onFocus);
+    _pathFocus.addListener(_onPathFocus);
+  }
+
+  void _onFocus() {
+    if (_focus.hasFocus) _c.focus(widget.side);
   }
 
   void _onPane() {
@@ -201,17 +349,25 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   void dispose() {
     _pane.removeListener(_onPane);
     _c.removeListener(_onController);
-    _focus.dispose();
+    _focus.removeListener(_onFocus);
     _filterFocus.dispose();
     _filter.dispose();
+    _pathFocus.dispose();
+    _path.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  void _show(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  /// Where a notice goes. With the pane gone (another tab in front, or a
+  /// phone's other side) the window has it; with the tab closed, nobody
+  /// waits for it.
+  ScaffoldMessengerState? get _notices {
+    if (mounted) return ScaffoldMessenger.of(context);
+    return _c.isDisposed ? null : appMessenger.currentState;
   }
+
+  void _show(String text) =>
+      _notices?.showSnackBar(SnackBar(content: Text(text)));
 
   /// Runs a file operation; its error goes to a snackbar. True if it
   /// went well.
@@ -220,19 +376,25 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       await op();
       return true;
     } on FileError catch (e) {
-      if (!mounted) return false;
-      final text = fileErrorText(context.l10n, e);
-      e.kind == FileErrorKind.other
-          ? showErrorNotice(ScaffoldMessenger.of(context), text, e)
-          : _show(text);
+      if (_notices case final notices?) {
+        _sayFailed(fileErrorText(notices.context.l10n, e), e);
+      }
       return false;
     }
+  }
+
+  /// A failure in words, with the system's own if they say more.
+  void _sayFailed(String text, Object e) {
+    if (_notices case final notices? when hasDetails(e)) {
+      return showErrorNotice(notices, text, e);
+    }
+    _show(text);
   }
 
   void _ensureVisible() {
     final name = _pane.cursor;
     if (name == null || !_scroll.hasClients) return;
-    final i = _pane.visible.indexWhere((e) => e.name == name);
+    final i = _pane.indexOf(name);
     if (i < 0) return;
     final row = _rowHeightIn(context);
     final top = i * row;
@@ -245,35 +407,72 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   // ---------------------------------------------------------------- actions
+  //
+  // Each takes what it acts on, and the folder it is in, as they were when
+  // it was asked for: with its question open the listing of another folder
+  // may arrive.
 
-  /// Copies paths of this side into the other side's folder.
-  Future<void> _copy(List<String> paths, {Side? from}) async {
+  String _at(String dir, String name) => _pane.paths.join(dir, name);
+
+  /// Shows what an action did in `dir`, with `name` selected, if the pane
+  /// is still there.
+  Future<void> _refreshAt(String dir, {String? name}) async {
+    await _pane.refreshAt(dir);
+    if (name != null && _pane.path == dir) _pane.click(name);
+  }
+
+  /// Copies paths of this side into the other side's folder: the one on
+  /// view, or `to`.
+  Future<void> _copy(List<String> paths, {Side? from, String? to}) async {
     final l = context.l10n;
     final source = from ?? widget.side;
     final dest = _c.pane(source == Side.local ? Side.remote : Side.local);
-    if (dest.path.isEmpty || paths.isEmpty) return;
+    final destDir = to ?? dest.path;
+    if (destDir.isEmpty || paths.isEmpty) return;
     final where = source == Side.local ? _c.label : l.thisComputer;
-    await _run(
+    var left = 0;
+    var unasked = false;
+    final ok = await _run(
       () => _c.copy(
         source,
         paths,
-        dest.path,
-        ask: (conflicts) => askConflicts(
-          context,
-          conflicts: conflicts,
-          total: paths.length,
-          where: where,
-          dest: dest.path,
-        ),
+        destDir,
+        ask: (conflicts) async {
+          // Looking may take a while: with the pane gone the window asks,
+          // unless its tab was closed.
+          final at = mounted
+              ? context
+              : _c.isDisposed
+              ? null
+              : appNavigator.currentContext;
+          if (at == null || !at.mounted) {
+            unasked = true;
+            return null;
+          }
+          final answer = await askConflicts(
+            at,
+            conflicts: conflicts,
+            total: paths.length,
+            where: where,
+            dest: destDir,
+          );
+          if (answer != null) {
+            left = conflicts.where((v) => leavesOut(answer[v.source])).length;
+          }
+          return answer;
+        },
       ),
     );
+    // The queue only tells of what is copied.
+    if (unasked) _show(l.conflictUnasked(where));
+    if (ok && left > 0) _show(l.conflictSkipped(left, where));
   }
 
   /// Brings a remote file here and opens it with this computer's app for
   /// it, or one chosen; each save goes back up while this tab is open.
-  Future<void> _openHere(FileEntry e, {bool choose = false}) async {
+  Future<void> _openHere(FileEntry e, String dir, {bool choose = false}) async {
     final l = context.l10n;
-    Future<void> Function(String)? opener = openWithSystem;
+    Future<void> Function(String) opener = openWithSystem;
     if (choose) {
       if (Platform.isWindows) {
         opener = openWithChooser;
@@ -286,7 +485,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       // The system would run it, and the server wrote it.
       final run = await confirmAction(
         context,
-        title: l.openRunsTitle(visibleName(e.name)),
+        title: l.openRunsTitle(e.shownName),
         body: l.openRunsBody(type),
         action: l.openRunsAction,
         danger: true,
@@ -295,11 +494,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       );
       if (!run || !mounted) return;
     }
-    final edits = _c.edits;
-    await _run(() async {
-      await edits.open(_pane.pathOf(e.name), e, opener!);
-      if (mounted) announce(context, l.openRemoteFollowing(e.name));
-    });
+    try {
+      await _c.edits.open(_at(dir, e.name), e, opener);
+      if (mounted) announce(context, l.openRemoteFollowing(e.shownName));
+    } on Object catch (error) {
+      // Not only the server's: the program, or a disk with no room.
+      final text = l.openRemoteFailed(e.shownName, errorReason(l, error));
+      mounted ? _sayFailed(text, error) : showLateError(text, error);
+    }
   }
 
   /// The program to open a file with, the last one used offered again.
@@ -345,45 +547,51 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return program;
   }
 
-  Future<void> _copySelection() =>
-      _copy([for (final e in _pane.selection) _pane.pathOf(e.name)]);
+  Future<void> _copySelection() async {
+    if (_canCopy) await _copyEntries(_pane.selection, _pane.path);
+  }
+
+  Future<void> _copyEntries(
+    List<FileEntry> entries,
+    String dir, {
+    String? to,
+  }) => _copy([for (final e in entries) _at(dir, e.name)], to: to);
 
   Future<void> _activate(FileEntry e) async {
     if (e.isDir) {
       await _pane.enter(e);
-    } else {
+    } else if (_joined) {
       await _copy([_pane.pathOf(e.name)]);
     }
   }
 
   /// Copies files the user picks (Files, Drive, Downloads…) into this
   /// side's folder, to upload from there.
-  Future<void> _importFiles() async {
+  Future<void> _importFiles(String dir) async {
     final picked = await openFiles();
     if (picked.isEmpty) return;
     var names = const <String>[];
     final ok = await _busy(
       () => _run(
-        () async =>
-            names = await importFiles(picked, dir: _pane.path, fs: _pane.fs),
+        () async => names = await importFiles(picked, dir: dir, fs: _pane.fs),
       ),
     );
-    await _pane.refresh();
-    if (ok && mounted) _pane.click(names.last);
+    // Its side may have gone from view; what it lists stays.
+    await _refreshAt(dir, name: ok ? names.last : null);
   }
 
   /// Hands a file of this side to the system's "save to" sheet. Its copy
   /// may take a while: a dump, or a place in the cloud.
-  Future<void> _saveTo(FileEntry e) => _busy(() async {
+  Future<void> _saveTo(FileEntry e, String dir) => _busy(() async {
     try {
-      if (await exportFile(_pane.pathOf(e.name)) && mounted) {
-        _show(context.l10n.mobileSavedTo(visibleName(e.name)));
+      if (await exportFile(_at(dir, e.name)) && mounted) {
+        _show(context.l10n.mobileSavedTo(e.shownName));
       }
     } on PlatformException catch (error) {
       if (!mounted) return;
       showErrorNotice(
         ScaffoldMessenger.of(context),
-        context.l10n.mobileSaveFailed(visibleName(e.name)),
+        context.l10n.mobileSaveFailed(e.shownName),
         error,
       );
     }
@@ -399,46 +607,43 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     }
   }
 
-  Future<void> _newFolder() async {
+  Future<void> _newFolder(String dir) async {
     final l = context.l10n;
     final name = await askName(context, title: l.newFolder, action: l.create);
     if (name == null) return;
-    final ok = await _run(() => _pane.fs.mkdir(_pane.pathOf(name)));
-    await _pane.refresh();
-    if (ok) _pane.click(name);
+    final ok = await _run(() => _pane.fs.mkdir(_at(dir, name)));
+    await _refreshAt(dir, name: ok ? name : null);
   }
 
-  Future<void> _rename(FileEntry e) async {
+  Future<void> _rename(FileEntry e, String dir) async {
     final l = context.l10n;
     final name = await askName(
       context,
-      title: l.renameTitle(e.name),
+      title: l.renameTitle(e.shownName),
       action: l.rename,
       initial: e.name,
     );
     if (name == null || name == e.name) return;
     final ok = await _run(
-      () => _pane.fs.rename(_pane.pathOf(e.name), _pane.pathOf(name)),
+      () => _pane.fs.rename(_at(dir, e.name), _at(dir, name)),
     );
-    await _pane.refresh();
-    if (ok) _pane.click(name);
+    await _refreshAt(dir, name: ok ? name : null);
   }
 
-  Future<void> _permissions(FileEntry e) async {
+  Future<void> _permissions(FileEntry e, String dir) async {
     final l = context.l10n;
     final n = await showPermissions(
       context,
       entry: e,
-      path: _pane.pathOf(e.name),
+      path: _at(dir, e.name),
       fs: _pane.fs,
     );
     if (n == null) return;
     if (n > 1) _show(l.permApplied(n));
-    await _pane.refresh();
+    await _refreshAt(dir);
   }
 
-  Future<void> _delete() async {
-    final entries = _pane.selection;
+  Future<void> _delete(List<FileEntry> entries, String dir) async {
     if (entries.isEmpty) return;
     final ok = await confirmDelete(
       context,
@@ -447,25 +652,125 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
     if (!ok) return;
     await _run(
-      () => _pane.fs.remove([for (final e in entries) _pane.pathOf(e.name)]),
+      () => _pane.fs.remove([for (final e in entries) _at(dir, e.name)]),
     );
-    await _pane.refresh();
+    await _refreshAt(dir);
   }
 
-  void _copyPath(FileEntry? e) {
-    final path = e == null ? _pane.path : _pane.pathOf(e.name);
-    unawaited(Clipboard.setData(ClipboardData(text: path)));
+  /// The path of each to the clipboard, a line each; with none, `dir`. With
+  /// no folder on view there is none to copy: what was copied stays.
+  void _copyPaths(List<FileEntry> entries, String dir) {
+    if (dir.isEmpty) return;
+    final paths = entries.isEmpty
+        ? [dir]
+        : [for (final e in entries) _at(dir, e.name)];
+    unawaited(Clipboard.setData(ClipboardData(text: paths.join('\n'))));
+  }
+
+  // ------------------------------------------------------------------- path
+
+  /// Puts the path in a field, to type another: the way past a folder that
+  /// cannot be listed, also when it is the first one.
+  void _typePath() {
+    if (_remote && _c.connected == null) return;
+    _path.text = _pane.path;
+    _selectPath();
+    setState(() => _typing = true);
+    _pathFocus.requestFocus();
+  }
+
+  void _selectPath() => _path.selection = TextSelection(
+    baseOffset: 0,
+    extentOffset: _path.text.length,
+  );
+
+  Future<void> _goToTyped(String typed) async {
+    final dir = _pane.resolve(typed);
+    if (dir.isEmpty) return _stopTyping();
+    final opened = await _pane.open(dir);
+    if (!mounted || !_typing) return;
+    switch (opened) {
+      case Opened.listed:
+        _stopTyping();
+      // Sent again, or the connection came back: what is typed is still to
+      // be answered, or to be sent once more.
+      case Opened.superseded:
+        break;
+      // It stays, to be mended; the list says what is wrong with it, and a
+      // screen reader, which is in the field, hears it.
+      case Opened.failed:
+        _selectPath();
+        _pathFocus.requestFocus();
+        if (_pane.error case final error?) {
+          announce(context, fileErrorText(context.l10n, error));
+        }
+    }
+  }
+
+  void _stopTyping() {
+    setState(() => _typing = false);
+    _focus.requestFocus();
+  }
+
+  /// Left for something else, the field goes. A window that is no longer in
+  /// front takes the focus from everything for a while: not then.
+  void _onPathFocus() {
+    if (!mounted || !_typing || _pathFocus.hasFocus) return;
+    final at = FocusManager.instance;
+    if (at.primaryFocus == null || at.primaryFocus == at.rootScope) return;
+    setState(() => _typing = false);
   }
 
   // --------------------------------------------------------------- keyboard
 
+  /// The modifier of the shortcuts: the profile's, as in the names shown.
+  static bool get _cmdHeld {
+    final keys = HardwareKeyboard.instance;
+    return macShortcuts ? keys.isMetaPressed : keys.isControlPressed;
+  }
+
+  static bool _enters(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+
+  /// The keyboard's right click.
+  static bool _opensMenu(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.contextMenu ||
+      k == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed;
+
   /// Keys of the pane's that mean something else to a text field.
-  static bool _writes(LogicalKeyboardKey k, {required bool cmd}) =>
-      k == LogicalKeyboardKey.enter ||
-      k == LogicalKeyboardKey.numpadEnter ||
+  static bool _writes(LogicalKeyboardKey k) =>
+      _enters(k) ||
+      _opensMenu(k) ||
+      k == LogicalKeyboardKey.tab ||
       k == LogicalKeyboardKey.backspace ||
       k == LogicalKeyboardKey.delete ||
-      cmd && (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+      _cmdHeld &&
+          (k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.arrowUp);
+
+  /// How far the keys that move the cursor take it.
+  static final _steps = {
+    LogicalKeyboardKey.arrowDown: 1,
+    LogicalKeyboardKey.arrowUp: -1,
+    LogicalKeyboardKey.pageDown: 10,
+    LogicalKeyboardKey.pageUp: -10,
+  };
+
+  /// What is left to say of the cursor, with an arrow held down, until it is
+  /// let go: said row by row, a screen reader would end long after it.
+  VoidCallback? _unsaid;
+
+  /// Says the row with the cursor to a screen reader, and `counting` how many
+  /// are selected: the focus is on the whole list, and does not move.
+  void _sayCursor({required bool counting}) {
+    final name = _pane.cursor;
+    if (name == null || !WidgetsBinding.instance.semanticsEnabled) return;
+    final shown = visibleName(name);
+    final count = _pane.selected.length;
+    announce(
+      context,
+      counting ? '$shown, ${context.l10n.selectedCountOnly(count)}' : shown,
+    );
+  }
 
   /// The side was the one with the keyboard at the last build.
   bool _wasActive = false;
@@ -481,6 +786,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     if (!active) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _c.active != widget.side || _focus.hasFocus) return;
+      if (_typing) return;
       if (ModalRoute.of(context)?.isCurrent == false) return;
       final at = FocusManager.instance.primaryFocus;
       if (became || at == null || at is FocusScopeNode) _focus.requestFocus();
@@ -488,72 +794,153 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final k = event.logicalKey;
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      if (_steps.containsKey(k)) {
+        _unsaid?.call();
+        _unsaid = null;
+      }
       return KeyEventResult.ignored;
     }
-    final k = event.logicalKey;
-    final keys = HardwareKeyboard.instance;
-    final cmd = isApple ? keys.isMetaPressed : keys.isControlPressed;
     // The keys come here on their way up from whatever in the pane has the
     // focus. A card's field or a button keeps its own; the filter keeps
     // those that write, and leaves the rest: the arrows move among the
     // files it leaves.
-    if (_filterFocus.hasPrimaryFocus) {
-      if (_writes(k, cmd: cmd)) return KeyEventResult.ignored;
-    } else if (!_focus.hasPrimaryFocus) {
-      return KeyEventResult.ignored;
+    final inFilter = _filterFocus.hasPrimaryFocus;
+    if (inFilter ? _writes(k) : !_focus.hasPrimaryFocus) {
+      // From a button, wherever in the pane, the way back.
+      final PaneFocus(:head, :body, :foot) = widget.focus;
+      final back =
+          k == LogicalKeyboardKey.escape &&
+          (head.hasFocus || body.hasFocus || foot.hasFocus);
+      if (!back) return KeyEventResult.ignored;
+      _focus.requestFocus();
+      return KeyEventResult.handled;
     }
-    final shift = keys.isShiftPressed;
-    final one = _pane.selection.length == 1 ? _pane.selection.first : null;
-    void move(int d) {
-      _pane.moveCursor(d, extend: shift);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _ensureVisible());
+    if (k != LogicalKeyboardKey.arrowUp || !_cmdHeld) {
+      if (_steps[k] case final step?) {
+        final extend = HardwareKeyboard.instance.isShiftPressed;
+        _pane.moveCursor(step, extend: extend);
+        void say() => _sayCursor(counting: extend);
+        if (event is KeyRepeatEvent) {
+          _unsaid = say;
+        } else {
+          _unsaid = null;
+          say();
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) => _ensureVisible());
+        return KeyEventResult.handled;
+      }
     }
+    final action = _actionOf(event);
+    if (action == null) return KeyEventResult.ignored;
+    // Held down, only the cursor goes on: a copy is made once, and one
+    // folder opened.
+    if (event is KeyDownEvent) action();
+    return KeyEventResult.handled;
+  }
 
-    if (k == LogicalKeyboardKey.arrowDown) {
-      move(1);
-    } else if (k == LogicalKeyboardKey.arrowUp && cmd) {
-      unawaited(_pane.up());
-    } else if (k == LogicalKeyboardKey.arrowUp) {
-      move(-1);
-    } else if (k == LogicalKeyboardKey.pageDown) {
-      move(10);
-    } else if (k == LogicalKeyboardKey.pageUp) {
-      move(-10);
-    } else if (k == LogicalKeyboardKey.enter ||
-        k == LogicalKeyboardKey.numpadEnter) {
-      if (one != null) unawaited(_activate(one));
-    } else if (k == LogicalKeyboardKey.backspace && cmd ||
-        k == LogicalKeyboardKey.delete) {
-      unawaited(_delete());
-    } else if (k == LogicalKeyboardKey.backspace) {
-      unawaited(_pane.up());
-    } else if (k == LogicalKeyboardKey.tab) {
-      _c.focus(_remote ? Side.local : Side.remote);
-    } else if (k == LogicalKeyboardKey.keyA && cmd) {
-      _pane.selectAll();
-    } else if (k == LogicalKeyboardKey.keyF && cmd) {
-      _filterFocus.requestFocus();
-    } else if (k == LogicalKeyboardKey.keyN && cmd && shift) {
-      unawaited(_newFolder());
-    } else if (k == LogicalKeyboardKey.keyI && cmd) {
-      if (one != null) unawaited(_permissions(one));
-    } else if (k == LogicalKeyboardKey.f2) {
-      if (one != null) unawaited(_rename(one));
-    } else if (k == LogicalKeyboardKey.f5 ||
-        (k == LogicalKeyboardKey.keyR && cmd)) {
-      unawaited(_pane.refresh());
-    } else if (k == LogicalKeyboardKey.escape) {
-      if (_pane.filter.isNotEmpty) {
-        _pane.setFilter('');
-      } else {
+  /// What a key does to the files; null, nothing: it is the window's. Its
+  /// shortcuts differ from these in a modifier (⌘⇧↩, ⌘⇧R, Ctrl+Tab), and
+  /// AltGr, which writes, comes as Ctrl+Alt on some systems.
+  VoidCallback? _actionOf(KeyEvent event) {
+    final k = event.logicalKey;
+    final keys = HardwareKeyboard.instance;
+    final shift = keys.isShiftPressed, alt = keys.isAltPressed;
+    final cmd = _cmdHeld;
+    final alone = !keys.isControlPressed && !keys.isMetaPressed && !alt;
+    final cmdOnly = cmd && !shift && !alt;
+    final cmdShift = cmd && shift && !alt;
+    final dir = _pane.path;
+    final selection = _pane.selection;
+    final one = selection.length == 1 ? selection.first : null;
+
+    if (_enters(k)) {
+      if (cmdOnly) return _copySelection;
+      if (!alone || shift) return null;
+      return one == null ? _copySelection : () => _activate(one);
+    }
+    if (_opensMenu(k)) return _menuByKey;
+    if (k == LogicalKeyboardKey.tab) {
+      if (!alone) return null;
+      if (shift) return () => _enterRegion(widget.focus.head);
+      return () => _c.focus(_remote ? Side.local : Side.remote);
+    }
+    if (k == LogicalKeyboardKey.arrowUp) return _pane.up;
+    if (k == LogicalKeyboardKey.delete ||
+        k == LogicalKeyboardKey.backspace && cmd) {
+      return () => _delete(selection, dir);
+    }
+    if (k == LogicalKeyboardKey.backspace) return _pane.up;
+    if (k == LogicalKeyboardKey.f2) {
+      return () {
+        if (one != null) unawaited(_rename(one, dir));
+      };
+    }
+    if (k == LogicalKeyboardKey.f5 || k == LogicalKeyboardKey.keyR && cmdOnly) {
+      return _pane.refresh;
+    }
+    if (k == LogicalKeyboardKey.escape) {
+      return () {
+        if (_pane.filter.isNotEmpty) return _pane.setFilter('');
+        if (!_focus.hasPrimaryFocus) return _focus.requestFocus();
         _pane.selected.clear();
         _onPane();
-      }
-    } else {
-      return KeyEventResult.ignored;
+      };
     }
-    return KeyEventResult.handled;
+    if (k == LogicalKeyboardKey.keyA && cmdOnly) return _pane.selectAll;
+    if (k == LogicalKeyboardKey.keyF && cmdOnly) {
+      return _filterFocus.requestFocus;
+    }
+    if (k == LogicalKeyboardKey.keyI && cmdOnly) {
+      return () {
+        if (one != null) unawaited(_permissions(one, dir));
+      };
+    }
+    if (k == LogicalKeyboardKey.keyN && cmdShift) return () => _newFolder(dir);
+    if (k == LogicalKeyboardKey.keyC &&
+        (macShortcuts ? cmd && alt && !shift : cmdShift)) {
+      return () => _copyPaths(selection, dir);
+    }
+    if (macShortcuts
+        ? k == LogicalKeyboardKey.keyG && cmdShift
+        : k == LogicalKeyboardKey.keyL && cmdOnly) {
+      return _typePath;
+    }
+    // With Shift some layouts say another sign for the key of the dot. If it
+    // is the slash (a French one), the key asks for the shortcuts' sheet.
+    final dot =
+        k == LogicalKeyboardKey.period ||
+        event.physicalKey == PhysicalKeyboardKey.period &&
+            k != LogicalKeyboardKey.slash &&
+            event.character != '/';
+    if (macShortcuts
+        ? dot && cmdShift
+        : k == LogicalKeyboardKey.keyH && cmdOnly) {
+      return _pane.toggleHidden;
+    }
+    return null;
+  }
+
+  /// The menu of the row with the cursor, under it; without one, that of
+  /// the folder.
+  void _menuByKey() {
+    _ensureVisible();
+    final area = _area.currentContext?.findRenderObject();
+    if (area is! RenderBox) return;
+    final name = _pane.cursor;
+    final i = name == null ? -1 : _pane.indexOf(name);
+    final bottom = i < 0 || !_scroll.hasClients
+        ? 0.0
+        : (i + 1) * _rowHeightIn(context) - _scroll.offset;
+    unawaited(
+      _menu(
+        area.localToGlobal(
+          Offset(OwSpace.s8, bottom.clamp(0.0, area.size.height)),
+        ),
+        i < 0 ? null : _pane.visible[i],
+      ),
+    );
   }
 
   // ------------------------------------------------------------------ mouse
@@ -589,14 +976,23 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   Future<void> _menu(Offset at, FileEntry? e) async {
     final l = context.l10n;
-    final key = isApple ? '⌘' : 'Ctrl+';
     if (e != null && !_pane.selected.contains(e.name)) _pane.click(e.name);
+    final dir = _pane.path, to = _other.path;
     final selection = _pane.selection;
     final one = selection.length == 1 ? selection.first : null;
     final connected = _c.connected != null;
+    // The column that orders the files, and which way.
+    String order(SortBy by) => _pane.sortBy != by
+        ? ''
+        : _pane.ascending
+        ? '↑'
+        : '↓';
+    // A phone has no keyboard to show the keys of.
+    String keys(String mac, [String? pc]) =>
+        touchFirst ? '' : keysFor(mac, pc ?? mac);
     PopupMenuItem<VoidCallback> item(
       String text,
-      String keys,
+      String mark,
       VoidCallback? action, {
       bool danger = false,
     }) => PopupMenuItem(
@@ -612,7 +1008,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             ),
           ),
           const SizedBox(width: 20),
-          Text(keys, style: monoStyle(context, size: 12)),
+          Text(mark, style: monoStyle(context, size: 12)),
         ],
       ),
     );
@@ -622,54 +1018,84 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       items: [
         if (selection.isNotEmpty) ...[
           item(
-            _remote ? l.downloadTo(_other.path) : l.uploadToHost(_c.label),
-            '',
-            connected && _other.path.isNotEmpty ? _copySelection : null,
+            _remote ? l.downloadTo(visibleName(to)) : l.uploadToHost(_c.label),
+            keys('⌘↩', 'Ctrl+↩'),
+            _canCopy ? () => _copyEntries(selection, dir, to: to) : null,
           ),
           // Into the phone's own files, through the system's sheet.
           if (!_remote && !Device.userFiles && one != null && !one.isDir)
-            item(l.mobileSaveTo, '', () => _saveTo(one)),
+            item(l.mobileSaveTo, '', () => _saveTo(one, dir)),
           if (_remote && one != null && !one.isDir && Device.runsPrograms) ...[
-            item(l.openRemote, '', connected ? () => _openHere(one) : null),
+            item(
+              l.openRemote,
+              '',
+              connected ? () => _openHere(one, dir) : null,
+            ),
             item(
               l.openRemoteWith,
               '',
-              connected ? () => _openHere(one, choose: true) : null,
+              connected ? () => _openHere(one, dir, choose: true) : null,
             ),
           ],
-          item(l.copyPath, isApple ? '⌥⌘C' : '', () => _copyPath(one)),
+          item(
+            l.copyPaths(selection.length),
+            keys('⌘⌥C', '${l.ctrlShiftPrefix}C'),
+            () => _copyPaths(selection, dir),
+          ),
           const PopupMenuDivider(),
-          item(l.rename, 'F2', one == null ? null : () => _rename(one)),
+          item(
+            l.rename,
+            keys('F2'),
+            one == null ? null : () => _rename(one, dir),
+          ),
           item(
             l.permissionsEllipsis,
-            '${key}I',
+            keys('⌘I', 'Ctrl+I'),
             one == null || (!_remote && !isUnix)
                 ? null
-                : () => _permissions(one),
+                : () => _permissions(one, dir),
           ),
         ],
         // A phone's files come in through the system's picker.
         if (!_remote && !Device.userFiles)
-          item(l.mobileImportFiles, '', _importFiles),
-        item(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N'), _newFolder),
-        item(l.reload, isApple ? '⌘R' : 'F5', _pane.refresh),
+          item(l.mobileImportFiles, '', () => _importFiles(dir)),
+        item(
+          l.newFolder,
+          keys('⌘⇧N', '${l.ctrlShiftPrefix}N'),
+          () => _newFolder(dir),
+        ),
+        // On a phone, the way to type one.
+        item(
+          l.goToPathEllipsis,
+          keys('⌘⇧G', 'Ctrl+L'),
+          _remote && !connected ? null : _typePath,
+        ),
+        item(l.reload, keys('⌘R', 'F5'), _pane.refresh),
         item(
           _pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
-          '',
+          keys('⌘⇧.', 'Ctrl+H'),
           _pane.toggleHidden,
         ),
+        // The headers do it too, where there is room for them.
+        const PopupMenuDivider(),
+        for (final (text, by) in [
+          (l.sortByName, SortBy.name),
+          (l.sortBySize, SortBy.size),
+          (l.sortByModified, SortBy.modified),
+        ])
+          item(text, order(by), () => _pane.sort(by)),
         if (selection.isNotEmpty) ...[
           const PopupMenuDivider(),
           item(
             l.deleteEllipsis,
-            keysFor('⌘⌫', l.keyDelete),
-            _delete,
+            keys('⌘⌫', l.keyDelete),
+            () => _delete(selection, dir),
             danger: true,
           ),
         ],
       ],
     );
-    action?.call();
+    if (mounted) action?.call();
   }
 
   // ------------------------------------------------------------------- view
@@ -687,18 +1113,28 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     Widget body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _header(),
-        if (!short) _filterField(),
-        if (_remote && _c.phase == Phase.reconnecting && _c.prompts.isEmpty)
-          ReconnectBanner(controller: _c),
-        if (!short) _columns(),
+        _Region(
+          widget.focus.head,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(),
+              if (!short) _filterField(),
+              if (_remote &&
+                  _c.phase == Phase.reconnecting &&
+                  _c.prompts.isEmpty)
+                ReconnectBanner(controller: _c),
+              if (!short) _columns(),
+            ],
+          ),
+        ),
         if (_working > 0)
           const LinearProgressIndicator(
             key: ValueKey('sftp.working'),
             minHeight: 2,
           ),
-        Expanded(child: _list()),
-        _footer(),
+        Expanded(child: _Region(widget.focus.body, child: _list())),
+        _Region(widget.focus.foot, child: _footer()),
       ],
     );
     body = Stack(
@@ -753,20 +1189,23 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     return Semantics(
       label: _remote ? _c.label : l.thisComputer,
       container: true,
-      child: Focus(
-        focusNode: _focus,
-        onKeyEvent: _onKey,
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-            border: Border.all(
-              color: focused ? c.accent.withValues(alpha: 0.6) : c.border,
-              width: focused ? 1.5 : 1,
+      // Tab goes round one side, not from a row of it to the other's.
+      child: FocusTraversalGroup(
+        child: Focus(
+          focusNode: _focus,
+          onKeyEvent: _onKey,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
+              border: Border.all(
+                color: focused ? c.accent.withValues(alpha: 0.6) : c.border,
+                width: focused ? 1.5 : 1,
+              ),
             ),
+            child: body,
           ),
-          child: body,
         ),
       ),
     );
@@ -808,8 +1247,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final c = ow.colors;
     final l = context.l10n;
     final pane = _pane;
-    final crumbs = pane.crumbs();
-    final side = _remote ? Side.remote.name : Side.local.name;
+    final side = widget.side.name;
     return Container(
       height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s2),
@@ -841,67 +1279,185 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             }, size: 7),
           ],
           const SizedBox(width: 10),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              reverse: true,
-              child: Row(
-                children: [
-                  for (var i = 0; i < crumbs.length; i++) ...[
-                    if (i > 0)
-                      Text(
-                        ' / ',
-                        style: monoStyle(context, color: c.textSubtle),
-                      ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(
-                        context.ow.shape.radiusSmall,
-                      ),
-                      onTap: () => pane.open(crumbs[i].$2),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: OwSpace.s1,
-                        ),
-                        child: Text(
-                          crumbs[i].$1,
-                          style: monoStyle(
-                            context,
-                            color: i == crumbs.length - 1
-                                ? c.text
-                                : c.textMuted,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+          // A phone has no width for the field and the buttons.
+          if (_typing)
+            Expanded(child: _pathField())
+          else ...[
+            Expanded(child: _breadcrumb()),
+            _iconButton(
+              Icons.arrow_upward,
+              withKeys(l.upOneLevel, keysFor('⌘↑', 'Ctrl+↑')),
+              pane.path.isEmpty ? null : pane.up,
+            ),
+            _iconButton(
+              Icons.refresh,
+              withKeys(l.reload, keysFor('⌘R', 'F5')),
+              pane.path.isEmpty ? null : pane.refresh,
+            ),
+            _iconButton(
+              Icons.create_new_folder_outlined,
+              withKeys(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N')),
+              pane.path.isEmpty ? null : () => _newFolder(pane.path),
+              key: ValueKey('$side.newFolder'),
+            ),
+            _iconButton(
+              pane.showHidden ? Icons.visibility : Icons.visibility_outlined,
+              withKeys(
+                pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
+                keysFor('⌘⇧.', 'Ctrl+H'),
+              ),
+              pane.toggleHidden,
+              on: pane.showHidden,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The path in parts, each a way there. What does not fit is at the left,
+  /// after a `…`: the end of the path is what tells folders apart.
+  Widget _breadcrumb() {
+    final c = context.ow.colors;
+    final pane = _pane;
+    final crumbs = pane.crumbs();
+    final separator = monoStyle(context, color: c.textSubtle);
+    final parts = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < crumbs.length; i++) ...[
+          // The root brings its own.
+          if (i > 0) Text(i == 1 ? ' ' : ' / ', style: separator),
+          InkWell(
+            borderRadius: BorderRadius.circular(context.ow.shape.radiusSmall),
+            onTap: () => pane.open(crumbs[i].$2),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: OwSpace.s1),
+              child: Text(
+                visibleName(crumbs[i].$1),
+                style: monoStyle(
+                  context,
+                  color: i == crumbs.length - 1 ? c.text : c.textMuted,
+                ),
               ),
             ),
           ),
-          _iconButton(
-            Icons.arrow_upward,
-            withKeys(l.upOneLevel, keysFor('⌘↑', 'Ctrl+↑')),
-            pane.path.isEmpty ? null : pane.up,
-          ),
-          _iconButton(
-            Icons.refresh,
-            withKeys(l.reload, keysFor('⌘R', 'F5')),
-            pane.path.isEmpty ? null : pane.refresh,
-          ),
-          _iconButton(
-            Icons.create_new_folder_outlined,
-            withKeys(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N')),
-            pane.path.isEmpty ? null : _newFolder,
-            key: ValueKey('$side.newFolder'),
-          ),
-          _iconButton(
-            pane.showHidden ? Icons.visibility : Icons.visibility_outlined,
-            pane.showHidden ? l.hideHiddenFiles : l.showHiddenFiles,
-            pane.toggleHidden,
-            on: pane.showHidden,
+        ],
+      ],
+    );
+    return SizedBox(
+      height: double.infinity,
+      child: Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [
+          // Where there is no part of it, a click types the path, as in the
+          // file managers. With a finger, the menu does.
+          if (!touchFirst)
+            Positioned.fill(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.text,
+                child: GestureDetector(
+                  key: ValueKey('${widget.side.name}.path.free'),
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: _typePath,
+                ),
+              ),
+            ),
+          Tooltip(
+            message: visibleName(pane.path),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_crumbsCut) Text('…', style: separator),
+                Flexible(
+                  child: NotificationListener<Notification>(
+                    onNotification: _onCrumbs,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: parts,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Keeps [_crumbsCut] as the breadcrumb changes, or is scrolled. The mark
+  /// only takes room from it: what was cut stays so.
+  bool _onCrumbs(Notification n) {
+    final metrics = switch (n) {
+      ScrollMetricsNotification(:final metrics) => metrics,
+      ScrollUpdateNotification(:final metrics) => metrics,
+      _ => null,
+    };
+    // It runs from the end, so what comes after is at the left.
+    final cut = metrics != null && metrics.extentAfter > 0;
+    if (metrics == null || cut == _crumbsCut) return false;
+    void mark() {
+      if (mounted) setState(() => _crumbsCut = cut);
+    }
+
+    final frame = SchedulerBinding.instance;
+    frame.schedulerPhase == SchedulerPhase.persistentCallbacks
+        ? frame.addPostFrameCallback((_) => mark())
+        : mark();
+    return false;
+  }
+
+  Widget _pathField() {
+    final c = context.ow.colors;
+    final l = context.l10n;
+    return Row(
+      children: [
+        Expanded(
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): _stopTyping,
+            },
+            child: MergeSemantics(
+              child: Semantics(
+                label: l.goToPath,
+                child: TextField(
+                  key: ValueKey('${widget.side.name}.path'),
+                  controller: _path,
+                  focusNode: _pathFocus,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.go,
+                  style: monoStyle(context, color: c.text),
+                  // It keeps the keyboard until the folder answers.
+                  onEditingComplete: () {},
+                  onSubmitted: _goToTyped,
+                  // As tall as its text asks, in the middle of the header.
+                  decoration: InputDecoration(
+                    isDense: OwSize.dense,
+                    contentPadding: const EdgeInsets.all(OwSpace.s4),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Part of the field: a press on it is not one elsewhere.
+        // The keyboard has Esc, and Tab leaves the field.
+        ExcludeFocus(
+          child: TextFieldTapRegion(
+            child: _iconButton(
+              Icons.close,
+              withKeys(l.close, 'Esc'),
+              _stopTyping,
+              key: ValueKey('${widget.side.name}.path.close'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -934,7 +1490,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                 : Padding(
                     padding: const EdgeInsets.only(right: OwSpace.s4),
                     child: Text(
-                      isApple ? '⌘F' : 'Ctrl+F',
+                      keysFor('⌘F', 'Ctrl+F'),
                       style: monoStyle(context, size: 12, color: c.textSubtle),
                     ),
                   ),
@@ -1029,7 +1585,20 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final error = pane.error;
     if (pane.path.isEmpty) {
       if (error != null) {
-        return _message(fileErrorText(l, error), error: true, details: error);
+        return _message(
+          fileErrorText(l, error),
+          error: true,
+          details: error,
+          // With no folder on view there is nothing else to press.
+          actions: [
+            OutlinedButton(onPressed: pane.goHome, child: Text(l.retry)),
+            if (!_remote || _c.connected != null)
+              OutlinedButton(
+                onPressed: _typePath,
+                child: Text(l.goToPathEllipsis),
+              ),
+          ],
+        );
       }
       return pane.loading
           ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
@@ -1070,13 +1639,14 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                       style: const TextStyle(fontSize: OwText.small),
                     ),
                   ),
-                  if (error.kind == FileErrorKind.other) DetailsButton(error),
+                  if (hasDetails(error)) DetailsButton(error),
                 ],
               ),
             ),
           ),
         Expanded(
           child: GestureDetector(
+            key: _area,
             behavior: HitTestBehavior.translucent,
             onSecondaryTapDown: (d) => _menu(d.globalPosition, null),
             // A touch screen's right click.
@@ -1090,7 +1660,12 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
   }
 
-  Widget _message(String text, {bool error = false, FileError? details}) {
+  Widget _message(
+    String text, {
+    bool error = false,
+    FileError? details,
+    List<Widget> actions = const [],
+  }) {
     final c = context.ow.colors;
     return Center(
       child: Padding(
@@ -1103,13 +1678,43 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               textAlign: TextAlign.center,
               style: TextStyle(color: error ? c.danger : c.textMuted),
             ),
-            if (details != null && details.kind == FileErrorKind.other)
-              DetailsButton(details),
+            if (details != null && hasDetails(details)) DetailsButton(details),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: OwSpace.s6),
+              Wrap(
+                spacing: OwSpace.s4,
+                runSpacing: OwSpace.s4,
+                alignment: WrapAlignment.center,
+                children: actions,
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+
+  FileDrag _dragOf(List<FileEntry> entries) {
+    final dir = _pane.path;
+    return FileDrag(
+      widget.side,
+      () => [for (final e in entries) _at(dir, e.name)],
+    );
+  }
+
+  /// The drag of all that is selected, the same for each of its rows.
+  FileDrag _dragSelection() {
+    final entries = _pane.selection;
+    if (_selectionDrag case (final of, final dir, final drag)
+        when identical(of, entries) && dir == _pane.path) {
+      return drag;
+    }
+    final drag = _dragOf(entries);
+    _selectionDrag = (entries, _pane.path, drag);
+    return drag;
+  }
+
+  (List<FileEntry>, String, FileDrag)? _selectionDrag;
 
   Widget _row(FileEntry e) {
     final ow = context.ow;
@@ -1162,7 +1767,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      '→ ${e.linkTarget}',
+                      '→ ${visibleName(e.linkTarget!)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: monoStyle(context, size: 12, color: c.info),
@@ -1202,30 +1807,46 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         ],
       ),
     );
-    final paths = selected
-        ? [for (final s in pane.selection) pane.pathOf(s.name)]
-        : [pane.pathOf(e.name)];
-    return Listener(
+    final drag = selected ? _dragSelection() : _dragOf([e]);
+    return Semantics(
       key: ValueKey('${widget.side.name}.row.${e.name}'),
-      onPointerDown: (d) => _pointerDown(e, d),
-      onPointerUp: (_) => pane.release(e.name),
-      onPointerCancel: (_) => pane.keepSelection(),
-      child: GestureDetector(
-        onSecondaryTapDown: (d) => _menu(d.globalPosition, e),
-        // A touch screen's right click.
-        onLongPressStart: touchFirst
-            ? ((d) => _menu(d.globalPosition, e))
-            : null,
-        // A tap opens a folder, as a double click does here.
-        onTap: touchFirst && e.isDir ? () => _activate(e) : null,
-        // Nothing else here wants the press: a plain Draggable would take
-        // it at once and flash its badge on every click.
-        child: MoveDraggable<FileDrag>(
-          data: FileDrag(widget.side, paths),
-          dragAnchorStrategy: pointerDragAnchorStrategy,
-          onDragStarted: pane.keepSelection,
-          feedback: _DragBadge(count: paths.length, name: e.name),
-          child: row,
+      container: true,
+      selected: selected,
+      // A screen reader selects, as a click does, and the keys are for this
+      // side from then on. On a phone a tap already opens a folder.
+      onTap: touchFirst
+          ? null
+          : () {
+              _focus.requestFocus();
+              pane.click(e.name);
+            },
+      child: Listener(
+        onPointerDown: (d) => _pointerDown(e, d),
+        onPointerUp: (_) => pane.release(e.name),
+        onPointerCancel: (_) => pane.keepSelection(),
+        child: GestureDetector(
+          onSecondaryTapDown: (d) => _menu(d.globalPosition, e),
+          // A touch screen's right click.
+          onLongPressStart: touchFirst
+              ? ((d) => _menu(d.globalPosition, e))
+              : null,
+          // A tap opens a folder, as a double click does here.
+          onTap: touchFirst && e.isDir ? () => _activate(e) : null,
+          // Nothing else here wants the press: a plain Draggable would take
+          // it at once and flash its badge on every click.
+          child: MoveDraggable<FileDrag>(
+            data: drag,
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            onDragStarted: () {
+              drag.paths;
+              pane.keepSelection();
+            },
+            feedback: _DragBadge(
+              count: selected ? pane.selection.length : 1,
+              name: e.shownName,
+            ),
+            child: row,
+          ),
         ),
       ),
     );
@@ -1237,7 +1858,6 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final pane = _pane;
     final n = pane.selection.length;
-    final connected = _c.connected != null && _other.path.isNotEmpty;
     final count = l.itemCount(pane.visible.length);
     return Container(
       height: OwSize.bar(42),
@@ -1273,11 +1893,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           ),
           OutlinedButton(
             key: ValueKey('${widget.side.name}.copy'),
-            onPressed: n > 0 && connected ? _copySelection : null,
+            onPressed: _canCopy ? _copySelection : null,
             style: OutlinedButton.styleFrom(
               minimumSize: Size(0, OwSize.control(30)),
               foregroundColor: c.accentText,
-              backgroundColor: n > 0 && connected ? c.accentSoft : null,
+              backgroundColor: _canCopy ? c.accentSoft : null,
             ),
             child: Text(
               _remote ? l.downloadArrow : l.uploadToArrow(_otherName),
@@ -1292,7 +1912,8 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final where = _remote ? '${_c.label}:${_pane.path}' : _pane.path;
+    final path = visibleName(_pane.path);
+    final where = _remote ? '${_c.label}:$path' : path;
     return IgnorePointer(
       child: Container(
         margin: const EdgeInsets.all(OwSpace.s2),
@@ -1433,7 +2054,7 @@ class _SftpStatusBar extends StatelessWidget {
               ),
               // Keys a phone does not have.
               if (!compactLayout(context))
-                Text(isApple ? l.sftpKeysApple : l.sftpKeysOther, style: hint),
+                Text(keysFor(l.sftpKeysApple, l.sftpKeysOther), style: hint),
             ],
           ),
         );
@@ -1505,6 +2126,8 @@ class _EditsBar extends StatelessWidget {
                         e.failure != null ? l.retry : l.remoteChangedUpload,
                       ),
                     ),
+                  if (e.failure case final why? when !e.busy && hasDetails(why))
+                    DetailsButton(why),
                   IconButton(
                     tooltip: l.remoteEditStop,
                     iconSize: 14,

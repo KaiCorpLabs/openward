@@ -1,15 +1,24 @@
 // The keyboard in the SFTP panes: what a text field in them, or a dialog
 // over them, keeps for itself.
 
+import 'dart:async';
+
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/errors.dart' show appMessenger;
+import 'package:openward/l10n/l10n.dart';
 import 'package:openward/sftp/sftp_controller.dart';
 import 'package:openward/sftp/sftp_view.dart';
 import 'package:openward/src/rust/api/session.dart';
+import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/terminal/keys.dart' show isApple;
+import 'package:openward/tabs/tabs.dart' show tabsProvider;
+import 'package:openward/terminal/keys.dart' show isApple, macShortcuts;
+import 'package:openward/ui/move_draggable.dart';
 
 import 'fakes.dart';
 import 'sftp_fakes.dart';
@@ -26,7 +35,12 @@ void main() {
   late ProviderContainer container;
   late SftpController c;
 
-  Future<void> open(WidgetTester tester, {Widget? beside}) async {
+  /// `window` are shortcuts bound above the panes, as the window's are.
+  Future<void> open(
+    WidgetTester tester, {
+    Widget? beside,
+    Map<ShortcutActivator, VoidCallback> window = const {},
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     app = SftpOpenWard()
@@ -34,7 +48,10 @@ void main() {
       ..server.write('/home/demo/two.txt', 'x');
     container = fakeContainer(app);
     c = openSftpTab(container);
-    final view = SftpView(controller: c);
+    final view = CallbackShortcuts(
+      bindings: window,
+      child: SftpView(controller: c),
+    );
     await tester.pumpWidget(
       sftpApp(
         container,
@@ -59,6 +76,30 @@ void main() {
     expect(c.remote.path, '/home/demo');
   }
 
+  /// As [connect], with what the server said of itself: from then on there
+  /// is where to copy.
+  Future<void> ready(WidgetTester tester) async {
+    app.sftpEvents.add(sftpConnected);
+    await tester.pumpAndSettle();
+    expect(c.remote.path, '/home/demo');
+  }
+
+  /// Presses `key` with `held` down.
+  Future<void> press(
+    WidgetTester tester,
+    LogicalKeyboardKey key, [
+    List<LogicalKeyboardKey> held = const [],
+  ]) async {
+    for (final k in held) {
+      await tester.sendKeyDownEvent(k);
+    }
+    await tester.sendKeyEvent(key);
+    for (final k in held.reversed) {
+      await tester.sendKeyUpEvent(k);
+    }
+    await tester.pumpAndSettle();
+  }
+
   Future<void> withCommand(WidgetTester tester, LogicalKeyboardKey key) async {
     final mod = isApple
         ? LogicalKeyboardKey.metaLeft
@@ -68,6 +109,32 @@ void main() {
     await tester.sendKeyUpEvent(mod);
     await tester.pump();
   }
+
+  /// What is copied to the clipboard from now on.
+  List<String> clipboard(WidgetTester tester) {
+    final copied = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    return copied;
+  }
+
+  /// The keys held to copy a path, with C.
+  final pathKeys = isApple
+      ? [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.altLeft]
+      : [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.shiftLeft];
+
+  /// What a screen reader has been told since the last time.
+  List<String> said(WidgetTester tester) => [
+    for (final a in tester.takeAnnouncements()) a.message,
+  ];
 
   EditableText fieldOf(WidgetTester tester, Finder at) => tester.widget(
     find.descendant(of: at, matching: find.byType(EditableText)),
@@ -141,6 +208,11 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump();
       expect(c.local.cursor, 'docs');
+      // Empty already, Esc goes back to the files and leaves them chosen.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'file pane');
+      expect(c.local.selected, {'docs'});
     });
   });
 
@@ -267,5 +339,1112 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.remote.cursor, 'there.txt');
     expect(c.local.cursor, isNull);
+  });
+
+  Finder row(Side side, String name) =>
+      find.byKey(ValueKey('${side.name}.row.$name'));
+
+  /// Whether the keyboard is in the place whose node goes by `label`.
+  bool within(String label) {
+    final at = FocusManager.instance.primaryFocus!;
+    return [at, ...at.ancestors].any((n) => n.debugLabel == label);
+  }
+
+  bool onList() =>
+      FocusManager.instance.primaryFocus?.debugLabel == 'file pane';
+
+  /// A folder the server answers for, with another of the same name in it.
+  void nested() => app.server
+    ..write('/home/demo/logs/app.log', 'x')
+    ..write('/home/demo/logs/logs/old.log', 'x');
+
+  group('the folder changes with a question open', () {
+    Future<void> selected(WidgetTester tester) async {
+      await open(tester);
+      nested();
+      await ready(tester);
+      c.focus(Side.remote);
+      c.remote.click('logs');
+      await tester.pumpAndSettle();
+    }
+
+    /// The listing of a folder asked for before comes now.
+    Future<void> arrive(WidgetTester tester) async {
+      await c.remote.open('/home/demo/logs');
+      await tester.pumpAndSettle();
+      expect(c.remote.path, '/home/demo/logs');
+    }
+
+    testWidgets('what is deleted is what was asked about', (tester) async {
+      await selected(tester);
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(find.text('¿Eliminar logs?'), findsOneWidget);
+      await arrive(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+      await tester.pumpAndSettle();
+      expect(app.server.removed, ['/home/demo/logs']);
+      expect(c.remote.path, '/home/demo/logs', reason: 'nobody left it');
+    });
+
+    testWidgets('what is renamed too', (tester) async {
+      await selected(tester);
+      await press(tester, LogicalKeyboardKey.f2);
+      await arrive(tester);
+      await tester.enterText(find.byKey(const ValueKey('name.field')), 'old');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Renombrar'));
+      await tester.pumpAndSettle();
+      expect(app.server.renamed, [('/home/demo/logs', '/home/demo/old')]);
+    });
+
+    testWidgets('and what a menu opened before is for', (tester) async {
+      await selected(tester);
+      await tester.tap(row(Side.remote, 'logs'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await arrive(tester);
+      await tester.tap(find.text('Eliminar…'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Eliminar logs?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+      await tester.pumpAndSettle();
+      expect(app.server.removed, ['/home/demo/logs']);
+    });
+
+    testWidgets('a new folder goes where it was asked for', (tester) async {
+      await selected(tester);
+      await tester.tap(find.byKey(const ValueKey('remote.newFolder')));
+      await tester.pumpAndSettle();
+      await arrive(tester);
+      await tester.enterText(find.byKey(const ValueKey('name.field')), 'new');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Crear'));
+      await tester.pumpAndSettle();
+      expect(app.server.isFolder('/home/demo/new'), isTrue);
+      expect(app.server.isFolder('/home/demo/logs/new'), isFalse);
+      expect(c.remote.selected, isEmpty, reason: 'it is not in this one');
+    });
+
+    testWidgets('and a copy that ends does not undo a way in', (tester) async {
+      await selected(tester);
+      final wait = app.server.slow['/home/demo/logs'] = Completer();
+      final going = c.remote.open('/home/demo/logs');
+      app.server.write('/home/demo/here.txt', 'x');
+      await c.copy(
+        Side.local,
+        [c.local.pathOf('here.txt')],
+        '/home/demo',
+        ask: (_) async => null,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      wait.complete();
+      await going;
+      await tester.pumpAndSettle();
+      expect(c.remote.path, '/home/demo/logs');
+    });
+  });
+
+  testWidgets('a name that hides something is marked in the questions', (
+    tester,
+  ) async {
+    const name = 'factura\u202Efdp.exe', shown = 'factura⟨RLO⟩fdp.exe';
+    await open(tester);
+    app.server.write('/home/demo/$name', 'x');
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click(name);
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.delete);
+    expect(find.text('¿Eliminar $shown?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.f2);
+    expect(find.text('Renombrar $shown'), findsOneWidget);
+    final field = fieldOf(tester, find.byKey(const ValueKey('name.field')));
+    expect(field.controller.text, name, reason: 'what is edited is the name');
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    await withCommand(tester, LogicalKeyboardKey.keyI);
+    await tester.pumpAndSettle();
+    expect(find.text('Permisos de $shown'), findsOneWidget);
+  }, variant: _here);
+
+  group('from the list', () {
+    /// Copies what is selected, on this side.
+    List<String> uploads(List<String> names) => [
+      for (final name in names) 'upload ${c.local.pathOf(name)}',
+    ];
+
+    testWidgets('Enter copies all that is selected', (tester) async {
+      await open(tester);
+      await ready(tester);
+      await withCommand(tester, LogicalKeyboardKey.keyA);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(app.calls, uploads(['docs', 'here.txt']));
+      expect(c.local.path, '/home/me', reason: 'it opens none of them');
+    }, variant: _here);
+
+    testWidgets('held down, it copies once', (tester) async {
+      await open(tester);
+      await ready(tester);
+      c.local.click('here.txt');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      for (var i = 0; i < 3; i++) {
+        await tester.pumpAndSettle();
+        final taken = await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+        expect(taken, isTrue);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(app.calls, uploads(['here.txt']));
+      // The arrows do go on.
+      c.local.cursor = null;
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+      expect(c.local.cursor, 'docs');
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+      expect(c.local.cursor, 'here.txt');
+    });
+
+    testWidgets('⌘↩ copies a folder', (tester) async {
+      await open(tester);
+      await ready(tester);
+      c.local.click('docs');
+      await withCommand(tester, LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(app.calls, uploads(['docs']));
+      expect(c.local.path, '/home/me');
+    }, variant: _here);
+
+    testWidgets('with no connection Enter copies nothing', (tester) async {
+      await open(tester);
+      // Its folder is known, and what it is is not.
+      await connect(tester);
+      expect(c.connected, isNull);
+      c.local.click('here.txt');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(app.calls, isEmpty);
+    });
+
+    testWidgets('the paths of what is selected are copied, a line each', (
+      tester,
+    ) async {
+      final copied = clipboard(tester);
+      await open(tester);
+      await ready(tester);
+      await press(tester, LogicalKeyboardKey.keyC, pathKeys);
+      expect(copied, ['/home/me'], reason: 'with none, the folder\'s');
+      copied.clear();
+      await withCommand(tester, LogicalKeyboardKey.keyA);
+      await press(tester, LogicalKeyboardKey.keyC, pathKeys);
+      final all = [c.local.pathOf('docs'), c.local.pathOf('here.txt')];
+      expect(copied, [all.join('\n')]);
+      // The menu says the keys, and does the same.
+      copied.clear();
+      await tester.tap(row(Side.local, 'docs'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text(isApple ? '⌘⌥C' : 'Ctrl+Mayús+C'), findsOneWidget);
+      await tester.tap(find.text('Copiar las 2 rutas'));
+      await tester.pumpAndSettle();
+      expect(copied, [all.join('\n')]);
+    }, variant: _here);
+
+    testWidgets('with no folder on view the clipboard is left as it is', (
+      tester,
+    ) async {
+      final copied = clipboard(tester);
+      await open(tester);
+      app.server.denied.add('/home/demo');
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      expect(onList(), isTrue);
+      expect(c.remote.path, isEmpty);
+      await press(tester, LogicalKeyboardKey.keyC, pathKeys);
+      expect(copied, isEmpty);
+    }, variant: _here);
+
+    testWidgets('hidden files come and go', (tester) async {
+      await open(tester);
+      app.server.write('/home/demo/.profile', 'x');
+      await ready(tester);
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      Future<void> toggle() => isApple
+          ? press(tester, LogicalKeyboardKey.period, [
+              LogicalKeyboardKey.metaLeft,
+              LogicalKeyboardKey.shiftLeft,
+            ])
+          : press(tester, LogicalKeyboardKey.keyH, [
+              LogicalKeyboardKey.controlLeft,
+            ]);
+      expect(row(Side.remote, '.profile'), findsNothing);
+      await toggle();
+      expect(row(Side.remote, '.profile'), findsOneWidget);
+      await toggle();
+      expect(row(Side.remote, '.profile'), findsNothing);
+    }, variant: _here);
+
+    testWidgets('and a slash where others have the dot is not theirs', (
+      tester,
+    ) async {
+      final was = macShortcuts;
+      addTearDown(() => macShortcuts = was);
+      macShortcuts = true;
+      var help = 0;
+      await open(
+        tester,
+        window: {const CharacterActivator('/', meta: true): () => help++},
+      );
+      await ready(tester);
+      expect(onList(), isTrue);
+
+      /// The key of the dot on a keyboard of the United States, with ⌘⇧.
+      Future<void> press(LogicalKeyboardKey key, String character) async {
+        const held = [
+          LogicalKeyboardKey.metaLeft,
+          LogicalKeyboardKey.shiftLeft,
+        ];
+        for (final k in held) {
+          await tester.sendKeyDownEvent(k, platform: 'macos');
+        }
+        await tester.sendKeyEvent(
+          key,
+          platform: 'macos',
+          character: character,
+          physicalKey: PhysicalKeyboardKey.period,
+        );
+        for (final k in held.reversed) {
+          await tester.sendKeyUpEvent(k, platform: 'macos');
+        }
+        await tester.pumpAndSettle();
+      }
+
+      // A Spanish one: with Shift it writes a colon.
+      await press(LogicalKeyboardKey.colon, ':');
+      expect(c.local.showHidden, isTrue);
+      expect(help, 0);
+      // A French one: the key says one thing or the other.
+      await press(LogicalKeyboardKey.slash, '/');
+      await press(LogicalKeyboardKey.colon, '/');
+      expect(c.local.showHidden, isTrue);
+      expect(help, 2);
+    });
+
+    testWidgets('the menu opens on the row, and Enter picks', (tester) async {
+      await open(tester);
+      await ready(tester);
+      for (final (key, held) in [
+        (LogicalKeyboardKey.contextMenu, <LogicalKeyboardKey>[]),
+        (LogicalKeyboardKey.f10, [LogicalKeyboardKey.shiftLeft]),
+      ]) {
+        app.calls.clear();
+        c.local.selected.clear();
+        c.local.cursor = 'here.txt';
+        await press(tester, key, held);
+        final first = find.text('Subir a web-1');
+        expect(first, findsOneWidget, reason: key.debugName);
+        expect(c.local.selected, {'here.txt'}, reason: 'as a right click');
+        final at = tester.getRect(row(Side.local, 'here.txt'));
+        final menu = tester.getRect(first);
+        expect(menu.top, greaterThanOrEqualTo(at.bottom - 1));
+        expect(menu.top, lessThan(at.bottom + 40));
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(first, findsNothing);
+        expect(app.calls, uploads(['here.txt']), reason: key.debugName);
+        expect(onList(), isTrue);
+      }
+    });
+
+    testWidgets('the window\'s shortcuts get through', (tester) async {
+      final heard = <String>[];
+      const meta = LogicalKeyboardKey.metaLeft;
+      const control = LogicalKeyboardKey.controlLeft;
+      const shift = LogicalKeyboardKey.shiftLeft;
+      const alt = LogicalKeyboardKey.altLeft;
+      final cmd = isApple ? meta : control;
+      final bound = {
+        'lock': (LogicalKeyboardKey.keyL, [meta]),
+        'lock, on a PC': (LogicalKeyboardKey.keyL, [control, alt]),
+        'the next tab': (LogicalKeyboardKey.tab, [control]),
+        'the tab before': (LogicalKeyboardKey.tab, [control, shift]),
+        'maximize': (LogicalKeyboardKey.enter, [cmd, shift]),
+        'the logs': (LogicalKeyboardKey.keyR, [cmd, shift]),
+        if (!isApple) 'the sidebar': (LogicalKeyboardKey.keyL, [cmd, shift]),
+        'the hosts': (LogicalKeyboardKey.keyH, [cmd, shift]),
+      };
+      await open(
+        tester,
+        window: {
+          for (final MapEntry(key: name, value: (key, held)) in bound.entries)
+            SingleActivator(
+              key,
+              meta: held.contains(meta),
+              control: held.contains(control),
+              shift: held.contains(shift),
+              alt: held.contains(alt),
+            ): () =>
+                heard.add(name),
+        },
+      );
+      await ready(tester);
+      c.local.click('here.txt');
+      await tester.pumpAndSettle();
+      for (final (key, held) in bound.values) {
+        expect(onList(), isTrue);
+        await press(tester, key, held);
+      }
+      expect(heard, bound.keys);
+      expect(app.calls, isEmpty);
+    }, variant: _here);
+
+    testWidgets('they go by the profile chosen, and so do their names', (
+      tester,
+    ) async {
+      final was = macShortcuts;
+      addTearDown(() => macShortcuts = was);
+      await open(tester);
+      await ready(tester);
+      macShortcuts = !was;
+      c.local.setFilter('');
+      await tester.pumpAndSettle();
+      expect(find.text(was ? 'Ctrl+F' : '⌘F'), findsWidgets);
+      await press(tester, LogicalKeyboardKey.keyF, [
+        was ? LogicalKeyboardKey.controlLeft : LogicalKeyboardKey.metaLeft,
+      ]);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'file filter');
+    }, variant: _here);
+
+    testWidgets('a row says whether it is selected', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester);
+      await ready(tester);
+      final here = row(Side.local, 'here.txt');
+      expect(tester.getSemantics(here), isSemantics(isSelected: false));
+      c.local.click('here.txt');
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(here),
+        isSemantics(isSelected: true, hasTapAction: true),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('a screen reader chooses one as a click does', (tester) async {
+      await open(tester);
+      await ready(tester);
+      c.local.click('here.txt');
+      await tester.pumpAndSettle();
+      expect(onList(), isTrue);
+      expect(c.active, Side.local);
+
+      Future<void> choose(Side side, String name) async {
+        final node = tester.getSemantics(row(side, name));
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+        await tester.pumpAndSettle();
+      }
+
+      await choose(Side.remote, 'there.txt');
+      expect(c.remote.selected, {'there.txt'});
+      expect(c.active, Side.remote);
+      expect(onList(), isTrue);
+      // The keys are for it now.
+      await press(tester, LogicalKeyboardKey.f2);
+      expect(find.text('Renombrar there.txt'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      // From the header too.
+      await press(tester, LogicalKeyboardKey.f6);
+      expect(onList(), isFalse);
+      await choose(Side.remote, 'two.txt');
+      expect(onList(), isTrue);
+      expect(c.remote.selected, {'two.txt'});
+    });
+
+    testWidgets('a screen reader says the row the arrows reach', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server.write('/home/demo/zeta\u202Efdp.exe', 'x');
+      await ready(tester);
+      said(tester);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(said(tester), ['docs']);
+      const shift = [LogicalKeyboardKey.shiftLeft];
+      await press(tester, LogicalKeyboardKey.arrowDown, shift);
+      expect(said(tester), ['here.txt, 2 seleccionados']);
+      await press(tester, LogicalKeyboardKey.arrowUp, shift);
+      expect(said(tester), ['docs, 1 seleccionado']);
+      // Held down, where it starts and where it stops.
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      expect(said(tester), isEmpty);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+      expect(said(tester), ['there.txt']);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+      expect(said(tester), ['zeta⟨RLO⟩fdp.exe']);
+    });
+
+    testWidgets('and with none, nothing is said', semanticsEnabled: false, (
+      tester,
+    ) async {
+      await open(tester);
+      await ready(tester);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(c.local.cursor, 'docs');
+      expect(said(tester), isEmpty);
+    });
+  });
+
+  group('out of the list', () {
+    final queue = find.text('Ver la cola');
+    bool on(WidgetTester tester, Finder button) =>
+        Focus.of(tester.element(button)).hasPrimaryFocus;
+
+    testWidgets('F6 goes round header, footer and queue, and back', (
+      tester,
+    ) async {
+      await open(tester);
+      await ready(tester);
+      c.local.click('here.txt');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(queue, findsOneWidget);
+      expect(onList(), isTrue);
+      final places = {
+        'the header': () => within('file pane head'),
+        'the footer': () => within('file pane foot'),
+        'the queue': () => on(tester, queue),
+        'the list': onList,
+      };
+      for (final MapEntry(key: place, value: there) in places.entries) {
+        await press(tester, LogicalKeyboardKey.f6);
+        expect(there(), isTrue, reason: place);
+        expect(c.active, Side.local);
+      }
+      for (final MapEntry(key: place, value: there)
+          in places.entries.toList().reversed.skip(1)) {
+        await press(tester, LogicalKeyboardKey.f6, [
+          LogicalKeyboardKey.shiftLeft,
+        ]);
+        expect(there(), isTrue, reason: '$place, going back');
+      }
+      // With nothing selected the footer has nowhere to go.
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(onList(), isTrue);
+      c.local.selected.clear();
+      c.local.setFilter('');
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.f6);
+      await press(tester, LogicalKeyboardKey.f6);
+      expect(on(tester, queue), isTrue);
+    });
+
+    testWidgets('Shift+Tab leaves the list, and Esc returns', (tester) async {
+      await open(tester);
+      await ready(tester);
+      for (final side in Side.values) {
+        c.focus(side);
+        await tester.pumpAndSettle();
+        await press(tester, LogicalKeyboardKey.tab, [
+          LogicalKeyboardKey.shiftLeft,
+        ]);
+        expect(within('file pane head'), isTrue);
+        expect(c.active, side);
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(onList(), isTrue);
+        expect(c.active, side);
+      }
+    });
+
+    testWidgets('Esc and F6 leave a button among the files too', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server.denied.add('/home/demo');
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+
+      Future<void> leave(String button) async {
+        final at = find.text(button);
+        Future<void> reach() async {
+          await press(tester, LogicalKeyboardKey.tab, [
+            LogicalKeyboardKey.shiftLeft,
+          ]);
+          for (var i = 0; i < 20 && !on(tester, at); i++) {
+            await press(tester, LogicalKeyboardKey.tab);
+          }
+          expect(on(tester, at), isTrue, reason: button);
+        }
+
+        await reach();
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(onList(), isTrue, reason: 'Esc on $button');
+        await reach();
+        await press(tester, LogicalKeyboardKey.f6);
+        expect(within('file pane head'), isTrue, reason: 'F6 on $button');
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(onList(), isTrue);
+        expect(c.active, Side.remote);
+      }
+
+      await leave('Reintentar');
+      app.server.denied.clear();
+      await c.remote.goHome();
+      app.server.down = const FileError(
+        kind: FileErrorKind.other,
+        path: '/srv',
+        message: 'EIO',
+      );
+      await c.remote.open('/srv');
+      await tester.pumpAndSettle();
+      expect(c.remote.path, '/home/demo');
+      await leave('Detalles');
+    });
+
+    testWidgets('a column reached with Tab sorts with Enter', (tester) async {
+      await open(tester);
+      await ready(tester);
+      final size = find.text('TAMAÑO').first;
+      await press(tester, LogicalKeyboardKey.tab, [
+        LogicalKeyboardKey.shiftLeft,
+      ]);
+      for (var i = 0; i < 20 && !on(tester, size); i++) {
+        await press(tester, LogicalKeyboardKey.tab);
+        expect(c.active, Side.local, reason: 'it stays on its side');
+      }
+      expect(on(tester, size), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(c.local.sortBy, SortBy.size);
+      expect(app.calls, isEmpty);
+    });
+
+    testWidgets('in the filter, Tab goes on and the menu key is its own', (
+      tester,
+    ) async {
+      await open(tester);
+      await ready(tester);
+      c.local.click('here.txt');
+      await tester.tap(find.byKey(const ValueKey('local.filter')));
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.contextMenu);
+      expect(find.text('Subir a web-1'), findsNothing);
+      await press(tester, LogicalKeyboardKey.tab);
+      expect(c.active, Side.local);
+      expect(within('file filter'), isFalse);
+      expect(within('file pane'), isTrue);
+    });
+  });
+
+  group('a path typed', () {
+    final field = find.byKey(const ValueKey('remote.path'));
+
+    Future<void> ask(WidgetTester tester) async {
+      isApple
+          ? await press(tester, LogicalKeyboardKey.keyG, [
+              LogicalKeyboardKey.metaLeft,
+              LogicalKeyboardKey.shiftLeft,
+            ])
+          : await press(tester, LogicalKeyboardKey.keyL, [
+              LogicalKeyboardKey.controlLeft,
+            ]);
+      expect(field, findsOneWidget);
+      expect(fieldOf(tester, field).focusNode.hasPrimaryFocus, isTrue);
+    }
+
+    Future<void> go(WidgetTester tester, String path) async {
+      await tester.enterText(field, path);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> remote(WidgetTester tester) async {
+      await open(tester);
+      app.server
+        ..write('/var/www/site/index.html', 'x')
+        ..denied.add('/home');
+    }
+
+    testWidgets('goes there, past a folder that cannot be read', (
+      tester,
+    ) async {
+      await remote(tester);
+      await ready(tester);
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      await ask(tester);
+      final text = fieldOf(tester, field).controller;
+      expect(text.text, '/home/demo');
+      expect(text.selection.textInside(text.text), '/home/demo');
+      await go(tester, '/var/www/site');
+      expect(c.remote.path, '/var/www/site');
+      expect(field, findsNothing);
+      expect(onList(), isTrue);
+      await ask(tester);
+      await go(tester, '~');
+      expect(c.remote.path, '/home/demo');
+    }, variant: _here);
+
+    testWidgets('that is wrong stays, and says why', (tester) async {
+      await remote(tester);
+      await ready(tester);
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      await ask(tester);
+      said(tester);
+      await go(tester, '/nope');
+      expect(c.remote.path, '/home/demo');
+      expect(find.text('No existe: /nope'), findsOneWidget);
+      expect(said(tester), ['No existe: /nope']);
+      expect(field, findsOneWidget);
+      expect(fieldOf(tester, field).controller.text, '/nope');
+      expect(fieldOf(tester, field).focusNode.hasPrimaryFocus, isTrue);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(field, findsNothing);
+      expect(onList(), isTrue);
+      expect(c.active, Side.remote);
+    }, variant: _here);
+
+    testWidgets('and sent twice, waits for the last answer', (tester) async {
+      await remote(tester);
+      await ready(tester);
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      await ask(tester);
+      final wait = app.server.slow['/nope'] = Completer();
+      await go(tester, '/nope');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      wait.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('No existe: /nope'), findsOneWidget);
+      expect(field, findsOneWidget);
+      expect(fieldOf(tester, field).controller.text, '/nope');
+      expect(fieldOf(tester, field).focusNode.hasPrimaryFocus, isTrue);
+    }, variant: _here);
+
+    testWidgets('stays when the connection, back, lists where it was', (
+      tester,
+    ) async {
+      await remote(tester);
+      await ready(tester);
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      await ask(tester);
+      final wait = app.server.slow['/var/www/site'] = Completer();
+      await go(tester, '/var/www/site');
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      wait.complete();
+      await tester.pumpAndSettle();
+      expect(c.remote.path, '/home/demo');
+      expect(field, findsOneWidget);
+      expect(fieldOf(tester, field).controller.text, '/var/www/site');
+      // It is only to send it again.
+      await go(tester, '/var/www/site');
+      expect(c.remote.path, '/var/www/site');
+      expect(field, findsNothing);
+    }, variant: _here);
+
+    testWidgets('keeps the keys that write', (tester) async {
+      await remote(tester);
+      await ready(tester);
+      c.focus(Side.remote);
+      c.remote.click('there.txt');
+      await tester.pumpAndSettle();
+      await ask(tester);
+      final text = fieldOf(tester, field).controller;
+      text.selection = TextSelection.collapsed(offset: text.text.length);
+      await press(tester, LogicalKeyboardKey.backspace);
+      expect(text.text, '/home/dem');
+      expect(c.remote.path, '/home/demo', reason: 'it does not go up');
+      await withCommand(tester, LogicalKeyboardKey.keyA);
+      expect(text.selection.textInside(text.text), '/home/dem');
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(text.text, isEmpty);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+      expect(app.calls, isEmpty);
+    }, variant: _here);
+
+    testWidgets('is the way out when the first folder does not open', (
+      tester,
+    ) async {
+      await remote(tester);
+      app.server.denied.add('/home/demo');
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      expect(c.remote.path, isEmpty);
+      expect(find.text('Sin permiso: /home/demo'), findsOneWidget);
+      await tester.tap(find.text('Ir a una ruta…'));
+      await tester.pumpAndSettle();
+      await go(tester, '/var/www/site');
+      expect(c.remote.path, '/var/www/site');
+    }, variant: _here);
+
+    testWidgets('or it is tried again', (tester) async {
+      await remote(tester);
+      app.server.denied.add('/home/demo');
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin permiso: /home/demo'), findsOneWidget);
+      app.server.denied.clear();
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(c.remote.path, '/home/demo');
+    });
+
+    testWidgets('is asked for with a click on the free space too', (
+      tester,
+    ) async {
+      await remote(tester);
+      await ready(tester);
+      await tester.tap(find.byKey(const ValueKey('remote.path.free')));
+      await tester.pumpAndSettle();
+      expect(field, findsOneWidget);
+      // Left alone, it goes.
+      await tester.tap(row(Side.local, 'here.txt'));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(c.active, Side.local);
+    });
+  });
+
+  testWidgets('a path that does not fit says there is more', (tester) async {
+    await open(tester);
+    final deep = '/srv/${List.filled(8, 'a-long-folder').join('/')}';
+    app.server.write('$deep/x.txt', 'x');
+    await ready(tester);
+    final cut = find.text('…');
+    expect(cut, findsNothing);
+    await c.remote.open(deep);
+    await tester.pumpAndSettle();
+    expect(cut, findsOneWidget);
+    // The end shows.
+    final last = tester.getRect(find.text('a-long-folder').last);
+    expect(last.left, greaterThan(tester.getRect(cut).right));
+    await c.remote.open('/srv');
+    await tester.pumpAndSettle();
+    expect(cut, findsNothing);
+  });
+
+  group('a file that is there already', () {
+    /// Copies `here.txt` over the server's, written `theirs` against 100.
+    Future<void> asked(WidgetTester tester, {required int theirs}) async {
+      await open(tester);
+      await ready(tester);
+      app.server.conflictList = [
+        ConflictView(
+          source: c.local.pathOf('here.txt'),
+          ours: fileEntry('here.txt', modified: 100),
+          theirs: fileEntry('here.txt', modified: theirs),
+        ),
+      ];
+      c.local.click('here.txt');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Ya existe en web-1'), findsOneWidget);
+    }
+
+    final go = find.byKey(const ValueKey('conflict.go'));
+    Finder buttons(Type type) => find.descendant(
+      of: find.byType(OverflowBar),
+      matching: find.byType(type),
+    );
+
+    testWidgets('skipped, says it was not copied', (tester) async {
+      await asked(tester, theirs: 200);
+      expect(
+        find.descendant(of: go, matching: find.text('Saltar, no copiarlo')),
+        findsOneWidget,
+      );
+      expect(buttons(OutlinedButton), findsNothing);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(c.queue.jobs, isEmpty);
+      expect(find.text('1 sin copiar: ya estaba en web-1.'), findsOneWidget);
+    });
+
+    testWidgets('chosen to be replaced, the button says so', (tester) async {
+      await asked(tester, theirs: 200);
+      await tester.tap(find.byKey(const ValueKey('conflict.here.txt')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reemplazar').last);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Reemplazar 1'), findsOneWidget);
+      expect(find.text('No copiar este'), findsOneWidget);
+      // Left out with it, it is told too.
+      await tester.tap(find.text('No copiar este'));
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(find.text('1 sin copiar: ya estaba en web-1.'), findsOneWidget);
+    });
+
+    testWidgets('and with Esc nothing is copied nor told', (tester) async {
+      await asked(tester, theirs: 50);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.text('Ya existe en web-1'), findsNothing);
+      expect(app.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a folder and a file do not take each other\'s place', (
+      tester,
+    ) async {
+      await open(tester);
+      await ready(tester);
+      final folder = ConflictView(
+        source: c.local.pathOf('docs'),
+        ours: fileEntry('docs', kind: FileKind.dir, modified: 100),
+        theirs: fileEntry('docs', modified: 50),
+      );
+      final file = ConflictView(
+        source: c.local.pathOf('here.txt'),
+        ours: fileEntry('here.txt', modified: 100),
+        theirs: fileEntry('here.txt', modified: 200),
+      );
+      app.server.conflictList = [folder, file];
+      c.local.selectAll();
+      await press(tester, LogicalKeyboardKey.enter);
+
+      List<ConflictChoice?> offered(String name) => [
+        for (final item
+            in tester
+                .widget<DropdownButton<ConflictChoice>>(
+                  find.descendant(
+                    of: find.byKey(ValueKey('conflict.$name')),
+                    matching: find.byType(DropdownButton<ConflictChoice>),
+                  ),
+                )
+                .items!)
+          item.value,
+      ];
+      expect(offered('docs'), [ConflictChoice.skip, ConflictChoice.keepBoth]);
+      expect(offered('here.txt'), [
+        ConflictChoice.replace,
+        ConflictChoice.skip,
+        ConflictChoice.keepBoth,
+      ]);
+      expect(
+        find.text('una carpeta y un fichero no se reemplazan'),
+        findsOneWidget,
+      );
+
+      // For all of them, it is left out of what it cannot do.
+      Finder all(String choice) => find.widgetWithText(OutlinedButton, choice);
+      for (final (choice, does) in [
+        ('Mantener los dos', 'Copiar 2'),
+        ('Solo si el mío es más nuevo', 'Saltar los 2'),
+        ('Reemplazar', 'Reemplazar 1 y saltar 1'),
+      ]) {
+        await tester.tap(all(choice));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: go, matching: find.text(does)),
+          findsOneWidget,
+          reason: choice,
+        );
+      }
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(app.calls, ['upload ${file.source}']);
+      expect(find.text('1 sin copiar: ya estaba en web-1.'), findsOneWidget);
+
+      // With nothing else to ask about, nobody offers it.
+      app.server.conflictList = [folder];
+      c.local.click('docs');
+      await press(tester, LogicalKeyboardKey.enter, [
+        isApple ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft,
+      ]);
+      expect(go, findsOneWidget);
+      expect(all('Reemplazar'), findsNothing);
+      expect(all('Solo si el mío es más nuevo'), findsNothing);
+      expect(all('Mantener los dos'), findsOneWidget);
+    }, variant: _here);
+
+    testWidgets('replaced, it goes without a word', (tester) async {
+      await asked(tester, theirs: 50);
+      expect(find.widgetWithText(FilledButton, 'Reemplazar 1'), findsOneWidget);
+      expect(buttons(OutlinedButton), findsOneWidget);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(app.calls, hasLength(1));
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  });
+
+  group('what is there is looked into with another tab in front', () {
+    const elsewhere = Text('elsewhere');
+
+    /// Copies `here.txt` over the server's, written `theirs` against 100,
+    /// and leaves its tab before the server says so.
+    Future<void> away(WidgetTester tester, {int theirs = 50}) async {
+      await open(tester);
+      await ready(tester);
+      app.server
+        ..looking = Completer()
+        ..conflictList = [
+          ConflictView(
+            source: c.local.pathOf('here.txt'),
+            ours: fileEntry('here.txt', modified: 100),
+            theirs: fileEntry('here.txt', modified: theirs),
+          ),
+        ];
+      c.local.click('here.txt');
+      await press(tester, LogicalKeyboardKey.enter);
+      await tester.pumpWidget(sftpApp(container, elsewhere));
+    }
+
+    Future<void> answer(WidgetTester tester) async {
+      app.server.looking!.complete();
+      await tester.pumpAndSettle();
+    }
+
+    final go = find.byKey(const ValueKey('conflict.go'));
+
+    testWidgets('it is asked about all the same', (tester) async {
+      await away(tester);
+      await answer(tester);
+      expect(find.text('Ya existe en web-1'), findsOneWidget);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(app.calls, ['upload ${c.local.pathOf('here.txt')}']);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('and what is left out is told', (tester) async {
+      await away(tester, theirs: 200);
+      await answer(tester);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(find.text('1 sin copiar: ya estaba en web-1.'), findsOneWidget);
+    });
+
+    testWidgets('and so is that it could not look', (tester) async {
+      await away(tester);
+      app.server.looking!.completeError(
+        const FileError(kind: FileErrorKind.lost, path: '', message: ''),
+      );
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(find.text('Se perdió la conexión.'), findsOneWidget);
+    });
+
+    testWidgets('with nowhere to ask, it says nothing was copied', (
+      tester,
+    ) async {
+      await away(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          scaffoldMessengerKey: appMessenger,
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: elsewhere),
+        ),
+      );
+      await answer(tester);
+      expect(app.calls, isEmpty);
+      expect(
+        find.text(
+          'No se ha copiado nada: en web-1 ya hay algo con el mismo nombre.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('with the tab closed, nobody is asked', (tester) async {
+      await away(tester);
+      container.read(tabsProvider.notifier).closeConnection(c);
+      await tester.pump();
+      expect(c.isDisposed, isTrue);
+      await answer(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(app.calls, isEmpty);
+    });
+  });
+
+  testWidgets('the selected rows share one drag, with all of them', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    c.local.selectAll();
+    await tester.pumpAndSettle();
+    final data = [
+      for (final d in tester.widgetList<MoveDraggable<FileDrag>>(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (w) =>
+                w.key == const ValueKey('local.row.docs') ||
+                w.key == const ValueKey('local.row.here.txt'),
+          ),
+          matching: find.byType(MoveDraggable<FileDrag>),
+        ),
+      ))
+        d.data,
+    ];
+    expect(data, hasLength(2));
+    expect(identical(data.first, data.last), isTrue);
+    final drag = await tester.startGesture(
+      tester.getCenter(row(Side.local, 'here.txt')),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(10, 0));
+    await tester.pump();
+    await drag.moveTo(tester.getCenter(row(Side.remote, 'two.txt')));
+    await tester.pump();
+    expect(find.text('2 elementos'), findsWidgets);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(app.calls, [
+      'upload ${c.local.pathOf('docs')}',
+      'upload ${c.local.pathOf('here.txt')}',
+    ]);
+  });
+
+  /// The window test's round against the real servers, on the three systems.
+  testWidgets('copied, renamed and deleted without the mouse', (tester) async {
+    await open(tester);
+    await ready(tester);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(c.local.selected, {'here.txt'});
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(app.server.text('/home/demo/here.txt'), isNotNull);
+    await press(tester, LogicalKeyboardKey.tab);
+    c.remote.click('here.txt');
+    await press(tester, LogicalKeyboardKey.f2);
+    await tester.enterText(find.byKey(const ValueKey('name.field')), 'new.txt');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(app.server.files.keys, contains('/home/demo/new.txt'));
+    expect(c.remote.selected, {'new.txt'});
+    await press(tester, LogicalKeyboardKey.delete);
+    // Cancel has the keyboard: Enter alone would keep it.
+    await press(tester, LogicalKeyboardKey.tab);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(app.server.removed, ['/home/demo/new.txt']);
+    expect(onList(), isTrue);
+    await press(tester, LogicalKeyboardKey.f6);
+    await press(tester, LogicalKeyboardKey.f6);
+    await press(tester, LogicalKeyboardKey.enter);
+    final clear = find.descendant(
+      of: find.byKey(const ValueKey('queue.clear')),
+      matching: find.byType(Text),
+    );
+    expect(clear, findsOneWidget);
+    for (var i = 0; i < 8 && c.queue.jobs.isNotEmpty; i++) {
+      Focus.of(tester.element(clear)).hasPrimaryFocus
+          ? await press(tester, LogicalKeyboardKey.enter)
+          : await press(tester, LogicalKeyboardKey.tab);
+    }
+    expect(c.queue.jobs, isEmpty);
   });
 }

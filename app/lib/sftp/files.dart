@@ -1,5 +1,6 @@
 import 'dart:collection';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/platform.dart';
 import '../src/rust/api/sftp.dart';
+import '../terminal/visible_text.dart' show visibleName;
 
 /// The two sides of the browser.
 enum Side { local, remote }
@@ -129,11 +131,27 @@ class RemoteFileSystem implements FileSystem {
 
 enum SortBy { name, size, modified }
 
+/// What came of [FilePane.open].
+enum Opened {
+  /// The folder is on view.
+  listed,
+
+  /// Something else was opened meanwhile: that is what shows, or will.
+  superseded,
+
+  /// It could not be listed, and [FilePane.error] says why.
+  failed,
+}
+
 extension FileEntryX on FileEntry {
   /// Opens like a folder: a directory or a link to one.
   bool get isDir => kind == FileKind.dir || linkDir;
 
   bool get hidden => name.startsWith('.');
+
+  /// Its name to read, with what it would hide written out: whoever wrote
+  /// the file chose it.
+  String get shownName => visibleName(name);
 }
 
 /// One side of the browser: where it is, what is there, what is selected
@@ -172,19 +190,43 @@ class FilePane extends ChangeNotifier {
 
   /// What shows, after the filter and the hidden files, sorted with folders
   /// first. Worked out again only when the listing or how it shows changes:
-  /// rows, keys and the footer ask for it many times a frame.
+  /// rows, keys and the footer ask for it many times a frame. A letter in
+  /// the filter goes over what is already in order.
   List<FileEntry> get visible {
-    final key = (entries, filter, showHidden, sortBy, ascending);
+    final all = _inOrder;
+    final key = (filter, showHidden);
     final cached = _visible;
-    if (cached != null && key == _visibleOf) return cached;
+    if (cached != null && identical(all, _visibleFrom) && key == _visibleAs) {
+      return cached;
+    }
     final f = filter.toLowerCase();
-    final out = [
-      for (final e in entries)
+    _visibleFrom = all;
+    _visibleAs = key;
+    _rowsByName = null;
+    return _visible = [
+      for (final e in all)
         if ((showHidden || !e.hidden) &&
             (f.isEmpty || e.name.toLowerCase().contains(f)))
           e,
     ];
-    final names = {for (final e in out) e.name: NaturalName(e.name)};
+  }
+
+  List<FileEntry>? _visible;
+  List<FileEntry>? _visibleFrom;
+  Object? _visibleAs;
+
+  /// Every entry, sorted. The names, split once per listing, are most of
+  /// the work: another order keeps them.
+  List<FileEntry> get _inOrder {
+    final key = (sortBy, ascending);
+    final listed = identical(entries, _sortedFrom);
+    final cached = _sorted;
+    if (cached != null && listed && key == _sortedAs) return cached;
+    if (!listed) {
+      _sortedFrom = entries;
+      _names = {for (final e in entries) e.name: NaturalName(e.name)};
+    }
+    final names = _names;
     int byName(FileEntry a, FileEntry b) =>
         names[a.name]!.compareTo(names[b.name]!);
     int by(FileEntry a, FileEntry b) => switch (sortBy) {
@@ -192,18 +234,31 @@ class FilePane extends ChangeNotifier {
       SortBy.size => a.size.compareTo(b.size),
       SortBy.modified => (a.modified ?? 0).compareTo(b.modified ?? 0),
     };
-    out.sort((a, b) {
-      if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
-      final c = by(a, b);
-      final r = ascending ? c : -c;
-      return r != 0 ? r : byName(a, b);
-    });
-    _visibleOf = key;
-    return _visible = out;
+    _sortedAs = key;
+    return _sorted = [...entries]
+      ..sort((a, b) {
+        if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
+        final c = by(a, b);
+        final r = ascending ? c : -c;
+        return r != 0 ? r : byName(a, b);
+      });
   }
 
-  List<FileEntry>? _visible;
-  Object? _visibleOf;
+  List<FileEntry>? _sorted;
+  List<FileEntry>? _sortedFrom;
+  Object? _sortedAs;
+  Map<String, NaturalName> _names = const {};
+
+  /// The row of `name` among the [visible]; -1 if it does not show.
+  int indexOf(String name) {
+    final shown = visible;
+    final rows = _rowsByName ??= {
+      for (var i = 0; i < shown.length; i++) shown[i].name: i,
+    };
+    return rows[name] ?? -1;
+  }
+
+  Map<String, int>? _rowsByName;
 
   /// The selected entries, in the order they show.
   List<FileEntry> get selection {
@@ -216,10 +271,11 @@ class FilePane extends ChangeNotifier {
     }
     _selectionOf = shown;
     _selectionVersion = selected.version;
-    return _selection = [
-      for (final e in shown)
-        if (selected.contains(e.name)) e,
-    ];
+    final rows = [
+      for (final name in selected)
+        if (indexOf(name) case final i when i >= 0) i,
+    ]..sort();
+    return _selection = [for (final i in rows) shown[i]];
   }
 
   List<FileEntry>? _selection;
@@ -236,31 +292,51 @@ class FilePane extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Shows the home folder. Where it is has to be asked, and that too may
+  /// come late: what was opened meanwhile stays.
   Future<void> goHome() async {
+    final asked = ++_opening;
+    _going = null;
+    loading = true;
+    error = null;
+    _notify();
     try {
-      homePath = await fs.home();
+      final home = homePath = await fs.home();
+      if (asked == _opening) await open(home);
     } on FileError catch (e) {
-      error = e;
-      _notify();
-      return;
+      if (asked == _opening) error = e;
+    } finally {
+      if (asked == _opening) {
+        loading = false;
+        _notify();
+      }
     }
-    await open(homePath!);
   }
 
   /// Lists `dir` and shows it. A folder that cannot be listed leaves the
   /// one shown, with the error. Only the latest call shows: an answer that
   /// comes late does not take the view back.
-  Future<void> open(String dir, {bool keepSelection = false}) async {
+  Future<Opened> open(String dir, {bool keepSelection = false}) =>
+      _open(dir, keepSelection: keepSelection);
+
+  /// As [open]; `why`, if given, is the error that stays on view.
+  Future<Opened> _open(
+    String dir, {
+    required bool keepSelection,
+    FileError? why,
+  }) async {
     final asked = ++_opening;
+    _going = dir;
     loading = true;
     _notify();
     try {
       final list = await fs.list(dir);
-      if (asked != _opening) return;
+      if (asked != _opening) return Opened.superseded;
       final same = dir == path;
       path = dir;
       entries = list;
-      error = null;
+      error = why;
+      _stale = false;
       if (!same || !keepSelection) {
         selected.clear();
         cursor = null;
@@ -271,22 +347,45 @@ class FilePane extends ChangeNotifier {
         selected.retainWhere(names.contains);
         if (cursor != null && !names.contains(cursor)) cursor = null;
       }
+      return Opened.listed;
     } on FileError catch (e) {
-      if (asked != _opening) return;
-      error = e;
+      if (asked != _opening) return Opened.superseded;
+      error = why ?? e;
+      if (!_stale) return Opened.failed;
+      // Nobody left after all, and what was done here does not show yet.
+      _stale = false;
+      final again = await _open(path, keepSelection: true, why: e);
+      return again == Opened.superseded ? again : Opened.failed;
     } finally {
       if (asked == _opening) {
+        _going = null;
         loading = false;
         _notify();
       }
     }
   }
 
-  /// The latest [open], to tell late answers.
+  /// The latest [open] or [goHome], to tell late answers.
   int _opening = 0;
+
+  /// The folder being opened, until it answers.
+  String? _going;
+
+  /// The folder on view was to be listed again, and was not, with another
+  /// one on its way.
+  bool _stale = false;
 
   Future<void> refresh() =>
       path.isEmpty ? Future.value() : open(path, keepSelection: true);
+
+  /// Lists `dir` again if it is the one on view and nobody is leaving it:
+  /// showing what a question or a copy did there must not undo a way
+  /// elsewhere. If that way leads nowhere, it is listed then.
+  Future<void> refreshAt(String dir) async {
+    if (path != dir || dir.isEmpty) return;
+    if ((_going ?? dir) == dir) return refresh();
+    _stale = true;
+  }
 
   /// The folder above; selects the one it came from.
   Future<void> up() async {
@@ -306,15 +405,39 @@ class FilePane extends ChangeNotifier {
 
   Future<void> enter(FileEntry e) => open(pathOf(e.name));
 
+  /// `typed` as a path: `~` is the home folder, and what does not start at
+  /// the root goes from the folder on view. `..` is worked out on the text,
+  /// as [up] does.
+  String resolve(String typed) {
+    final text = typed.trim();
+    // As it is on view, whatever its name starts or ends with.
+    if (typed == path || text.isEmpty) return path;
+    // A drive alone is its root, where `paths` would see a name.
+    final drive =
+        paths.style == p.Style.windows && RegExp(r'^[A-Za-z]:$').hasMatch(text);
+    if (drive) return '$text${paths.separator}';
+    final home = homePath;
+    final inHome =
+        text == '~' ||
+        text.startsWith('~/') ||
+        text.startsWith('~${paths.separator}');
+    return paths.normalize(
+      home != null && inHome
+          ? paths.join(home, '.${text.substring(1)}')
+          : paths.join(path.isEmpty ? home ?? '/' : path, text),
+    );
+  }
+
   /// A click: just this row, or toggled (⌘), or a range from the last (⇧).
   void click(String name, {bool toggle = false, bool range = false}) {
-    final names = [for (final e in visible) e.name];
     final anchor = _anchor;
-    if (range && anchor != null && names.contains(anchor)) {
-      final a = names.indexOf(anchor), b = names.indexOf(name);
+    final a = range && anchor != null ? indexOf(anchor) : -1;
+    final b = a < 0 ? -1 : indexOf(name);
+    if (b >= 0) {
+      final rows = visible.getRange(math.min(a, b), math.max(a, b) + 1);
       selected
         ..clear()
-        ..addAll(names.sublist(a < b ? a : b, (a < b ? b : a) + 1));
+        ..addAll([for (final e in rows) e.name]);
     } else if (toggle) {
       if (!selected.remove(name)) selected.add(name);
       _anchor = name;
@@ -357,14 +480,16 @@ class FilePane extends ChangeNotifier {
 
   /// Arrow keys: moves the keyboard row, extending the selection with ⇧.
   void moveCursor(int delta, {bool extend = false}) {
-    final names = [for (final e in visible) e.name];
-    if (names.isEmpty) return;
-    final at = cursor == null ? -1 : names.indexOf(cursor!);
-    final next = at < 0
-        ? (delta > 0 ? 0 : names.length - 1)
-        : (at + delta).clamp(0, names.length - 1);
-    click(names[next], range: extend);
-    if (!extend) _anchor = names[next];
+    final last = visible.length - 1;
+    if (last < 0) return;
+    final at = switch (cursor) {
+      final name? => indexOf(name),
+      null => -1,
+    };
+    final next = at < 0 ? (delta > 0 ? 0 : last) : (at + delta).clamp(0, last);
+    final name = visible[next].name;
+    click(name, range: extend);
+    if (!extend) _anchor = name;
   }
 
   void selectAll() {
@@ -394,19 +519,22 @@ class FilePane extends ChangeNotifier {
     _notify();
   }
 
-  /// The path in parts for the breadcrumb: (label, path), from the root or
-  /// from `~` inside the home folder.
+  /// The path in parts for the breadcrumb: (label, path), the root first,
+  /// always at hand; inside the home folder, `~` stands for the way there.
   List<(String, String)> crumbs() {
     if (path.isEmpty) return const [];
+    final parts = paths.split(path);
+    final root = parts.first;
+    final out = [(root, root)];
+    var next = 1;
     final home = homePath;
-    final out = <(String, String)>[];
-    var parts = paths.split(path);
-    var start = 0;
-    if (home != null && (path == home || paths.isWithin(home, path))) {
+    if (home != null &&
+        home != root &&
+        (path == home || paths.isWithin(home, path))) {
       out.add(('~', home));
-      start = paths.split(home).length;
+      next = paths.split(home).length;
     }
-    for (var i = start; i < parts.length; i++) {
+    for (var i = next; i < parts.length; i++) {
       out.add((parts[i], paths.joinAll(parts.sublist(0, i + 1))));
     }
     return out;

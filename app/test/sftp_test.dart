@@ -104,10 +104,29 @@ class SlowFiles extends FakeFiles {
   }
 }
 
+/// This machine's side as it would be on Windows.
+class WindowsFiles extends FakeFiles {
+  WindowsFiles() : super({});
+
+  @override
+  p.Context get paths => p.windows;
+}
+
+/// A server that says where home is when told to.
+class LateHome extends FakeFiles {
+  LateHome(this.where, super.tree);
+
+  final Completer<String> where;
+
+  @override
+  Future<String> home() => where.future;
+}
+
 TransferView job({
-  String name = 'build.tar.gz',
   TransferState state = TransferState.running,
   TransferDirection direction = TransferDirection.upload,
+  String name = 'build.tar.gz',
+  String dir = '/Users/ana/dist',
   int total = 0,
   int done = 0,
   double rate = 0,
@@ -121,7 +140,7 @@ TransferView job({
   id: BigInt.one,
   direction: direction,
   name: name,
-  source: '/Users/ana/dist/build.tar.gz',
+  source: '$dir/$name',
   destDir: '/var/www/app',
   host: 'web-1',
   isDir: false,
@@ -188,6 +207,55 @@ void main() {
     },
   );
 
+  /// A letter in the filter goes over what is in order; it does not sort
+  /// the folder again. The times are printed: they are what the finding was
+  /// about, and no limit in them would hold on every machine.
+  test('the order is worked out once, not per letter', () async {
+    for (final n in [10000, 50000]) {
+      final pane = FilePane(
+        Side.remote,
+        FakeFiles({
+          '/big': [
+            for (var i = 0; i < n; i++)
+              entry('file-${(i * 7919) % n}.log', size: i),
+          ],
+        }),
+      );
+      await pane.open('/big');
+      Duration time(void Function() work) {
+        final watch = Stopwatch()..start();
+        work();
+        return watch.elapsed;
+      }
+
+      final first = time(() => pane.visible);
+      final letters = time(() {
+        for (var i = 1; i <= 10; i++) {
+          pane.setFilter('file-9.log'.substring(0, i));
+          pane.visible;
+        }
+      });
+      expect(pane.visible.single.name, 'file-9.log');
+      pane.setFilter('');
+      pane.selectAll();
+      final keys = time(() {
+        for (var i = 0; i < 100; i++) {
+          pane.moveCursor(1);
+          pane.selection;
+        }
+      });
+      debugPrint(
+        '$n files: sorted in ${first.inMilliseconds} ms, ten letters in '
+        '${letters.inMilliseconds} ms, 100 arrows in ${keys.inMilliseconds} '
+        'ms',
+      );
+      // Ordered at each letter it is several times the first; with room for
+      // a pause of the machine.
+      expect(letters, lessThan(first * 3));
+      expect(keys, lessThan(first * 3));
+    }
+  });
+
   /// Open a slow folder, then a quick one: when the slow one answers, the
   /// view stays on the quick one.
   test('a folder that answers late does not take the view back', () async {
@@ -203,6 +271,93 @@ void main() {
     expect(pane.path, '/quick');
     expect([for (final e in pane.visible) e.name], ['new.txt']);
     expect(pane.loading, isFalse);
+  });
+
+  test('a refresh of the folder being left does not bring it back', () async {
+    final files = SlowFiles({
+      '/slow': [entry('old.txt')],
+      '/quick': [entry('new.txt')],
+    });
+    final pane = FilePane(Side.remote, files);
+    await pane.open('/quick');
+    final going = pane.open('/slow');
+    // As when a copy into it ends, or a question over it is answered.
+    await pane.refreshAt('/quick');
+    files.slow.complete();
+    await going;
+    expect(pane.path, '/slow');
+    // Nor is the one on view listed for the sake of another.
+    files.tree['/slow'] = [entry('older.txt')];
+    await pane.refreshAt('/quick');
+    expect([for (final e in pane.visible) e.name], ['old.txt']);
+    await pane.refreshAt('/slow');
+    expect([for (final e in pane.visible) e.name], ['older.txt']);
+  });
+
+  test('what it did not list again is, if the way elsewhere fails', () async {
+    final files = SlowFiles({
+      '/home/demo': [entry('gone.txt'), entry('kept.txt')],
+    });
+    final pane = FilePane(Side.remote, files);
+    await pane.open('/home/demo');
+    pane.click('kept.txt');
+    final going = pane.open('/slow');
+    // As when a question over it is answered, or a copy into it ends.
+    files.tree['/home/demo'] = [entry('kept.txt'), entry('new.txt')];
+    await pane.refreshAt('/home/demo');
+    files.slow.complete();
+    await going;
+    expect(pane.path, '/home/demo');
+    expect([for (final e in pane.visible) e.name], ['kept.txt', 'new.txt']);
+    expect(pane.selected, {'kept.txt'});
+    expect(pane.error?.path, '/slow', reason: 'why it is still here');
+    expect(pane.loading, isFalse);
+    // Once is enough.
+    files.tree['/home/demo'] = [];
+    await pane.open('/nope');
+    expect(pane.visible, hasLength(2));
+  });
+
+  test('a path typed on Windows goes by its rules', () {
+    final pane = FilePane(Side.local, WindowsFiles())
+      ..homePath = r'C:\Users\ana'
+      ..path = r'C:\Users\ana\docs';
+    for (final (typed, path) in [
+      (r'D:\copias', r'D:\copias'),
+      ('D:/copias', r'D:\copias'),
+      // A drive alone, as it is written there to change to it.
+      ('D:', r'D:\'),
+      (' d: ', r'd:\'),
+      (r'~\dist', r'C:\Users\ana\dist'),
+      ('~/dist', r'C:\Users\ana\dist'),
+      (r'..\fotos', r'C:\Users\ana\fotos'),
+    ]) {
+      expect(pane.resolve(typed), path, reason: typed);
+    }
+    expect(pane.crumbs(), [
+      (r'C:\', r'C:\'),
+      ('~', r'C:\Users\ana'),
+      ('docs', r'C:\Users\ana\docs'),
+    ]);
+  });
+
+  test('a home that answers late does not take the view back', () async {
+    final home = Completer<String>();
+    final pane = FilePane(
+      Side.remote,
+      LateHome(home, {
+        '/home/demo': [entry('old.txt')],
+        '/srv': [entry('new.txt')],
+      }),
+    );
+    final going = pane.goHome();
+    expect(pane.loading, isTrue);
+    await pane.open('/srv');
+    home.complete('/home/demo');
+    await going;
+    expect(pane.path, '/srv');
+    expect(pane.loading, isFalse);
+    expect(pane.homePath, '/home/demo', reason: 'known now, all the same');
   });
 
   group('a pane', () {
@@ -270,6 +425,32 @@ void main() {
       expect(pane.selected.length, 5);
     });
 
+    test('the selection is of what shows, in its order', () {
+      pane.toggleHidden();
+      pane.selectAll();
+      expect([for (final e in pane.selection) e.name], names());
+      expect(pane.selection, hasLength(6));
+      // Filtered out, they are not copied or deleted; back, they are.
+      pane.setFilter('txt');
+      expect(
+        [for (final e in pane.selection) e.name],
+        ['Alpha.txt', 'zeta.txt'],
+      );
+      expect(pane.indexOf('zeta.txt'), 1);
+      expect(pane.indexOf('.env'), -1);
+      pane.setFilter('');
+      pane.toggleHidden();
+      expect(pane.selection, hasLength(5));
+      pane.sort(SortBy.size);
+      expect([for (final e in pane.selection) e.name], names());
+      expect(pane.indexOf('zeta.txt'), names().indexOf('zeta.txt'));
+      // A range from a row that no longer shows is a click.
+      pane.click('beta.log');
+      pane.setFilter('txt');
+      pane.click('zeta.txt', range: true);
+      expect(pane.selected, {'zeta.txt'});
+    });
+
     test('a press within the selection keeps it until released', () {
       pane.click('Alpha.txt');
       pane.click('zeta.txt', range: true);
@@ -295,10 +476,11 @@ void main() {
     });
 
     test('folders, the way up and the breadcrumb', () async {
-      expect(pane.crumbs(), [('~', '/home/demo')]);
+      expect(pane.crumbs(), [('/', '/'), ('~', '/home/demo')]);
       await pane.enter(pane.visible.firstWhere((e) => e.name == 'releases'));
       expect(pane.path, '/home/demo/releases');
       expect(pane.crumbs(), [
+        ('/', '/'),
         ('~', '/home/demo'),
         ('releases', '/home/demo/releases'),
       ]);
@@ -307,6 +489,39 @@ void main() {
       expect(pane.selected, {'releases'}, reason: 'it came from there');
       await pane.up();
       expect(pane.crumbs(), [('/', '/'), ('home', '/home')]);
+      // Someone at home in the root (a container, an appliance).
+      pane.homePath = '/';
+      expect(pane.crumbs(), [('/', '/'), ('home', '/home')]);
+    });
+
+    test('a path typed goes from where it is, or from home', () {
+      for (final (typed, path) in [
+        ('/var/www', '/var/www'),
+        ('  /var//www/ ', '/var/www'),
+        ('releases', '/home/demo/releases'),
+        ('../ana', '/home/ana'),
+        ('..', '/home'),
+        ('/../..', '/'),
+        ('~', '/home/demo'),
+        ('~/', '/home/demo'),
+        ('~/releases/one', '/home/demo/releases/one'),
+        ('~/..', '/home'),
+        // Another user's home is the server's to know: a name here.
+        ('~ana', '/home/demo/~ana'),
+        ('', '/home/demo'),
+        ('  ', '/home/demo'),
+      ]) {
+        expect(pane.resolve(typed), path, reason: '«$typed»');
+      }
+      // Untouched, it is the folder on view, whatever its name.
+      pane.path = '/srv/ends in a space ';
+      expect(pane.resolve(pane.path), pane.path);
+      // Nothing on view yet.
+      pane.path = '';
+      expect(pane.resolve('releases'), '/home/demo/releases');
+      pane.homePath = null;
+      expect(pane.resolve('/var'), '/var');
+      expect(pane.resolve('~'), '/~');
     });
 
     test('a folder that cannot be listed leaves the one shown', () async {
@@ -352,6 +567,24 @@ void main() {
       startsWith('2 sept'),
     );
     expect(formatDate(es, null), '');
+  });
+
+  test('the button of the conflicts says what it does', () {
+    const replace = ConflictChoice.replace, skip = ConflictChoice.skip;
+    const newer = ConflictChoice.newer, both = ConflictChoice.keepBoth;
+    for (final (choices, inSpanish, inEnglish) in [
+      ([skip], 'Saltar, no copiarlo', 'Skip, do not copy it'),
+      ([skip, skip, skip], 'Saltar los 3', 'Skip all 3'),
+      ([replace], 'Reemplazar 1', 'Replace 1'),
+      ([replace, replace], 'Reemplazar 2', 'Replace 2'),
+      ([newer], 'Copiar 1', 'Copy 1'),
+      ([both, replace], 'Copiar 2', 'Copy 2'),
+      ([replace, skip, skip], 'Reemplazar 1 y saltar 2', 'Replace 1, skip 2'),
+      ([both, newer, skip], 'Copiar 2 y saltar 1', 'Copy 2, skip 1'),
+    ]) {
+      expect(conflictAction(es, choices), inSpanish);
+      expect(conflictAction(en, choices), inEnglish);
+    }
   });
 
   test('conflicts suggest replacing only what is older', () {
@@ -769,6 +1002,82 @@ void main() {
         expect(find.textContaining('El resto está copiado'), findsNothing);
       });
     }
+  });
+
+  group('what a name of the server hides is marked', () {
+    const name = 'factura\u202Efdp.exe', shown = 'factura⟨RLO⟩fdp.exe';
+
+    test('in every error of a file, and in where a job goes', () {
+      for (final kind in FileErrorKind.values) {
+        final text = fileErrorText(
+          es,
+          FileError(kind: kind, path: '/srv/$name', message: ''),
+        );
+        expect(text, isNot(contains('\u202E')), reason: kind.name);
+      }
+      expect(
+        fileErrorText(
+          es,
+          const FileError(
+            kind: FileErrorKind.denied,
+            path: '/srv/$name',
+            message: '',
+          ),
+        ),
+        'Sin permiso: /srv/$shown',
+      );
+      expect(
+        jobRoute(es, job(dir: '/Users/ana/$name')),
+        '/Users/ana/$shown → web-1:/var/www/app',
+      );
+    });
+
+    testWidgets('in whose a file is', (tester) async {
+      const file = FileEntry(
+        name: 'run.sh',
+        kind: FileKind.file,
+        linkDir: false,
+        size: 0,
+        mode: 0x1ed,
+        owner: name,
+        group: name,
+        garbled: false,
+      );
+      await _showPermissions(
+        tester,
+        FakeFiles({
+          '/srv': [file],
+        }),
+        selected: file,
+      );
+      expect(find.textContaining(shown, findRichText: true), findsNWidgets(2));
+      expect(find.textContaining('\u202E', findRichText: true), findsNothing);
+    });
+
+    testWidgets('in the queue', (tester) async {
+      final app = FakeOpenWard()
+        ..transferList = [
+          job(
+            state: TransferState.paused,
+            name: name,
+            incomplete: ['/srv/$name'],
+          ),
+        ];
+      final queue = TransferQueue(app)..poke();
+      addTearDown(queue.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: materialTheme(OwThemes.grafito),
+          home: Scaffold(body: QueuePanel(queue: queue)),
+        ),
+      );
+      expect(find.text(shown), findsOneWidget);
+      expect(find.text('A medias en el servidor: /srv/$shown'), findsOneWidget);
+      expect(find.textContaining('\u202E'), findsNothing);
+    });
   });
 
   testWidgets('permissions: boxes and octal agree, and apply', (tester) async {
