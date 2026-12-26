@@ -1,6 +1,6 @@
 # Camino a la Community y a la beta de pago
 
-- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`. La versión y la distribución se actualizaron el 24 de diciembre, con la beta de escritorio `0.4.0-beta.6+36`. [Estado y procedencia de los paquetes](estado.md).
+- **Revisión del 15 de diciembre de 2026** sobre [`dd7bca9`](https://github.com/KaiCorpLabs/openward/commit/dd7bca9432b5377f5e78405d655582df17d37bb2) de `main`. La versión y la distribución se actualizaron el 26 de diciembre, con la beta de escritorio `0.4.0-beta.7+37`. [Estado y procedencia de los paquetes](estado.md).
 - **Base:** [ADR-010: decisiones vigentes](../adr/ADR-010-monorepo-go-supabase.md), [plan maestro #67](https://github.com/KaiCorpLabs/openward/issues/67), [lanzamiento](lanzamiento.md) y [plan móvil](movil.md).
 - **Historia:** plan iniciado el 2026-11-06. Las versiones y estimaciones de las cinco etapas se conservan como mapa del trabajo, no como fechas ni como medida del trabajo restante.
 
@@ -21,7 +21,7 @@ La dirección confirmada es **un monorepo** para Flutter, Rust y **Go mínimo**,
 | **Aplicado en Supabase** | Proyecto gestionado de producción, 11 tablas privadas con RLS habilitada y forzada, sin lectura para clientes `anon`/`authenticated`, login de backend limitado y helper privado de sesión. Esto no prueba aislamiento ante un backend comprometido ni un servicio desplegado. |
 | **Pendiente** | Identidad Auth sintética con custodia segura; registro/login, logout y revocación alojados con JWT aún vigente; posesión/enrolamiento, recuperación y exclusión criptográfica. API cerrada (`design_pending`). Tampoco se han acreditado checkout real, operación, firma, auditoría o dispositivos físicos. |
 
-El último ensayo documentado de Auth se detuvo por falta de identidad sintética y acceso al entorno de pruebas. Queda por repetir. La beta 6 es la [release pública más reciente](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.6) de este repositorio, con paquetes para macOS, Windows y Linux. El [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.6) la distribuye para macOS.
+El último ensayo documentado de Auth se detuvo por falta de identidad sintética y acceso al entorno de pruebas. Queda por repetir. La beta 7 es la [release pública más reciente](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.7) de este repositorio, con paquetes para macOS, Windows y Linux. El [tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap/releases/tag/openward-v0.4.0-beta.7) la distribuye para macOS.
 
 ## Puerta de salida
 
