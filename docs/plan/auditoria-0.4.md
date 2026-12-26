@@ -444,6 +444,28 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - en la CI de Windows, salir de la shell local cierra la pestaña;
 - borrar desde el visor un registro en grabación deja la lista sin él, o un aviso.
 
+**Qué deja hecho, volver solo** (CX-102, CX-103, CX-104, CX-107, CX-110, TM-103, UI-125, DS-117 y PR-108):
+- **La reconexión no se rinde mientras no haya red** ([CX-103](auditoria-0.4-hallazgos.md#cx-103)). Sigue unas doce horas, cada medio minuto como mucho, y prueba enseguida cuando el equipo recupera la red o cambia a otra. Si el servidor sí contesta, para a los ocho intentos: un acceso que manda un aviso al teléfono no se repite toda la noche.
+- **Un corte entre entrar y abrir la shell se reintenta** ([CX-107](auditoria-0.4-hallazgos.md#cx-107)), y también uno al pedir SFTP. Si el servidor cuelga mientras escribes la contraseña, se vuelve a preguntar en vez de decir que era mala.
+- **«Reintentar ahora» con la red caída ya no cierra la sesión.** Adelanta el intento y, si falla, sigue esperando. Ya pasaba en la 0.4.0-beta.7.
+- **Los túneles abiertos a mano vuelven solos** ([CX-104](auditoria-0.4-hallazgos.md#cx-104)). Los de un mismo host vuelven con un solo inicio de sesión. Si entrar pide algo, esperan a que conectes con el host y la página lo dice. Uno remoto espera hasta quince minutos a que el servidor suelte su puerto.
+- **Cerrar un túnel corta lo que estaba abriendo** ([CX-110](auditoria-0.4-hallazgos.md#cx-110)) y retira su pregunta, también la de la clave del host, y se puede hacer desde la página de túneles.
+- **Cerrar sin conexión una pestaña persistente no deja huérfana su sesión de tmux** ([CX-102](auditoria-0.4-hallazgos.md#cx-102)): se apunta y se cierra la próxima vez que una terminal o el SFTP conectan con ese host.
+- **La shell nueva empieza limpia** ([TM-103](auditoria-0.4-hallazgos.md#tm-103)): ni el ratón, ni la pantalla alterna, ni el teclado de un `vim` que se cortó.
+- **La tarjeta de conexión perdida se pliega** en una línea para leer y copiar la salida ([DS-117](auditoria-0.4-hallazgos.md#ds-117)), y lo que estabas escribiendo en una pregunta no se borra ([UI-125](auditoria-0.4-hallazgos.md#ui-125)).
+- **Lectores de pantalla:** se avisa cuando hay que tocar la llave y cuando un túnel espera por ti, y un corte de SFTP se dice una vez, no en cada intento.
+
+**Diferencias con el plan, volver solo:**
+- **No hay una señal del sistema al despertar o cambiar de red.** Mientras algo espera, la app mira cada dos segundos por qué dirección saldría, que funciona igual en todos los sistemas y no envía nada.
+- **Con «sesión persistente» apagada después de abrir la pestaña,** la sesión de tmux que puede seguir en el servidor ni se cierra ni se olvida: vuelve a abrirse si enciendes otra vez la opción. Cerrarla podría cortar un trabajo en marcha.
+
+**Pendiente, volver solo:**
+- No se ve un router que ha perdido su propia salida, ni una VPN que solo lleva algunas direcciones: ahí se espera al siguiente intento.
+- Un agente SSH con su propia ventana de confirmación, o un ProxyCommand que pregunta, puede enseñarla en cada intento, hasta ocho.
+- Una sesión de tmux apuntada no se cierra si solo conectas por Mosh, o si has cambiado la dirección o el usuario del host. Una versión anterior de la app no entiende esa nota y la descarta.
+
+**Sin probar, volver solo:** nada a mano. Faltan un corte real de varios minutos, despertar el portátil en otra red, un segundo factor con aviso al teléfono, un agente bloqueado y un lector de pantalla. La CI corta la conexión contra los servidores de prueba, pero el corte de tres minutos de la puerta solo está en la cuenta de los intentos, no en tiempo real.
+
 Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX-108, CX-109, CX-110, CX-111, CX-112, CX-113, CX-114, CX-115, CX-116, CX-117, CX-118, CX-119, CX-121, CX-122, CX-123, CX-124, CX-125, CX-126, CX-127, CX-128, CX-129, CX-130, CX-131, SG-112, SG-115, SG-116, TM-103, TM-104, TM-105, TM-106, TM-107, TM-108, TM-113, TM-114, TM-116, TM-117, TM-118, TM-119, TM-120, TM-121, TM-122, TM-123, RG-101, RG-102, RG-103, RG-105, RG-106, RG-107, RG-108, RG-109, RG-110, RG-118, RG-122, RG-123, UI-125, UI-141, UI-161, UI-164, DS-117, DS-137, DS-148, DS-149, DS-150, DS-153, PR-108, PR-112.
 
 ### Q5 · Rendimiento, medido (~30 jornadas)

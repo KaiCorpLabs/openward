@@ -40,8 +40,9 @@ pub enum Event {
     },
     Connected(Connected),
     /// An established connection was lost; it is tried again after
-    /// `delay_ms`. The screen stays; [`crate::App::connect`] retries now and
-    /// closing the terminal gives up.
+    /// `delay_ms`, or before if the network changes. The screen stays;
+    /// [`crate::terminal::Terminal::retry_now`] does not wait, and closing the
+    /// terminal gives up.
     Reconnecting {
         attempt: u32,
         delay_ms: u64,

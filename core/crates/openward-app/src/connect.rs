@@ -236,7 +236,7 @@ impl Ctx {
     /// Whether nobody is there for what the login is about to ask, which it
     /// takes note of.
     fn nobody_there(&self) -> bool {
-        let asked = self.unattended.as_ref().unwrap_or(&self.progress.asked);
+        let asked = self.unattended.as_deref().unwrap_or(&self.progress.asked);
         asked.store(true, Ordering::Relaxed);
         self.unattended.is_some()
     }
@@ -1546,10 +1546,9 @@ mod trust_tests {
             verdict: Verdict::Unknown,
             known_types: vec![],
         };
-        assert!(
-            !app.runtime
-                .block_on(host_key_hook(&hop, &ctx, Arc::clone(&refused))(query))
-        );
+        let (_opener, here) = watch::channel(());
+        let hook = host_key_hook(&hop, &ctx, Arc::clone(&refused), here);
+        assert!(!app.runtime.block_on(hook(query)));
         assert!(app.vault().known_hosts_text().is_empty());
         let error = anyhow::Error::new(UntrustedHost(Verdict::Unknown));
         let failure = open_failure(
@@ -1635,7 +1634,8 @@ mod trust_tests {
                 verdict,
                 known_types: vec![],
             };
-            let hook = host_key_hook(&hop, &ctx, Arc::default());
+            let (_opener, here) = watch::channel(());
+            let hook = host_key_hook(&hop, &ctx, Arc::default(), here);
             app.runtime.block_on(hook(query))
         };
         let seen = std::mem::take(&mut *lock(&asked.seen));
