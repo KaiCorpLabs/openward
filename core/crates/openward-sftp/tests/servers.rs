@@ -4411,6 +4411,85 @@ async fn one_that_cannot_be_put_there_does_not_stop_the_rest() {
     s.done().await;
 }
 
+/// What is chosen together does not stop at a folder that takes nothing new,
+/// be it the one it goes in or one that a link leads to, up or down. The one
+/// chosen to copy into stops it, until it lets it go on.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_shut_folder_does_not_stop_the_rest_of_a_selection() {
+    let fx = servers!();
+    for port in ALL {
+        let s = server(&fx, port, "shut-folder").await;
+        let local = tempfile::tempdir().unwrap();
+        let from = local.path().join("from");
+        for rel in ["a/x", "a/open/y", "c", "d/w", "e/z"] {
+            std::fs::create_dir_all(from.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(from.join(rel), rel).unwrap();
+        }
+        s.sh("mkdir -p to/a/open else shut/in && printf old > else/c \
+             && ln -s ../else/c to/c && ln -s ../shut/in to/d \
+             && chmod 555 to/a else && chmod 000 shut")
+            .await;
+        let (t, l) = (transfers(), link(&s.remote));
+        let replaced = |paths: Vec<String>| paths.into_iter().map(|p| (p, OnConflict::Replace));
+        let chosen = ["a", "c", "d", "e"].map(|name| path_str(&from.join(name)));
+        let to = join(&s.dir, "to");
+        let id = t.add(
+            Arc::clone(&l),
+            selection(Direction::Upload, replaced(chosen.into()), to),
+        );
+        let up = t.wait(id).await.unwrap();
+        s.sh("chmod 755 to/a else shut").await;
+        assert_eq!(up.state, JobState::Done, "port {port}: {:?}", up.error);
+        assert_eq!(
+            left_out(&up, &s.dir),
+            ["denied else/c", "denied to/a/x", "denied to/d"],
+            "port {port}"
+        );
+        assert_eq!((up.files, up.files_done, up.uncopied), (5, 2, 3));
+        assert_eq!(up.done, up.total, "port {port}");
+        for (rel, data) in [
+            ("to/a/open/y", "a/open/y"),
+            ("to/e/z", "e/z"),
+            ("else/c", "old"),
+        ] {
+            assert_eq!(s.cat(rel).await, data.as_bytes(), "port {port}: {rel}");
+        }
+        assert_eq!(s.files_below("to").await, 2, "port {port}");
+
+        s.sh(
+            "mkdir -p far/a/open far/e && printf x > far/a/x && printf y > far/a/open/y \
+             && printf z > far/e/z",
+        )
+        .await;
+        let back = local.path().join("back");
+        std::fs::create_dir_all(back.join("a/open")).unwrap();
+        let chosen = || replaced(["a", "e"].map(|n| join(&s.dir, &format!("far/{n}"))).into());
+        set_mode(&back.join("a"), 0o555);
+        let request = selection(Direction::Download, chosen(), path_str(&back));
+        let some = t.wait(t.add(Arc::clone(&l), request)).await.unwrap();
+        set_mode(&back.join("a"), 0o755);
+        assert_eq!(some.state, JobState::Done, "port {port}: {:?}", some.error);
+        assert_eq!(left_out(&some, &path_str(&back)), ["denied a/x"]);
+        assert_eq!(std::fs::read(back.join("a/open/y")).unwrap(), b"y");
+        assert_eq!(std::fs::read(back.join("e/z")).unwrap(), b"z");
+
+        let closed = local.path().join("closed");
+        std::fs::create_dir(&closed).unwrap();
+        set_mode(&closed, 0o555);
+        let request = selection(Direction::Download, chosen(), path_str(&closed));
+        let id = t.add(Arc::clone(&l), request);
+        let none = t.wait(id).await.unwrap();
+        set_mode(&closed, 0o755);
+        assert_eq!((none.state, none.uncopied), (JobState::Failed, 0));
+        assert!(matches!(none.error, Some(Error::Denied(_))), "{none:?}");
+        t.resume(id);
+        let all = t.wait(id).await.unwrap();
+        assert_eq!((all.state, all.files_done), (JobState::Done, 3), "{all:?}");
+        s.done().await;
+    }
+}
+
 /// Opens other SFTP sessions on `ssh`, as the app does for the copies.
 fn opener(ssh: Session) -> Opener {
     let ssh = Arc::new(ssh);

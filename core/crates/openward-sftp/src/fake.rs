@@ -23,6 +23,8 @@ pub(crate) struct State {
     pub(crate) dates: BTreeMap<String, u32>,
     /// Files of somebody else's.
     pub(crate) others: BTreeSet<String>,
+    /// Folders that take nothing new.
+    pub(crate) locked: BTreeSet<String>,
     /// Nothing can be opened.
     pub(crate) refuse_open: bool,
     /// Somebody else's cannot be written.
@@ -54,6 +56,12 @@ impl State {
     fn called(&self, path: String) -> String {
         let same = |name: &&String| self.folds_case && name.eq_ignore_ascii_case(&path);
         self.files.keys().find(same).cloned().unwrap_or(path)
+    }
+
+    /// Whether something new called `path` is refused by the folder it goes in.
+    fn refuses(&self, path: &str) -> bool {
+        path.rsplit_once('/')
+            .is_some_and(|(folder, _)| self.locked.contains(folder))
     }
 
     fn attrs(&self, path: &str) -> Option<FileAttributes> {
@@ -149,6 +157,9 @@ impl Handler for Fake {
             return Err(StatusCode::Failure);
         }
         if state.refuse_others && state.others.contains(&path) && flags.contains(OpenFlags::WRITE) {
+            return Err(StatusCode::PermissionDenied);
+        }
+        if !state.files.contains_key(&path) && state.refuses(&path) {
             return Err(StatusCode::PermissionDenied);
         }
         if state.deleted_on_open.take_if(|it| *it == path).is_some() {
@@ -280,7 +291,11 @@ impl Handler for Fake {
         path: String,
         _: FileAttributes,
     ) -> Result<Status, StatusCode> {
-        let made = self.state().folders.insert(path);
+        let mut state = self.state();
+        if state.refuses(&path) {
+            return Err(StatusCode::PermissionDenied);
+        }
+        let made = state.folders.insert(path);
         made.then(|| status(id)).ok_or(StatusCode::Failure)
     }
 

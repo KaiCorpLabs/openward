@@ -3970,6 +3970,99 @@ mod tests {
         }
     }
 
+    /// A folder that was there and takes nothing new does not stop what goes
+    /// anywhere else. The one chosen to copy into does, and so does the only
+    /// one copied: the job goes on once they let it.
+    #[tokio::test]
+    async fn a_folder_that_takes_nothing_new_does_not_stop_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = ["a/new/w", "a/open/y", "a/x", "b/z", "c"];
+        let (_, data) = files(dir.path(), &names);
+        let chosen = ["a", "b", "c"].map(|name| dir.path().join(name).display().to_string());
+        let chosen = [&chosen[0], &chosen[1], &chosen[2]].map(String::as_str);
+        // What takes nothing new, what is copied, and what is left out if the
+        // rest goes on.
+        let cases: [(&str, &[&str], Option<&[&str]>); 4] = [
+            ("/there/a", &chosen, Some(&["/there/a/new", "/there/a/x"])),
+            ("/there/a/open", &chosen[..1], Some(&["/there/a/open/y"])),
+            ("/there/a", &chosen[..1], None),
+            ("/there", &chosen, None),
+        ];
+        for (locked, chosen, left_out) in cases {
+            let fake = Fake::default();
+            {
+                let mut state = fake.state();
+                let folders = ["/there", "/there/a", "/there/a/open"];
+                state.folders.extend(folders.map(String::from));
+                state.locked.insert(locked.into());
+            }
+            let all = if chosen.len() == 1 { 3 } else { 5 };
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let id = t.add(link, upload(chosen, OnConflict::Replace));
+            let mut ended = t.wait(id).await.unwrap();
+            if left_out.is_none() {
+                assert_eq!(ended.state, JobState::Failed, "{locked}: {ended:?}");
+                assert!(matches!(ended.error, Some(Error::Denied(_))), "{ended:?}");
+                assert_eq!(ended.uncopied, 0, "{locked}: {ended:?}");
+                fake.state().locked.clear();
+                t.resume(id);
+                ended = t.wait(id).await.unwrap();
+            }
+            assert_eq!(ended.state, JobState::Done, "{locked}: {:?}", ended.error);
+            let mut why = ended.uncopied_why.clone();
+            why.sort_by_key(ToString::to_string);
+            let denied = |path: &&str| Error::Denied((*path).to_owned());
+            let left_out: Vec<_> = left_out.unwrap_or_default().iter().map(denied).collect();
+            assert_eq!(why, left_out, "{locked}");
+            // Each of these holds, or is, one file.
+            let copied = all - left_out.len();
+            assert_eq!(ended.files_done as usize, copied, "{locked}");
+            assert_eq!(
+                (ended.done, ended.total),
+                (ended.total, (copied << 20) as u64)
+            );
+            let state = fake.state();
+            assert_eq!(state.files.len(), copied, "{:?}", state.files.keys());
+            assert!(state.files.values().all(|file| *file == data));
+        }
+    }
+
+    /// On Windows, a file that a program has open does not let another take
+    /// its place: it stays, and the rest of what was chosen is copied.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_file_in_use_does_not_stop_the_others() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let there = dir.path().join("b");
+        std::fs::write(&there, b"in use").unwrap();
+        const FILE_SHARE_READ: u32 = 1;
+        let mut open = std::fs::File::options();
+        let held = open.read(true).share_mode(FILE_SHARE_READ).open(&there);
+        let held = held.unwrap();
+        let fake = Fake::default();
+        for name in ["a", "b", "c"] {
+            let path = format!("/from/{name}");
+            fake.state().files.insert(path, vec![7; 1 << 20]);
+        }
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let request = Request {
+            direction: Direction::Download,
+            dest_dir: dir.path().display().to_string(),
+            ..upload(&["/from/a", "/from/b", "/from/c"], OnConflict::Replace)
+        };
+        let id = t.add(link, request);
+        let ended = t.wait(id).await.unwrap();
+        assert_eq!(ended.state, JobState::Done, "{:?}", ended.error);
+        let denied = Error::Denied(there.display().to_string());
+        assert_eq!((ended.files_done, ended.uncopied_why), (2, vec![denied]));
+        assert_eq!((ended.done, ended.total), (2 << 20, 2 << 20));
+        drop(held);
+        assert_eq!(std::fs::read(&there).unwrap(), b"in use");
+        let left = || std::fs::read_dir(dir.path()).unwrap().count();
+        assert!(soon(|| left() == 3).await, "its part stays: {}", left());
+    }
+
     /// The connection may be cut once a copy has its name and before that is
     /// answered: one that keeps both does not make another for it.
     #[tokio::test]
