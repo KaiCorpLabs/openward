@@ -1,6 +1,6 @@
-# Guía de pruebas · 0.4.0-beta.6
+# Guía de pruebas · 0.4.0-beta.7
 
-Candidata build 36. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build 37. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -11,23 +11,26 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 1. Instalar el artefacto de la CI del commit de la PR, comprobando su procedencia
    en el trabajo App de cada sistema. En macOS el snapshot incluye el commit
    en su nombre y `.commit`; Linux/Windows quedan ligados al artefacto y run.
-   Para actualizar desde la beta.5 instalada con el tap en macOS, ejecutar
+   Para actualizar desde la beta.6 instalada con el tap en macOS, ejecutar
    `brew update` y `brew upgrade --cask kaicorplabs/tap/openward`. Comprobar
-   con `brew list --cask --versions openward` que figura `0.4.0-beta.6`.
+   con `brew list --cask --versions openward` que figura `0.4.0-beta.7`.
 2. Crear una copia externa privada del perfil 0.3 y un perfil de prueba separado.
    `OPENWARD_DATA` permite elegir este último al arrancar la app. Usar solo una
    instancia por perfil. No compartir un perfil entre versiones.
 3. Preparar un host de pruebas. Anotar recuentos y contenido de hosts, grupos,
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
 
-## Lo nuevo de Q3 (sin publicar)
+## Lo nuevo de la beta 7
 
-Con el perfil de prueba, y con carpetas y servidores de prueba.
+Con el perfil de prueba, y con carpetas y servidores de prueba. Nada de esto se ha
+hecho todavía a mano. Para empezar por lo que más importa: cortar la red en una copia
+grande, copiar a un USB y volver a importar.
 
 **Copiar**
 
-- Una carpeta a un USB en FAT o exFAT y de vuelta: termina, y la cola dice que los
-  permisos no se han conservado.
+- Una carpeta a un USB en FAT o exFAT y de vuelta: termina. En Mac y en Linux, al
+  copiar al USB, la cola dice que no se han conservado los permisos. En Windows no lo
+  dice.
 - Llenar un disco pequeño con una bajada: el error dice que está lleno y su ruta.
 - Cortar la red en una copia grande y recuperarla con la pestaña abierta: sigue sola
   y el archivo final es idéntico. Repetirlo cerrando la pestaña (sigue al abrir el
@@ -66,7 +69,8 @@ Con el perfil de prueba, y con carpetas y servidores de prueba.
   `:` abren los atajos, no los archivos ocultos.
 - Con VoiceOver, Narrador u Orca: elegir una fila, moverse con las flechas y abrir una
   ruta que no existe.
-- «Abrir con…» con un programa que existe y con otro que no, en Mac y en Windows.
+- «Abrir con…»: en Mac y en Linux, con un programa que existe y con otro que no. En
+  Windows sale la ventana del sistema para elegirlo.
 - En un teléfono: la tira de la cola de lado, y los botones de la cola con el texto al
   150 y al 200 %.
 
@@ -78,9 +82,9 @@ Con el perfil de prueba, y con carpetas y servidores de prueba.
   al llavero. En los tres sistemas, con el llavero abierto y cerrado, y en Linux sin
   `secret-tool`. En Windows, si falla, el aviso nombra el Administrador de credenciales.
 - Un Termius de verdad: ningún host sale «incompleto» sin motivo.
-- Un host con la clave fuera de `~/.ssh` y sin guardar: volver a importar solo la clave
-  y comprobar que la usa. Repetirlo con una identidad puesta antes en su grupo: sigue
-  entrando con ella.
+- Un host de Termius cuya clave no esté en `~/.ssh`, importado sin guardarla: volver a
+  importar, marcar solo la clave y comprobar que la usa. Repetirlo con una identidad
+  puesta antes en su grupo: sigue entrando con ella.
 - `~/.ssh/config` con `ForwardAgent yes`: lo dicen el informe, el editor y los detalles
   de la conexión, y se puede quitar.
 - Volver a importar un inventario largo que ya estaba casi entero y recorrer la vista
