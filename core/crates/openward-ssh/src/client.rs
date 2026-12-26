@@ -1696,6 +1696,7 @@ mod tests {
             started: Instant::now(),
             asking: false,
             asked: Duration::from_secs(2),
+            dismissed: false,
         });
         let limit = Some(Duration::from_secs(2));
         let answer_at = |secs| async move {
