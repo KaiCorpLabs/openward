@@ -7507,6 +7507,42 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
 
   @override
+  String get newsTransfersTitle => 'Las copias siguen solas tras un corte';
+
+  @override
+  String get newsTransfersBody =>
+      'Cuando vuelve la conexión, lo que se cortó sigue donde iba. Abrir una carpeta mientras se copia algo grande ya no se atasca, y un servidor lento no frena a los demás.';
+
+  @override
+  String get newsBigFoldersTitle => 'Carpetas enormes, según llegan';
+
+  @override
+  String get newsBigFoldersBody =>
+      'Una carpeta del servidor con miles de archivos se puede usar mientras termina de llegar, o pararla. Allí, eliminar y cambiar permisos dicen cuánto llevan y se pueden cancelar.';
+
+  @override
+  String get newsSftpKeysTitle => 'SFTP sin ratón';
+
+  @override
+  String newsSftpKeysBody(String path) {
+    return 'Copiar, renombrar, eliminar y cambiar de carpeta, todo con el teclado. $path escribe una ruta, y F6 va a la cabecera, al pie y a la cola.';
+  }
+
+  @override
+  String get newsReimportTitle => 'Volver a importar trae lo que falta';
+
+  @override
+  String get newsReimportBody =>
+      'Los túneles nuevos de los hosts que ya tenías, las claves que marques y lo que llegue incompleto desde esta versión, sin tocar tus cambios. Y antes de importar se ve qué no llegará igual.';
+
+  @override
+  String get newsImportedTitle => 'Lo que trae un host importado, a la vista';
+
+  @override
+  String get newsImportedBody =>
+      'El reenvío del agente, los certificados, las variables y el tipo de terminal se ven y se cambian en el editor. Si el agente se reenvía, lo dicen también los detalles de la conexión.';
+
+  @override
   String get newsLockTitle => 'Bloquear no cierra lo que estabas editando';
 
   @override

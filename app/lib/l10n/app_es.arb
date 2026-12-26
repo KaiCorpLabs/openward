@@ -5508,6 +5508,23 @@
   "vaultDeviceUnlock": "Desbloquear con esta cuenta del sistema",
   "vaultDeviceError": "Clave del equipo no disponible. Desbloquea el llavero original del sistema y reinténtalo. La configuración no ha terminado; tus datos no se muestran.",
   "vaultProtectedStatus": "Cifrado · contraseña y kit configurados",
+  "newsTransfersTitle": "Las copias siguen solas tras un corte",
+  "newsTransfersBody": "Cuando vuelve la conexión, lo que se cortó sigue donde iba. Abrir una carpeta mientras se copia algo grande ya no se atasca, y un servidor lento no frena a los demás.",
+  "newsBigFoldersTitle": "Carpetas enormes, según llegan",
+  "newsBigFoldersBody": "Una carpeta del servidor con miles de archivos se puede usar mientras termina de llegar, o pararla. Allí, eliminar y cambiar permisos dicen cuánto llevan y se pueden cancelar.",
+  "newsSftpKeysTitle": "SFTP sin ratón",
+  "newsSftpKeysBody": "Copiar, renombrar, eliminar y cambiar de carpeta, todo con el teclado. {path} escribe una ruta, y F6 va a la cabecera, al pie y a la cola.",
+  "@newsSftpKeysBody": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "newsReimportTitle": "Volver a importar trae lo que falta",
+  "newsReimportBody": "Los túneles nuevos de los hosts que ya tenías, las claves que marques y lo que llegue incompleto desde esta versión, sin tocar tus cambios. Y antes de importar se ve qué no llegará igual.",
+  "newsImportedTitle": "Lo que trae un host importado, a la vista",
+  "newsImportedBody": "El reenvío del agente, los certificados, las variables y el tipo de terminal se ven y se cambian en el editor. Si el agente se reenvía, lo dicen también los detalles de la conexión.",
   "newsLockTitle": "Bloquear no cierra lo que estabas editando",
   "newsLockBody": "Un editor a medias vuelve con lo escrito al desbloquear. Solo se cierra lo que enseña o pide un secreto. El bloqueo automático cuenta también el tiempo suspendido.",
   "newsPasswordTitle": "Tu contraseña, desde cualquier teclado",

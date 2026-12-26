@@ -2633,7 +2633,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "openward-app"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "anyhow",
  "data-encoding",
@@ -2678,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "openward-crypto"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -2704,7 +2704,7 @@ dependencies = [
 
 [[package]]
 name = "openward-ffi"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
@@ -2721,7 +2721,7 @@ dependencies = [
 
 [[package]]
 name = "openward-fido"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "anyhow",
  "ctap-hid-fido2",
@@ -2733,14 +2733,14 @@ dependencies = [
 
 [[package]]
 name = "openward-ghostty"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "openward-term",
 ]
 
 [[package]]
 name = "openward-import"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "base64 0.23.1",
  "crypto_secretbox",
@@ -2760,7 +2760,7 @@ dependencies = [
 
 [[package]]
 name = "openward-proto"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "ciborium",
  "serde",
@@ -2771,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "openward-pty"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "anyhow",
  "nix 0.32.0",
@@ -2780,7 +2780,7 @@ dependencies = [
 
 [[package]]
 name = "openward-serial"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "openward-proto",
  "serialport",
@@ -2789,7 +2789,7 @@ dependencies = [
 
 [[package]]
 name = "openward-sftp"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
@@ -2803,7 +2803,7 @@ dependencies = [
 
 [[package]]
 name = "openward-ssh"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "anyhow",
  "data-encoding",
@@ -2819,18 +2819,18 @@ dependencies = [
 
 [[package]]
 name = "openward-telnet"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 
 [[package]]
 name = "openward-term"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "alacritty_terminal",
 ]
 
 [[package]]
 name = "openward-vault"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "cap-fs-ext",
  "cap-std",

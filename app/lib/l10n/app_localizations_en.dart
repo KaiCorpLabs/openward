@@ -7478,6 +7478,42 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsTransfersTitle => 'Copies go on by themselves after a cut';
+
+  @override
+  String get newsTransfersBody =>
+      'When the connection is back, what was cut goes on from where it was. Opening a folder while something big is copied no longer gets stuck, and a slow server does not hold up the others.';
+
+  @override
+  String get newsBigFoldersTitle => 'Huge folders, as they arrive';
+
+  @override
+  String get newsBigFoldersBody =>
+      'A folder on the server with thousands of files can be used while the rest arrives, or stopped. There, deleting and changing permissions say how far they are, and can be cancelled.';
+
+  @override
+  String get newsSftpKeysTitle => 'SFTP without the mouse';
+
+  @override
+  String newsSftpKeysBody(String path) {
+    return 'Copy, rename, delete and change folder, all from the keyboard. $path types a path, and F6 goes to the header, the footer and the queue.';
+  }
+
+  @override
+  String get newsReimportTitle => 'Importing again brings what is missing';
+
+  @override
+  String get newsReimportBody =>
+      'New tunnels of hosts you already had, the keys you tick and whatever comes in incomplete from this version on, leaving your changes alone. And before importing you see what will not arrive the same.';
+
+  @override
+  String get newsImportedTitle => 'What an imported host brings, in sight';
+
+  @override
+  String get newsImportedBody =>
+      'Agent forwarding, certificates, variables and the terminal type can be seen and changed in the editor. If the agent is forwarded, the connection details say so too.';
+
+  @override
   String get newsLockTitle => 'Locking no longer closes what you were editing';
 
   @override

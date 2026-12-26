@@ -11426,6 +11426,66 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsTransfersTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Las copias siguen solas tras un corte'**
+  String get newsTransfersTitle;
+
+  /// No description provided for @newsTransfersBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuando vuelve la conexión, lo que se cortó sigue donde iba. Abrir una carpeta mientras se copia algo grande ya no se atasca, y un servidor lento no frena a los demás.'**
+  String get newsTransfersBody;
+
+  /// No description provided for @newsBigFoldersTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Carpetas enormes, según llegan'**
+  String get newsBigFoldersTitle;
+
+  /// No description provided for @newsBigFoldersBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Una carpeta del servidor con miles de archivos se puede usar mientras termina de llegar, o pararla. Allí, eliminar y cambiar permisos dicen cuánto llevan y se pueden cancelar.'**
+  String get newsBigFoldersBody;
+
+  /// No description provided for @newsSftpKeysTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'SFTP sin ratón'**
+  String get newsSftpKeysTitle;
+
+  /// No description provided for @newsSftpKeysBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Copiar, renombrar, eliminar y cambiar de carpeta, todo con el teclado. {path} escribe una ruta, y F6 va a la cabecera, al pie y a la cola.'**
+  String newsSftpKeysBody(String path);
+
+  /// No description provided for @newsReimportTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Volver a importar trae lo que falta'**
+  String get newsReimportTitle;
+
+  /// No description provided for @newsReimportBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Los túneles nuevos de los hosts que ya tenías, las claves que marques y lo que llegue incompleto desde esta versión, sin tocar tus cambios. Y antes de importar se ve qué no llegará igual.'**
+  String get newsReimportBody;
+
+  /// No description provided for @newsImportedTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Lo que trae un host importado, a la vista'**
+  String get newsImportedTitle;
+
+  /// No description provided for @newsImportedBody.
+  ///
+  /// In es, this message translates to:
+  /// **'El reenvío del agente, los certificados, las variables y el tipo de terminal se ven y se cambian en el editor. Si el agente se reenvía, lo dicen también los detalles de la conexión.'**
+  String get newsImportedBody;
+
   /// No description provided for @newsLockTitle.
   ///
   /// In es, this message translates to:

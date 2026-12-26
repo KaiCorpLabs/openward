@@ -24,14 +24,14 @@ Incluye, si puedes:
 
 | Versión | Correcciones de seguridad |
 |---|---|
-| La última beta publicada (hoy, 0.4.0-beta.6) | Sí, en la beta siguiente |
+| La última beta publicada (hoy, 0.4.0-beta.7) | Sí, en la beta siguiente |
 | Las anteriores, incluida la serie 0.3 | No: actualiza |
 
 No hay versiones estables todavía, y las correcciones no se llevan a betas anteriores.
 
 ## Estado actual
 
-OpenWard está en **beta** (0.4.0-beta.6) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de OpenWard. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege OpenWard, de quién y con qué condiciones.
+OpenWard está en **beta** (0.4.0-beta.7) y **no tiene auditoría externa**. La arquitectura prevé una del núcleo criptográfico antes de lanzar la sincronización, que aún no existe: ningún dato sale del equipo hacia un servidor de OpenWard. El [modelo de amenazas](docs/THREAT_MODEL.md) dice qué protege OpenWard, de quién y con qué condiciones.
 
 **El cifrado lo eliges tú.** Al crear un perfil, o al abrir uno de la 0.3, hay tres opciones ([contrato](spec/vault-onboarding-v1.md)):
 

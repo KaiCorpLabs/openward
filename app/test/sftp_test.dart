@@ -269,12 +269,14 @@ void main() {
         'file2.log',
       ]);
       pane.selectAll();
-      final watch = Stopwatch()..start();
+      final chosen = pane.selection;
+      expect(chosen.length, 5000);
+      // That they are the same lists is what tells: no time limit would hold
+      // on every machine.
       for (var i = 0; i < 5000; i++) {
         expect(identical(pane.visible, shown), isTrue);
-        expect(pane.selection.length, 5000);
+        expect(identical(pane.selection, chosen), isTrue);
       }
-      expect(watch.elapsed, lessThan(const Duration(milliseconds: 200)));
       pane.selected.remove('file0.log');
       expect(pane.selection.length, 4999);
       pane.setFilter('file1');
