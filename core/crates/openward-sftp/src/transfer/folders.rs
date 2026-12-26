@@ -88,6 +88,11 @@ impl Directories {
         self.without_modes.load(Ordering::Relaxed)
     }
 
+    /// Whether folder `i` is one the job made, be it ready or not.
+    pub(super) fn has_made(&self, i: usize) -> bool {
+        lock(&self.made).contains_key(&i)
+    }
+
     /// Whether the job has not asked for any folder.
     pub(super) fn is_empty(&self) -> bool {
         lock(&self.made).is_empty() && lock(&self.work).is_empty()

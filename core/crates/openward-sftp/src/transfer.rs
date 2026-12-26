@@ -48,7 +48,9 @@
 //! with the job (the connection, the disk, the folder chosen to copy into)
 //! fails it, and so does anything wrong with the very file or folder it was
 //! asked to copy, if it was only one: of several, that one is left out. So
-//! is a file of the server's that does not let itself be written over.
+//! is a file of the server's that does not let itself be written over, one of
+//! this machine's that a program holds, and what goes in a folder that was
+//! there and takes nothing new.
 //! A link is never followed out of the folder being copied (SF-5), be it to
 //! another that was chosen with it.
 //!
@@ -1535,6 +1537,10 @@ enum Fault {
     Item(Error),
     /// The job's.
     Job(Error),
+    /// It may not be put there. If it is the folder it goes in that takes
+    /// nothing new (`by_folder`), and all the job copies goes there, that is
+    /// the job's; if not, its own.
+    Refused { why: Error, by_folder: bool },
     /// Another job is writing one of these, or has just put something there
     /// that was asked for later: it starts again once that one is done.
     Busy(Vec<Part>),
@@ -1557,13 +1563,30 @@ impl Fault {
         }
     }
 
-    /// From writing the copy of `source`. That a file cannot be written is
-    /// the job's; that its name cannot be there, or that a link would take
-    /// it out of the folder chosen, is its own.
+    /// From writing the copy of `source` in its folder. That its name cannot
+    /// be there, or that a link would take it out of the folder chosen, is its
+    /// own; that the folder refuses it depends on which one it is
+    /// ([`Refused`](Self::Refused)); anything else (a full disk) is the job's.
     fn dest(e: Error, source: &str) -> Self {
         match e {
             Error::BadName(_) => Self::Item(Error::BadName(source.to_owned())),
             Error::Outside(_) => Self::Item(e),
+            Error::Denied(_) => Self::Refused {
+                why: e,
+                by_folder: true,
+            },
+            e => Self::Job(e),
+        }
+    }
+
+    /// From what is in its place, or from where a link there leads: a refusal
+    /// says nothing of the folder it goes in.
+    fn place(e: Error) -> Self {
+        match e {
+            Error::Denied(_) => Self::Refused {
+                why: e,
+                by_folder: false,
+            },
             e => Self::Job(e),
         }
     }
@@ -1608,6 +1631,29 @@ impl JobRun<'_> {
     /// not wrong with the job.
     fn many(&self) -> bool {
         self.req.sources.len() > 1
+    }
+
+    /// Whether what is wrong with `item` is not wrong with the job: it is
+    /// something of a folder, or one of several things chosen.
+    fn one_of_many(&self, item: &Item) -> bool {
+        !item.rel.is_empty() || self.many()
+    }
+
+    /// Whether all that the job copies goes in the folder `item` does: the one
+    /// chosen to copy into, or the copy of the only one chosen.
+    fn with_all(&self, item: &Item) -> bool {
+        match parent_rel(&item.rel) {
+            None => true,
+            Some(parent) => parent.is_empty() && !self.many(),
+        }
+    }
+
+    /// `item` was copied and could not take its place: its `size` bytes do not
+    /// count, if the rest goes on without it.
+    fn take_back(&self, item: &Item, size: u64) {
+        if self.one_of_many(item) {
+            self.progress.fetch_sub(size, Ordering::Relaxed);
+        }
     }
 
     /// What was a file is a folder now, or the other way round: `path`, that
@@ -1680,8 +1726,7 @@ impl JobRun<'_> {
         fresh: bool,
     ) -> Result<Done> {
         loop {
-            // Of what was asked for alone, it is the job's.
-            let own = !item.rel.is_empty() || self.many();
+            let own = self.one_of_many(item);
             match self.copy_once(i, item, local, fresh).await {
                 Ok(done) => return Ok(done),
                 Err(Fault::Item(e)) if own => return Ok(Done::LeftOut(e)),
@@ -1690,7 +1735,16 @@ impl JobRun<'_> {
                 Err(Fault::Job(e @ Error::Exists(_))) if self.many() => {
                     return Ok(Done::LeftOut(e));
                 }
-                Err(Fault::Item(e) | Fault::Job(e)) => return Err(e),
+                // One it had begun to write over is half written, and only a job
+                // that has not ended says it.
+                Err(Fault::Refused { why, by_folder })
+                    if own && !(by_folder && self.with_all(item)) && !self.begun(i) =>
+                {
+                    return Ok(Done::LeftOut(why));
+                }
+                Err(Fault::Item(e) | Fault::Job(e) | Fault::Refused { why: e, .. }) => {
+                    return Err(e);
+                }
                 // What it asked of what is there may be true no more.
                 Err(Fault::Busy(places)) => {
                     with_job(self.inner, self.id, |j| j.writing.remove(&i));
@@ -2006,6 +2060,11 @@ impl JobRun<'_> {
         Ok((name != own).then_some(name))
     }
 
+    /// Whether an earlier run began to write item `i` over what was there.
+    fn begun(&self, i: usize) -> bool {
+        with_job(self.inner, self.id, |j| j.over.contains_key(&i)) == Some(true)
+    }
+
     /// Notes that item `i` is about to be written over `dest` where it is;
     /// whether an earlier run had begun to. Fails as [`hold`](Self::hold).
     fn hold_over(&self, i: usize, dest: &str) -> std::result::Result<bool, Fault> {
@@ -2217,8 +2276,16 @@ impl JobRun<'_> {
                     DirectoryDest::Remote(dest.to_owned()),
                     fresh,
                 )
-                .await
-                .map_err(to_dest)?;
+                .await;
+            let made = match made {
+                // Made, and it cannot be got ready: left so, nobody would.
+                Err(e) if self.directories.has_made(i) => return Err(Fault::Job(e)),
+                // It is there, a link that leads where nobody lets it look.
+                Err(e @ Error::Denied(_)) if matches!(remote.lstat(dest).await, Ok(Some(_))) => {
+                    return Err(Fault::place(e));
+                }
+                made => made.map_err(to_dest)?,
+            };
             return self.merged(item, made, dest.to_owned());
         }
         // What is there stays, if it was asked for later. Seen first of all:
@@ -2238,6 +2305,7 @@ impl JobRun<'_> {
         let (file, source) = local.open_source(src).map_err(Fault::source)?;
         let mut file = tokio::fs::File::from_std(file);
         let part_of = |dest: &str, s: &Entry| part_path(dest, &name, s.size, s.modified);
+        let asked = dest;
         let mut dest = dest.to_owned();
         let (mut existing, mut had) = (None, None);
         if !fresh {
@@ -2267,15 +2335,14 @@ impl JobRun<'_> {
             let there = there.filter(|_| !self.keeps_both(item));
             let link = there.as_ref().is_some_and(|e| e.kind == Kind::Link);
             existing = if link {
-                remote.stat(&dest).await?
+                remote.stat(&dest).await.map_err(Fault::place)?
             } else {
                 there
             };
             // The half an earlier run of this job wrote over it is not a
             // newer file to keep.
-            let begun = with_job(self.inner, self.id, |j| j.over.contains_key(&i));
             if let Some(e) = &existing
-                && begun != Some(true)
+                && !self.begun(i)
                 && keep_existing(choice, e, item)
             {
                 return Ok(Done::Skipped);
@@ -2287,13 +2354,13 @@ impl JobRun<'_> {
             had = part_there.map_err(to_dest)?;
             // A link stays a link: what is replaced is the file it leads to.
             if link && let Some(existing) = &existing {
-                dest = remote.realpath(&dest).await?;
+                dest = remote.realpath(&dest).await.map_err(Fault::place)?;
                 others = self.outdone_by(item, &Part::there(&dest));
                 if self.is_one_of(existing, &dest, &others).await? {
                     return Ok(Done::Skipped);
                 }
                 let part = remote.lstat(&part_of(&dest, &source)).await;
-                had = part.map_err(to_dest)?;
+                had = part.map_err(Fault::place)?;
             }
         }
         let size = source.size;
@@ -2327,7 +2394,11 @@ impl JobRun<'_> {
             offset = 0;
             handle = remote.open_write(&part, true, mode).await;
         }
-        let handle = handle.map_err(|e| to_dest(e.of(&dest)))?;
+        let handle = handle.map_err(|e| match e.of(&dest) {
+            // The folder that a link leads to.
+            e @ Error::Denied(_) if dest != asked => Fault::place(e),
+            e => to_dest(e),
+        })?;
         if offset > 0 {
             match remote.stat_handle(&part, &handle).await {
                 Ok(now) if Some(now.size) >= had => {}
@@ -2378,7 +2449,10 @@ impl JobRun<'_> {
                 // Only what was there when this began, if it is still that.
                 Err(e @ Error::Exists(_)) => match remote.lstat(&dest).await? {
                     Some(now) if self.put_before(item, &there, &now) => over = true,
-                    _ => return Err(Fault::Item(e)),
+                    _ => {
+                        self.take_back(item, size);
+                        return Err(Fault::Item(e));
+                    }
                 },
                 renamed => renamed.map_err(|e| e.of(&dest))?,
             }
@@ -2388,6 +2462,8 @@ impl JobRun<'_> {
         } else {
             Ok(None)
         };
+        // A server that takes files and gives them no name refuses them all:
+        // that is the job's.
         let aside = aside.map_err(|e| e.of(&dest))?;
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(dest.clone()));
         Ok(Done::Copied {
@@ -2586,9 +2662,17 @@ impl JobRun<'_> {
             && let Some(now) = local.lstat(dest)?
             && !self.put_before(item, &there, &now)
         {
+            self.take_back(item, size);
             return Err(Fault::Item(Error::Exists(shown(dest))));
         }
-        (local.install(&part, dest)).map_err(|e| e.of(&shown(dest)))?;
+        if let Err(e) = local.install(&part, dest) {
+            // On Windows, a program has open what is there.
+            let fault = Fault::place(e.of(&shown(dest)));
+            if matches!(fault, Fault::Refused { .. }) {
+                self.take_back(item, size);
+            }
+            return Err(fault);
+        }
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(shown(dest)));
         Ok(Done::Copied {
             size,
