@@ -3362,6 +3362,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String madeCompleted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts completed',
+      one: '1 host completed',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String madeGroups(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4521,6 +4532,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get previewCompletes => 'can be completed';
+
+  @override
   String previewHostsOf(int selected, int total) {
     return '$selected of $total hosts';
   }
@@ -4535,6 +4549,9 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get previewIncomplete => 'incomplete';
 
   @override
   String previewIntoExisting(String name) {
@@ -4841,8 +4858,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Termius’s key is not in the keychain. Open Termius once on this computer and try again.';
 
   @override
+  String get readTermiusNoSecretTool =>
+      'The program secret-tool, which reads Termius’s key from the keychain, is missing. Install libsecret-tools (Debian, Ubuntu) or libsecret (Fedora, Arch) and try again.';
+
+  @override
   String get readTermiusNotFound =>
       'There is no Termius data on this computer.';
+
+  @override
+  String get readTermiusTooBig =>
+      'Termius’s data is larger than OpenWard can read at once. Nothing was imported.';
 
   @override
   String get readTermiusWrongKey =>
@@ -4898,7 +4923,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reimportNote =>
-      'If you import again, what you brought before stays as it is, with your changes. Only what is new comes in.';
+      'If you import again, your changes are kept: only what is new comes in, and what came in incomplete is completed.';
 
   @override
   String get reload => 'Reload';
@@ -6112,7 +6137,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get termiusBringsHosts =>
-      'Hosts and nested groups, with their settings';
+      'Hosts, Telnet ones too, and nested groups, with their settings';
 
   @override
   String get termiusBringsIdentities => 'Identities: user and key';
@@ -6141,8 +6166,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get termiusLeavesPasswords => 'Passwords and passphrases';
 
   @override
-  String get termiusLeavesTelnet =>
-      'Telnet or serial hosts; Mosh ones come in as SSH';
+  String get termiusLeavesSerial =>
+      'Serial port hosts; Mosh ones come in as SSH';
 
   @override
   String get termiusReadOnly =>
@@ -6153,7 +6178,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get termiusUnofficial =>
-      'This is not a Termius feature: OpenWard understands its format, and a new version of Termius may change it. If something is not understood, nothing is half-imported and you are told.';
+      'This is not a Termius feature: OpenWard understands its format, and a new version of Termius may change it. If something is not understood, you are told which hosts come in incomplete, and you can complete them by importing again.';
 
   @override
   String get textSize => 'Text size';
@@ -6597,12 +6622,22 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String warnGroupCycle(String group) {
+    return 'The group $group was inside itself: it is now at the top level.';
+  }
+
+  @override
   String get warnHostChain =>
       'Termius’s host chains did not come along: add the jumps by hand on each host.';
 
   @override
   String warnIncludeTooDeep(String at) {
     return 'Include nested too deep$at.';
+  }
+
+  @override
+  String warnIncomplete(String host) {
+    return '$host: part of its data could not be read and it comes in incomplete. Check its port, user and key.';
   }
 
   @override

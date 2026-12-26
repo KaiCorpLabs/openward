@@ -168,7 +168,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             .to_owned();
         if address.is_empty() {
             if !label.is_empty() {
-                out.warnings.push(Warning::about(
+                out.warnings.push(Warning::named(
                     &label,
                     WarningKind::BadValue {
                         field: "hostname".into(),
@@ -182,18 +182,16 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             out.passwords += 1;
         }
 
+        let mut said = Vec::new();
         let mut settings = Settings::default();
         let port = get(Column::Port);
         if !port.is_empty() {
             match port.parse::<u16>() {
                 Ok(p) if p > 0 => settings.port = (p != 22).then_some(p),
-                _ => out.warnings.push(Warning::about(
-                    &label,
-                    WarningKind::BadValue {
-                        field: "port".into(),
-                        value: port.into(),
-                    },
-                )),
+                _ => said.push(WarningKind::BadValue {
+                    field: "port".into(),
+                    value: port.into(),
+                }),
             }
         }
         let user = get(Column::User);
@@ -222,26 +220,11 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
         }
         let group = (!path.is_empty()).then(|| path.join("/"));
 
-        let mut keys = Vec::new();
-        let key = get(Column::Key);
-        if key.contains("PRIVATE KEY") || key.starts_with("PuTTY-User-Key-File") {
-            let id = format!("row{n}");
-            out.keys.push(StoredKey {
-                id: id.clone(),
-                label: label.clone(),
-                private_key: key.to_owned().into(),
-                passphrase: None,
-            });
-            keys.push(KeyRef::Stored(id));
-        } else if !key.is_empty() && !key.contains(char::is_whitespace) {
-            keys.push(KeyRef::Path(key.to_owned()));
-        }
-
         let protocol = get(Column::Protocol).to_lowercase();
         let unsupported = match protocol.as_str() {
             "" | "ssh" | "ssh2" | "sftp" => None,
             "mosh" => {
-                out.warnings.push(Warning::about(&label, WarningKind::Mosh));
+                said.push(WarningKind::Mosh);
                 None
             }
             "telnet" => {
@@ -264,8 +247,25 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             group.as_deref().unwrap_or(""),
             settings.port.unwrap_or(22)
         );
+        out.warnings
+            .extend(said.into_iter().map(|w| Warning::about(&id, &label, w)));
         if !seen.insert(id.clone()) {
             continue;
+        }
+        // Once the row is known to come: a key belongs to its host.
+        let mut keys = Vec::new();
+        let key = get(Column::Key);
+        if key.contains("PRIVATE KEY") || key.starts_with("PuTTY-User-Key-File") {
+            let id = format!("row{n}");
+            out.keys.push(StoredKey {
+                id: id.clone(),
+                label: label.clone(),
+                private_key: key.to_owned().into(),
+                passphrase: None,
+            });
+            keys.push(KeyRef::Stored(id));
+        } else if !key.is_empty() && !key.contains(char::is_whitespace) {
+            keys.push(KeyRef::Path(key.to_owned()));
         }
         out.hosts.push(Host {
             id,
@@ -273,9 +273,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
             address: address.to_owned(),
             group,
             settings,
-            identity: None,
             keys,
-            jumps: Vec::new(),
             tags: get(Column::Tags)
                 .split([',', ';'])
                 .map(str::trim)
@@ -284,6 +282,7 @@ pub fn parse(bytes: &[u8]) -> Result<Bundle, String> {
                 .collect(),
             notes: (!notes.is_empty()).then(|| notes.to_owned()),
             unsupported,
+            ..Host::default()
         });
     }
     if out.hosts.is_empty() && out.warnings.is_empty() {
@@ -389,6 +388,30 @@ mod tests {
                 .private_key
                 .ends_with("-----END OPENSSH PRIVATE KEY-----")
         );
+    }
+
+    /// The key of a row that is not brought would be nobody's.
+    #[test]
+    fn a_repeated_row_leaves_no_key_behind() {
+        let key = |n: u8| {
+            format!(
+                "\"-----BEGIN OPENSSH PRIVATE KEY-----\n{n}\n-----END OPENSSH PRIVATE KEY-----\""
+            )
+        };
+        let csv = format!(
+            "host\tkey\na.example.com\t{}\na.example.com\t{}\n",
+            key(1),
+            key(2)
+        );
+        let b = parse(csv.as_bytes()).unwrap();
+        assert_eq!(b.hosts.len(), 1);
+        let keys: Vec<_> = b
+            .keys
+            .iter()
+            .map(|k| KeyRef::Stored(k.id.clone()))
+            .collect();
+        assert_eq!(b.hosts[0].keys, keys);
+        assert!(b.keys[0].private_key.contains("\n1\n"));
     }
 
     #[test]

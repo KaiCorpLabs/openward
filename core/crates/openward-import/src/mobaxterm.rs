@@ -16,7 +16,10 @@ use std::collections::BTreeMap;
 
 use openward_proto::{Agent, Protocol, Proxy, ProxyServer, SerialLine, Settings};
 
-use crate::bundle::{Bundle, Group, Host, JumpRef, KeyRef, Missing, Warning, WarningKind};
+use crate::bundle::{
+    Bundle, Group, Host, Ids, JumpRef, KeyRef, MAX_FOLDER_PATH, MAX_FOLDERS, Missing, Warning,
+    WarningKind, folder_left_out, folders_kept,
+};
 use crate::text;
 
 /// Whether the text looks like MobaXterm's sessions.
@@ -67,7 +70,19 @@ pub fn parse(bytes: &[u8]) -> Bundle {
             continue;
         };
         match key {
-            "SubRep" => folder = Some(value.trim().to_owned()),
+            "SubRep" => {
+                let path = value.trim();
+                let all = path.split('\\').filter(|p| !p.is_empty());
+                let parts: Vec<&str> = all.take(MAX_FOLDERS + 1).collect();
+                let kept = folders_kept(&parts);
+                let left_out = parts.get(kept).copied();
+                out.warnings.extend(left_out.map(folder_left_out));
+                folder = Some(if left_out.is_none() && path.len() <= MAX_FOLDER_PATH {
+                    path.to_owned()
+                } else {
+                    parts[..kept].join("\\")
+                });
+            }
             "ImgNum" => {}
             _ if value.starts_with('#') => lines.push(Line {
                 folder: folder.clone().unwrap_or_default(),
@@ -98,6 +113,7 @@ pub fn parse(bytes: &[u8]) -> Bundle {
     // Addresses of the SSH sessions, to point jumps at them.
     let mut by_address: BTreeMap<(String, u16, Option<String>), String> = BTreeMap::new();
     let mut parsed = Vec::new();
+    let mut ids = Ids::default();
     for l in lines {
         let parts: Vec<String> = l.value.split('#').map(str::to_owned).collect();
         let conn: Vec<String> = parts
@@ -105,16 +121,19 @@ pub fn parse(bytes: &[u8]) -> Bundle {
             .map(|c| c.split('%').map(unescape).collect())
             .unwrap_or_default();
         let field = |i: usize| conn.get(i).map(String::as_str).unwrap_or("").trim();
-        let id = if l.folder.is_empty() {
+        let id = ids.unique(if l.folder.is_empty() {
             l.name.clone()
         } else {
             format!("{}\\{}", l.folder, l.name)
-        };
+        });
         let kind: usize = field(0).parse().unwrap_or(usize::MAX);
-        let port: u16 = field(2).parse().unwrap_or(22);
+        let port = field(2).parse().ok().filter(|&p: &u16| p > 0);
         let user = user(field(3));
-        if kind == 0 {
-            by_address.insert((field(1).to_owned(), port, user.clone()), id.clone());
+        if kind == SSH {
+            by_address.insert(
+                (field(1).to_owned(), port.unwrap_or(22), user.clone()),
+                id.clone(),
+            );
         }
         parsed.push((l, id, kind, conn.clone(), port, user, parts));
     }
@@ -125,9 +144,19 @@ pub fn parse(bytes: &[u8]) -> Bundle {
         let name = l.name.clone();
         let mut settings = Settings {
             user: user.clone(),
-            port: (port != 22).then_some(port),
+            port: port.filter(|&p| p != 22),
             ..Settings::default()
         };
+        if port.is_none() && !field(2).is_empty() && [SSH, TELNET].contains(&kind) {
+            out.warnings.push(Warning::about(
+                &id,
+                &name,
+                WarningKind::BadValue {
+                    field: "port".into(),
+                    value: field(2).to_owned(),
+                },
+            ));
+        }
         let mut address = field(1).to_owned();
         match kind {
             TELNET => settings.protocol = Some(Protocol::Telnet),
@@ -146,6 +175,7 @@ pub fn parse(bytes: &[u8]) -> Bundle {
                 match field(2).parse::<u32>() {
                     Ok(baud) if BAUDS.contains(&baud) => line.baud = baud,
                     _ => out.warnings.push(Warning::about(
+                        &id,
                         &name,
                         WarningKind::BadValue {
                             field: "speed".into(),
@@ -160,19 +190,21 @@ pub fn parse(bytes: &[u8]) -> Bundle {
         let ssh = kind == SSH;
         if ssh && field(3).starts_with('[') {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::MobaCredential),
             ));
         }
         if ssh && on(5) {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::X11),
             ));
         }
         if ssh && !field(7).is_empty() {
             out.warnings
-                .push(Warning::about(&name, WarningKind::StartupCommand));
+                .push(Warning::about(&id, &name, WarningKind::StartupCommand));
         }
         // Jump hosts: parallel lists of hosts, ports and users.
         let list = |i: usize| -> Vec<String> {
@@ -217,14 +249,17 @@ pub fn parse(bytes: &[u8]) -> Bundle {
             "2" if !field(20).is_empty() => settings.proxy = Some(Proxy::Socks5(server())),
             "3" if !field(20).is_empty() => settings.proxy = Some(Proxy::Http(server())),
             "5" if !field(26).is_empty() => out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::ProxyCommand(field(26).to_owned()),
             )),
             "1" => out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::Socks4Proxy),
             )),
             other => out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::Proxy(other.to_owned())),
             )),
@@ -251,10 +286,8 @@ pub fn parse(bytes: &[u8]) -> Bundle {
                     .join("\\")
             }),
             settings,
-            identity: None,
             keys,
             jumps,
-            tags: Vec::new(),
             notes,
             unsupported: (![SSH, TELNET, SERIAL].contains(&kind)).then(|| {
                 KINDS
@@ -262,6 +295,7 @@ pub fn parse(bytes: &[u8]) -> Bundle {
                     .map(|k| (*k).to_owned())
                     .unwrap_or_else(|| format!("session type {}", field(0)))
             }),
+            ..Host::default()
         });
     }
     out
@@ -357,10 +391,11 @@ console=#131#8%COM3  (USB Serial Port (COM3))%115200%3%0%0%1%2%%#MobaFont%10#0# 
                 },
             ]
         );
-        assert!(
-            b.warnings
-                .contains(&Warning::about("db-01", WarningKind::StartupCommand))
-        );
+        assert!(b.warnings.contains(&Warning::about(
+            &db.id,
+            "db-01",
+            WarningKind::StartupCommand
+        )));
         assert_eq!(b.hosts[3].unsupported.as_deref(), Some("rdp"));
 
         let switch = &b.hosts[4];
@@ -377,5 +412,91 @@ console=#131#8%COM3  (USB Serial Port (COM3))%115200%3%0%0%1%2%%#MobaFont%10#0# 
         assert_eq!(console.settings.protocol, Some(Protocol::Serial));
         assert_eq!(console.settings.serial.as_ref().unwrap().baud, 115_200);
         assert_eq!(console.settings.port, None);
+    }
+
+    /// The jump says where to go by its address, which tells them apart.
+    #[test]
+    fn a_jump_reaches_the_right_twin() {
+        let file = "[Bookmarks]\r\nSubRep=\r\nImgNum=42\r\n\
+gate=#109#0%a.example.com%22%ana%#x#0# #-1\r\n\
+gate=#109#0%b.example.com%22%ana%#x#0# #-1\r\n\
+web=#109#0%web.example.com%22%ana%%%%%b.example.com%22%ana%#x#0# #-1\r\n";
+        let b = parse(file.as_bytes());
+        let ids: Vec<_> = b.hosts.iter().map(|h| h.id.as_str()).collect();
+        assert_eq!(ids, ["gate", "gate#2", "web"]);
+        assert_eq!(b.hosts[2].jumps, [JumpRef::Host("gate#2".into())]);
+    }
+
+    /// Each of its sessions would carry a name of megabytes.
+    #[test]
+    fn a_folder_with_an_endless_name_is_left_out() {
+        let endless = "x".repeat(100_000);
+        let session = |name: &str| format!("{name}=#109#0%{name}.example.com%22%ana%#x#0# #-1\r\n");
+        let folder = |n: usize, path: &str, inside: &str| {
+            format!("[Bookmarks_{n}]\r\nSubRep={path}\r\nImgNum=41\r\n{inside}")
+        };
+        let deep = vec!["f"; MAX_FOLDERS + 1].join("\\");
+        let file = [
+            folder(1, "Prod\\Web", &session("a")),
+            folder(
+                2,
+                &format!("Prod\\{endless}\\Web"),
+                &(session("b") + &session("c")),
+            ),
+            folder(3, &endless, &session("d")),
+            folder(4, &deep, &session("e")),
+            folder(5, &"\\".repeat(5000), &session("f")),
+        ];
+        let b = parse(file.concat().as_bytes());
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.group.as_deref()))
+            .collect();
+        let at_most = vec!["f"; MAX_FOLDERS].join("\\");
+        assert_eq!(
+            hosts,
+            [
+                ("Prod\\Web\\a", Some("Prod\\Web")),
+                ("Prod\\b", Some("Prod")),
+                ("Prod\\c", Some("Prod")),
+                ("d", None),
+                (format!("{at_most}\\e").as_str(), Some(at_most.as_str())),
+                ("f", None),
+            ]
+        );
+        let said = [endless.as_str(), &endless, "f"].map(folder_left_out);
+        assert_eq!(b.warnings, said);
+    }
+
+    /// Not the default without a word, nor a port 0 that nothing answers.
+    #[test]
+    fn a_port_that_is_not_one_is_said() {
+        let file = "[Bookmarks]\r\nSubRep=\r\nImgNum=42\r\n\
+a=#109#0%a.example.com%70000%ana%#x#0# #-1\r\n\
+b=#109#0%b.example.com%0%ana%#x#0# #-1\r\n\
+c=#98#1%c.example.com%telnet%ana%#x#0# #-1\r\n\
+d=#109#0%d.example.com%%ana%#x#0# #-1\r\n\
+e=#109#0%e.example.com%2222%ana%#x#0# #-1\r\n";
+        let b = parse(file.as_bytes());
+        let ports: Vec<_> = b.hosts.iter().map(|h| h.settings.port).collect();
+        assert_eq!(ports, [None, None, None, None, Some(2222)]);
+        let said: Vec<_> = b
+            .warnings
+            .iter()
+            .map(|w| (w.subject.as_deref(), &w.kind))
+            .collect();
+        let bad = |value: &str| WarningKind::BadValue {
+            field: "port".into(),
+            value: value.into(),
+        };
+        assert_eq!(
+            said,
+            [
+                (Some("a"), &bad("70000")),
+                (Some("b"), &bad("0")),
+                (Some("c"), &bad("telnet")),
+            ]
+        );
     }
 }

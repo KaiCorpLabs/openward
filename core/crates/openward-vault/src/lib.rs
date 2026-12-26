@@ -495,18 +495,21 @@ impl Vault {
         Ok(id)
     }
 
-    /// Create a secret and rebind existing public settings in one transaction.
+    /// Adds items, with ids chosen by the caller so they can refer to each
+    /// other, and changes others, each from the revision its change was
+    /// made from: all in one transaction, or none. Each has to hold with
+    /// the others as they will be.
     pub fn create_and_update(
         &mut self,
-        id: ItemId,
-        data: Data,
+        new: Vec<(ItemId, Data)>,
         changes: Vec<(ItemId, u64, Data)>,
     ) -> Result<()> {
-        if self.taken(id) {
-            return Err(Error::Invalid("duplicate item id"));
-        }
         let mut incoming = HashMap::new();
-        incoming.insert(id, &data);
+        for (id, data) in &new {
+            if self.taken(*id) || incoming.insert(*id, data).is_some() {
+                return Err(Error::Invalid("duplicate item id"));
+            }
+        }
         for (changed, rev, data) in &changes {
             if incoming.insert(*changed, data).is_some() {
                 return Err(Error::Invalid("duplicate item id"));
@@ -523,20 +526,25 @@ impl Vault {
                 return Err(Error::Invalid("cannot change item kind"));
             }
         }
-        self.validate(id, &data, &incoming)?;
+        for (id, data) in &new {
+            self.validate(*id, data, &incoming)?;
+        }
         for (id, _, data) in &changes {
             self.validate(*id, data, &incoming)?;
         }
         let now = now_ms();
-        let mut writes = vec![Item {
-            id,
-            rev: 1,
-            body: Body {
-                created: now,
-                modified: now,
-                data,
-            },
-        }];
+        let mut writes: Vec<Item> = new
+            .into_iter()
+            .map(|(id, data)| Item {
+                id,
+                rev: 1,
+                body: Body {
+                    created: now,
+                    modified: now,
+                    data,
+                },
+            })
+            .collect();
         for (id, rev, data) in changes {
             writes.push(Item {
                 id,
@@ -560,31 +568,7 @@ impl Vault {
     /// Adds several items in one transaction, with ids chosen by the caller
     /// so they can refer to each other (an import, say). All or nothing.
     pub fn create_all(&mut self, items: Vec<(ItemId, Data)>) -> Result<()> {
-        let incoming: HashMap<ItemId, &Data> = items.iter().map(|(id, d)| (*id, d)).collect();
-        if incoming.len() != items.len() || items.iter().any(|(id, _)| self.taken(*id)) {
-            return Err(Error::Invalid("duplicate item id"));
-        }
-        for (id, data) in &items {
-            self.validate(*id, data, &incoming)?;
-        }
-        let now = now_ms();
-        let new: Vec<Item> = items
-            .into_iter()
-            .map(|(id, data)| Item {
-                id,
-                rev: 1,
-                body: Body {
-                    created: now,
-                    modified: now,
-                    data,
-                },
-            })
-            .collect();
-        self.write(&new, &[])?;
-        for item in new {
-            self.items.insert(item.id, item);
-        }
-        Ok(())
+        self.create_and_update(items, Vec::new())
     }
 
     /// Replaces several items' data, each from the revision its change was

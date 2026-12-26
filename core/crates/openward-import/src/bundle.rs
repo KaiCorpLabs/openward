@@ -99,11 +99,19 @@ pub struct Group {
     pub settings: Settings,
     pub identity: Option<String>,
     pub keys: Vec<KeyRef>,
+    /// Part of it, or of what it points at, is in the program and could
+    /// not be read.
+    pub incomplete: bool,
+    /// The group it is in is one of those: `parent` does not say it.
+    pub unplaced: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Host {
     pub id: String,
+    /// The id earlier versions gave it, where that has changed: the vault
+    /// may know it by that one.
+    pub former: Option<String>,
     pub label: String,
     pub address: String,
     pub group: Option<String>,
@@ -118,6 +126,11 @@ pub struct Host {
     /// Why it cannot be imported (`rdp`, `aws s3`…, or [`NO_ADDRESS`]);
     /// shown, not brought.
     pub unsupported: Option<String>,
+    /// As [`Group::incomplete`]; its groups' and its identity's parts are
+    /// its own, since it takes them from there.
+    pub incomplete: bool,
+    /// As [`Group::unplaced`], of `group`.
+    pub unplaced: bool,
 }
 
 /// [`Host::unsupported`] of one without an address: PuTTY's sessions that
@@ -131,6 +144,8 @@ pub struct Identity {
     pub label: String,
     pub user: Option<String>,
     pub keys: Vec<KeyRef>,
+    /// As [`Group::incomplete`].
+    pub incomplete: bool,
 }
 
 /// A private key, by where it is.
@@ -189,7 +204,7 @@ pub struct Tunnel {
 
 impl Tunnel {
     /// What to call it in a warning: its label, or its host and port.
-    fn name(&self, host: &str) -> String {
+    pub fn name(&self, host: &str) -> String {
         if self.label.trim().is_empty() {
             format!("{host} :{}", self.listen_port)
         } else {
@@ -219,10 +234,18 @@ impl Tunnel {
         let name = self.name(host);
         let mut warnings = Vec::new();
         if let Some(address) = address {
-            warnings.push(Warning::about(&name, WarningKind::OpenTunnel(address)));
+            warnings.push(Warning::about(
+                &self.host,
+                &name,
+                WarningKind::OpenTunnel(address),
+            ));
         }
         if autostart {
-            warnings.push(Warning::about(name, WarningKind::TunnelAutostart));
+            warnings.push(Warning::about(
+                &self.host,
+                &name,
+                WarningKind::TunnelAutostart,
+            ));
         }
         warnings
     }
@@ -244,10 +267,14 @@ pub struct KnownHost {
     pub comment: Option<String>,
 }
 
-/// Something that did not come along as it was. `subject` is what it is
-/// about (a host's label), when it is about one thing.
+/// Something that did not come along as it was.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Warning {
+    /// The host or group it is about, by its id in the bundle; a tunnel's
+    /// is its host's. None if it is about the whole file, or about
+    /// something else in it.
+    pub item: Option<String>,
+    /// The label of what it is about, when it is one thing.
     pub subject: Option<String>,
     pub kind: WarningKind,
 }
@@ -271,7 +298,8 @@ pub enum WarningKind {
     OpenTunnel(String),
     /// Automatic startup requested by a foreign file, left disabled.
     TunnelAutostart,
-    /// A tunnel without a destination, or with port 0; left out.
+    /// A tunnel without a destination, or with port 0, which is also how
+    /// the importers bring one they could not read; left out.
     BrokenTunnel,
     /// Something OpenWard does not have; the rest of the item came in.
     Unsupported(Missing),
@@ -283,6 +311,12 @@ pub enum WarningKind {
     /// Termius's host chains, whose format is not known: the hosts come
     /// in without those jumps.
     HostChain,
+    /// A group inside itself, straight or through others: it is at the top
+    /// now.
+    GroupCycle,
+    /// A host that came without something the program has and could not be
+    /// read: its port, its user, its key… See [`Host::incomplete`].
+    Incomplete,
     /// Part of the data could not be read: so many items; `why` in
     /// English, for logs.
     Unreadable { count: usize, why: String },
@@ -314,26 +348,117 @@ pub enum Missing {
     Firewall(String),
 }
 
-/// Whether two ids of the same program name the same item. Termius's ids
-/// are `id:…|local:…` alternatives (its server's id, this computer's):
-/// any shared alternative is a match.
-pub fn same_item(program: Program, a: &str, b: &str) -> bool {
-    if program != Program::Termius {
-        return a == b;
+/// Gives each host an id of its own, `web`, `web#2`, `web#3`…: two sessions
+/// with one name are two hosts, and only their importer still knows which
+/// tunnel is whose. The same file gives the same ids every time: they are
+/// what the next import knows the hosts by.
+#[derive(Default)]
+pub(crate) struct Ids {
+    given: HashSet<String>,
+    twins: HashMap<String, usize>,
+}
+
+impl Ids {
+    pub(crate) fn unique(&mut self, id: String) -> String {
+        if self.given.insert(id.clone()) {
+            return id;
+        }
+        let n = self.twins.entry(id.clone()).or_insert(1);
+        loop {
+            *n += 1;
+            let other = format!("{id}#{n}");
+            if self.given.insert(other.clone()) {
+                return other;
+            }
+        }
     }
-    a.split('|').any(|x| b.split('|').any(|y| x == y))
+}
+
+/// How many folders a session can be inside of, and how long all their
+/// names together, in bytes.
+pub(crate) const MAX_FOLDERS: usize = 64;
+pub(crate) const MAX_FOLDER_PATH: usize = 1024;
+
+/// How many of these folders, from the top, a session keeps. Each session
+/// has the names of all of its own, so one of megabytes, which nobody has,
+/// would be there as many times as sessions are in it.
+pub(crate) fn folders_kept(path: &[impl AsRef<str>]) -> usize {
+    let mut long = 0;
+    path.iter()
+        .take(MAX_FOLDERS)
+        .take_while(|f| {
+            long += f.as_ref().len() + 1;
+            long <= MAX_FOLDER_PATH
+        })
+        .count()
+}
+
+/// Says that a folder was left out, and what is in it is in the one above;
+/// by how its name starts.
+pub(crate) fn folder_left_out(name: &str) -> Warning {
+    const SHOWN: usize = 40;
+    let mut short: String = name.chars().take(SHOWN).collect();
+    if name.chars().nth(SHOWN).is_some() {
+        short.push('…');
+    }
+    Warning::named(
+        &short,
+        WarningKind::BadValue {
+            field: "folder".into(),
+            value: short.clone(),
+        },
+    )
+}
+
+/// What an item of a program is told from the others by; see [`names`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Names<'a> {
+    /// What decides.
+    pub own: &'a str,
+    /// What it also goes by, for where the other is not known.
+    pub local: Option<&'a str>,
+}
+
+/// The names in the id of an item of `program`. Termius's are
+/// `id:…|local:…`: its server's number, which only comes once the item is
+/// synced, and this computer's, which another install gives to another
+/// item. So the first one decides, and the second counts when either side
+/// has nothing else.
+pub fn names(program: Program, id: &str) -> Names<'_> {
+    match id.split_once('|') {
+        Some((own, local)) if program == Program::Termius => Names {
+            own,
+            local: Some(local),
+        },
+        _ => Names {
+            own: id,
+            local: None,
+        },
+    }
 }
 
 impl Warning {
-    pub fn about(subject: impl Into<String>, kind: WarningKind) -> Self {
+    /// About a host or a group, or a tunnel of that host.
+    pub fn about(item: &str, subject: &str, kind: WarningKind) -> Self {
         Self {
-            subject: Some(subject.into()),
+            item: Some(item.to_owned()),
+            subject: Some(subject.to_owned()),
+            kind,
+        }
+    }
+
+    /// About something with a name that is neither.
+    pub fn named(subject: &str, kind: WarningKind) -> Self {
+        Self {
+            item: None,
+            subject: Some(subject.to_owned()),
             kind,
         }
     }
 
     pub fn general(kind: WarningKind) -> Self {
         Self {
+            item: None,
             subject: None,
             kind,
         }
@@ -341,19 +466,40 @@ impl Warning {
 }
 
 impl Bundle {
+    /// Says how many of a folder's files could not be read, now that it is
+    /// known to be of sessions.
+    pub(crate) fn unread_files(&mut self, count: usize) {
+        if count > 0 {
+            self.warnings
+                .push(Warning::general(WarningKind::Unreadable {
+                    count,
+                    why: "session files".into(),
+                }));
+        }
+    }
+
     /// Settles what the vault would refuse, whatever the importer: the
     /// import is all or nothing, and one bad item must not stop the rest.
     /// A host without an address stays in the preview as one that cannot
     /// come; a tunnel that leads nowhere is left out and said, as are a
-    /// jump through itself or through a host without an address; what has
-    /// no name gets one.
+    /// jump through itself or through a host without an address; groups
+    /// that contain each other come apart; what has no name gets one.
     pub fn normalize(&mut self) {
         let blank = |s: &str| s.trim().is_empty();
         let mut said = Vec::new();
+        // One id is one group, the first of them: its hosts and groups say
+        // no more than the id.
+        let mut groups = HashSet::new();
+        self.groups.retain(|g| groups.insert(g.id.clone()));
         for g in &mut self.groups {
             if blank(&g.name) {
                 g.name = if blank(&g.id) { "?" } else { &g.id }.to_owned();
             }
+        }
+        for n in cycles(&self.groups) {
+            let g = &mut self.groups[n];
+            g.parent = None;
+            said.push(Warning::about(&g.id, &g.name, WarningKind::GroupCycle));
         }
         for i in &mut self.identities {
             if blank(&i.label) {
@@ -361,10 +507,9 @@ impl Bundle {
                 i.label = user.unwrap_or_else(|| i.id.clone());
             }
         }
-        // Two sessions with one name in a folder have one id: the second
-        // is another host, not the same one twice.
-        let mut ids = HashSet::new();
-        let mut twins: HashMap<String, usize> = HashMap::new();
+        // The importers give each its own id; this is for a bundle made
+        // elsewhere.
+        let mut ids = Ids::default();
         for h in &mut self.hosts {
             if blank(&h.label) {
                 h.label = if blank(&h.address) { &h.id } else { &h.address }.clone();
@@ -372,16 +517,7 @@ impl Bundle {
             if blank(&h.address) && h.unsupported.is_none() {
                 h.unsupported = Some(NO_ADDRESS.into());
             }
-            if !ids.insert(h.id.clone()) {
-                let n = twins.entry(h.id.clone()).or_insert(1);
-                h.id = loop {
-                    *n += 1;
-                    let id = format!("{}#{n}", h.id);
-                    if ids.insert(id.clone()) {
-                        break id;
-                    }
-                };
-            }
+            h.id = ids.unique(std::mem::take(&mut h.id));
         }
 
         // Label and whether it can be reached, by id.
@@ -406,15 +542,18 @@ impl Bundle {
                 said.extend(
                     missing
                         .into_iter()
-                        .map(|m| Warning::about(&h.label, WarningKind::Unsupported(m))),
+                        .map(|m| Warning::about(&h.id, &h.label, WarningKind::Unsupported(m))),
                 );
             }
         }
         self.tunnels.retain(|t| {
             let whole = t.is_whole();
             if !whole {
-                let host = hosts.get(&t.host).map_or(t.host.as_str(), |(l, _)| l);
-                said.push(Warning::about(t.name(host), WarningKind::BrokenTunnel));
+                let kind = WarningKind::BrokenTunnel;
+                said.push(match hosts.get(&t.host) {
+                    Some((label, _)) => Warning::about(&t.host, &t.name(label), kind),
+                    None => Warning::named(&t.name(&t.host), kind),
+                });
             }
             whole
         });
@@ -448,7 +587,7 @@ impl Bundle {
         for g in &mut self.groups {
             if g.settings.agent_forward == Some(true) {
                 g.settings.agent_forward = None;
-                said.push(Warning::about(&g.name, WarningKind::AgentForward));
+                said.push(Warning::about(&g.id, &g.name, WarningKind::AgentForward));
             }
         }
         for h in &mut self.hosts {
@@ -456,19 +595,61 @@ impl Bundle {
                 h.settings.agent_forward = None;
                 // One that does not come in needs no word.
                 if h.unsupported.is_none() {
-                    said.push(Warning::about(&h.label, WarningKind::AgentForward));
+                    said.push(Warning::about(&h.id, &h.label, WarningKind::AgentForward));
                 }
             }
         }
+        let labels: HashMap<&str, &str> = self
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.label.as_str()))
+            .collect();
         for t in &mut self.tunnels {
-            let host = self.hosts.iter().find(|h| h.id == t.host);
-            let host = host
-                .map_or(t.host.as_str(), |h| h.label.as_str())
-                .to_owned();
+            let host = labels.get(t.host.as_str()).copied();
+            let host = host.unwrap_or(&t.host).to_owned();
             said.extend(t.hold_back(&host));
         }
         self.warnings.extend(said);
     }
+}
+
+/// The first group of every cycle, in the file's order: without its parent,
+/// each group hangs from one at the top. A parent that is not there is no
+/// cycle: whoever paints or saves the groups takes that one for a top one.
+fn cycles(groups: &[Group]) -> Vec<usize> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Seen {
+        No,
+        /// On the walk from this group.
+        From(usize),
+    }
+    let by_id: HashMap<&str, usize> = groups
+        .iter()
+        .enumerate()
+        .map(|(n, g)| (g.id.as_str(), n))
+        .collect();
+    let parent = |n: usize| by_id.get(groups[n].parent.as_deref()?).copied();
+    let mut seen = vec![Seen::No; groups.len()];
+    let mut found = Vec::new();
+    for start in 0..groups.len() {
+        let mut at = Some(start);
+        while let Some(n) = at.filter(|&n| seen[n] == Seen::No) {
+            seen[n] = Seen::From(start);
+            at = parent(n);
+        }
+        // Where this walk crosses itself; an earlier walk ended well.
+        let Some(again) = at.filter(|&n| seen[n] == Seen::From(start)) else {
+            continue;
+        };
+        let mut first = again;
+        let mut n = parent(again);
+        while let Some(next) = n.filter(|&n| n != again) {
+            first = first.min(next);
+            n = parent(next);
+        }
+        found.push(first);
+    }
+    found
 }
 
 /// Whether a tunnel listening at `address` is for this computer alone, as
@@ -507,6 +688,21 @@ mod tests {
             dest_port: Some(5432),
             autostart: true,
         }
+    }
+
+    /// Vaults keep these ids: another order or another suffix would bring
+    /// every twin in again.
+    #[test]
+    fn a_repeated_id_is_numbered() {
+        let mut ids = Ids::default();
+        let given: Vec<_> = ["web", "db", "web", "web#2", "web", "web#2", "db"]
+            .into_iter()
+            .map(|id| ids.unique(id.into()))
+            .collect();
+        assert_eq!(
+            given,
+            ["web", "db", "web#2", "web#2#2", "web#3", "web#2#3", "db#2"]
+        );
     }
 
     #[test]
@@ -628,7 +824,8 @@ mod tests {
         assert_eq!(b.snippets.len(), 1);
         assert_eq!(b.snippets[0].label, "uptime");
 
-        let about = |who: &str, kind: WarningKind| Warning::about(who, kind);
+        // A tunnel's belongs to its host.
+        let about = |who: &str, kind: WarningKind| Warning::about("web", who, kind);
         assert_eq!(
             b.warnings,
             [
@@ -651,6 +848,77 @@ mod tests {
         let once = b.clone();
         b.normalize();
         assert_eq!(b, once, "settled once, nothing more to say");
+    }
+
+    #[test]
+    fn a_repeated_group_is_the_first() {
+        let group = |id: &str, name: &str| Group {
+            id: id.into(),
+            name: name.into(),
+            ..Group::default()
+        };
+        let mut b = Bundle {
+            groups: vec![group("g", "One"), group("h", "Two"), group("g", "Three")],
+            ..Bundle::default()
+        };
+        b.normalize();
+        let names: Vec<_> = b.groups.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(names, ["One", "Two"]);
+    }
+
+    /// They would hang from no group at the top, and so never be seen.
+    #[test]
+    fn groups_in_a_cycle_come_apart() {
+        let group = |id: &str, parent: Option<&str>| Group {
+            id: id.into(),
+            name: id.to_uppercase(),
+            parent: parent.map(Into::into),
+            ..Group::default()
+        };
+        let mut b = Bundle {
+            groups: vec![
+                group("tail", Some("c")),
+                group("end", Some("tail")),
+                group("b", Some("c")),
+                group("a", Some("b")),
+                group("c", Some("a")),
+                group("alone", Some("alone")),
+                group("top", None),
+                group("child", Some("top")),
+                group("orphan", Some("gone")),
+            ],
+            ..Bundle::default()
+        };
+        b.normalize();
+        let parents: Vec<_> = b
+            .groups
+            .iter()
+            .map(|g| (g.id.as_str(), g.parent.as_deref()))
+            .collect();
+        assert_eq!(
+            parents,
+            [
+                ("tail", Some("c")),
+                ("end", Some("tail")),
+                ("b", None),
+                ("a", Some("b")),
+                ("c", Some("a")),
+                ("alone", None),
+                ("top", None),
+                ("child", Some("top")),
+                ("orphan", Some("gone")),
+            ]
+        );
+        assert_eq!(
+            b.warnings,
+            [
+                Warning::about("b", "B", WarningKind::GroupCycle),
+                Warning::about("alone", "ALONE", WarningKind::GroupCycle),
+            ]
+        );
+        let once = b.clone();
+        b.normalize();
+        assert_eq!(b, once);
     }
 
     /// AM-8: a file that points a host at a server with your agent, or
@@ -715,11 +983,11 @@ mod tests {
         assert_eq!(
             b.warnings,
             [
-                Warning::about("Producción", WarningKind::AgentForward),
-                Warning::about("web", WarningKind::AgentForward),
-                Warning::about("abierto", WarningKind::OpenTunnel("0.0.0.0".into())),
-                Warning::about("web :8080", WarningKind::OpenTunnel("*".into())),
-                Warning::about("v6", WarningKind::OpenTunnel("[::]".into())),
+                Warning::about("g", "Producción", WarningKind::AgentForward),
+                Warning::about("web", "web", WarningKind::AgentForward),
+                Warning::about("web", "abierto", WarningKind::OpenTunnel("0.0.0.0".into())),
+                Warning::about("web", "web :8080", WarningKind::OpenTunnel("*".into())),
+                Warning::about("web", "v6", WarningKind::OpenTunnel("[::]".into())),
             ]
         );
     }

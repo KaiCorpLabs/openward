@@ -112,6 +112,45 @@ Host personal
     assert_eq!(config.resolve("git").user, None);
 }
 
+/// As programs on Windows save it, in the file and in one it includes.
+#[test]
+fn a_byte_order_mark_does_not_hide_the_first_host() {
+    let text = "\u{feff}Host a\n  HostName a.example.com\n  Port 2200\n\
+                Host b\n  HostName b.example.com\n";
+    let utf16: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    for bytes in [text.as_bytes(), &utf16] {
+        let (_dir, paths) = home("", &[]);
+        for file in ["config", "more"] {
+            fs::write(paths.user_config(), "Include more\n").unwrap();
+            fs::write(paths.ssh_dir.join(file), bytes).unwrap();
+            let config = load(&paths);
+            assert_eq!(config.aliases(), ["a", "b"], "{file}");
+            assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+            let (a, b) = (config.resolve("a"), config.resolve("b"));
+            assert_eq!(a.hostname.as_deref(), Some("a.example.com"));
+            assert_eq!(a.port, Some(2200));
+            assert_eq!(b.hostname.as_deref(), Some("b.example.com"));
+            assert_eq!(b.port, None, "a's own");
+        }
+    }
+}
+
+/// One stray byte is one odd letter, not a file that cannot be read: the
+/// rest is still UTF-8.
+#[test]
+fn a_latin1_comment_does_not_stop_the_file() {
+    let (_dir, paths) = home("", &[]);
+    fs::write(
+        paths.user_config(),
+        b"# m\xe1quina\nHost a\n  IdentityFile ~/.ssh/se\xc3\xb1al\n",
+    )
+    .unwrap();
+    let config = load(&paths);
+    assert_eq!(config.aliases(), ["a"]);
+    assert_eq!(config.resolve("a").identity_files, ["~/.ssh/señal"]);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+}
+
 #[test]
 fn an_include_loop_stops_at_the_depth_limit() {
     let (_dir, paths) = home("Include config\nHost a\n", &[]);

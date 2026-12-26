@@ -163,6 +163,7 @@ void main() {
     final termius = await app.readProgramWithKey(
       path: '$_repo/core/crates/openward-import/tests/fixtures/termius/Termius',
       termiusKey: List.filled(32, 0x42),
+      termiusConfirmed: true,
     );
     final importPreview = app.previewProgram(data: termius.data!);
     final settings = File('${dir.path}/data/settings.json')

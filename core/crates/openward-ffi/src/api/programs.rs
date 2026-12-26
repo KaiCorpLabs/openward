@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use flutter_rust_bridge::frb;
 use openward_app::programs::{Choice, KeyMatch, Preview, PreviewItem, Read, Report};
 use openward_import::bundle::{Missing, Program, Warning, WarningKind};
-use openward_import::detect;
+use openward_import::detect::{self, TermiusKey};
 use openward_import::termius;
 
 use super::app::OpenWard;
@@ -77,6 +77,13 @@ pub enum ReadFailureKind {
     TermiusNoKey,
     /// The keychain's key does not open Termius's data.
     TermiusWrongKey,
+    /// Termius's data, and the user has not said to read it: nothing was
+    /// opened. Ask, and read it again with `termius_confirmed`.
+    TermiusUnconfirmed,
+    /// Linux without `secret-tool`, which asks the keychain.
+    TermiusNoSecretTool,
+    /// More data than an import may take: nothing was read.
+    TermiusTooBig,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,6 +98,7 @@ pub struct ProgramRead {
     pub failure: Option<ReadFailure>,
 }
 
+#[frb(non_opaque)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramItem {
     pub id: String,
@@ -99,13 +107,27 @@ pub struct ProgramItem {
     /// `user@address`, for hosts.
     pub address: String,
     pub parent: Option<String>,
-    /// Imported before: it stays as it is.
+    /// Imported before: it stays as it is, but for its new `tunnels` and
+    /// what `completes` says.
     pub existing: bool,
     /// Why it cannot come: a protocol (`rdp`, `aws s3`…), or `no-address`.
     pub unsupported: Option<String>,
+    /// The labels of what it jumps through.
     pub jumps: Vec<String>,
+    /// The ids of those that are in this list, in the same order: two
+    /// hosts can have one label.
+    #[frb(default = "const []")]
+    pub jump_ids: Vec<String>,
+    /// New ones it would bring.
     pub tunnels: u32,
     pub tags: Vec<String>,
+    /// Part of it could not be read this time.
+    #[frb(default = "false")]
+    pub incomplete: bool,
+    /// A host that came incomplete and has now been read whole: importing
+    /// it again fills in what it lacks, and changes nothing else.
+    #[frb(default = "false")]
+    pub completes: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,6 +175,11 @@ pub enum ProgramWarningKind {
     HostChain,
     /// Part of the data could not be read; `detail` is how many items.
     Unreadable,
+    /// A host that came without something the program has and could not be
+    /// read: its port, its user, its key…
+    Incomplete,
+    /// A group inside itself, which is at the top now.
+    GroupCycle,
 }
 
 /// With [`ProgramWarningKind::Unsupported`]: what it is.
@@ -179,6 +206,9 @@ pub enum MissingKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramWarning {
+    /// The [`ProgramItem`] it is about, by id (a tunnel's is its host);
+    /// none if it is about the whole file, or something else in it.
+    pub item: Option<String>,
     pub subject: Option<String>,
     pub kind: ProgramWarningKind,
     pub detail: String,
@@ -222,11 +252,14 @@ fn warning(w: &Warning) -> ProgramWarning {
         }
         WarningKind::Shared { count } => (ProgramWarningKind::Shared, count.to_string()),
         WarningKind::HostChain => (ProgramWarningKind::HostChain, String::new()),
+        WarningKind::GroupCycle => (ProgramWarningKind::GroupCycle, String::new()),
+        WarningKind::Incomplete => (ProgramWarningKind::Incomplete, String::new()),
         WarningKind::Unreadable { count, .. } => {
             (ProgramWarningKind::Unreadable, count.to_string())
         }
     };
     ProgramWarning {
+        item: w.item.clone(),
         subject: w.subject.clone(),
         kind,
         detail,
@@ -275,6 +308,9 @@ fn item(i: PreviewItem) -> ProgramItem {
         jumps: i.jumps,
         tunnels: i.tunnels as u32,
         tags: i.tags,
+        jump_ids: i.jump_ids,
+        incomplete: i.incomplete,
+        completes: i.completes,
     }
 }
 
@@ -334,10 +370,14 @@ pub struct ProgramChoice {
     pub known_hosts: Vec<String>,
 }
 
+#[frb(non_opaque)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramReport {
     pub group_id: Option<String>,
     pub hosts: u32,
+    /// Hosts that had come incomplete, and are not any more.
+    #[frb(default = "0")]
+    pub completed: u32,
     pub groups: u32,
     pub identities: u32,
     pub tunnels: u32,
@@ -356,6 +396,7 @@ impl From<Report> for ProgramReport {
         Self {
             group_id: r.group.map(|g| g.to_string()),
             hosts: r.hosts as u32,
+            completed: r.completed as u32,
             groups: r.groups as u32,
             identities: r.identities as u32,
             tunnels: r.tunnels as u32,
@@ -416,6 +457,10 @@ fn failure(e: detect::Error) -> ReadFailure {
     let message = e.to_string();
     let (kind, program) = match e {
         detect::Error::NotRecognized => (ReadFailureKind::NotRecognized, None),
+        detect::Error::TermiusUnconfirmed => (
+            ReadFailureKind::TermiusUnconfirmed,
+            Some(ProgramKind::Termius),
+        ),
         detect::Error::Io(_) => (ReadFailureKind::Unreadable, None),
         detect::Error::Format { program, .. } => (ReadFailureKind::Format, Some(program.into())),
         detect::Error::Termius(t) => (
@@ -425,6 +470,8 @@ fn failure(e: detect::Error) -> ReadFailure {
                 termius::Error::Keychain(_) => ReadFailureKind::TermiusKeychain,
                 termius::Error::NoKey => ReadFailureKind::TermiusNoKey,
                 termius::Error::WrongKey => ReadFailureKind::TermiusWrongKey,
+                termius::Error::NoSecretTool => ReadFailureKind::TermiusNoSecretTool,
+                termius::Error::TooBig => ReadFailureKind::TermiusTooBig,
             },
             Some(ProgramKind::Termius),
         ),
@@ -456,35 +503,48 @@ impl OpenWard {
     }
 
     /// Reads a file or folder of another program, recognizing whose it
-    /// is. For Termius's data the system asks the user first, to let
-    /// OpenWard use Termius's key from the keychain.
-    pub fn read_program(&self, path: String) -> Result<ProgramRead, VaultError> {
+    /// is. Termius's data only if the user has said so: if not, it fails
+    /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
+    /// Then the system asks them, to let OpenWard use Termius's key from
+    /// the keychain.
+    pub fn read_program(
+        &self,
+        path: String,
+        termius_confirmed: bool,
+    ) -> Result<ProgramRead, VaultError> {
+        let key = if termius_confirmed {
+            TermiusKey::Keychain
+        } else {
+            TermiusKey::Unconfirmed
+        };
         let gate = self.app.security().gate();
-        super::security::access(&gate, false, || self.read(path, None)).map_err(Into::into)
+        super::security::access(&gate, false, || self.read(path, key)).map_err(Into::into)
     }
 
     /// As [`Self::read_program`], with Termius's key given (tests). A
-    /// release build does not take it (see `for_tests`): there it is
-    /// [`Self::read_program`].
+    /// release build does not take it (see `for_tests`), nor reads
+    /// Termius's data this way: the keychain is only asked by who asks for
+    /// it.
     pub fn read_program_with_key(
         &self,
         path: String,
         termius_key: Vec<u8>,
+        termius_confirmed: bool,
     ) -> Result<ProgramRead, VaultError> {
         let termius_key = zeroize::Zeroizing::new(termius_key);
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
-            if crate::api::app::for_tests("read_program_with_key").is_err() {
-                return self.read(path, None);
+            if crate::api::app::for_tests("read_program_with_key").is_err() || !termius_confirmed {
+                return self.read(path, TermiusKey::Unconfirmed);
             }
             let key: Option<[u8; 32]> = termius_key.as_slice().try_into().ok();
-            self.read(path, Some(key.into_iter().collect()))
+            self.read(path, TermiusKey::Given(key.into_iter().collect()))
         })
         .map_err(Into::into)
     }
 
-    fn read(&self, path: String, keys: Option<Vec<[u8; 32]>>) -> ProgramRead {
-        match self.app.read_program(&PathBuf::from(path), keys) {
+    fn read(&self, path: String, termius: TermiusKey) -> ProgramRead {
+        match self.app.read_program(&PathBuf::from(path), termius) {
             Ok(read) => ProgramRead {
                 data: Some(ProgramData { read }),
                 failure: None,

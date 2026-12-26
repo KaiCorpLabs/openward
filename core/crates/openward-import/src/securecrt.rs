@@ -7,9 +7,10 @@
 //! `S:"…"=`, `D:"…"=` (eight hex digits) and `Z:"…"=` (a count, then one
 //! indented line each). Folders become groups. A firewall `Session:…`
 //! names another session to jump through; a global firewall is SecureCRT's
-//! own and not read. Forwards open on connect, as in SecureCRT.
+//! own and not read. Port forwards come as tunnels that wait to be started,
+//! not opened on connect as in SecureCRT.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::Path;
 
@@ -17,7 +18,10 @@ use openward_proto::{FlowControl, ForwardKind, Parity, Protocol, SerialLine, Set
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
-use crate::bundle::{Bundle, Group, Host, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind};
+use crate::bundle::{
+    Bundle, Group, Host, Ids, JumpRef, KeyRef, Missing, Tunnel, Warning, WarningKind,
+    folder_left_out, folders_kept,
+};
 use crate::text;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +32,12 @@ enum Val {
 }
 
 type Session = BTreeMap<String, Val>;
+
+/// Whether these values are a session's, and not a folder's or those of a
+/// file that is something else.
+fn is_session(s: &Session) -> bool {
+    matches!(s.get("Is Session"), Some(Val::Number(1))) || s.contains_key("Hostname")
+}
 
 /// Whether the text is SecureCRT's XML export.
 pub fn sniff_xml(text: &str) -> bool {
@@ -49,9 +59,14 @@ pub fn from_xml(bytes: &[u8]) -> Result<Bundle, String> {
     // The value being read: its element, name and text (or list items).
     let mut value: Option<(String, String, String)> = None;
     let mut list: Option<(String, Vec<String>)> = None;
+    // The folders left out, and where on the path the one being read is.
+    let mut left_out = Vec::new();
+    let mut leaving: Option<usize> = None;
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
-            Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "key" => {
+            // An empty folder may close itself (`<key name="…"/>`): nothing
+            // is in it and no end comes for it, so it is not on the path.
+            Event::Start(e) if e.name().as_ref() == "key" => {
                 // Folders inside folders, far deeper than anyone keeps
                 // sessions: not an export.
                 if path.len() >= MAX_KEY_DEPTH {
@@ -64,17 +79,25 @@ pub fn from_xml(bytes: &[u8]) -> Result<Bundle, String> {
                 let s = values.pop().unwrap_or_default();
                 let in_sessions = path.first().is_some_and(|p| p == "Sessions")
                     || path.get(1).is_some_and(|p| p == "Sessions");
-                let is_session = matches!(s.get("Is Session"), Some(Val::Number(1)))
-                    || s.contains_key("Hostname");
-                if in_sessions && is_session {
+                if in_sessions && is_session(&s) {
                     // The path inside `Sessions`.
                     let start = path
                         .iter()
                         .position(|x| x == "Sessions")
                         .map_or(0, |i| i + 1);
-                    sessions.push((path[start..].to_vec(), s));
+                    let inside = &path[start..];
+                    let folders = &inside[..inside.len().saturating_sub(1)];
+                    let kept = folders_kept(folders);
+                    if kept < folders.len() && leaving.is_none() {
+                        leaving = Some(start + kept);
+                        left_out.push(folder_left_out(&folders[kept]));
+                    }
+                    let mut full = folders[..kept].to_vec();
+                    full.extend(inside.last().cloned());
+                    sessions.push((full, s));
                 }
                 path.pop();
+                leaving = leaving.filter(|&at| at < path.len());
             }
             Event::Start(e) if matches!(e.name().as_ref(), "string" | "dword") => {
                 let tag = e.name().as_ref().to_owned();
@@ -143,7 +166,9 @@ pub fn from_xml(bytes: &[u8]) -> Result<Bundle, String> {
             _ => {}
         }
     }
-    Ok(bundle(sessions))
+    let mut out = bundle(sessions);
+    out.warnings.extend(left_out);
+    Ok(out)
 }
 
 fn attr(e: &quick_xml::events::BytesStart, name: &str) -> String {
@@ -158,38 +183,62 @@ fn attr(e: &quick_xml::events::BytesStart, name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Sessions from a `Sessions` folder of `.ini` files.
-pub fn from_dir(dir: &Path) -> io::Result<Bundle> {
-    let mut sessions = Vec::new();
-    walk(dir, &mut Vec::new(), &mut 0, &mut sessions)?;
-    Ok(bundle(sessions))
+/// Sessions from a `Sessions` folder of `.ini` files; none if no `.ini` in
+/// it is one.
+pub fn from_dir(dir: &Path) -> io::Result<Option<Bundle>> {
+    let mut walk = Walk::default();
+    walk.dir(dir, &mut Vec::new())?;
+    if walk.found.is_empty() {
+        return Ok(None);
+    }
+    let mut out = bundle(walk.found);
+    out.unread_files(walk.unread);
+    Ok(Some(out))
 }
 
-fn walk(
-    dir: &Path,
-    path: &mut Vec<String>,
-    seen: &mut usize,
-    out: &mut Vec<(Vec<String>, Session)>,
-) -> io::Result<()> {
-    for entry in crate::files::entries(dir, seen)? {
-        let name = entry.name;
-        if entry.dir {
-            if path.len() < crate::files::MAX_DEPTH {
-                path.push(name);
-                walk(&entry.path, path, seen, out)?;
-                path.pop();
+#[derive(Default)]
+struct Walk {
+    /// Entries of all the folders so far.
+    seen: usize,
+    found: Vec<(Vec<String>, Session)>,
+    /// Files and folders that could not be read.
+    unread: usize,
+}
+
+impl Walk {
+    fn dir(&mut self, dir: &Path, path: &mut Vec<String>) -> io::Result<()> {
+        for entry in crate::files::entries(dir, &mut self.seen)? {
+            let name = entry.name;
+            if entry.dir {
+                if path.len() < crate::files::MAX_DEPTH {
+                    path.push(name);
+                    if self.dir(&entry.path, path).is_err() {
+                        self.unread += 1;
+                    }
+                    path.pop();
+                }
+            } else if let Some(stem) = name.strip_suffix(".ini") {
+                if stem == "__FolderData__" {
+                    continue;
+                }
+                let bytes = match crate::files::read_session(&entry.path) {
+                    Ok(Some(bytes)) => bytes,
+                    Ok(None) => continue,
+                    Err(_) => {
+                        self.unread += 1;
+                        continue;
+                    }
+                };
+                let session = parse_ini(&text::decode(&bytes));
+                if is_session(&session) {
+                    let mut full = path.clone();
+                    full.push(stem.to_owned());
+                    self.found.push((full, session));
+                }
             }
-        } else if let Some(stem) = name.strip_suffix(".ini") {
-            if stem == "__FolderData__" {
-                continue;
-            }
-            let s = parse_ini(&text::decode(&crate::files::read(&entry.path)?));
-            let mut full = path.clone();
-            full.push(stem.to_owned());
-            out.push((full, s));
         }
+        Ok(())
     }
-    Ok(())
 }
 
 fn parse_ini(text: &str) -> Session {
@@ -234,12 +283,14 @@ fn parse_ini(text: &str) -> Session {
 fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
     let mut out = Bundle::default();
     let mut groups: BTreeMap<String, ()> = BTreeMap::new();
-    let ids: Vec<String> = sessions.iter().map(|(p, _)| p.join("/")).collect();
+    let names: HashSet<String> = sessions.iter().map(|(p, _)| p.join("/")).collect();
+    let mut ids = Ids::default();
     for (path, s) in sessions {
         let name = path.last().cloned().unwrap_or_default();
         if path.len() == 1 && name == "Default" {
             continue;
         }
+        let id = ids.unique(path.join("/"));
         let folder = &path[..path.len().saturating_sub(1)];
         for depth in 1..=folder.len() {
             let id = folder[..depth].join("/");
@@ -275,6 +326,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
             Some(p) => match u16::try_from(p) {
                 Ok(p) if p > 0 => settings.port = Some(p),
                 _ => out.warnings.push(Warning::about(
+                    &id,
                     &name,
                     WarningKind::BadValue {
                         field: "[SSH2] Port".into(),
@@ -286,6 +338,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
         let mut address = text("Hostname").unwrap_or_default();
         let mut odd = |field: &str, value: Option<u64>| {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::BadValue {
                     field: field.into(),
@@ -337,6 +390,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
         let mut keys = Vec::new();
         if num("Use Global Public Key") == Some(1) {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::SecureCrtGlobalKey),
             ));
@@ -352,6 +406,7 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
         }
         if num("Forward X11") == Some(1) {
             out.warnings.push(Warning::about(
+                &id,
                 &name,
                 WarningKind::Unsupported(Missing::X11),
             ));
@@ -368,22 +423,23 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
             Some(fw) => match fw.strip_prefix("Session:") {
                 Some(target) => {
                     let target = target.trim_matches('/').replace('\\', "/");
-                    if ids.contains(&target) {
+                    if names.contains(&target) {
                         jumps.push(JumpRef::Host(target));
                     } else {
                         out.warnings.push(Warning::about(
+                            &id,
                             &name,
                             WarningKind::Unsupported(Missing::JumpThrough(target.to_string())),
                         ));
                     }
                 }
                 None => out.warnings.push(Warning::about(
+                    &id,
                     &name,
                     WarningKind::Unsupported(Missing::Firewall(fw.to_string())),
                 )),
             },
         }
-        let id = path.join("/");
         for (table, kind) in [
             ("Port Forward Table V2", ForwardKind::Local),
             ("Reverse Forward Table V2", ForwardKind::Remote),
@@ -415,16 +471,22 @@ fn bundle(sessions: Vec<(Vec<String>, Session)>) -> Bundle {
 }
 
 /// `Name|[ListenHost,]ListenPort|TargetDiffers|TargetHost|TargetPort|…`;
-/// a dynamic one has `socks,` for its target host.
+/// a dynamic one has `socks,` for its target host. One whose port is not
+/// one has 0, for [`Bundle::normalize`] to say so.
 fn forward(entry: &str, kind: ForwardKind, host: &str) -> Option<Tunnel> {
+    if entry.trim().is_empty() {
+        return None;
+    }
     let f: Vec<&str> = entry.split('|').collect();
-    let (listen_address, port) = match f.get(1)?.split_once(',') {
+    let listen = f.get(1).copied().unwrap_or_default();
+    let (listen_address, port) = match listen.split_once(',') {
         Some((a, p)) => (Some(a.trim().to_owned()).filter(|a| !a.is_empty()), p),
-        None => (None, *f.get(1)?),
+        None => (None, listen),
     };
-    let listen_port = port.trim().parse().ok()?;
+    let listen_port = port.trim().parse().unwrap_or(0);
     let target = f.get(3).copied().unwrap_or("").trim();
-    let dynamic = target.starts_with("socks");
+    // With its comma: a server may be called `socks.example.com`.
+    let dynamic = target.starts_with("socks,");
     Some(Tunnel {
         host: host.to_owned(),
         label: f.first()?.trim().to_owned(),
@@ -551,6 +613,150 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_folder_closes_itself() {
+        let b = from_xml(
+            br#"<?xml version="1.0" encoding="UTF-8"?>
+<VanDyke version="3.0">
+  <key name="Buttons"/>
+  <key name="Hosts"/>
+  <key name="Sessions">
+    <key name="Antiguos"/>
+    <key name="Production">
+      <key name="Vacia"/>
+      <key name="web">
+        <string name="Hostname">web.example.com</string>
+      </key>
+    </key>
+  </key>
+</VanDyke>
+"#,
+        )
+        .unwrap();
+        let ids: Vec<&str> = b.hosts.iter().map(|h| h.id.as_str()).collect();
+        assert_eq!(ids, ["Production/web"]);
+        assert_eq!(b.hosts[0].group.as_deref(), Some("Production"));
+        assert_eq!(b.groups.len(), 1);
+    }
+
+    #[test]
+    fn twins_keep_their_own_tunnels() {
+        let session = |address: &str, port: u16| {
+            format!(
+                "<key name=\"web\"><string name=\"Hostname\">{address}</string>\
+<array name=\"Port Forward Table V2\"><string>proxy|{port}|1|socks,|0||</string></array></key>"
+            )
+        };
+        let xml = format!(
+            "<?xml version=\"1.0\"?><VanDyke version=\"3.0\"><key name=\"Sessions\"><key name=\"Prod\">{}{}</key></key></VanDyke>",
+            session("a.example.com", 1111),
+            session("b.example.com", 2222)
+        );
+        let b = from_xml(xml.as_bytes()).unwrap();
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.id.as_str(), h.address.as_str(), h.label.as_str()))
+            .collect();
+        assert_eq!(
+            hosts,
+            [
+                ("Prod/web", "a.example.com", "web"),
+                ("Prod/web#2", "b.example.com", "web")
+            ]
+        );
+        let tunnels: Vec<_> = b
+            .tunnels
+            .iter()
+            .map(|t| (t.host.as_str(), t.listen_port))
+            .collect();
+        assert_eq!(tunnels, [("Prod/web", 1111), ("Prod/web#2", 2222)]);
+    }
+
+    /// A tunnel is not lost without a word because of its port.
+    #[test]
+    fn a_tunnel_without_a_port_that_is_one_is_said() {
+        let entries = [
+            "ok|8080|1|localhost|80||",
+            "big|70000|1|localhost|80||",
+            "word|127.0.0.1,http|1|localhost|80||",
+            "none",
+            " ",
+        ];
+        let entries = entries.map(|e| format!("<string>{e}</string>")).concat();
+        let xml = format!(
+            "<?xml version=\"1.0\"?><VanDyke version=\"3.0\"><key name=\"Sessions\"><key name=\"web\">\
+<string name=\"Hostname\">web.example.com</string>\
+<array name=\"Reverse Forward Table V2\">{entries}</array></key></key></VanDyke>"
+        );
+        let mut b = from_xml(xml.as_bytes()).unwrap();
+        b.normalize();
+        let brought: Vec<_> = b.tunnels.iter().map(|t| t.label.as_str()).collect();
+        assert_eq!(brought, ["ok"]);
+        let broken = |name: &str| Warning::about("web", name, WarningKind::BrokenTunnel);
+        assert_eq!(b.warnings, ["big", "word", "none"].map(broken));
+    }
+
+    /// Each of its sessions would carry a name of megabytes.
+    #[test]
+    fn a_folder_with_an_endless_name_is_left_out() {
+        let session = |name: &str| {
+            format!(
+                "<key name=\"{name}\"><string name=\"Hostname\">{name}.example.com</string></key>"
+            )
+        };
+        let folder = |name: &str, inside: &str| format!("<key name=\"{name}\">{inside}</key>");
+        let endless = "x".repeat(100_000);
+        let inside = [
+            folder(&endless, &(session("a") + &session("b"))),
+            folder(&endless, &folder("Web", &session("c"))),
+            session("d"),
+        ];
+        let sessions = folder("Prod", &inside.concat()) + &folder(&"y".repeat(500), &session("e"));
+        let xml = format!(
+            "<?xml version=\"1.0\"?><VanDyke version=\"3.0\">{}</VanDyke>",
+            folder("Sessions", &sessions)
+        );
+        let b = from_xml(xml.as_bytes()).unwrap();
+        let hosts: Vec<_> = b
+            .hosts
+            .iter()
+            .map(|h| (h.label.as_str(), h.group.as_deref().unwrap()))
+            .collect();
+        let long = "y".repeat(500);
+        let prod = |name| (name, "Prod");
+        assert_eq!(
+            hosts,
+            [
+                prod("a"),
+                prod("b"),
+                prod("c"),
+                prod("d"),
+                ("e", long.as_str())
+            ]
+        );
+        // Once for each folder, and briefly.
+        assert_eq!(
+            b.warnings,
+            [folder_left_out(&endless), folder_left_out(&endless)]
+        );
+        assert!(b.warnings[0].subject.as_ref().unwrap().len() < 50);
+    }
+
+    #[test]
+    fn a_host_called_socks_something_is_a_destination() {
+        let t = |target: &str| {
+            let entry = format!("proxy|1080|1|{target}|1080||");
+            forward(&entry, ForwardKind::Local, "web").unwrap()
+        };
+        let named = t("socks.example.com");
+        assert_eq!(named.kind, ForwardKind::Local);
+        assert_eq!(named.dest_host.as_deref(), Some("socks.example.com"));
+        assert_eq!(named.dest_port, Some(1080));
+        assert_eq!(t("socks,").kind, ForwardKind::Dynamic);
+        assert_eq!(t("socks,").dest_host, None);
+    }
+
+    #[test]
     fn ini_session_files() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("Production")).unwrap();
@@ -564,7 +770,7 @@ mod tests {
             "S:\"x\"=y\r\n",
         )
         .unwrap();
-        let b = from_dir(dir.path()).unwrap();
+        let b = from_dir(dir.path()).unwrap().unwrap();
         assert_eq!(b.hosts.len(), 1);
         let web = &b.hosts[0];
         assert_eq!(web.settings.port, None);

@@ -7,10 +7,29 @@ pub fn decode(bytes: &[u8]) -> String {
         [0xff, 0xfe, rest @ ..] => utf16(rest, u16::from_le_bytes),
         [0xfe, 0xff, rest @ ..] => utf16(rest, u16::from_be_bytes),
         [0xef, 0xbb, 0xbf, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
-        _ => match std::str::from_utf8(bytes) {
-            Ok(s) => s.to_owned(),
-            Err(_) => bytes.iter().map(|&b| windows_1252(b)).collect(),
-        },
+        _ => unmarked(bytes),
+    }
+}
+
+/// As [`decode`], a line at a time: one comment in the Windows code page
+/// does not change how the others' UTF-8 is read.
+pub fn decode_lines(bytes: &[u8]) -> String {
+    if let [0xff, 0xfe, ..] | [0xfe, 0xff, ..] = bytes {
+        return decode(bytes);
+    }
+    bytes
+        .strip_prefix(b"\xef\xbb\xbf")
+        .unwrap_or(bytes)
+        .split_inclusive(|&b| b == b'\n')
+        .map(unmarked)
+        .collect()
+}
+
+/// UTF-8, or the Windows code page if it is not.
+fn unmarked(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(s) => s.to_owned(),
+        Err(_) => bytes.iter().map(|&b| windows_1252(b)).collect(),
     }
 }
 
@@ -64,6 +83,20 @@ mod tests {
         assert_eq!(decode(&le), "Señor");
         assert_eq!(decode("Señor".as_bytes()), "Señor");
         assert_eq!(decode(b"Se\xf1or \x80"), "Señor €");
+    }
+
+    #[test]
+    fn a_line_in_the_windows_code_page_leaves_the_others_alone() {
+        assert_eq!(
+            decode_lines(b"\xef\xbb\xbf# m\xe1quina\r\nse\xc3\xb1al\n\xff\xfe"),
+            "# máquina\r\nseñal\nÿþ"
+        );
+        let le: Vec<u8> = "\u{feff}Señor\na"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(decode_lines(&le), "Señor\na");
+        assert_eq!(decode_lines(b""), "");
     }
 
     #[test]

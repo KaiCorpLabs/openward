@@ -257,6 +257,12 @@ pub enum Source {
 ///
 /// Two are the same thing when program and id are: what a newer version
 /// added (`extra`) does not make them different.
+///
+/// One that came without all the program had, because part of it could not
+/// be read, says so with `incomplete: true` ([`Self::incomplete`]): a later
+/// import that reads it whole can fill in what is missing. If it was the
+/// group it goes in, it says that too ([`Self::unplaced`]). In `extra`, so
+/// versions that do not know of them keep them.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Imported {
     pub from: String,
@@ -273,7 +279,39 @@ impl Imported {
             extra: Extra::new(),
         }
     }
+
+    /// Whether it came without all the program had.
+    pub fn incomplete(&self) -> bool {
+        self.extra.get(INCOMPLETE).and_then(|v| v.as_bool()) == Some(true)
+    }
+
+    pub fn set_incomplete(&mut self, incomplete: bool) {
+        self.mark(INCOMPLETE, incomplete);
+    }
+
+    /// Whether the program had it in a group that could not be read: it is
+    /// where it is for want of that, not because it goes there.
+    pub fn unplaced(&self) -> bool {
+        self.extra.get(UNPLACED).and_then(|v| v.as_bool()) == Some(true)
+    }
+
+    pub fn set_unplaced(&mut self, unplaced: bool) {
+        self.mark(UNPLACED, unplaced);
+    }
+
+    fn mark(&mut self, name: &str, on: bool) {
+        if on {
+            self.extra.insert(name.into(), ciborium::Value::Bool(true));
+        } else {
+            self.extra.remove(name);
+        }
+    }
 }
+
+/// See [`Imported::incomplete`].
+const INCOMPLETE: &str = "incomplete";
+/// See [`Imported::unplaced`].
+const UNPLACED: &str = "unplaced";
 
 impl PartialEq for Imported {
     fn eq(&self, other: &Self) -> bool {
@@ -923,6 +961,32 @@ mod tests {
         assert_eq!(h.imported.unwrap().extra["future"], future, "imported");
         assert_eq!(h.system.unwrap().extra["future"], future, "system");
         assert_eq!(h.settings.serial.unwrap().extra["future"], future, "serial");
+    }
+
+    /// It lasts, and what it came from is still the same.
+    #[test]
+    fn what_came_incomplete_says_so() {
+        let mut body = host();
+        let Data::Host(h) = &mut body.data else {
+            unreachable!()
+        };
+        let whole = Imported::new("termius", "42");
+        assert!(!whole.incomplete());
+        let mut half = whole.clone();
+        half.set_incomplete(true);
+        assert_eq!(half, whole);
+        h.imported = Some(half);
+        let Data::Host(h) = Body::from_cbor(&body.to_cbor()).unwrap().data else {
+            panic!("not a host")
+        };
+        let mut again = h.imported.unwrap();
+        assert!(again.incomplete());
+        assert!(!again.unplaced(), "its group was read");
+        again.set_unplaced(true);
+        assert!(again.unplaced() && again.incomplete());
+        again.set_unplaced(false);
+        again.set_incomplete(false);
+        assert!(!again.incomplete() && again.extra.is_empty());
     }
 
     /// A Telnet host and a serial one, as they are encoded.

@@ -84,7 +84,7 @@ class _TermiusConsent extends StatelessWidget {
                       l.termiusLeavesPasswords,
                       l.termiusLeavesKeys,
                       l.termiusLeavesChains,
-                      l.termiusLeavesTelnet,
+                      l.termiusLeavesSerial,
                     ], brings: false),
                   ),
                 ],

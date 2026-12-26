@@ -84,4 +84,20 @@ void main() {
     expect(automatic, l.warnTunnelAutostart('Base de datos'));
     expect(automatic, contains('Queda detenido hasta que lo inicies'));
   });
+
+  test('a host in parts and a group inside itself, in words', () {
+    final l = AppLocalizationsEs();
+    String text(ProgramWarningKind kind) => warningText(
+      l,
+      ProgramWarning(item: 'id:1', subject: 'web', kind: kind, detail: ''),
+    );
+    expect(
+      text(ProgramWarningKind.incomplete),
+      startsWith('web: parte de sus datos no se ha podido leer'),
+    );
+    expect(
+      text(ProgramWarningKind.groupCycle),
+      'El grupo web estaba dentro de sí mismo: queda en el primer nivel.',
+    );
+  });
 }

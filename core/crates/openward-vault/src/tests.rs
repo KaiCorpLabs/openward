@@ -366,6 +366,38 @@ fn a_batch_can_refer_to_itself_and_is_all_or_nothing() {
 }
 
 #[test]
+fn new_and_changed_items_go_together_or_not_at_all() {
+    let mut v = Vault::open_in_memory().unwrap();
+    let web = v.create(host("web", None, Settings::default())).unwrap();
+    let db = v.create(host("db", None, Settings::default())).unwrap();
+    let team = ItemId::new();
+    // The new group and who goes into it, each needing the other.
+    let moved = |team| host("web", Some(team), Settings::default());
+    v.create_and_update(
+        vec![(team, group("team", None, Settings::default()))],
+        vec![(web, 1, moved(team))],
+    )
+    .unwrap();
+    assert_eq!(v.host(web).unwrap().group, Some(team));
+    assert_eq!((v.get(web).unwrap().rev, v.get(team).unwrap().rev), (2, 1));
+
+    // One change made from a revision that is no longer there.
+    let late = ItemId::new();
+    let refused = v.create_and_update(
+        vec![(late, group("late", None, Settings::default()))],
+        vec![(db, 1, moved(late)), (web, 1, moved(late))],
+    );
+    assert!(matches!(refused, Err(Error::Conflict { id, .. }) if id == web));
+    assert!(v.get(late).is_none());
+    assert_eq!(v.host(db).unwrap().group, None);
+    assert_eq!(v.host(web).unwrap().group, Some(team));
+
+    // An id cannot be both.
+    let twice = v.create_and_update(vec![(db, moved(team))], vec![(db, 1, moved(team))]);
+    assert!(matches!(twice, Err(Error::Invalid(_))));
+}
+
+#[test]
 fn deleting_a_group_moves_its_contents_up() {
     let mut v = Vault::open_in_memory().unwrap();
     let root = v.create(group("root", None, Settings::default())).unwrap();

@@ -2741,6 +2741,14 @@
       }
     }
   },
+  "madeCompleted": "{count, plural, =1{1 host completado} other{{count} hosts completados}}",
+  "@madeCompleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "madeGroups": "{count, plural, =1{1 grupo, con sus ajustes} other{{count} grupos, con sus ajustes}}",
   "@madeGroups": {
     "placeholders": {
@@ -3463,6 +3471,7 @@
       }
     }
   },
+  "previewCompletes": "se puede completar",
   "previewHostsOf": "{selected} de {total} hosts",
   "@previewHostsOf": {
     "placeholders": {
@@ -3482,6 +3491,7 @@
       }
     }
   },
+  "previewIncomplete": "incompleto",
   "previewIntoExisting": "En «{name}», el grupo de la importación anterior",
   "@previewIntoExisting": {
     "placeholders": {
@@ -3705,7 +3715,9 @@
   "readTermius": "Leer Termius",
   "readTermiusKeychain": "El sistema no dejó usar la clave de Termius del llavero. Vuelve a intentarlo y elige «Permitir».",
   "readTermiusNoKey": "La clave de Termius no está en el llavero. Abre Termius una vez en este equipo y vuelve a intentarlo.",
+  "readTermiusNoSecretTool": "Falta el programa secret-tool, con el que se lee la clave de Termius del llavero. Instala libsecret-tools (Debian, Ubuntu) o libsecret (Fedora, Arch) y vuelve a intentarlo.",
   "readTermiusNotFound": "No hay datos de Termius en este equipo.",
+  "readTermiusTooBig": "Los datos de Termius superan lo que OpenWard puede leer de una vez. No se ha importado nada.",
   "readTermiusWrongKey": "La clave del llavero no abre los datos de Termius; puede que Termius haya cambiado su formato. No se ha importado nada.",
   "readUnreadable": "No se ha podido leer el archivo (más en «Detalles»).",
   "readingFile": "Leyendo el archivo…",
@@ -3735,7 +3747,7 @@
     }
   },
   "reduceMotion": "Reducir movimiento",
-  "reimportNote": "Si vuelves a importar, lo que ya trajiste se queda como está, con tus cambios. Solo entra lo nuevo.",
+  "reimportNote": "Si vuelves a importar, tus cambios se respetan: solo entra lo nuevo y se completa lo que llegó incompleto.",
   "reload": "Recargar",
   "remoteChangedBody": "Alguien lo cambió desde que lo abriste aquí. Si subes tu versión, lo que cambiaron se pierde; si cancelas, tu copia sigue aquí y se vuelve a preguntar al guardar.",
   "remoteChangedTitle": "«{name}» cambió en el servidor",
@@ -4577,7 +4589,7 @@
     }
   },
   "termiusBrings": "Se trae",
-  "termiusBringsHosts": "Hosts y grupos anidados, con sus ajustes",
+  "termiusBringsHosts": "Hosts, también los de Telnet, y grupos anidados, con sus ajustes",
   "termiusBringsIdentities": "Identidades: usuario y clave",
   "termiusBringsSnippets": "Snippets, etiquetas y hosts conocidos",
   "termiusBringsTunnels": "Túneles y proxy",
@@ -4586,10 +4598,10 @@
   "termiusLeavesChains": "Cadenas de saltos (host chaining): añádelas a mano",
   "termiusLeavesKeys": "Claves privadas: se busca la misma en ~/.ssh, o se guarda allí si lo pides",
   "termiusLeavesPasswords": "Contraseñas y frases de paso",
-  "termiusLeavesTelnet": "Hosts de Telnet o serie; los de Mosh entran como SSH",
+  "termiusLeavesSerial": "Hosts de puerto serie; los de Mosh entran como SSH",
   "termiusReadOnly": "Es una lectura sin cambios: Termius no se modifica y puede seguir abierto.",
   "termiusTitle": "Leer los datos de Termius",
-  "termiusUnofficial": "No es una función de Termius: OpenWard entiende su formato, y una versión nueva de Termius puede cambiarlo. Si algo no se entiende, no se importa nada a medias y te lo decimos.",
+  "termiusUnofficial": "No es una función de Termius: OpenWard entiende su formato, y una versión nueva de Termius puede cambiarlo. Si algo no se entiende, te decimos qué hosts llegan incompletos y podrás completarlos al volver a importar.",
   "textSize": "Tamaño del texto",
   "textSizeHelp": "De la interfaz, sobre el del sistema. El terminal tiene el suyo.",
   "theHost": "el host",
@@ -4967,11 +4979,27 @@
       }
     }
   },
+  "warnGroupCycle": "El grupo {group} estaba dentro de sí mismo: queda en el primer nivel.",
+  "@warnGroupCycle": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
   "warnHostChain": "Las cadenas de saltos de Termius no se han traído: añade los saltos a mano en cada host.",
   "warnIncludeTooDeep": "Include anidado demasiado hondo{at}.",
   "@warnIncludeTooDeep": {
     "placeholders": {
       "at": {
+        "type": "String"
+      }
+    }
+  },
+  "warnIncomplete": "{host}: parte de sus datos no se ha podido leer y llega incompleto. Revisa su puerto, usuario y clave.",
+  "@warnIncomplete": {
+    "placeholders": {
+      "host": {
         "type": "String"
       }
     }

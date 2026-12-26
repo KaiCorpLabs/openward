@@ -26,4 +26,13 @@ void main() {
       expect(_holes(en[k]! as String), _holes(es[k]! as String), reason: k);
     }
   });
+
+  // The import report shows it under «2 hosts completados», and under the
+  // hosts that came incomplete: it cannot say that what is here stays as
+  // it is.
+  test('the import note says that what came incomplete is completed', () {
+    final note = [_arb('es')['reimportNote'], _arb('en')['reimportNote']];
+    expect(note.first, contains('se completa lo que llegó incompleto'));
+    expect(note.last, contains('what came in incomplete is completed'));
+  });
 }

@@ -16,11 +16,18 @@ struct Remaining {
     work: Cell<usize>,
     files: Cell<usize>,
     exhausted: Cell<bool>,
+    /// What there was of bytes and work, to say what was spent.
+    #[cfg(test)]
+    start: (usize, usize),
 }
 
 impl Default for Budget {
+    /// 2,000 servers, each with a login of its own, take less than half of
+    /// the bytes and a quarter of the work, which
+    /// `a_big_inventory_fits_its_budget` holds to. Far more than that is
+    /// not an inventory, and the import stops there.
     fn default() -> Self {
-        Self::new(256 << 20, 1_000_000, 4096)
+        Self::new(256 << 20, 4_000_000, 4096)
     }
 }
 
@@ -31,11 +38,26 @@ impl Budget {
             work: work.into(),
             files: files.into(),
             exhausted: false.into(),
+            #[cfg(test)]
+            start: (bytes, work),
         }))
     }
     #[cfg(test)]
     pub fn limited(bytes: usize, work: usize, files: usize) -> Self {
         Self::new(bytes, work, files)
+    }
+
+    /// The bytes and the work charged so far.
+    #[cfg(test)]
+    pub fn spent(&self) -> (usize, usize) {
+        let (bytes, work) = self.0.start;
+        (bytes - self.0.bytes.get(), work - self.0.work.get())
+    }
+
+    /// The bytes and the work a whole import may take.
+    #[cfg(test)]
+    pub fn limits(&self) -> (usize, usize) {
+        self.0.start
     }
 
     pub fn exhausted(&self) -> bool {

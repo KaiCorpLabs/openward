@@ -156,6 +156,9 @@ fn the_fixture_as_a_bundle() {
             .unwrap_or_else(|| panic!("no host {label}"))
     };
 
+    // All of it opens, so nothing says that it came incomplete.
+    assert!(b.hosts.iter().all(|h| !h.incomplete), "{:?}", b.warnings);
+
     // Groups, nested, with the parent's port and identity.
     assert_eq!(b.groups.len(), 2);
     let prod = b.groups.iter().find(|g| g.name == "Producción").unwrap();

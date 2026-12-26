@@ -7,7 +7,8 @@
 //!
 //! With `--decrypt` it also asks the keychain for Termius's key (the
 //! system asks you first) and shows what the encrypted fields hold: field
-//! names and kinds, still no values.
+//! names and kinds, still no values; and how many hosts an import would
+//! mark as incomplete.
 
 use std::path::PathBuf;
 
@@ -105,6 +106,15 @@ fn main() {
             if s.undecryptable > 0 {
                 println!("  ({} encrypted fields did not decrypt)", s.undecryptable);
             }
+        }
+    }
+    if decrypt {
+        match termius::read(&data, Some(keys)) {
+            Ok(b) => {
+                let marked = b.hosts.iter().filter(|h| h.incomplete).count();
+                println!("\n{marked} of {} hosts incomplete", b.hosts.len());
+            }
+            Err(e) => eprintln!("\nCould not import it: {e}"),
         }
     }
 }

@@ -991,15 +991,14 @@ impl App {
         openward_import::detect::installed(&self.local.home)
     }
 
-    /// Reads another program's file or folder, recognizing whose it is.
-    /// Termius's data asks the keychain for its key unless `termius_keys`
-    /// gives it (tests).
+    /// Reads another program's file or folder, recognizing whose it is;
+    /// Termius's data, as `termius` says.
     pub fn read_program(
         &self,
         path: &Path,
-        termius_keys: Option<Vec<[u8; 32]>>,
+        termius: openward_import::detect::TermiusKey,
     ) -> Result<programs::Read, openward_import::detect::Error> {
-        let (program, bundle) = openward_import::detect::read(path, termius_keys)?;
+        let (program, bundle) = openward_import::detect::read(path, termius)?;
         Ok(programs::read(program, bundle, &self.local))
     }
 

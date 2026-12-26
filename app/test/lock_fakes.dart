@@ -287,8 +287,10 @@ class LockCore extends FakeOpenWard {
   }
 
   @override
-  Future<ProgramRead> readProgram({required String path}) =>
-      (reading = Completer()).future;
+  Future<ProgramRead> readProgram({
+    required String path,
+    required bool termiusConfirmed,
+  }) => (reading = Completer()).future;
 }
 
 /// The app itself, unlocked, with its settings in a folder of the test's.

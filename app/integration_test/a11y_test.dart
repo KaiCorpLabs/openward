@@ -660,6 +660,7 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
         path:
             '$_repo/core/crates/openward-import/tests/fixtures/termius/Termius',
         termiusKey: List.filled(32, 0x42),
+        termiusConfirmed: true,
       );
       unawaited(
         showProgramPreview(sidebar, app.previewProgram(data: termius.data!)),

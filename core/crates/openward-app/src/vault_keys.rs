@@ -333,7 +333,7 @@ pub fn store_file(
         extra: Default::default(),
     });
     vault
-        .create_and_update(id, data, changes)
+        .create_and_update(vec![(id, data)], changes)
         .map_err(|_| KeyError::Io("could not store key and update references".into()))?;
     let saved = vault
         .secret(&id.to_string())

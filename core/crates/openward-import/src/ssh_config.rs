@@ -385,8 +385,11 @@ impl SshConfig {
     }
 
     fn read_file(&mut self, path: &Path, prefix: &[usize], depth: usize, paths: &Paths) {
-        match crate::files::read_to_string(path) {
-            Ok(text) => self.parse_text(&text, path, prefix, depth, paths),
+        match crate::files::read(path) {
+            Ok(bytes) => {
+                let text = crate::text::decode_lines(&bytes);
+                self.parse_text(&text, path, prefix, depth, paths)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => self.warnings.push(Warning::Unreadable {
                 file: path.to_owned(),

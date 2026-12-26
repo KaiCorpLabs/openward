@@ -24,8 +24,9 @@ String programName(ProgramKind p) => switch (p) {
   ProgramKind.csv => 'CSV',
 };
 
-/// Reads another program's file or folder (Termius after saying what will
-/// happen), shows what it has, and imports what the user picks.
+/// Reads another program's file or folder (Termius's data after saying what
+/// will happen, however it got here), shows what it has, and imports what
+/// the user picks.
 Future<void> importFromProgram(
   BuildContext context,
   ProviderContainer container, {
@@ -35,30 +36,20 @@ Future<void> importFromProgram(
   // The window's navigator: the page that started this (the first-run
   // guide, say) may be gone by the end.
   context = Navigator.of(context, rootNavigator: true).context;
-  final l = context.l10n;
   if (program == ProgramKind.termius && !await confirmTermius(context)) {
     return;
   }
   if (!context.mounted) return;
-  final app = container.read(openWardProvider);
-  final key = container.read(termiusKeyProvider);
-  final ProgramRead read;
-  try {
-    read = await withProgress(
-      context,
-      program == null ? l.readingFile : l.readingProgram(programName(program)),
-      key == null
-          ? app.readProgram(path: path)
-          : app.readProgramWithKey(path: path, termiusKey: key),
-    );
-  } catch (e) {
-    // The vault locked while it read, say: told where it is seen.
-    await vaultInView(container);
-    return showLateError(importErrorText(l, e), e);
+  var read = await _read(context, container, path, program);
+  if (read?.failure?.kind == ReadFailureKind.termiusUnconfirmed) {
+    // Dropped or picked by hand, and it is Termius's: nothing was read.
+    if (!context.mounted || !await confirmTermius(context)) return;
+    if (!context.mounted) return;
+    read = await _read(context, container, path, ProgramKind.termius);
   }
-  // Locked meanwhile, what it read waits for it to open.
-  await vaultInView(container);
+  if (read == null) return;
   if (!context.mounted) return read.data?.dispose();
+  final app = container.read(openWardProvider);
   final data = read.data;
   if (data == null) {
     await showReadFailure(context, read.failure!);
@@ -100,6 +91,43 @@ Future<void> importFromProgram(
   container.read(tunnelBoardProvider).refresh();
   if (!context.mounted) return;
   await showProgramReport(context, preview, done, groupName);
+}
+
+/// What there is at `path`, read behind a dialog that says so; Termius's
+/// data only when `program` says that it is, which is after asking. Null if
+/// it failed and that has been told.
+Future<ProgramRead?> _read(
+  BuildContext context,
+  ProviderContainer container,
+  String path,
+  ProgramKind? program,
+) async {
+  final l = context.l10n;
+  final app = container.read(openWardProvider);
+  final key = container.read(termiusKeyProvider);
+  final confirmed = program == ProgramKind.termius;
+  final ProgramRead read;
+  try {
+    read = await withProgress(
+      context,
+      program == null ? l.readingFile : l.readingProgram(programName(program)),
+      key == null
+          ? app.readProgram(path: path, termiusConfirmed: confirmed)
+          : app.readProgramWithKey(
+              path: path,
+              termiusKey: key,
+              termiusConfirmed: confirmed,
+            ),
+    );
+  } catch (e) {
+    // The vault locked while it read, say: told where it is seen.
+    await vaultInView(container);
+    showLateError(importErrorText(l, e), e);
+    return null;
+  }
+  // Locked meanwhile, what it read waits for it to open.
+  await vaultInView(container);
+  return read;
 }
 
 /// Runs `future` behind a dialog that says what is going on.
@@ -152,11 +180,23 @@ String readFailureText(AppLocalizations l, ReadFailure f) {
     ReadFailureKind.unreadable => l.readUnreadable,
     ReadFailureKind.format => l.readFormat(program),
     ReadFailureKind.termiusNotFound => l.readTermiusNotFound,
-    ReadFailureKind.termiusKeychain => l.readTermiusKeychain,
+    // The second is asked about instead of shown.
+    ReadFailureKind.termiusKeychain ||
+    ReadFailureKind.termiusUnconfirmed => l.readTermiusKeychain,
     ReadFailureKind.termiusNoKey => l.readTermiusNoKey,
     ReadFailureKind.termiusWrongKey => l.readTermiusWrongKey,
+    ReadFailureKind.termiusNoSecretTool => l.readTermiusNoSecretTool,
+    ReadFailureKind.termiusTooBig => l.readTermiusTooBig,
   };
 }
+
+/// Those the core has something to add to.
+const _withDetails = {
+  ReadFailureKind.unreadable,
+  ReadFailureKind.format,
+  ReadFailureKind.termiusKeychain,
+  ReadFailureKind.termiusTooBig,
+};
 
 Future<void> showReadFailure(BuildContext context, ReadFailure f) {
   final l = context.l10n;
@@ -166,9 +206,7 @@ Future<void> showReadFailure(BuildContext context, ReadFailure f) {
       title: Text(l.readFailedTitle),
       content: SizedBox(width: 460, child: Text(readFailureText(l, f))),
       actions: [
-        if (f.kind == ReadFailureKind.unreadable ||
-            f.kind == ReadFailureKind.format)
-          DetailsButton(f),
+        if (_withDetails.contains(f.kind)) DetailsButton(f),
         FilledButton(
           onPressed: () => Navigator.pop(context),
           child: Text(l.ok),
@@ -241,6 +279,8 @@ String warningText(AppLocalizations l, ProgramWarning w) {
     }(),
     ProgramWarningKind.shared => l.warnShared(int.tryParse(w.detail) ?? 0),
     ProgramWarningKind.hostChain => l.warnHostChain,
+    ProgramWarningKind.incomplete => l.warnIncomplete(who),
+    ProgramWarningKind.groupCycle => l.warnGroupCycle(who),
     ProgramWarningKind.unreadable => l.warnPartlyUnreadable(
       int.tryParse(w.detail) ?? 0,
     ),
