@@ -19,7 +19,7 @@
   "address": "Dirección",
   "addressHint": "servidor.example.com o 10.0.0.5",
   "advanced": "Avanzado",
-  "advancedList": "proxy, claves del host, sesión persistente, Mosh, terminal, snippet al conectar, comprobación y agente",
+  "advancedList": "proxy, claves del host, sesión persistente, Mosh, terminal, variables, snippet al conectar, comprobación, agente y su reenvío",
   "advancedListSerial": "terminal, snippet al conectar y registro de sesión",
   "advancedListTelnet": "proxy, terminal, snippet al conectar, registro de sesión y tiempo para conectar",
   "advancedSetHere": "{count, plural, =1{1 cambiado aquí} other{{count} cambiados aquí}}",
@@ -31,6 +31,9 @@
     }
   },
   "agent": "Agente SSH",
+  "agentForward": "Reenviar el agente",
+  "agentForwardInfo": "Sí: este servidor puede usar tus claves mientras dure la conexión",
+  "agentForwardNote": "Mientras dure la conexión, ese servidor y quien lo administre pueden usar las claves de tu agente. Actívalo solo si confías en él.",
   "agentNone": "Ninguno",
   "agentOtherSocket": "Otro socket",
   "agentShort": "Agente",
@@ -314,6 +317,9 @@
   "certUntrusted": "no lo firma una autoridad de confianza",
   "certificate": "certificado",
   "certificateExpired": "certificado caducado",
+  "certificateFiles": "Certificados",
+  "certificateFilesHelp": "Una ruta por línea. Vacío: ninguno. El que está junto a la clave (-cert.pub) se usa sin añadirlo.",
+  "certificateFilesNone": "Ninguno",
   "certificateTitle": "Certificado",
   "change": "Cambiar",
   "changedMeanwhile": "Otro cambio ha llegado antes: cierra y vuelve a abrir el editor.",
@@ -1103,6 +1109,18 @@
   "envTesting": "Pruebas",
   "envTestingShort": "pruebas",
   "envUse": "Usar",
+  "envVars": "Variables",
+  "envVarsHelp": "Una por línea: NOMBRE=valor. Vacío: ninguna. El servidor solo acepta las que permite su AcceptEnv.",
+  "envVarsInvalid": "Cada variable va en su línea, como NOMBRE=valor.",
+  "envVarSpills": "«{name}» ocupa varias líneas y escrita aquí se partiría en varias variables. Quítala entera o deja las variables como estaban.",
+  "@envVarSpills": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "envVarsNone": "Ninguna",
   "environment": "Entorno",
   "equalizePanes": "Igualar tamaños",
   "errConflict": "ha cambiado mientras tanto",
@@ -1799,6 +1817,7 @@
   "importHostsTitle": "Importar hosts",
   "importIntoGroup": "Se guardan en el grupo «~/.ssh/config». Un host trae consigo los hosts por los que salta.",
   "importIntro": "Trae tus hosts de otro programa. Solo se leen: el original no cambia.",
+  "lookingForPrograms": "Buscando programas en este equipo…",
   "importKeepsFile": "El fichero no se toca, y las claves se quedan donde están: OpenWard guarda la ruta, nunca la clave.",
   "importKey": "Importar una clave",
   "importKeyAction": "Importar…",
@@ -1826,6 +1845,7 @@
   },
   "importSchemeFailed": "Ese fichero no es un tema de iTerm2 (.itermcolors) ni de Ghostty.",
   "importTitle": "Importar ~/.ssh/config",
+  "importingNow": "Importando…",
   "inDark": "En oscuro",
   "inGroup": "en el grupo {name}",
   "@inGroup": {
@@ -2129,6 +2149,7 @@
       }
     }
   },
+  "forwardsAgent": "reenvía el agente",
   "keepaliveEvery": "Cada {every} s · perdida a los {lost} s",
   "@keepaliveEvery": {
     "placeholders": {
@@ -2773,6 +2794,17 @@
       }
     }
   },
+  "madeKeyUsers": "{count, plural, =1{Ahora la usa {names}} other{Ahora la usan {names}}}",
+  "@madeKeyUsers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "madeKnownHosts": "{count, plural, =1{1 clave de host de confianza, en Biblioteca › Hosts conocidos} other{{count} claves de host de confianza, en Biblioteca › Hosts conocidos}}",
   "@madeKnownHosts": {
     "placeholders": {
@@ -2781,7 +2813,7 @@
       }
     }
   },
-  "madeSkipped": "{count, plural, =1{1 host ya estaba de antes y se ha dejado como estaba} other{{count} hosts ya estaban de antes y se han dejado como estaban}}",
+  "madeSkipped": "{count, plural, =1{1 host ya estaba de antes y conserva tus cambios} other{{count} hosts ya estaban de antes y conservan tus cambios}}",
   "@madeSkipped": {
     "placeholders": {
       "count": {
@@ -3471,6 +3503,15 @@
       }
     }
   },
+  "previewChanges": "Qué cambia al traerlo",
+  "previewChangeOff": "No afecta a lo marcado: {warning}",
+  "@previewChangeOff": {
+    "placeholders": {
+      "warning": {
+        "type": "String"
+      }
+    }
+  },
   "previewCompletes": "se puede completar",
   "previewHostsOf": "{selected} de {total} hosts",
   "@previewHostsOf": {
@@ -3520,6 +3561,7 @@
       }
     }
   },
+  "previewKeyReaches": "Si algo de lo que ya trajiste la usaba y se quedó sin ella, también la usará, salvo que le hayas puesto otra clave o una identidad, a él o a su grupo.",
   "previewKeys": "Claves",
   "previewKnownHosts": "{count, plural, =1{1 host conocido} other{{count} hosts conocidos}}",
   "@previewKnownHosts": {
@@ -3543,6 +3585,14 @@
     "placeholders": {
       "path": {
         "type": "String"
+      }
+    }
+  },
+  "previewShowAll": "Ver los {count}",
+  "@previewShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -3576,6 +3626,14 @@
   },
   "previewTunnels": "{count, plural, =1{1 túnel} other{{count} túneles}}",
   "@previewTunnels": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewWarnings": "{count, plural, =1{1 aviso} other{{count} avisos}}",
+  "@previewWarnings": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -3714,6 +3772,8 @@
   "readOsReleaseOn": "Sí, al conectar",
   "readTermius": "Leer Termius",
   "readTermiusKeychain": "El sistema no dejó usar la clave de Termius del llavero. Vuelve a intentarlo y elige «Permitir».",
+  "readTermiusKeychainOther": "No se ha podido leer la clave de Termius del llavero del sistema. Comprueba que está abierto y vuelve a intentarlo.",
+  "readTermiusKeychainWindows": "No se ha podido leer la clave de Termius del Administrador de credenciales de Windows. Vuelve a intentarlo.",
   "readTermiusNoKey": "La clave de Termius no está en el llavero. Abre Termius una vez en este equipo y vuelve a intentarlo.",
   "readTermiusNoSecretTool": "Falta el programa secret-tool, con el que se lee la clave de Termius del llavero. Instala libsecret-tools (Debian, Ubuntu) o libsecret (Fedora, Arch) y vuelve a intentarlo.",
   "readTermiusNotFound": "No hay datos de Termius en este equipo.",
@@ -3895,6 +3955,14 @@
       }
     }
   },
+  "reportAgentForwards": "{count, plural, =1{1 host reenvía el agente SSH: su servidor puede usar tus claves mientras estás conectado.} other{{count} hosts reenvían el agente SSH: sus servidores pueden usar tus claves mientras estás conectado.}} Se cambia en cada host, en «Avanzado».",
+  "@reportAgentForwards": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "reportCreated": "{count, plural, =1{1 host nuevo} other{{count} hosts nuevos}}",
   "@reportCreated": {
     "placeholders": {
@@ -3925,6 +3993,14 @@
       "count": {
         "type": "int"
       },
+      "program": {
+        "type": "String"
+      }
+    }
+  },
+  "reportTitleNoHosts": "Importado de {program}",
+  "@reportTitleNoHosts": {
+    "placeholders": {
       "program": {
         "type": "String"
       }
@@ -4588,12 +4664,15 @@
       }
     }
   },
+  "termType": "Tipo de terminal (TERM)",
   "termiusBrings": "Se trae",
   "termiusBringsHosts": "Hosts, también los de Telnet, y grupos anidados, con sus ajustes",
   "termiusBringsIdentities": "Identidades: usuario y clave",
   "termiusBringsSnippets": "Snippets, etiquetas y hosts conocidos",
   "termiusBringsTunnels": "Túneles y proxy",
   "termiusIntro": "Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero. Para leerlos, el sistema te va a pedir permiso: con «Permitir» basta para esta vez.",
+  "termiusIntroLinux": "Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero del sistema. Si el llavero está cerrado, te pedirá su contraseña; si está abierto, la entrega sin preguntar. OpenWard solo la lee si pulsas «Continuar».",
+  "termiusIntroWindows": "Termius guarda tus hosts cifrados en este equipo, con la clave en el Administrador de credenciales de Windows. Windows la entrega sin preguntar: OpenWard solo la lee si pulsas «Continuar».",
   "termiusLeaves": "No se trae",
   "termiusLeavesChains": "Cadenas de saltos (host chaining): añádelas a mano",
   "termiusLeavesKeys": "Claves privadas: se busca la misma en ~/.ssh, o se guarda allí si lo pides",
@@ -4944,7 +5023,7 @@
       }
     }
   },
-  "warnBrokenTunnel": "El túnel {tunnel} no tiene destino o puerto y no se ha traído.",
+  "warnBrokenTunnel": "El túnel {tunnel} no se ha traído: le falta el destino o el puerto, o no se ha podido leer entero.",
   "@warnBrokenTunnel": {
     "placeholders": {
       "tunnel": {
@@ -5120,7 +5199,7 @@
       }
     }
   },
-  "warnValue": "{host}: el valor «{value}» de {field} no es válido y no se ha traído.",
+  "warnValue": "{host}: no se ha traído {field}, porque «{value}» no es un valor válido.",
   "@warnValue": {
     "placeholders": {
       "host": {
@@ -5134,6 +5213,22 @@
       }
     }
   },
+  "warnFolderLeftOut": "La carpeta «{folder}» se ha dejado fuera: su nombre es muy largo o está dentro de demasiadas. Lo que tenía queda en la de encima.",
+  "@warnFolderLeftOut": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "valueAddress": "la dirección",
+  "valueDataBits": "el número de bits de datos",
+  "valueFlowControl": "el control de flujo",
+  "valueForwarding": "un reenvío de puertos",
+  "valueParity": "la paridad",
+  "valuePort": "el puerto",
+  "valueSpeed": "la velocidad",
+  "valueStopBits": "el número de bits de parada",
   "welcomeNoConfig": "No hemos encontrado hosts en ~/.ssh/config. Podrás añadirlos a mano en un momento.",
   "welcomeTitle": "Te damos la bienvenida a OpenWard",
   "whatsNew": "Qué hay de nuevo",

@@ -165,7 +165,7 @@ void main() {
       termiusKey: List.filled(32, 0x42),
       termiusConfirmed: true,
     );
-    final importPreview = app.previewProgram(data: termius.data!);
+    final importPreview = await app.previewProgram(data: termius.data!);
     final settings = File('${dir.path}/data/settings.json')
       ..writeAsStringSync(
         '{"language": "es", "welcomed": true, "seen_news": "$newsVersion"}',

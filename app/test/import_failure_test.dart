@@ -4,13 +4,18 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/errors.dart' show DetailsButton;
 import 'package:openward/hosts/editors.dart' show EditorFrame;
 import 'package:openward/import/programs.dart';
+import 'package:openward/import/termius_consent.dart';
+import 'package:openward/keys/keys.dart';
 import 'package:openward/l10n/l10n.dart';
+import 'package:openward/src/rust/api/keychain.dart';
 import 'package:openward/src/rust/api/programs.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/src/rust/api/vault.dart';
@@ -38,13 +43,16 @@ ProgramItem _item(String label, {String? unsupported}) => ProgramItem(
 );
 
 class _Core extends FakeOpenWard {
-  _Core({this.termius = false, this.failure});
+  _Core({this.termius = false, this.failure, this.previewFails});
 
   /// What is there is Termius's.
   final bool termius;
 
   /// Why it cannot be read, asked or not.
   final ReadFailure? failure;
+
+  /// What stops the preview of what was read.
+  final Exception? previewFails;
 
   final data = _Data();
 
@@ -54,6 +62,16 @@ class _Core extends FakeOpenWard {
 
   /// Each time it was read, and whether the user had said yes to Termius.
   final reads = <bool>[];
+
+  /// How many times the keys of ~/.ssh were asked for.
+  var keyReads = 0;
+  List<SshKey> keyList = const [];
+
+  @override
+  Future<List<SshKey>> keys() async {
+    keyReads++;
+    return keyList;
+  }
 
   @override
   Future<ProgramRead> readProgram({
@@ -76,23 +94,26 @@ class _Core extends FakeOpenWard {
   }
 
   @override
-  ProgramPreview previewProgram({required ProgramData data}) => ProgramPreview(
-    program: ProgramKind.putty,
-    items: [
-      _item('web-1'),
-      _item('web-2'),
-      _item('colores', unsupported: noAddress),
-    ],
-    identities: 0,
-    newIdentities: 0,
-    newTunnels: 0,
-    newSnippets: 0,
-    newKnownHosts: 0,
-    keys: const [],
-    warnings: const [],
-    passwords: 0,
-    passphrases: 0,
-  );
+  Future<ProgramPreview> previewProgram({required ProgramData data}) async {
+    if (previewFails case final why?) throw why;
+    return ProgramPreview(
+      program: ProgramKind.putty,
+      items: [
+        _item('web-1'),
+        _item('web-2'),
+        _item('colores', unsupported: noAddress),
+      ],
+      identities: 0,
+      newIdentities: 0,
+      newTunnels: 0,
+      newSnippets: 0,
+      newKnownHosts: 0,
+      keys: const [],
+      warnings: const [],
+      passwords: 0,
+      passphrases: 0,
+    );
+  }
 
   @override
   Future<ProgramReport> importProgramSelection({
@@ -117,32 +138,37 @@ const _refused = ProgramImportError(
   message: '«web-2»: a host needs a label and an address',
 );
 
-ProgramReport _report(int hosts) => ProgramReport(
-  hosts: hosts,
-  groups: 1,
-  identities: 0,
-  tunnels: 0,
-  snippets: 0,
-  knownHosts: 0,
-  skipped: 0,
-  savedKeys: const [],
-  exposedKeys: const [],
-  withoutKey: const [],
-  warnings: const [],
-);
+ProgramReport _report(int hosts, {List<String> savedKeys = const []}) =>
+    ProgramReport(
+      hosts: hosts,
+      groups: 1,
+      identities: 0,
+      tunnels: 0,
+      snippets: 0,
+      knownHosts: 0,
+      skipped: 0,
+      savedKeys: savedKeys,
+      exposedKeys: const [],
+      withoutKey: const [],
+      warnings: const [],
+    );
 
 void main() {
   final es = lookupAppLocalizations(const Locale('es'));
 
+  /// Of the last one opened.
+  late ProviderContainer container;
+
   Future<(_Core, Future<void>)> open(
     WidgetTester tester, [
     _Core? given,
+    ProgramKind? program,
   ]) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final core = given ?? _Core();
-    final container = fakeContainer(core);
+    container = fakeContainer(core);
     late BuildContext root;
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -163,7 +189,12 @@ void main() {
         ),
       ),
     );
-    final done = importFromProgram(root, container, path: '/tmp/putty.reg');
+    final done = importFromProgram(
+      root,
+      container,
+      path: '/tmp/putty.reg',
+      program: program,
+    );
     await tester.pumpAndSettle();
     return (core, done);
   }
@@ -207,6 +238,36 @@ void main() {
     await tester.pumpAndSettle();
     await done;
     expect((core.reads.length, core.data.disposed), (1, 1));
+  });
+
+  testWidgets('while it comes in the button says so', (tester) async {
+    final (core, done) = await open(tester);
+    Finder button(String label) => find.widgetWithText(FilledButton, label);
+    await tester.tap(button(es.importN(2)));
+    await tester.pump();
+    expect(button(es.importN(2)), findsNothing);
+    expect(tester.widget<FilledButton>(button(es.importingNow)).enabled, false);
+    expect(
+      find.descendant(
+        of: button(es.importingNow),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    // Nor do the keys start it twice.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.pump();
+    expect(core.choices, hasLength(1));
+
+    core.answers.last.completeError(_refused);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(button(es.importN(2))).enabled, true);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.tap(find.text(es.cancel));
+    await tester.pumpAndSettle();
+    await done;
   });
 
   /// Cancelled with the import on its way: that cannot be undone, so what
@@ -262,6 +323,143 @@ void main() {
     await tester.pumpAndSettle();
     await done;
     expect(core.data.disposed, 1);
+  });
+
+  testWidgets('from its button, Termius\'s data is asked about once', (
+    tester,
+  ) async {
+    final (core, done) = await open(
+      tester,
+      _Core(termius: true),
+      ProgramKind.termius,
+    );
+    expect(core.reads, isEmpty, reason: 'nothing before the answer');
+    await tester.tap(find.text(es.continueLabel));
+    await tester.pumpAndSettle();
+    expect(core.reads, [true]);
+    expect(find.byType(EditorFrame), findsOneWidget);
+    await tester.tap(find.text(es.cancel));
+    await tester.pumpAndSettle();
+    await done;
+  });
+
+  /// Only macOS asks the user before it gives another program's key: on
+  /// Windows and Linux this question is the only one, and says so.
+  testWidgets(
+    'what the system will do is what this system does',
+    (tester) async {
+      final (_, done) = await open(tester, _Core(termius: true));
+      final (introduction, locked) = switch (defaultTargetPlatform) {
+        TargetPlatform.windows => (
+          es.termiusIntroWindows,
+          es.readTermiusKeychainWindows,
+        ),
+        TargetPlatform.linux => (
+          es.termiusIntroLinux,
+          es.readTermiusKeychainOther,
+        ),
+        _ => (es.termiusIntro, es.readTermiusKeychain),
+      };
+      expect(find.text(introduction), findsOneWidget);
+      const refused = ReadFailure(
+        kind: ReadFailureKind.termiusKeychain,
+        program: ProgramKind.termius,
+        message: '',
+      );
+      expect(readFailureText(es, refused), locked);
+      await tester.tap(find.text(es.cancel));
+      await tester.pumpAndSettle();
+      await done;
+      final promises = defaultTargetPlatform == TargetPlatform.macOS;
+      for (final (l, allow, on) in [
+        (es, 'Permitir', 'pulsas «Continuar»'),
+        (
+          lookupAppLocalizations(const Locale('en')),
+          'Allow',
+          'choose “Continue”',
+        ),
+      ]) {
+        final said = '${termiusIntroduction(l)} ${readFailureText(l, refused)}';
+        expect(said.contains(allow), promises);
+        expect(said.contains(on), !promises);
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
+
+  testWidgets('a preview that fails is told, and what was read goes', (
+    tester,
+  ) async {
+    final core = _Core(
+      previewFails: const VaultError(
+        kind: VaultErrorKind.locked,
+        message: 'locked',
+      ),
+    );
+    final (_, done) = await open(tester, core);
+    await done;
+    expect(find.byType(EditorFrame), findsNothing);
+    expect(core.data.disposed, 1);
+  });
+
+  /// The core puts them in ~/.ssh after the vault has told of its change.
+  testWidgets('keys saved to ~/.ssh are listed at once', (tester) async {
+    final (core, done) = await open(tester);
+    final keys = container.listen(keysProvider, (_, _) {});
+    addTearDown(keys.close);
+    await tester.pumpAndSettle();
+    expect(core.keyReads, 1);
+    frame(tester).onSave();
+    await tester.pump();
+    core.answers.last.complete(
+      _report(2, savedKeys: const ['~/.ssh/putty-web']),
+    );
+    await tester.pumpAndSettle();
+    expect(core.keyReads, 2);
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    await done;
+  });
+
+  /// Brought alone it changes what was here and had no key: the report says
+  /// whose it is now.
+  testWidgets('a key saved says who uses it now', (tester) async {
+    SshKey key(String name, List<String> usedBy) => SshKey(
+      path: '~/.ssh/$name',
+      name: name,
+      encrypted: true,
+      securityKey: false,
+      hasPublic: true,
+      certificate: false,
+      usedBy: usedBy,
+      damaged: false,
+    );
+    final (core, done) = await open(tester);
+    core.keyList = [
+      key('mine', const ['db']),
+      key('putty-ops', const []),
+      key('putty-web', const ['bastion', 'deploy', 'web-9']),
+    ];
+    frame(tester).onSave();
+    await tester.pump();
+    core.answers.last.complete(
+      _report(0, savedKeys: const ['~/.ssh/putty-ops', '~/.ssh/putty-web']),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(es.madeKey('~/.ssh/putty-ops')), findsOneWidget);
+    expect(find.text(es.madeKey('~/.ssh/putty-web')), findsOneWidget);
+    expect(find.byIcon(Icons.link), findsOneWidget);
+    expect(
+      find.text(es.madeKeyUsers(3, es.namesAndMore('bastion, deploy', 1))),
+      findsOneWidget,
+    );
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    await done;
   });
 
   /// Telnet hosts come; what it says does not come must not name them.

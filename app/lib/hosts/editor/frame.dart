@@ -12,6 +12,7 @@ import '../../src/rust/api/vault.dart';
 import '../../ui/confirm.dart';
 import '../../ui/environment.dart';
 import '../../ui/keep_focus.dart';
+import '../../ui/list_focus.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';
 
@@ -26,15 +27,17 @@ class EditorFrame extends StatefulWidget {
     required this.subtitle,
     required this.error,
     required this.onSave,
-    required this.children,
+    this.children = const [],
+    this.slivers,
     this.onSaveAndConnect,
     this.saveAndConnectLabel,
     this.onDelete,
     this.saveLabel,
     this.saveEnabled = true,
+    this.working = false,
     this.snapshot,
     this.errorCause,
-  });
+  }) : assert(slivers == null || identical(children, const <Widget>[]));
 
   final String title;
   final String? subtitle;
@@ -45,11 +48,21 @@ class EditorFrame extends StatefulWidget {
   /// The second way to save; "save and connect" by default.
   final String? saveAndConnectLabel;
   final VoidCallback? onDelete;
+
+  /// The form, all of it built at once.
   final List<Widget> children;
+
+  /// Instead of [children], for lists of any length: what is not in view is
+  /// not built.
+  final List<Widget>? slivers;
 
   /// The main button's text; "Save" by default.
   final String? saveLabel;
   final bool saveEnabled;
+
+  /// What saving started is still going: the button says so with
+  /// [saveLabel], and cannot start it again. Leaving is always possible.
+  final bool working;
 
   /// What the form says now. Closing without saving after it changed asks
   /// first: Esc, Cancel, the close button or a click outside the panel.
@@ -67,14 +80,23 @@ class _EditorFrameState extends State<EditorFrame> {
   /// The form as it opened.
   String? _opened;
 
+  /// The keyboard with [EditorFrame.slivers].
+  final _keyboard = ListFocus();
+
   @override
   void initState() {
     super.initState();
     _opened = widget.snapshot?.call();
   }
 
+  @override
+  void dispose() {
+    _keyboard.dispose();
+    super.dispose();
+  }
+
   void save() {
-    if (widget.saveEnabled) widget.onSave();
+    if (widget.saveEnabled && !widget.working) widget.onSave();
   }
 
   /// Closes without saving: at once if nothing changed, else if the user
@@ -110,9 +132,18 @@ class _EditorFrameState extends State<EditorFrame> {
       :saveAndConnectLabel,
       :onDelete,
       :children,
+      :slivers,
       :saveLabel,
       :saveEnabled,
+      :working,
     ) = widget;
+    const padding = EdgeInsets.fromLTRB(
+      OwSpace.s12,
+      OwSpace.s8,
+      OwSpace.s8,
+      OwSpace.s8,
+    );
+    final saveText = Text(saveLabel ?? l.save);
     // Every way out but saving comes here (a click outside the panel
     // too): saving pops the route itself.
     return PopScope<bool>(
@@ -133,6 +164,7 @@ class _EditorFrameState extends State<EditorFrame> {
             const SingleActivator(LogicalKeyboardKey.escape): _leave,
           },
           child: FocusTraversalGroup(
+            policy: slivers == null ? null : _keyboard.policy,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -184,18 +216,25 @@ class _EditorFrameState extends State<EditorFrame> {
                   ),
                 ),
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      OwSpace.s12,
-                      OwSpace.s8,
-                      OwSpace.s8,
-                      OwSpace.s8,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
-                    ),
-                  ),
+                  child: slivers == null
+                      ? SingleChildScrollView(
+                          padding: padding,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: children,
+                          ),
+                        )
+                      // A group of its own: the rows ready below what is in
+                      // view are where the buttons are, and Tab would go
+                      // from ones to others.
+                      : _keyboard.list(
+                          slivers: [
+                            SliverPadding(
+                              padding: padding,
+                              sliver: SliverMainAxisGroup(slivers: slivers),
+                            ),
+                          ],
+                        ),
                 ),
                 if (error != null)
                   Padding(
@@ -255,8 +294,22 @@ class _EditorFrameState extends State<EditorFrame> {
                       OutlinedButton(onPressed: _leave, child: Text(l.cancel)),
                       const SizedBox(width: 8),
                       FilledButton(
-                        onPressed: saveEnabled ? onSave : null,
-                        child: Text(saveLabel ?? l.save),
+                        onPressed: saveEnabled && !working ? onSave : null,
+                        child: working
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox.square(
+                                    dimension: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Semantics(liveRegion: true, child: saveText),
+                                ],
+                              )
+                            : saveText,
                       ),
                     ],
                   ),

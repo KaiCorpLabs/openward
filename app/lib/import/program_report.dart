@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../identities/identities.dart' show namesText;
 import '../l10n/l10n.dart';
 import '../src/rust/api/programs.dart';
 import '../ui/tokens.dart';
@@ -10,16 +11,22 @@ import '../ui/widgets.dart';
 import 'programs.dart';
 
 /// What came in, and what to look at: keys that did not, hosts that
-/// cannot come, settings left out.
+/// cannot come, settings left out. `keyUsers`: who uses each key saved, by
+/// its path, if that is known.
 Future<void> showProgramReport(
   BuildContext context,
   ProgramPreview preview,
   ProgramReport report,
-  String groupName,
-) => showDialog<void>(
+  String groupName, {
+  Map<String, List<String>> keyUsers = const {},
+}) => showDialog<void>(
   context: context,
-  builder: (context) =>
-      _Report(preview: preview, report: report, groupName: groupName),
+  builder: (context) => _Report(
+    preview: preview,
+    report: report,
+    groupName: groupName,
+    keyUsers: keyUsers,
+  ),
 );
 
 /// The things to look at, as lines.
@@ -43,13 +50,16 @@ class _Report extends StatelessWidget {
     required this.preview,
     required this.report,
     required this.groupName,
+    required this.keyUsers,
   });
 
   final ProgramPreview preview;
   final ProgramReport report;
   final String groupName;
+  final Map<String, List<String>> keyUsers;
 
-  List<(IconData, String)> _lines(AppLocalizations l) {
+  /// What came in besides the hosts, which the title counts.
+  List<(IconData, String)> _came(AppLocalizations l) {
     final r = report;
     return [
       if (r.completed > 0) (Icons.dns_outlined, l.madeCompleted(r.completed)),
@@ -60,10 +70,19 @@ class _Report extends StatelessWidget {
       if (r.snippets > 0) (Icons.terminal, l.madeSnippets(r.snippets)),
       if (r.knownHosts > 0)
         (Icons.verified_user_outlined, l.madeKnownHosts(r.knownHosts)),
-      for (final path in r.savedKeys) (Icons.key_outlined, l.madeKey(path)),
-      if (r.skipped > 0) (Icons.history, l.madeSkipped(r.skipped)),
+      for (final path in r.savedKeys) ...[
+        (Icons.key_outlined, l.madeKey(path)),
+        // A key saved alone changes what was here before: it says whose.
+        if (keyUsers[path] case final who? when who.isNotEmpty)
+          (Icons.link, l.madeKeyUsers(who.length, namesText(l, who))),
+      ],
     ];
   }
+
+  List<(IconData, String)> _lines(AppLocalizations l) => [
+    ..._came(l),
+    if (report.skipped > 0) (Icons.history, l.madeSkipped(report.skipped)),
+  ];
 
   String _text(AppLocalizations l) {
     final checks = reportChecks(l, preview, report);
@@ -78,8 +97,14 @@ class _Report extends StatelessWidget {
     ].join('\n');
   }
 
-  String _title(AppLocalizations l) =>
-      l.reportTitle(report.hosts, programName(preview.program));
+  /// Without hosts there may still be something new: a tunnel of one that
+  /// was here, or what another lacked.
+  String _title(AppLocalizations l) {
+    final program = programName(preview.program);
+    return report.hosts == 0 && _came(l).isNotEmpty
+        ? l.reportTitleNoHosts(program)
+        : l.reportTitle(report.hosts, program);
+  }
 
   @override
   Widget build(BuildContext context) {

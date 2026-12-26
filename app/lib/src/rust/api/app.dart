@@ -457,8 +457,10 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// the kit text. Derived keys and account/device secrets never cross FFI.
   Future<Uint8List> preparedRecoveryQr();
 
-  /// What importing it would bring, and what is there already.
-  ProgramPreview previewProgram({required ProgramData data});
+  /// What importing it would bring, and what is there already. Off the
+  /// UI thread: an inventory may have thousands of hosts, and each is
+  /// looked for in the vault.
+  Future<ProgramPreview> previewProgram({required ProgramData data});
 
   /// What importing `~/.ssh/config` (or `file`) would bring, in the
   /// file's order. An empty list: no file, or no hosts in it.
@@ -489,8 +491,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Reads a file or folder of another program, recognizing whose it
   /// is. Termius's data only if the user has said so: if not, it fails
   /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
-  /// Then the system asks them, to let OpenWard use Termius's key from
-  /// the keychain.
+  /// Then Termius's key comes from the keychain, which only on macOS asks
+  /// them too: Windows and an open Linux keyring just give it.
   Future<ProgramRead> readProgram({
     required String path,
     required bool termiusConfirmed,

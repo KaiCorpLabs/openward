@@ -173,7 +173,7 @@ abstract class AppLocalizations {
   /// No description provided for @advancedList.
   ///
   /// In es, this message translates to:
-  /// **'proxy, claves del host, sesión persistente, Mosh, terminal, snippet al conectar, comprobación y agente'**
+  /// **'proxy, claves del host, sesión persistente, Mosh, terminal, variables, snippet al conectar, comprobación, agente y su reenvío'**
   String get advancedList;
 
   /// No description provided for @advancedListSerial.
@@ -199,6 +199,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Agente SSH'**
   String get agent;
+
+  /// No description provided for @agentForward.
+  ///
+  /// In es, this message translates to:
+  /// **'Reenviar el agente'**
+  String get agentForward;
+
+  /// No description provided for @agentForwardInfo.
+  ///
+  /// In es, this message translates to:
+  /// **'Sí: este servidor puede usar tus claves mientras dure la conexión'**
+  String get agentForwardInfo;
+
+  /// No description provided for @agentForwardNote.
+  ///
+  /// In es, this message translates to:
+  /// **'Mientras dure la conexión, ese servidor y quien lo administre pueden usar las claves de tu agente. Actívalo solo si confías en él.'**
+  String get agentForwardNote;
 
   /// No description provided for @agentNone.
   ///
@@ -655,6 +673,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'certificado caducado'**
   String get certificateExpired;
+
+  /// No description provided for @certificateFiles.
+  ///
+  /// In es, this message translates to:
+  /// **'Certificados'**
+  String get certificateFiles;
+
+  /// No description provided for @certificateFilesHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Una ruta por línea. Vacío: ninguno. El que está junto a la clave (-cert.pub) se usa sin añadirlo.'**
+  String get certificateFilesHelp;
+
+  /// No description provided for @certificateFilesNone.
+  ///
+  /// In es, this message translates to:
+  /// **'Ninguno'**
+  String get certificateFilesNone;
 
   /// No description provided for @certificateTitle.
   ///
@@ -2078,6 +2114,36 @@ abstract class AppLocalizations {
   /// **'Usar'**
   String get envUse;
 
+  /// No description provided for @envVars.
+  ///
+  /// In es, this message translates to:
+  /// **'Variables'**
+  String get envVars;
+
+  /// No description provided for @envVarsHelp.
+  ///
+  /// In es, this message translates to:
+  /// **'Una por línea: NOMBRE=valor. Vacío: ninguna. El servidor solo acepta las que permite su AcceptEnv.'**
+  String get envVarsHelp;
+
+  /// No description provided for @envVarsInvalid.
+  ///
+  /// In es, this message translates to:
+  /// **'Cada variable va en su línea, como NOMBRE=valor.'**
+  String get envVarsInvalid;
+
+  /// No description provided for @envVarSpills.
+  ///
+  /// In es, this message translates to:
+  /// **'«{name}» ocupa varias líneas y escrita aquí se partiría en varias variables. Quítala entera o deja las variables como estaban.'**
+  String envVarSpills(String name);
+
+  /// No description provided for @envVarsNone.
+  ///
+  /// In es, this message translates to:
+  /// **'Ninguna'**
+  String get envVarsNone;
+
   /// No description provided for @environment.
   ///
   /// In es, this message translates to:
@@ -3368,6 +3434,12 @@ abstract class AppLocalizations {
   /// **'Trae tus hosts de otro programa. Solo se leen: el original no cambia.'**
   String get importIntro;
 
+  /// No description provided for @lookingForPrograms.
+  ///
+  /// In es, this message translates to:
+  /// **'Buscando programas en este equipo…'**
+  String get lookingForPrograms;
+
   /// No description provided for @importKeepsFile.
   ///
   /// In es, this message translates to:
@@ -3445,6 +3517,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Importar ~/.ssh/config'**
   String get importTitle;
+
+  /// No description provided for @importingNow.
+  ///
+  /// In es, this message translates to:
+  /// **'Importando…'**
+  String get importingNow;
 
   /// No description provided for @inDark.
   ///
@@ -3757,6 +3835,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'salta por {hosts}'**
   String jumpsVia(String hosts);
+
+  /// No description provided for @forwardsAgent.
+  ///
+  /// In es, this message translates to:
+  /// **'reenvía el agente'**
+  String get forwardsAgent;
 
   /// No description provided for @keepaliveEvery.
   ///
@@ -5096,6 +5180,12 @@ abstract class AppLocalizations {
   /// **'Clave guardada en {path}'**
   String madeKey(String path);
 
+  /// No description provided for @madeKeyUsers.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Ahora la usa {names}} other{Ahora la usan {names}}}'**
+  String madeKeyUsers(int count, String names);
+
   /// No description provided for @madeKnownHosts.
   ///
   /// In es, this message translates to:
@@ -5105,7 +5195,7 @@ abstract class AppLocalizations {
   /// No description provided for @madeSkipped.
   ///
   /// In es, this message translates to:
-  /// **'{count, plural, =1{1 host ya estaba de antes y se ha dejado como estaba} other{{count} hosts ya estaban de antes y se han dejado como estaban}}'**
+  /// **'{count, plural, =1{1 host ya estaba de antes y conserva tus cambios} other{{count} hosts ya estaban de antes y conservan tus cambios}}'**
   String madeSkipped(int count);
 
   /// No description provided for @madeSnippets.
@@ -6956,6 +7046,18 @@ abstract class AppLocalizations {
   /// **'{protocol}: aún no se puede usar'**
   String previewCannotImport(String protocol);
 
+  /// No description provided for @previewChanges.
+  ///
+  /// In es, this message translates to:
+  /// **'Qué cambia al traerlo'**
+  String get previewChanges;
+
+  /// No description provided for @previewChangeOff.
+  ///
+  /// In es, this message translates to:
+  /// **'No afecta a lo marcado: {warning}'**
+  String previewChangeOff(String warning);
+
   /// No description provided for @previewCompletes.
   ///
   /// In es, this message translates to:
@@ -7022,6 +7124,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{No está en ~/.ssh.} =1{No está en ~/.ssh. Sin ella, quien la usa se queda sin clave.} other{No está en ~/.ssh. Sin ella, los {count} que la usan se quedan sin clave.}}'**
   String previewKeyMissing(int count);
 
+  /// No description provided for @previewKeyReaches.
+  ///
+  /// In es, this message translates to:
+  /// **'Si algo de lo que ya trajiste la usaba y se quedó sin ella, también la usará, salvo que le hayas puesto otra clave o una identidad, a él o a su grupo.'**
+  String get previewKeyReaches;
+
   /// No description provided for @previewKeys.
   ///
   /// In es, this message translates to:
@@ -7052,6 +7160,12 @@ abstract class AppLocalizations {
   /// **'Guardarla en {path}'**
   String previewSaveKey(String path);
 
+  /// No description provided for @previewShowAll.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver los {count}'**
+  String previewShowAll(int count);
+
   /// No description provided for @previewKeyUnencrypted.
   ///
   /// In es, this message translates to:
@@ -7081,6 +7195,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{1 túnel} other{{count} túneles}}'**
   String previewTunnels(int count);
+
+  /// No description provided for @previewWarnings.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 aviso} other{{count} avisos}}'**
+  String previewWarnings(int count);
 
   /// No description provided for @privateKey.
   ///
@@ -7327,6 +7447,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'El sistema no dejó usar la clave de Termius del llavero. Vuelve a intentarlo y elige «Permitir».'**
   String get readTermiusKeychain;
+
+  /// No description provided for @readTermiusKeychainOther.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido leer la clave de Termius del llavero del sistema. Comprueba que está abierto y vuelve a intentarlo.'**
+  String get readTermiusKeychainOther;
+
+  /// No description provided for @readTermiusKeychainWindows.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido leer la clave de Termius del Administrador de credenciales de Windows. Vuelve a intentarlo.'**
+  String get readTermiusKeychainWindows;
 
   /// No description provided for @readTermiusNoKey.
   ///
@@ -7646,6 +7778,12 @@ abstract class AppLocalizations {
     int snippets,
   );
 
+  /// No description provided for @reportAgentForwards.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 host reenvía el agente SSH: su servidor puede usar tus claves mientras estás conectado.} other{{count} hosts reenvían el agente SSH: sus servidores pueden usar tus claves mientras estás conectado.}} Se cambia en cada host, en «Avanzado».'**
+  String reportAgentForwards(int count);
+
   /// No description provided for @reportCreated.
   ///
   /// In es, this message translates to:
@@ -7711,6 +7849,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =0{Nada nuevo de {program}} =1{1 host importado de {program}} other{{count} hosts importados de {program}}}'**
   String reportTitle(int count, String program);
+
+  /// No description provided for @reportTitleNoHosts.
+  ///
+  /// In es, this message translates to:
+  /// **'Importado de {program}'**
+  String reportTitleNoHosts(String program);
 
   /// No description provided for @reportTunnels.
   ///
@@ -9422,6 +9566,12 @@ abstract class AppLocalizations {
   /// **'{key}F busca en el terminal y su historial. {key}+ y {key}− cambian el tamaño de la letra de la pestaña, y {key}0 lo devuelve. Con {key} pulsado, un clic abre un enlace.'**
   String terminalShortcuts(String key);
 
+  /// No description provided for @termType.
+  ///
+  /// In es, this message translates to:
+  /// **'Tipo de terminal (TERM)'**
+  String get termType;
+
   /// No description provided for @termiusBrings.
   ///
   /// In es, this message translates to:
@@ -9457,6 +9607,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero. Para leerlos, el sistema te va a pedir permiso: con «Permitir» basta para esta vez.'**
   String get termiusIntro;
+
+  /// No description provided for @termiusIntroLinux.
+  ///
+  /// In es, this message translates to:
+  /// **'Termius guarda tus hosts cifrados en este equipo, con la clave en el llavero del sistema. Si el llavero está cerrado, te pedirá su contraseña; si está abierto, la entrega sin preguntar. OpenWard solo la lee si pulsas «Continuar».'**
+  String get termiusIntroLinux;
+
+  /// No description provided for @termiusIntroWindows.
+  ///
+  /// In es, this message translates to:
+  /// **'Termius guarda tus hosts cifrados en este equipo, con la clave en el Administrador de credenciales de Windows. Windows la entrega sin preguntar: OpenWard solo la lee si pulsas «Continuar».'**
+  String get termiusIntroWindows;
 
   /// No description provided for @termiusLeaves.
   ///
@@ -10115,7 +10277,7 @@ abstract class AppLocalizations {
   /// No description provided for @warnBrokenTunnel.
   ///
   /// In es, this message translates to:
-  /// **'El túnel {tunnel} no tiene destino o puerto y no se ha traído.'**
+  /// **'El túnel {tunnel} no se ha traído: le falta el destino o el puerto, o no se ha podido leer entero.'**
   String warnBrokenTunnel(String tunnel);
 
   /// No description provided for @warnDenied.
@@ -10241,8 +10403,62 @@ abstract class AppLocalizations {
   /// No description provided for @warnValue.
   ///
   /// In es, this message translates to:
-  /// **'{host}: el valor «{value}» de {field} no es válido y no se ha traído.'**
+  /// **'{host}: no se ha traído {field}, porque «{value}» no es un valor válido.'**
   String warnValue(String host, String field, String value);
+
+  /// No description provided for @warnFolderLeftOut.
+  ///
+  /// In es, this message translates to:
+  /// **'La carpeta «{folder}» se ha dejado fuera: su nombre es muy largo o está dentro de demasiadas. Lo que tenía queda en la de encima.'**
+  String warnFolderLeftOut(String folder);
+
+  /// No description provided for @valueAddress.
+  ///
+  /// In es, this message translates to:
+  /// **'la dirección'**
+  String get valueAddress;
+
+  /// No description provided for @valueDataBits.
+  ///
+  /// In es, this message translates to:
+  /// **'el número de bits de datos'**
+  String get valueDataBits;
+
+  /// No description provided for @valueFlowControl.
+  ///
+  /// In es, this message translates to:
+  /// **'el control de flujo'**
+  String get valueFlowControl;
+
+  /// No description provided for @valueForwarding.
+  ///
+  /// In es, this message translates to:
+  /// **'un reenvío de puertos'**
+  String get valueForwarding;
+
+  /// No description provided for @valueParity.
+  ///
+  /// In es, this message translates to:
+  /// **'la paridad'**
+  String get valueParity;
+
+  /// No description provided for @valuePort.
+  ///
+  /// In es, this message translates to:
+  /// **'el puerto'**
+  String get valuePort;
+
+  /// No description provided for @valueSpeed.
+  ///
+  /// In es, this message translates to:
+  /// **'la velocidad'**
+  String get valueSpeed;
+
+  /// No description provided for @valueStopBits.
+  ///
+  /// In es, this message translates to:
+  /// **'el número de bits de parada'**
+  String get valueStopBits;
 
   /// No description provided for @welcomeNoConfig.
   ///

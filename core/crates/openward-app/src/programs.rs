@@ -482,14 +482,45 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
         .collect();
     // The tunnels each host that can come would bring.
     let mut tunnels: HashMap<&str, usize> = HashMap::new();
+    // Of what is warned about: the rest need not be looked at again.
+    let warned: HashSet<&str> = b
+        .warnings
+        .iter()
+        .filter_map(|w| w.item.as_deref())
+        .collect();
+    let mut warned_tunnels = HashSet::new();
     for t in &b.tunnels {
         if let Some(h) = by_id.get(t.host.as_str())
             && h.unsupported.is_none()
             && !have.tunnel(h, t)
         {
             *tunnels.entry(&h.id).or_default() += 1;
+            if warned.contains(h.id.as_str()) {
+                warned_tunnels.insert((h.id.as_str(), t.name(&h.label)));
+            }
         }
     }
+    // What is here already was warned about when it came. Not so a tunnel
+    // left out: it may be newer than its host, which still lacks it.
+    let can_come = Comes {
+        hosts: b
+            .hosts
+            .iter()
+            .filter(|h| warned.contains(h.id.as_str()))
+            .filter(|h| have.host(h).is_none() || have.completes(h).is_some())
+            .map(|h| h.id.as_str())
+            .collect(),
+        groups: b
+            .groups
+            .iter()
+            .filter(|g| {
+                have.group(&g.id)
+                    .is_none_or(|id| have.fills(id, g.incomplete))
+            })
+            .map(|g| g.id.as_str())
+            .collect(),
+        tunnels: warned_tunnels,
+    };
     let mut items = Vec::new();
     // Groups first, parents before children, then hosts.
     for g in ordered_groups(&b.groups) {
@@ -583,7 +614,12 @@ pub fn preview(vault: &Vault, read: &Read) -> Preview {
         new_known_hosts: known_hosts.len(),
         known_hosts,
         keys: read.keys.clone(),
-        warnings: b.warnings.clone(),
+        warnings: b
+            .warnings
+            .iter()
+            .filter(|w| can_come.concerns(w) || w.kind == WarningKind::BrokenTunnel)
+            .cloned()
+            .collect(),
         passwords: b.passwords,
         passphrases: b.passphrases,
     }
@@ -1550,7 +1586,7 @@ fn whole(was: &Option<Imported>) -> Option<Imported> {
     Some(i)
 }
 
-/// What an import brings now, by the program's ids.
+/// What an import brings now, or could bring, by the program's ids.
 struct Comes<'a> {
     hosts: BTreeSet<&'a str>,
     groups: BTreeSet<&'a str>,
@@ -1559,8 +1595,8 @@ struct Comes<'a> {
 }
 
 impl Comes<'_> {
-    /// Whether a warning is worth saying once the import is done: about
-    /// the whole file, or about something that comes now.
+    /// Whether a warning is worth saying: about the whole file, or about
+    /// something that comes now.
     fn concerns(&self, w: &Warning) -> bool {
         let Some(id) = w.item.as_deref() else {
             return true;
@@ -1770,6 +1806,8 @@ impl Aside {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+
     use super::*;
     use openward_import::bundle::{StoredKey, Tunnel};
     use openward_import::detect::{self, TermiusKey};
@@ -2872,6 +2910,47 @@ mod tests {
         assert_eq!(report.warnings[2..], [open("Redis")]);
     }
 
+    /// Before importing again, what is here already is not warned about as
+    /// if it were to change now.
+    #[test]
+    fn the_preview_warns_of_what_can_come_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let mut b = bundle();
+        b.warnings = vec![
+            Warning::about("h1", "bastion", WarningKind::Mosh),
+            Warning::about("h2", "web", WarningKind::StartupCommand),
+            Warning::about("g1", "Producción", WarningKind::AgentForward),
+            Warning::general(WarningKind::Shared { count: 2 }),
+        ];
+        let first = read(Program::Termius, b.clone(), &local);
+        let mut vault = Vault::open_in_memory().unwrap();
+        assert_eq!(preview(&vault, &first).warnings, b.warnings);
+
+        apply(&mut vault, &local, &first, &only("h1")).unwrap();
+        assert_eq!(preview(&vault, &first).warnings, b.warnings[1..]);
+        apply(&mut vault, &local, &first, &only("h2")).unwrap();
+        assert_eq!(preview(&vault, &first).warnings, b.warnings[3..]);
+
+        // A tunnel web did not have: of its two, only that one is said.
+        b.tunnels.push(Tunnel {
+            label: "Redis".into(),
+            listen_port: 6379,
+            ..b.tunnels[0].clone()
+        });
+        let open =
+            |name: &str| Warning::about("h2", name, WarningKind::OpenTunnel("0.0.0.0".into()));
+        b.warnings.extend([open("Postgres"), open("Redis")]);
+        let again = preview(&vault, &read(Program::Termius, b.clone(), &local));
+        assert_eq!(again.warnings, [b.warnings[3].clone(), open("Redis")]);
+
+        // And one that cannot come, however long its host has been here.
+        let broken = Warning::about("h2", "Mongo", WarningKind::BrokenTunnel);
+        b.warnings = vec![broken.clone()];
+        let again = preview(&vault, &read(Program::Termius, b, &local));
+        assert_eq!(again.warnings, [broken]);
+    }
+
     #[test]
     fn a_key_not_found_and_not_saved_is_reported() {
         let dir = tempfile::tempdir().unwrap();
@@ -3676,6 +3755,67 @@ mod tests {
             let top = r.group.unwrap();
             let parent = group(&vault, "Producción").1.parent;
             assert_eq!(parent, Some(if inside { top } else { company }));
+        }
+    }
+
+    /// How long it takes is said, past the capture, and not required: it
+    /// depends on who runs it.
+    #[test]
+    fn a_big_inventory_is_previewed_and_imported() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        for size in [2_000, 5_000] {
+            let numbers = 0..size;
+            let b = Bundle {
+                groups: (0..100)
+                    .map(|g| bundle::Group {
+                        id: format!("g{g}"),
+                        name: format!("Sede {g}"),
+                        ..Default::default()
+                    })
+                    .collect(),
+                hosts: numbers
+                    .clone()
+                    .map(|n| bundle::Host {
+                        id: format!("id:{n}|local:{n}"),
+                        label: format!("web-{n}"),
+                        address: format!("web-{n}.example.com"),
+                        group: Some(format!("g{}", n % 100)),
+                        ..Default::default()
+                    })
+                    .collect(),
+                tunnels: numbers
+                    .map(|n| Tunnel {
+                        host: format!("id:{n}|local:{n}"),
+                        label: format!("SOCKS {n}"),
+                        kind: ForwardKind::Dynamic,
+                        listen_address: None,
+                        listen_port: 1080,
+                        dest_host: None,
+                        dest_port: None,
+                        autostart: false,
+                    })
+                    .collect(),
+                ..Default::default()
+            };
+            let read = read(Program::Termius, b, &local);
+            let mut vault = Vault::open_in_memory().unwrap();
+            let clock = std::time::Instant::now();
+            let first = preview(&vault, &read);
+            let previewed = clock.elapsed();
+            assert_eq!(first.new_tunnels, size);
+            let report = apply(&mut vault, &local, &read, &all(&read)).unwrap();
+            let applied = clock.elapsed() - previewed;
+            assert_eq!((report.hosts, report.tunnels), (size, size));
+            let clock = std::time::Instant::now();
+            let again = preview(&vault, &read);
+            let known = clock.elapsed();
+            assert_eq!(again.new_tunnels, 0);
+            assert!(again.items.iter().all(|i| i.existing));
+            let _ = writeln!(
+                io::stderr(),
+                "{size} hosts: preview {previewed:?}, import {applied:?}, preview again {known:?}"
+            );
         }
     }
 

@@ -594,7 +594,7 @@ abstract class RustLibApi extends BaseApi {
     required OpenWard that,
   });
 
-  ProgramPreview crateApiAppOpenWardPreviewProgram({
+  Future<ProgramPreview> crateApiAppOpenWardPreviewProgram({
     required OpenWard that,
     required ProgramData data,
   });
@@ -5179,13 +5179,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  ProgramPreview crateApiAppOpenWardPreviewProgram({
+  Future<ProgramPreview> crateApiAppOpenWardPreviewProgram({
     required OpenWard that,
     required ProgramData data,
   }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
             that,
@@ -5195,11 +5195,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             data,
             serializer,
           );
-          return pdeCallFfi(
+          pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
             funcId: 109,
-          )!;
+            port: port_,
+          );
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_program_preview,
@@ -11022,23 +11023,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ConnectedView dco_decode_connected_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return ConnectedView(
       user: dco_decode_opt_String(arr[0]),
       protocol: dco_decode_protocol_kind(arr[1]),
       mosh: dco_decode_bool(arr[2]),
-      host: dco_decode_String(arr[3]),
-      port: dco_decode_u_16(arr[4]),
-      kex: dco_decode_String(arr[5]),
-      postQuantum: dco_decode_bool(arr[6]),
-      cipher: dco_decode_String(arr[7]),
-      hostKeyAlgorithm: dco_decode_String(arr[8]),
-      fingerprint: dco_decode_String(arr[9]),
-      trust: dco_decode_trust_kind(arr[10]),
-      ca: dco_decode_String(arr[11]),
-      hops: dco_decode_u_32(arr[12]),
-      connectMs: dco_decode_f_64(arr[13]),
+      agentForward: dco_decode_bool(arr[3]),
+      host: dco_decode_String(arr[4]),
+      port: dco_decode_u_16(arr[5]),
+      kex: dco_decode_String(arr[6]),
+      postQuantum: dco_decode_bool(arr[7]),
+      cipher: dco_decode_String(arr[8]),
+      hostKeyAlgorithm: dco_decode_String(arr[9]),
+      fingerprint: dco_decode_String(arr[10]),
+      trust: dco_decode_trust_kind(arr[11]),
+      ca: dco_decode_String(arr[12]),
+      hops: dco_decode_u_32(arr[13]),
+      connectMs: dco_decode_f_64(arr[14]),
     );
   }
 
@@ -11412,8 +11414,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ImportPreview dco_decode_import_preview(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return ImportPreview(
       alias: dco_decode_String(arr[0]),
       address: dco_decode_String(arr[1]),
@@ -11422,6 +11424,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       jumps: dco_decode_list_String(arr[4]),
       existing: dco_decode_bool(arr[5]),
       tunnels: dco_decode_u_32(arr[6]),
+      agentForward: dco_decode_bool(arr[7]),
     );
   }
 
@@ -11429,14 +11432,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ImportReport dco_decode_import_report(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return ImportReport(
       groupId: dco_decode_String(arr[0]),
       created: dco_decode_u_32(arr[1]),
       skipped: dco_decode_u_32(arr[2]),
       tunnels: dco_decode_u_32(arr[3]),
-      warnings: dco_decode_list_import_warning(arr[4]),
+      agentForwards: dco_decode_u_32(arr[4]),
+      warnings: dco_decode_list_import_warning(arr[5]),
     );
   }
 
@@ -14416,6 +14420,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_user = sse_decode_opt_String(deserializer);
     var var_protocol = sse_decode_protocol_kind(deserializer);
     var var_mosh = sse_decode_bool(deserializer);
+    var var_agentForward = sse_decode_bool(deserializer);
     var var_host = sse_decode_String(deserializer);
     var var_port = sse_decode_u_16(deserializer);
     var var_kex = sse_decode_String(deserializer);
@@ -14431,6 +14436,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       user: var_user,
       protocol: var_protocol,
       mosh: var_mosh,
+      agentForward: var_agentForward,
       host: var_host,
       port: var_port,
       kex: var_kex,
@@ -14880,6 +14886,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_jumps = sse_decode_list_String(deserializer);
     var var_existing = sse_decode_bool(deserializer);
     var var_tunnels = sse_decode_u_32(deserializer);
+    var var_agentForward = sse_decode_bool(deserializer);
     return ImportPreview(
       alias: var_alias,
       address: var_address,
@@ -14888,6 +14895,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       jumps: var_jumps,
       existing: var_existing,
       tunnels: var_tunnels,
+      agentForward: var_agentForward,
     );
   }
 
@@ -14898,12 +14906,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_created = sse_decode_u_32(deserializer);
     var var_skipped = sse_decode_u_32(deserializer);
     var var_tunnels = sse_decode_u_32(deserializer);
+    var var_agentForwards = sse_decode_u_32(deserializer);
     var var_warnings = sse_decode_list_import_warning(deserializer);
     return ImportReport(
       groupId: var_groupId,
       created: var_created,
       skipped: var_skipped,
       tunnels: var_tunnels,
+      agentForwards: var_agentForwards,
       warnings: var_warnings,
     );
   }
@@ -18896,6 +18906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.user, serializer);
     sse_encode_protocol_kind(self.protocol, serializer);
     sse_encode_bool(self.mosh, serializer);
+    sse_encode_bool(self.agentForward, serializer);
     sse_encode_String(self.host, serializer);
     sse_encode_u_16(self.port, serializer);
     sse_encode_String(self.kex, serializer);
@@ -19218,6 +19229,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.jumps, serializer);
     sse_encode_bool(self.existing, serializer);
     sse_encode_u_32(self.tunnels, serializer);
+    sse_encode_bool(self.agentForward, serializer);
   }
 
   @protected
@@ -19227,6 +19239,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.created, serializer);
     sse_encode_u_32(self.skipped, serializer);
     sse_encode_u_32(self.tunnels, serializer);
+    sse_encode_u_32(self.agentForwards, serializer);
     sse_encode_list_import_warning(self.warnings, serializer);
   }
 
@@ -22541,8 +22554,10 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<Uint8List> preparedRecoveryQr() =>
       RustLib.instance.api.crateApiAppOpenWardPreparedRecoveryQr(that: this);
 
-  /// What importing it would bring, and what is there already.
-  ProgramPreview previewProgram({required ProgramData data}) => RustLib
+  /// What importing it would bring, and what is there already. Off the
+  /// UI thread: an inventory may have thousands of hosts, and each is
+  /// looked for in the vault.
+  Future<ProgramPreview> previewProgram({required ProgramData data}) => RustLib
       .instance
       .api
       .crateApiAppOpenWardPreviewProgram(that: this, data: data);
@@ -22591,8 +22606,8 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// Reads a file or folder of another program, recognizing whose it
   /// is. Termius's data only if the user has said so: if not, it fails
   /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
-  /// Then the system asks them, to let OpenWard use Termius's key from
-  /// the keychain.
+  /// Then Termius's key comes from the keychain, which only on macOS asks
+  /// them too: Windows and an open Linux keyring just give it.
   Future<ProgramRead> readProgram({
     required String path,
     required bool termiusConfirmed,

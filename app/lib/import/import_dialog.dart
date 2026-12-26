@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -15,22 +17,21 @@ import 'programs.dart';
 
 /// «Import…»: from what is on this computer (Termius, `~/.ssh/config`,
 /// Tabby…) or from a file another program exported; a file or folder can
-/// also be dropped on it.
+/// also be dropped on it. It opens at once and looks for the first ones
+/// with the files already there to choose.
 Future<void> showImport(
   BuildContext context,
   WidgetRef ref, {
   bool sshConfig = true,
 }) async {
-  final container = ProviderScope.containerOf(context);
-  final app = container.read(openWardProvider);
-  final found = await app.installedPrograms();
-  final ssh = sshConfig
-      ? await app.previewSshConfig(file: container.read(sshConfigFileProvider))
-      : <ImportPreview>[];
-  if (!context.mounted) return;
+  final app = ref.read(openWardProvider);
+  final file = ref.read(sshConfigFileProvider);
   final pick = await showDialog<ImportSource>(
     context: context,
-    builder: (_) => _Origin(found: found, sshConfig: ssh),
+    builder: (_) => _Origin(
+      programs: app.installedPrograms,
+      sshConfig: sshConfig ? () => app.previewSshConfig(file: file) : null,
+    ),
   );
   if (pick == null || !context.mounted) return;
   await runImport(context, ref, pick);
@@ -42,7 +43,10 @@ sealed class ImportSource {
 }
 
 class SshConfigSource extends ImportSource {
-  const SshConfigSource();
+  const SshConfigSource(this.previews);
+
+  /// What was found in it, so as not to read it again.
+  final List<ImportPreview> previews;
 }
 
 class ProgramSource extends ImportSource {
@@ -60,8 +64,8 @@ Future<void> runImport(
   ImportSource source,
 ) async {
   switch (source) {
-    case SshConfigSource():
-      await importSshConfig(context, ref);
+    case SshConfigSource(:final previews):
+      await importSshConfig(context, ref, previews: previews);
     case ProgramSource(:final path, :final program):
       await importFromProgram(
         context,
@@ -122,10 +126,12 @@ String foundText(AppLocalizations l, FoundProgram f) => switch (f.program) {
 };
 
 class _Origin extends StatefulWidget {
-  const _Origin({required this.found, required this.sshConfig});
+  const _Origin({required this.programs, required this.sshConfig});
 
-  final List<FoundProgram> found;
-  final List<ImportPreview> sshConfig;
+  final Future<List<FoundProgram>> Function() programs;
+
+  /// Null when it is offered somewhere else.
+  final Future<List<ImportPreview>> Function()? sshConfig;
 
   @override
   State<_Origin> createState() => _OriginState();
@@ -133,6 +139,33 @@ class _Origin extends StatefulWidget {
 
 class _OriginState extends State<_Origin> {
   bool _dropping = false;
+
+  /// Null while they are being looked for.
+  List<FoundProgram>? _programs;
+  List<ImportPreview>? _sshConfig;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_look(widget.programs, (found) => _programs = found));
+    if (widget.sshConfig case final read?) {
+      unawaited(_look(read, (found) => _sshConfig = found));
+    } else {
+      _sshConfig = const [];
+    }
+  }
+
+  /// What cannot be looked at is not here: the files still are.
+  Future<void> _look<T>(
+    Future<List<T>> Function() look,
+    void Function(List<T>) found,
+  ) async {
+    var there = <T>[];
+    try {
+      there = await look();
+    } catch (_) {}
+    if (mounted) setState(() => found(there));
+  }
 
   Future<void> _choose(String label, List<String> extensions) async {
     final file = await openFile(
@@ -151,9 +184,17 @@ class _OriginState extends State<_Origin> {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
-    final ssh = widget.sshConfig;
+    final looking = _programs == null || _sshConfig == null;
+    final ssh = _sshConfig ?? const <ImportPreview>[];
     final existing = ssh.where((p) => p.existing).length;
-    Widget row(Widget tile, String title, String sub, Widget action) => Padding(
+    Widget row(
+      String from,
+      Widget tile,
+      String title,
+      String sub,
+      Widget action,
+    ) => Padding(
+      key: ValueKey('import.from.$from'),
       padding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
       child: Row(
         children: [
@@ -180,9 +221,12 @@ class _OriginState extends State<_Origin> {
         ],
       ),
     );
+    // All at once: one found later would push the others from under the
+    // pointer, on its way to them.
     final installed = [
-      for (final f in widget.found)
+      for (final f in looking ? const <FoundProgram>[] : _programs!)
         row(
+          '${f.program.name}:${f.path}',
           ProgramTile(programInitial(f.program)),
           programName(f.program),
           foundText(l, f),
@@ -198,14 +242,43 @@ class _OriginState extends State<_Origin> {
                   child: Text(l.review),
                 ),
         ),
-      if (ssh.isNotEmpty)
+      if (!looking && ssh.isNotEmpty)
         row(
+          'ssh-config',
           const ProgramTile('~', accent: true),
           '~/.ssh/config',
           l.foundSshConfig(ssh.length, existing),
           OutlinedButton(
-            onPressed: () => Navigator.pop(context, const SshConfigSource()),
+            onPressed: () => Navigator.pop(context, SshConfigSource(ssh)),
             child: Text(l.review),
+          ),
+        ),
+      if (looking)
+        Padding(
+          key: const ValueKey('import.looking'),
+          padding: const EdgeInsets.symmetric(vertical: OwSpace.s4),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 34,
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    l.lookingForPrograms,
+                    style: TextStyle(color: c.textMuted),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
     ];
@@ -222,6 +295,7 @@ class _OriginState extends State<_Origin> {
         const SizedBox(height: 14),
         SectionLabel(l.fromExportedFile),
         row(
+          'putty-file',
           const ProgramTile('P'),
           'PuTTY · KiTTY',
           l.howPutty,
@@ -231,6 +305,7 @@ class _OriginState extends State<_Origin> {
           ),
         ),
         row(
+          'moba-file',
           const ProgramTile('M'),
           'MobaXterm',
           l.howMobaXterm,
@@ -240,6 +315,7 @@ class _OriginState extends State<_Origin> {
           ),
         ),
         row(
+          'securecrt-file',
           const ProgramTile('S'),
           'SecureCRT',
           l.howSecureCrt,
@@ -249,6 +325,7 @@ class _OriginState extends State<_Origin> {
           ),
         ),
         row(
+          'tabby-file',
           const ProgramTile('Ta'),
           'Tabby',
           l.howTabby,
@@ -258,6 +335,7 @@ class _OriginState extends State<_Origin> {
           ),
         ),
         row(
+          'csv-file',
           const ProgramTile('CSV'),
           l.csvSpreadsheet,
           l.howCsv,

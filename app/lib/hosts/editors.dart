@@ -226,7 +226,7 @@ class _HostEditorState extends ConsumerState<_HostEditor> {
                 ? l.serialPortMissing
                 : l.missingAddress,
           )
-        : _settings.validate(l);
+        : _settings.validate(l, protocol: _protocol);
     _cause = null;
     _settings.problem.value = problem;
     if (problem != null) {
@@ -455,10 +455,17 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
 
   Future<void> _save() async {
     final l = context.l10n;
+    final app = ref.read(openWardProvider);
     final name = _name.text.trim();
+    // Locked, saving is what says so.
+    final from = vaultOpen(app)
+        ? app
+              .inherited(groupId: _parent, identity: null, identityId: '')
+              .effective
+        : const SettingsSpec();
     final FieldProblem? problem = name.isEmpty
         ? (field: 'name', text: l.groupNeedsName)
-        : _settings.validate(l);
+        : _settings.validate(l, protocol: _settings.protocolWith(from));
     _settings.problem.value = problem;
     if (problem?.field == 'name') _nameFocus.requestFocus();
     _cause = null;
@@ -468,7 +475,6 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
       parentId: _parent,
       settings: _settings.toSpec(),
     );
-    final app = ref.read(openWardProvider);
     final library = ref.read(libraryProvider.notifier);
     try {
       final d = _detail;

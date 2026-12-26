@@ -505,8 +505,8 @@ impl OpenWard {
     /// Reads a file or folder of another program, recognizing whose it
     /// is. Termius's data only if the user has said so: if not, it fails
     /// with [`ReadFailureKind::TermiusUnconfirmed`] having opened nothing.
-    /// Then the system asks them, to let OpenWard use Termius's key from
-    /// the keychain.
+    /// Then Termius's key comes from the keychain, which only on macOS asks
+    /// them too: Windows and an open Linux keyring just give it.
     pub fn read_program(
         &self,
         path: String,
@@ -556,11 +556,12 @@ impl OpenWard {
         }
     }
 
-    /// What importing it would bring, and what is there already.
-    #[frb(sync)]
+    /// What importing it would bring, and what is there already. Off the
+    /// UI thread: an inventory may have thousands of hosts, and each is
+    /// looked for in the vault.
     pub fn preview_program(&self, data: &ProgramData) -> Result<ProgramPreview, VaultError> {
         let gate = self.app.security().gate();
-        super::security::access(&gate, true, || self.app.preview_program(&data.read).into())
+        super::security::access(&gate, false, || self.app.preview_program(&data.read).into())
             .map_err(Into::into)
     }
 

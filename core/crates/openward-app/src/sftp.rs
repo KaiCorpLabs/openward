@@ -549,6 +549,7 @@ mod tests {
                 user: Some(user.into()),
                 protocol: crate::events::Protocol::Ssh,
                 mosh: false,
+                agent_forward: false,
                 host: host.into(),
                 port,
                 kex: String::new(),

@@ -427,6 +427,22 @@ void main() {
     expect(find.text('db-1'), findsWidgets);
   });
 
+  testWidgets('a change of the vault reads the keys again', (tester) async {
+    window(tester);
+    final core = LockCore();
+    final container = await pumpApp(tester, core);
+    final keys = container.listen(keysProvider, (_, _) {});
+    addTearDown(keys.close);
+    await tester.pumpAndSettle();
+    expect(keys.read().value, isEmpty);
+    core
+      ..keyList = [sshKey('deploy')]
+      ..vaultEvents.add(true);
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pumpAndSettle();
+    expect(keys.read().value!.single.name, 'deploy');
+  });
+
   testWidgets('macOS: the menu does nothing to what is hidden', (tester) async {
     window(tester);
     final core = LockCore();

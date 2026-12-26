@@ -1,6 +1,7 @@
 // The connection settings a host or group edits, as a form: pure, and
 // told to whoever shows it when it changes.
 
+import 'dart:convert' show LineSplitter;
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -17,8 +18,53 @@ String get agentSocketExample => Platform.isMacOS
     ? r'\\.\pipe\openssh-ssh-agent'
     : '~/.1password/agent.sock';
 
+/// The variables sent to the server, as they are written: `NAME=value`, one
+/// per line.
+String envText(List<EnvVar>? vars) =>
+    [for (final v in vars ?? const <EnvVar>[]) '${v.name}=${v.value}']
+        .join('\n');
+
+/// The same, read back: the value is all that follows the first `=`, and of
+/// two with one name the last is kept. Null if a line is not a variable.
+List<EnvVar>? parseEnv(String text) {
+  final vars = <String, String>{};
+  for (final line in LineSplitter.split(text)) {
+    if (line.trim().isEmpty) continue;
+    final at = line.indexOf('=');
+    final name = at < 0 ? '' : line.substring(0, at).trim();
+    if (name.isEmpty || name.contains(RegExp(r'\s'))) return null;
+    vars[name] = line.substring(at + 1);
+  }
+  return [
+    for (final MapEntry(key: name, :value) in vars.entries)
+      EnvVar(name: name, value: value),
+  ];
+}
+
+/// Whether anything of `v`, whose value has a line break in it, is left in
+/// `text`: the line with its name, or any of those under it. Read as text,
+/// each would be another variable, or none. A line that is also another of
+/// `vars` is that one's.
+bool _spills(EnvVar v, List<EnvVar> vars, String text) {
+  if (!v.value.contains(RegExp(r'[\r\n]'))) return false;
+  final left = LineSplitter.split(text).toList();
+  for (final other in vars) {
+    if (identical(other, v)) continue;
+    LineSplitter.split(envText([other])).forEach(left.remove);
+  }
+  final under = LineSplitter.split(envText([v]))
+      .skip(1)
+      .where((line) => line.trim().isNotEmpty);
+  final name = RegExp('^\\s*${RegExp.escape(v.name)}\\s*=');
+  return left.any((line) => name.hasMatch(line) || under.contains(line));
+}
+
 /// What stops an editor from saving, and the field it is on.
 typedef FieldProblem = ({String field, String text});
+
+/// What the server is told the terminal is when nobody says otherwise (the
+/// core's own).
+const defaultTerm = 'xterm-256color';
 
 /// The connection settings a host or group may set. A field is either set
 /// here or inherited; [setHere] says which.
@@ -37,6 +83,13 @@ class SettingsForm extends ChangeNotifier {
       ),
       proxyUser = TextEditingController(text: original.proxyUser),
       moshServer = TextEditingController(text: original.moshServer ?? ''),
+      certificates = TextEditingController(
+        text: (original.certificateFiles ?? const []).join('\n'),
+      ),
+      term = TextEditingController(text: original.term ?? ''),
+      env = TextEditingController(text: envText(original.env)),
+      agentForward = original.agentForward,
+      identitiesOnly = original.identitiesOnly,
       mosh = original.mosh,
       proxy = original.proxy,
       agent = original.agent,
@@ -85,6 +138,11 @@ class SettingsForm extends ChangeNotifier {
         if (original.backspace != null) 'backspace',
         if (original.terminalScheme != null) 'terminal_scheme',
         if (original.startupSnippet != null) 'startup_snippet',
+        if (original.certificateFiles != null) 'certificate_files',
+        if (original.term != null) 'term',
+        if (original.env != null) 'env',
+        if (original.agentForward != null) 'agent_forward',
+        if (original.identitiesOnly != null) 'identities_only',
       };
 
   final SettingsSpec original;
@@ -93,6 +151,26 @@ class SettingsForm extends ChangeNotifier {
 
   /// Where mosh-server is on the server, when not on its PATH.
   final TextEditingController moshServer;
+
+  /// Certificates to show with the keys, one path per line; none at all if
+  /// it is empty, whatever the group has.
+  final TextEditingController certificates;
+
+  /// What the server is told this terminal is.
+  final TextEditingController term;
+
+  /// The variables sent to the server, as [envText]; none if it is empty,
+  /// as with [certificates].
+  final TextEditingController env;
+
+  /// What [env] was written from: the item's own, or what it inherited.
+  late List<EnvVar>? _envFrom = original.env;
+
+  /// The server can use this device's agent, and so the user's keys.
+  bool? agentForward;
+
+  /// Only the keys above, and not the agent's others.
+  bool? identitiesOnly;
 
   /// The shell over Mosh.
   bool? mosh;
@@ -146,7 +224,8 @@ class SettingsForm extends ChangeNotifier {
 
   /// The fields a problem can be on, to take the focus.
   final focus = {
-    for (final f in ['port', 'socket', 'command', 'proxy']) f: FocusNode(),
+    for (final f in ['port', 'socket', 'command', 'proxy', 'env'])
+      f: FocusNode(),
   };
 
   /// The problem's text if it is on `field`.
@@ -171,6 +250,9 @@ class SettingsForm extends ChangeNotifier {
       proxyPort,
       proxyUser,
       moshServer,
+      certificates,
+      term,
+      env,
     ]) {
       c.dispose();
     }
@@ -252,6 +334,17 @@ class SettingsForm extends ChangeNotifier {
         terminalScheme = inherited.terminalScheme ?? '';
       case 'startup_snippet':
         startupSnippet = inherited.startupSnippet ?? '';
+      case 'certificate_files':
+        certificates.text = (inherited.certificateFiles ?? const []).join('\n');
+      case 'term':
+        term.text = inherited.term ?? defaultTerm;
+      case 'env':
+        _envFrom = inherited.env;
+        env.text = envText(_envFrom);
+      case 'agent_forward':
+        agentForward = inherited.agentForward ?? false;
+      case 'identities_only':
+        identitiesOnly = inherited.identitiesOnly ?? false;
     }
     notifyListeners();
   }
@@ -320,6 +413,17 @@ class SettingsForm extends ChangeNotifier {
         terminalScheme = null;
       case 'startup_snippet':
         startupSnippet = null;
+      case 'certificate_files':
+        certificates.clear();
+      case 'term':
+        term.clear();
+      case 'env':
+        _envFrom = null;
+        env.clear();
+      case 'agent_forward':
+        agentForward = null;
+      case 'identities_only':
+        identitiesOnly = null;
     }
     notifyListeners();
   }
@@ -336,6 +440,11 @@ class SettingsForm extends ChangeNotifier {
     proxyPort.text,
     proxyUser.text,
     moshServer.text,
+    certificates.text,
+    term.text,
+    env.text,
+    agentForward,
+    identitiesOnly,
     mosh,
     encoding,
     backspace,
@@ -389,18 +498,40 @@ class SettingsForm extends ChangeNotifier {
       setHere.contains('proxy') &&
       (proxy == ProxyKind.http || proxy == ProxyKind.socks5);
 
-  /// What stops it from saving, and on which field; null if nothing.
-  FieldProblem? validate(AppLocalizations l) {
+  /// What is wrong with a field, whether it shows or not. One that does not
+  /// is saved as it was: see [validate] and [toSpec].
+  bool get _badPort {
     final p = port.text.trim();
-    if (setHere.contains('port') && p.isNotEmpty) {
-      final n = int.tryParse(p);
-      if (n == null || n < 1 || n > 65535) {
-        return (field: 'port', text: l.portRange);
-      }
-    }
-    if (agent == AgentKind.socket && socket.text.trim().isEmpty) {
-      return (field: 'socket', text: l.missingSocket);
-    }
+    return setHere.contains('port') && p.isNotEmpty && !_isPort(p);
+  }
+
+  bool get _badSocket =>
+      agent == AgentKind.socket && socket.text.trim().isEmpty;
+  bool get _badRoute =>
+      (route == RouteKind.jump && jumps.isEmpty) ||
+      (route == RouteKind.command && command.text.trim().isEmpty);
+  bool get _badProxy =>
+      proxyServer &&
+      (proxyHost.text.trim().isEmpty || !_isPort(proxyPort.text.trim()));
+  bool get _badEnv => setHere.contains('env') && _env == null;
+  bool get _badSerial => setHere.contains('serial') && (serial?.baud ?? 0) < 1;
+
+  static bool _isPort(String text) {
+    final n = int.tryParse(text);
+    return n != null && n >= 1 && n <= 65535;
+  }
+
+  /// What stops it from saving, and on which field; null if nothing. Only
+  /// what `protocol`, the one in force, has a row for: nobody could put
+  /// right what is not on show.
+  FieldProblem? validate(
+    AppLocalizations l, {
+    ProtocolKind protocol = ProtocolKind.ssh,
+  }) {
+    final ssh = protocol == ProtocolKind.ssh;
+    final network = protocol != ProtocolKind.serial;
+    if (network && _badPort) return (field: 'port', text: l.portRange);
+    if (ssh && _badSocket) return (field: 'socket', text: l.missingSocket);
     if (identityChoice == IdentityChoice.use && identityId.isEmpty) {
       return (field: 'identity', text: l.pickIdentity);
     }
@@ -409,62 +540,114 @@ class SettingsForm extends ChangeNotifier {
         envName.trim().isEmpty) {
       return (field: 'environment', text: l.envNeedsName);
     }
-    if (route == RouteKind.jump && jumps.isEmpty) {
-      return (field: 'route', text: l.missingJump);
+    if (network && _badRoute) {
+      return route == RouteKind.jump
+          ? (field: 'route', text: l.missingJump)
+          : (field: 'command', text: l.missingProxyCommand);
     }
-    if (route == RouteKind.command && command.text.trim().isEmpty) {
-      return (field: 'command', text: l.missingProxyCommand);
+    if (network && _badProxy) return (field: 'proxy', text: l.missingProxy);
+    if (ssh && _badEnv) {
+      final spilled = _spilled;
+      return (
+        field: 'env',
+        text: spilled == null ? l.envVarsInvalid : l.envVarSpills(spilled.name),
+      );
     }
-    if (proxyServer) {
-      final n = int.tryParse(proxyPort.text.trim());
-      if (proxyHost.text.trim().isEmpty || n == null || n < 1 || n > 65535) {
-        return (field: 'proxy', text: l.missingProxy);
-      }
-    }
-    if (setHere.contains('serial') && (serial?.baud ?? 0) < 1) {
+    if (!network && _badSerial) {
       return (field: 'serial', text: l.serialBaudMissing);
     }
     return null;
   }
 
+  /// The variables, or null if they are not written as such. Untouched,
+  /// those there were: one with a line break in it does not fit in a line,
+  /// and with any of them edited it can only be taken away.
+  List<EnvVar>? get _env => _envFrom != null && env.text == envText(_envFrom)
+      ? _envFrom
+      : _spilled != null
+      ? null
+      : parseEnv(env.text);
+
+  /// The first of those there were that the text, edited, would break up.
+  EnvVar? get _spilled =>
+      _envFrom?.where((v) => _spills(v, _envFrom!, env.text)).firstOrNull;
+
+  /// As it is saved. What is wrong and has no row to put it right in (see
+  /// [validate]) stays as it was: a port that is not one is not «inherit».
   SettingsSpec toSpec() {
     String? text(String field, TextEditingController c) =>
         setHere.contains(field) && c.text.trim().isNotEmpty
         ? c.text.trim()
         : null;
-    final files = (text('identity_files', keys) ?? '')
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
-    final r = setHere.contains('route') ? route : null;
-    final a = setHere.contains('agent') ? agent : null;
+    List<String> paths(TextEditingController c) => [
+      for (final line in LineSplitter.split(c.text))
+        if (line.trim().isNotEmpty) line.trim(),
+    ];
+    final files = setHere.contains('identity_files')
+        ? paths(keys)
+        : const <String>[];
+    final was = original;
+    final (agentKind, agentSocket) = _badSocket
+        ? (was.agent, was.agentSocket)
+        : switch (setHere.contains('agent') ? agent : null) {
+            AgentKind.socket => (AgentKind.socket, socket.text.trim()),
+            final kind => (kind, ''),
+          };
+    final (routeKind, hops, through) = _badRoute
+        ? (was.route, was.jumps, was.proxyCommand)
+        : switch (setHere.contains('route') ? route : null) {
+            RouteKind.jump => (RouteKind.jump, jumps, ''),
+            RouteKind.command => (
+              RouteKind.command,
+              const <JumpSpec>[],
+              command.text.trim(),
+            ),
+            final kind => (kind, const <JumpSpec>[], ''),
+          };
+    final (proxyKind, server, at, account) = _badProxy
+        ? (was.proxy, was.proxyHost, was.proxyPort, was.proxyUser)
+        : proxyServer
+        ? (
+            proxy,
+            proxyHost.text.trim(),
+            int.parse(proxyPort.text.trim()),
+            proxyUser.text.trim(),
+          )
+        : (setHere.contains('proxy') ? proxy : null, '', 0, '');
     return SettingsSpec(
       user: text('user', user),
-      port: int.tryParse(text('port', port) ?? ''),
+      port: _badPort ? was.port : int.tryParse(text('port', port) ?? ''),
       identityFiles: files.isEmpty ? null : files,
-      certificateFiles: original.certificateFiles,
-      identitiesOnly: original.identitiesOnly,
-      agent: a,
-      agentSocket: a == AgentKind.socket ? socket.text.trim() : '',
-      route: r,
-      jumps: r == RouteKind.jump ? jumps : const [],
-      proxyCommand: r == RouteKind.command ? command.text.trim() : '',
-      proxy: setHere.contains('proxy') ? proxy : null,
-      proxyHost: proxyServer ? proxyHost.text.trim() : '',
-      proxyPort: proxyServer ? int.tryParse(proxyPort.text.trim()) ?? 0 : 0,
-      proxyUser: proxyServer ? proxyUser.text.trim() : '',
+      certificateFiles: setHere.contains('certificate_files')
+          ? paths(certificates)
+          : null,
+      identitiesOnly: setHere.contains('identities_only')
+          ? identitiesOnly
+          : null,
+      agent: agentKind,
+      agentSocket: agentSocket,
+      route: routeKind,
+      jumps: hops,
+      proxyCommand: through,
+      proxy: proxyKind,
+      proxyHost: server,
+      proxyPort: at,
+      proxyUser: account,
       keepaliveSecs: setHere.contains('keepalive_secs') ? keepalive : null,
       connectTimeoutSecs: setHere.contains('connect_timeout_secs')
           ? connectTimeout
           : null,
-      agentForward: original.agentForward,
+      agentForward: setHere.contains('agent_forward') ? agentForward : null,
       persistentSession: setHere.contains('persistent_session')
           ? persistent
           : null,
       sessionLog: setHere.contains('session_log') ? sessionLog : null,
-      term: original.term,
-      env: original.env,
+      term: text('term', term),
+      env: _badEnv
+          ? was.env
+          : setHere.contains('env')
+          ? _env
+          : null,
       hostKeyPolicy: setHere.contains('host_key_policy') ? policy : null,
       legacyHostKeys: setHere.contains('legacy_host_keys')
           ? legacyHostKeys
@@ -477,7 +660,11 @@ class SettingsForm extends ChangeNotifier {
       environmentColor: envMark?.color ?? '',
       readOsRelease: setHere.contains('read_os_release') ? readOsRelease : null,
       protocol: setHere.contains('protocol') ? protocol : null,
-      serial: setHere.contains('serial') ? serial : null,
+      serial: _badSerial
+          ? was.serial
+          : setHere.contains('serial')
+          ? serial
+          : null,
       mosh: setHere.contains('mosh') ? mosh : null,
       moshServer: text('mosh_server', moshServer),
       encoding: setHere.contains('encoding') ? encoding : null,

@@ -124,6 +124,174 @@ void main() {
     expect(f.toSpec().terminalScheme, isNull);
   });
 
+  /// `ForwardAgent`, `SetEnv`… of a file, or a group's: fields like the rest.
+  test('what an imported host brought can be seen, changed and dropped', () {
+    const fields = [
+      'certificate_files',
+      'identities_only',
+      'agent_forward',
+      'term',
+      'env',
+    ];
+    const brought = SettingsSpec(
+      certificateFiles: ['~/.ssh/ci-cert.pub', '~/.ssh/ops-cert.pub'],
+      identitiesOnly: true,
+      agentForward: true,
+      term: 'vt100',
+      env: [EnvVar(name: 'LANG', value: 'es_ES.UTF-8')],
+    );
+    final f = SettingsForm(brought);
+    addTearDown(f.dispose);
+    expect(f.setHere, fields.toSet());
+    expect(f.certificates.text, '~/.ssh/ci-cert.pub\n~/.ssh/ops-cert.pub');
+    expect(f.toSpec().certificateFiles, brought.certificateFiles);
+    expect(f.toSpec().identitiesOnly, isTrue);
+    expect(f.toSpec().agentForward, isTrue);
+    expect(f.toSpec().term, 'vt100');
+    expect(f.toSpec().env, brought.env);
+
+    final before = f.signature;
+    f.update(() => f.agentForward = false);
+    expect(f.signature, isNot(before));
+    f.certificates.text = ' ~/.ssh/ci-cert.pub \n\n';
+    f.env.text = 'LANG=C\nEDITOR=vi';
+    expect(f.toSpec().agentForward, isFalse);
+    expect(f.toSpec().certificateFiles, ['~/.ssh/ci-cert.pub']);
+    expect(f.toSpec().env, const [
+      EnvVar(name: 'LANG', value: 'C'),
+      EnvVar(name: 'EDITOR', value: 'vi'),
+    ]);
+
+    fields.forEach(f.drop);
+    expect(f.setHere, isEmpty);
+    expect(f.toSpec(), const SettingsSpec());
+
+    // Taken from what it would inherit, and from the defaults.
+    for (final field in fields) {
+      f.take(field, brought);
+    }
+    expect(f.toSpec().certificateFiles, brought.certificateFiles);
+    expect(f.toSpec().env, brought.env);
+    expect(f.toSpec().agentForward, isTrue);
+    for (final field in fields) {
+      f.take(field, const SettingsSpec());
+    }
+    expect(f.toSpec().term, 'xterm-256color');
+    expect(f.toSpec().agentForward, isFalse);
+    expect(f.toSpec().identitiesOnly, isFalse);
+    // Empty is none, over a group's; a terminal without a type inherits.
+    expect(f.toSpec().certificateFiles, isEmpty);
+    expect(f.toSpec().env, isEmpty);
+    f.term.text = ' ';
+    expect(f.toSpec().term, isNull);
+  });
+
+  test('variables as text', () {
+    expect(envText(null), '');
+    expect(parseEnv(''), isEmpty);
+    expect(parseEnv(' LANG = C \r\n\n  \nOPTS=a=b=\nEMPTY='), const [
+      EnvVar(name: 'LANG', value: ' C '),
+      EnvVar(name: 'OPTS', value: 'a=b='),
+      EnvVar(name: 'EMPTY', value: ''),
+    ]);
+    expect(parseEnv('A=1\nB=2\nA=3'), const [
+      EnvVar(name: 'A', value: '3'),
+      EnvVar(name: 'B', value: '2'),
+    ]);
+    expect(parseEnv('LANG'), isNull);
+    expect(parseEnv('=C'), isNull);
+    expect(parseEnv('MY LANG=C'), isNull);
+
+    // One that does not fit in a line stays as it was while nobody edits it.
+    const banner = [EnvVar(name: 'BANNER', value: 'one\ntwo')];
+    final f = SettingsForm(const SettingsSpec(env: banner));
+    addTearDown(f.dispose);
+    f.user.text = 'deploy';
+    expect(f.validate(l), isNull);
+    expect(f.toSpec().env, banner);
+    f.env.text = '${f.env.text} ';
+    expect(f.validate(l), (field: 'env', text: l.envVarSpills('BANNER')));
+    f.drop('env');
+    expect(f.validate(l), isNull);
+    expect(f.toSpec().env, isNull);
+  });
+
+  test('a variable with a line break is not split nor lost in silence', () {
+    const lang = EnvVar(name: 'LANG', value: 'C');
+    for (final value in ['one\ntwo', 'one\nB=2', 'one\r\nB=2', 'one\n']) {
+      final vars = [EnvVar(name: 'BANNER', value: value), lang];
+      final group = SettingsSpec(env: vars);
+      for (final (from, form) in [
+        ('its own', SettingsForm(group)),
+        ("its group's", SettingsForm(const SettingsSpec())..take('env', group)),
+      ]) {
+        addTearDown(form.dispose);
+        final why = '$from: $value';
+        expect(form.validate(l), isNull, reason: why);
+        expect(form.toSpec().env, vars, reason: why);
+
+        // Another one is changed: this one does not fit as text.
+        form.env.text = form.env.text.replaceFirst('LANG=C', 'LANG=es');
+        expect(form.validate(l)?.field, 'env', reason: why);
+        // Nor with its first line changed, and the rest of it still there.
+        final whole = form.env.text;
+        form.env.text = whole.replaceFirst('=one', '=uno');
+        expect(form.validate(l)?.field, 'env', reason: why);
+
+        // Taken away, the rest is saved.
+        form.env.text = whole.substring(whole.indexOf('LANG'));
+        expect(form.validate(l), isNull, reason: why);
+        expect(form.toSpec().env, const [
+          EnvVar(name: 'LANG', value: 'es'),
+        ], reason: why);
+      }
+    }
+  });
+
+  /// Each line of it would do as a variable of its own.
+  test('nor is one renamed, or changed in another of its lines', () {
+    const lang = EnvVar(name: 'LANG', value: 'C');
+    const banner = EnvVar(name: 'BANNER', value: 'one\nB=2');
+    const group = SettingsSpec(env: [banner, lang]);
+    for (final form in [
+      SettingsForm(group),
+      SettingsForm(const SettingsSpec())..take('env', group),
+    ]) {
+      addTearDown(form.dispose);
+      for (final text in [
+        'MOTD=one\nB=2\nLANG=C',
+        'BANNER=one\nB=3\nLANG=C',
+        'BANNER=one\nLANG=C',
+        'B=2\nLANG=C',
+      ]) {
+        form.env.text = text;
+        expect(form.validate(l), (
+          field: 'env',
+          text: l.envVarSpills('BANNER'),
+        ), reason: text);
+      }
+      form.env.text = 'LANG=C';
+      expect(form.validate(l), isNull);
+      expect(form.toSpec().env, const [lang]);
+    }
+
+    // A line of it that is also another one is that one's.
+    final form = SettingsForm(
+      const SettingsSpec(
+        env: [
+          EnvVar(name: 'BANNER', value: 'one\nLANG=C'),
+          lang,
+        ],
+      ),
+    );
+    addTearDown(form.dispose);
+    form.env.text = 'MOTD=one\nLANG=C\nLANG=C';
+    expect(form.validate(l)?.field, 'env');
+    form.env.text = 'LANG=C';
+    expect(form.validate(l), isNull);
+    expect(form.toSpec().env, const [lang]);
+  });
+
   test('what stops it from saving, on its field', () {
     final f = SettingsForm(const SettingsSpec());
     addTearDown(f.dispose);
@@ -161,6 +329,84 @@ void main() {
     expect(f.errorOn('environment'), isNotNull);
     f.edited('environment');
     expect(f.errorOn('environment'), isNull);
+  });
+
+  /// The protocol was changed, and with it went the rows they are in.
+  test('what has no row does not stop it, and is saved as it was', () {
+    const was = SettingsSpec(
+      port: 2222,
+      route: RouteKind.jump,
+      jumps: [JumpSpec(address: 'bastion.example.com', port: 22)],
+      agent: AgentKind.socket,
+      agentSocket: '/tmp/agent.sock',
+      proxy: ProxyKind.http,
+      proxyHost: 'proxy.example.com',
+      proxyPort: 3128,
+      env: [EnvVar(name: 'LANG', value: 'C')],
+      serial: SerialLineSpec(
+        baud: 9600,
+        dataBits: 8,
+        parity: ParityKind.none,
+        stopBits: 1,
+        flow: FlowKind.none,
+      ),
+    );
+    List<Object?> kept(SettingsSpec s) => [
+      s.port,
+      s.route,
+      s.jumps,
+      s.proxyCommand,
+      s.agent,
+      s.agentSocket,
+      s.proxy,
+      s.proxyHost,
+      s.proxyPort,
+      s.env,
+      s.serial?.baud,
+    ];
+    final wrong = <String, (void Function(SettingsForm), Set<ProtocolKind>)>{
+      'port': (
+        (f) => f.port.text = '70000',
+        {ProtocolKind.ssh, ProtocolKind.telnet},
+      ),
+      'route': (
+        (f) => f.jumps.clear(),
+        {ProtocolKind.ssh, ProtocolKind.telnet},
+      ),
+      'command': (
+        (f) => f.route = RouteKind.command,
+        {ProtocolKind.ssh, ProtocolKind.telnet},
+      ),
+      'proxy': (
+        (f) => f.proxyHost.text = '',
+        {ProtocolKind.ssh, ProtocolKind.telnet},
+      ),
+      'socket': ((f) => f.socket.text = ' ', {ProtocolKind.ssh}),
+      'env': ((f) => f.env.text = 'LANG', {ProtocolKind.ssh}),
+      'serial': (
+        (f) => f.serial = const SerialLineSpec(
+          baud: 0,
+          dataBits: 8,
+          parity: ParityKind.none,
+          stopBits: 1,
+          flow: FlowKind.none,
+        ),
+        {ProtocolKind.serial},
+      ),
+    };
+    for (final MapEntry(key: field, value: (spoil, shown)) in wrong.entries) {
+      final f = SettingsForm(was);
+      addTearDown(f.dispose);
+      f.update(() => spoil(f));
+      for (final p in ProtocolKind.values) {
+        expect(
+          f.validate(l, protocol: p)?.field,
+          shown.contains(p) ? field : isNull,
+          reason: '$field, $p',
+        );
+      }
+      expect(kept(f.toSpec()), kept(was), reason: field);
+    }
   });
 
   test('whoever shows it is told of each change; the signature follows', () {

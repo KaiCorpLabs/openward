@@ -27,13 +27,17 @@ ProgramItem _host(
   address: '$label.example.com',
   existing: existing,
   jumps: jumps,
+  jumpIds: [for (final j in jumps) 'id-$j'],
   tunnels: tunnels,
   tags: const [],
   incomplete: incomplete,
   completes: completes,
 );
 
-ProgramPreview _preview(List<ProgramItem> items) => ProgramPreview(
+ProgramPreview _preview(
+  List<ProgramItem> items, [
+  List<ProgramKey> keys = const [],
+]) => ProgramPreview(
   program: ProgramKind.termius,
   group: 'Termius',
   items: items,
@@ -42,7 +46,7 @@ ProgramPreview _preview(List<ProgramItem> items) => ProgramPreview(
   newTunnels: items.fold(0, (sum, i) => sum + i.tunnels),
   newSnippets: 0,
   newKnownHosts: 0,
-  keys: const [],
+  keys: keys,
   warnings: const [],
   passwords: 0,
   passphrases: 0,
@@ -168,31 +172,114 @@ void main() {
     expect(choices.single.hosts, ['id-web', 'id-api']);
   });
 
-  testWidgets('the report says how many were completed', (tester) async {
-    await show(
-      tester,
-      (context) => unawaited(
-        showProgramReport(
-          context,
-          _preview(const []),
-          const ProgramReport(
-            hosts: 0,
-            completed: 2,
-            groups: 0,
-            identities: 0,
-            tunnels: 0,
-            snippets: 0,
-            knownHosts: 0,
-            skipped: 0,
-            savedKeys: [],
-            exposedKeys: [],
-            withoutKey: [],
-            warnings: [],
-          ),
-          'Termius',
-        ),
-      ),
+  /// It goes to what is here, used it and was left without it: not to
+  /// whatever is here, nor over what the user has set since.
+  test('whom a key reaches is said of that key', () {
+    expect(
+      es.previewKeyReaches,
+      'Si algo de lo que ya trajiste la usaba y se quedó sin ella, también '
+      'la usará, salvo que le hayas puesto otra clave o una identidad, a él '
+      'o a su grupo.',
     );
+    expect(
+      lookupAppLocalizations(const Locale('en')).previewKeyReaches,
+      'Anything you brought before that used it and was left without it will '
+      'use it too, unless you have set another key or an identity for it or '
+      'its group.',
+    );
+  });
+
+  /// It goes to what is here and was left without it, which is not in the
+  /// list of what comes.
+  testWidgets('a key says that it reaches what was brought before', (
+    tester,
+  ) async {
+    const key = ProgramKey(
+      id: 'k1',
+      label: 'deploy',
+      saveAs: '~/.ssh/termius-deploy',
+      usedBy: 1,
+      encrypted: true,
+    );
+    Future<ProgramChoice?> open(ProgramItem host, {required bool again}) async {
+      ProgramChoice? choice;
+      await show(
+        tester,
+        (context) => unawaited(
+          showProgramPreview(
+            context,
+            _preview([host], const [key]),
+            onImport: (c) async => choice = c,
+          ),
+        ),
+      );
+      expect(
+        find.text(es.previewKeyReaches),
+        again ? findsOneWidget : findsNothing,
+      );
+      expect(frame(tester).saveEnabled, !again);
+      await tester.tap(find.text(es.previewSaveKey('~/.ssh/termius-deploy')));
+      await tester.pumpAndSettle();
+      expect(frame(tester).saveEnabled, isTrue, reason: 'the key alone counts');
+      frame(tester).onSave();
+      await tester.pumpAndSettle();
+      return choice;
+    }
+
+    final alone = await open(_host('web', existing: true), again: true);
+    expect(alone?.hosts, isEmpty);
+    expect(alone?.saveKeys, ['k1']);
+    await open(_host('new'), again: false);
+  });
+
+  /// The report of an import that brought no hosts.
+  Future<void> report(
+    WidgetTester tester, {
+    int completed = 0,
+    int tunnels = 0,
+  }) => show(
+    tester,
+    (context) => unawaited(
+      showProgramReport(
+        context,
+        _preview(const []),
+        ProgramReport(
+          hosts: 0,
+          completed: completed,
+          groups: 0,
+          identities: 0,
+          tunnels: tunnels,
+          snippets: 0,
+          knownHosts: 0,
+          skipped: 3,
+          savedKeys: const [],
+          exposedKeys: const [],
+          withoutKey: const [],
+          warnings: const [],
+        ),
+        'Termius',
+      ),
+    ),
+  );
+
+  testWidgets('the report says how many were completed', (tester) async {
+    await report(tester, completed: 2);
     expect(find.text(es.madeCompleted(2)), findsOneWidget);
+    expect(find.text(es.reportTitleNoHosts('Termius')), findsOneWidget);
+  });
+
+  testWidgets('without hosts, "nothing new" only if nothing came', (
+    tester,
+  ) async {
+    await report(tester, tunnels: 1);
+    expect(find.text(es.madeTunnels(1)), findsOneWidget);
+    expect(find.text(es.reportTitleNoHosts('Termius')), findsOneWidget);
+    expect(find.text(es.reportTitle(0, 'Termius')), findsNothing);
+    await tester.tap(find.text(es.ok));
+    await tester.pumpAndSettle();
+
+    await report(tester);
+    expect(find.text(es.reportTitle(0, 'Termius')), findsOneWidget);
+    expect(find.text(es.madeSkipped(3)), findsOneWidget);
   });
 }

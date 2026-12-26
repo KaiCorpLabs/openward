@@ -49,7 +49,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get advancedList =>
-      'proxy, host keys, persistent session, Mosh, terminal, snippet on connect, checks and agent';
+      'proxy, host keys, persistent session, Mosh, terminal, variables, snippet on connect, checks, agent and its forwarding';
 
   @override
   String get advancedListSerial =>
@@ -72,6 +72,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agent => 'SSH agent';
+
+  @override
+  String get agentForward => 'Forward the agent';
+
+  @override
+  String get agentForwardInfo =>
+      'Yes: this server can use your keys while you are connected';
+
+  @override
+  String get agentForwardNote =>
+      'While you are connected, that server and whoever runs it can use your agent’s keys. Turn it on only if you trust it.';
 
   @override
   String get agentNone => 'None';
@@ -405,6 +416,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get certificateExpired => 'expired certificate';
+
+  @override
+  String get certificateFiles => 'Certificates';
+
+  @override
+  String get certificateFilesHelp =>
+      'One path per line. Empty: none. The one next to the key (-cert.pub) is used without adding it.';
+
+  @override
+  String get certificateFilesNone => 'None';
 
   @override
   String get certificateTitle => 'Certificate';
@@ -1358,6 +1379,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envUse => 'Use';
 
   @override
+  String get envVars => 'Variables';
+
+  @override
+  String get envVarsHelp =>
+      'One per line: NAME=value. Empty: none. The server only takes those its AcceptEnv allows.';
+
+  @override
+  String get envVarsInvalid =>
+      'Each variable goes on its own line, as NAME=value.';
+
+  @override
+  String envVarSpills(String name) {
+    return '“$name” takes several lines, and written here it would break into several variables. Remove all of it, or leave the variables as they were.';
+  }
+
+  @override
+  String get envVarsNone => 'None';
+
+  @override
   String get environment => 'Environment';
 
   @override
@@ -2206,6 +2246,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Bring your hosts from another program. They are only read: the original does not change.';
 
   @override
+  String get lookingForPrograms => 'Looking for programs on this computer…';
+
+  @override
   String get importKeepsFile =>
       'The file is left as it is, and keys stay where they are: OpenWard keeps the path, never the key.';
 
@@ -2259,6 +2302,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importTitle => 'Import ~/.ssh/config';
+
+  @override
+  String get importingNow => 'Importing…';
 
   @override
   String get inDark => 'In dark';
@@ -2514,6 +2560,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String jumpsVia(String hosts) {
     return 'jumps through $hosts';
   }
+
+  @override
+  String get forwardsAgent => 'forwards the agent';
 
   @override
   String keepaliveEvery(int every, int lost) {
@@ -3400,6 +3449,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String madeKeyUsers(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$names use it now',
+      one: '$names uses it now',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String madeKnownHosts(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3415,8 +3475,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count hosts were there from before and were left as they were',
-      one: '1 host was there from before and was left as it was',
+      other: '$count hosts were there from before and keep your changes',
+      one: '1 host was there from before and keeps your changes',
     );
     return '$_temp0';
   }
@@ -4532,6 +4592,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get previewChanges => 'What changes on the way in';
+
+  @override
+  String previewChangeOff(String warning) {
+    return 'Not about what is ticked: $warning';
+  }
+
+  @override
   String get previewCompletes => 'can be completed';
 
   @override
@@ -4590,6 +4658,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get previewKeyReaches =>
+      'Anything you brought before that used it and was left without it will use it too, unless you have set another key or an identity for it or its group.';
+
+  @override
   String get previewKeys => 'Keys';
 
   @override
@@ -4621,6 +4693,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String previewSaveKey(String path) {
     return 'Save it to $path';
+  }
+
+  @override
+  String previewShowAll(int count) {
+    return 'Show all $count';
   }
 
   @override
@@ -4668,6 +4745,17 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$count tunnels',
       one: '1 tunnel',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewWarnings(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count warnings',
+      one: '1 warning',
     );
     return '$_temp0';
   }
@@ -4852,6 +4940,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get readTermiusKeychain =>
       'The system did not let OpenWard use Termius’s key from the keychain. Try again and choose “Allow”.';
+
+  @override
+  String get readTermiusKeychainOther =>
+      'Termius’s key could not be read from the system keyring. Check that it is unlocked and try again.';
+
+  @override
+  String get readTermiusKeychainWindows =>
+      'Termius’s key could not be read from Windows Credential Manager. Try again.';
 
   @override
   String get readTermiusNoKey =>
@@ -5055,6 +5151,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String reportAgentForwards(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count hosts forward the SSH agent: their servers can use your keys while you are connected.',
+      one: '1 host forwards the SSH agent: its server can use your keys while you are connected.',
+    );
+    return '$_temp0 Change it in each host, under “Advanced”.';
+  }
+
+  @override
   String reportCreated(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -5113,6 +5221,11 @@ class AppLocalizationsEn extends AppLocalizations {
       zero: 'Nothing new from $program',
     );
     return '$_temp0';
+  }
+
+  @override
+  String reportTitleNoHosts(String program) {
+    return 'Imported from $program';
   }
 
   @override
@@ -6133,6 +6246,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get termType => 'Terminal type (TERM)';
+
+  @override
   String get termiusBrings => 'Comes along';
 
   @override
@@ -6151,6 +6267,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get termiusIntro =>
       'Termius keeps your hosts encrypted on this computer, with the key in the keychain. To read them, the system will ask you first: “Allow” is enough for this time.';
+
+  @override
+  String get termiusIntroLinux =>
+      'Termius keeps your hosts encrypted on this computer, with the key in the system keyring. If the keyring is locked, it will ask for its password; if it is open, it hands the key over without asking. OpenWard only reads it if you choose “Continue”.';
+
+  @override
+  String get termiusIntroWindows =>
+      'Termius keeps your hosts encrypted on this computer, with the key in Windows Credential Manager. Windows hands it over without asking: OpenWard only reads it if you choose “Continue”.';
 
   @override
   String get termiusLeaves => 'Does not come along';
@@ -6603,7 +6727,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String warnBrokenTunnel(String tunnel) {
-    return 'The tunnel $tunnel has no destination or port and did not come along.';
+    return 'The tunnel $tunnel did not come along: it lacks a destination or a port, or could not be read in full.';
   }
 
   @override
@@ -6719,8 +6843,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String warnValue(String host, String field, String value) {
-    return '$host: the value “$value” of $field is not valid and did not come along.';
+    return '$host: $field did not come along, because “$value” is not a valid value.';
   }
+
+  @override
+  String warnFolderLeftOut(String folder) {
+    return 'The folder “$folder” was left out: its name is too long, or it is inside too many others. What it had is in the one above.';
+  }
+
+  @override
+  String get valueAddress => 'the address';
+
+  @override
+  String get valueDataBits => 'the number of data bits';
+
+  @override
+  String get valueFlowControl => 'the flow control';
+
+  @override
+  String get valueForwarding => 'a port forwarding';
+
+  @override
+  String get valueParity => 'the parity';
+
+  @override
+  String get valuePort => 'the port';
+
+  @override
+  String get valueSpeed => 'the speed';
+
+  @override
+  String get valueStopBits => 'the number of stop bits';
 
   @override
   String get welcomeNoConfig =>

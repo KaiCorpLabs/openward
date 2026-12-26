@@ -34,6 +34,7 @@ impl Live {
             user: Some(hop.user.clone()),
             protocol: crate::events::Protocol::Ssh,
             mosh: false,
+            agent_forward: plan.agent_forward,
             host: hop.address.clone(),
             port: hop.port,
             post_quantum: info.post_quantum(),

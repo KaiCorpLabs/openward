@@ -68,9 +68,12 @@ class SettingsFields extends ConsumerStatefulWidget {
 }
 
 class _SettingsFieldsState extends ConsumerState<SettingsFields> {
-  late bool _more =
-      _advanced.any(widget.form.setHere.contains) ||
-      _advanced.contains(widget.show);
+  /// Whether the agent was forwarded when it was last looked at.
+  late bool _forwarded;
+
+  /// Open too when a group has the agent forwarded: what lets a server use
+  /// the user's keys is not left folded.
+  late bool _more;
 
   /// The row of [SettingsFields.show], to bring it into view.
   final _shown = GlobalKey();
@@ -78,6 +81,11 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   @override
   void initState() {
     super.initState();
+    _forwarded = _rowForwardsAgent;
+    _more =
+        _advanced.any(widget.form.setHere.contains) ||
+        _advanced.contains(widget.show) ||
+        _forwarded;
     widget.form.problem.addListener(_onProblem);
     widget.form.addListener(_onForm);
     if (widget.show != null) {
@@ -91,20 +99,34 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   }
 
   @override
+  void didUpdateWidget(SettingsFields old) {
+    super.didUpdateWidget(old);
+    _unfold();
+  }
+
+  /// Moved to a group that has the agent forwarded, or reached by SSH from
+  /// now on, it says so at once; and only then, or it could not be folded.
+  void _unfold() {
+    final now = _rowForwardsAgent;
+    if (now && !_forwarded) _more = true;
+    _forwarded = now;
+  }
+
+  @override
   void dispose() {
     widget.form.problem.removeListener(_onProblem);
     widget.form.removeListener(_onForm);
     super.dispose();
   }
 
-  void _onForm() => setState(() {});
+  void _onForm() => setState(_unfold);
 
   /// A problem on a field: shown on it, «Advanced» opened if the field is
   /// under it, and the focus there.
   void _onProblem() {
     final field = widget.form.problem.value?.field;
     setState(() {
-      if (field == 'proxy' || field == 'socket') _more = true;
+      if (const {'proxy', 'socket', 'env'}.contains(field)) _more = true;
     });
     final node = widget.form.focus[field];
     if (node != null) {
@@ -122,18 +144,22 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
       'host_key_policy',
       'legacy_host_keys',
       'persistent_session',
+      'certificate_files',
       // Programs of this device and its agent: not on a phone.
       if (Device.runsPrograms) ...['mosh', 'mosh_server'],
       ..._terminalFields,
+      'term',
+      'env',
       'session_log',
       'keepalive_secs',
       'connect_timeout_secs',
-      if (Device.systemAgent) 'agent',
+      if (Device.systemAgent) ...['agent', 'agent_forward', 'identities_only'],
       if (widget.system == null) 'read_os_release',
     ],
     ProtocolKind.telnet => [
       'proxy',
       ..._terminalFields,
+      'term',
       'session_log',
       'connect_timeout_secs',
     ],
@@ -153,6 +179,18 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     _resolve();
     return f.protocolWith(_from);
   }
+
+  /// The agent goes with the shell, by what the form says now or by what it
+  /// inherits.
+  bool get _forwardsAgent =>
+      (f.setHere.contains('agent_forward')
+          ? f.agentForward
+          : _from.agentForward) ??
+      false;
+
+  /// The same, where there is a row for it: not over Telnet, nor on a phone.
+  bool get _rowForwardsAgent =>
+      _advanced.contains('agent_forward') && _forwardsAgent;
 
   String _protocolName(AppLocalizations l, ProtocolKind p) => switch (p) {
     ProtocolKind.ssh => 'SSH',
@@ -350,6 +388,19 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
         e.environment == EnvironmentKind.mark
             ? '${e.environmentShort} · ${e.environmentName}'
             : l.envNone,
+      'certificate_files' => switch (e.certificateFiles) {
+        final files? when files.isNotEmpty => files.join(', '),
+        _ => l.certificateFilesNone,
+      },
+      'term' => e.term ?? defaultTerm,
+      'env' => switch (e.env) {
+        final vars? when vars.isNotEmpty => [
+          for (final v in vars) '${v.name}=${v.value}',
+        ].join(', '),
+        _ => l.envVarsNone,
+      },
+      'agent_forward' => e.agentForward ?? false ? l.yes : l.no,
+      'identities_only' => e.identitiesOnly ?? false ? l.yes : l.no,
       'read_os_release' =>
         e.readOsRelease ?? false ? l.readOsReleaseOn : l.readOsReleaseOff,
       _ => '',
@@ -372,6 +423,27 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
       onChanged: (v) => f.update(() => f.readOsRelease = v),
     ),
   );
+
+  Widget _yesNo({
+    required String field,
+    required Key key,
+    required bool? value,
+    required ValueChanged<bool?> onChanged,
+  }) {
+    final l = context.l10n;
+    return DropdownButtonFormField<bool>(
+      style: fieldTextStyle(context),
+      key: key,
+      autofocus: focusFor(field),
+      initialValue: value ?? false,
+      isExpanded: true,
+      items: [
+        DropdownMenuItem(value: true, child: Text(l.yes)),
+        DropdownMenuItem(value: false, child: Text(l.no)),
+      ],
+      onChanged: onChanged,
+    );
+  }
 
   /// "este equipo → proxy → first hop…" with what the form says now.
   String _proxyRoute(AppLocalizations l) {
@@ -944,6 +1016,23 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                 onChanged: (v) => f.update(() => f.persistent = v),
               ),
             ),
+            _row(
+              field: 'certificate_files',
+              label: l.certificateFiles,
+              mono: true,
+              editor: TextField(
+                key: const ValueKey('settings.certificates'),
+                controller: f.certificates,
+                autofocus: focusFor('certificate_files'),
+                minLines: 1,
+                maxLines: 4,
+                style: monoStyle(context, size: 13, color: ow.colors.text),
+                decoration: InputDecoration(
+                  helperText: l.certificateFilesHelp,
+                  helperMaxLines: 3,
+                ),
+              ),
+            ),
           ],
           if (_protocol == ProtocolKind.ssh && Device.runsPrograms) ...[
             _row(
@@ -1170,7 +1259,41 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
               ],
             ),
           ),
-          if (_protocol == ProtocolKind.ssh)
+          if (_protocol != ProtocolKind.serial)
+            _row(
+              field: 'term',
+              label: l.termType,
+              mono: true,
+              editor: TextField(
+                key: const ValueKey('settings.term'),
+                controller: f.term,
+                autofocus: focusFor('term'),
+                style: monoStyle(context, size: 13, color: ow.colors.text),
+                decoration: const InputDecoration(hintText: defaultTerm),
+              ),
+            ),
+          if (_protocol == ProtocolKind.ssh) ...[
+            _row(
+              field: 'env',
+              label: l.envVars,
+              mono: true,
+              editor: TextField(
+                key: const ValueKey('settings.env'),
+                controller: f.env,
+                focusNode: f.focus['env'],
+                autofocus: focusFor('env'),
+                onChanged: (_) => f.edited('env'),
+                minLines: 1,
+                maxLines: 6,
+                style: monoStyle(context, size: 13, color: ow.colors.text),
+                decoration: InputDecoration(
+                  helperText: l.envVarsHelp,
+                  helperMaxLines: 3,
+                  errorText: f.errorOn('env'),
+                  errorMaxLines: 4,
+                ),
+              ),
+            ),
             _row(
               field: 'keepalive_secs',
               label: l.keepaliveLabel,
@@ -1187,6 +1310,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                 onChanged: (v) => f.update(() => f.keepalive = v),
               ),
             ),
+          ],
           if (_protocol != ProtocolKind.serial)
             _row(
               field: 'connect_timeout_secs',
@@ -1252,6 +1376,55 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+            _row(
+              field: 'agent_forward',
+              label: l.agentForward,
+              editor: _yesNo(
+                field: 'agent_forward',
+                key: const ValueKey('settings.agentForward'),
+                value: f.agentForward,
+                onChanged: (v) => f.update(() => f.agentForward = v),
+              ),
+            ),
+            // Also under a group's, which counts as much as the host's own.
+            Padding(
+              padding: const EdgeInsets.only(
+                left: editorLabelWidth,
+                right: editorResetWidth,
+                bottom: OwSpace.s5,
+              ),
+              child: Text(
+                l.agentForwardNote,
+                key: const ValueKey('settings.agentForwardNote'),
+                style: TextStyle(
+                  fontSize: OwText.small,
+                  color: _forwardsAgent ? c.warn : c.textMuted,
+                ),
+              ),
+            ),
+            _row(
+              field: 'identities_only',
+              label: l.offerOnlyTheseKeys,
+              editor: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _yesNo(
+                    field: 'identities_only',
+                    key: const ValueKey('settings.identitiesOnly'),
+                    value: f.identitiesOnly,
+                    onChanged: (v) => f.update(() => f.identitiesOnly = v),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l.offerOnlyTheseKeysNote,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: ow.colors.textMuted,
+                    ),
+                  ),
                 ],
               ),
             ),

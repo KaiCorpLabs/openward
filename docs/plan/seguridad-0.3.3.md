@@ -157,6 +157,12 @@ remotas SFTP ni integridad de toda la cadena de build. Las fichas con hechos de
 plataforma, UX o publicación pendientes conservan sus pruebas/contexto
 solicitados. S3 y D3–D8 se siguen en el [estado del proyecto](estado.md).
 
+## Seguimiento en la auditoría de la 0.4
+
+| Punto | Resultado |
+|---|---|
+| **IM-7** | Corregido en la tanda Q3 de la [auditoría de la 0.4](auditoria-0.4.md). El núcleo no lee los datos de Termius ni pide su clave al llavero sin un sí explícito, llegue la carpeta por el botón, arrastrada o elegida como archivo. El aviso dice lo que hará cada sistema con la clave. La interacción con cada llavero real se comprueba a mano. |
+
 ## Fichas contrastadas
 
 ### Conexión y confianza SSH
