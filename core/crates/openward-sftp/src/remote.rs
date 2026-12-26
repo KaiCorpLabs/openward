@@ -3,22 +3,26 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use russh_sftp::client::rawsession::Limits;
-use russh_sftp::client::{Config, RawSftpSession};
 use russh_sftp::protocol::{FileAttributes, OpenFlags, StatusCode};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::task::JoinSet;
 
 use crate::entry::{Entry, Kind};
 use crate::flight::InFlight;
-use crate::{Error, Result, is_name, join};
+use crate::modes::{Kept, Modes, applied};
+use crate::open::Open;
+use crate::raw::Raw;
+use crate::{Error, Result, Work, file_name, is_name, join};
 
 /// How many links of a listing are asked about at once: a directory of
 /// thousands of them (`/usr/lib`, `node_modules/.bin`) no longer queues
 /// thousands of requests on the channel.
-const LINKS_AT_ONCE: usize = 16;
+const LINKS_AT_ONCE: usize = 32;
+/// How long a listing gathers entries before it hands over more of them.
+const GATHER: Duration = Duration::from_millis(250);
 /// How many directories a walk lists at once: far away, a folder with many
 /// below it no longer waits for the 4 round trips of each listing (open,
 /// read, read to the end, close) one after another.
@@ -30,9 +34,9 @@ const DIRS_AT_ONCE: usize = 8;
 const MAX_CHUNK: u32 = 255 * 1024;
 /// Without the limits extension: what every server must take.
 const SAFE_CHUNK: u32 = 32 * 1024;
-/// Seconds a request may wait for its answer. Generous: with a slow link
-/// and a full pipeline, the last request waits for all the others.
-const REQUEST_TIMEOUT: u64 = 60;
+/// How long a server that has something to answer may say nothing before it
+/// is taken for lost.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// What a [`walk`](Remote::walk) found below a folder.
 #[derive(Clone, Debug)]
@@ -43,12 +47,148 @@ pub struct Walked {
     pub left_out: Vec<Error>,
 }
 
+/// Part of a listing, as it comes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Batch {
+    /// New entries. Links are not followed yet: neither where they point nor
+    /// whether that is a folder is known.
+    Entries(Vec<Entry>),
+    /// Links already given, now followed: they replace those of their name.
+    Links(Vec<Entry>),
+}
+
+/// Whether what a listing has gathered is to be handed over, with `sent`
+/// entries given before, `pending` waiting and the last ones given `since`
+/// ago. The first ones at once; then in parts that grow with the listing, as
+/// whoever shows it sorts it all again with each.
+fn due(sent: usize, pending: usize, since: Duration) -> bool {
+    pending > 0 && (sent == 0 || (since >= GATHER && pending >= sent / 4))
+}
+
+/// Gathers a listing and hands it over in parts.
+struct Gather<F> {
+    give: F,
+    pending: Vec<Entry>,
+    sent: usize,
+    last: Instant,
+}
+
+impl<F: FnMut(Batch) -> bool> Gather<F> {
+    fn new(give: F) -> Self {
+        Self {
+            give,
+            pending: Vec::new(),
+            sent: 0,
+            last: Instant::now(),
+        }
+    }
+
+    /// Some more; handed over, as `batch`, if it is time.
+    fn add(&mut self, more: Vec<Entry>, batch: fn(Vec<Entry>) -> Batch) -> Result<()> {
+        self.pending.extend(more);
+        if due(self.sent, self.pending.len(), self.last.elapsed()) {
+            self.flush(batch)?;
+        }
+        Ok(())
+    }
+
+    /// Hands over what is left. Fails if nobody wants it any more.
+    fn flush(&mut self, batch: fn(Vec<Entry>) -> Batch) -> Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        self.sent += self.pending.len();
+        self.last = Instant::now();
+        if (self.give)(batch(std::mem::take(&mut self.pending))) {
+            Ok(())
+        } else {
+            Err(Error::Cancelled)
+        }
+    }
+}
+
 pub struct Remote {
-    pub(crate) raw: Arc<RawSftpSession>,
+    pub(crate) raw: Arc<Raw>,
     posix_rename: bool,
     pub(crate) read_len: u32,
     pub(crate) write_len: u32,
     home: String,
+}
+
+/// Whether `ours` and `theirs` may be the same thing, that its server finds
+/// by both names because it does not tell their case.
+fn may_be_one(from: &str, ours: Entry, to: &str, theirs: Entry) -> bool {
+    let named = Entry {
+        name: ours.name.clone(),
+        ..theirs
+    };
+    crate::parent(from) == crate::parent(to)
+        && crate::differ_in_case(file_name(from), file_name(to))
+        && ours == named
+}
+
+/// Where to put `path` out of its place, beside it.
+fn aside(path: &str, suffix: &str) -> String {
+    join(
+        &crate::parent(path),
+        &crate::name_aside(file_name(path), suffix),
+    )
+}
+
+/// Deletes the file at `path`, over the session `raw`.
+pub(crate) async fn remove_on(raw: &Raw, path: &str) -> Result<()> {
+    (raw.ask(|raw| raw.remove(path)).await)
+        .map(|_| ())
+        .map_err(|e| Error::sftp(path, e))
+}
+
+/// Renames `from` to `to`, that nothing has: a server refuses if it does.
+async fn rename_to_free(raw: &Raw, from: &str, to: &str) -> Result<()> {
+    (raw.ask(|raw| raw.rename(from, to)).await)
+        .map(|_| ())
+        .map_err(|e| Error::sftp(from, e))
+}
+
+/// Puts back in `path` what was moved to `aside`, as `why` the rest could not
+/// be. If it cannot be either, `why` says where it is.
+async fn put_back(raw: &Raw, aside: &str, path: &str, why: Error) -> Error {
+    match rename_to_free(raw, aside, path).await {
+        Ok(()) => why,
+        Err(_) if why == Error::Lost => why,
+        Err(_) => Error::Other(format!("{why}; what was at {path} is now {aside}")),
+    }
+}
+
+/// Puts `from` in the place of the file `to` of a server that does not
+/// replace: the old one is set aside, not deleted, until the new one is in
+/// its place, and comes back if it cannot be. The name it has if it could
+/// not be deleted.
+async fn replace(raw: &Raw, from: &str, to: &str) -> Result<Option<String>> {
+    let aside = aside(to, "old");
+    rename_to_free(raw, to, &aside).await?;
+    if let Err(e) = rename_to_free(raw, from, to).await {
+        return Err(put_back(raw, &aside, to, e).await);
+    }
+    let removed = raw.ask(|raw| raw.remove(aside.as_str())).await;
+    Ok(removed.is_err().then_some(aside))
+}
+
+/// Renames `from` to `to`, which differ in case and look the same. Whether
+/// they were one is seen by what is left with `from` out of the way.
+async fn change_case(raw: &Raw, from: &str, to: &str) -> Result<()> {
+    let aside = aside(from, "tmp");
+    rename_to_free(raw, from, &aside).await?;
+    let renamed = match raw.ask(|raw| raw.lstat(to)).await {
+        Ok(_) => Err(Error::Exists(to.to_owned())),
+        Err(e) => match Error::sftp(to, e) {
+            Error::NotFound(_) => rename_to_free(raw, &aside, to).await,
+            e => Err(e),
+        },
+    };
+    match renamed {
+        Ok(()) => Ok(()),
+        Err(e) => Err(put_back(raw, &aside, from, e).await),
+    }
 }
 
 impl Remote {
@@ -57,19 +197,21 @@ impl Remote {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        Self::open_with(stream, PATIENCE).await
+    }
+
+    /// [`open`](Self::open) with another patience.
+    pub(crate) async fn open_with<S>(stream: S, patience: Duration) -> Result<Arc<Self>>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
         let lost = |e| Error::sftp("sftp", e);
-        let mut raw = RawSftpSession::new_with_config(
-            stream,
-            Config {
-                request_timeout_secs: REQUEST_TIMEOUT,
-                ..Config::default()
-            },
-        );
-        let version = raw.init().await.map_err(lost)?;
+        let mut raw = Raw::new(stream, patience);
+        let version = raw.ask(|raw| raw.init()).await.map_err(lost)?;
         let has = |name: &str, v: &str| version.extensions.get(name).is_some_and(|x| x == v);
         let (mut read_len, mut write_len) = (SAFE_CHUNK, SAFE_CHUNK);
         if has(russh_sftp::extensions::LIMITS, "1") {
-            let limits = raw.limits().await.map_err(lost)?;
+            let limits = raw.ask(|raw| raw.limits()).await.map_err(lost)?;
             let cap = |n: u64| {
                 if n == 0 {
                     MAX_CHUNK
@@ -81,7 +223,7 @@ impl Remote {
             write_len = cap(limits.max_write_len);
             raw.set_limits(Limits::from(limits));
         }
-        let home = match raw.realpath(".").await {
+        let home = match raw.ask(|raw| raw.realpath(".")).await {
             Ok(name) => name.files.into_iter().next().map(|f| f.filename),
             Err(_) => None,
         }
@@ -104,7 +246,7 @@ impl Remote {
     pub async fn realpath(&self, path: &str) -> Result<String> {
         let name = self
             .raw
-            .realpath(path)
+            .ask(|raw| raw.realpath(path))
             .await
             .map_err(|e| Error::sftp(path, e))?;
         name.files
@@ -119,26 +261,86 @@ impl Remote {
     /// is a path (`a/b`, `../x`) is left out too: only a hostile server
     /// sends one.
     pub async fn list(&self, dir: &str) -> Result<Vec<Entry>> {
-        let mut out = self.read_dir(dir).await?;
-        self.follow_links(dir, &mut out, true).await;
+        let mut out = Vec::new();
+        let mut followed = HashMap::new();
+        let gather = |batch| {
+            match batch {
+                Batch::Entries(more) => out.extend(more),
+                Batch::Links(links) => {
+                    followed.extend(links.into_iter().map(|e| (e.name.clone(), e)));
+                }
+            }
+            true
+        };
+        self.list_batches(dir, &Work::default(), gather).await?;
+        for e in out.iter_mut().filter(|e| e.kind == Kind::Link) {
+            if let Some(link) = followed.get(&e.name) {
+                e.clone_from(link);
+            }
+        }
         Ok(out)
+    }
+
+    /// [`list`](Self::list), handed to `give` as it comes: first what there
+    /// is, and then its links, followed. It stops with [`Error::Cancelled`]
+    /// when `give` says that nobody wants more.
+    pub async fn list_batches(
+        &self,
+        dir: &str,
+        work: &Work,
+        give: impl FnMut(Batch) -> bool + Send,
+    ) -> Result<()> {
+        let mut gather = Gather::new(give);
+        let mut links = Vec::new();
+        self.read_dir_by_parts(dir, work, |more| {
+            links.extend(more.iter().filter(|e| e.kind == Kind::Link).cloned());
+            gather.add(more, Batch::Entries)
+        })
+        .await?;
+        gather.flush(Batch::Entries)?;
+        let followed = |link: &Entry| gather.add(vec![link.clone()], Batch::Links);
+        let nowhere = (self.follow_links(dir, &mut links, true, work, followed)).await?;
+        // Those it did not get to ask about are not links to nothing.
+        if nowhere.iter().any(|(_, e)| *e == Error::Lost) {
+            return Err(Error::Lost);
+        }
+        gather.flush(Batch::Links)
     }
 
     /// [`list`](Self::list) without asking where links point: what
     /// removing or changing modes needs, which never follows them.
-    async fn read_dir(&self, dir: &str) -> Result<Vec<Entry>> {
-        let err = |e| Error::sftp(dir, e);
-        let handle = self.raw.opendir(dir).await.map_err(err)?.handle;
+    pub(crate) async fn read_dir(&self, dir: &str, work: &Work) -> Result<Vec<Entry>> {
         let mut out = Vec::new();
+        self.read_dir_by_parts(dir, work, |more| {
+            out.extend(more);
+            Ok(())
+        })
+        .await?;
+        Ok(out)
+    }
+
+    /// Hands to `each` what every answer of the server brings of a folder.
+    async fn read_dir_by_parts(
+        &self,
+        dir: &str,
+        work: &Work,
+        mut each: impl FnMut(Vec<Entry>) -> Result<()> + Send,
+    ) -> Result<()> {
+        work.check()?;
+        let open = self.open_dir(dir).await?;
         let result = loop {
-            match self.raw.readdir(handle.as_str()).await {
+            if let Err(e) = work.check() {
+                break Err(e);
+            }
+            match self.raw.ask(|raw| raw.readdir(open.id())).await {
                 Ok(name) => {
-                    for f in name.files {
-                        // `.`, `..`, and names no server should send.
-                        if !is_name(&f.filename) {
-                            continue;
-                        }
-                        out.push(Entry::remote(f.filename, &f.longname, &f.attrs));
+                    // Not `.`, `..`, nor names no server should send.
+                    let entries = (name.files.into_iter())
+                        .filter(|f| is_name(&f.filename))
+                        .map(|f| Entry::remote(f.filename, &f.longname, &f.attrs))
+                        .collect();
+                    if let Err(e) = each(entries) {
+                        break Err(e);
                     }
                 }
                 Err(russh_sftp::client::error::Error::Status(s))
@@ -146,23 +348,36 @@ impl Remote {
                 {
                     break Ok(());
                 }
-                Err(e) => break Err(err(e)),
+                Err(e) => break Err(Error::sftp(dir, e)),
             }
         };
-        let _ = self.raw.close(handle).await;
-        result?;
-        Ok(out)
+        let _ = open.close(dir).await;
+        result
+    }
+
+    /// Opens a folder to list it.
+    pub(crate) async fn open_dir(&self, path: &str) -> Result<Open> {
+        let (raw, dir) = (Arc::clone(&self.raw), path.to_owned());
+        Open::when(
+            &self.raw,
+            async move { raw.ask(|raw| raw.opendir(dir)).await },
+        )
+        .await
+        .map_err(|e| Error::sftp(path, e))
     }
 
     /// Fills in what links point to, [`LINKS_AT_ONCE`] at a time, and with
-    /// `target` where (a `readlink` more each). Returns those that lead to
-    /// no file or folder, by their place in `entries`, and why.
+    /// `target` where (a `readlink` more each). `each` sees every one as it
+    /// is answered. Returns those that lead to no file or folder, by their
+    /// place in `entries`, and why.
     async fn follow_links(
         &self,
         dir: &str,
         entries: &mut [Entry],
         target: bool,
-    ) -> Vec<(usize, Error)> {
+        work: &Work,
+        mut each: impl FnMut(&Entry) -> Result<()> + Send,
+    ) -> Result<Vec<(usize, Error)>> {
         let mut links = entries
             .iter()
             .enumerate()
@@ -173,28 +388,29 @@ impl Remote {
         let mut asks = JoinSet::new();
         let mut nowhere = Vec::new();
         loop {
+            // Given up, the answers on their way are not waited for: they
+            // open nothing.
+            work.check()?;
             while asks.len() < LINKS_AT_ONCE
                 && let Some((i, path)) = links.next()
             {
                 let raw = Arc::clone(&self.raw);
                 asks.spawn(async move {
-                    let to = if target {
-                        raw.readlink(path.as_str())
-                            .await
-                            .ok()
-                            .and_then(|n| n.files.into_iter().next())
-                            .map(|f| f.filename)
-                    } else {
-                        None
+                    let to = async {
+                        if !target {
+                            return None;
+                        }
+                        let to = raw.ask(|raw| raw.readlink(path.as_str())).await.ok()?;
+                        to.files.into_iter().next().map(|f| f.filename)
                     };
-                    let attrs = match raw.stat(path.as_str()).await {
-                        Ok(a) => Ok(a.attrs),
-                        Err(e) => Err(match Error::sftp(&path, e) {
+                    let (to, attrs) = tokio::join!(to, raw.ask(|raw| raw.stat(path.as_str())));
+                    let attrs = attrs.map(|a| a.attrs).map_err(|e| {
+                        match Error::sftp(&path, e) {
                             e @ (Error::Lost | Error::Denied(_)) => e,
                             // Not there, or going round in circles.
-                            _ => Error::Broken(path),
-                        }),
-                    };
+                            _ => Error::Broken(path.clone()),
+                        }
+                    });
                     (i, to, attrs)
                 });
             }
@@ -205,6 +421,7 @@ impl Remote {
             let e = &mut entries[i];
             e.link_target = to;
             e.follow_target(attrs.as_ref().ok());
+            each(e)?;
             match attrs {
                 Ok(a) if crate::entry::kind(&a) == Kind::Other => {
                     nowhere.push((i, Error::Special(join(dir, &e.name))));
@@ -213,7 +430,7 @@ impl Remote {
                 Err(e) => nowhere.push((i, e)),
             }
         }
-        nowhere
+        Ok(nowhere)
     }
 
     /// The entry at `path`, links followed; `None` if there is nothing.
@@ -229,7 +446,7 @@ impl Remote {
     /// The user and group ids `path` itself belongs to, when the server
     /// says; `None` if there is nothing.
     pub async fn owner_ids(&self, path: &str) -> Result<Option<(u32, u32)>> {
-        match self.raw.lstat(path).await {
+        match self.raw.ask(|raw| raw.lstat(path)).await {
             Ok(a) => Ok(a.attrs.uid.zip(a.attrs.gid)),
             Err(e) => match Error::sftp(path, e) {
                 Error::NotFound(_) => Ok(None),
@@ -240,13 +457,13 @@ impl Remote {
 
     async fn attrs(&self, path: &str, follow: bool) -> Result<Option<Entry>> {
         let r = if follow {
-            self.raw.stat(path).await
+            self.raw.ask(|raw| raw.stat(path)).await
         } else {
-            self.raw.lstat(path).await
+            self.raw.ask(|raw| raw.lstat(path)).await
         };
         match r {
             Ok(a) => Ok(Some(Entry::remote(
-                crate::file_name(path).to_owned(),
+                file_name(path).to_owned(),
                 "",
                 &a.attrs,
             ))),
@@ -258,7 +475,8 @@ impl Remote {
     }
 
     pub async fn mkdir(&self, path: &str) -> Result<()> {
-        match self.raw.mkdir(path, FileAttributes::empty()).await {
+        let made = self.raw.ask(|raw| raw.mkdir(path, FileAttributes::empty()));
+        match made.await {
             Ok(_) => Ok(()),
             // Servers answer a plain "failure" when it exists: say so.
             Err(e) => match self.lstat(path).await {
@@ -271,29 +489,54 @@ impl Remote {
     /// A transfer owns a directory only after an acknowledged exclusive
     /// mkdir. It stays private until the entire tree has been copied.
     pub(crate) async fn mkdir_private(&self, path: &str) -> Result<()> {
+        self.mkdir_new(path, Modes::PRIVATE).await
+    }
+
+    async fn mkdir_new(&self, path: &str, mode: u32) -> Result<()> {
+        let attrs = FileAttributes {
+            permissions: Some(mode),
+            ..FileAttributes::empty()
+        };
         self.raw
-            .mkdir(
-                path,
-                FileAttributes {
-                    permissions: Some(0o700),
-                    ..FileAttributes::empty()
-                },
-            )
+            .ask(|raw| raw.mkdir(path, attrs))
             .await
             .map(|_| ())
             .map_err(|e| Error::sftp_name(path, e))
     }
 
-    pub(crate) async fn prepare_directory(&self, path: &str) -> Result<u32> {
-        self.set_mode(path, 0o700).await?;
-        if self
-            .lstat(path)
-            .await?
-            .is_none_or(|e| e.kind != Kind::Dir || e.mode != Some(0o700))
-        {
-            return Err(Error::Other(format!(
-                "{path}: private directory permissions could not be applied"
-            )));
+    /// The mode a folder the job made shows, if its server says it.
+    async fn directory_mode(&self, path: &str) -> Result<Option<u32>> {
+        match self.lstat(path).await? {
+            // Without a mode, its kind is not known either.
+            Some(e) if e.mode.is_none() || e.kind == Kind::Dir => Ok(e.mode),
+            _ => Err(Error::Changed(path.to_owned())),
+        }
+    }
+
+    /// Makes sure that a folder just made, and empty, is private, and sees
+    /// what its server does with permissions. `source` is what the folder it
+    /// is a copy of has.
+    pub(crate) async fn prepare_directory(&self, path: &str, source: Option<u32>) -> Result<Modes> {
+        let born = self.directory_mode(path).await?;
+        // Setting the mode whole would take it off.
+        let setgid = born.unwrap_or(0) & Modes::SETGID;
+        let private = match self.set_mode(path, Modes::PRIVATE | setgid).await {
+            Ok(()) => applied(Modes::PRIVATE, self.directory_mode(path).await?),
+            Err(e @ (Error::Lost | Error::NotFound(_))) => return Err(e),
+            Err(_) => false,
+        };
+        if !private {
+            if let Some(mode) = Modes::instead(source, born) {
+                let gone = self.raw.ask(|raw| raw.rmdir(path)).await;
+                match gone.map_err(|e| Error::sftp(path, e)) {
+                    Ok(_) => self.mkdir_new(path, mode).await?,
+                    Err(e @ (Error::Lost | Error::NotFound(_))) => return Err(e),
+                    // It takes no folder away either: this one is as good,
+                    // but for staying private.
+                    Err(_) => {}
+                }
+            }
+            return Ok(Modes::Ignored);
         }
         // Observe the server's creation mask without asking it to widen the
         // final copied directory beyond that mask. This file is empty and
@@ -304,17 +547,53 @@ impl Remote {
             e.mode
                 .ok_or_else(|| Error::Other(format!("{path}: permissions are unavailable")))
         });
-        let closed = self.close(&probe, handle).await;
+        let closed = handle.close(&probe).await;
         let removed = self.remove_file(&probe).await;
         let mode = mode?;
         closed?;
         removed?;
-        Ok(mode & 0o777)
+        Ok(Modes::Applied {
+            mask: mode & 0o777,
+            setgid,
+        })
     }
 
-    /// Renames `from` to `to`. With `overwrite`, an existing `to` is
-    /// replaced, at once where the server can (`posix-rename`).
-    pub async fn rename(&self, from: &str, to: &str, overwrite: bool) -> Result<()> {
+    /// Gives a folder whose tree is whole its last mode (`None`: it is left
+    /// alone) and its date.
+    pub(crate) async fn finish_directory(
+        &self,
+        path: &str,
+        mode: Option<u32>,
+        modified: Option<i64>,
+    ) -> Result<Kept> {
+        let Some(mode) = mode else {
+            return match self.set_attrs(path, None, modified).await {
+                Err(Error::Lost) => Err(Error::Lost),
+                _ => Ok(Kept::NotAll),
+            };
+        };
+        let kept = match self.set_attrs(path, Some(mode), modified).await {
+            Ok(()) => Kept::All,
+            Err(e @ (Error::Lost | Error::NotFound(_))) => return Err(e),
+            // For its date, it is not left closed.
+            Err(_) => {
+                self.set_mode(path, mode).await?;
+                Kept::NotAll
+            }
+        };
+        if applied(mode, self.directory_mode(path).await?) {
+            Ok(kept)
+        } else {
+            Ok(Kept::NotAll)
+        }
+    }
+
+    /// Renames `from` to `to`. With `overwrite`, a file replaces the one at
+    /// `to`, at once where the server can (`posix-rename`); never a folder.
+    /// Without it nothing is replaced, but a name can change only its case
+    /// on a server that finds a file by both. Returns the name that what was
+    /// replaced has now, if it could not be deleted.
+    pub async fn rename(&self, from: &str, to: &str, overwrite: bool) -> Result<Option<String>> {
         if overwrite && self.posix_rename {
             let mut data = Vec::with_capacity(8 + from.len() + to.len());
             for s in [from, to] {
@@ -323,12 +602,12 @@ impl Remote {
             }
             let reply = self
                 .raw
-                .extended("posix-rename@openssh.com", data)
+                .ask(|raw| raw.extended("posix-rename@openssh.com", data))
                 .await
                 .map_err(|e| Error::sftp(to, e))?;
             return match reply {
                 russh_sftp::protocol::Packet::Status(s) if s.status_code == StatusCode::Ok => {
-                    Ok(())
+                    Ok(None)
                 }
                 russh_sftp::protocol::Packet::Status(s) => {
                     Err(Error::sftp(to, russh_sftp::client::error::Error::Status(s)))
@@ -336,137 +615,44 @@ impl Remote {
                 _ => Err(Error::Other(format!("{to}: unexpected answer to rename"))),
             };
         }
-        let rename = |from: String, to: String| async move {
-            self.raw
-                .rename(from.clone(), to)
-                .await
-                .map(|_| ())
-                .map_err(|e| Error::sftp(&from, e))
+        let Some(theirs) = self.lstat(to).await? else {
+            return rename_to_free(&self.raw, from, to).await.map(|()| None);
         };
-        if self.lstat(to).await?.is_none() {
-            return rename(from.into(), to.into()).await;
+        let ours = self.lstat(from).await?;
+        let ours = ours.ok_or_else(|| Error::NotFound(from.to_owned()))?;
+        let exists = || Error::Exists(to.to_owned());
+        let (raw, from, to) = (Arc::clone(&self.raw), from.to_owned(), to.to_owned());
+        // It takes more than one step, and between them nothing has the name
+        // asked for: in a task of its own, that ends whatever becomes of who
+        // waits for it (a paused job).
+        let steps = if overwrite && ours.kind != Kind::Dir && theirs.kind != Kind::Dir {
+            tokio::spawn(async move { replace(&raw, &from, &to).await })
+        } else if !overwrite && may_be_one(&from, ours, &to, theirs) {
+            tokio::spawn(async move { change_case(&raw, &from, &to).await.map(|()| None) })
+        } else {
+            return Err(exists());
+        };
+        steps.await.map_err(|e| Error::Other(e.to_string()))?
+    }
+
+    /// Renames `from` to `to`, where there was nothing the last time it was
+    /// looked at: what has come to be there since stays.
+    pub(crate) async fn rename_new(&self, from: &str, to: &str) -> Result<()> {
+        // Servers with `posix-rename` refuse the plain one by themselves, all
+        // at once. Of the others it is not known.
+        if !self.posix_rename {
+            return self.rename(from, to, false).await.map(|_| ());
         }
-        if !overwrite {
-            return Err(Error::Exists(to.to_owned()));
-        }
-        // Without `posix-rename`: the old one is set aside, not deleted,
-        // until the new one is in its place, and comes back if it cannot be.
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let aside = format!("{to}.ow-{nanos:x}.old");
-        rename(to.into(), aside.clone()).await?;
-        match rename(from.into(), to.into()).await {
-            Ok(()) => {
-                let _ = self.remove_file(&aside).await;
-                Ok(())
+        match rename_to_free(&self.raw, from, to).await {
+            Err(e) if e != Error::Lost && self.lstat(to).await?.is_some() => {
+                Err(Error::Exists(to.to_owned()))
             }
-            Err(e) => {
-                let _ = rename(aside, to.into()).await;
-                Err(e)
-            }
+            renamed => renamed,
         }
     }
 
     pub async fn remove_file(&self, path: &str) -> Result<()> {
-        self.raw
-            .remove(path)
-            .await
-            .map(|_| ())
-            .map_err(|e| Error::sftp(path, e))
-    }
-
-    /// Removes `path`: a file, a link (not what it points to) or a
-    /// directory with everything in it.
-    pub async fn remove(&self, path: &str) -> Result<()> {
-        match self.lstat(path).await? {
-            None => Ok(()),
-            Some(e) if e.kind == Kind::Dir => {
-                for child in self.read_dir(path).await? {
-                    Box::pin(self.remove(&join(path, &child.name))).await?;
-                }
-                self.raw
-                    .rmdir(path)
-                    .await
-                    .map(|_| ())
-                    .map_err(|e| Error::sftp(path, e))
-            }
-            Some(_) => self.remove_file(path).await,
-        }
-    }
-
-    /// Sets the permission bits of `path`. With `recursive`, also of all it
-    /// holds; files keep execute only if they had it (`chmod -R` with `X`).
-    pub async fn chmod(&self, path: &str, mode: u32, recursive: bool) -> Result<u64> {
-        self.chmod_with_options(path, mode, recursive, false).await
-    }
-
-    /// As local chmod: special bits belong to each object. Only an explicit
-    /// root mode may replace them; rwx edits preserve them.
-    pub async fn chmod_with_options(
-        &self,
-        path: &str,
-        mode: u32,
-        recursive: bool,
-        preserve_special: bool,
-    ) -> Result<u64> {
-        let root = self.realpath(path).await?;
-        self.chmod_entry(&root, mode, recursive, preserve_special, false)
-            .await
-    }
-
-    async fn chmod_entry(
-        &self,
-        path: &str,
-        requested: u32,
-        recursive: bool,
-        preserve_special: bool,
-        child: bool,
-    ) -> Result<u64> {
-        let top = if child {
-            self.lstat(path).await?
-        } else {
-            self.stat(path).await?
-        }
-        .ok_or_else(|| Error::NotFound(path.to_owned()))?;
-        if top.kind == Kind::Link || (child && top.kind == Kind::Other) {
-            return Ok(0);
-        }
-        let had = top
-            .mode
-            .ok_or_else(|| Error::Other(format!("{path}: permissions are unavailable")))?;
-        let mut mode = (requested & 0o777)
-            | if child || preserve_special {
-                had & 0o7000
-            } else {
-                requested & 0o7000
-            };
-        if child && top.kind == Kind::File && had & 0o111 == 0 {
-            mode &= !0o111;
-        }
-        let mut changed = 1;
-        if recursive && top.kind == Kind::Dir {
-            let temporary = had | (mode & 0o700);
-            if temporary != had {
-                self.set_mode(path, temporary).await?;
-            }
-            let mut entries = self.read_dir(path).await?;
-            entries.sort_by(|a, b| a.name.cmp(&b.name));
-            for e in entries {
-                // Recheck each child's own attributes. Descendant links are
-                // never followed, including links to directories.
-                changed +=
-                    Box::pin(self.chmod_entry(&join(path, &e.name), requested, true, true, true))
-                        .await?;
-            }
-        }
-        self.set_mode(path, mode).await?;
-        if self.stat(path).await?.and_then(|e| e.mode) != Some(mode) {
-            return Err(Error::Other(format!(
-                "{path}: permissions could not be applied"
-            )));
-        }
-        Ok(changed)
+        remove_on(&self.raw, path).await
     }
 
     /// Sets the permission bits and the modification time (seconds since
@@ -481,42 +667,53 @@ impl Remote {
         if mode.is_none() && time.is_none() {
             return Ok(());
         }
+        let attrs = FileAttributes {
+            permissions: mode.map(|m| m & 0o7777),
+            atime: time,
+            mtime: time,
+            ..FileAttributes::empty()
+        };
         self.raw
-            .setstat(
-                path,
-                FileAttributes {
-                    permissions: mode.map(|m| m & 0o7777),
-                    atime: time,
-                    mtime: time,
-                    ..FileAttributes::empty()
-                },
-            )
+            .ask(|raw| raw.setstat(path, attrs))
             .await
             .map(|_| ())
             .map_err(|e| Error::sftp(path, e))
+    }
+
+    /// [`set_attrs`](Self::set_attrs) on a copy: what the server does not
+    /// take of it is no reason to have none.
+    pub(crate) async fn keep_attrs(
+        &self,
+        path: &str,
+        mode: Option<u32>,
+        modified: Option<i64>,
+    ) -> Result<Kept> {
+        match self.set_attrs(path, mode, modified).await {
+            Ok(()) => return Ok(Kept::All),
+            Err(e @ (Error::Lost | Error::NotFound(_))) => return Err(e),
+            Err(_) => {}
+        }
+        let mut kept = Kept::All;
+        for (mode, modified) in [(mode, None), (None, modified)] {
+            match self.set_attrs(path, mode, modified).await {
+                Ok(()) => {}
+                Err(Error::Lost) => return Err(Error::Lost),
+                Err(_) => kept = Kept::NotAll,
+            }
+        }
+        Ok(kept)
     }
 
     pub(crate) async fn set_mode(&self, path: &str, mode: u32) -> Result<()> {
-        self.raw
-            .setstat(
-                path,
-                FileAttributes {
-                    permissions: Some(mode & 0o7777),
-                    ..FileAttributes::empty()
-                },
-            )
-            .await
-            .map(|_| ())
-            .map_err(|e| Error::sftp(path, e))
+        self.set_attrs(path, Some(mode), None).await
     }
 
     /// Everything under `dir`, depth first: (path relative to `dir`, entry),
-    /// directories before what they hold. Links to directories are not
-    /// followed (they could loop); links to files count as the file.
+    /// directories before what they hold. Links to files count as the file.
     /// [`DIRS_AT_ONCE`] directories are listed at once, and the order is
-    /// that of listing them one after another. A folder that cannot be read
-    /// and a link to nothing are left out, and said; `dir` itself has to be
-    /// readable.
+    /// that of listing them one after another. A folder that cannot be read,
+    /// a device and a link to nothing or to a folder (it could loop) are left
+    /// out, and said; `dir` itself has to be readable.
     pub async fn walk(&self, dir: &str) -> Result<Walked> {
         // What each directory holds, by its path relative to `dir`; of one
         // that cannot be read, nothing.
@@ -539,7 +736,7 @@ impl Remote {
                         join(dir, &rel)
                     };
                     let entries = self.walk_one(&abs).await;
-                    (rel, entries)
+                    (rel, entries.map_err(Error::of_listed))
                 });
             }
             let Some((rel, entries)) = listing.next().await else {
@@ -578,7 +775,8 @@ impl Remote {
                     }
                     Kind::File => out.push((r, e)),
                     Kind::Link if !e.link_dir => out.push((r, e)),
-                    _ => {}
+                    Kind::Link => left_out.push(Error::FolderLink(join(dir, &r))),
+                    Kind::Other => left_out.push(Error::Special(join(dir, &r))),
                 }
             }
         }
@@ -593,9 +791,10 @@ impl Remote {
     /// One directory of a [`walk`](Self::walk), by name, and its links
     /// that lead to no file or folder.
     async fn walk_one(&self, dir: &str) -> Result<(Vec<Entry>, Vec<Error>)> {
-        let mut entries = self.read_dir(dir).await?;
+        let work = &Work::default();
+        let mut entries = self.read_dir(dir, work).await?;
         // Whether a link is to a directory, not where it points.
-        let mut nowhere = self.follow_links(dir, &mut entries, false).await;
+        let mut nowhere = (self.follow_links(dir, &mut entries, false, work, |_| Ok(()))).await?;
         // From the last, so that the places of the others hold.
         nowhere.sort_by_key(|&(i, _)| std::cmp::Reverse(i));
         let mut left_out = Vec::new();
@@ -604,7 +803,7 @@ impl Remote {
                 return Err(e);
             }
             entries.swap_remove(i);
-            left_out.push(e);
+            left_out.push(e.of_listed());
         }
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         Ok((entries, left_out))
@@ -622,7 +821,7 @@ impl Remote {
         let result = loop {
             match self
                 .raw
-                .read(handle.clone(), out.len() as u64, self.read_len)
+                .ask(|raw| raw.read(handle.id(), out.len() as u64, self.read_len))
                 .await
             {
                 Ok(d) if d.data.is_empty() => break Ok(()),
@@ -640,7 +839,7 @@ impl Remote {
                 Err(e) => break Err(Error::sftp(path, e)),
             }
         };
-        let closed = self.close(path, handle).await;
+        let closed = handle.close(path).await;
         result?;
         closed?;
         Ok(Some(out))
@@ -652,76 +851,104 @@ impl Remote {
         let mut at = 0u64;
         let mut result = Ok(());
         for chunk in data.chunks(self.write_len as usize) {
-            if let Err(e) = self.raw.write(handle.clone(), at, chunk.to_vec()).await {
+            let write = (self.raw).ask(|raw| raw.write(handle.id(), at, chunk.to_vec()));
+            if let Err(e) = write.await {
                 result = Err(Error::sftp(path, e));
                 break;
             }
             at += chunk.len() as u64;
         }
-        let closed = self.close(path, handle).await;
+        let closed = handle.close(path).await;
         result?;
         closed
     }
 
-    pub(crate) async fn open_read(&self, path: &str) -> Result<String> {
-        self.raw
-            .open(path, OpenFlags::READ, FileAttributes::empty())
+    pub(crate) async fn open_read(&self, path: &str) -> Result<Open> {
+        self.open_file(path, OpenFlags::READ, FileAttributes::empty())
             .await
-            .map(|h| h.handle)
             .map_err(|e| Error::sftp(path, e))
     }
 
-    /// Metadata of the opened source, not a path that may now name another file.
-    pub(crate) async fn stat_handle(&self, path: &str, handle: &str) -> Result<Entry> {
-        let attrs = self
-            .raw
-            .fstat(handle)
-            .await
-            .map_err(|e| Error::sftp(path, e))?;
-        Ok(Entry::remote(
-            crate::file_name(path).to_owned(),
-            "",
-            &attrs.attrs,
-        ))
+    async fn open_file(
+        &self,
+        path: &str,
+        flags: OpenFlags,
+        attrs: FileAttributes,
+    ) -> std::result::Result<Open, russh_sftp::client::error::Error> {
+        let (raw, path) = (Arc::clone(&self.raw), path.to_owned());
+        Open::when(&self.raw, async move {
+            raw.ask(|raw| raw.open(path, flags, attrs)).await
+        })
+        .await
     }
 
-    /// Opens `path` for writing, created with `mode` if new; `truncate`
-    /// empties it, otherwise writing goes on from an offset.
+    /// Metadata of the opened source, not a path that may now name another file.
+    pub(crate) async fn stat_handle(&self, path: &str, handle: &Open) -> Result<Entry> {
+        let attrs = self
+            .raw
+            .ask(|raw| raw.fstat(handle.id()))
+            .await
+            .map_err(|e| Error::sftp(path, e))?;
+        Ok(Entry::remote(file_name(path).to_owned(), "", &attrs.attrs))
+    }
+
+    /// Opens `path` for writing. `truncate` empties it, and creates it with
+    /// `mode` if new; otherwise writing goes on from an offset, and it has to
+    /// be there: made now, it would have a hole up to that offset.
     pub(crate) async fn open_write(
         &self,
         path: &str,
         truncate: bool,
         mode: Option<u32>,
-    ) -> Result<String> {
-        let mut flags = OpenFlags::WRITE | OpenFlags::CREATE;
+    ) -> Result<Open> {
+        let mut flags = OpenFlags::WRITE;
         if truncate {
-            flags |= OpenFlags::TRUNCATE;
+            flags |= OpenFlags::CREATE | OpenFlags::TRUNCATE;
         }
         let attrs = FileAttributes {
             permissions: mode.map(|m| m & 0o7777),
             ..FileAttributes::empty()
         };
-        self.raw
-            .open(path, flags, attrs)
+        self.open_file(path, flags, attrs)
             .await
-            .map(|h| h.handle)
             .map_err(|e| Error::sftp_name(path, e))
     }
+}
 
-    pub(crate) async fn close(&self, path: &str, handle: String) -> Result<()> {
-        self.raw
-            .close(handle)
-            .await
-            .map(|_| ())
-            .map_err(|e| Error::sftp(path, e))
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many times a listing of `total` is handed over, when an answer
+    /// brings a hundred names every `pace`; and how many come first.
+    fn parts(total: usize, pace: Duration) -> (usize, usize) {
+        let (mut sent, mut pending, mut since) = (0, 0, Duration::ZERO);
+        let (mut parts, mut first) = (0, 0);
+        for _ in 0..total / 100 {
+            pending += 100;
+            since += pace;
+            if due(sent, pending, since) {
+                if sent == 0 {
+                    first = pending;
+                }
+                sent += pending;
+                (pending, since) = (0, Duration::ZERO);
+                parts += 1;
+            }
+        }
+        (parts + usize::from(pending > 0), first)
     }
 
-    /// Closes a file without waiting for the answer: it was only read, or the
-    /// connection is gone, and nothing depends on it.
-    pub(crate) fn close_later(&self, handle: String) {
-        let raw = Arc::clone(&self.raw);
-        tokio::spawn(async move {
-            let _ = raw.close(handle).await;
-        });
+    /// The first names are shown as they come, however big the folder is;
+    /// all of it, without sorting it again hundreds of times.
+    #[test]
+    fn batches_grow_with_the_listing() {
+        assert!(!due(0, 0, GATHER));
+        for pace in [0, 1, 20, 80, 300, 2000].map(Duration::from_millis) {
+            let (parts, first) = parts(50_000, pace);
+            assert_eq!(first, 100, "{pace:?}");
+            assert!(parts <= 25, "{parts} parts at {pace:?}");
+        }
+        assert_eq!(parts(500, GATHER).0, 5);
     }
 }

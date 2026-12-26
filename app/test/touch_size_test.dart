@@ -89,6 +89,7 @@ class _Core extends PhoneCore {
           direction: TransferDirection.upload,
           name: 'copia-$i.tar.gz',
           source: '/files/copia-$i.tar.gz',
+          sources: 1,
           destDir: '/srv',
           host: 'web-1',
           isDir: false,
@@ -98,6 +99,7 @@ class _Core extends PhoneCore {
           uncopied: 0,
           uncopiedWhy: const [],
           incomplete: const [],
+          notes: const [],
           total: 4000,
           done: 1200,
           rate: 250,
@@ -347,6 +349,14 @@ void main() {
     'SFTP, this phone': (tester) async {
       await sftp(tester);
       await tester.tap(find.text('Este equipo').first);
+    },
+    'SFTP, typing a path': (tester) async {
+      await sftp(tester);
+      await tester.longPress(find.text('notas.txt'));
+      await settle(tester);
+      await tester.tap(find.text('Ir a una ruta…'));
+      await settle(tester);
+      expect(key('remote.path'), findsOneWidget);
     },
     'the menu of a file': (tester) async {
       await sftp(tester);

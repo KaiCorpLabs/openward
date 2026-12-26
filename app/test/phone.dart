@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/errors.dart' show appMessenger, appNavigator;
 import 'package:openward/core/platform.dart';
 import 'package:openward/core/settings.dart';
 import 'package:openward/home.dart';
@@ -149,6 +150,8 @@ Future<void> startPhone(
     UncontrolledProviderScope(
       container: ref,
       child: MaterialApp(
+        scaffoldMessengerKey: appMessenger,
+        navigatorKey: appNavigator,
         theme: materialTheme(theme ?? OwThemes.grafito),
         locale: const Locale('es'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,

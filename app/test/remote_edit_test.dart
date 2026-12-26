@@ -3,9 +3,13 @@
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/errors.dart';
+import 'package:openward/l10n/l10n.dart';
 import 'package:openward/security/state.dart';
 import 'package:openward/sftp/remote_edit.dart';
 import 'package:openward/sftp/sftp_controller.dart';
@@ -25,10 +29,20 @@ import 'fakes.dart';
 import 'sftp_fakes.dart';
 
 const _remote = '/home/demo/notes.txt';
+const _server = 'web-1';
 const _lost = FileError(kind: FileErrorKind.lost, path: '', message: 'lost');
+
+/// A failure of `kind` to open a file or to bring it.
+Matcher _fails(EditFailureKind kind, {String program = ''}) => throwsA(
+  isA<EditFailure>()
+      .having((f) => f.kind, 'kind', kind)
+      .having((f) => f.program, 'program', program),
+);
 
 void main() {
   setUpAll(() => RustLib.initMock(api: LocalSideApi()));
+
+  final es = lookupAppLocalizations(const Locale('es'));
 
   group('a save of a remote file', () {
     late SftpOpenWard app;
@@ -46,8 +60,8 @@ void main() {
     });
 
     Future<RemoteEdit> open() async {
-      final entry = await app.server.stat(path: _remote);
-      await edits.open(_remote, entry!, (_) async {});
+      final entry = await app.server.stat(server: _server, path: _remote);
+      await edits.open(_remote, entry!, (_) async {}, server: _server);
       return edits.edits.single;
     }
 
@@ -168,6 +182,84 @@ void main() {
       expect(app.server.text(_remote), 'mine, longer');
     });
 
+    test('whose copy is cancelled in the queue says so', () async {
+      final entry = await app.server.stat(server: _server, path: _remote);
+      app.ends = TransferState.cancelled;
+      await expectLater(
+        edits.open(_remote, entry!, (_) async {}, server: _server),
+        _fails(EditFailureKind.cancelled),
+      );
+      expect(edits.edits, isEmpty);
+
+      app.ends = null;
+      final e = await open();
+      app.ends = TransferState.cancelled;
+      File(e.local).writeAsStringSync('mine, longer');
+      await edits.check();
+      expect(
+        editStatus(es, e),
+        'notes.txt: no se pudo subir. La copia se canceló.',
+      );
+      expect(hasDetails(e.failure!), isFalse);
+      expect(edits.unsaved, [e], reason: 'it is still here');
+    });
+
+    test('that fails is told once it is over', () async {
+      final told = <String>[];
+      edits.onUploadFailed = (e) => told.add(editStatus(es, e));
+      final e = await open();
+      File(e.local).writeAsStringSync('mine, longer');
+      await edits.check();
+      expect(told, isEmpty);
+      app.server.down = _lost;
+      File(e.local).writeAsStringSync('mine, again');
+      await edits.check();
+      expect(told, ['notes.txt: no se pudo subir. Se perdió la conexión.']);
+    });
+
+    test('with a program that is not there is not one: it says so, and is '
+        'not followed', () async {
+      // On macOS a bare name is an app's.
+      final program = Platform.isMacOS
+          ? '/usr/bin/openward-no-such-program'
+          : 'openward-no-such-program';
+      final entry = await app.server.stat(server: _server, path: _remote);
+      String? copy;
+      Object? failure;
+      try {
+        await edits.open(_remote, entry!, (local) {
+          copy = local;
+          return openWithProgram(local, '$program --wait');
+        }, server: _server);
+      } on EditFailure catch (e) {
+        failure = e;
+        expect(e.kind, EditFailureKind.noProgram);
+        expect(e.program, program);
+      }
+      expect(
+        errorReason(es, failure!),
+        '«$program» no ha arrancado: puede que no esté instalado o que se '
+        'llame de otra forma.',
+      );
+      expect(hasDetails(failure), isTrue, reason: 'the system said why');
+      expect(edits.edits, isEmpty);
+      expect(File(copy!).existsSync(), isFalse);
+
+      // One followed already stays: another program may have it open.
+      final e = await open();
+      await expectLater(
+        edits.open(
+          _remote,
+          entry!,
+          (path) => openWithProgram(path, program),
+          server: _server,
+        ),
+        _fails(EditFailureKind.noProgram, program: program),
+      );
+      expect(edits.edits, [e]);
+      expect(File(e.local).existsSync(), isTrue);
+    }, skip: Platform.isWindows ? 'it has its own dialog' : null);
+
     test('of one no longer followed is still told as not uploaded', () async {
       final e = await open();
       edits.stop(e);
@@ -199,6 +291,79 @@ void main() {
     });
   });
 
+  group('the program to open it with', () {
+    late Directory dir;
+
+    setUp(() => dir = Directory.systemTemp.createTempSync('openward-test-'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('is a command, whose words quotes keep together', () {
+      for (final (text, words) in [
+        ('code', ['code']),
+        ('  code   --wait ', ['code', '--wait']),
+        ('"/opt/My Editor/bin/edit" -n', ['/opt/My Editor/bin/edit', '-n']),
+        ("vi -c 'set number'", ['vi', '-c', 'set number']),
+        ('/opt/My" "Editor/edit', ['/opt/My Editor/edit']),
+        ('edit "" x', ['edit', '', 'x']),
+        ('"/opt/My Editor', ['/opt/My Editor']),
+        (r'a\ b \$HOME *', [r'a\', 'b', r'\$HOME', '*']),
+        ('  ', <String>[]),
+      ]) {
+        expect(splitCommand(text), words, reason: text);
+      }
+    });
+
+    test('may have spaces in its path, in quotes or on its own', () async {
+      // It writes down what it was given.
+      final script = File('${dir.path}/My Editor/bin/edit')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '#!/bin/sh\nprintf "%s|" "\$@" > "\$(dirname "\$0")/given"\n',
+        );
+      Process.runSync('chmod', ['755', script.path]);
+      final given = File('${script.parent.path}/given');
+      final file = '${dir.path}/two words.txt';
+      for (final (typed, args) in [
+        (script.path, '$file|'),
+        ('"${script.path}" -n', '-n|$file|'),
+      ]) {
+        await openWithProgram(file, typed);
+        // It is on its own from there.
+        for (var i = 0; i < 500; i++) {
+          if (given.existsSync() && given.readAsStringSync().endsWith('|')) {
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(given.readAsStringSync(), args, reason: typed);
+        given.deleteSync();
+      }
+    }, skip: Platform.isWindows ? 'it has its own dialog' : null);
+
+    test('may be an app that is not there', () async {
+      final file = File('${dir.path}/notes.txt')..writeAsStringSync('x');
+      for (final typed in ['OpenWard No Such App', '"OpenWard No Such App"']) {
+        await expectLater(
+          openWithProgram(file.path, typed),
+          _fails(EditFailureKind.noProgram, program: 'OpenWard No Such App'),
+        );
+      }
+      await expectLater(
+        openWithSystem('${dir.path}/gone.txt'),
+        _fails(EditFailureKind.noApp),
+      );
+    }, skip: Platform.isMacOS ? null : 'apps go by their name on macOS');
+
+    test('has to be something', () async {
+      for (final typed in ['', '  ', '""']) {
+        await expectLater(
+          openWithProgram('${dir.path}/notes.txt', typed),
+          throwsA(isA<EditFailure>()),
+        );
+      }
+    });
+  });
+
   group('with a file opened from a tab', () {
     late SftpOpenWard app;
     late ProviderContainer container;
@@ -207,16 +372,20 @@ void main() {
 
     /// The app with something else than the tab in front, which has a file
     /// open whose copy has been brought.
-    Future<void> open(WidgetTester tester) async {
+    Future<void> open(WidgetTester tester, {bool connected = false}) async {
       await tester.binding.setSurfaceSize(const Size(1000, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       app = SftpOpenWard()..server.write(_remote, 'one');
       container = fakeContainer(app);
       c = openSftpTab(container);
       await tester.pumpWidget(sftpApp(container, const Text('elsewhere')));
+      if (connected) {
+        app.sftpEvents.add(sftpConnected);
+        await tester.pumpAndSettle();
+      }
       await tester.runAsync(() async {
-        final entry = await app.server.stat(path: _remote);
-        await c.edits.open(_remote, entry!, (_) async {});
+        final entry = await app.server.stat(server: _server, path: _remote);
+        await c.edits.open(_remote, entry!, (_) async {}, server: _server);
       });
       e = c.edits.edits.single;
     }
@@ -273,6 +442,40 @@ void main() {
       await settle(tester);
       expect(e.failure, isNull);
       expect(app.server.text(_remote), 'mine, longer');
+    });
+
+    testWidgets('nothing goes up to another server, whoever says so', (
+      tester,
+    ) async {
+      await open(tester, connected: true);
+      app.moves();
+      await tester.pumpAndSettle();
+      File(e.local).writeAsStringSync('mine, longer');
+      await tester.runAsync(c.edits.check);
+      expect(app.server.text(_remote), 'one');
+      await tester.runAsync(() => c.edits.upload(e, over: true));
+      expect(app.server.text(_remote), 'one');
+      expect(e.unsaved, isTrue);
+      // The one it came from is back.
+      app.movesBack();
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => c.edits.upload(e));
+      expect(app.server.text(_remote), 'mine, longer');
+    });
+
+    testWidgets('nor before the tab knows that it is on another', (
+      tester,
+    ) async {
+      await open(tester, connected: true);
+      app.sftpEvents.add(sftpCut);
+      await tester.pump();
+      // The connection is made, and the tab has not been told.
+      app.server.become('another');
+      File(e.local).writeAsStringSync('mine, longer');
+      await tester.runAsync(c.edits.check);
+      expect(app.server.text(_remote), 'one');
+      expect(e.failure, isNotNull);
+      expect(e.unsaved, isTrue);
     });
 
     testWidgets('the tab closes at once if nothing is missing', (tester) async {
@@ -421,6 +624,89 @@ void main() {
       expect(app.server.text(_remote), 'mine, longer');
       expect(find.textContaining('notes.txt: subido a las'), findsOneWidget);
     });
+
+    testWidgets('one that does not go up is told, with the core\'s words if '
+        'they say more', (tester) async {
+      await open(tester);
+      await tester.pumpWidget(sftpApp(container, SftpView(controller: c)));
+      app.sftpEvents.add(event(SessionEventKind.connected));
+      await tester.pumpAndSettle();
+      tester.takeAnnouncements();
+      await failed(tester);
+      await tester.pumpAndSettle();
+      const lost = 'notes.txt: no se pudo subir. Se perdió la conexión.';
+      expect(find.text(lost), findsOneWidget);
+      expect(tester.takeAnnouncements().map((a) => a.message), [lost]);
+      expect(find.text('Detalles'), findsNothing);
+
+      app.server.down = const FileError(
+        kind: FileErrorKind.other,
+        path: _remote,
+        message: 'SSH_FX_FAILURE: quota exceeded',
+      );
+      await tester.tap(find.text('Reintentar'));
+      await settle(tester);
+      await tester.tap(find.text('Detalles'));
+      await tester.pumpAndSettle();
+      expect(find.text('SSH_FX_FAILURE: quota exceeded'), findsOneWidget);
+    });
+
+    testWidgets('F6 stops at them, before the queue', (tester) async {
+      await open(tester);
+      await tester.pumpWidget(sftpApp(container, SftpView(controller: c)));
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      bool on(Finder inButton) =>
+          Focus.of(tester.element(inButton)).hasPrimaryFocus;
+      final stop = find.descendant(
+        of: find.byKey(const ValueKey('sftp.edits')),
+        matching: find.byIcon(Icons.close),
+      );
+      Future<void> next() async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+        await tester.pumpAndSettle();
+      }
+
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'file pane');
+      // The header first; with nothing chosen, the footer has nothing to
+      // press.
+      await next();
+      expect(on(stop), isFalse);
+      await next();
+      expect(on(stop), isTrue);
+      await next();
+      expect(on(find.text('Ver la cola')), isTrue);
+      await next();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'file pane');
+      await next();
+      await next();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester, done: () => c.edits.edits.isEmpty);
+      expect(c.edits.edits, isEmpty);
+    });
+
+    testWidgets('one that does not open says so in the panel', (tester) async {
+      await open(tester);
+      await tester.pumpWidget(sftpApp(container, SftpView(controller: c)));
+      app.sftpEvents.add(sftpConnected);
+      await tester.pumpAndSettle();
+      app.server.write('/home/demo/two.txt', 'x');
+      await c.remote.refresh();
+      app.ends = TransferState.cancelled;
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('remote.row.two.txt')),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Abrir'));
+      final said = find.text(
+        'two.txt: no se ha podido abrir. La copia se canceló.',
+      );
+      await settle(tester, done: () => said.evaluate().isNotEmpty);
+      expect(said, findsOneWidget);
+      expect(find.text('Detalles'), findsNothing);
+    }, skip: Platform.isWindows);
 
     testWidgets('quitting with the vault locked says how many, and names '
         'none', (tester) async {

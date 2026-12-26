@@ -11,6 +11,7 @@ import '../core/errors.dart';
 import '../core/platform.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
+import '../terminal/visible_text.dart' show visibleName;
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'dialogs.dart';
@@ -19,7 +20,10 @@ import 'transfers.dart';
 
 /// "1 en curso · 2 en cola · 1 con error · 2 sin copiar".
 String queueSummary(AppLocalizations l, List<TransferView> jobs) {
-  int count(TransferState s) => jobs.where((j) => j.state == s).length;
+  // One cut off that goes on by itself is not in need of anybody.
+  int count(TransferState s) => jobs
+      .where((j) => (j.reconnecting ? TransferState.queued : j.state) == s)
+      .length;
   final parts = [
     if (count(TransferState.running) > 0)
       l.queueRunning(count(TransferState.running)),
@@ -39,11 +43,17 @@ String queueSummary(AppLocalizations l, List<TransferView> jobs) {
   return parts.join(' · ');
 }
 
+/// What a job copies: the file or folder, or the first of those chosen.
+String jobName(AppLocalizations l, TransferView j) =>
+    j.sources > 1 ? l.jobManyNames(j.shownName, j.sources - 1) : j.shownName;
+
 /// What a job is doing, in a line.
 String jobStatus(AppLocalizations l, TransferView j) {
   String size(int n) => formatSize(l, n);
   switch (j.state) {
     case TransferState.queued:
+      if (j.waits == TransferWait.host) return l.jobWaitsHost(j.host);
+      if (j.waits == TransferWait.turn) return l.jobWaitsTurn;
       return j.total > 0 ? l.jobQueued(size(j.total)) : l.jobQueuedNoSize;
     case TransferState.running:
       if (j.total == 0) return l.jobCounting;
@@ -63,7 +73,12 @@ String jobStatus(AppLocalizations l, TransferView j) {
     case TransferState.failed:
       final e = j.error;
       if (e != null && e.kind == FileErrorKind.lost) {
-        return l.jobLost(size(j.done), size(j.total));
+        final (done, total) = (size(j.done), size(j.total));
+        return switch (j.waits) {
+          TransferWait.connection => l.jobLostWaits(done, total),
+          TransferWait.browser => l.jobLostNoTab(done, total, j.host),
+          _ => l.jobLost(done, total),
+        };
       }
       return e == null ? l.jobFailed : fileErrorText(l, e);
     case TransferState.done:
@@ -78,53 +93,89 @@ String jobStatus(AppLocalizations l, TransferView j) {
 }
 
 /// What a job that stopped leaves to look at: a file half written on the
-/// server or, if it ended, the first thing it did not copy and why.
+/// server or, if it is done, the first thing it did not copy and why, or else
+/// what there is to know of what it copied.
 String? jobNote(AppLocalizations l, TransferView j) {
   if (!j.moving && j.incomplete.isNotEmpty) {
     return _andMore(
       l,
-      l.jobIncomplete(j.incomplete.first),
+      l.jobIncomplete(visibleName(j.incomplete.first)),
       j.incomplete.length - 1,
     );
   }
   if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty) {
     return _andMore(l, fileErrorText(l, j.uncopiedWhy.first), j.uncopied - 1);
   }
+  if (!j.moving && j.notes.isNotEmpty) {
+    return _andMore(l, _noteText(l, j.notes.first), j.notes.length - 1);
+  }
   return null;
+}
+
+String _noteText(AppLocalizations l, TransferNote n) {
+  final path = visibleName(n.path);
+  return switch (n.kind) {
+    TransferNoteKind.notKept => l.jobNoteNotKept(path),
+    TransferNoteKind.stillPrivate => l.jobNoteStillPrivate(path),
+    TransferNoteKind.setAside => l.jobNoteSetAside(path),
+  };
 }
 
 String _andMore(AppLocalizations l, String first, int more) =>
     more > 0 ? l.jobUncopiedMore(first, more) : first;
 
-/// Everything a job left out, each with why.
+/// Whether [showUncopied] has more than a job's line, which is cut short.
+bool _hasMore(TransferView j) =>
+    (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty) ||
+    (!j.moving && j.notes.isNotEmpty);
+
+/// Everything a job left out, each with why; and, apart, what there is to
+/// know of what it copied.
 Future<void> showUncopied(BuildContext context, TransferView j) {
   final l = context.l10n;
+  final name = jobName(l, j);
   final more = j.uncopied - j.uncopiedWhy.length;
+  final leftOut = [
+    for (final why in j.uncopiedWhy) fileErrorText(l, why),
+    if (more > 0) l.uncopiedAndMore(more),
+  ];
+  final notes = [for (final note in j.notes) _noteText(l, note)];
+  Widget line(String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: OwSpace.s2),
+    child: Text(text),
+  );
   return showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(l.uncopiedTitle(j.name)),
+      title: Text(j.uncopied > 0 ? l.uncopiedTitle(name) : name),
       content: SizedBox(
         width: 560,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l.uncopiedHint, style: const TextStyle(height: 1.45)),
-            const SizedBox(height: OwSpace.s5),
+            // Of one that failed, the rest is not all there.
+            if (j.uncopied > 0 && j.state == TransferState.done) ...[
+              Text(l.uncopiedHint, style: const TextStyle(height: 1.45)),
+              const SizedBox(height: OwSpace.s5),
+            ],
             Flexible(
               child: SelectionArea(
                 child: ListView.builder(
                   shrinkWrap: true,
-                  itemCount: j.uncopiedWhy.length + (more > 0 ? 1 : 0),
-                  itemBuilder: (context, i) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: OwSpace.s2),
-                    child: Text(
-                      i < j.uncopiedWhy.length
-                          ? fileErrorText(l, j.uncopiedWhy[i])
-                          : l.uncopiedAndMore(more),
-                    ),
-                  ),
+                  itemCount: leftOut.length + notes.length,
+                  itemBuilder: (context, i) {
+                    if (i < leftOut.length) return line(leftOut[i]);
+                    final note = line(notes[i - leftOut.length]);
+                    if (i > leftOut.length || leftOut.isEmpty) return note;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Divider(height: OwSpace.s8),
+                        note,
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -148,7 +199,7 @@ String jobRoute(AppLocalizations l, TransferView j) {
   final from = up ? _parent(j.source) : '${j.host}:${_parent(j.source)}';
   final to = up ? '${j.host}:${j.destDir}' : j.destDir;
   final what = j.isDir ? '${l.jobFolder(j.files)} ' : '';
-  return '$what$from → $to';
+  return visibleName('$what$from → $to');
 }
 
 String _parent(String path) {
@@ -220,12 +271,22 @@ Future<void> _showQueue(BuildContext context, TransferQueue queue) =>
     showDialog<void>(
       context: context,
       builder: (context) => Dialog(
-        child: SizedBox(width: 760, child: QueuePanel(queue: queue)),
+        child: SizedBox(
+          width: 760,
+          child: QueuePanel(
+            queue: queue,
+            onClose: () => Navigator.pop(context),
+          ),
+        ),
       ),
     );
 
 /// Narrower than this the queue goes in more lines: a phone's.
 const _narrowQueue = 600.0;
+
+/// Narrower than this the list's four buttons, when all are there, leave no
+/// room beside them for how it goes.
+const _allButtons = 760.0;
 
 class _QueueStrip extends StatelessWidget {
   const _QueueStrip({required this.queue, required this.onOpen});
@@ -261,7 +322,7 @@ class _QueueStrip extends StatelessWidget {
     final now = running == null
         ? null
         : Text(
-            '${running.name} · ${jobStatus(l, running)}',
+            '${jobName(l, running)} · ${jobStatus(l, running)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: monoStyle(context, color: c.textMuted),
@@ -308,7 +369,7 @@ class _QueueStrip extends StatelessWidget {
       ],
     );
     return Container(
-      height: narrow ? null : 44,
+      height: narrow ? null : OwSize.bar(44),
       margin: const EdgeInsets.fromLTRB(OwSpace.s4, 0, OwSpace.s4, OwSpace.s4),
       padding: EdgeInsets.fromLTRB(
         OwSpace.s6,
@@ -336,35 +397,69 @@ class _QueueStrip extends StatelessWidget {
   }
 }
 
-/// Every job, with what can be done to it.
+/// Every job, with what can be done to it. It follows the queue by itself:
+/// a dialog over the app has nobody above to build it again.
 class QueuePanel extends StatelessWidget {
-  const QueuePanel({super.key, required this.queue, this.onHide});
+  const QueuePanel({super.key, required this.queue, this.onHide, this.onClose});
 
   final TransferQueue queue;
 
   /// Folds it back into a strip; without it, it is not offered.
   final VoidCallback? onHide;
 
+  /// Closes the dialog it is in, which stays when the queue empties.
+  final VoidCallback? onClose;
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) =>
-        _panel(context, narrow: box.maxWidth < _narrowQueue),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: queue,
+    builder: (context, _) =>
+        LayoutBuilder(builder: (context, box) => _panel(context, box.maxWidth)),
   );
 
-  Widget _panel(BuildContext context, {required bool narrow}) {
+  Widget _panel(BuildContext context, double width) {
+    // What the buttons and the names take grows with the text.
+    final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
+    final narrow = width < _narrowQueue * scale;
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
     final buttons = [
-      if (queue.moving > 0) _SmallButton(l.pauseAll, onPressed: queue.pauseAll),
+      if (queue.underway > 0)
+        _SmallButton(l.pauseAll, onPressed: queue.pauseAll),
       if (queue.jobs.any((j) => j.finished))
         _SmallButton(
           l.clearFinished,
           key: const ValueKey('queue.clear'),
           onPressed: queue.clearFinished,
         ),
+      // Not for one that stays, as only it says what it left half written, or
+      // goes on by itself.
+      if (queue.jobs.any(
+        (j) =>
+            j.state == TransferState.failed &&
+            j.incomplete.isEmpty &&
+            !j.reconnecting,
+      ))
+        _SmallButton(
+          l.clearFailed,
+          key: const ValueKey('queue.clearFailed'),
+          onPressed: queue.clearFailed,
+        ),
       if (onHide != null) _SmallButton(l.hideQueue, onPressed: onHide),
+      if (onClose != null)
+        _SmallButton(
+          l.close,
+          key: const ValueKey('queue.close'),
+          onPressed: onClose,
+        ),
     ];
+    // Below, they go with the list: with large text they may be as high as
+    // the panel, and leave no room for it.
+    final buttonsBelow =
+        buttons.isNotEmpty &&
+        (narrow || (buttons.length > 3 && width < _allButtons * scale));
+    final first = buttonsBelow ? 1 : 0;
     return Container(
       height: math.min(
         280,
@@ -403,29 +498,32 @@ class QueuePanel extends StatelessWidget {
                     style: TextStyle(color: c.textMuted),
                   ),
                 ),
-                if (!narrow)
+                if (!buttonsBelow)
                   for (final b in buttons) ...[const SizedBox(width: 6), b],
               ],
             ),
           ),
-          if (narrow && buttons.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OwSpace.s6,
-                0,
-                OwSpace.s4,
-                OwSpace.s4,
-              ),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(spacing: 6, children: buttons),
-              ),
-            ),
           Expanded(
             child: ListView.builder(
-              itemCount: queue.jobs.length,
-              itemBuilder: (context, i) =>
-                  _JobRow(job: queue.jobs[i], queue: queue, narrow: narrow),
+              itemCount: first + queue.jobs.length,
+              itemBuilder: (context, i) {
+                if (i < first) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      OwSpace.s6,
+                      0,
+                      OwSpace.s4,
+                      OwSpace.s4,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(spacing: 6, children: buttons),
+                    ),
+                  );
+                }
+                final job = queue.jobs[i - first];
+                return _JobRow(job: job, queue: queue, narrow: narrow);
+              },
             ),
           ),
         ],
@@ -449,8 +547,9 @@ class _JobRow extends StatelessWidget {
     final l = context.l10n;
     final j = job;
     final up = j.direction == TransferDirection.upload;
+    final failed = j.state == TransferState.failed && !j.reconnecting;
     final tone = switch (j.state) {
-      TransferState.failed => c.danger,
+      TransferState.failed when failed => c.danger,
       TransferState.done || TransferState.cancelled => c.textSubtle,
       TransferState.running => c.accentText,
       _ => c.textMuted,
@@ -458,7 +557,10 @@ class _JobRow extends StatelessWidget {
     final progress = j.state == TransferState.running && j.total > 0
         ? j.done / j.total
         : null;
-    final note = jobNote(l, j);
+    final note = switch (jobNote(l, j)) {
+      final text? => visibleName(text),
+      null => null,
+    };
     final icon = Tooltip(
       message: up ? l.upload : l.download,
       child: Icon(
@@ -471,7 +573,7 @@ class _JobRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          j.name,
+          jobName(l, j),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w500),
@@ -493,7 +595,7 @@ class _JobRow extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: OwText.small,
-            color: j.state == TransferState.failed ? c.danger : c.text,
+            color: failed ? c.danger : c.text,
           ),
         ),
         if (note != null)
@@ -524,19 +626,21 @@ class _JobRow extends StatelessWidget {
     final buttons = Wrap(
       spacing: 6,
       children: [
-        if (j.moving) _SmallButton(l.pause, onPressed: () => queue.pause(j.id)),
+        // One that waits for its connection would go on by itself.
+        if (j.underway)
+          _SmallButton(l.pause, onPressed: () => queue.pause(j.id)),
         if (j.state == TransferState.failed &&
             j.error?.kind == FileErrorKind.other)
           _SmallButton(
             l.details,
             onPressed: () => showErrorDetails(context, j.error!),
           ),
-        if (j.state == TransferState.done && j.uncopiedWhy.isNotEmpty)
+        if (_hasMore(j))
           _SmallButton(
             l.uncopiedShow,
             onPressed: () => showUncopied(context, j),
           ),
-        if (j.state == TransferState.paused || j.state == TransferState.failed)
+        if (j.state == TransferState.paused || failed)
           _SmallButton(
             l.resume,
             accent: true,
@@ -606,7 +710,9 @@ class TransferIndicator extends ConsumerWidget {
         final c = ow.colors;
         final l = context.l10n;
         final progress = queue.progress;
-        final failed = queue.jobs.any((j) => j.state == TransferState.failed);
+        final failed = queue.jobs.any(
+          (j) => j.state == TransferState.failed && !j.reconnecting,
+        );
         final text = progress != null
             ? NumberFormat.percentPattern(l.localeName)
                   .format((progress * 100).floor() / 100)

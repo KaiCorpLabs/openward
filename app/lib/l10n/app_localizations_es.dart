@@ -353,6 +353,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cancelled => 'Cancelado.';
 
   @override
+  String checkingCopy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Comprobando si $count elementos ya están en el destino…',
+      one: 'Comprobando si ya está en el destino…',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String cannotConnect(String label) {
     return 'No se ha podido conectar con $label';
   }
@@ -493,6 +504,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get clearFilter => 'Quitar el filtro';
+
+  @override
+  String get clearFailed => 'Quitar las fallidas';
 
   @override
   String get clearFinished => 'Quitar las terminadas';
@@ -671,6 +685,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get conflictChoose => '. Elige qué hacer con cada uno:';
 
   @override
+  String conflictCopy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copiar $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get conflictFile => 'Fichero';
 
   @override
@@ -680,7 +704,23 @@ class AppLocalizationsEs extends AppLocalizations {
   String get conflictIn => 'En ';
 
   @override
+  String get conflictLink => 'enlace';
+
+  @override
   String get conflictMerge => 'las dos carpetas se juntan';
+
+  @override
+  String get conflictMixed => 'una carpeta y un fichero no se reemplazan';
+
+  @override
+  String conflictReplace(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Reemplazar $count',
+    );
+    return '$_temp0';
+  }
 
   @override
   String conflictRest(int count) {
@@ -695,6 +735,33 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get conflictSame => 'igual tamaño y fecha';
+
+  @override
+  String conflictSkip(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Saltar los $count',
+      one: 'Saltar, no copiarlo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String conflictSkipped(int count, String where) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sin copiar: ya estaban en $where.',
+      one: '1 sin copiar: ya estaba en $where.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String conflictAndSkip(String action, int count) {
+    return '$action y saltar $count';
+  }
 
   @override
   String conflictTheirs(String where) {
@@ -721,6 +788,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String conflictTitleOne(String where) {
     return 'Ya existe en $where';
   }
+
+  @override
+  String conflictUnasked(String where) {
+    return 'No se ha copiado nada: en $where ya hay algo con el mismo nombre.';
+  }
+
+  @override
+  String get connectionElsewhere =>
+      'No se ha hecho nada: la conexión es ahora con otro servidor o con otro usuario.';
 
   @override
   String get conflictWhat => 'Qué hacer';
@@ -773,9 +849,6 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get continueAction => 'Seguir';
-
-  @override
   String get continueLabel => 'Continuar';
 
   @override
@@ -818,7 +891,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'Lo que seleccionas con el ratón va al portapapeles, sin pulsar copiar.';
 
   @override
-  String get copyPath => 'Copiar la ruta';
+  String copyPaths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copiar las $count rutas',
+      one: 'Copiar la ruta',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get copyPublicKey => 'Copiar la clave pública';
@@ -958,6 +1039,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String deleteNotText(String path) {
+    return 'Dentro hay un nombre que no es texto válido y no se puede eliminar desde aquí: $path';
+  }
+
+  @override
   String deleteOne(String name) {
     return '¿Eliminar $name?';
   }
@@ -965,6 +1051,18 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String deleteRemoteBody(String host) {
     return 'Se eliminan en $host. En el servidor no hay papelera: no se puede deshacer.';
+  }
+
+  @override
+  String deleteStopped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Cancelado: $count elementos ya eliminados.',
+      one: 'Cancelado: 1 elemento ya eliminado.',
+      zero: 'Cancelado: no se ha eliminado nada.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -981,6 +1079,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get deletedIdentity => '(identidad eliminada)';
+
+  @override
+  String get deletingDone => 'Eliminado.';
+
+  @override
+  String get deletingPlain => 'Eliminando…';
+
+  @override
+  String deletingProgress(int done, int found) {
+    return 'Eliminando… $done de $found encontrados';
+  }
 
   @override
   String get destination => 'Destino';
@@ -1137,6 +1246,13 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get editCancelled => 'La copia se canceló.';
+
+  @override
+  String get editElsewhere =>
+      'La conexión es ahora con otro servidor o con otro usuario.';
+
+  @override
   String get editEllipsis => 'Editar…';
 
   @override
@@ -1150,6 +1266,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get editIdentity => 'Editar identidad';
+
+  @override
+  String get editNoApp =>
+      'Este equipo no ha podido abrirlo con ninguna app. Prueba «Abrir con…».';
+
+  @override
+  String editNoProgram(String program) {
+    return '«$program» no ha arrancado: puede que no esté instalado o que se llame de otra forma.';
+  }
 
   @override
   String get editSnippet => 'Editar snippet';
@@ -1510,6 +1635,16 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String fileFolderLink(String path) {
+    return 'Enlace a una carpeta, que no se sigue: $path';
+  }
+
+  @override
+  String fileFull(String path) {
+    return 'No queda espacio en el disco: $path';
+  }
+
+  @override
   String get fileLost => 'Se perdió la conexión.';
 
   @override
@@ -1521,11 +1656,41 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String fileNotText(String path) {
+    return 'El nombre no es texto válido y no se puede copiar; cámbialo en el origen: $path';
+  }
+
+  @override
+  String get nameNotText =>
+      'El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.';
+
+  @override
+  String namesNotText(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Se dejan $count elementos: sus nombres no son texto válido.',
+      one: 'Se deja 1 elemento: su nombre no es texto válido.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get fileOther => 'Algo ha fallado con el archivo (más en «Detalles»).';
 
   @override
   String fileOutside(String path) {
     return 'Enlace hacia fuera de la carpeta: $path';
+  }
+
+  @override
+  String fileQuota(String path) {
+    return 'Has llegado al límite de espacio: $path';
+  }
+
+  @override
+  String fileReadOnly(String path) {
+    return 'El disco es de solo lectura: $path';
   }
 
   @override
@@ -1734,6 +1899,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String goToPage(String page) {
     return 'Ir a $page';
   }
+
+  @override
+  String get goToPath => 'Ir a una ruta';
+
+  @override
+  String get goToPathEllipsis => 'Ir a una ruta…';
 
   @override
   String get group => 'Grupo';
@@ -2240,6 +2411,31 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String listingPartial(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Listado a medias: $count elementos',
+      one: 'Listado a medias: 1 elemento',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String listingSoFar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count elementos por ahora…',
+      one: '1 elemento por ahora…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listingStop => 'Parar';
+
+  @override
   String get itsPort => 'Su puerto';
 
   @override
@@ -2283,6 +2479,36 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String jobLostNoTab(String done, String total, String host) {
+    return 'Se cortó con $done de $total; abre $host en SFTP para seguir';
+  }
+
+  @override
+  String jobLostWaits(String done, String total) {
+    return 'Se cortó la conexión con $done de $total; sigue al reconectar';
+  }
+
+  @override
+  String jobManyNames(String name, int more) {
+    return '$name y $more más';
+  }
+
+  @override
+  String jobNoteNotKept(String path) {
+    return 'Copiado, pero el destino no guarda los permisos o la fecha: $path';
+  }
+
+  @override
+  String jobNoteSetAside(String path) {
+    return 'El archivo anterior no se pudo borrar y sigue como $path';
+  }
+
+  @override
+  String jobNoteStillPrivate(String path) {
+    return 'Esta carpeta ya estaba y solo la abre su dueño: $path';
+  }
+
+  @override
   String jobPaused(String done, String total) {
     return 'En pausa · $done de $total';
   }
@@ -2299,6 +2525,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get jobQueuedNoSize => 'En cola';
+
+  @override
+  String jobWaitsHost(String host) {
+    return 'En cola: espera a otras copias de $host';
+  }
+
+  @override
+  String get jobWaitsTurn => 'En cola: espera su turno';
 
   @override
   String jobSkipped(int count) {
@@ -3992,6 +4226,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get openRemote => 'Abrir';
 
   @override
+  String openRemoteFailed(String name, String reason) {
+    return '$name: no se ha podido abrir. $reason';
+  }
+
+  @override
   String openRemoteFollowing(String name) {
     return '$name abierto aquí: se sube al servidor cada vez que lo guardes.';
   }
@@ -4039,11 +4278,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get openWithHelp =>
-      'Un comando, como code, gedit o kate; se le pasa el archivo al final.';
+      'Un comando, como code, gedit o kate; se le pasa el archivo al final. Si la ruta lleva espacios, ponla entre comillas.';
 
   @override
   String get openWithHelpMac =>
-      'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl).';
+      'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl). Si la ruta de un comando lleva espacios, ponla entre comillas.';
 
   @override
   String get openWithProgram => 'Programa';
@@ -4228,6 +4467,15 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String permProgress(int done, int found) {
+    return 'Cambiando permisos… $done de $found encontrados';
+  }
+
+  @override
+  String get permStopped =>
+      'Cancelado: puede que algunos permisos ya hayan cambiado.';
 
   @override
   String permBefore(String mode) {
@@ -5469,6 +5717,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutConnectTyped => 'Conectar a lo escrito, en el inicio';
 
   @override
+  String get shortcutCopyAcross => 'Copiar la selección al otro lado';
+
+  @override
   String get shortcutFindNewer => 'Coincidencia siguiente, más abajo';
 
   @override
@@ -5481,6 +5732,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutGoToTab => 'Ir a la pestaña 1 a 8';
 
   @override
+  String get shortcutHidden => 'Mostrar u ocultar los ocultos';
+
+  @override
   String get shortcutHosts => 'Todos los hosts, en su página';
 
   @override
@@ -5488,6 +5742,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get shortcutLocal => 'Abre un terminal local';
+
+  @override
+  String get shortcutMenu => 'Abrir el menú';
 
   @override
   String get shortcutNewHost => 'Guarda un host nuevo';
@@ -5519,6 +5776,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get shortcutProfileSystem => 'Este equipo';
+
+  @override
+  String get shortcutRegions => 'Ir a la cabecera, el pie y la cola';
 
   @override
   String get shortcutSearch => 'Busca entre tus hosts';
@@ -5718,6 +5978,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String snippetsIntro(String braces) {
     return 'Comandos guardados que envías a un terminal con un atajo. Lo que va entre $braces se pregunta al ejecutarlo.';
   }
+
+  @override
+  String get sortByModified => 'Ordenar por fecha';
+
+  @override
+  String get sortByName => 'Ordenar por nombre';
+
+  @override
+  String get sortBySize => 'Ordenar por tamaño';
 
   @override
   String get splitDown => 'Dividir abajo';
@@ -6318,7 +6587,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get uncopiedHint =>
-      'El resto está copiado. Cuando los arregles, copia otra vez lo que falte.';
+      'El resto está copiado. Si arreglas alguno, copia otra vez lo que falte.';
 
   @override
   String get uncopiedShow => 'Ver cuáles';

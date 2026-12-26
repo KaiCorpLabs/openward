@@ -40,7 +40,7 @@ import 'package:openward/src/rust/api/identities.dart';
 import 'package:openward/src/rust/api/local_data.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart'
-    show ConflictChoice, TransferDirection;
+    show ConflictChoice, TransferDirection, TransferSource;
 import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/hosts/editors.dart' show EditorFrame;
 import 'package:openward/hosts/hosts_page.dart';
@@ -3209,9 +3209,16 @@ Host db
     final remote = '/home/demo/$name';
     final work = Directory('${dir.path}/edit')..createSync();
     final mine = File('${work.path}/$name')..writeAsStringSync('primera\n');
-    await c.copy(Side.local, [mine.path], '/home/demo', ask: (_) async => {});
+    final server = c.browser.server()!;
+    await c.copy(
+      Side.local,
+      [mine.path],
+      '/home/demo',
+      server: server,
+      ask: (_) async => {},
+    );
     Future<int?> size() async =>
-        (await c.browser.stat(path: remote))?.size.toInt();
+        (await c.browser.stat(server: server, path: remote))?.size.toInt();
     await _until(
       tester,
       () => c.remote.entries.any((e) => e.name == name),
@@ -3227,7 +3234,7 @@ Host db
     };
     await c.edits.open(remote, entry, (local) async {
       File(local).writeAsStringSync('cambiada aquí\n');
-    });
+    }, server: server);
     await tester.pump();
     expect(find.byKey(const ValueKey('sftp.edits')), findsOneWidget);
     await _until(
@@ -3245,6 +3252,7 @@ Host db
       Side.local,
       [mine.path],
       '/home/demo',
+      server: server,
       ask: (conflicts) async {
         return {for (final x in conflicts) x.source: ConflictChoice.replace};
       },
@@ -3266,7 +3274,222 @@ Host db
     expect(await size(), there);
     expect(c.edits.unsaved, hasLength(1));
 
-    await c.browser.remove(paths: [remote]);
+    await c.browser.remove(
+      server: server,
+      paths: [remote],
+      work: c.browser.work(),
+    );
+    container.read(tabsProvider.notifier).close(0);
+    await _settle(tester);
+  });
+
+  testWidgets('sftp: copied, renamed and deleted without the mouse', (
+    tester,
+  ) async {
+    final fixtures = await _servers();
+    if (fixtures == null) return markTestSkipped('S2 servers not running');
+    await app.createHost(
+      spec: HostSpec(
+        label: 'bastion',
+        address: '127.0.0.1',
+        settings: SettingsSpec(
+          user: 'demo',
+          port: 22100,
+          identityFiles: ['$fixtures/id_ed25519'],
+          agent: AgentKind.off,
+          hostKeyPolicy: KeyPolicy.acceptNew,
+        ),
+      ),
+    );
+    final work = Directory('${dir.path}/keys')..createSync();
+    for (final name in ['a.txt', 'b.txt', 'c.txt']) {
+      File('${work.path}/$name').writeAsStringSync('$name\n');
+    }
+    final container = await launch(tester);
+    final host = container
+        .read(libraryProvider)
+        .hosts
+        .firstWhere((h) => h.label == 'bastion');
+    container
+        .read(tabsProvider.notifier)
+        .openSftp(hostId: host.id, label: host.label);
+    await tester.pump();
+
+    // From here on only keys: the controller is looked at, never told.
+    final c = (container.read(tabsProvider).current! as SftpTab).controller;
+    const shift = LogicalKeyboardKey.shiftLeft;
+    final cmd = isApple
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    bool within(String place) {
+      final at = FocusManager.instance.primaryFocus;
+      return at != null &&
+          [at, ...at.ancestors].any((n) => n.debugLabel == place);
+    }
+
+    Future<void> press(
+      LogicalKeyboardKey key, [
+      List<LogicalKeyboardKey> held = const [],
+    ]) async {
+      for (final k in held) {
+        await tester.sendKeyDownEvent(k);
+      }
+      await tester.sendKeyEvent(key);
+      for (final k in held.reversed) {
+        await tester.sendKeyUpEvent(k);
+      }
+      // A question comes and goes in less.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    Future<void> onFiles(Side side) => _until(
+      tester,
+      () =>
+          FocusManager.instance.primaryFocus?.debugLabel == 'file pane' &&
+          c.active == side,
+      'the keyboard on the ${side.name} files',
+    );
+
+    /// Writes in a field that has the keyboard, and enters it.
+    Future<void> enter(String key, String text) async {
+      final field = find.byKey(ValueKey(key));
+      final input = find.descendant(
+        of: field,
+        matching: find.byType(EditableText),
+      );
+      expect(
+        tester.widget<EditableText>(input).focusNode.hasPrimaryFocus,
+        isTrue,
+        reason: key,
+      );
+      await tester.enterText(field, text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    List<String> names(FilePane p) => [for (final e in p.entries) e.name];
+
+    await _until(
+      tester,
+      () => c.remote.path == '/home/demo' && c.local.path.isNotEmpty,
+      'both homes',
+    );
+    await onFiles(Side.local);
+
+    // This side to the folder with the files, by its path.
+    await (isApple
+        ? press(LogicalKeyboardKey.keyG, [cmd, shift])
+        : press(LogicalKeyboardKey.keyL, [cmd]));
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, '18-sftp-path');
+    await enter('local.path', work.path);
+    await _until(tester, () => c.local.path == work.path, 'the folder here');
+    await onFiles(Side.local);
+
+    // The other one to a new folder.
+    final folder = 'ow-keys-$pid';
+    await press(LogicalKeyboardKey.tab);
+    await onFiles(Side.remote);
+    await press(LogicalKeyboardKey.keyN, [cmd, shift]);
+    await enter('name.field', folder);
+    await _until(
+      tester,
+      () => c.remote.selected.contains(folder),
+      'the folder there',
+    );
+    await press(LogicalKeyboardKey.enter);
+    await _until(
+      tester,
+      () => c.remote.path == '/home/demo/$folder',
+      'inside the folder',
+    );
+
+    // One copied, then two at once.
+    await press(LogicalKeyboardKey.tab);
+    await onFiles(Side.local);
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(c.local.selected, {'a.txt'});
+    await press(LogicalKeyboardKey.enter);
+    await _until(tester, () => names(c.remote).contains('a.txt'), 'one copy');
+    await press(LogicalKeyboardKey.arrowDown);
+    await press(LogicalKeyboardKey.arrowDown, [shift]);
+    expect(c.local.selected, {'b.txt', 'c.txt'});
+    await press(LogicalKeyboardKey.enter);
+    await _until(
+      tester,
+      () => names(c.remote).toSet().containsAll({'b.txt', 'c.txt'}),
+      'the other two',
+    );
+
+    // Renamed there.
+    final server = c.browser.server()!;
+    Future<bool> there(String name) async =>
+        await c.browser.stat(
+          server: server,
+          path: '/home/demo/$folder/$name',
+        ) !=
+        null;
+    await press(LogicalKeyboardKey.tab);
+    await onFiles(Side.remote);
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(c.remote.selected, {'a.txt'});
+    await press(LogicalKeyboardKey.f2);
+    await enter('name.field', 'z.txt');
+    await _until(
+      tester,
+      () => c.remote.selected.contains('z.txt'),
+      'the new name',
+    );
+    expect(await there('z.txt'), isTrue);
+    expect(await there('a.txt'), isFalse);
+
+    // Deleted: Enter alone would keep it.
+    await onFiles(Side.remote);
+    await press(LogicalKeyboardKey.delete);
+    expect(find.text('¿Eliminar z.txt?'), findsOneWidget);
+    await press(LogicalKeyboardKey.tab);
+    await press(LogicalKeyboardKey.enter);
+    await _until(
+      tester,
+      () => !names(c.remote).contains('z.txt'),
+      'the file gone',
+    );
+    expect(await there('z.txt'), isFalse);
+    expect(await there('b.txt'), isTrue);
+
+    // And the queue, emptied.
+    await onFiles(Side.remote);
+    await _until(
+      tester,
+      () => c.queue.jobs.length == 2 && c.queue.jobs.every((j) => j.finished),
+      'the copies done',
+    );
+    for (var i = 0; i < 4 && !within('transfer queue'); i++) {
+      await press(LogicalKeyboardKey.f6);
+    }
+    expect(within('transfer queue'), isTrue);
+    await press(LogicalKeyboardKey.enter);
+    final clear = find.descendant(
+      of: find.byKey(const ValueKey('queue.clear')),
+      matching: find.byType(Text),
+    );
+    expect(clear, findsOneWidget);
+    for (
+      var i = 0;
+      i < 12 && !Focus.of(tester.element(clear)).hasPrimaryFocus;
+      i++
+    ) {
+      await press(LogicalKeyboardKey.tab);
+    }
+    await press(LogicalKeyboardKey.enter);
+    await _until(tester, () => c.queue.jobs.isEmpty, 'the queue empty');
+
+    await c.browser.remove(
+      server: server,
+      paths: ['/home/demo/$folder'],
+      work: c.browser.work(),
+    );
     container.read(tabsProvider.notifier).close(0);
     await _settle(tester);
   });
@@ -3378,7 +3601,7 @@ Host db
       await _shot(tester, '20-sftp-conflict');
       await tester.tap(find.widgetWithText(OutlinedButton, 'Mantener los dos'));
       await tester.pump();
-      await tester.tap(find.text('Seguir'));
+      await tester.tap(find.byKey(const ValueKey('conflict.go')));
       await _until(
         tester,
         () => names(c.remote).contains('hola (1).txt'),
@@ -3451,10 +3674,13 @@ Host db
         ..closeSync();
       final copy = app.transfer(
         browser: c.browser,
+        server: c.browser.server()!,
         direction: TransferDirection.upload,
-        source: big.path,
+        sources: [
+          TransferSource(path: big.path, onConflict: ConflictChoice.replace),
+        ],
         destDir: '/home/demo',
-        onConflict: ConflictChoice.replace,
+        interactive: false,
       );
       app.pauseTransfer(id: copy);
       final queue = container.read(transferQueueProvider)..poke();

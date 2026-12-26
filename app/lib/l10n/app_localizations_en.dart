@@ -352,6 +352,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelled => 'Cancelled.';
 
   @override
+  String checkingCopy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Checking whether $count items are already at the destination…',
+      one: 'Checking whether it is already at the destination…',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String cannotConnect(String label) {
     return 'Could not connect to $label';
   }
@@ -492,6 +503,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearFilter => 'Clear the filter';
+
+  @override
+  String get clearFailed => 'Clear failed';
 
   @override
   String get clearFinished => 'Clear finished';
@@ -670,6 +684,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conflictChoose => '. Choose what to do with each:';
 
   @override
+  String conflictCopy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copy $count',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get conflictFile => 'File';
 
   @override
@@ -679,7 +703,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get conflictIn => 'In ';
 
   @override
+  String get conflictLink => 'link';
+
+  @override
   String get conflictMerge => 'the folders are merged';
+
+  @override
+  String get conflictMixed => 'a folder and a file cannot replace each other';
+
+  @override
+  String conflictReplace(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Replace $count',
+    );
+    return '$_temp0';
+  }
 
   @override
   String conflictRest(int count) {
@@ -694,6 +734,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get conflictSame => 'same size and date';
+
+  @override
+  String conflictSkip(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Skip all $count',
+      one: 'Skip, do not copy it',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String conflictSkipped(int count, String where) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count not copied: they were already on $where.',
+      one: '1 not copied: it was already on $where.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String conflictAndSkip(String action, int count) {
+    return '$action, skip $count';
+  }
 
   @override
   String conflictTheirs(String where) {
@@ -720,6 +787,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String conflictTitleOne(String where) {
     return 'It already exists on $where';
   }
+
+  @override
+  String conflictUnasked(String where) {
+    return 'Nothing was copied: something on $where already has the same name.';
+  }
+
+  @override
+  String get connectionElsewhere =>
+      'Nothing was done: the connection is now to another server or as another user.';
 
   @override
   String get conflictWhat => 'What to do';
@@ -772,9 +848,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get continueAction => 'Continue';
-
-  @override
   String get continueLabel => 'Continue';
 
   @override
@@ -817,7 +890,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'What you select with the mouse goes to the clipboard, without pressing copy.';
 
   @override
-  String get copyPath => 'Copy path';
+  String copyPaths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copy $count paths',
+      one: 'Copy path',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get copyPublicKey => 'Copy the public key';
@@ -957,6 +1038,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String deleteNotText(String path) {
+    return 'There is a name inside that is not valid text and cannot be deleted from here: $path';
+  }
+
+  @override
   String deleteOne(String name) {
     return 'Delete $name?';
   }
@@ -964,6 +1050,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String deleteRemoteBody(String host) {
     return 'They are deleted on $host. Servers have no trash: this cannot be undone.';
+  }
+
+  @override
+  String deleteStopped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Cancelled: $count items already deleted.',
+      one: 'Cancelled: 1 item already deleted.',
+      zero: 'Cancelled: nothing was deleted.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -980,6 +1078,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deletedIdentity => '(deleted identity)';
+
+  @override
+  String get deletingDone => 'Deleted.';
+
+  @override
+  String get deletingPlain => 'Deleting…';
+
+  @override
+  String deletingProgress(int done, int found) {
+    return 'Deleting… $done of $found found';
+  }
 
   @override
   String get destination => 'Destination';
@@ -1135,6 +1244,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get editCancelled => 'The copy was cancelled.';
+
+  @override
+  String get editElsewhere =>
+      'The connection is now to another server or as another user.';
+
+  @override
   String get editEllipsis => 'Edit…';
 
   @override
@@ -1148,6 +1264,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editIdentity => 'Edit identity';
+
+  @override
+  String get editNoApp =>
+      'This computer could not open it with any app. Try “Open with…”.';
+
+  @override
+  String editNoProgram(String program) {
+    return '“$program” did not start: it may not be installed, or have another name.';
+  }
 
   @override
   String get editSnippet => 'Edit snippet';
@@ -1509,6 +1634,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String fileFolderLink(String path) {
+    return 'A link to a folder, which is not followed: $path';
+  }
+
+  @override
+  String fileFull(String path) {
+    return 'The disk is full: $path';
+  }
+
+  @override
   String get fileLost => 'The connection was lost.';
 
   @override
@@ -1520,12 +1655,42 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String fileNotText(String path) {
+    return 'The name is not valid text and cannot be copied; rename it at the source: $path';
+  }
+
+  @override
+  String get nameNotText =>
+      'The name is not valid text: it cannot be opened, copied, renamed or deleted from here.';
+
+  @override
+  String namesNotText(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items are left out: their names are not valid text.',
+      one: '1 item is left out: its name is not valid text.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get fileOther =>
       'Something went wrong with the file (more in Details).';
 
   @override
   String fileOutside(String path) {
     return 'Link out of the folder: $path';
+  }
+
+  @override
+  String fileQuota(String path) {
+    return 'Your disk quota is used up: $path';
+  }
+
+  @override
+  String fileReadOnly(String path) {
+    return 'The disk is read-only: $path';
   }
 
   @override
@@ -1734,6 +1899,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String goToPage(String page) {
     return 'Go to $page';
   }
+
+  @override
+  String get goToPath => 'Go to a path';
+
+  @override
+  String get goToPathEllipsis => 'Go to a path…';
 
   @override
   String get group => 'Group';
@@ -2238,6 +2409,31 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String listingPartial(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Partial list: $count items',
+      one: 'Partial list: 1 item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String listingSoFar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items so far…',
+      one: '1 item so far…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listingStop => 'Stop';
+
+  @override
   String get itsPort => 'Its port';
 
   @override
@@ -2281,6 +2477,36 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String jobLostNoTab(String done, String total, String host) {
+    return 'It dropped at $done of $total; open $host in SFTP to go on';
+  }
+
+  @override
+  String jobLostWaits(String done, String total) {
+    return 'The connection dropped at $done of $total; it goes on when it is back';
+  }
+
+  @override
+  String jobManyNames(String name, int more) {
+    return '$name and $more more';
+  }
+
+  @override
+  String jobNoteNotKept(String path) {
+    return 'Copied, but the destination does not keep permissions or dates: $path';
+  }
+
+  @override
+  String jobNoteSetAside(String path) {
+    return 'The previous file could not be deleted and is still there as $path';
+  }
+
+  @override
+  String jobNoteStillPrivate(String path) {
+    return 'This folder was already there and only its owner can open it: $path';
+  }
+
+  @override
   String jobPaused(String done, String total) {
     return 'Paused · $done of $total';
   }
@@ -2297,6 +2523,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jobQueuedNoSize => 'Queued';
+
+  @override
+  String jobWaitsHost(String host) {
+    return 'Queued: waiting for other copies on $host';
+  }
+
+  @override
+  String get jobWaitsTurn => 'Queued: waiting its turn';
 
   @override
   String jobSkipped(int count) {
@@ -3978,6 +4212,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openRemote => 'Open';
 
   @override
+  String openRemoteFailed(String name, String reason) {
+    return '$name: could not open. $reason';
+  }
+
+  @override
   String openRemoteFollowing(String name) {
     return '$name opened here: it goes up to the server each time you save it.';
   }
@@ -4025,11 +4264,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openWithHelp =>
-      'A command, such as code, gedit or kate; the file goes at the end.';
+      'A command, such as code, gedit or kate; the file goes at the end. If its path has spaces, put it in quotes.';
 
   @override
   String get openWithHelpMac =>
-      'An app\'s name (TextEdit, Visual Studio Code) or a command (/usr/local/bin/subl).';
+      'An app\'s name (TextEdit, Visual Studio Code) or a command (/usr/local/bin/subl). If the path of a command has spaces, put it in quotes.';
 
   @override
   String get openWithProgram => 'Program';
@@ -4213,6 +4452,15 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String permProgress(int done, int found) {
+    return 'Changing permissions… $done of $found found';
+  }
+
+  @override
+  String get permStopped =>
+      'Cancelled: some permissions may already have changed.';
 
   @override
   String permBefore(String mode) {
@@ -5450,6 +5698,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connect to what you typed, on the start page';
 
   @override
+  String get shortcutCopyAcross => 'Copy the selection to the other side';
+
+  @override
   String get shortcutFindNewer => 'Next match, further down';
 
   @override
@@ -5462,6 +5713,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutGoToTab => 'Go to tab 1 to 8';
 
   @override
+  String get shortcutHidden => 'Show or hide hidden files';
+
+  @override
   String get shortcutHosts => 'All hosts, on their page';
 
   @override
@@ -5469,6 +5723,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutLocal => 'Opens a local terminal';
+
+  @override
+  String get shortcutMenu => 'Open the menu';
 
   @override
   String get shortcutNewHost => 'Saves a new host';
@@ -5500,6 +5757,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutProfileSystem => 'This computer';
+
+  @override
+  String get shortcutRegions => 'Go to the header, the footer and the queue';
 
   @override
   String get shortcutSearch => 'Searches your hosts';
@@ -5699,6 +5959,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String snippetsIntro(String braces) {
     return 'Saved commands you send to a terminal with a shortcut. What goes between $braces is asked when it runs.';
   }
+
+  @override
+  String get sortByModified => 'Sort by date';
+
+  @override
+  String get sortByName => 'Sort by name';
+
+  @override
+  String get sortBySize => 'Sort by size';
 
   @override
   String get splitDown => 'Split down';
@@ -6291,7 +6560,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uncopiedHint =>
-      'Everything else was copied. Once you fix them, copy what is missing again.';
+      'Everything else was copied. If you fix any of these, copy what is missing again.';
 
   @override
   String get uncopiedShow => 'See which';

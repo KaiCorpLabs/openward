@@ -38,6 +38,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_FileWorkPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWorkPtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_LogPlayerPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayerPtr;
 
@@ -59,6 +63,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  FileWork
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    dynamic raw,
+  );
 
   @protected
   LogPlayer
@@ -91,6 +101,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  FileWork
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    dynamic raw,
+  );
+
+  @protected
   LogPlayer
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer(
     dynamic raw,
@@ -117,6 +133,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   TerminalSession
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+    dynamic raw,
+  );
+
+  @protected
+  FileWork
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
     dynamic raw,
   );
 
@@ -152,6 +174,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<bool> dco_decode_StreamSink_bool_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<ListBatch> dco_decode_StreamSink_list_batch_Sse(dynamic raw);
 
   @protected
   RustStreamSink<LogFound> dco_decode_StreamSink_log_found_Sse(dynamic raw);
@@ -213,6 +238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ClosedView dco_decode_box_autoadd_closed_view(dynamic raw);
+
+  @protected
+  ConflictChoice dco_decode_box_autoadd_conflict_choice(dynamic raw);
 
   @protected
   ConnectedView dco_decode_box_autoadd_connected_view(dynamic raw);
@@ -351,6 +379,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame dco_decode_box_autoadd_term_frame(dynamic raw);
+
+  @protected
+  TransferWait dco_decode_box_autoadd_transfer_wait(dynamic raw);
 
   @protected
   TunnelErrorView dco_decode_box_autoadd_tunnel_error_view(dynamic raw);
@@ -539,6 +570,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  ListBatch dco_decode_list_batch(dynamic raw);
+
+  @protected
   List<ConflictView> dco_decode_list_conflict_view(dynamic raw);
 
   @protected
@@ -662,6 +696,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TagCount> dco_decode_list_tag_count(dynamic raw);
 
   @protected
+  List<TransferNote> dco_decode_list_transfer_note(dynamic raw);
+
+  @protected
+  List<TransferSource> dco_decode_list_transfer_source(dynamic raw);
+
+  @protected
   List<TransferView> dco_decode_list_transfer_view(dynamic raw);
 
   @protected
@@ -771,6 +811,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ClosedView? dco_decode_opt_box_autoadd_closed_view(dynamic raw);
+
+  @protected
+  ConflictChoice? dco_decode_opt_box_autoadd_conflict_choice(dynamic raw);
 
   @protected
   ConnectedView? dco_decode_opt_box_autoadd_connected_view(dynamic raw);
@@ -888,6 +931,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame? dco_decode_opt_box_autoadd_term_frame(dynamic raw);
+
+  @protected
+  TransferWait? dco_decode_opt_box_autoadd_transfer_wait(dynamic raw);
 
   @protected
   TunnelErrorView? dco_decode_opt_box_autoadd_tunnel_error_view(dynamic raw);
@@ -1106,10 +1152,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TransferDirection dco_decode_transfer_direction(dynamic raw);
 
   @protected
+  TransferNote dco_decode_transfer_note(dynamic raw);
+
+  @protected
+  TransferNoteKind dco_decode_transfer_note_kind(dynamic raw);
+
+  @protected
+  TransferSource dco_decode_transfer_source(dynamic raw);
+
+  @protected
   TransferState dco_decode_transfer_state(dynamic raw);
 
   @protected
   TransferView dco_decode_transfer_view(dynamic raw);
+
+  @protected
+  TransferWait dco_decode_transfer_wait(dynamic raw);
 
   @protected
   TrustKind dco_decode_trust_kind(dynamic raw);
@@ -1166,6 +1224,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VaultPhase dco_decode_vault_phase(dynamic raw);
 
   @protected
+  WorkProgress dco_decode_work_progress(dynamic raw);
+
+  @protected
   WorkspacePane dco_decode_workspace_pane(dynamic raw);
 
   @protected
@@ -1185,6 +1246,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  FileWork
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LogPlayer
@@ -1217,6 +1284,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  FileWork
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LogPlayer
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer(
     SseDeserializer deserializer,
@@ -1243,6 +1316,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   TerminalSession
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileWork
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
     SseDeserializer deserializer,
   );
 
@@ -1278,6 +1357,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<bool> sse_decode_StreamSink_bool_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<ListBatch> sse_decode_StreamSink_list_batch_Sse(
     SseDeserializer deserializer,
   );
 
@@ -1345,6 +1429,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ClosedView sse_decode_box_autoadd_closed_view(SseDeserializer deserializer);
+
+  @protected
+  ConflictChoice sse_decode_box_autoadd_conflict_choice(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ConnectedView sse_decode_box_autoadd_connected_view(
@@ -1519,6 +1608,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame sse_decode_box_autoadd_term_frame(SseDeserializer deserializer);
+
+  @protected
+  TransferWait sse_decode_box_autoadd_transfer_wait(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TunnelErrorView sse_decode_box_autoadd_tunnel_error_view(
@@ -1717,6 +1811,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  ListBatch sse_decode_list_batch(SseDeserializer deserializer);
+
+  @protected
   List<ConflictView> sse_decode_list_conflict_view(
     SseDeserializer deserializer,
   );
@@ -1876,6 +1973,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TagCount> sse_decode_list_tag_count(SseDeserializer deserializer);
 
   @protected
+  List<TransferNote> sse_decode_list_transfer_note(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TransferSource> sse_decode_list_transfer_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TransferView> sse_decode_list_transfer_view(
     SseDeserializer deserializer,
   );
@@ -1997,6 +2104,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ClosedView? sse_decode_opt_box_autoadd_closed_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ConflictChoice? sse_decode_opt_box_autoadd_conflict_choice(
     SseDeserializer deserializer,
   );
 
@@ -2180,6 +2292,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame? sse_decode_opt_box_autoadd_term_frame(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransferWait? sse_decode_opt_box_autoadd_transfer_wait(
     SseDeserializer deserializer,
   );
 
@@ -2418,10 +2535,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TransferDirection sse_decode_transfer_direction(SseDeserializer deserializer);
 
   @protected
+  TransferNote sse_decode_transfer_note(SseDeserializer deserializer);
+
+  @protected
+  TransferNoteKind sse_decode_transfer_note_kind(SseDeserializer deserializer);
+
+  @protected
+  TransferSource sse_decode_transfer_source(SseDeserializer deserializer);
+
+  @protected
   TransferState sse_decode_transfer_state(SseDeserializer deserializer);
 
   @protected
   TransferView sse_decode_transfer_view(SseDeserializer deserializer);
+
+  @protected
+  TransferWait sse_decode_transfer_wait(SseDeserializer deserializer);
 
   @protected
   TrustKind sse_decode_trust_kind(SseDeserializer deserializer);
@@ -2478,6 +2607,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VaultPhase sse_decode_vault_phase(SseDeserializer deserializer);
 
   @protected
+  WorkProgress sse_decode_work_progress(SseDeserializer deserializer);
+
+  @protected
   WorkspacePane sse_decode_workspace_pane(SseDeserializer deserializer);
 
   @protected
@@ -2498,6 +2630,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    FileWork self,
     SseSerializer serializer,
   );
 
@@ -2538,6 +2677,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    FileWork self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer(
     LogPlayer self,
     SseSerializer serializer,
@@ -2568,6 +2714,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession(
     TerminalSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    FileWork self,
     SseSerializer serializer,
   );
 
@@ -2609,6 +2762,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_bool_Sse(
     RustStreamSink<bool> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_list_batch_Sse(
+    RustStreamSink<ListBatch> self,
     SseSerializer serializer,
   );
 
@@ -2691,6 +2850,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_closed_view(
     ClosedView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_conflict_choice(
+    ConflictChoice self,
     SseSerializer serializer,
   );
 
@@ -2965,6 +3130,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_transfer_wait(
+    TransferWait self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_tunnel_error_view(
     TunnelErrorView self,
     SseSerializer serializer,
@@ -3196,6 +3367,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_batch(ListBatch self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_conflict_view(
     List<ConflictView> self,
     SseSerializer serializer,
@@ -3412,6 +3586,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_tag_count(List<TagCount> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_transfer_note(
+    List<TransferNote> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_transfer_source(
+    List<TransferSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_transfer_view(
     List<TransferView> self,
     SseSerializer serializer,
@@ -3562,6 +3748,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_closed_view(
     ClosedView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_conflict_choice(
+    ConflictChoice? self,
     SseSerializer serializer,
   );
 
@@ -3796,6 +3988,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_term_frame(
     TermFrame? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_transfer_wait(
+    TransferWait? self,
     SseSerializer serializer,
   );
 
@@ -4103,10 +4301,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_transfer_note(TransferNote self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_transfer_note_kind(
+    TransferNoteKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_transfer_source(
+    TransferSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_transfer_state(TransferState self, SseSerializer serializer);
 
   @protected
   void sse_encode_transfer_view(TransferView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_transfer_wait(TransferWait self, SseSerializer serializer);
 
   @protected
   void sse_encode_trust_kind(TrustKind self, SseSerializer serializer);
@@ -4175,6 +4391,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_vault_phase(VaultPhase self, SseSerializer serializer);
 
   @protected
+  void sse_encode_work_progress(WorkProgress self, SseSerializer serializer);
+
+  @protected
   void sse_encode_workspace_pane(WorkspacePane self, SseSerializer serializer);
 
   @protected
@@ -4215,6 +4434,40 @@ class RustLibWire implements BaseWire {
   /// The symbols are looked up in [dynamicLibrary].
   RustLibWire(ffi.DynamicLibrary dynamicLibrary)
     : _lookup = dynamicLibrary.lookup;
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWorkPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_openward_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWorkPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWorkPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_openward_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWork =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFileWorkPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer(

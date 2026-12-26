@@ -120,7 +120,13 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
       ShortcutRow(l.shortcutPermissions, [c('I')]),
       ShortcutRow(l.delete, [k('⌘⌫', l.keyDelete), if (mac) l.keyDelete]),
       ShortcutRow(l.selectAllText, [c('A')]),
+      ShortcutRow(l.shortcutCopyAcross, [c('↩')]),
+      ShortcutRow(l.copyPaths(1), [k('⌘⌥C', '${cs}C')]),
+      ShortcutRow(l.goToPath, [k('⌘⇧G', 'Ctrl+L')]),
+      ShortcutRow(l.shortcutHidden, [k('⌘⇧.', 'Ctrl+H')]),
+      ShortcutRow(l.shortcutMenu, [k('⇧F10', '${l.shiftPrefix}F10')]),
       ShortcutRow(l.shortcutSwitchSide, ['Tab']),
+      ShortcutRow(l.shortcutRegions, ['F6', k('⇧F6', '${l.shiftPrefix}F6')]),
     ]),
   ];
 }

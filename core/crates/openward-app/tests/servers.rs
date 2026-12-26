@@ -320,25 +320,33 @@ fn runtime() -> String {
 }
 
 /// Drops a bastion connection without a goodbye, like a network that
-/// goes away: the shell's parent is this connection's sshd, killed.
+/// goes away.
 fn cut_bastion(term: &Terminal) {
+    kill_bastion(&bastion_pid(term));
+}
+
+/// The sshd of this connection to the bastion: the parent of its shell.
+fn bastion_pid(term: &Terminal) -> String {
     term.text("echo ppid-$PPID-end\n");
     // The output line, not the echo of the command (which has `-end` too).
     wait_for(term, "\nppid-");
     let deadline = Instant::now() + Duration::from_secs(10);
-    let pid = loop {
+    loop {
         let screen = term.screen_text();
         if let Some(pid) = screen
             .lines()
             .find_map(|l| l.strip_prefix("ppid-")?.strip_suffix("-end"))
         {
-            break pid.to_owned();
+            return pid.to_owned();
         }
         assert!(Instant::now() < deadline, "the pid line:\n{screen}");
         std::thread::sleep(Duration::from_millis(20));
-    };
+    }
+}
+
+fn kill_bastion(pid: &str) {
     let killed = std::process::Command::new(runtime())
-        .args(["exec", "bastion", "kill", "-9", &pid])
+        .args(["exec", "bastion", "kill", "-9", pid])
         .status()
         .unwrap();
     assert!(killed.success());
@@ -1452,7 +1460,7 @@ fn sftp_goes_over_the_terminal_connection() {
     };
     assert_eq!(stages, [openward_app::events::Stage::OpeningSftp]);
     assert_eq!(connected.fingerprint, terminal.fingerprint);
-    let home = block_on(sftp.home()).unwrap();
+    let home = block_on(sftp.site().home()).unwrap();
     assert_eq!(home, "/home/demo");
 
     // The terminal ends; the browser keeps the connection.
@@ -1463,7 +1471,7 @@ fn sftp_goes_over_the_terminal_connection() {
         }
     }
     drop(term);
-    let names: Vec<String> = block_on(sftp.list(home))
+    let names: Vec<String> = block_on(sftp.site().list(home))
         .unwrap()
         .into_iter()
         .map(|e| e.name)
@@ -1511,10 +1519,10 @@ fn a_public_key_put_on_the_server_then_used() {
     let line = key.public_key().to_openssh().unwrap();
     let extra = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
     let injected = format!("{line}\n{}", extra.public_key().to_openssh().unwrap());
-    let refused = block_on(sftp.install_public_key(injected));
+    let refused = block_on(sftp.site().install_public_key(injected));
     let after_refusal = block_on(remote.read_small(file, 1 << 20)).unwrap();
-    let added = block_on(sftp.install_public_key(line.clone()));
-    let again = block_on(sftp.install_public_key(line));
+    let added = block_on(sftp.site().install_public_key(line.clone()));
+    let again = block_on(sftp.site().install_public_key(line));
 
     let with_key = f.host(
         "with-new-key",
@@ -1568,20 +1576,20 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     let (sftp, events) = f.sftp(host, |_| Answer::Cancel);
     outcome(&events).0.unwrap();
     let dir = format!("/home/demo/ow-app-sftp-{}", std::process::id());
-    block_on(sftp.remove(vec![dir.clone()])).unwrap();
-    block_on(sftp.mkdir(dir.clone())).unwrap();
+    block_on(sftp.site().remove(vec![dir.clone()])).unwrap();
+    block_on(sftp.site().mkdir(dir.clone())).unwrap();
 
     let local = tempfile::tempdir().unwrap();
     let file = local.path().join("data.bin");
     std::fs::write(&file, vec![7u8; 5 << 20]).unwrap();
     let id = f.app.transfer(
-        &sftp,
-        Request {
-            direction: Direction::Upload,
-            source: file.display().to_string(),
-            dest_dir: dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        &sftp.site(),
+        Request::one(
+            Direction::Upload,
+            file.display().to_string(),
+            dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     // Closed at once: the transfer still has its connection.
     let link = sftp.link();
@@ -1600,15 +1608,255 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     let (again, events) = f.sftp(host, |_| Answer::Cancel);
     outcome(&events).0.unwrap();
     assert!(Arc::ptr_eq(&again.link(), &link));
-    let conflicts = block_on(again.conflicts(
+    let conflicts = block_on(again.site().conflicts(
         Direction::Upload,
         vec![file.display().to_string()],
         dir.clone(),
+        Arc::default(),
     ))
     .unwrap();
     assert_eq!(conflicts.len(), 1);
     assert_eq!(conflicts[0].theirs.size, 5 << 20);
-    block_on(again.remove(vec![dir])).unwrap();
+    block_on(again.site().remove(vec![dir])).unwrap();
+}
+
+/// A big copy up on the connection of a terminal, moving, and what it takes to
+/// cut it.
+struct BigCopy {
+    /// `None` once the browser is closed.
+    sftp: Option<Arc<openward_app::Sftp>>,
+    host: ItemId,
+    id: u64,
+    dir: String,
+    /// The connection's process, on the server.
+    pid: String,
+    _term: Arc<Terminal>,
+    _local: tempfile::TempDir,
+}
+
+const BIG: u64 = 256 << 20;
+
+impl BigCopy {
+    fn start(f: &Fixture, name: &str) -> Self {
+        use openward_app::files::{Direction, OnConflict, Request};
+        let host = f.host(
+            "bastion",
+            "127.0.0.1",
+            BASTION,
+            Settings {
+                user: Some("demo".into()),
+                identity_files: f.key("id_ed25519"),
+                host_key_policy: Some(HostKeyPolicy::AcceptNew),
+                ..Settings::default()
+            },
+        );
+        let (term, shell) = f.connect(host, |_| Answer::Cancel);
+        outcome(&shell).0.unwrap();
+        let pid = bastion_pid(&term);
+        let (sftp, files) = f.sftp(host, |_| Answer::Cancel);
+        outcome(&files).0.unwrap();
+        let dir = format!("/home/demo/ow-app-{name}-{}", std::process::id());
+        block_on(sftp.site().remove(vec![dir.clone()])).unwrap();
+        block_on(sftp.site().mkdir(dir.clone())).unwrap();
+        let local = tempfile::tempdir().unwrap();
+        let file = local.path().join("big.bin");
+        (std::fs::File::create(&file).unwrap())
+            .set_len(BIG)
+            .unwrap();
+        let source = file.display().to_string();
+        let request = Request::one(Direction::Upload, source, dir.clone(), OnConflict::Unasked);
+        let id = f.app.transfer(&sftp.site(), request);
+        let copy = Self {
+            sftp: Some(sftp),
+            host,
+            id,
+            dir,
+            pid,
+            _term: term,
+            _local: local,
+        };
+        copy.until(f, "moving", |j| j.done > 0);
+        copy
+    }
+
+    /// The job, once it is as `wanted`.
+    fn until(
+        &self,
+        f: &Fixture,
+        what: &str,
+        wanted: impl Fn(&openward_app::files::JobView) -> bool,
+    ) -> openward_app::files::JobView {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            let mut jobs = f.app.transfers().jobs().into_iter();
+            let job = jobs.find(|j| j.id == self.id).unwrap();
+            if wanted(&job) {
+                return job;
+            }
+            assert!(Instant::now() < deadline, "not {what}: {job:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Cuts it, and waits until it says that it waits for `what`.
+    fn cut(&self, f: &Fixture, what: openward_app::files::Wait) {
+        use openward_app::files::{Error, JobState};
+        kill_bastion(&self.pid);
+        let job = self.until(f, "cut", |j| j.waits == Some(what));
+        let lost = (JobState::Failed, Some(Error::Lost));
+        assert_eq!((job.state, job.error), lost);
+        assert!(job.done < BIG);
+    }
+
+    /// Waits until it is whole, by itself, and takes it away.
+    fn done(&self, f: &Fixture, sftp: &openward_app::Sftp) {
+        use openward_app::files::JobState;
+        let done = self.until(f, "done", |j| j.state == JobState::Done);
+        assert_eq!((done.done, done.uncopied), (BIG, 0));
+        let copied = block_on(sftp.site().stat(format!("{}/big.bin", self.dir)));
+        assert_eq!(copied.unwrap().unwrap().size, BIG);
+        block_on(sftp.site().remove(vec![self.dir.clone()])).unwrap();
+    }
+}
+
+/// DT-105: nobody touches the queue, and the copy ends.
+#[test]
+fn a_cut_copy_goes_on_by_itself() {
+    use openward_app::files::Wait;
+    let f = Fixture::new(servers!());
+    let copy = BigCopy::start(&f, "goes-on");
+    copy.cut(&f, Wait::Connection);
+    copy.done(&f, copy.sftp.as_ref().unwrap());
+}
+
+/// With the vault locked nothing connects, and so nothing goes on until it
+/// opens.
+#[test]
+fn a_copy_cut_with_the_vault_locked_goes_on_once_it_opens() {
+    use openward_app::files::{JobState, Wait};
+    let f = Fixture::new(servers!());
+    encrypt_fixture(&f);
+    let copy = BigCopy::start(&f, "locked");
+    f.app.lock_vault().unwrap();
+    copy.cut(&f, Wait::Connection);
+    std::thread::sleep(Duration::from_secs(3));
+    let still = copy.until(&f, "the same", |_| true);
+    let waiting = (JobState::Failed, Some(Wait::Connection));
+    assert_eq!((still.state, still.waits), waiting);
+    f.app
+        .security()
+        .unlock(b"Meteor-7-Parchment-Unfurl-Quartz-92!")
+        .unwrap();
+    copy.done(&f, copy.sftp.as_ref().unwrap());
+}
+
+/// With its tab closed nobody connects again for it. The next browser to the
+/// same host takes up its link, and it goes on.
+#[test]
+fn a_copy_left_by_a_closed_tab_goes_on_when_the_host_opens_again() {
+    use openward_app::files::Wait;
+    let f = Fixture::new(servers!());
+    let mut copy = BigCopy::start(&f, "closed-tab");
+    let link = copy.sftp.take().unwrap().link();
+    copy.cut(&f, Wait::Browser);
+    assert_eq!(f.app.transfers().at_stake(), 0, "it does not go by itself");
+    let (again, events) = f.sftp(copy.host, |_| Answer::Cancel);
+    outcome(&events).0.unwrap();
+    assert!(Arc::ptr_eq(&again.link(), &link));
+    copy.done(&f, &again);
+}
+
+/// A host edited while its tab is open is another server the next time it
+/// connects. What was cut on the first one was answered about that one, and
+/// stays there until somebody opens it again.
+#[test]
+fn a_cut_copy_does_not_go_on_in_another_server() {
+    use openward_app::files::{Direction, Error, JobState, OnConflict, Request, Wait};
+    const OTHER: u16 = 22089;
+    let f = Fixture::new(servers!());
+    let copy = BigCopy::start(&f, "edited");
+    let sftp = copy.sftp.as_ref().unwrap();
+    let link = sftp.link();
+    let first = sftp.server().unwrap();
+    // It would find where to go there too.
+    let other = f.host(
+        "other",
+        "127.0.0.1",
+        OTHER,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519"),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    let (there, files) = f.sftp(other, |_| Answer::Cancel);
+    outcome(&files).0.unwrap();
+    block_on(there.site().remove(vec![copy.dir.clone()])).unwrap();
+    block_on(there.site().mkdir(copy.dir.clone())).unwrap();
+
+    let edit = |port| {
+        let mut vault = f.app.vault();
+        let item = vault.get(copy.host).unwrap();
+        let (rev, Data::Host(mut h)) = (item.rev, item.body.data.clone()) else {
+            unreachable!()
+        };
+        h.settings.port = Some(port);
+        vault.update(copy.host, rev, Data::Host(h)).unwrap();
+    };
+    edit(OTHER);
+    copy.cut(&f, Wait::Connection);
+    // The tab makes a folder there as soon as it is back.
+    let made = format!("{}/made", copy.dir);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let went = block_on(sftp.site().mkdir(made.clone()));
+        if block_on(there.site().stat(made.clone())).unwrap().is_some() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the tab is not back: {went:?}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // Time for what must not happen.
+    std::thread::sleep(Duration::from_secs(2));
+    let left = copy.until(&f, "as it was", |_| true);
+    assert_eq!(
+        (left.state, left.error, left.waits),
+        (JobState::Failed, Some(Error::Lost), Some(Wait::Browser))
+    );
+    let names = || -> Vec<String> {
+        let entries = block_on(there.site().list(copy.dir.clone())).unwrap();
+        entries.into_iter().map(|e| e.name).collect()
+    };
+    assert_eq!(names(), ["made"]);
+    // Nor is what was on view of the first one deleted here.
+    assert_eq!(sftp.on(&first).err(), Some(Error::Elsewhere));
+    // What is asked for now is for the server there is now.
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("now.txt");
+    std::fs::write(&file, b"now").unwrap();
+    let source = file.display().to_string();
+    let dest = made.clone();
+    let id = (f.app).transfer(
+        &sftp.site(),
+        Request::one(Direction::Upload, source, dest, OnConflict::Unasked),
+    );
+    let done = block_on(f.app.transfers().wait(id)).unwrap();
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    let now = block_on(there.site().stat(format!("{made}/now.txt"))).unwrap();
+    assert_eq!(now.unwrap().size, 3);
+    assert_eq!(
+        copy.until(&f, "as it was", |_| true).state,
+        JobState::Failed
+    );
+    block_on(there.site().remove(vec![copy.dir.clone()])).unwrap();
+
+    // The first server is back in its place, and so is what was left on it.
+    edit(BASTION);
+    let (again, events) = f.sftp(copy.host, |_| Answer::Cancel);
+    outcome(&events).0.unwrap();
+    assert!(Arc::ptr_eq(&again.link(), &link));
+    copy.done(&f, &again);
 }
 
 // ----------------------------------------------------------------- tunnels
@@ -2211,7 +2459,10 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     }
-    let added = block_on(sftp.install_public_key(key.public_key().to_openssh().unwrap()));
+    let added = block_on(
+        sftp.site()
+            .install_public_key(key.public_key().to_openssh().unwrap()),
+    );
 
     let with_key = f.host(
         "with-security-key",

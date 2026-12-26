@@ -590,6 +590,12 @@ abstract class AppLocalizations {
   /// **'Cancelado.'**
   String get cancelled;
 
+  /// No description provided for @checkingCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Comprobando si ya está en el destino…} other{Comprobando si {count} elementos ya están en el destino…}}'**
+  String checkingCopy(int count);
+
   /// No description provided for @cannotConnect.
   ///
   /// In es, this message translates to:
@@ -805,6 +811,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Quitar el filtro'**
   String get clearFilter;
+
+  /// No description provided for @clearFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'Quitar las fallidas'**
+  String get clearFailed;
 
   /// No description provided for @clearFinished.
   ///
@@ -1100,6 +1112,12 @@ abstract class AppLocalizations {
   /// **'. Elige qué hacer con cada uno:'**
   String get conflictChoose;
 
+  /// No description provided for @conflictCopy.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, other{Copiar {count}}}'**
+  String conflictCopy(int count);
+
   /// No description provided for @conflictFile.
   ///
   /// In es, this message translates to:
@@ -1118,11 +1136,29 @@ abstract class AppLocalizations {
   /// **'En '**
   String get conflictIn;
 
+  /// No description provided for @conflictLink.
+  ///
+  /// In es, this message translates to:
+  /// **'enlace'**
+  String get conflictLink;
+
   /// No description provided for @conflictMerge.
   ///
   /// In es, this message translates to:
   /// **'las dos carpetas se juntan'**
   String get conflictMerge;
+
+  /// No description provided for @conflictMixed.
+  ///
+  /// In es, this message translates to:
+  /// **'una carpeta y un fichero no se reemplazan'**
+  String get conflictMixed;
+
+  /// No description provided for @conflictReplace.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, other{Reemplazar {count}}}'**
+  String conflictReplace(int count);
 
   /// No description provided for @conflictRest.
   ///
@@ -1135,6 +1171,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'igual tamaño y fecha'**
   String get conflictSame;
+
+  /// No description provided for @conflictSkip.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Saltar, no copiarlo} other{Saltar los {count}}}'**
+  String conflictSkip(int count);
+
+  /// No description provided for @conflictSkipped.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 sin copiar: ya estaba en {where}.} other{{count} sin copiar: ya estaban en {where}.}}'**
+  String conflictSkipped(int count, String where);
+
+  /// No description provided for @conflictAndSkip.
+  ///
+  /// In es, this message translates to:
+  /// **'{action} y saltar {count}'**
+  String conflictAndSkip(String action, int count);
 
   /// No description provided for @conflictTheirs.
   ///
@@ -1159,6 +1213,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Ya existe en {where}'**
   String conflictTitleOne(String where);
+
+  /// No description provided for @conflictUnasked.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha copiado nada: en {where} ya hay algo con el mismo nombre.'**
+  String conflictUnasked(String where);
+
+  /// No description provided for @connectionElsewhere.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha hecho nada: la conexión es ahora con otro servidor o con otro usuario.'**
+  String get connectionElsewhere;
 
   /// No description provided for @conflictWhat.
   ///
@@ -1238,12 +1304,6 @@ abstract class AppLocalizations {
   /// **'Se perdió la conexión con {host}'**
   String connectionLostTitle(String host);
 
-  /// No description provided for @continueAction.
-  ///
-  /// In es, this message translates to:
-  /// **'Seguir'**
-  String get continueAction;
-
   /// No description provided for @continueLabel.
   ///
   /// In es, this message translates to:
@@ -1310,11 +1370,11 @@ abstract class AppLocalizations {
   /// **'Lo que seleccionas con el ratón va al portapapeles, sin pulsar copiar.'**
   String get copyOnSelectHelp;
 
-  /// No description provided for @copyPath.
+  /// No description provided for @copyPaths.
   ///
   /// In es, this message translates to:
-  /// **'Copiar la ruta'**
-  String get copyPath;
+  /// **'{count, plural, =1{Copiar la ruta} other{Copiar las {count} rutas}}'**
+  String copyPaths(int count);
 
   /// No description provided for @copyPublicKey.
   ///
@@ -1520,6 +1580,12 @@ abstract class AppLocalizations {
   /// **'¿Eliminar {count} elementos?'**
   String deleteMany(int count);
 
+  /// No description provided for @deleteNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'Dentro hay un nombre que no es texto válido y no se puede eliminar desde aquí: {path}'**
+  String deleteNotText(String path);
+
   /// No description provided for @deleteOne.
   ///
   /// In es, this message translates to:
@@ -1531,6 +1597,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Se eliminan en {host}. En el servidor no hay papelera: no se puede deshacer.'**
   String deleteRemoteBody(String host);
+
+  /// No description provided for @deleteStopped.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =0{Cancelado: no se ha eliminado nada.} =1{Cancelado: 1 elemento ya eliminado.} other{Cancelado: {count} elementos ya eliminados.}}'**
+  String deleteStopped(int count);
 
   /// No description provided for @deleteWorkspaceBody.
   ///
@@ -1555,6 +1627,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'(identidad eliminada)'**
   String get deletedIdentity;
+
+  /// No description provided for @deletingDone.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminado.'**
+  String get deletingDone;
+
+  /// No description provided for @deletingPlain.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminando…'**
+  String get deletingPlain;
+
+  /// No description provided for @deletingProgress.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminando… {done} de {found} encontrados'**
+  String deletingProgress(int done, int found);
 
   /// No description provided for @destination.
   ///
@@ -1790,6 +1880,18 @@ abstract class AppLocalizations {
   /// **'Usa {here} como proxy SOCKS5: las conexiones salen de {host}.'**
   String dynamicSentence(String here, String host);
 
+  /// No description provided for @editCancelled.
+  ///
+  /// In es, this message translates to:
+  /// **'La copia se canceló.'**
+  String get editCancelled;
+
+  /// No description provided for @editElsewhere.
+  ///
+  /// In es, this message translates to:
+  /// **'La conexión es ahora con otro servidor o con otro usuario.'**
+  String get editElsewhere;
+
   /// No description provided for @editEllipsis.
   ///
   /// In es, this message translates to:
@@ -1819,6 +1921,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Editar identidad'**
   String get editIdentity;
+
+  /// No description provided for @editNoApp.
+  ///
+  /// In es, this message translates to:
+  /// **'Este equipo no ha podido abrirlo con ninguna app. Prueba «Abrir con…».'**
+  String get editNoApp;
+
+  /// No description provided for @editNoProgram.
+  ///
+  /// In es, this message translates to:
+  /// **'«{program}» no ha arrancado: puede que no esté instalado o que se llame de otra forma.'**
+  String editNoProgram(String program);
 
   /// No description provided for @editSnippet.
   ///
@@ -2390,6 +2504,18 @@ abstract class AppLocalizations {
   /// **'¿Eliminar «{label}»?'**
   String forgetCredentialTitle(String label);
 
+  /// No description provided for @fileFolderLink.
+  ///
+  /// In es, this message translates to:
+  /// **'Enlace a una carpeta, que no se sigue: {path}'**
+  String fileFolderLink(String path);
+
+  /// No description provided for @fileFull.
+  ///
+  /// In es, this message translates to:
+  /// **'No queda espacio en el disco: {path}'**
+  String fileFull(String path);
+
   /// No description provided for @fileLost.
   ///
   /// In es, this message translates to:
@@ -2408,6 +2534,24 @@ abstract class AppLocalizations {
   /// **'No existe: {path}'**
   String fileNotFound(String path);
 
+  /// No description provided for @fileNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'El nombre no es texto válido y no se puede copiar; cámbialo en el origen: {path}'**
+  String fileNotText(String path);
+
+  /// No description provided for @nameNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.'**
+  String get nameNotText;
+
+  /// No description provided for @namesNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Se deja 1 elemento: su nombre no es texto válido.} other{Se dejan {count} elementos: sus nombres no son texto válido.}}'**
+  String namesNotText(int count);
+
   /// No description provided for @fileOther.
   ///
   /// In es, this message translates to:
@@ -2419,6 +2563,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Enlace hacia fuera de la carpeta: {path}'**
   String fileOutside(String path);
+
+  /// No description provided for @fileQuota.
+  ///
+  /// In es, this message translates to:
+  /// **'Has llegado al límite de espacio: {path}'**
+  String fileQuota(String path);
+
+  /// No description provided for @fileReadOnly.
+  ///
+  /// In es, this message translates to:
+  /// **'El disco es de solo lectura: {path}'**
+  String fileReadOnly(String path);
 
   /// No description provided for @fileSpecial.
   ///
@@ -2737,6 +2893,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Ir a {page}'**
   String goToPage(String page);
+
+  /// No description provided for @goToPath.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a una ruta'**
+  String get goToPath;
+
+  /// No description provided for @goToPathEllipsis.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a una ruta…'**
+  String get goToPathEllipsis;
 
   /// No description provided for @group.
   ///
@@ -3494,6 +3662,24 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 elemento} other{{count} elementos}}'**
   String itemCount(int count);
 
+  /// No description provided for @listingPartial.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Listado a medias: 1 elemento} other{Listado a medias: {count} elementos}}'**
+  String listingPartial(int count);
+
+  /// No description provided for @listingSoFar.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{1 elemento por ahora…} other{{count} elementos por ahora…}}'**
+  String listingSoFar(int count);
+
+  /// No description provided for @listingStop.
+  ///
+  /// In es, this message translates to:
+  /// **'Parar'**
+  String get listingStop;
+
   /// No description provided for @itsPort.
   ///
   /// In es, this message translates to:
@@ -3548,6 +3734,42 @@ abstract class AppLocalizations {
   /// **'Se cortó la conexión con {done} de {total} copiados'**
   String jobLost(String done, String total);
 
+  /// No description provided for @jobLostNoTab.
+  ///
+  /// In es, this message translates to:
+  /// **'Se cortó con {done} de {total}; abre {host} en SFTP para seguir'**
+  String jobLostNoTab(String done, String total, String host);
+
+  /// No description provided for @jobLostWaits.
+  ///
+  /// In es, this message translates to:
+  /// **'Se cortó la conexión con {done} de {total}; sigue al reconectar'**
+  String jobLostWaits(String done, String total);
+
+  /// No description provided for @jobManyNames.
+  ///
+  /// In es, this message translates to:
+  /// **'{name} y {more} más'**
+  String jobManyNames(String name, int more);
+
+  /// No description provided for @jobNoteNotKept.
+  ///
+  /// In es, this message translates to:
+  /// **'Copiado, pero el destino no guarda los permisos o la fecha: {path}'**
+  String jobNoteNotKept(String path);
+
+  /// No description provided for @jobNoteSetAside.
+  ///
+  /// In es, this message translates to:
+  /// **'El archivo anterior no se pudo borrar y sigue como {path}'**
+  String jobNoteSetAside(String path);
+
+  /// No description provided for @jobNoteStillPrivate.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta carpeta ya estaba y solo la abre su dueño: {path}'**
+  String jobNoteStillPrivate(String path);
+
   /// No description provided for @jobPaused.
   ///
   /// In es, this message translates to:
@@ -3571,6 +3793,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'En cola'**
   String get jobQueuedNoSize;
+
+  /// No description provided for @jobWaitsHost.
+  ///
+  /// In es, this message translates to:
+  /// **'En cola: espera a otras copias de {host}'**
+  String jobWaitsHost(String host);
+
+  /// No description provided for @jobWaitsTurn.
+  ///
+  /// In es, this message translates to:
+  /// **'En cola: espera su turno'**
+  String get jobWaitsTurn;
 
   /// No description provided for @jobSkipped.
   ///
@@ -6176,6 +6410,12 @@ abstract class AppLocalizations {
   /// **'Abrir'**
   String get openRemote;
 
+  /// No description provided for @openRemoteFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: no se ha podido abrir. {reason}'**
+  String openRemoteFailed(String name, String reason);
+
   /// No description provided for @openRemoteFollowing.
   ///
   /// In es, this message translates to:
@@ -6239,13 +6479,13 @@ abstract class AppLocalizations {
   /// No description provided for @openWithHelp.
   ///
   /// In es, this message translates to:
-  /// **'Un comando, como code, gedit o kate; se le pasa el archivo al final.'**
+  /// **'Un comando, como code, gedit o kate; se le pasa el archivo al final. Si la ruta lleva espacios, ponla entre comillas.'**
   String get openWithHelp;
 
   /// No description provided for @openWithHelpMac.
   ///
   /// In es, this message translates to:
-  /// **'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl).'**
+  /// **'El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl). Si la ruta de un comando lleva espacios, ponla entre comillas.'**
   String get openWithHelpMac;
 
   /// No description provided for @openWithProgram.
@@ -6565,6 +6805,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{Permisos cambiados en 1 elemento} other{Permisos cambiados en {count} elementos}}'**
   String permApplied(int count);
+
+  /// No description provided for @permProgress.
+  ///
+  /// In es, this message translates to:
+  /// **'Cambiando permisos… {done} de {found} encontrados'**
+  String permProgress(int done, int found);
+
+  /// No description provided for @permStopped.
+  ///
+  /// In es, this message translates to:
+  /// **'Cancelado: puede que algunos permisos ya hayan cambiado.'**
+  String get permStopped;
 
   /// No description provided for @permBefore.
   ///
@@ -8372,6 +8624,12 @@ abstract class AppLocalizations {
   /// **'Conectar a lo escrito, en el inicio'**
   String get shortcutConnectTyped;
 
+  /// No description provided for @shortcutCopyAcross.
+  ///
+  /// In es, this message translates to:
+  /// **'Copiar la selección al otro lado'**
+  String get shortcutCopyAcross;
+
   /// No description provided for @shortcutFindNewer.
   ///
   /// In es, this message translates to:
@@ -8396,6 +8654,12 @@ abstract class AppLocalizations {
   /// **'Ir a la pestaña 1 a 8'**
   String get shortcutGoToTab;
 
+  /// No description provided for @shortcutHidden.
+  ///
+  /// In es, this message translates to:
+  /// **'Mostrar u ocultar los ocultos'**
+  String get shortcutHidden;
+
   /// No description provided for @shortcutHosts.
   ///
   /// In es, this message translates to:
@@ -8413,6 +8677,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Abre un terminal local'**
   String get shortcutLocal;
+
+  /// No description provided for @shortcutMenu.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir el menú'**
+  String get shortcutMenu;
 
   /// No description provided for @shortcutNewHost.
   ///
@@ -8473,6 +8743,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Este equipo'**
   String get shortcutProfileSystem;
+
+  /// No description provided for @shortcutRegions.
+  ///
+  /// In es, this message translates to:
+  /// **'Ir a la cabecera, el pie y la cola'**
+  String get shortcutRegions;
 
   /// No description provided for @shortcutSearch.
   ///
@@ -8797,6 +9073,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Comandos guardados que envías a un terminal con un atajo. Lo que va entre {braces} se pregunta al ejecutarlo.'**
   String snippetsIntro(String braces);
+
+  /// No description provided for @sortByModified.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por fecha'**
+  String get sortByModified;
+
+  /// No description provided for @sortByName.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por nombre'**
+  String get sortByName;
+
+  /// No description provided for @sortBySize.
+  ///
+  /// In es, this message translates to:
+  /// **'Ordenar por tamaño'**
+  String get sortBySize;
 
   /// No description provided for @splitDown.
   ///
@@ -9761,7 +10055,7 @@ abstract class AppLocalizations {
   /// No description provided for @uncopiedHint.
   ///
   /// In es, this message translates to:
-  /// **'El resto está copiado. Cuando los arregles, copia otra vez lo que falte.'**
+  /// **'El resto está copiado. Si arreglas alguno, copia otra vez lo que falte.'**
   String get uncopiedHint;
 
   /// No description provided for @uncopiedShow.

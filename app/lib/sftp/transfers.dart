@@ -6,19 +6,52 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/providers.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/sftp.dart';
+import '../terminal/visible_text.dart' show visibleName;
 
 extension TransferViewX on TransferView {
   /// Running or waiting its turn.
   bool get moving =>
       state == TransferState.running || state == TransferState.queued;
 
+  /// It lost its connection, which is being made again: it goes on by itself
+  /// then.
+  bool get reconnecting => waits == TransferWait.connection;
+
+  /// It moves, or will without being told to.
+  bool get underway => moving || reconnecting;
+
   /// Done or cancelled: nothing more will happen to it.
   bool get finished =>
       state == TransferState.done || state == TransferState.cancelled;
+
+  /// Its name to read, with what it would hide written out. Going up too:
+  /// a file here may have come down from a server.
+  String get shownName => visibleName(name);
+
+  /// Whether `other`, what the core said of it before, reads the same. Its
+  /// lists are new ones each time, so `==` never says so.
+  bool sameAs(TransferView other) =>
+      id == other.id &&
+      state == other.state &&
+      waits == other.waits &&
+      done == other.done &&
+      total == other.total &&
+      rate == other.rate &&
+      isDir == other.isDir &&
+      files == other.files &&
+      filesDone == other.filesDone &&
+      skipped == other.skipped &&
+      uncopied == other.uncopied &&
+      error == other.error &&
+      endedAt == other.endedAt &&
+      listEquals(uncopiedWhy, other.uncopiedWhy) &&
+      listEquals(incomplete, other.incomplete) &&
+      listEquals(notes, other.notes);
 }
 
 /// The app's transfer queue, asked for a few times a second while anything
-/// moves. Lives in the core: closing a browser does not stop its copies.
+/// moves or is about to, and telling only what changed. Lives in the core:
+/// closing a browser does not stop its copies.
 class TransferQueue extends ChangeNotifier {
   TransferQueue(this.app);
 
@@ -28,7 +61,8 @@ class TransferQueue extends ChangeNotifier {
   bool _disposed = false;
 
   /// Asks again now, and keeps asking while anything moves. Call after
-  /// queueing or changing a job.
+  /// queueing or changing a job, and when a connection drops or is back: what
+  /// it cut waits for it, and then goes on by itself.
   void poke() {
     if (_poll()) {
       _timer ??= Timer.periodic(
@@ -43,20 +77,31 @@ class TransferQueue extends ChangeNotifier {
   bool _poll() {
     if (_disposed) return false;
     final now = app.transfers();
-    if (now != null) jobs = now;
-    final more = now != null && jobs.any((j) => j.moving);
+    final changed = now != null && !_same(now, jobs);
+    if (changed) jobs = now;
+    final more = now != null && jobs.any((j) => j.underway);
     if (!more) {
       _timer?.cancel();
       _timer = null;
     }
-    if (now != null) notifyListeners();
+    if (changed) notifyListeners();
     return more;
+  }
+
+  static bool _same(List<TransferView> a, List<TransferView> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!a[i].sameAs(b[i])) return false;
+    }
+    return true;
   }
 
   /// Not finished: running, waiting, paused or failed.
   int get active => jobs.where((j) => !j.finished).length;
 
   int get moving => jobs.where((j) => j.moving).length;
+
+  int get underway => jobs.where((j) => j.underway).length;
 
   /// How far what moves has got, 0 to 1; null if nothing moves or its size
   /// is not known yet.
@@ -96,6 +141,13 @@ class TransferQueue extends ChangeNotifier {
 
   void clearFinished() {
     app.clearFinishedTransfers();
+    poke();
+  }
+
+  /// All but those that say which file they left half written, and those
+  /// that go on when their connection is back.
+  void clearFailed() {
+    app.clearFailedTransfers();
     poke();
   }
 

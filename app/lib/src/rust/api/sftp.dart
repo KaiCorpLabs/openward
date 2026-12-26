@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `entries`, `transfer`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// The user's home folder.
 String localHome() => RustLib.instance.api.crateApiSftpLocalHome();
@@ -43,50 +43,87 @@ Future<PlatformInt64> localChmod({
   preserveSpecial: preserveSpecial,
 );
 
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<FileWork>>
+abstract class FileWork implements RustOpaqueInterface {
+  /// Stops it soon; it ends with an error that says so.
+  void cancel();
+
+  /// Only numbers: it answers with the vault locked too.
+  WorkProgress progress();
+}
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SftpBrowser>>
 abstract class SftpBrowser implements RustOpaqueInterface {
   /// With `recursive`, files keep execute only if they had it. Returns
   /// how many entries changed.
   Future<PlatformInt64> chmod({
+    required String server,
     required String path,
     required int mode,
     required bool recursive,
     bool? preserveSpecial,
+    required FileWork work,
   });
 
   /// Stops connecting or watching the connection.
   void close();
 
   /// Which of `sources` already exist in `dest_dir` (on the other side).
+  /// Stopped, it fails: it does not know.
   Future<List<ConflictView>> conflicts({
+    required String server,
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
+    required FileWork work,
   });
 
   /// The folder the server starts in.
-  Future<String> home();
+  Future<String> home({required String server});
 
   /// Puts a public key in the server's `~/.ssh/authorized_keys`, as
-  /// `ssh-copy-id` does. False when it was there already.
+  /// `ssh-copy-id` does: in the server it is on. False when it was there
+  /// already.
   Future<bool> installPublicKey({required String line});
 
-  /// What is in a folder, in no order.
-  Future<List<FileEntry>> list({required String path});
+  /// What is in a folder, in no order, as it comes. An error is said in
+  /// the last event: what was given before it is good.
+  Stream<ListBatch> list({
+    required String server,
+    required String path,
+    required FileWork work,
+  });
 
-  Future<void> mkdir({required String path});
+  Future<void> mkdir({required String server, required String path});
 
   /// `path` made absolute, `..` and links resolved.
-  Future<String> realpath({required String path});
+  Future<String> realpath({required String server, required String path});
 
   /// Files, links (not what they point to) and folders with all they
   /// hold. There is no undo.
-  Future<void> remove({required List<String> paths});
+  Future<void> remove({
+    required String server,
+    required List<String> paths,
+    required FileWork work,
+  });
 
   /// Never over something that exists.
-  Future<void> rename({required String from, required String to});
+  Future<void> rename({
+    required String server,
+    required String from,
+    required String to,
+  });
 
-  Future<FileEntry?> stat({required String path});
+  /// Which server it is on, and as whom, in no format to rely on; `None`
+  /// until it has connected. Of nothing in the vault: it answers with it
+  /// locked too.
+  String? server();
+
+  Future<FileEntry?> stat({required String server, required String path});
+
+  /// To follow and stop one of the things below that take one: each time,
+  /// a new one.
+  FileWork work();
 }
 
 enum ConflictChoice {
@@ -126,6 +163,10 @@ class ConflictView {
 
 class FileEntry {
   final String name;
+
+  /// The name is not text: this only resembles it, and does not lead to
+  /// what has it.
+  final bool garbled;
   final FileKind kind;
 
   /// A link to a folder: it opens like one.
@@ -145,6 +186,7 @@ class FileEntry {
 
   const FileEntry({
     required this.name,
+    required this.garbled,
     required this.kind,
     required this.linkDir,
     this.linkTarget,
@@ -158,6 +200,7 @@ class FileEntry {
   @override
   int get hashCode =>
       name.hashCode ^
+      garbled.hashCode ^
       kind.hashCode ^
       linkDir.hashCode ^
       linkTarget.hashCode ^
@@ -173,6 +216,7 @@ class FileEntry {
       other is FileEntry &&
           runtimeType == other.runtimeType &&
           name == other.name &&
+          garbled == other.garbled &&
           kind == other.kind &&
           linkDir == other.linkDir &&
           linkTarget == other.linkTarget &&
@@ -184,7 +228,7 @@ class FileEntry {
 }
 
 /// What went wrong with a file; thrown in Dart.
-class FileError {
+class FileError implements FrbException {
   final FileErrorKind kind;
 
   /// The file, when there is one.
@@ -220,6 +264,10 @@ enum FileErrorKind {
 
   /// The connection is gone; it may come back.
   lost,
+
+  /// It came back with another server than the one that was asked, or as
+  /// another user: nothing was done.
+  elsewhere,
   changed,
 
   /// A link to nothing.
@@ -228,29 +276,136 @@ enum FileErrorKind {
   /// A link out of the chosen folder, which is not followed.
   outside,
 
+  /// A link to a folder inside what is copied, which is not followed.
+  folderLink,
+
   /// Neither a file nor a folder: a device, a pipe.
   special,
 
   /// A name the system it goes to, or the server, does not take.
   badName,
+
+  /// No room on this machine's disk.
+  full,
+  readOnly,
+  quota,
+
+  /// Whoever asked for it stopped it.
+  cancelled,
   other,
 }
 
 enum FileKind { file, dir, link, other }
 
+/// Part of a listing.
+class ListBatch {
+  final List<FileEntry> entries;
+
+  /// They are links given before, now followed: each replaces the one of
+  /// its name.
+  final bool links;
+
+  /// It is the last one, and brings no entries.
+  final bool done;
+
+  /// Why there is no more, if it is not that it was all.
+  final FileError? error;
+
+  const ListBatch({
+    required this.entries,
+    required this.links,
+    required this.done,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      entries.hashCode ^ links.hashCode ^ done.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ListBatch &&
+          runtimeType == other.runtimeType &&
+          entries == other.entries &&
+          links == other.links &&
+          done == other.done &&
+          error == other.error;
+}
+
 enum TransferDirection { upload, download }
+
+/// Something to know about what was copied, which is whole.
+class TransferNote {
+  final TransferNoteKind kind;
+  final String path;
+
+  const TransferNote({required this.kind, required this.path});
+
+  @override
+  int get hashCode => kind.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TransferNote &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          path == other.path;
+}
+
+enum TransferNoteKind {
+  /// The destination did not take the permissions or the date; the first
+  /// thing it happened to.
+  notKept,
+
+  /// A folder that was there is private, and its source is not.
+  stillPrivate,
+
+  /// What was replaced could not be deleted: it has this name now.
+  setAside,
+}
+
+/// A file or folder to copy, and what to do if there is one already.
+class TransferSource {
+  final String path;
+
+  /// None if nothing was there, and nobody was asked: whatever comes to be
+  /// there before the copy ends stays.
+  final ConflictChoice? onConflict;
+
+  const TransferSource({required this.path, this.onConflict});
+
+  @override
+  int get hashCode => path.hashCode ^ onConflict.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TransferSource &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          onConflict == other.onConflict;
+}
 
 enum TransferState { queued, running, paused, failed, done, cancelled }
 
 class TransferView {
   final BigInt id;
   final TransferDirection direction;
+
+  /// Of the first thing copied, as `source`.
   final String name;
   final String source;
+
+  /// How many files and folders were chosen.
+  final int sources;
   final String destDir;
 
   /// The connection's label.
   final String host;
+
+  /// It is one folder.
   final bool isDir;
 
   /// Files in it; 0 until counted.
@@ -258,8 +413,8 @@ class TransferView {
   final int filesDone;
   final int skipped;
 
-  /// What of the folder could not be copied and was left out; a folder
-  /// counts once, with all it holds.
+  /// What of the folder was not copied; a folder counts once, with all it
+  /// holds.
   final int uncopied;
 
   /// Which, and why: the first ones, if they are many.
@@ -269,13 +424,19 @@ class TransferView {
   /// a job that stopped, they hold only part of the copy.
   final List<String> incomplete;
 
-  /// Bytes; 0 until counted.
+  /// The first ones of each kind, if they are many.
+  final List<TransferNote> notes;
+
+  /// Bytes of what is copied; 0 until counted.
   final PlatformInt64 total;
   final PlatformInt64 done;
 
   /// Bytes per second, while running.
   final double rate;
   final TransferState state;
+
+  /// Queued, or failed for want of its connection.
+  final TransferWait? waits;
   final FileError? error;
 
   /// Seconds since the epoch.
@@ -286,6 +447,7 @@ class TransferView {
     required this.direction,
     required this.name,
     required this.source,
+    required this.sources,
     required this.destDir,
     required this.host,
     required this.isDir,
@@ -295,10 +457,12 @@ class TransferView {
     required this.uncopied,
     required this.uncopiedWhy,
     required this.incomplete,
+    required this.notes,
     required this.total,
     required this.done,
     required this.rate,
     required this.state,
+    this.waits,
     this.error,
     this.endedAt,
   });
@@ -309,6 +473,7 @@ class TransferView {
       direction.hashCode ^
       name.hashCode ^
       source.hashCode ^
+      sources.hashCode ^
       destDir.hashCode ^
       host.hashCode ^
       isDir.hashCode ^
@@ -318,10 +483,12 @@ class TransferView {
       uncopied.hashCode ^
       uncopiedWhy.hashCode ^
       incomplete.hashCode ^
+      notes.hashCode ^
       total.hashCode ^
       done.hashCode ^
       rate.hashCode ^
       state.hashCode ^
+      waits.hashCode ^
       error.hashCode ^
       endedAt.hashCode;
 
@@ -334,6 +501,7 @@ class TransferView {
           direction == other.direction &&
           name == other.name &&
           source == other.source &&
+          sources == other.sources &&
           destDir == other.destDir &&
           host == other.host &&
           isDir == other.isDir &&
@@ -343,10 +511,50 @@ class TransferView {
           uncopied == other.uncopied &&
           uncopiedWhy == other.uncopiedWhy &&
           incomplete == other.incomplete &&
+          notes == other.notes &&
           total == other.total &&
           done == other.done &&
           rate == other.rate &&
           state == other.state &&
+          waits == other.waits &&
           error == other.error &&
           endedAt == other.endedAt;
+}
+
+/// What a transfer that is not running waits for.
+enum TransferWait {
+  /// Others to its host.
+  host,
+
+  /// Others, to any.
+  turn,
+
+  /// Its connection, which is being made again: it goes on by itself then.
+  connection,
+
+  /// The same, but nobody is making it: it goes on once a browser is open
+  /// to that host.
+  browser,
+}
+
+/// How far something long has got.
+class WorkProgress {
+  final int done;
+
+  /// What there is to do, as far as is known: it grows with each folder
+  /// that is listed.
+  final int found;
+
+  const WorkProgress({required this.done, required this.found});
+
+  @override
+  int get hashCode => done.hashCode ^ found.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WorkProgress &&
+          runtimeType == other.runtimeType &&
+          done == other.done &&
+          found == other.found;
 }

@@ -11,10 +11,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
 
 import '../l10n/l10n.dart';
 import '../sftp/dialogs.dart' show fileErrorText;
+import '../sftp/remote_edit.dart' show EditFailure, EditFailureKind;
 import '../src/rust/api/keychain.dart' show SshKeyFailure;
 import '../src/rust/api/programs.dart' show ProgramImportError, ReadFailure;
 import '../src/rust/api/session.dart' show FailureView;
-import '../src/rust/api/sftp.dart' show FileError;
+import '../src/rust/api/sftp.dart' show FileError, FileErrorKind;
 import '../src/rust/api/tunnels.dart' show TunnelErrorView;
 import '../src/rust/api/vault.dart' show VaultError, VaultErrorKind;
 import '../ui/tokens.dart';
@@ -49,8 +50,21 @@ String errorReason(AppLocalizations l, Object e) => switch (e) {
     VaultErrorKind.storage => l.errStorage,
     VaultErrorKind.other => l.errInternal,
   },
+  FileError(kind: FileErrorKind.elsewhere) => l.editElsewhere,
   FileError() => fileErrorText(l, e),
+  EditFailure(:final kind, :final program) => switch (kind) {
+    EditFailureKind.cancelled => l.editCancelled,
+    EditFailureKind.noProgram => l.editNoProgram(program),
+    EditFailureKind.noApp => l.editNoApp,
+  },
   _ => l.errInternal,
+};
+
+/// Whether «Detalles» would say more of `e` than [errorReason] does.
+bool hasDetails(Object e) => switch (e) {
+  FileError(:final kind) => kind == FileErrorKind.other,
+  EditFailure(:final detail) => detail.isNotEmpty,
+  _ => true,
 };
 
 /// The core's own words, in English, for «Detalles».

@@ -63,6 +63,10 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// settings name them.
   List<String> charsets();
 
+  /// Those that failed, but for the ones that say which file they left
+  /// half written on the server.
+  void clearFailedTransfers();
+
   void clearFinishedTransfers();
 
   /// Closes it (and forgets an error it had).
@@ -615,14 +619,18 @@ abstract class OpenWard implements RustOpaqueInterface {
     required int scrollback,
   });
 
-  /// Queues a copy of a file or folder over `browser`'s connection;
-  /// returns its id. It goes on if the browser closes.
+  /// Queues a copy of `sources` over `browser`'s connection, as one
+  /// transfer; returns its id, which is that of another if that one copies
+  /// them already. It goes on if the browser closes. 0 if there are none, or
+  /// the vault is locked. Fails if the browser is not on `server`
+  /// ([`SftpBrowser::server`]).
   BigInt transfer({
     required SftpBrowser browser,
+    required String server,
     required TransferDirection direction,
-    required String source,
+    required List<TransferSource> sources,
     required String destDir,
-    required ConflictChoice onConflict,
+    required bool interactive,
   });
 
   /// Every transfer, oldest first, with its progress now. `None` while
