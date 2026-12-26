@@ -50,9 +50,9 @@
 //! asked to copy, if it was only one: of several, that one is left out. So
 //! is a file of the server's that does not let itself be written over, one of
 //! this machine's that a program has open, and what goes in a folder that
-//! takes nothing new, be it the one chosen to copy into. But if by the end not
-//! one file could be copied, it is the job that failed: once they are let in,
-//! it goes on with all of them.
+//! takes nothing new, be it the one chosen to copy into. But if these leave
+//! the job with not one file copied, it fails, and goes on with all of them
+//! once it may.
 //! A link is never followed out of the folder being copied (SF-5), be it to
 //! another that was chosen with it.
 //!
@@ -2427,22 +2427,23 @@ impl JobRun<'_> {
             .and_then(|e| e.mode)
             .or(source.mode)
             .map(|m| m & 0o7777);
-        // Even of one that nobody writes: if this is cut, the part is opened
-        // again to go on. It gets its own mode at the end.
-        let born = mode.map(|m| m | 0o200);
-        let mut handle = remote.open_write(&part, had.is_none(), born).await;
+        let mut handle = remote.open_write(&part, had.is_none(), mode).await;
         // Between being seen and being opened somebody may have deleted it, or
         // begun it again: going on where it ended would leave a hole, with
-        // every write acknowledged. One that cannot be written goes too.
+        // every write acknowledged. And that of a file that nobody writes
+        // cannot be written either, once closed: it begins again.
         let again = had.is_some()
             && match handle {
                 Err(Error::NotFound(_)) => true,
-                Err(Error::Denied(_)) => remote.remove_file(&part).await.is_ok(),
+                Err(Error::Denied(_)) => match remote.remove_file(&part).await {
+                    Err(Error::Lost) => return Err(Error::Lost.into()),
+                    removed => removed.is_ok(),
+                },
                 _ => false,
             };
         if again {
             offset = 0;
-            handle = remote.open_write(&part, true, born).await;
+            handle = remote.open_write(&part, true, mode).await;
         }
         let handle = handle.map_err(|e| match e.of(&dest) {
             e @ Error::Denied(_) if had.is_none() || again => {
@@ -2559,10 +2560,10 @@ impl JobRun<'_> {
                 }
                 // The server refused: it is as it was.
                 with_job(self.inner, self.id, |j| j.over.remove(&i));
-                return Err(if e.is_of_one() {
-                    Fault::Item(e)
-                } else {
-                    Fault::Job(e)
+                return Err(match e {
+                    Error::Denied(_) => Fault::place(e),
+                    e if e.is_of_one() => Fault::Item(e),
+                    e => Fault::Job(e),
                 });
             }
         };
@@ -4184,6 +4185,36 @@ mod tests {
         }
     }
 
+    /// If all it copies takes the place of files that nobody lets it write, it
+    /// is the job that fails, and it goes on with all of them once it may.
+    #[tokio::test]
+    async fn files_that_all_refuse_fail_the_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, data) = files(dir.path(), &["a", "b"]);
+        let fake = Fake::default();
+        {
+            let mut state = fake.state();
+            for path in ["/there/a", "/there/b"] {
+                state.files.insert(path.into(), b"theirs".to_vec());
+                state.others.insert(path.into());
+            }
+            state.refuse_others = true;
+        }
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let id = t.add(link, upload(&[&paths[0], &paths[1]], OnConflict::Replace));
+        let ended = t.wait(id).await.unwrap();
+        assert_eq!((ended.state, ended.uncopied), (JobState::Failed, 0));
+        assert!(matches!(ended.error, Some(Error::Denied(_))), "{ended:?}");
+        assert!(ended.incomplete.is_empty());
+        fake.state().refuse_others = false;
+        t.resume(id);
+        let ended = t.wait(id).await.unwrap();
+        assert_eq!(ended.state, JobState::Done, "{:?}", ended.error);
+        assert_eq!((ended.files_done, ended.uncopied), (2, 0));
+        assert_eq!(ended.done, ended.total);
+        assert!(fake.state().files.values().all(|file| *file == data));
+    }
+
     /// Nor does the job end if what is refused is a file that it had begun to
     /// write over: only it says that it is half written.
     #[tokio::test]
@@ -4208,45 +4239,39 @@ mod tests {
         assert_eq!(ended.incomplete, ["/there/a/x"]);
     }
 
-    /// The copy of a file that nobody may write goes on once it is stopped:
-    /// its part can be written. One that cannot be, as an earlier version left
-    /// them, is begun again.
+    /// The part of a file that nobody may write cannot be written either: the
+    /// copy that was stopped begins again, and is not left out.
     #[cfg(unix)]
     #[tokio::test]
-    async fn a_read_only_file_goes_on_from_its_part() {
+    async fn a_read_only_file_goes_on_after_a_stop() {
         use std::os::unix::fs::PermissionsExt;
-        for closed in [false, true] {
-            let dir = tempfile::tempdir().unwrap();
-            let (paths, data) = files(dir.path(), &["a/b/file"]);
-            let read_only = std::fs::Permissions::from_mode(0o444);
-            std::fs::set_permissions(&paths[0], read_only).unwrap();
-            let fake = Fake::default();
-            fake.state().write_takes = Duration::from_millis(10);
-            let folders = ["/there/a", "/there/a/b"].map(String::from);
-            fake.state().folders.extend(folders);
-            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
-            let folder = dir.path().join("a").display().to_string();
-            let id = t.add(link, upload(&[&folder], OnConflict::Replace));
-            writing(&fake).await;
-            t.pause(id);
-            assert_eq!(t.wait(id).await.unwrap().state, JobState::Paused);
-            {
-                let mut state = fake.state();
-                let part: Vec<String> = state.files.keys().cloned().collect();
-                assert!(part.len() == 1 && part[0].ends_with(PART), "{part:?}");
-                assert!(!state.read_only.contains(&part[0]) || closed, "{part:?}");
-                if closed {
-                    state.read_only.extend(part);
-                }
-            }
-            t.resume(id);
-            let ended = t.wait(id).await.unwrap();
-            assert_eq!(ended.state, JobState::Done, "{closed}: {:?}", ended.error);
-            assert_eq!((ended.files_done, ended.uncopied_why), (1, vec![]));
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, data) = files(dir.path(), &["a/b/file"]);
+        let read_only = std::fs::Permissions::from_mode(0o444);
+        std::fs::set_permissions(&paths[0], read_only).unwrap();
+        let fake = Fake::default();
+        fake.state().write_takes = Duration::from_millis(10);
+        let folders = ["/there/a", "/there/a/b"].map(String::from);
+        fake.state().folders.extend(folders);
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let folder = dir.path().join("a").display().to_string();
+        let id = t.add(link, upload(&[&folder], OnConflict::Replace));
+        writing(&fake).await;
+        t.pause(id);
+        assert_eq!(t.wait(id).await.unwrap().state, JobState::Paused);
+        {
             let state = fake.state();
-            assert_eq!(state.files.len(), 1, "{:?}", state.files.keys());
-            assert!(state.files["/there/a/b/file"] == data, "{closed}");
+            let part: Vec<&String> = state.files.keys().collect();
+            assert!(part.len() == 1 && part[0].ends_with(PART), "{part:?}");
+            assert!(state.read_only.contains(part[0]), "{part:?}");
         }
+        t.resume(id);
+        let ended = t.wait(id).await.unwrap();
+        assert_eq!(ended.state, JobState::Done, "{:?}", ended.error);
+        assert_eq!((ended.files_done, ended.uncopied_why), (1, vec![]));
+        let state = fake.state();
+        assert_eq!(state.files.len(), 1, "{:?}", state.files.keys());
+        assert!(state.files["/there/a/b/file"] == data);
     }
 
     /// On Windows, a file that a program has open does not let another take
@@ -4651,6 +4676,8 @@ mod tests {
         let mut flow = Flow {
             dirs: HashMap::new(),
             out: HashSet::new(),
+            copied: false,
+            refused: Vec::new(),
             weight: 0,
             pace: &pace,
             browsed: &|| None,
