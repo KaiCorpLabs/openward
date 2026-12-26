@@ -17,6 +17,7 @@ import 'package:openward/sftp/sftp_view.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/src/rust/frb_generated.dart';
+import 'package:openward/tabs/connection_panels.dart' show ReconnectBanner;
 import 'package:openward/tabs/tabs.dart' show tabsProvider;
 import 'package:openward/terminal/keys.dart' show isApple, macShortcuts;
 import 'package:openward/ui/move_draggable.dart';
@@ -1922,6 +1923,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.server.text('/home/demo/there.txt'), isNull);
     expect(find.textContaining('No se ha hecho nada'), findsNothing);
+  });
+
+  testWidgets('a cut is said once, and trying now goes on with the same '
+      'connection', (tester) async {
+    await open(tester);
+    await ready(tester);
+    final events = app.sftpEvents;
+    Future<void> hear(SessionEvent e) async {
+      events.add(e);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    String? told() => tester
+        .widget<Text>(
+          find
+              .descendant(
+                of: find.byType(ReconnectBanner),
+                matching: find.byType(Text),
+              )
+              .first,
+        )
+        .semanticsLabel;
+    SessionEvent stage(StageKind kind) => event(
+      SessionEventKind.stage,
+      stage: StageView(hop: 0, hops: 1, label: 'web-1', stage: kind),
+    );
+
+    await hear(sftpCut);
+    final cut = told();
+    expect(cut, contains('web-1'));
+    await tester.tap(find.text('Reintentar ahora'));
+    await tester.pump();
+    expect(app.server.hurried, 1);
+    expect(app.sftpEvents, same(events));
+    expect(find.text('Reintentar ahora'), findsNothing);
+    expect(told(), cut);
+    await hear(stage(StageKind.connecting));
+    expect(told(), cut);
+    // This one waits for the person: its own words.
+    await hear(stage(StageKind.touchKey));
+    expect(told(), isNull);
+    await hear(sftpConnected);
+    await tester.pumpAndSettle();
+    expect(find.byType(ReconnectBanner), findsNothing);
   });
 
   testWidgets('the queue hears of a cut, and of its end', (tester) async {

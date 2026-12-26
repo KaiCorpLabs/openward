@@ -20,6 +20,10 @@ String stageText(AppLocalizations l, StageView s) {
   };
 }
 
+/// Whether the connection waits for a key to be touched, or a finger.
+bool takesTouch(StageView s) =>
+    s.stage == StageKind.touchKey || s.stage == StageKind.touchId;
+
 String failureText(AppLocalizations l, FailureView f) {
   return switch (f.kind) {
     FailureKind.hostKeyChanged => l.failureHostKeyChanged(

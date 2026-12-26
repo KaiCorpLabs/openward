@@ -92,14 +92,20 @@ impl Live {
         self.lost.load(Ordering::Relaxed) || self.sessions.iter().any(Session::is_closed)
     }
 
-    /// Whether the server is gone, asked once something on it failed: a
-    /// connection can take a moment to know that it was cut.
-    pub async fn is_gone(&self) -> bool {
+    /// Whether the server is there, asked once something on it failed: a
+    /// connection can take a moment to know that it was cut. None if it does
+    /// not say in time.
+    pub async fn answers(&self) -> Option<bool> {
         if self.is_closed() {
-            return true;
+            return Some(false);
         }
-        let answered = tokio::time::timeout(ANSWER, self.target().ping()).await;
-        !matches!(answered, Ok(true))
+        let asked = tokio::time::timeout(ANSWER, self.target().ping());
+        asked.await.ok()
+    }
+
+    /// Whether the server is gone, or as good as.
+    pub async fn is_gone(&self) -> bool {
+        self.answers().await != Some(true)
     }
 
     /// Gives up on a server that stopped answering: its channels close,

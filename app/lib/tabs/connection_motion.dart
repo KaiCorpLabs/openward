@@ -326,8 +326,9 @@ RouteGraphic connectingRoute(AppLocalizations l, ConnectionController s) {
   );
 }
 
-/// `1 min 12 s`, `40 s`.
+/// `9 h 5 min`, `1 min 12 s`, `40 s`.
 String awayText(AppLocalizations l, Duration d) {
+  if (d.inHours >= 1) return durationText(l, d);
   final s = d.inSeconds;
   return s >= 60 ? l.durationMinSec(s ~/ 60, s % 60) : l.durationSec(s);
 }
@@ -722,7 +723,7 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
                     if (!trying && !waiting) ...[
                       FilledButton(
                         key: const ValueKey('reconnect.now'),
-                        onPressed: s.start,
+                        onPressed: s.retryNow,
                         child: Text(l.retryNow),
                       ),
                     ],
@@ -821,7 +822,7 @@ class _ReconnectPillState extends State<ReconnectPill>
                   Flexible(
                     child: TextButton(
                       key: const ValueKey('reconnect.now'),
-                      onPressed: s.start,
+                      onPressed: s.retryNow,
                       child: Text(
                         l.retryNow,
                         maxLines: 1,

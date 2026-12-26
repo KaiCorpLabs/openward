@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
+import '../src/rust/api/session.dart';
 import '../src/rust/api/tunnels.dart';
 import '../tabs/messages.dart';
 import '../tabs/tabs.dart';
@@ -25,7 +26,7 @@ void announce(BuildContext context, String message) {
 }
 
 /// Tells screen readers what changes away from the focus: a session that
-/// connects, drops or asks something, and a tunnel that opens or fails.
+/// connects, drops, asks something or waits for a key to be touched, and a tunnel that opens or fails.
 /// The focus stays where it is.
 class Announcer extends ConsumerStatefulWidget {
   const Announcer({super.key, required this.child});
@@ -37,7 +38,8 @@ class Announcer extends ConsumerStatefulWidget {
 }
 
 class _AnnouncerState extends ConsumerState<Announcer> {
-  final Map<TerminalController, (Phase, int)> _sessions = {};
+  /// How each one was: its phase, its questions and what it waits for.
+  final Map<TerminalController, (Phase, int, StageView?)> _sessions = {};
   final Map<String, TunnelStateKind> _tunnels = {};
   late final TunnelBoard _board = ref.read(tunnelBoardProvider);
 
@@ -72,14 +74,14 @@ class _AnnouncerState extends ConsumerState<Announcer> {
     }
     for (final c in now) {
       if (_sessions.containsKey(c)) continue;
-      _sessions[c] = (c.phase, c.prompts.length);
+      _sessions[c] = (c.phase, c.prompts.length, c.stage);
       c.addListener(_onSessions);
     }
   }
 
   void _onSessions() {
     final l = context.l10n;
-    for (final MapEntry(key: c, value: (was, asked))
+    for (final MapEntry(key: c, value: (was, asked, before))
         in _sessions.entries.toList()) {
       if (c.isDisposed) continue;
       final name = c.displayTitle;
@@ -99,7 +101,11 @@ class _AnnouncerState extends ConsumerState<Announcer> {
         });
       }
       if (c.prompts.length > asked) _say(l.announcePrompt(name));
-      _sessions[c] = (c.phase, c.prompts.length);
+      final stage = c.stage;
+      if (stage != null && takesTouch(stage) && stage.stage != before?.stage) {
+        _say(stageText(l, stage));
+      }
+      _sessions[c] = (c.phase, c.prompts.length, stage);
     }
   }
 
@@ -111,9 +117,13 @@ class _AnnouncerState extends ConsumerState<Announcer> {
       if (was == null || was == t.state) continue;
       _say(switch (t.state) {
         TunnelStateKind.open => l.announceTunnelOpen(t.spec.label, t.port),
-        TunnelStateKind.reconnecting || TunnelStateKind.waiting
-            when was == TunnelStateKind.open =>
+        TunnelStateKind.reconnecting when was == TunnelStateKind.open =>
           l.announceTunnelLost(t.spec.label),
+        // This one waits for the person.
+        TunnelStateKind.waiting => l.announceTunnelWaiting(
+          t.spec.label,
+          t.hostLabel,
+        ),
         TunnelStateKind.failed when t.error?.kind == TunnelErrorKind.lost =>
           l.announceTunnelLost(t.spec.label),
         TunnelStateKind.failed => l.announceTunnelFailed(

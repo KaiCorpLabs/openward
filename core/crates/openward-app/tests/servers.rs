@@ -423,6 +423,67 @@ fn a_lost_connection_comes_back() {
     wait_for(&term, "back-42");
 }
 
+/// Asked to retry with the server still away, it goes on trying: it does
+/// not start over as a connection that never was. And with it back, it does
+/// not wait for its turn.
+#[test]
+fn retrying_by_hand_does_not_end_the_reconnection() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    relay.down.store(true, Ordering::SeqCst);
+    relay.cut();
+    let mut asked = None;
+    let deadline = Instant::now() + Duration::from_secs(40);
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(left).expect("no reconnection") {
+            Event::Reconnecting { attempt: 1, .. } => term.retry_now(),
+            Event::Reconnecting { delay_ms, .. } if delay_ms >= 8000 => {
+                relay.down.store(false, Ordering::SeqCst);
+                asked = Some(Instant::now());
+                term.retry_now();
+            }
+            Event::Connected(_) => break,
+            Event::Closed { failure, .. } => panic!("gave up: {failure:?}"),
+            _ => {}
+        }
+    }
+    let took = asked.expect("it waited").elapsed();
+    assert!(took < Duration::from_secs(6), "{took:?}");
+}
+
+/// A login has a time limit: the server hangs up while its question is on
+/// screen. The answer that comes later was not turned down, and it is asked
+/// again.
+#[test]
+fn a_question_answered_too_late_is_asked_again() {
+    let f = Fixture::new(servers!());
+    let password = f.password("demo");
+    let relay = Arc::new(Relay::to(BASTION));
+    let host = password_host(&f, &relay);
+    let asked = Arc::new(AtomicU32::new(0));
+    let (times, through) = (Arc::clone(&asked), Arc::clone(&relay));
+    let (term, rx) = f.connect(host, move |p| match p {
+        Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => {
+            if times.fetch_add(1, Ordering::SeqCst) == 1 {
+                through.cut();
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            text(&password)
+        }
+        _ => Answer::Cancel,
+    });
+    outcome(&rx).0.unwrap();
+    relay.cut();
+    outcome(&rx).0.unwrap();
+    assert_eq!(asked.load(Ordering::SeqCst), 3);
+    term.text("echo back-$((6*7))\n");
+    wait_for(&term, "back-42");
+}
+
 /// A port that goes to a server's, to cut what goes through it at once.
 struct Relay {
     port: u16,
@@ -2463,10 +2524,30 @@ fn assert_goes_through(port: u16) {
 /// starts over.
 #[test]
 fn closing_a_tunnel_that_asks_ends_its_login() {
+    closed_while_it_asks(HostKeyPolicy::AcceptNew);
+}
+
+/// The host key's question too, which another task asks.
+#[test]
+fn closing_a_tunnel_that_asks_about_a_host_key_ends_its_login() {
+    closed_while_it_asks(HostKeyPolicy::Ask);
+}
+
+fn closed_while_it_asks(policy: HostKeyPolicy) {
     let f = Fixture::new(servers!());
     let password = f.password("demo");
     let relay = Relay::to(BASTION);
-    let host = password_host(&f, &relay);
+    let host = f.host(
+        "asks",
+        "127.0.0.1",
+        relay.port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(policy),
+            ..Settings::default()
+        },
+    );
     let port = free_port();
     let local = f.tunnel(
         host,
@@ -2482,23 +2563,30 @@ fn closing_a_tunnel_that_asks_ends_its_login() {
         .unwrap();
     let asked = loop {
         match rx.recv_timeout(Duration::from_secs(20)).expect("no prompt") {
-            Event::Prompt { id, .. } => break id,
+            Event::Prompt { id, prompt } => {
+                let of_key = matches!(prompt, Prompt::HostKey { .. });
+                assert_eq!(of_key, policy == HostKeyPolicy::Ask, "{prompt:?}");
+                break id;
+            }
             Event::Closed { failure, .. } => panic!("did not ask: {failure:?}"),
             _ => {}
         }
     };
     f.app.close_tunnel(local);
     assert_eq!(outcome(&rx).0.unwrap_err(), None, "closed, not failed");
-    assert!(!f.app.answer(asked, text(&password)), "still waiting");
-    assert_eq!(f.state(local), TunnelState::Closed);
     // Nothing of that login is left.
     let deadline = Instant::now() + Duration::from_secs(5);
     while Arc::strong_count(&sink) > 1 {
         assert!(Instant::now() < deadline, "it goes on");
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert!(!f.app.answer(asked, Answer::Accept), "still waiting");
+    assert_eq!(f.state(local), TunnelState::Closed);
 
-    let rx = f.open_tunnel(local, move |_| text(&password));
+    let rx = f.open_tunnel(local, move |p| match p {
+        Prompt::HostKey { .. } => Answer::Accept,
+        _ => text(&password),
+    });
     outcome(&rx).0.unwrap();
     assert_goes_through(port);
 }
@@ -2532,6 +2620,83 @@ fn a_tunnel_opened_by_hand_comes_back_after_a_cut() {
     }
     f.app.close_tunnel(local);
     assert_eq!(f.state(local), TunnelState::Closed);
+}
+
+/// Those of a host that shared its connection share the one they come back
+/// over: whichever is first logs in, once.
+#[test]
+fn tunnels_cut_together_come_back_over_one_login() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let tunnels = [(); 4].map(|()| {
+        let port = free_port();
+        let dest = Some(("127.0.0.1", 22));
+        (f.tunnel(host, ForwardKind::Local, port, dest, false), port)
+    });
+    for (id, _) in tunnels {
+        outcome(&f.open_tunnel(id, |_| Answer::Cancel)).0.unwrap();
+    }
+    relay.cut();
+    for (id, _) in tunnels {
+        f.wait_state(id, |s| !is_open(s));
+    }
+    for (id, _) in tunnels {
+        f.wait_state(id, is_open);
+    }
+    // Both ends of one connection.
+    assert_eq!(relay.through.lock().unwrap().len(), 2);
+    for (_, port) in tunnels {
+        assert_goes_through(port);
+    }
+}
+
+/// A security key listed first, that the server does not know: nobody is
+/// there to touch it, and the next key logs in as it does by hand.
+#[test]
+fn a_security_key_in_the_way_does_not_keep_a_tunnel_from_coming_back() {
+    let f = Fixture::new(servers!());
+    let soft = Arc::new(openward_fido::soft::SoftKeys::new());
+    f.app.set_security_keys(soft.clone());
+    let key = openward_fido::new_key(&*soft, openward_fido::Kind::Ed25519, "unknown", None, false)
+        .unwrap()
+        .to_openssh(openward_ssh::russh::keys::ssh_key::LineEnding::LF)
+        .unwrap();
+    let keys = tempfile::tempdir().unwrap();
+    let path = keys.path().join("id_ed25519_sk");
+    std::fs::write(&path, key.as_bytes()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let relay = Relay::to(BASTION);
+    let host = f.host(
+        "two-keys",
+        "127.0.0.1",
+        relay.port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![
+                path.display().to_string(),
+                f.key("id_ed25519").unwrap().remove(0),
+            ]),
+            identities_only: Some(true),
+            agent: Some(openward_app::vault::proto::Agent::Off),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    let port = free_port();
+    let dest = Some(("127.0.0.1", 22));
+    let local = f.tunnel(host, ForwardKind::Local, port, dest, false);
+    let (opened, prompts) = outcome(&f.open_tunnel(local, |_| Answer::Cancel));
+    opened.unwrap();
+    assert!(prompts.is_empty(), "{prompts:?}");
+    relay.cut();
+    f.wait_state(local, |s| !is_open(s));
+    f.wait_state(local, is_open);
+    assert_goes_through(port);
 }
 
 /// Closed while it was coming back, it does not.
@@ -2779,6 +2944,42 @@ fn a_remote_tunnel_waits_for_a_server_that_holds_its_port() {
         TunnelState::Reconnecting { waiting: false },
         "gave up"
     );
+    f.app.close_tunnel(holder);
+    f.wait_state(cut, is_open);
+}
+
+/// Opened by hand while it waited for its host, it waits for the port as
+/// well: the login that was just answered is not thrown away.
+#[test]
+fn a_remote_tunnel_opened_by_hand_as_it_comes_back_waits_for_its_port() {
+    let f = Fixture::new(servers!());
+    let password = f.password("demo");
+    let relay = Relay::to(BASTION);
+    let port = 32000 + (std::process::id() % 2000) as u16;
+    let dest = Some(("127.0.0.1", 22));
+    let host = password_host(&f, &relay);
+    let cut = f.tunnel(host, ForwardKind::Remote, port, dest, false);
+    let answer = move |p: &Prompt| match p {
+        Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => text(&password),
+        _ => Answer::Cancel,
+    };
+    outcome(&f.open_tunnel(cut, answer.clone())).0.unwrap();
+    relay.cut();
+    f.wait_state(cut, |s| *s == TunnelState::Reconnecting { waiting: true });
+    let holder = f.tunnel(f.bastion(), ForwardKind::Remote, port, dest, false);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while outcome(&f.open_tunnel(holder, |_| Answer::Cancel))
+        .0
+        .is_err()
+    {
+        assert!(Instant::now() < deadline, "the server kept the port");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    let (opened, prompts) = outcome(&f.open_tunnel(cut, answer));
+    assert!(matches!(opened, Err(Some(_))), "{opened:?}");
+    assert_eq!(prompts.len(), 1, "{prompts:?}");
+    assert_eq!(f.state(cut), TunnelState::Reconnecting { waiting: false });
     f.app.close_tunnel(holder);
     f.wait_state(cut, is_open);
 }

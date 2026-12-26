@@ -172,6 +172,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String announceTunnelWaiting(String name, String host) {
+    return 'The tunnel “$name” dropped and is waiting: logging in to $host asks for something only you can answer';
+  }
+
+  @override
   String get anyDestination => 'Any destination';
 
   @override

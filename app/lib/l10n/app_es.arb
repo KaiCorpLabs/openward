@@ -148,6 +148,17 @@
       }
     }
   },
+  "announceTunnelWaiting": "El túnel «{name}» se cortó y espera: entrar en {host} pide algo que solo puedes responder tú",
+  "@announceTunnelWaiting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
   "anyDestination": "Cualquier destino",
   "appearanceStepBody": "Puedes cambiarlo cuando quieras en Ajustes.",
   "appearanceStepTitle": "¿Cómo la quieres ver?",

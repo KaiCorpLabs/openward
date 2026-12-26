@@ -195,6 +195,8 @@ struct State {
     /// again) lets go of what it opened.
     tickets: HashMap<ItemId, u64>,
     next: u64,
+    /// Whose turn it is to log in to each host.
+    turns: HashMap<ItemId, Arc<tokio::sync::Mutex<()>>>,
 }
 
 impl State {
@@ -457,6 +459,12 @@ impl Tunnels {
         }
     }
 
+    /// The turn to log in to `host` with nobody there: its tunnels, cut
+    /// together, come back over one connection.
+    fn turn(&self, host: ItemId) -> Arc<tokio::sync::Mutex<()>> {
+        Arc::clone(lock(&self.state).turns.entry(host).or_default())
+    }
+
     /// Closes the tunnel when its connection goes.
     fn watch(&self, id: ItemId, ticket: u64) {
         let tunnels = self.clone();
@@ -644,7 +652,7 @@ impl Outcome {
         Self(Some(Arc::clone(sink)))
     }
 
-    fn tell(mut self, event: Event) {
+    fn tell(&mut self, event: Event) {
         if let Some(sink) = self.0.take() {
             sink.send(event);
         }
@@ -677,7 +685,7 @@ pub(crate) async fn open(
     (id, spec): (ItemId, PortForward),
     opening: Opening,
     (plan, epoch): (Plan, u64),
-    outcome: Outcome,
+    mut outcome: Outcome,
 ) {
     let Opening {
         ticket,
@@ -700,7 +708,8 @@ pub(crate) async fn open(
         spec,
         epoch,
     };
-    let down = match attempt(&ctx, &keeper, &plan).await {
+    let back = again.then_some(&mut outcome);
+    let down = match attempt(&ctx, &keeper, &plan, back).await {
         Ok(live) => {
             outcome.tell(Event::Connected(live.connected.clone()));
             None
@@ -708,20 +717,14 @@ pub(crate) async fn open(
         // Closed: the outcome says so as it goes.
         Err(None) => return,
         Err(Some(error)) => {
-            let failure = match &error {
-                TunnelError::Connection(failure) => failure.clone(),
-                error => Failure::Other(error.to_string()),
-            };
+            let ended = not_open(&error);
             let down = keeper.network(&error).filter(|_| again);
             if down.is_none() {
                 ctx.tunnels.fail(id, ticket, error, false);
             } else if !ctx.tunnels.reconnecting(id, ticket, false).await {
                 return;
             }
-            outcome.tell(Event::Closed {
-                exit_code: None,
-                failure: Some(failure),
-            });
+            outcome.tell(ended);
             if down.is_none() {
                 return;
             }
@@ -731,30 +734,55 @@ pub(crate) async fn open(
     keeper.keep(ctx, down).await;
 }
 
+/// What whoever opened it is told when it is not open because of `error`.
+fn not_open(error: &TunnelError) -> Event {
+    let failure = match error {
+        TunnelError::Connection(failure) => failure.clone(),
+        error => Failure::Other(error.to_string()),
+    };
+    Event::Closed {
+        exit_code: None,
+        failure: Some(failure),
+    }
+}
+
+/// The connection to its host that is up, or one it makes.
+async fn connection(ctx: &Ctx, host: ItemId, plan: &Plan) -> Result<Arc<Live>, Failure> {
+    if let Some(live) = ctx.reusable(plan) {
+        return Ok(live);
+    }
+    // By hand it does not wait for the others, nor they for its questions.
+    let _turn = match ctx.unattended {
+        Some(_) => Some(ctx.tunnels.turn(host).lock_owned().await),
+        None => None,
+    };
+    if let Some(live) = ctx.reusable(plan) {
+        return Ok(live);
+    }
+    ctx.sink.send(Event::Route {
+        hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
+    });
+    let sessions = connect::run(plan, ctx).await?;
+    let live = Live::new(plan, sessions, ctx.runtime.clone());
+    ctx.live.add(&live);
+    ctx.learn_systems(plan, &live);
+    // The host's other tunnels need no login of their own.
+    ctx.tunnels.wake(host);
+    Ok(live)
+}
+
 /// One try: over the connection to its host that is up, or one it makes.
+/// `back`, if the tunnel is coming back, is for whoever waits for it to open.
 /// `None` if the tunnel was closed meanwhile.
 async fn attempt(
     ctx: &Ctx,
     keeper: &Keeper,
     plan: &Plan,
+    mut back: Option<&mut Outcome>,
 ) -> Result<Arc<Live>, Option<TunnelError>> {
-    let live = match ctx.reusable(plan) {
-        Some(live) => live,
-        None => {
-            ctx.sink.send(Event::Route {
-                hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
-            });
-            let sessions = connect::run(plan, ctx)
-                .await
-                .map_err(|failure| Some(TunnelError::Connection(failure)))?;
-            let live = Live::new(plan, sessions, ctx.runtime.clone());
-            ctx.live.add(&live);
-            ctx.learn_systems(plan, &live);
-            // The host's other tunnels need no login of their own.
-            ctx.tunnels.wake(keeper.spec.host);
-            live
-        }
-    };
+    let live = connection(ctx, keeper.spec.host, plan)
+        .await
+        .map_err(|failure| Some(TunnelError::Connection(failure)))?;
     // In a task of its own: closed halfway, what the server opened for it
     // still has to be let go of.
     let mut held = 0;
@@ -767,15 +795,26 @@ async fn attempt(
             .await
             .unwrap_or_else(|e| Err(Some(TunnelError::Other(e.to_string()))));
         match opened {
-            // Coming back: a server that did not notice the cut keeps its
-            // port for the connection that was lost.
-            Err(Some(TunnelError::PortInUse { remote: true, .. }))
-                if ctx.unattended.is_some() && held < HELD =>
-            {
+            // A server that did not notice the cut keeps its port for the
+            // connection that was lost.
+            Err(Some(error @ TunnelError::PortInUse { remote: true, .. })) if held < HELD => {
+                let Some(outcome) = &mut back else {
+                    return Err(Some(error));
+                };
+                // Its host is there: it is only a matter of time.
+                if held == 0 && !ctx.tunnels.reconnecting(id, ticket, false).await {
+                    return Err(None);
+                }
+                outcome.tell(not_open(&error));
                 held += 1;
                 tokio::time::sleep(HELD_WAIT).await;
             }
-            opened => return opened.map(|()| live),
+            opened => {
+                opened?;
+                let target = plan.hops.last().expect("a plan ends with its target");
+                ctx.progress.connected(target.keepalive);
+                return Ok(live);
+            }
         }
     }
 }
@@ -831,6 +870,7 @@ impl Keeper {
         let mut connected = false;
         // The login takes an answer: only over someone else's connection.
         let mut waiting = false;
+        let mut nobody_waits = Outcome(None);
         loop {
             let failure = match down.take() {
                 Some(failure) => failure,
@@ -887,7 +927,8 @@ impl Keeper {
             };
             self.epoch = epoch;
             asked.store(false, Ordering::Relaxed);
-            let error = match attempt(&ctx, self, &plan).await {
+            let back = Some(&mut nobody_waits);
+            let error = match attempt(&ctx, self, &plan, back).await {
                 Ok(_) => continue,
                 Err(None) => return,
                 Err(Some(error)) => error,

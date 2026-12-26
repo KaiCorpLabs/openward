@@ -344,6 +344,12 @@ abstract class AppLocalizations {
   /// **'Túnel «{name}» abierto en el puerto {port}'**
   String announceTunnelOpen(String name, int port);
 
+  /// No description provided for @announceTunnelWaiting.
+  ///
+  /// In es, this message translates to:
+  /// **'El túnel «{name}» se cortó y espera: entrar en {host} pide algo que solo puedes responder tú'**
+  String announceTunnelWaiting(String name, String host);
+
   /// No description provided for @anyDestination.
   ///
   /// In es, this message translates to:

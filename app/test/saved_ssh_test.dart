@@ -5,10 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/local_documents.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/session.dart';
+import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/src/rust/api/vault.dart';
+import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
 
 import 'fakes.dart';
+import 'sftp_fakes.dart';
 
 /// A core whose hosts keep their sessions in tmux.
 class _Core extends FakeOpenWard {
@@ -16,9 +19,22 @@ class _Core extends FakeOpenWard {
     hostList = [_host('web'), _host('db')];
   }
 
+  /// The setting of its hosts.
+  bool keeps = true;
+
+  final files = SftpOpenWard();
+
+  @override
+  SftpBrowser sftp() => files.sftp();
+  @override
+  Stream<SessionEvent> connectSftp({
+    required SftpBrowser browser,
+    required String hostId,
+  }) => files.connectSftp(browser: browser, hostId: hostId);
+
   @override
   HostDetail host({required String id}) {
-    const settings = SettingsSpec(persistentSession: true);
+    final settings = SettingsSpec(persistentSession: keeps);
     return HostDetail(
       id: id,
       rev: BigInt.one,
@@ -88,6 +104,8 @@ const _connected = ConnectedView(
 );
 
 void main() {
+  setUpAll(() => RustLib.initMock(api: LocalSideApi()));
+
   late _Core core;
   late ProviderContainer container;
   late TabsNotifier tabs;
@@ -184,6 +202,69 @@ void main() {
     await close(tester);
     expect(ends(), ['end web ow-1']);
     expect(core.saved, {'ow-2': 'web'});
+  });
+
+  testWidgets('a file browser that connects to the host is enough', (
+    tester,
+  ) async {
+    core.saved = {
+      'ow-1': {'end': 'web'},
+      'ow-2': {'end': 'db'},
+    };
+    tabs.openSftp(hostId: 'web', label: 'web');
+    await tester.pump();
+    expect(ends(), isEmpty);
+    core.files.sftpEvents.add(sftpConnected);
+    await tester.pump();
+    await tester.pump();
+    expect(ends(), ['end web ow-1']);
+    expect(core.saved, {
+      'ow-2': {'end': 'db'},
+    });
+    await close(tester);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('one of a host that does not keep them, as when Mosh gives way '
+      'to SSH, is ended too', (tester) async {
+    core.keeps = false;
+    tabs.openHost(core.hostList.first);
+    await core.comesUp(tester, 'ow-1');
+    expect(core.saved, isNull);
+    core.sessions.last.endsPersistent = false;
+    core.lastEvents.add(sftpCut);
+    await tester.pump();
+    await tester.pump();
+    await close(tester);
+    expect(core.saved, {
+      'ow-1': {'end': 'web'},
+    });
+  });
+
+  testWidgets('with the setting turned off, one that may go on there is '
+      'neither ended nor forgotten', (tester) async {
+    tabs.openHost(core.hostList.first);
+    await core.comesUp(tester, 'ow-1');
+    // After a cut the core does not go back to it: its tab closes.
+    core.keeps = false;
+    core.lastEvents.add(
+      event(SessionEventKind.closed, closed: const ClosedView(exitCode: 0)),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(container.read(tabsProvider).tabs, isEmpty);
+    expect(core.saved, {'ow-1': 'web'});
+    expect(ends(), isEmpty);
+
+    launch();
+    tabs.restoreSshSessions();
+    expect(container.read(tabsProvider).tabs, isEmpty);
+    expect(core.saved, {'ow-1': 'web'});
+    core.keeps = true;
+    launch();
+    tabs.restoreSshSessions();
+    expect(core.calls.last, 'resume web ow-1');
   });
 
   testWidgets('a tab opened again is a new session: the one left ends', (

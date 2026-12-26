@@ -441,7 +441,7 @@ impl NetCause {
     /// What `e` says went wrong: by the error's type where it has one; a
     /// name that does not resolve only says so in words.
     pub fn of(e: &anyhow::Error) -> Self {
-        use openward_ssh::russh::Error as Ssh;
+        use openward_ssh::russh::{ChannelOpenFailure, Error as Ssh};
         // Its words say more than the error it went with.
         if let Some(said) = e.downcast_ref::<openward_ssh::client::ProxyCommandSaid>() {
             return Self::ProxyCommand(said.0.clone());
@@ -469,6 +469,10 @@ impl NetCause {
                     | Ssh::InactivityTimeout
                     | Ssh::Elapsed(_),
                 ) => return Self::Silent(0),
+                // A jump host that could not get to the next one.
+                Some(Ssh::ChannelOpenFailure(ChannelOpenFailure::ConnectFailed)) => {
+                    return Self::Unreachable;
+                }
                 _ => {}
             }
         }
@@ -493,14 +497,35 @@ impl NetCause {
         Some(match io.kind() {
             K::ConnectionRefused => Self::Refused,
             K::TimedOut => Self::Silent(0),
-            K::HostUnreachable | K::NetworkUnreachable => Self::Unreachable,
+            K::HostUnreachable | K::NetworkUnreachable | K::NetworkDown | K::AddrNotAvailable => {
+                Self::Unreachable
+            }
             K::ConnectionReset
             | K::ConnectionAborted
             | K::BrokenPipe
             | K::UnexpectedEof
             | K::NotConnected => Self::Lost,
-            _ => return None,
+            _ => return io.raw_os_error().and_then(Self::of_os),
         })
+    }
+
+    /// What the system says with a number and Rust has no kind for: on
+    /// Windows its words are in the user's language.
+    fn of_os(code: i32) -> Option<Self> {
+        /// EHOSTDOWN: a neighbor of this network that is off.
+        const HOST_DOWN: i32 = if cfg!(windows) {
+            10064
+        } else if cfg!(target_vendor = "apple") {
+            64
+        } else {
+            112
+        };
+        match code {
+            HOST_DOWN => Some(Self::Unreachable),
+            // WSAHOST_NOT_FOUND, WSATRY_AGAIN and WSANO_DATA.
+            11001 | 11002 | 11004 if cfg!(windows) => Some(Self::NotFound),
+            _ => None,
+        }
     }
 }
 
@@ -638,6 +663,7 @@ mod tests {
     use std::time::Duration;
 
     use anyhow::{Context, anyhow};
+    use openward_ssh::russh::{ChannelOpenFailure, Error as Ssh};
 
     use super::NetCause;
 
@@ -662,6 +688,31 @@ mod tests {
         assert_eq!(
             NetCause::of(&io(io::ErrorKind::ConnectionReset)),
             NetCause::Lost
+        );
+        for down in [io::ErrorKind::NetworkDown, io::ErrorKind::AddrNotAvailable] {
+            assert_eq!(NetCause::of(&io(down)), NetCause::Unreachable);
+        }
+        let os = |code| anyhow::Error::new(io::Error::from_raw_os_error(code)).context("db");
+        let host_down = if cfg!(windows) {
+            10064
+        } else if cfg!(target_vendor = "apple") {
+            64
+        } else {
+            112
+        };
+        assert_eq!(NetCause::of(&os(host_down)), NetCause::Unreachable);
+        if cfg!(windows) {
+            assert_eq!(NetCause::of(&os(11001)), NetCause::NotFound);
+        }
+        // Behind a jump host, one that is off and one that is not allowed.
+        let jump = |why| anyhow::Error::new(Ssh::ChannelOpenFailure(why)).context("db");
+        assert_eq!(
+            NetCause::of(&jump(ChannelOpenFailure::ConnectFailed)),
+            NetCause::Unreachable
+        );
+        assert_eq!(
+            NetCause::of(&jump(ChannelOpenFailure::AdministrativelyProhibited)),
+            NetCause::Other
         );
         let silent: anyhow::Error = openward_ssh::client::NoAnswer(Duration::from_secs(7)).into();
         assert_eq!(

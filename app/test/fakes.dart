@@ -70,6 +70,11 @@ class FakeSession extends Fake implements TerminalSession {
   @override
   Future<bool> endPersistentSsh() async => endsPersistent;
 
+  /// Times that it was asked not to wait for the next try.
+  int hurried = 0;
+  @override
+  void retryNow() => hurried++;
+
   @override
   void dispose() {
     _disposed = true;

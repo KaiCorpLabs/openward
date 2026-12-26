@@ -376,6 +376,30 @@ class TabsNotifier extends Notifier<TabsState> {
     }
   }
 
+  /// Whether `hostId` says that its sessions do not stay in tmux: not when
+  /// what it says cannot be read.
+  bool _turnedOff(OpenWard app, String hostId) {
+    try {
+      return app.host(id: hostId).effective.persistentSession != true;
+    } on VaultError {
+      return false;
+    }
+  }
+
+  /// The tmux session that a tab leaves on its server, null for none or for
+  /// one that ended.
+  String? _leaves(TerminalController c) {
+    final p = c.persistent;
+    final closed = c.closed;
+    if (c.savedTmux != null) return c.savedTmux;
+    return c.hostId == null ||
+            p == null ||
+            p.state == PersistenceKind.noTmux ||
+            (closed != null && closed.failure == null)
+        ? null
+        : p.session;
+  }
+
   void _trackTmux(TerminalController c) {
     if (!_live.contains(c)) return;
     if (c.phase == Phase.connected) unawaited(_endLeft(c.hostId!));
@@ -399,7 +423,11 @@ class TabsNotifier extends Notifier<TabsState> {
         c.savedTmux != null) {
       // A normal shell exit or a confirmed missing remote session. Network
       // and authentication failures keep the bookmark for the next attempt.
-      _saveTmux(c.savedTmux!, null);
+      // So does the setting turned off meanwhile: the server is not asked
+      // then, and what runs there may go on.
+      if (!_turnedOff(ref.read(openWardProvider), c.hostId!)) {
+        _saveTmux(c.savedTmux!, null);
+      }
       c.savedTmux = null;
     }
   }
@@ -415,13 +443,11 @@ class TabsNotifier extends Notifier<TabsState> {
     if (ended) {
       _saveTmux(name, null);
     } else if (_live.any(
-      (o) =>
-          o is TerminalController &&
-          o.hostId == host &&
-          o.phase == Phase.connected,
+      (o) => o.hostId == host && o.phase == Phase.connected,
     )) {
-      // Another tab's connection to the host is up already.
-      await _endLeft(host);
+      // Another tab's connection to the host is up already. Closing does not
+      // wait for it: it is kept as one to end.
+      unawaited(_endLeft(host));
     }
   }
 
@@ -488,10 +514,12 @@ class TabsNotifier extends Notifier<TabsState> {
         final host = library.host(hostId);
         // Its tab was closed: it waits for a connection to its host.
         if (ending && host != null) continue;
-        if (host == null || host.protocol != ProtocolKind.ssh || !persists) {
+        if (host == null || host.protocol != ProtocolKind.ssh) {
           _tmuxChanges[name] = null;
           continue;
         }
+        // It may go on there: it opens again if the setting comes back.
+        if (!persists) continue;
         restore.add((host, name));
       }
       addTabs([
@@ -572,7 +600,7 @@ class TabsNotifier extends Notifier<TabsState> {
   void _dispose(ConnectionController c) {
     Future<void>? ending;
     if (c is TerminalController) {
-      if (c.savedTmux case final name?) {
+      if (_leaves(c) case final name?) {
         ending = _endTmux(c, name);
       } else if (c.keepLocal) {
         ending = c.session.endPersistentLocal();
@@ -748,6 +776,14 @@ class TabsNotifier extends Notifier<TabsState> {
       queue: ref.read(transferQueueProvider),
     );
     _live.add(c);
+    if (hostId != null) {
+      var up = false;
+      c.addListener(() {
+        final was = up;
+        up = c.phase == Phase.connected;
+        if (up && !was && _live.contains(c)) unawaited(_endLeft(hostId));
+      });
+    }
     c.start();
     return c;
   }

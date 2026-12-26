@@ -340,7 +340,8 @@ impl App {
         let label = hop.label.clone();
         let begin = self.log_begin(&target, &label, address, &plan.term);
         let sink: Arc<dyn EventSink> = logs::LogSink::new(sink, &self.logs, terminal, begin);
-        let ctx = self.ctx(&sink);
+        let mut ctx = self.ctx(&sink);
+        ctx.hurry = Arc::clone(&terminal.hurry);
         let term = Arc::downgrade(terminal);
         let tmux = terminal.tmux_name(resume, tmux_session_name);
         let mut restoring = resume.is_some();
@@ -497,6 +498,8 @@ impl App {
             transfers: self.transfers.clone(),
             runtime: self.runtime.handle().clone(),
             unattended: None,
+            progress: Arc::default(),
+            hurry: Arc::default(),
         }
     }
 
@@ -1129,10 +1132,10 @@ fn tmux_session_name() -> String {
 /// What asking a server about tmux tells.
 enum Probe {
     Told(Persistence),
-    /// It did not answer in time: a busy server, or one that takes the
-    /// question and never says a thing.
+    /// It is there and did not say in time: it is busy.
     Late,
-    /// It said something else: it runs no commands, or has no `sh`.
+    /// It says something else, or nothing at all: it runs no commands, has
+    /// no `sh`, or takes its time to let anyone in.
     Odd,
     /// The connection went away.
     Gone,
@@ -1154,10 +1157,12 @@ async fn tmux_state(live: &Live, session: &str) -> Probe {
         Ok(Err(_)) => Probe::Odd,
         Err(_) => Probe::Late,
     };
-    if live.is_gone().await {
-        Probe::Gone
-    } else {
-        unclear
+    match live.answers().await {
+        Some(true) => unclear,
+        Some(false) => Probe::Gone,
+        // Slow, or one that answers no such thing: the shell has its own
+        // watch.
+        None => Probe::Odd,
     }
 }
 
@@ -1199,6 +1204,7 @@ async fn telnet_session(
     // Input goes to the server before anyone hears it is connected.
     let pump = pipe.pump_telnet(Box::new(stream), &plan.term, &target.label);
     drop(pipe);
+    ctx.progress.connected(None);
     sink.send(Event::Connected(events::Connected {
         user: None,
         protocol: Protocol::Telnet,
@@ -1328,6 +1334,7 @@ async fn mosh_session(
     // mosh-client and mosh-server speak UTF-8 between them, whatever the
     // host's settings say.
     t.set_coding(plan.coding.utf8());
+    t.new_shell();
     let run = t.run_program(
         Spawn {
             program: Some(client.display().to_string()),
@@ -1347,6 +1354,7 @@ async fn mosh_session(
     let mut connected = live.connected.clone();
     connected.mosh = true;
     connected.agent_forward = false;
+    ctx.progress.connected(target_hop.keepalive);
     sink.send(Event::Connected(connected));
     // The connection stays while the first packets may still not come:
     // without them, the session goes on over it.
@@ -1501,6 +1509,7 @@ async fn shell(
     let pump = pipe.pump_ssh(channel, size, &target_hop.label);
     let activity = pipe.activity();
     drop(pipe);
+    ctx.progress.connected(target_hop.keepalive);
     sink.send(Event::Connected(live.connected.clone()));
     let watching = async {
         match Timing::from_keepalive(target_hop.keepalive) {

@@ -1335,6 +1335,13 @@ impl TerminalSession {
         self.term.close();
     }
 
+    /// Tries to connect again now, if it is waiting to: the same
+    /// connection goes on, with its log.
+    #[frb(sync)]
+    pub fn retry_now(&self) {
+        self.term.retry_now();
+    }
+
     /// Releases the client without terminating its remote tmux session.
     #[frb(sync)]
     pub fn detach_on_exit(&self) {

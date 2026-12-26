@@ -35,7 +35,7 @@ impl WayOut {
         }
     }
 
-    fn any(&self) -> bool {
+    pub fn any(&self) -> bool {
         self.v4.is_some() || self.v6.is_some()
     }
 }

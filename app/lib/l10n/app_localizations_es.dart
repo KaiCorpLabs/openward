@@ -172,6 +172,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String announceTunnelWaiting(String name, String host) {
+    return 'El túnel «$name» se cortó y espera: entrar en $host pide algo que solo puedes responder tú';
+  }
+
+  @override
   String get anyDestination => 'Cualquier destino';
 
   @override

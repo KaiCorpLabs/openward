@@ -100,6 +100,24 @@ void main() {
     await endPhone(tester);
   });
 
+  /// CX-110: a host that does not answer, and asks nothing, is not waited
+  /// for.
+  testWidgets('a tunnel that is opening can be stopped', (tester) async {
+    final core = _Core()
+      ..tunnelList = [tunnel(TunnelKind.local, state: TunnelStateKind.opening)];
+    final ref = phoneContainer(core);
+    await startPhone(
+      tester,
+      ref,
+      size: tablet,
+      home: const Scaffold(body: TunnelsPage()),
+    );
+    expect(find.text(es.tunnelOpening), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tunnel.close.Postgres')));
+    expect(core.asked, ['close 1']);
+    await endPhone(tester);
+  });
+
   test('what a tunnel forwards, in a line', () {
     expect(
       forwardText(tunnel(TunnelKind.local)),

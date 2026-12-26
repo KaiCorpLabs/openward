@@ -41,6 +41,7 @@
   "announceTunnelFailed": "The tunnel “{name}” did not open: {why}",
   "announceTunnelLost": "The tunnel “{name}” dropped",
   "announceTunnelOpen": "Tunnel “{name}” open on port {port}",
+  "announceTunnelWaiting": "The tunnel “{name}” dropped and is waiting: logging in to {host} asks for something only you can answer",
   "anyDestination": "Any destination",
   "appearanceStepBody": "You can change it any time in Settings.",
   "appearanceStepTitle": "How do you want it to look?",

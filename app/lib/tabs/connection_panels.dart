@@ -202,11 +202,11 @@ class _ReconnectBannerState extends State<ReconnectBanner>
     final r = s.reconnecting;
     final at = s.reconnectAt;
     final String text;
-    // What a screen reader is told as it changes: not each second.
+    var lost = '';
+    // What a screen reader is told as it changes: not each second, nor at
+    // each try.
     String? told;
-    if (s.awaitingUnlock) {
-      text = '${l.connectionLost(s.label, '')} ${l.awaitingUnlock}';
-    } else if (at != null && r != null) {
+    if (r != null) {
       final f = r.reason;
       final reason = f.kind != FailureKind.network
           ? failureText(l, f)
@@ -216,14 +216,21 @@ class _ReconnectBannerState extends State<ReconnectBanner>
       final why = reason.isEmpty
           ? ''
           : ' (${reason.endsWith('.') ? reason.substring(0, reason.length - 1) : reason})';
-      final lost = l.connectionLost(s.label, why);
-      text = '$lost ${retryText(l, s, r, at)} ${l.inputNotSent}';
+      lost = l.connectionLost(s.label, why);
       told = '$lost ${l.inputNotSent}';
+    }
+    if (s.awaitingUnlock) {
+      text = '${l.connectionLost(s.label, '')} ${l.awaitingUnlock}';
+      told = null;
+    } else if (at != null && r != null) {
+      text = '$lost ${retryText(l, s, r, at)} ${l.inputNotSent}';
     } else {
       final stage = s.stage;
       text = stage == null
           ? l.reconnectingEllipsis
           : l.reconnectingStage(stageText(l, stage));
+      // This one waits for the person.
+      if (stage != null && takesTouch(stage)) told = null;
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -259,7 +266,7 @@ class _ReconnectBannerState extends State<ReconnectBanner>
             ),
             if (at != null)
               OutlinedButton(
-                onPressed: s.start,
+                onPressed: s.retryNow,
                 style: OutlinedButton.styleFrom(
                   minimumSize: Size(0, OwSize.control(28)),
                   side: BorderSide(color: c.warnLine),

@@ -23,6 +23,7 @@ use std::time::Duration;
 use openward_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Watch, Work};
 use openward_ssh::client::NoSftp;
 use tokio::runtime::Handle;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 use crate::alive::{self, Timing};
@@ -42,6 +43,8 @@ pub struct Sftp {
     runtime: Handle,
     link: Mutex<Arc<Link>>,
     task: Mutex<Option<JoinHandle<()>>>,
+    /// Someone wants the next try to connect now.
+    hurry: Arc<Notify>,
 }
 
 /// The links in use, by security profile: a browser opened again for the
@@ -148,6 +151,7 @@ impl Sftp {
             runtime,
             link: Mutex::new(Link::new("")),
             task: Mutex::new(None),
+            hurry: Arc::default(),
         })
     }
 
@@ -185,6 +189,11 @@ impl Sftp {
         if let Some(old) = lock(&self.task).replace(task) {
             old.abort();
         }
+    }
+
+    /// Tries to connect again now, if it is waiting to.
+    pub fn retry_now(&self) {
+        self.hurry.notify_waiters();
     }
 
     /// Stops connecting or watching. Transfers on its link go on.
@@ -361,8 +370,9 @@ pub(crate) fn start(
     (mut plan, mut epoch): (Plan, u64),
     plan_of: impl Fn(&Vault) -> Result<Plan, Failure> + Send + Sync + 'static,
     mut place: Place,
-    ctx: Ctx,
+    mut ctx: Ctx,
 ) {
+    ctx.hurry = Arc::clone(&sftp.hurry);
     let task = sftp.runtime.spawn(async move {
         let mut reconnect = Reconnect::new(false);
         loop {
@@ -423,7 +433,15 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     ctx.stage(plan, last, Stage::OpeningSftp);
     let stream = match live.target().sftp().await {
         Ok(stream) => stream,
-        Err(e) if e.is::<NoSftp>() => return (Some(Failure::NoSftp { label }), false),
+        Err(e) if e.is::<NoSftp>() => {
+            // Cut as it was asked, it says nothing of its SFTP.
+            let failure = if live.is_gone().await {
+                Failure::lost(label)
+            } else {
+                Failure::NoSftp { label }
+            };
+            return (Some(failure), false);
+        }
         Err(e) => {
             let failure = Failure::network(label, &e);
             return (Some(failure), false);
@@ -447,6 +465,7 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     let link = &place.link;
     link.set_kept(remote, Arc::clone(&keep), another(&live));
     ctx.transfers.link_is_back(link);
+    ctx.progress.connected(plan.hops[last].keepalive);
     sink.send(Event::Connected(live.connected.clone()));
     // Closed under it (by the terminal's watcher, say), or not answering.
     let closed = async {

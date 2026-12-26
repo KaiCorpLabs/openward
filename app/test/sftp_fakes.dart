@@ -89,6 +89,11 @@ class FakeServer extends Fake implements SftpBrowser {
   final folders = <String>{'/home/demo'};
   int _clock = 1000;
 
+  /// Times that it was asked not to wait for the next try.
+  int hurried = 0;
+  @override
+  void retryNow() => hurried++;
+
   /// The one that answers now.
   String on = 'web-1';
   final _others = <String, (Map<String, (String, int)>, Set<String>)>{};

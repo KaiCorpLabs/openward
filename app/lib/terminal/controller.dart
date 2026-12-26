@@ -221,12 +221,14 @@ class TerminalController extends ConnectionController {
 
   @override
   void start() {
-    // «Retry now» is still the same cut.
-    if (phase != Phase.reconnecting) _cutFolded = false;
+    _cutFolded = false;
     _shellGeneration++;
     line.shellChanged();
     super.start();
   }
+
+  @override
+  void hurry() => session.retryNow();
 
   @override
   void cancel() {

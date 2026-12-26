@@ -26,7 +26,7 @@ use openward_telnet::Telnet;
 pub use openward_term::CursorShape;
 use openward_term::{FrameEncoder, Size, TermEngine};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::alive::Activity;
@@ -307,6 +307,8 @@ pub struct Terminal {
     tmux: Mutex<Option<String>>,
     /// The host's character set and Backspace.
     coding: Mutex<Coding>,
+    /// Someone wants the next try to connect now.
+    pub(crate) hurry: Arc<Notify>,
 }
 
 /// Backspace's USB HID usage (keyboard page 7), as the UI gives it.
@@ -347,6 +349,7 @@ impl Terminal {
             closer: Mutex::new(None),
             tmux: Mutex::new(None),
             coding: Mutex::new(Coding::default()),
+            hurry: Arc::default(),
         })
     }
 
@@ -692,6 +695,11 @@ impl Terminal {
     /// escape sequences included): never sent to the program.
     pub fn note(&self, text: &str) {
         Self::output(&self.state, text.as_bytes());
+    }
+
+    /// Tries to connect again now, if it is waiting to.
+    pub fn retry_now(&self) {
+        self.hurry.notify_waiters();
     }
 
     pub(crate) fn set_task(&self, task: JoinHandle<()>) {

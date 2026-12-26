@@ -1,23 +1,25 @@
 //! What a terminal or an SFTP browser does when its connection goes away:
 //! try again, further and further apart up to half a minute, and at once
-//! when the network changes. While the server cannot be reached it goes on
-//! for hours; a server that answers and drops the connection is left alone
-//! after a few. The next attempt's plan is in the vault, so while that is
-//! locked there is nothing to try: the connection waits for it, and no
-//! attempt is spent.
+//! when the network changes or someone asks. While the server cannot be
+//! reached it goes on for hours; one that is asked to log in, and does not
+//! get to a session that lasts, is left alone after a few. The next
+//! attempt's plan is in the vault, so while that is locked there is nothing
+//! to try: the connection waits for it, and no attempt is spent.
 
+use std::pin::pin;
 use std::time::Duration;
 
 use openward_vault::{Error, Vault, proto::ItemId};
 
-use crate::connect::{Ctx, lock};
+use crate::connect::{Ctx, Got, lock};
 use crate::events::{Event, Failure, NetCause};
 use crate::plan::{Plan, PlanError};
 use crate::way_out::{self, WayOut};
 
-/// Tries that a server answers and that do not get to a session, before
-/// giving up: it may be counting them against whoever makes them.
-const ANSWERED: u32 = 8;
+/// Tries that someone notices, and that do not get to a session that works,
+/// before giving up: a server may be counting them against whoever makes
+/// them, and each may send a notice to a telephone.
+const NOTICED: u32 = 8;
 
 /// Tries before giving up on a server that cannot be reached: at one each
 /// half a minute, twelve hours. Counted, not timed: a computer that sleeps
@@ -33,24 +35,22 @@ pub(crate) struct Ended {
     pub epoch: u64,
 }
 
-/// The tries since a connection was lost.
+/// The tries since a connection that worked was lost.
 #[derive(Default)]
 struct Tries {
     made: u32,
-    /// Those that got to the server.
-    answered: u32,
+    /// Those that someone noticed.
+    noticed: u32,
     /// Those made on this network: what the wait for the next one goes by.
     here: u32,
 }
 
 impl Tries {
-    /// How long to wait for the next one, when the connection was lost, or
-    /// the last try failed, because of `cause`; None if there is to be none.
-    fn next(&mut self, cause: &NetCause) -> Option<Duration> {
-        if self.made > 0 && !out_of_reach(cause) {
-            self.answered += 1;
-        }
-        if self.answered >= ANSWERED || self.made >= TRIES {
+    /// How long to wait for the next one, after one that was `noticed` or
+    /// not; None if there is to be none.
+    fn next(&mut self, noticed: bool) -> Option<Duration> {
+        self.noticed += u32::from(noticed);
+        if self.noticed >= NOTICED || self.made >= TRIES {
             return None;
         }
         self.made += 1;
@@ -60,20 +60,31 @@ impl Tries {
 
     /// On another network the server may well be reached.
     fn network_changed(&mut self) {
-        self.answered = 0;
+        self.noticed = 0;
+        self.here = 0;
+    }
+
+    /// Someone wants one now: if it fails, the next ones come soon too.
+    fn hurried(&mut self) {
         self.here = 0;
     }
 }
 
-/// Whether a try that failed so never got to the server.
-fn out_of_reach(cause: &NetCause) -> bool {
-    match cause {
-        NetCause::Refused | NetCause::NotFound | NetCause::Unreachable | NetCause::Silent(_) => {
-            true
+/// Whether someone noticed a try that failed because of `cause`: the server,
+/// or a person. `got` is how far it got, and `way_out` whether this computer
+/// has one to the network.
+fn noticed(cause: &NetCause, got: Got, way_out: bool) -> bool {
+    got.noticed
+        || match cause {
+            // It never got to the server.
+            NetCause::Refused
+            | NetCause::NotFound
+            | NetCause::Unreachable
+            | NetCause::Silent(_) => false,
+            // The server hung up; or a ProxyCommand failed, and what it
+            // does is not known. Without a network, neither got anywhere.
+            NetCause::Lost | NetCause::ProxyCommand(_) | NetCause::Other => way_out,
         }
-        // What a ProxyCommand does is not known: it may ask someone.
-        NetCause::Lost | NetCause::ProxyCommand(_) | NetCause::Other => false,
-    }
 }
 
 /// 1, 2, 4, 8, 16 and then 30 seconds.
@@ -108,10 +119,13 @@ impl Reconnect {
         wanted: impl Fn() -> bool,
         plan: impl Fn(&Vault) -> Result<Plan, Failure>,
     ) -> Result<(Plan, u64), Option<Failure>> {
-        if ended.connected {
+        let got = ctx.progress.take();
+        // One that came up and went at once is a try like any other.
+        let worked = ended.connected && got.worked;
+        if worked {
             self.tries = Tries::default();
-            self.was_up = true;
         }
+        self.was_up |= ended.connected;
         let Some(failure) = ended.failure else {
             return Err(None);
         };
@@ -122,9 +136,14 @@ impl Reconnect {
         match failure {
             Failure::Network { .. } if gate.read().is_err() => {}
             Failure::Network { ref cause, .. } => {
-                let Some(delay) = self.tries.next(cause) else {
+                let noticed = !worked && noticed(cause, got, WayOut::now().any());
+                let Some(delay) = self.tries.next(noticed) else {
                     return Err(Some(failure));
                 };
+                // Listening before it is said: asked for right then, it is
+                // not missed.
+                let mut hurried = pin!(ctx.hurry.notified());
+                hurried.as_mut().enable();
                 ctx.sink.send(Event::Reconnecting {
                     attempt: self.tries.made,
                     delay_ms: delay.as_millis() as u64,
@@ -135,6 +154,7 @@ impl Reconnect {
                     () = way_out::changed(&mut self.way_out, WayOut::now) => {
                         self.tries.network_changed();
                     }
+                    () = hurried => self.tries.hurried(),
                 }
             }
             // The vault was locked under the attempt: its questions were
@@ -189,16 +209,39 @@ pub(crate) fn unplannable(e: PlanError, host: Option<ItemId>, label: &str) -> Fa
 mod tests {
     use super::*;
 
-    /// The waits of the tries that all fail for `cause`, until it gives up.
-    fn waits(tries: &mut Tries, cause: &NetCause) -> Vec<u64> {
-        std::iter::from_fn(|| tries.next(cause).map(|d| d.as_secs())).collect()
+    const REACHED: Got = Got {
+        noticed: true,
+        worked: false,
+    };
+
+    /// The waits after losing a connection that worked, when each try ends
+    /// as `cause` and `got` say, until it gives up.
+    fn waits(cause: &NetCause, got: Got) -> Vec<u64> {
+        let mut tries = Tries::default();
+        let first = tries.next(false);
+        let others = std::iter::from_fn(|| tries.next(noticed(cause, got, true)));
+        first
+            .into_iter()
+            .chain(others)
+            .map(|d| d.as_secs())
+            .collect()
     }
+
+    const FEW: [u64; 8] = [1, 2, 4, 8, 16, 30, 30, 30];
 
     #[test]
     fn a_server_that_answers_is_left_alone_after_a_few() {
         for cause in [NetCause::Lost, NetCause::Other] {
-            let mut tries = Tries::default();
-            assert_eq!(waits(&mut tries, &cause), [1, 2, 4, 8, 16, 30, 30, 30]);
+            assert_eq!(waits(&cause, Got::default()), FEW);
+        }
+    }
+
+    /// A login that nobody answers may be waiting for someone to approve it
+    /// on a telephone: it is not to be sent all night.
+    #[test]
+    fn a_login_that_goes_quiet_is_not_repeated_for_hours() {
+        for cause in [NetCause::Silent(15), NetCause::Unreachable] {
+            assert_eq!(waits(&cause, REACHED), FEW, "{cause:?}");
         }
     }
 
@@ -212,12 +255,21 @@ mod tests {
             NetCause::Refused,
             NetCause::Silent(15),
         ] {
-            let mut tries = Tries::default();
-            let waits = waits(&mut tries, &cause);
+            let waits = waits(&cause, Got::default());
             assert_eq!(waits.len(), TRIES as usize, "{cause:?}");
-            assert_eq!(waits[..6], [1, 2, 4, 8, 16, 30]);
+            assert_eq!(waits[..6], FEW[..6]);
             assert!(waits[6..].iter().all(|w| *w == 30));
             assert!(waits.iter().sum::<u64>() > 11 * 3600);
+        }
+    }
+
+    /// With no network a ProxyCommand fails like one that was turned down.
+    #[test]
+    fn without_a_network_nobody_notices_a_try() {
+        for cause in [NetCause::ProxyCommand(Vec::new()), NetCause::Lost] {
+            assert!(!noticed(&cause, Got::default(), false), "{cause:?}");
+            assert!(noticed(&cause, Got::default(), true), "{cause:?}");
+            assert!(noticed(&cause, REACHED, false), "{cause:?}");
         }
     }
 
@@ -226,28 +278,37 @@ mod tests {
     #[test]
     fn what_did_not_get_there_does_not_count() {
         let mut tries = Tries::default();
-        assert!(tries.next(&NetCause::Lost).is_some());
-        for _ in 1..ANSWERED {
+        for _ in 1..NOTICED {
             for _ in 0..5 {
-                assert!(tries.next(&NetCause::Unreachable).is_some());
+                assert!(tries.next(false).is_some());
             }
-            assert!(tries.next(&NetCause::Lost).is_some());
+            assert!(tries.next(true).is_some());
         }
-        assert_eq!(tries.next(&NetCause::Lost), None);
+        assert_eq!(tries.next(true), None);
     }
 
     #[test]
     fn another_network_starts_over_but_for_the_count_shown() {
         let mut tries = Tries::default();
-        for _ in 0..7 {
-            tries.next(&NetCause::Lost);
+        for _ in 1..NOTICED {
+            tries.next(true);
         }
         tries.network_changed();
-        assert_eq!(
-            tries.next(&NetCause::Unreachable),
-            Some(Duration::from_secs(1))
-        );
+        assert_eq!(tries.next(false), Some(Duration::from_secs(1)));
         assert_eq!(tries.made, 8);
-        assert_eq!(waits(&mut tries, &NetCause::Lost).len(), 7);
+        let more = std::iter::from_fn(|| tries.next(true)).count();
+        assert_eq!(more, 7);
+    }
+
+    /// Asked for by hand it goes now, and the server's count stays.
+    #[test]
+    fn hurrying_does_not_forgive_the_tries_a_server_noticed() {
+        let mut tries = Tries::default();
+        for _ in 1..NOTICED {
+            tries.next(true);
+        }
+        tries.hurried();
+        assert_eq!(tries.next(false), Some(Duration::from_secs(1)));
+        assert_eq!(tries.next(true), None);
     }
 }

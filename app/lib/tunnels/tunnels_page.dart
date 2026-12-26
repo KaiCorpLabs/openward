@@ -280,16 +280,13 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
     final small = compactButtonStyle(context);
     final action = switch (t.state) {
       TunnelStateKind.open ||
+      TunnelStateKind.opening ||
       TunnelStateKind.reconnecting ||
       TunnelStateKind.waiting => OutlinedButton(
         key: ValueKey('tunnel.close.${t.spec.label}'),
         style: small,
         onPressed: () => _board.close(t.id),
         child: Text(l.stopAction),
-      ),
-      TunnelStateKind.opening => const SizedBox.square(
-        dimension: 16,
-        child: CircularProgressIndicator(strokeWidth: 2),
       ),
       TunnelStateKind.closed || TunnelStateKind.failed => OutlinedButton(
         key: ValueKey('tunnel.open.${t.spec.label}'),

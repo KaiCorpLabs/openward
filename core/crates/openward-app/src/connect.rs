@@ -16,10 +16,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use openward_ssh::client::{
     self as ssh, Agent, AgentRefused, Hop as Transport, HostKeyHook, HostKeyQuery, Kbd, KeyError,
-    Options, Outcome, Session, Target, UntrustedHost,
+    Options, Outcome, Session, SignFn, Target, UntrustedHost,
 };
 use openward_ssh::known_hosts::{KnownHosts, Unknown, Verdict};
 use openward_ssh::proxy::ProxyAuthRequired;
@@ -29,6 +30,7 @@ use openward_ssh::russh::keys::{
 };
 use openward_vault::proto::{Data, HostKeyPolicy, ItemId};
 use openward_vault::{Doubt, Vault};
+use tokio::sync::{Notify, watch};
 use zeroize::Zeroizing;
 
 use crate::events::{
@@ -61,6 +63,52 @@ pub(crate) struct Ctx {
     /// Set for a connection made with nobody there: its questions get no
     /// answer, no key asks for a touch, and this tells that one would have.
     pub unattended: Option<Arc<AtomicBool>>,
+    /// How far the try that is going on got.
+    pub progress: Arc<Progress>,
+    /// Told when someone wants the next try now.
+    pub hurry: Arc<Notify>,
+}
+
+/// How far a try to connect got: what decides whether another can be made
+/// for hours with nobody there.
+#[derive(Default)]
+pub(crate) struct Progress {
+    /// The last server it got to was asked to let it in.
+    logged_in: AtomicBool,
+    /// Someone was asked something, or to touch a key.
+    asked: AtomicBool,
+    /// From when on, if it lasts, the connection that came up was one that
+    /// works.
+    works_from: Mutex<Option<Instant>>,
+}
+
+/// How a try to connect went.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Got {
+    /// A server was asked to let it in, or a person something.
+    pub noticed: bool,
+    /// It was up for longer than a server that never answered would be.
+    pub worked: bool,
+}
+
+impl Progress {
+    /// It is connected, over a connection checked every `keepalive`.
+    pub fn connected(&self, keepalive: Option<Duration>) {
+        let silent = crate::alive::Timing::from_keepalive(keepalive).map(|t| t.lost_after);
+        let works = silent.unwrap_or_default() + Duration::from_secs(10);
+        *lock(&self.works_from) = Some(Instant::now() + works);
+    }
+
+    /// How the try that ended went, to start with the next one.
+    pub fn take(&self) -> Got {
+        let logged_in = self.logged_in.swap(false, Ordering::Relaxed);
+        let asked = self.asked.swap(false, Ordering::Relaxed);
+        let works_from = lock(&self.works_from).take();
+        Got {
+            noticed: logged_in || asked,
+            worked: works_from.is_some_and(|at| at <= Instant::now()),
+        }
+    }
 }
 
 impl Ctx {
@@ -188,9 +236,8 @@ impl Ctx {
     /// Whether nobody is there for what the login is about to ask, which it
     /// takes note of.
     fn nobody_there(&self) -> bool {
-        if let Some(asked) = &self.unattended {
-            asked.store(true, Ordering::Relaxed);
-        }
+        let asked = self.unattended.as_ref().unwrap_or(&self.progress.asked);
+        asked.store(true, Ordering::Relaxed);
         self.unattended.is_some()
     }
 
@@ -201,6 +248,18 @@ impl Ctx {
         self.prompts
             .ask_permitted(&self.sink, prompt, &self.security.gate())
             .await
+    }
+
+    /// Asks something to log in to `hop` over `s`, which waits meanwhile. A
+    /// server that hung up by the time of the answer (a login has a time
+    /// limit) turned nothing down: it is one to try again.
+    async fn ask_for(&self, s: &mut Session, hop: &Hop, prompt: Prompt) -> Result<Answer, Failure> {
+        let answer = self.ask(prompt).await;
+        if s.is_closed() && !matches!(answer, Answer::Cancel) {
+            s.forget_attempts();
+            return Err(Failure::lost(hop.label.clone()));
+        }
+        Ok(answer)
     }
 
     pub fn stage(&self, plan: &Plan, hop: usize, stage: Stage) {
@@ -426,6 +485,7 @@ pub(crate) async fn telnet(
 ) -> Result<(Vec<Session>, openward_ssh::client::Stream), Failure> {
     let last = plan.hops.len() - 1;
     let sessions = ssh_hops(plan, ctx, last).await?;
+    ctx.progress.logged_in.store(false, Ordering::Relaxed);
     ctx.stage(plan, last, Stage::Connecting);
     let hop = &plan.hops[last];
     let target = Target::new(&hop.address, hop.port);
@@ -454,10 +514,15 @@ pub(crate) async fn telnet(
 async fn ssh_hops(plan: &Plan, ctx: &Ctx, count: usize) -> Result<Vec<Session>, Failure> {
     let mut sessions: Vec<Session> = Vec::with_capacity(count);
     for (i, hop) in plan.hops.iter().take(count).enumerate() {
+        // The jumps before it let it in without asking anyone: what counts
+        // is whether this one is reached.
+        ctx.progress.logged_in.store(false, Ordering::Relaxed);
         ctx.stage(plan, i, Stage::Connecting);
         let texts = ctx.known_hosts(&hop.known_hosts)?;
         let known = texts.all();
         let refused = Arc::new(Mutex::new(None));
+        // Here until this hop is open, or given up on.
+        let (opener, here) = watch::channel(());
         let last = i + 1 == count;
         let opts = Options {
             user: hop.user.clone(),
@@ -471,7 +536,7 @@ async fn ssh_hops(plan: &Plan, ctx: &Ctx, count: usize) -> Result<Vec<Session>, 
             } else {
                 None
             },
-            on_untrusted: Some(host_key_hook(hop, ctx, Arc::clone(&refused))),
+            on_untrusted: Some(host_key_hook(hop, ctx, Arc::clone(&refused), here)),
         };
         let target = Target::new(&hop.address, hop.port);
         let mut proxy = hop.proxy.clone();
@@ -493,6 +558,8 @@ async fn ssh_hops(plan: &Plan, ctx: &Ctx, count: usize) -> Result<Vec<Session>, 
                 Err(e) => return Err(open_failure(hop, &e, &refused, &texts)),
             }
         };
+        drop(opener);
+        ctx.progress.logged_in.store(true, Ordering::Relaxed);
         ctx.stage(plan, i, Stage::Authenticating);
         authenticate(&mut session, hop, ctx, (i, plan.hops.len())).await?;
         sessions.push(session);
@@ -507,12 +574,20 @@ async fn ssh_hops(plan: &Plan, ctx: &Ctx, count: usize) -> Result<Vec<Session>, 
 /// one whose key was known, changed or revoked: nothing is accepted without
 /// asking, and the question says so (spec/vault-sqlite-v2.md, «Host keys in
 /// doubt»).
-fn host_key_hook(hop: &Hop, ctx: &Ctx, refused: Arc<Mutex<Option<KeyRefusal>>>) -> HostKeyHook {
+///
+/// It runs in the connection's own task, which does not end with the one that
+/// connects: when that is gone (`here` closes), so is the question.
+fn host_key_hook(
+    hop: &Hop,
+    ctx: &Ctx,
+    refused: Arc<Mutex<Option<KeyRefusal>>>,
+    here: watch::Receiver<()>,
+) -> HostKeyHook {
     let (ctx, policy, label) = (ctx.clone(), hop.host_key_policy, hop.label.clone());
     let files = hop.known_hosts.clone();
     Arc::new(move |q: HostKeyQuery| {
         let (ctx, refused, label) = (ctx.clone(), Arc::clone(&refused), label.clone());
-        let files = files.clone();
+        let (files, mut here) = (files.clone(), here.clone());
         Box::pin(async move {
             let in_doubt = lock(&ctx.vault).host_keys_in_doubt();
             let ask = |known_types: Vec<String>| Prompt::HostKey {
@@ -525,21 +600,26 @@ fn host_key_hook(hop: &Hop, ctx: &Ctx, refused: Arc<Mutex<Option<KeyRefusal>>>) 
                 // It was in doubt when the keys were read, if not now.
                 in_doubt: in_doubt.or((q.verdict == Verdict::Unconfirmed).then_some(Doubt::Damage)),
             };
-            let accept = match (&q.verdict, policy) {
-                (Verdict::Unknown, HostKeyPolicy::AcceptNew) if in_doubt.is_none() => true,
+            let question = match (&q.verdict, policy) {
+                (Verdict::Unknown, HostKeyPolicy::AcceptNew) if in_doubt.is_none() => Ok(true),
                 (Verdict::Unknown, HostKeyPolicy::Ask | HostKeyPolicy::AcceptNew) => {
-                    matches!(ctx.ask(ask(Vec::new())).await, Answer::Accept)
+                    Err(ask(Vec::new()))
                 }
                 // Known by other keys: asked even where new hosts are not.
                 (Verdict::OtherType, HostKeyPolicy::Ask | HostKeyPolicy::AcceptNew) => {
-                    matches!(ctx.ask(ask(q.known_types.clone())).await, Answer::Accept)
+                    Err(ask(q.known_types.clone()))
                 }
                 // It was trusted without asking, whatever the policy.
-                (Verdict::Unconfirmed, _) => {
-                    matches!(ctx.ask(ask(Vec::new())).await, Answer::Accept)
-                }
+                (Verdict::Unconfirmed, _) => Err(ask(Vec::new())),
                 // Strict, a changed key, a bad certificate, a revoked key.
-                _ => false,
+                _ => Ok(false),
+            };
+            let accept = match question {
+                Ok(accept) => accept,
+                Err(question) => tokio::select! {
+                    answer = ctx.ask(question) => matches!(answer, Answer::Accept),
+                    _ = here.changed() => return false,
+                },
             };
             if accept {
                 let openssh = read_known_files(&files);
@@ -646,6 +726,10 @@ async fn authenticate(
     let user = hop.user.as_str();
     let mut methods = match s.auth_none(user).await.map_err(network(hop))? {
         Outcome::Success => return Ok(()),
+        // It hung up without an answer.
+        Outcome::Continue { methods, .. } if methods.is_empty() && s.is_closed() => {
+            return Err(Failure::lost(hop.label.clone()));
+        }
         Outcome::Continue { methods, .. } => methods,
     };
     // Why it failed, likely: a key's certificate that had run out, a
@@ -735,13 +819,20 @@ async fn public_keys(
         .collect();
     let mut offered: Vec<PublicKey> = Vec::new();
 
-    if let Some(socket) = &hop.agent
-        && let Ok(mut agent) = Agent::connect(socket).await
-    {
-        let keys = agent
-            .keys()
-            .await
-            .unwrap_or_default()
+    let mut agent = match &hop.agent {
+        Some(socket) => Agent::connect(socket).await.ok(),
+        None => None,
+    };
+    let held = match &mut agent {
+        Some(agent) => agent.keys().await.unwrap_or_default(),
+        None => Vec::new(),
+    };
+    // One that is closed or locked has none until someone opens it.
+    if hop.agent.is_some() && held.is_empty() {
+        ctx.nobody_there();
+    }
+    if let Some(mut agent) = agent {
+        let keys = held
             .into_iter()
             .filter(|key| {
                 !files.iter().any(|(path, p)| {
@@ -768,9 +859,15 @@ async fn public_keys(
                 Err(e) => match e.downcast_ref::<AgentRefused>() {
                     // Not this one (a denied confirmation, a locked
                     // agent): the next may do.
-                    Some(AgentRefused::Refused(_)) => continue,
+                    Some(AgentRefused::Refused(_)) => {
+                        ctx.nobody_there();
+                        continue;
+                    }
                     // Its answer may still come: the files are next.
-                    Some(AgentRefused::Silent(_)) => break,
+                    Some(AgentRefused::Silent(_)) => {
+                        ctx.nobody_there();
+                        break;
+                    }
                     None => return Err(network(hop)(e)),
                 },
             };
@@ -804,9 +901,6 @@ async fn public_keys(
                 Err(crate::enclave::Error::Locked) => return Err(Failure::Cancelled),
                 Err(e) => return Err(Failure::Other(e.to_string())),
             };
-            if ctx.nobody_there() {
-                return Err(Failure::Cancelled);
-            }
             let public = d.public().map_err(|e| Failure::Other(e.to_string()))?;
             let label = lock(&ctx.vault)
                 .secret(&id)
@@ -819,8 +913,16 @@ async fn public_keys(
                 label,
                 stage: Stage::TouchId,
             });
-            let sign =
+            let signer =
                 crate::enclave::signer(Arc::clone(&ctx.enclave), d, Arc::clone(&gate), epoch);
+            let here = ctx.clone();
+            // Called if the server knows the key; if not, the next may do.
+            let sign: SignFn = Arc::new(move |data: &[u8]| {
+                if here.nobody_there() {
+                    return Err(crate::enclave::Error::Cancelled.into());
+                }
+                signer(data)
+            });
             let outcome =
                 s.auth_signed(user, public, sign).await.map_err(|e| match e
                     .downcast_ref::<crate::enclave::Error>()
@@ -847,6 +949,10 @@ async fn public_keys(
             continue;
         };
         if openward_fido::is_security_key(&key) {
+            // As one that is not plugged in: the next may do.
+            if ctx.nobody_there() {
+                continue;
+            }
             match security_key(s, hop, ctx, path, key, at).await? {
                 Ok(outcome) if !rejected(&outcome) => return Ok(outcome),
                 Ok(outcome) => last = outcome,
@@ -908,9 +1014,6 @@ async fn security_key(
     at: (usize, usize),
 ) -> Result<Result<Outcome, crate::events::SecurityKeyProblem>, Failure> {
     use crate::events::SecurityKeyProblem;
-    if ctx.nobody_there() {
-        return Err(Failure::Cancelled);
-    }
     let key = Arc::new(key);
     let mut pin: Option<zeroize::Zeroizing<String>> = None;
     for attempt in 0..3 {
@@ -941,7 +1044,7 @@ async fn security_key(
         );
         let problem = Arc::new(Mutex::new(None));
         let said = Arc::clone(&problem);
-        let sign: openward_ssh::client::SignFn = Arc::new(move |data: &[u8]| {
+        let sign: SignFn = Arc::new(move |data: &[u8]| {
             openward_fido::sign(
                 &*auth,
                 &signing_key,
@@ -1185,7 +1288,8 @@ async fn keyboard_interactive(
                                     .collect(),
                                 retry: attempt > 0,
                             };
-                            let Some((texts, remember)) = ctx.ask(prompt).await.texts() else {
+                            let answer = ctx.ask_for(s, hop, prompt).await?;
+                            let Some((texts, remember)) = answer.texts() else {
                                 return Err(Failure::Cancelled);
                             };
                             if let Some(binding) = binding {
@@ -1252,15 +1356,16 @@ async fn password(
         last = outcome;
     }
     for attempt in 0..3 {
-        let Some((texts, remember)) = ctx
-            .ask(Prompt::Password {
-                user: user.to_owned(),
-                host: hop.address.clone(),
-                retry: attempt > 0,
-            })
-            .await
-            .texts()
-        else {
+        // Hung up on after the last one: there is nothing to ask for.
+        if s.is_closed() {
+            break;
+        }
+        let prompt = Prompt::Password {
+            user: user.to_owned(),
+            host: hop.address.clone(),
+            retry: attempt > 0,
+        };
+        let Some((texts, remember)) = ctx.ask_for(s, hop, prompt).await?.texts() else {
             return Err(Failure::Cancelled);
         };
         let password = texts.first().map_or("", |p| p.as_str());

@@ -1350,6 +1350,11 @@ impl Session {
         self.attempts > 0 && self.is_closed()
     }
 
+    /// It hung up for another reason than what was tried.
+    pub fn forget_attempts(&mut self) {
+        self.attempts = 0;
+    }
+
     /// Runs a command, optionally with agent forwarding and environment.
     pub async fn exec_with(
         &self,

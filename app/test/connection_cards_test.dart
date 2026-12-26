@@ -254,6 +254,9 @@ void main() {
     await tester.pump();
     expect(pill, findsOneWidget);
     expect(card, findsNothing);
+    // The connection that was waiting goes on; no other starts.
+    expect(session.hurried, 1);
+    expect(key('reconnect.now'), findsNothing);
 
     // A question is never folded.
     await send(tester, event(SessionEventKind.prompt, prompt: _password(7)));
@@ -273,6 +276,17 @@ void main() {
     expect(card, findsOneWidget);
     expect(pill, findsNothing);
     await end(tester);
+  });
+
+  test('how long it was away, in a few words', () {
+    final l = lookupAppLocalizations(const Locale('es'));
+    expect(awayText(l, const Duration(seconds: 40)), '40 s');
+    expect(awayText(l, const Duration(seconds: 72)), '1 min 12 s');
+    // A night: the seconds are nothing.
+    expect(
+      awayText(l, const Duration(hours: 9, minutes: 5, seconds: 12)),
+      '9 h 5 min',
+    );
   });
 
   testWidgets('the pill is reached with the keyboard', (tester) async {
