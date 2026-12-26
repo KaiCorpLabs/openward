@@ -431,7 +431,15 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     };
     let remote = match Remote::open(stream).await {
         Ok(remote) => remote,
-        Err(e) => return (Some(Failure::Other(format!("starting SFTP: {e}"))), false),
+        Err(e) => {
+            // Cut in between: the next try may well get there.
+            let failure = if live.is_gone().await {
+                Failure::lost(label)
+            } else {
+                Failure::Other(format!("starting SFTP: {e}"))
+            };
+            return (Some(failure), false);
+        }
     };
     let keep: Arc<dyn Any + Send + Sync> = live.clone();
     let server = who_and_where(&live.connected);

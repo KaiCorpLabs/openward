@@ -232,8 +232,6 @@ class LockCore extends FakeOpenWard {
   @override
   List<TagCount> tags() => const [];
   @override
-  int reconnectAttempts() => 5;
-  @override
   HostDetail host({required String id}) {
     _gate();
     final h = hostList.firstWhere((h) => h.id == id);

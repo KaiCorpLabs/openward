@@ -7,7 +7,7 @@ use flutter_rust_bridge::frb;
 use openward_app::vault::proto::{
     Data, Group, Host, Protocol, Settings, Source, System, SystemSource,
 };
-use openward_app::{App, DEFAULT_SCROLLBACK, RECONNECT_ATTEMPTS};
+use openward_app::{App, DEFAULT_SCROLLBACK};
 use openward_import::ssh_config::Warning;
 
 use super::session::{PromptAnswer, SessionEvent, TerminalSession};
@@ -794,12 +794,6 @@ impl OpenWard {
                 .open_serial(&session.term, path, line.line(None), sink);
             Ok(())
         })
-    }
-
-    /// Tries after losing a connection, before giving up.
-    #[frb(sync)]
-    pub fn reconnect_attempts(&self) -> u32 {
-        RECONNECT_ATTEMPTS
     }
 
     /// Runs the user's shell on this machine in `session`. In Dart this

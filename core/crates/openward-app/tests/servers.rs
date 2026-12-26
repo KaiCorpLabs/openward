@@ -7,6 +7,7 @@ use std::future::Future;
 #[cfg(unix)]
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -396,6 +397,125 @@ fn a_lost_connection_comes_back() {
         ),
         "{reason:?}"
     );
+    term.text("echo back-$((6*7))\n");
+    wait_for(&term, "back-42");
+}
+
+/// A port that goes to a server's, to cut what goes through it at once.
+struct Relay {
+    port: u16,
+    through: Arc<Mutex<Vec<std::net::TcpStream>>>,
+}
+
+impl Relay {
+    fn to(port: u16) -> Self {
+        use std::net::{Shutdown, TcpListener, TcpStream};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let own = listener.local_addr().unwrap().port();
+        let through = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&through);
+        std::thread::spawn(move || {
+            while let Ok((near, _)) = listener.accept() {
+                let far = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                let (near2, far2) = (near.try_clone().unwrap(), far.try_clone().unwrap());
+                kept.lock()
+                    .unwrap()
+                    .extend([near.try_clone().unwrap(), far.try_clone().unwrap()]);
+                for (mut from, mut to) in [(near, far), (far2, near2)] {
+                    std::thread::spawn(move || {
+                        let _ = std::io::copy(&mut from, &mut to);
+                        let _ = to.shutdown(Shutdown::Both);
+                    });
+                }
+            }
+        });
+        Self { port: own, through }
+    }
+
+    fn cut(&self) {
+        for stream in self.through.lock().unwrap().drain(..) {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
+/// Records events, and cuts the connection as the shell is about to open,
+/// for as many times as it is told.
+struct CutsTheShell {
+    relay: Relay,
+    cuts: AtomicU32,
+    tx: Mutex<Sender<Event>>,
+}
+
+impl EventSink for CutsTheShell {
+    fn send(&self, event: Event) {
+        let opening = matches!(
+            event,
+            Event::Stage {
+                stage: Stage::OpeningShell,
+                ..
+            }
+        );
+        if opening && self.cuts.load(Ordering::SeqCst) > 0 {
+            self.cuts.fetch_sub(1, Ordering::SeqCst);
+            self.relay.cut();
+        }
+        let _ = self.tx.lock().unwrap().send(event);
+    }
+}
+
+/// A connection cut after the login and before the shell was lost as any
+/// other: it is tried again, once it has been up, and says so if not.
+#[test]
+fn a_cut_as_the_shell_opens_is_tried_again() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let (tx, rx) = channel();
+    let ui = Arc::new(CutsTheShell {
+        relay,
+        cuts: AtomicU32::new(1),
+        tx: Mutex::new(tx),
+    });
+    let term = f.app.terminal(80, 24, 1000);
+    let lost = |reason: &Failure| {
+        matches!(
+            reason,
+            Failure::Network {
+                cause: NetCause::Lost,
+                ..
+            }
+        )
+    };
+    f.app
+        .connect(&term, host, Arc::clone(&ui) as Arc<dyn EventSink>)
+        .unwrap();
+    let first = outcome(&rx).0.unwrap_err();
+    assert!(first.as_ref().is_some_and(lost), "{first:?}");
+
+    f.app
+        .connect(&term, host, Arc::clone(&ui) as Arc<dyn EventSink>)
+        .unwrap();
+    outcome(&rx).0.unwrap();
+    ui.cuts.store(2, Ordering::SeqCst);
+    ui.relay.cut();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut tries = Vec::new();
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(left).expect("no reconnection") {
+            Event::Reconnecting {
+                attempt, reason, ..
+            } => {
+                assert!(lost(&reason), "{reason:?}");
+                tries.push(attempt);
+            }
+            Event::Connected(_) => break,
+            Event::Closed { failure, .. } => panic!("gave up: {failure:?}"),
+            _ => {}
+        }
+    }
+    assert_eq!(tries, [1, 2, 3]);
     term.text("echo back-$((6*7))\n");
     wait_for(&term, "back-42");
 }

@@ -92,6 +92,16 @@ impl Live {
         self.lost.load(Ordering::Relaxed) || self.sessions.iter().any(Session::is_closed)
     }
 
+    /// Whether the server is gone, asked once something on it failed: a
+    /// connection can take a moment to know that it was cut.
+    pub async fn is_gone(&self) -> bool {
+        if self.is_closed() {
+            return true;
+        }
+        let answered = tokio::time::timeout(ANSWER, self.target().ping()).await;
+        !matches!(answered, Ok(true))
+    }
+
     /// Gives up on a server that stopped answering: its channels close,
     /// so the terminal and the SFTP browser on it reconnect, and the
     /// registry hands it to no one.
@@ -114,6 +124,9 @@ impl Live {
         self.reuse_profile == plan.reuse_profile()
     }
 }
+
+/// How long a server that is there may take to say so.
+const ANSWER: Duration = Duration::from_secs(5);
 
 /// How long saying goodbye to a server may take.
 const DISCONNECT: Duration = Duration::from_secs(2);

@@ -868,7 +868,6 @@ Host db
       top.origins.firstWhere((o) => o.field == 'port').origin,
       OriginKind.default_,
     );
-    expect(app.reconnectAttempts(), 8);
   });
 
   test('a local shell', () async {
