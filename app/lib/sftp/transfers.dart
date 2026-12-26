@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/providers.dart';
 import '../src/rust/api/app.dart';
 import '../src/rust/api/sftp.dart';
+import '../terminal/visible_text.dart' show visibleName;
 
 extension TransferViewX on TransferView {
   /// Running or waiting its turn.
@@ -15,6 +16,10 @@ extension TransferViewX on TransferView {
   /// Done or cancelled: nothing more will happen to it.
   bool get finished =>
       state == TransferState.done || state == TransferState.cancelled;
+
+  /// Its name to read, with what it would hide written out. Going up too:
+  /// a file here may have come down from a server.
+  String get shownName => visibleName(name);
 }
 
 /// The app's transfer queue, asked for a few times a second while anything

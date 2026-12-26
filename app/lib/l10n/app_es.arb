@@ -490,10 +490,28 @@
   },
   "commandPalette": "Paleta de comandos",
   "conflictChoose": ". Elige qué hacer con cada uno:",
+  "conflictCopy": "{count, plural, other{Copiar {count}}}",
+  "@conflictCopy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "conflictFile": "Fichero",
   "conflictFolder": "carpeta",
   "conflictIn": "En ",
+  "conflictLink": "enlace",
   "conflictMerge": "las dos carpetas se juntan",
+  "conflictMixed": "una carpeta y un fichero no se reemplazan",
+  "conflictReplace": "{count, plural, other{Reemplazar {count}}}",
+  "@conflictReplace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "conflictRest": "{count, plural, =1{. El otro se copia ya. Elige qué hacer con cada uno:} other{. Los otros {count} se copian ya. Elige qué hacer con cada uno:}}",
   "@conflictRest": {
     "placeholders": {
@@ -503,6 +521,36 @@
     }
   },
   "conflictSame": "igual tamaño y fecha",
+  "conflictSkip": "{count, plural, =1{Saltar, no copiarlo} other{Saltar los {count}}}",
+  "@conflictSkip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "conflictSkipped": "{count, plural, =1{1 sin copiar: ya estaba en {where}.} other{{count} sin copiar: ya estaban en {where}.}}",
+  "@conflictSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "conflictAndSkip": "{action} y saltar {count}",
+  "@conflictAndSkip": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "conflictTheirs": "En {where}",
   "@conflictTheirs": {
     "placeholders": {
@@ -535,6 +583,14 @@
   },
   "conflictTitleOne": "Ya existe en {where}",
   "@conflictTitleOne": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "conflictUnasked": "No se ha copiado nada: en {where} ya hay algo con el mismo nombre.",
+  "@conflictUnasked": {
     "placeholders": {
       "where": {
         "type": "String"
@@ -592,7 +648,6 @@
       }
     }
   },
-  "continueAction": "Seguir",
   "continueLabel": "Continuar",
   "contrastFails": "Contraste del texto {ratio}:1. No llega a AA (4,5:1).",
   "@contrastFails": {
@@ -632,7 +687,14 @@
   },
   "copyOnSelect": "Copiar al seleccionar",
   "copyOnSelectHelp": "Lo que seleccionas con el ratón va al portapapeles, sin pulsar copiar.",
-  "copyPath": "Copiar la ruta",
+  "copyPaths": "{count, plural, =1{Copiar la ruta} other{Copiar las {count} rutas}}",
+  "@copyPaths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "copyPublicKey": "Copiar la clave pública",
   "copyReport": "Copiar el informe",
   "create": "Crear",
@@ -943,11 +1005,21 @@
       }
     }
   },
+  "editCancelled": "La copia se canceló.",
   "editEllipsis": "Editar…",
   "editGroup": "Editar grupo…",
   "editGroupTitle": "Editar grupo",
   "editHostTitle": "Editar host",
   "editIdentity": "Editar identidad",
+  "editNoApp": "Este equipo no ha podido abrirlo con ninguna app. Prueba «Abrir con…».",
+  "editNoProgram": "«{program}» no ha arrancado: puede que no esté instalado o que se llame de otra forma.",
+  "@editNoProgram": {
+    "placeholders": {
+      "program": {
+        "type": "String"
+      }
+    }
+  },
   "editSnippet": "Editar snippet",
   "editTheIdentity": "Editar la identidad",
   "editTunnel": "Editar túnel",
@@ -1469,6 +1541,8 @@
       }
     }
   },
+  "goToPath": "Ir a una ruta",
+  "goToPathEllipsis": "Ir a una ruta…",
   "group": "Grupo",
   "groupInsideItself": "Un grupo no puede estar dentro de sí mismo.",
   "groupNamed": "Grupo {name}",
@@ -3034,6 +3108,17 @@
   "openOnConnectNote": "Desde un terminal o un SFTP. Si el puerto está ocupado, la conexión sigue y el túnel avisa.",
   "openOtherHere": "Abrir otra cosa aquí…",
   "openRemote": "Abrir",
+  "openRemoteFailed": "{name}: no se ha podido abrir. {reason}",
+  "@openRemoteFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "openRemoteFollowing": "{name} abierto aquí: se sube al servidor cada vez que lo guardes.",
   "@openRemoteFollowing": {
     "placeholders": {
@@ -3079,8 +3164,8 @@
       }
     }
   },
-  "openWithHelp": "Un comando, como code, gedit o kate; se le pasa el archivo al final.",
-  "openWithHelpMac": "El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl).",
+  "openWithHelp": "Un comando, como code, gedit o kate; se le pasa el archivo al final. Si la ruta lleva espacios, ponla entre comillas.",
+  "openWithHelpMac": "El nombre de una app (TextEdit, Visual Studio Code) o un comando (/usr/local/bin/subl). Si la ruta de un comando lleva espacios, ponla entre comillas.",
   "openWithProgram": "Programa",
   "openWithTitle": "Abrir «{name}» con",
   "@openWithTitle": {
@@ -4032,13 +4117,16 @@
   "shiftPrefix": "Mayús+",
   "shortcutAll": "todos los atajos",
   "shortcutConnectTyped": "Conectar a lo escrito, en el inicio",
+  "shortcutCopyAcross": "Copiar la selección al otro lado",
   "shortcutFindNewer": "Coincidencia siguiente, más abajo",
   "shortcutFindOlder": "Coincidencia anterior, más arriba",
   "shortcutGoToPane": "Ir al panel en esa dirección",
   "shortcutGoToTab": "Ir a la pestaña 1 a 8",
+  "shortcutHidden": "Mostrar u ocultar los ocultos",
   "shortcutHosts": "Todos los hosts, en su página",
   "shortcutLastTab": "Ir a la última pestaña",
   "shortcutLocal": "Abre un terminal local",
+  "shortcutMenu": "Abrir el menú",
   "shortcutNewHost": "Guarda un host nuevo",
   "shortcutNextTab": "Pestaña siguiente",
   "shortcutPalette": "Buscar en todo: hosts, pestañas y acciones",
@@ -4049,6 +4137,7 @@
   "shortcutProfileMac": "Mac",
   "shortcutProfilePc": "PC",
   "shortcutProfileSystem": "Este equipo",
+  "shortcutRegions": "Ir a la cabecera, el pie y la cola",
   "shortcutSearch": "Busca entre tus hosts",
   "shortcutSettings": "Abre los ajustes",
   "shortcutSidebar": "barra lateral",
@@ -4162,6 +4251,9 @@
       }
     }
   },
+  "sortByModified": "Ordenar por fecha",
+  "sortByName": "Ordenar por nombre",
+  "sortBySize": "Ordenar por tamaño",
   "splitDown": "Dividir abajo",
   "splitRight": "Dividir a la derecha",
   "splitWith": "Dividir con {name}",

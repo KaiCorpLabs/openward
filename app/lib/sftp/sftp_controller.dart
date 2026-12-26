@@ -13,6 +13,10 @@ export 'files.dart';
 /// is not copied. `null` cancels the whole copy.
 typedef ConflictAnswer = Map<String, ConflictChoice>?;
 
+/// The answer about a source that exists there, `choice`, copies nothing.
+bool leavesOut(ConflictChoice? choice) =>
+    choice == null || choice == ConflictChoice.skip;
+
 /// One SFTP tab: the connection, this machine's side and the server's.
 class SftpController extends ConnectionController {
   SftpController({
@@ -115,7 +119,8 @@ class SftpController extends ConnectionController {
     var queued = 0;
     for (final s in sources) {
       final choice = choices[s];
-      if (asked.contains(s) && choice == null) continue;
+      // Nor a job that would say «done» having copied nothing.
+      if (asked.contains(s) && leavesOut(choice)) continue;
       final id = app.transfer(
         browser: browser,
         direction: direction,
@@ -135,7 +140,7 @@ class SftpController extends ConnectionController {
   /// copied so far. A stopped one is still followed: it may go on.
   void _onQueue() {
     if (_mine.isEmpty) return;
-    final refresh = <Side>{};
+    final changed = <(Side, String)>{};
     for (final j in queue.jobs) {
       final mine = _mine[j.id];
       if (mine == null) continue;
@@ -149,11 +154,10 @@ class SftpController extends ConnectionController {
         // Stopped before, and shown then.
         continue;
       }
-      final (side, dir) = mine;
-      if (pane(side).path == dir) refresh.add(side);
+      changed.add(mine);
     }
-    for (final side in refresh) {
-      unawaited(pane(side).refresh());
+    for (final (side, dir) in changed) {
+      unawaited(pane(side).refreshAt(dir));
     }
   }
 

@@ -10,12 +10,14 @@ import '../core/errors.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/sftp.dart';
 import '../terminal/visible_text.dart' show visibleName;
+import '../ui/announcer.dart';
 import '../ui/confirm.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'files.dart';
 import 'format.dart';
 import 'remote_edit.dart' show RemoteEdit;
+import 'unsaved_edits.dart' show editStatus;
 
 /// Asks what to do with each source whose name `dest` already has. `where`
 /// names the other side (a host, or this computer). A source left out of
@@ -38,16 +40,45 @@ Future<Map<String, ConflictChoice>?> askConflicts(
   );
 }
 
+/// A folder where there is a file, or a file where there is a folder. The
+/// core does not put one in the other's place: it is left out, or goes next
+/// to it.
+bool _mixed(ConflictView c) =>
+    c.ours.isDir != c.theirs.isDir && !(c.ours.isDir && _blind(c.theirs));
+
+/// A link in this computer: where it leads is not said, and if that is a
+/// folder, another one can go into it.
+bool _blind(FileEntry e) => e.kind == FileKind.link && !e.linkDir;
+
+/// What can be done with a row. Only a folder has files newer and older.
+List<ConflictChoice> _choicesOf(ConflictView c) => [
+  if (!_mixed(c)) ConflictChoice.replace,
+  ConflictChoice.skip,
+  if (!_mixed(c) && c.ours.isDir) ConflictChoice.newer,
+  ConflictChoice.keepBoth,
+];
+
 /// What a row suggests: replace what is older, leave the rest; two folders
 /// merge, replacing only older files.
 ConflictChoice suggestedChoice(ConflictView c) {
   if (c.ours.isDir && c.theirs.isDir) return ConflictChoice.newer;
-  if (c.ours.isDir != c.theirs.isDir) return ConflictChoice.skip;
+  if (c.ours.isDir || c.theirs.isDir) return ConflictChoice.skip;
   final ours = c.ours.modified, theirs = c.theirs.modified;
   if (ours != null && theirs != null && ours > theirs) {
     return ConflictChoice.replace;
   }
   return ConflictChoice.skip;
+}
+
+/// What the question's button will do with these choices: how many it
+/// copies, and how many it leaves, which may be all.
+String conflictAction(AppLocalizations l, Iterable<ConflictChoice> choices) {
+  final skip = choices.where((c) => c == ConflictChoice.skip).length;
+  final go = choices.length - skip;
+  if (go == 0) return l.conflictSkip(skip);
+  final replaced = choices.where((c) => c == ConflictChoice.replace).length;
+  final action = replaced == go ? l.conflictReplace(go) : l.conflictCopy(go);
+  return skip == 0 ? action : l.conflictAndSkip(action, skip);
 }
 
 class _ConflictDialog extends StatefulWidget {
@@ -72,13 +103,20 @@ class _ConflictDialogState extends State<_ConflictDialog> {
     for (final c in widget.conflicts) c.source: suggestedChoice(c),
   };
 
+  /// The same for all; a row that does not have it goes by its dates, or is
+  /// left out.
   void _all(ConflictChoice choice) => setState(() {
     for (final c in widget.conflicts) {
-      _choices[c.source] = choice == ConflictChoice.newer
-          ? (c.ours.isDir ? ConflictChoice.newer : suggestedChoice(c))
-          : choice;
+      _choices[c.source] = _choicesOf(c).contains(choice)
+          ? choice
+          : suggestedChoice(c);
     }
   });
+
+  /// What there is for all: with none to replace, only what is left.
+  Iterable<ConflictChoice> get _forAll => widget.conflicts.every(_mixed)
+      ? _choicesOf(widget.conflicts.first)
+      : ConflictChoice.values;
 
   String _label(AppLocalizations l, ConflictChoice c) => switch (c) {
     ConflictChoice.replace => l.choiceReplace,
@@ -96,9 +134,13 @@ class _ConflictDialogState extends State<_ConflictDialog> {
     final small = TextStyle(fontSize: OwText.small, color: c.textMuted);
     String side(FileEntry e) => e.isDir
         ? l.conflictFolder
-        : '${formatSize(l, e.size)} · ${formatDate(l, e.modified)}';
+        : '${_blind(e) ? l.conflictLink : formatSize(l, e.size)}'
+              ' · ${formatDate(l, e.modified)}';
     (String, Color) verdict(ConflictView v) {
-      if (v.ours.isDir && v.theirs.isDir) return (l.conflictMerge, c.textMuted);
+      if (_mixed(v)) return (l.conflictMixed, c.textMuted);
+      if (v.ours.isDir) {
+        return (v.theirs.isDir ? l.conflictMerge : '', c.textMuted);
+      }
       final ours = v.ours.modified, theirs = v.theirs.modified;
       if (ours == null || theirs == null) return ('', c.textMuted);
       if (ours > theirs) return (l.conflictYoursNewer, c.accentText);
@@ -138,7 +180,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                 children: [
                   TextSpan(text: l.conflictIn),
                   TextSpan(
-                    text: widget.dest,
+                    text: visibleName(widget.dest),
                     style: monoStyle(context, color: c.text),
                   ),
                   TextSpan(
@@ -207,7 +249,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                               const SizedBox(width: 8),
                               Flexible(
                                 child: Text(
-                                  v.ours.name,
+                                  v.ours.shownName,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w500,
@@ -259,20 +301,18 @@ class _ConflictDialogState extends State<_ConflictDialog> {
                               ),
                             ),
                             items: [
-                              for (final choice in ConflictChoice.values)
-                                if (choice != ConflictChoice.newer ||
-                                    v.ours.isDir)
-                                  DropdownMenuItem(
-                                    value: choice,
-                                    child: Text(
-                                      _label(l, choice),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: OwText.body,
-                                      ),
+                              for (final choice in _choicesOf(v))
+                                DropdownMenuItem(
+                                  value: choice,
+                                  child: Text(
+                                    _label(l, choice),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: OwText.body,
                                     ),
                                   ),
+                                ),
                             ],
                             onChanged: (choice) =>
                                 setState(() => _choices[v.source] = choice!),
@@ -290,7 +330,7 @@ class _ConflictDialogState extends State<_ConflictDialog> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(l.forAll, style: small),
-                for (final choice in ConflictChoice.values)
+                for (final choice in _forAll)
                   OutlinedButton(
                     onPressed: () => _all(choice),
                     style: OutlinedButton.styleFrom(
@@ -315,14 +355,17 @@ class _ConflictDialogState extends State<_ConflictDialog> {
         ),
       ),
       actions: [
-        OutlinedButton(
-          // Only these are left out; the rest are copied.
-          onPressed: () => Navigator.pop(context, <String, ConflictChoice>{}),
-          child: Text(l.cancelThese(widget.conflicts.length)),
-        ),
+        // With all of them skipped the other one does this already.
+        if (_choices.values.any((c) => c != ConflictChoice.skip))
+          OutlinedButton(
+            // Only these are left out; the rest are copied.
+            onPressed: () => Navigator.pop(context, <String, ConflictChoice>{}),
+            child: Text(l.cancelThese(widget.conflicts.length)),
+          ),
         FilledButton(
+          key: const ValueKey('conflict.go'),
           onPressed: () => Navigator.pop(context, _choices),
-          child: Text(l.continueAction),
+          child: Text(conflictAction(l, _choices.values)),
         ),
       ],
     );
@@ -494,7 +537,11 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                 ),
                 if (name != null) ...[
                   const TextSpan(text: '  '),
-                  TextSpan(text: name, style: monoStyle(context, size: 12)),
+                  // The server says whose it is, too.
+                  TextSpan(
+                    text: visibleName(name),
+                    style: monoStyle(context, size: 12),
+                  ),
                 ],
               ],
             ),
@@ -517,7 +564,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
         color: c.textMuted,
       ),
       scrollable: true,
-      title: Text(l.permissionsOf(e.name)),
+      title: Text(l.permissionsOf(e.shownName)),
       content: SizedBox(
         width: 480,
         child: Column(
@@ -770,7 +817,7 @@ Future<bool> confirmDelete(
     context,
     icon: Icons.delete_outline,
     title: entries.length == 1
-        ? l.deleteOne(entries.first.name)
+        ? l.deleteOne(entries.first.shownName)
         : l.deleteMany(entries.length),
     body: host == null ? l.deleteLocalBody : l.deleteRemoteBody(host),
     action: l.delete,
@@ -792,6 +839,14 @@ Future<bool> askChangedThere(RemoteEdit e) async {
     action: l.remoteChangedUpload,
     danger: true,
   );
+}
+
+/// Says to screen readers that a save did not go up, and why: whoever
+/// saved is in another program, or has another tab in front.
+void sayUploadFailed(RemoteEdit e) {
+  final context = appNavigator.currentContext;
+  if (context == null || !context.mounted) return;
+  announce(context, editStatus(context.l10n, e));
 }
 
 /// A file error in words.
