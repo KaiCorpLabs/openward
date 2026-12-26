@@ -287,7 +287,8 @@ impl RemoteInput {
     }
 }
 
-type RemoteCloser = Box<dyn FnOnce() -> Option<JoinHandle<()>> + Send>;
+/// Its task says whether the session is known to have ended.
+type RemoteCloser = Box<dyn FnOnce() -> Option<JoinHandle<bool>> + Send>;
 
 pub struct Terminal {
     pub(crate) local_attachment: Mutex<crate::local_sessions::LocalAttachment>,
@@ -678,7 +679,7 @@ impl Terminal {
     /// What closing the terminal on purpose also does (replacing the last).
     pub(crate) fn set_closer(
         &self,
-        closer: impl FnOnce() -> Option<JoinHandle<()>> + Send + 'static,
+        closer: impl FnOnce() -> Option<JoinHandle<bool>> + Send + 'static,
     ) {
         *lock(&self.closer) = Some(Box::new(closer));
     }
@@ -705,7 +706,7 @@ impl Terminal {
         drop(self.start_close());
     }
 
-    fn start_close(&self) -> Option<JoinHandle<()>> {
+    fn start_close(&self) -> Option<JoinHandle<bool>> {
         let cleanup = lock(&self.closer).take().and_then(|close| close());
         self.detach_on_exit();
         cleanup
@@ -713,9 +714,12 @@ impl Terminal {
 
     /// An explicit pane close can be followed immediately by quitting the
     /// app. Let callers wait for the bounded tmux cleanup before doing so.
-    pub async fn end_persistent_ssh(&self) {
-        if let Some(cleanup) = self.start_close() {
-            let _ = cleanup.await;
+    /// Whether the session is known to be gone: false without a connection,
+    /// and [`crate::App::end_ssh_sessions`] can end it over the next one.
+    pub async fn end_persistent_ssh(&self) -> bool {
+        match self.start_close() {
+            Some(cleanup) => cleanup.await.unwrap_or(false),
+            None => false,
         }
     }
 

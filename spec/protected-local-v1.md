@@ -126,6 +126,19 @@ Filenames, sizes, timestamps, public SQLite IDs and non-sensitive settings remai
 observable. JSON documents are authenticated before parsing, never treated as
 legacy after an authentication failure.
 
+`ssh_sessions` is one object, from the name of a tmux session (`ow-` and 32
+hexadecimal digits) to what is to be done with it on this device:
+
+- `"<host id>"`: it is of an open tab, and opens again with the app.
+- `{"end": "<host id>"}`: its tab was closed, and the server has not said that
+  the session ended (there was no connection). It never opens a tab; it is ended
+  over the next connection to that host, and its entry removed once the server
+  says that it ended or that it is not there. The entry goes too with its host.
+
+Any other value is passed over. Up to 0.4.0-beta.7 only the first kind was
+known: those versions pass over the second, and drop it when they next write the
+document, which leaves the session on the server as they always did.
+
 ## OWLF1 streaming recordings
 
 Cast/text gzip bytes are streamed into `OWLF || 01 || random_stream_id16`.

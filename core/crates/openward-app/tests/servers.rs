@@ -17,11 +17,12 @@ use openward_app::events::{
     CertProblem, ChangedKey, Connected, Health, KeySource, MoshFallback, NetCause, Persistence,
     PreviousKey, SecurityKeyProblem, Stage, Trust,
 };
+use openward_app::vault::Error as VaultError;
 use openward_app::vault::proto::{
     Agent, Data, Group, Host, HostKeyPolicy, Identity, ItemId, Jump, Route, Settings, System,
     SystemSource, UseIdentity,
 };
-use openward_app::{Answer, App, Event, EventSink, Failure, Local, Prompt, Terminal};
+use openward_app::{Answer, App, Event, EventSink, Failure, Local, PlanError, Prompt, Terminal};
 #[cfg(unix)]
 use openward_ssh::russh::keys::{Algorithm, PrivateKey, agent};
 use zeroize::Zeroizing;
@@ -33,6 +34,8 @@ const FREEZE: u16 = 22101;
 // read the baseline keys; concurrent installers must not restore over a peer's
 // new key (or rename the same .restore file).
 static AUTHORIZED_KEYS_INSTALLER: Mutex<()> = Mutex::new(());
+// The bastion's tmux sessions are counted: one test at a time makes them.
+static BASTION_TMUX: Mutex<()> = Mutex::new(());
 
 fn fixtures() -> Option<PathBuf> {
     let dir = std::env::var_os("S2_FIXTURES")
@@ -161,6 +164,25 @@ impl Fixture {
         reply: impl Fn(&Prompt) -> Answer + Send + Sync + 'static,
     ) -> Receiver<Event> {
         self.connect_with(term, host, reply, false)
+    }
+
+    /// A new terminal on the tmux session `name`, as the app does when it
+    /// opens again.
+    fn resume(
+        &self,
+        host: ItemId,
+        name: &str,
+    ) -> Result<(Arc<Terminal>, Receiver<Event>), PlanError> {
+        let (tx, rx) = channel();
+        let ui = Arc::new(Ui {
+            app: OnceLock::new(),
+            tx: Mutex::new(tx),
+            reply: Box::new(|_| Answer::Cancel),
+        });
+        let _ = ui.app.set(Arc::downgrade(&self.app));
+        let term = self.app.terminal(80, 24, 1000);
+        self.app.resume_ssh(&term, host, name, ui)?;
+        Ok((term, rx))
     }
 
     fn connect_with(
@@ -802,18 +824,169 @@ fn a_persistent_session_without_tmux_is_an_ordinary_shell() {
     wait_for(&term, "plain-42");
 }
 
+fn bastion_has_tmux() -> bool {
+    std::process::Command::new(runtime())
+        .args(["exec", "bastion", "sh", "-c", "command -v tmux"])
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+/// Whether the tmux session `name` is there, asked past the app.
+fn in_bastion(name: &str) -> bool {
+    std::process::Command::new(runtime())
+        .args(["exec", "-u", "demo", "bastion", "tmux", "has-session"])
+        .args(["-t", &format!("={name}")])
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+/// Waits for a persistent shell to answer: its tmux session, and whether
+/// it was there.
+fn tmux_shell(term: &Terminal, rx: &Receiver<Event>) -> (String, Persistence) {
+    let mut found = None;
+    loop {
+        match rx
+            .recv_timeout(Duration::from_secs(60))
+            .expect("no outcome")
+        {
+            Event::Persistent { session, state } => found = Some((session, state)),
+            Event::Connected(_) => break,
+            Event::Closed { failure, .. } => panic!("{failure:?}"),
+            _ => {}
+        }
+    }
+    // tmux is up once its shell answers.
+    term.text("echo up-$((6*7))\n");
+    wait_for(term, "up-42");
+    found.expect("not a persistent session")
+}
+
+/// Closing a persistent terminal that is connected ends its session, and
+/// says so.
+#[test]
+fn closing_a_persistent_session_says_that_it_ended() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let host = bastion_host(&f, Some(true));
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (name, state) = tmux_shell(&term, &rx);
+    assert_eq!(state, Persistence::New);
+    assert!(in_bastion(&name));
+    assert!(block_on(term.end_persistent_ssh()));
+    assert!(!in_bastion(&name));
+}
+
+/// Closed while it was cut, the session stays on the server and nobody says
+/// otherwise; the next connection to the host ends it, and only it.
+#[test]
+fn a_session_left_by_a_cut_ends_over_the_next_connection() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "relayed", relay.port, Some(true));
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (left, _) = tmux_shell(&term, &rx);
+    relay.cut();
+    while !matches!(
+        rx.recv_timeout(Duration::from_secs(30))
+            .expect("the cut went unnoticed"),
+        Event::Reconnecting { .. }
+    ) {}
+    assert!(!block_on(term.end_persistent_ssh()));
+    assert!(in_bastion(&left));
+    let end = |name: &str| block_on(f.app.end_ssh_sessions(host, vec![name.to_owned()])).unwrap();
+    // It opens no connection of its own.
+    assert!(end(&left).is_empty());
+    assert!(in_bastion(&left));
+
+    let (next, rx) = f.connect(host, |_| Answer::Cancel);
+    let (open, state) = tmux_shell(&next, &rx);
+    assert_eq!(state, Persistence::New);
+    assert_ne!(open, left);
+    assert_eq!(end(&left), [left.clone()]);
+    assert!(!in_bastion(&left));
+    assert!(in_bastion(&open));
+    // One that is not there any more is known to have ended, too.
+    assert_eq!(end(&left), [left.clone()]);
+    assert!(block_on(next.end_persistent_ssh()));
+}
+
+/// A saved session is found as it was by a terminal of the next run; one
+/// that ended meanwhile closes the terminal instead of opening another.
+#[test]
+fn a_saved_session_is_resumed_only_while_it_exists() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let host = bastion_host(&f, Some(true));
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (name, _) = tmux_shell(&term, &rx);
+    term.text("MARK=kept-$((6*7)); echo set-$MARK\n");
+    wait_for(&term, "set-kept-42");
+    // As quitting the app does.
+    term.detach_on_exit();
+    drop(term);
+
+    let (term, rx) = f.resume(host, &name).unwrap();
+    assert_eq!(tmux_shell(&term, &rx), (name.clone(), Persistence::Resumed));
+    term.text("echo again-$MARK\n");
+    wait_for(&term, "again-kept-42");
+    assert!(block_on(term.end_persistent_ssh()));
+
+    let (_term, rx) = f.resume(host, &name).unwrap();
+    assert_eq!(closed(&rx), (Some(0), None));
+    assert!(!in_bastion(&name));
+}
+
+/// The name of a saved session goes in a shell command: only ours do. No S2
+/// needed, nor for a host that keeps no sessions any more.
+#[test]
+fn a_saved_session_with_another_name_is_refused() {
+    let f = Fixture::new(PathBuf::new());
+    let host = demo_host(&f, "keeps", 1, Some(true));
+    let good = format!("ow-{}", "0123456789abcdef".repeat(2));
+    for bad in ["", "main", "ow-1", format!("{good}'; reboot; '").as_str()] {
+        assert!(
+            matches!(
+                f.resume(host, bad),
+                Err(PlanError::Vault(VaultError::Invalid(_)))
+            ),
+            "{bad:?}"
+        );
+        // Not even with a good one beside it.
+        let names = vec![good.clone(), bad.to_owned()];
+        assert!(
+            matches!(
+                block_on(f.app.end_ssh_sessions(host, names)),
+                Err(PlanError::Vault(VaultError::Invalid(_)))
+            ),
+            "{bad:?}"
+        );
+    }
+    let host = demo_host(&f, "keeps none", 1, Some(false));
+    let (_term, rx) = f.resume(host, &good).unwrap();
+    assert_eq!(closed(&rx), (Some(0), None));
+}
+
 /// With tmux, a persistent session is found as it was after a cut and
 /// after reconnecting by hand, and ends with the terminal.
 #[test]
 fn a_persistent_session_comes_back_as_it_was() {
     let f = Fixture::new(servers!());
-    let has_tmux = std::process::Command::new(runtime())
-        .args(["exec", "bastion", "sh", "-c", "command -v tmux"])
-        .output()
-        .unwrap()
-        .status
-        .success();
-    if !has_tmux {
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
         return eprintln!("skipped: no tmux in bastion");
     }
     let persistence = |rx: &Receiver<Event>| {

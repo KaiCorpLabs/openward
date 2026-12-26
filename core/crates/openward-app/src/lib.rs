@@ -37,6 +37,7 @@ mod local_sessions;
 mod mosh;
 mod private_file;
 mod system;
+mod tmux;
 mod way_out;
 
 use std::path::{Path, PathBuf};
@@ -244,13 +245,7 @@ impl App {
         name: &str,
         sink: Arc<dyn EventSink>,
     ) -> Result<(), PlanError> {
-        // The name is read from disk and will be used in a remote shell command.
-        if !name
-            .strip_prefix("ow-")
-            .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))
-        {
-            return Err(vault::Error::Invalid("invalid saved tmux session").into());
-        }
+        tmux::check_name(name)?;
         self.connect_to(terminal, Target::Host(host), sink, false, Some(name))
     }
 
@@ -1526,12 +1521,11 @@ async fn shell(
         let name = tmux.to_owned();
         t.set_closer(move || {
             let live = weak.upgrade()?;
-            Some(live.runtime().clone().spawn(async move {
-                let kill = format!("sh -c 'tmux kill-session -t ={name}'");
-                let _ =
-                    tokio::time::timeout(Duration::from_secs(3), live.target().exec_short(&kill))
-                        .await;
-            }))
+            Some(
+                live.runtime()
+                    .clone()
+                    .spawn(async move { tmux::end_session(live.target(), &name).await }),
+            )
         });
     }
     // Input goes to the shell before anyone hears it is connected.

@@ -721,6 +721,25 @@ impl OpenWard {
         })
     }
 
+    /// Ends on a saved host the tmux sessions `names`, left there by
+    /// terminals closed without a connection, over the one that is up, if
+    /// one is: it opens none and asks nothing. Returns those known to be
+    /// gone.
+    pub async fn end_ssh_sessions(
+        &self,
+        host_id: String,
+        names: Vec<String>,
+    ) -> Result<Vec<String>, VaultError> {
+        let gate = self.app.security().gate();
+        super::security::async_access(&gate, async {
+            Ok(self
+                .app
+                .end_ssh_sessions(super::vault::id(&host_id)?, names)
+                .await?)
+        })
+        .await?
+    }
+
     /// As [`OpenWard::connect`], over the connection to the host that is
     /// up already, if one is: no logging in again.
     pub fn connect_reusing(

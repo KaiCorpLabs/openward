@@ -64,6 +64,12 @@ class FakeSession extends Fake implements TerminalSession {
   @override
   void detachOnExit() {}
 
+  /// Whether the server says that the tmux session ended: not without a
+  /// connection.
+  bool endsPersistent = true;
+  @override
+  Future<bool> endPersistentSsh() async => endsPersistent;
+
   @override
   void dispose() {
     _disposed = true;
@@ -254,6 +260,21 @@ class FakeOpenWard extends Fake implements OpenWard {
     required String tmux,
   }) => _events(session, 'resume $hostId $tmux');
 
+  /// The tmux sessions that the server says are gone, of those asked for;
+  /// null for all.
+  Set<String>? endable;
+  @override
+  Future<List<String>> endSshSessions({
+    required String hostId,
+    required List<String> names,
+  }) async {
+    calls.add('end $hostId ${names.join(' ')}');
+    return [
+      for (final name in names)
+        if (endable?.contains(name) ?? true) name,
+    ];
+  }
+
   @override
   Stream<SessionEvent> connectReusing({
     required TerminalSession session,
@@ -367,6 +388,7 @@ SessionEvent event(
   ConnectedView? connected,
   ReconnectingView? reconnecting,
   HealthView? health,
+  PersistentView? persistent,
   ClosedView? closed,
   List<String> unknownSystems = const [],
 }) => SessionEvent(
@@ -378,6 +400,7 @@ SessionEvent event(
   reconnecting: reconnecting,
   health: health,
   hopRttMs: const [],
+  persistent: persistent,
   closed: closed,
   unknownSystems: unknownSystems,
 );

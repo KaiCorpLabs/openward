@@ -141,6 +141,10 @@ final class _ClosedSplit extends _Closed {
   final double ratio;
 }
 
+/// A tmux session kept on a saved host: of a tab to open again, or, with
+/// `ending`, of one closed without a connection to end it over.
+typedef _SavedSsh = ({String host, bool ending});
+
 /// How many closed tabs can be opened again.
 const _reopenable = 20;
 
@@ -311,20 +315,27 @@ class TabsNotifier extends Notifier<TabsState> {
 
   // Only session names and saved host IDs go in this device's vault-protected
   // document. Keep pending changes if the vault locks while SSH is closing.
-  final Map<String, String?> _tmuxChanges = {};
+  // Null forgets one.
+  final Map<String, _SavedSsh?> _tmuxChanges = {};
   bool _restoredSsh = false;
 
-  Map<String, String> _readTmux(LocalDocuments store) {
+  // One to end is not a String, for the versions that only know those of
+  // open tabs: they pass over it (spec/protected-local-v1.md).
+  Map<String, _SavedSsh> _readTmux(LocalDocuments store) {
     final data = store.read(LocalDocument.sshSessions);
     if (data is! Map) return {};
     return {
       for (final MapEntry(:key, :value) in data.entries)
-        if (key is String && value is String) key: value,
+        if (key is String)
+          if (value is String)
+            key: (host: value, ending: false)
+          else if (value case {'end': final String host})
+            key: (host: host, ending: true),
     };
   }
 
-  void _saveTmux(String name, String? hostId) {
-    _tmuxChanges[name] = hostId;
+  void _saveTmux(String name, _SavedSsh? saved) {
+    _tmuxChanges[name] = saved;
     _flushTmux();
   }
 
@@ -334,18 +345,20 @@ class TabsNotifier extends Notifier<TabsState> {
     if (!store.visible) return;
     try {
       final saved = _readTmux(store);
-      for (final entry in _tmuxChanges.entries) {
-        final hostId = entry.value;
-        if (hostId == null) {
-          saved.remove(entry.key);
+      for (final MapEntry(:key, :value) in _tmuxChanges.entries) {
+        if (value == null) {
+          saved.remove(key);
         } else {
-          saved[entry.key] = hostId;
+          saved[key] = value;
         }
       }
       if (saved.isEmpty) {
         store.erase(LocalDocument.sshSessions);
       } else {
-        store.write(LocalDocument.sshSessions, saved);
+        store.write(LocalDocument.sshSessions, {
+          for (final MapEntry(:key, :value) in saved.entries)
+            key: value.ending ? {'end': value.host} : value.host,
+        });
       }
       _tmuxChanges.clear();
     } catch (e, stack) {
@@ -365,6 +378,7 @@ class TabsNotifier extends Notifier<TabsState> {
 
   void _trackTmux(TerminalController c) {
     if (!_live.contains(c)) return;
+    if (c.phase == Phase.connected) unawaited(_endLeft(c.hostId!));
     final p = c.persistent;
     if (c.phase == Phase.connected &&
         c.savedTmux == null &&
@@ -378,7 +392,7 @@ class TabsNotifier extends Notifier<TabsState> {
         return;
       }
       c.savedTmux = p.session;
-      _saveTmux(p.session, c.hostId);
+      _saveTmux(p.session, (host: c.hostId!, ending: false));
     } else if (c.phase == Phase.closed &&
         c.closed != null &&
         c.closed!.failure == null &&
@@ -387,6 +401,60 @@ class TabsNotifier extends Notifier<TabsState> {
       // and authentication failures keep the bookmark for the next attempt.
       _saveTmux(c.savedTmux!, null);
       c.savedTmux = null;
+    }
+  }
+
+  /// Closes for good a tab's tmux session. Kept as one to end until the
+  /// server says that it did: there may be no connection to it now, and the
+  /// app may quit meanwhile.
+  Future<void> _endTmux(TerminalController c, String name) async {
+    final host = c.hostId!;
+    _saveTmux(name, (host: host, ending: true));
+    final ended = await c.session.endPersistentSsh();
+    if (!ref.mounted) return;
+    if (ended) {
+      _saveTmux(name, null);
+    } else if (_live.any(
+      (o) =>
+          o is TerminalController &&
+          o.hostId == host &&
+          o.phase == Phase.connected,
+    )) {
+      // Another tab's connection to the host is up already.
+      await _endLeft(host);
+    }
+  }
+
+  /// Ends the sessions that tabs closed without a connection left on
+  /// `hostId`, which has one now. Those it does not end wait for the next.
+  Future<void> _endLeft(String hostId) async {
+    try {
+      final store = ref.read(localDocumentsProvider);
+      if (!store.visible) return;
+      final open = {
+        for (final c in _live.whereType<TerminalController>()) c.savedTmux,
+      };
+      final names = [
+        for (final MapEntry(key: name, value: saved) in _readTmux(
+          store,
+        ).entries)
+          if (saved.ending && saved.host == hostId && !open.contains(name))
+            name,
+      ];
+      if (names.isEmpty) return;
+      final ended = await ref
+          .read(openWardProvider)
+          .endSshSessions(hostId: hostId, names: names);
+      if (!ref.mounted || ended.isEmpty) return;
+      for (final name in ended) {
+        _tmuxChanges[name] = null;
+      }
+      _flushTmux();
+    } on VaultError {
+      // Locked meanwhile, or the host does not open: the next connection
+      // tries again, and nobody is waiting for this one.
+    } catch (e, stack) {
+      reportUncaught(e, stack);
     }
   }
 
@@ -408,20 +476,23 @@ class TabsNotifier extends Notifier<TabsState> {
       final restore = <(HostView, String)>[];
       final open = {for (final c in state.sessions) c.savedTmux};
       var damaged = false;
-      for (final entry in saved.entries) {
-        if (open.contains(entry.key)) continue;
-        final persists = _persists(app, entry.value);
+      for (final MapEntry(key: name, value: (host: hostId, :ending))
+          in saved.entries) {
+        if (open.contains(name)) continue;
+        final persists = _persists(app, hostId);
         if (persists == null) {
           // Set aside is not deleted: it may open at another try.
           damaged = true;
           continue;
         }
-        final host = library.host(entry.value);
+        final host = library.host(hostId);
+        // Its tab was closed: it waits for a connection to its host.
+        if (ending && host != null) continue;
         if (host == null || host.protocol != ProtocolKind.ssh || !persists) {
-          _tmuxChanges[entry.key] = null;
+          _tmuxChanges[name] = null;
           continue;
         }
-        restore.add((host, entry.key));
+        restore.add((host, name));
       }
       addTabs([
         for (final (host, name) in restore)
@@ -501,9 +572,8 @@ class TabsNotifier extends Notifier<TabsState> {
   void _dispose(ConnectionController c) {
     Future<void>? ending;
     if (c is TerminalController) {
-      if (c.savedTmux != null) {
-        _saveTmux(c.savedTmux!, null);
-        ending = c.session.endPersistentSsh();
+      if (c.savedTmux case final name?) {
+        ending = _endTmux(c, name);
       } else if (c.keepLocal) {
         ending = c.session.endPersistentLocal();
       }

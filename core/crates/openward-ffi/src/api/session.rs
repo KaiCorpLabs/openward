@@ -1341,8 +1341,11 @@ impl TerminalSession {
         self.term.detach_on_exit();
     }
 
-    pub async fn end_persistent_ssh(&self) {
-        self.term.end_persistent_ssh().await;
+    /// Closes for good, and ends the tmux session on the server. Whether it
+    /// is known to be gone: false without a connection, and
+    /// [`super::app::OpenWard::end_ssh_sessions`] can end it over the next.
+    pub async fn end_persistent_ssh(&self) -> bool {
+        self.term.end_persistent_ssh().await
     }
 
     /// An explicitly closed local pane also ends its detached server.
