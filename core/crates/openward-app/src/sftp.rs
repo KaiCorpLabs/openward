@@ -434,8 +434,9 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     let stream = match live.target().sftp().await {
         Ok(stream) => stream,
         Err(e) if e.is::<NoSftp>() => {
-            // Cut as it was asked, it says nothing of its SFTP.
-            let failure = if live.is_gone().await {
+            // Cut as it was asked, it says nothing of its SFTP. One that
+            // does not answer to being asked has said that it has none.
+            let failure = if live.answers().await == Some(false) {
                 Failure::lost(label)
             } else {
                 Failure::NoSftp { label }

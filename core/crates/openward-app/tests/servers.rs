@@ -461,18 +461,44 @@ fn retrying_by_hand_does_not_end_the_reconnection() {
 #[test]
 fn a_question_answered_too_late_is_asked_again() {
     let f = Fixture::new(servers!());
-    let password = f.password("demo");
     let relay = Arc::new(Relay::to(BASTION));
     let host = password_host(&f, &relay);
+    answered_too_late(&f, &relay, host, f.password("demo"));
+}
+
+/// The passphrase of a key is asked for with the server waiting too.
+#[test]
+fn a_passphrase_given_too_late_is_asked_again() {
+    let f = Fixture::new(servers!());
+    let relay = Arc::new(Relay::to(BASTION));
+    let host = f.host(
+        "with passphrase",
+        "127.0.0.1",
+        relay.port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519_pass"),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    answered_too_late(&f, &relay, host, "s2-passphrase".into());
+}
+
+/// `host`, through `relay`, asks one thing to log in. After a cut, the
+/// answer comes once the server is gone.
+fn answered_too_late(f: &Fixture, relay: &Arc<Relay>, host: ItemId, answer: String) {
     let asked = Arc::new(AtomicU32::new(0));
-    let (times, through) = (Arc::clone(&asked), Arc::clone(&relay));
+    let (times, through) = (Arc::clone(&asked), Arc::clone(relay));
     let (term, rx) = f.connect(host, move |p| match p {
-        Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => {
+        Prompt::Password { .. }
+        | Prompt::KeyboardInteractive { .. }
+        | Prompt::Passphrase { .. } => {
             if times.fetch_add(1, Ordering::SeqCst) == 1 {
                 through.cut();
                 std::thread::sleep(Duration::from_millis(500));
             }
-            text(&password)
+            text(&answer)
         }
         _ => Answer::Cancel,
     });
@@ -482,6 +508,57 @@ fn a_question_answered_too_late_is_asked_again() {
     assert_eq!(asked.load(Ordering::SeqCst), 3);
     term.text("echo back-$((6*7))\n");
     wait_for(&term, "back-42");
+}
+
+/// The server is off and the bastion in front of it is not: each try logs
+/// in to the bastion, and is still one that did not get to the server. An
+/// agent with no keys on the way asks nobody anything.
+#[test]
+fn a_server_that_is_off_behind_a_bastion_is_waited_for() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let bastion = demo_host(&f, "bastion", relay.port, None);
+    let target = f.host(
+        "target1",
+        "target1",
+        22,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519"),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            route: Some(Route::Jump(vec![Jump::Host(bastion)])),
+            ..Settings::default()
+        },
+    );
+    let edit = |id: ItemId, change: &dyn Fn(&mut Settings)| {
+        let mut vault = f.app.vault();
+        let mut h = vault.host(id).unwrap().clone();
+        change(&mut h.settings);
+        let rev = vault.get(id).unwrap().rev;
+        vault.update(id, rev, Data::Host(h)).unwrap();
+    };
+    edit(bastion, &|s| {
+        s.agent = Some(Agent::Socket("/nobody/here".into()))
+    });
+    let (term, rx) = f.connect(target, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    // Nothing listens there.
+    edit(target, &|s| s.port = Some(2));
+    relay.cut();
+    loop {
+        match rx.recv_timeout(Duration::from_secs(30)).expect("stuck") {
+            Event::Reconnecting { attempt, .. } => {
+                // More than what a server that is noticed gets.
+                if attempt == 12 {
+                    edit(target, &|s| s.port = Some(22));
+                }
+                term.retry_now();
+            }
+            Event::Connected(_) => break,
+            Event::Closed { failure, .. } => panic!("gave up: {failure:?}"),
+            _ => {}
+        }
+    }
 }
 
 /// A port that goes to a server's, to cut what goes through it at once.

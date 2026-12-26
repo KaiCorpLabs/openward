@@ -446,7 +446,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Qué deja hecho, volver solo** (CX-102, CX-103, CX-104, CX-107, CX-110, TM-103, UI-125, DS-117 y PR-108):
 - **La reconexión no se rinde mientras no haya red** ([CX-103](auditoria-0.4-hallazgos.md#cx-103)). Sigue unas doce horas, cada medio minuto como mucho, y prueba enseguida cuando el equipo recupera la red o cambia a otra. Si el servidor sí contesta, para a los ocho intentos: un acceso que manda un aviso al teléfono no se repite toda la noche.
-- **Un corte entre entrar y abrir la shell se reintenta** ([CX-107](auditoria-0.4-hallazgos.md#cx-107)), y también uno al pedir SFTP. Si el servidor cuelga mientras escribes la contraseña, se vuelve a preguntar en vez de decir que era mala.
+- **Un corte entre entrar y abrir la shell se reintenta** ([CX-107](auditoria-0.4-hallazgos.md#cx-107)), y también uno al pedir SFTP. Si el servidor cuelga mientras escribes la contraseña, la frase de la clave o el PIN, se vuelve a preguntar en vez de decir que estaba mal.
 - **«Reintentar ahora» con la red caída ya no cierra la sesión.** Adelanta el intento y, si falla, sigue esperando. Ya pasaba en la 0.4.0-beta.7.
 - **Los túneles abiertos a mano vuelven solos** ([CX-104](auditoria-0.4-hallazgos.md#cx-104)). Los de un mismo host vuelven con un solo inicio de sesión. Si entrar pide algo, esperan a que conectes con el host y la página lo dice. Uno remoto espera hasta quince minutos a que el servidor suelte su puerto.
 - **Cerrar un túnel corta lo que estaba abriendo** ([CX-110](auditoria-0.4-hallazgos.md#cx-110)) y retira su pregunta, también la de la clave del host, y se puede hacer desde la página de túneles.

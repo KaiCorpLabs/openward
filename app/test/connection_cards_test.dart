@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/address.dart';
 import 'package:openward/core/platform.dart';
 import 'package:openward/core/settings.dart';
+import 'package:openward/l10n/app_localizations.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/tabs/connection_motion.dart';
 import 'package:openward/tabs/connection_panels.dart';

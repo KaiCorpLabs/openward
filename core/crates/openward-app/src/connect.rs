@@ -94,9 +94,7 @@ pub(crate) struct Got {
 impl Progress {
     /// It is connected, over a connection checked every `keepalive`.
     pub fn connected(&self, keepalive: Option<Duration>) {
-        let silent = crate::alive::Timing::from_keepalive(keepalive).map(|t| t.lost_after);
-        let works = silent.unwrap_or_default() + Duration::from_secs(10);
-        *lock(&self.works_from) = Some(Instant::now() + works);
+        *lock(&self.works_from) = Some(Instant::now() + works_after(keepalive));
     }
 
     /// How the try that ended went, to start with the next one.
@@ -109,6 +107,18 @@ impl Progress {
             worked: works_from.is_some_and(|at| at <= Instant::now()),
         }
     }
+}
+
+/// How long a connection checked every `keepalive` has to last to be one
+/// that works: more than one that went silent as it came up. A terminal and
+/// the file browser give up on that one at [`crate::alive::Timing`]'s
+/// `lost_after`; a tunnel with its own is not watched, and there russh does,
+/// after three keepalives without an answer.
+fn works_after(keepalive: Option<Duration>) -> Duration {
+    let silent = crate::alive::Timing::from_keepalive(keepalive)
+        .map(|t| t.lost_after.max(t.every * 4))
+        .unwrap_or_default();
+    silent + Duration::from_secs(10)
 }
 
 impl Ctx {
@@ -827,9 +837,13 @@ async fn public_keys(
         Some(agent) => agent.keys().await.unwrap_or_default(),
         None => Vec::new(),
     };
-    // One that is closed or locked has none until someone opens it.
-    if hop.agent.is_some() && held.is_empty() {
-        ctx.nobody_there();
+    // One that is closed or locked has none until someone opens it. Nobody
+    // was asked anything, though: where someone is there, it does not count.
+    if hop.agent.is_some()
+        && held.is_empty()
+        && let Some(asked) = &ctx.unattended
+    {
+        asked.store(true, Ordering::Relaxed);
     }
     if let Some(mut agent) = agent {
         let keys = held
@@ -945,7 +959,7 @@ async fn public_keys(
         {
             continue;
         }
-        let Some(key) = load_key(path, hop, ctx).await? else {
+        let Some(key) = load_key(s, path, hop, ctx).await? else {
             continue;
         };
         if openward_fido::is_security_key(&key) {
@@ -1022,7 +1036,7 @@ async fn security_key(
                 key: path.display().to_string(),
                 retry: attempt > 0,
             };
-            let Answer::Text(mut texts) = ctx.ask(prompt).await else {
+            let Answer::Text(mut texts) = ctx.ask_for(s, hop, prompt).await? else {
                 return Err(Failure::Cancelled);
             };
             pin = texts.drain(..).next().filter(|p| !p.is_empty());
@@ -1124,7 +1138,12 @@ fn phrase_binding(path: &Path, ctx: &Ctx) -> Option<String> {
     };
     Some(format!("key:{}", public.trim()))
 }
-async fn load_key(path: &Path, hop: &Hop, ctx: &Ctx) -> Result<Option<PrivateKey>, Failure> {
+async fn load_key(
+    s: &mut Session,
+    path: &Path,
+    hop: &Hop,
+    ctx: &Ctx,
+) -> Result<Option<PrivateKey>, Failure> {
     let consent_epoch = ctx.security.gate().ticket().ok();
     match load_material(path, hop, ctx, None) {
         Ok(key) => return Ok(Some(key)),
@@ -1140,14 +1159,11 @@ async fn load_key(path: &Path, hop: &Hop, ctx: &Ctx) -> Result<Option<PrivateKey
         return Ok(Some(key));
     }
     for attempt in 0..3 {
-        let Some((texts, remember)) = ctx
-            .ask(Prompt::Passphrase {
-                key: path.display().to_string(),
-                retry: attempt > 0,
-            })
-            .await
-            .texts()
-        else {
+        let prompt = Prompt::Passphrase {
+            key: path.display().to_string(),
+            retry: attempt > 0,
+        };
+        let Some((texts, remember)) = ctx.ask_for(s, hop, prompt).await?.texts() else {
             return Ok(None);
         };
         let Some(phrase) = texts.first().filter(|p| !p.is_empty()) else {
@@ -1435,6 +1451,19 @@ mod trust_tests {
     struct Sink;
     impl EventSink for Sink {
         fn send(&self, _: Event) {}
+    }
+
+    /// One that goes silent as it comes up is gone before it counts as one
+    /// that works, where it is watched and where only russh looks.
+    #[test]
+    fn a_connection_that_never_answers_does_not_count_as_working() {
+        for seconds in [1, 5, 10, 60] {
+            let every = Duration::from_secs(seconds);
+            let timing = crate::alive::Timing::from_keepalive(Some(every)).unwrap();
+            let works = works_after(Some(every));
+            assert!(works > timing.lost_after && works > every * 4, "{seconds}");
+        }
+        assert_eq!(works_after(None), Duration::from_secs(10));
     }
 
     #[test]

@@ -251,6 +251,8 @@ void main() {
       event(SessionEventKind.closed, closed: const ClosedView(exitCode: 0)),
     );
     await tester.pump();
+    // It closes after a frame, which here no widget asks for.
+    tester.binding.scheduleFrame();
     await tester.pump();
     await tester.pump();
     expect(container.read(tabsProvider).tabs, isEmpty);

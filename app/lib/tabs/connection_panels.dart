@@ -190,6 +190,10 @@ class ReconnectBanner extends StatefulWidget {
 
 class _ReconnectBannerState extends State<ReconnectBanner>
     with CountsSeconds<ReconnectBanner> {
+  /// It has said something that waited for the person: from then on the cut
+  /// is old news. A new one comes with a new banner.
+  bool _saidOwn = false;
+
   @override
   bool get counting => widget.controller.reconnectAt != null;
 
@@ -204,7 +208,7 @@ class _ReconnectBannerState extends State<ReconnectBanner>
     final String text;
     var lost = '';
     // What a screen reader is told as it changes: not each second, nor at
-    // each try.
+    // each try. What waits for the person is told in its own words.
     String? told;
     if (r != null) {
       final f = r.reason;
@@ -219,18 +223,23 @@ class _ReconnectBannerState extends State<ReconnectBanner>
       lost = l.connectionLost(s.label, why);
       told = '$lost ${l.inputNotSent}';
     }
+    final stage = s.stage;
+    final own =
+        s.awaitingUnlock || (at == null && stage != null && takesTouch(stage));
+    _saidOwn |= own;
+    if (own) {
+      told = null;
+    } else if (_saidOwn) {
+      told = l.reconnectingEllipsis;
+    }
     if (s.awaitingUnlock) {
       text = '${l.connectionLost(s.label, '')} ${l.awaitingUnlock}';
-      told = null;
     } else if (at != null && r != null) {
       text = '$lost ${retryText(l, s, r, at)} ${l.inputNotSent}';
     } else {
-      final stage = s.stage;
       text = stage == null
           ? l.reconnectingEllipsis
           : l.reconnectingStage(stageText(l, stage));
-      // This one waits for the person.
-      if (stage != null && takesTouch(stage)) told = null;
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(

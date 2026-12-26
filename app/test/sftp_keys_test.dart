@@ -1965,6 +1965,9 @@ void main() {
     // This one waits for the person: its own words.
     await hear(stage(StageKind.touchKey));
     expect(told(), isNull);
+    // Touched, it is not said again that the connection was lost.
+    await hear(stage(StageKind.openingSftp));
+    expect(told(), 'Reconectando…');
     await hear(sftpConnected);
     await tester.pumpAndSettle();
     expect(find.byType(ReconnectBanner), findsNothing);
