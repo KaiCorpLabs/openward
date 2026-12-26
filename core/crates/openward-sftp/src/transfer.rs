@@ -45,10 +45,14 @@
 //! does not stop the rest: it is left out, and the job ends done, saying
 //! which and why ([`JobView::uncopied`]). So are a link to another folder,
 //! which is not followed, and what is no file: a device, a pipe. What is wrong
-//! with the job (the connection, the disk, the folder chosen to copy into)
+//! with the job (the connection, the disk, a folder to copy into that is gone)
 //! fails it, and so does anything wrong with the very file or folder it was
 //! asked to copy, if it was only one: of several, that one is left out. So
-//! is a file of the server's that does not let itself be written over.
+//! is a file of the server's that does not let itself be written over, one of
+//! this machine's that a program has open, and what goes in a folder that
+//! takes nothing new, be it the one chosen to copy into. But if these leave
+//! the job with not one file copied, it fails, and goes on with all of them
+//! once it may.
 //! A link is never followed out of the folder being copied (SF-5), be it to
 //! another that was chosen with it.
 //!
@@ -1309,6 +1313,7 @@ struct Snapshot {
     dest_names: Vec<Option<String>>,
     progress: Arc<AtomicU64>,
     directories: Arc<Directories>,
+    copied: bool,
 }
 
 fn with_job<T>(inner: &Inner, id: u64, f: impl FnOnce(&mut Job) -> T) -> Option<T> {
@@ -1354,6 +1359,7 @@ async fn run_on(
         dest_names: j.dest_names.clone(),
         progress: Arc::clone(&j.progress),
         directories: Arc::clone(&j.directories),
+        copied: !j.put.is_empty(),
     }) else {
         return Ok(());
     };
@@ -1421,6 +1427,8 @@ async fn run_on(
     let mut flow = Flow {
         dirs: HashMap::new(),
         out: HashSet::new(),
+        copied: s.copied,
+        refused: Vec::new(),
         weight: 0,
         pace: &pace,
         browsed,
@@ -1469,6 +1477,9 @@ async fn run_on(
     while let Some((k, done)) = flight.next().await {
         job.settle(k, &items, done?, &mut flow);
     }
+    if let Some((_, why)) = flow.refused.into_iter().next() {
+        return Err(why);
+    }
     let note = |note| {
         with_job(inner, id, |j| j.view.note(note));
     };
@@ -1483,6 +1494,11 @@ struct Flow<'a> {
     dirs: HashMap<(usize, &'a str), Option<bool>>,
     /// The items below a folder this run left out: they go with it.
     out: HashSet<usize>,
+    /// Whether the job has copied some file, in this run or before.
+    copied: bool,
+    /// What was refused while it had not, and why: left out as soon as it has.
+    /// Until then it is not finished, as it may be that nothing is let in.
+    refused: Vec<(usize, Error)>,
     /// What the items in flight may have on their way at once.
     weight: u64,
     /// How fast this run goes.
@@ -1524,6 +1540,8 @@ enum Done {
     },
     /// It cannot be copied, and the rest goes on without it.
     LeftOut(Error),
+    /// It may not be put there: the same, once something could be.
+    Refused(Error),
     /// Its source is not there any more, or is another: what was not copied
     /// of it is left out, as one thing.
     Gone(Error),
@@ -1535,6 +1553,9 @@ enum Fault {
     Item(Error),
     /// The job's.
     Job(Error),
+    /// It may not be put there: the folder it goes in takes nothing new
+    /// (`by_folder`), or what is there does not let itself be replaced.
+    Refused { why: Error, by_folder: bool },
     /// Another job is writing one of these, or has just put something there
     /// that was asked for later: it starts again once that one is done.
     Busy(Vec<Part>),
@@ -1557,13 +1578,30 @@ impl Fault {
         }
     }
 
-    /// From writing the copy of `source`. That a file cannot be written is
-    /// the job's; that its name cannot be there, or that a link would take
-    /// it out of the folder chosen, is its own.
+    /// From writing the copy of `source` in its folder. That its name cannot
+    /// be there, or that a link would take it out of the folder chosen, is its
+    /// own, and so may be that the folder refuses it
+    /// ([`Refused`](Self::Refused)); anything else (a full disk) is the job's.
     fn dest(e: Error, source: &str) -> Self {
         match e {
             Error::BadName(_) => Self::Item(Error::BadName(source.to_owned())),
             Error::Outside(_) => Self::Item(e),
+            Error::Denied(_) => Self::Refused {
+                why: e,
+                by_folder: true,
+            },
+            e => Self::Job(e),
+        }
+    }
+
+    /// From what is in its place, or from where a link there leads: a refusal
+    /// says nothing of the folder it goes in.
+    fn place(e: Error) -> Self {
+        match e {
+            Error::Denied(_) => Self::Refused {
+                why: e,
+                by_folder: false,
+            },
             e => Self::Job(e),
         }
     }
@@ -1608,6 +1646,26 @@ impl JobRun<'_> {
     /// not wrong with the job.
     fn many(&self) -> bool {
         self.req.sources.len() > 1
+    }
+
+    /// Whether what is wrong with `item` is not wrong with the job: it is
+    /// something of a folder, or one of several things chosen.
+    fn one_of_many(&self, item: &Item) -> bool {
+        !item.rel.is_empty() || self.many()
+    }
+
+    /// Whether `item` goes right in the copy of the only folder chosen. If that
+    /// one takes nothing new, there is no need to try with all it holds.
+    fn in_the_only_one(&self, item: &Item) -> bool {
+        !self.many() && parent_rel(&item.rel) == Some("")
+    }
+
+    /// `item` was copied and could not take its place: its `size` bytes do not
+    /// count, if the rest goes on without it.
+    fn take_back(&self, item: &Item, size: u64) {
+        if self.one_of_many(item) {
+            self.progress.fetch_sub(size, Ordering::Relaxed);
+        }
     }
 
     /// What was a file is a folder now, or the other way round: `path`, that
@@ -1680,8 +1738,7 @@ impl JobRun<'_> {
         fresh: bool,
     ) -> Result<Done> {
         loop {
-            // Of what was asked for alone, it is the job's.
-            let own = !item.rel.is_empty() || self.many();
+            let own = self.one_of_many(item);
             match self.copy_once(i, item, local, fresh).await {
                 Ok(done) => return Ok(done),
                 Err(Fault::Item(e)) if own => return Ok(Done::LeftOut(e)),
@@ -1690,7 +1747,16 @@ impl JobRun<'_> {
                 Err(Fault::Job(e @ Error::Exists(_))) if self.many() => {
                     return Ok(Done::LeftOut(e));
                 }
-                Err(Fault::Item(e) | Fault::Job(e)) => return Err(e),
+                // One it had begun to write over is half written, and only a job
+                // that has not ended says it.
+                Err(Fault::Refused { why, by_folder })
+                    if own && !(by_folder && self.in_the_only_one(item)) && !self.begun(i) =>
+                {
+                    return Ok(Done::Refused(why));
+                }
+                Err(Fault::Item(e) | Fault::Job(e) | Fault::Refused { why: e, .. }) => {
+                    return Err(e);
+                }
                 // What it asked of what is there may be true no more.
                 Err(Fault::Busy(places)) => {
                     with_job(self.inner, self.id, |j| j.writing.remove(&i));
@@ -1730,7 +1796,26 @@ impl JobRun<'_> {
     /// Counts what became of item `i`, which was on its way.
     fn settle<'a>(&self, i: usize, items: &'a [Item], done: Done, flow: &mut Flow<'a>) {
         flow.weight -= weight(&items[i]);
+        match done {
+            Done::Refused(why) if !flow.copied => {
+                if items[i].dir {
+                    let dir = (items[i].top, items[i].rel.as_str());
+                    flow.dirs.insert(dir, Some(false));
+                    flow.out.extend(inside(items, i));
+                }
+                with_job(self.inner, self.id, |j| j.writing.remove(&i));
+                flow.refused.push((i, why));
+                return;
+            }
+            Done::Copied { .. } => flow.copied = true,
+            _ => {}
+        }
         self.count(i, items, done, flow);
+        if flow.copied {
+            for (i, why) in std::mem::take(&mut flow.refused) {
+                self.count(i, items, Done::Refused(why), flow);
+            }
+        }
     }
 
     /// Counts item `i` as finished: in the job's bytes, its files and where
@@ -1745,8 +1830,6 @@ impl JobRun<'_> {
         if let Some(there) = &there {
             outdo(self.inner, self.id, i, there);
         }
-        // The rest of its source: they go together.
-        let rest = (i + 1..items.len()).take_while(|&k| items[k].top == item.top);
         // What has other bytes than those listed, and how many.
         let mut sizes = Vec::new();
         let mut below: Vec<usize> = Vec::new();
@@ -1754,27 +1837,23 @@ impl JobRun<'_> {
             Done::Dir { made, .. } => {
                 flow.dirs.insert((item.top, item.rel.as_str()), Some(made));
             }
-            Done::LeftOut(_) if item.dir => {
+            Done::LeftOut(_) | Done::Refused(_) if item.dir => {
                 flow.dirs.insert((item.top, item.rel.as_str()), Some(false));
-                let inside = |k: &usize| {
-                    let rest = items[*k].rel.strip_prefix(&item.rel);
-                    item.rel.is_empty() || rest.is_some_and(|rest| rest.starts_with('/'))
-                };
-                below.extend(rest.filter(inside));
+                below.extend(inside(items, i));
             }
             Done::Gone(_) => {
                 with_job(self.inner, self.id, |j| {
-                    below.extend(rest.filter(|&k| !j.finished(k)));
+                    below.extend(rest_of(items, i).filter(|&k| !j.finished(k)));
                 });
             }
-            Done::LeftOut(_) => {}
+            Done::LeftOut(_) | Done::Refused(_) => {}
             // It was there already.
             Done::Skipped => {
                 self.progress.fetch_add(item.size, Ordering::Relaxed);
             }
             Done::Copied { size, .. } => sizes.push((i, size)),
         }
-        if matches!(done, Done::LeftOut(_) | Done::Gone(_)) {
+        if matches!(done, Done::LeftOut(_) | Done::Refused(_) | Done::Gone(_)) {
             flow.out.extend(&below);
             sizes.extend(below.iter().chain([&i]).map(|&k| (k, 0)));
         }
@@ -1806,7 +1885,9 @@ impl JobRun<'_> {
                     j.view.skipped += 1;
                 }
                 Done::Dir { note, .. } => note.into_iter().for_each(|n| j.view.note(n)),
-                Done::LeftOut(why) | Done::Gone(why) => j.view.leave_out(why),
+                Done::LeftOut(why) | Done::Refused(why) | Done::Gone(why) => {
+                    j.view.leave_out(why);
+                }
             }
             if let (Some(_), Some(part)) = (&there, &part) {
                 j.inherited.retain(|(_, inherited)| !inherited.is(part));
@@ -2006,6 +2087,11 @@ impl JobRun<'_> {
         Ok((name != own).then_some(name))
     }
 
+    /// Whether an earlier run began to write item `i` over what was there.
+    fn begun(&self, i: usize) -> bool {
+        with_job(self.inner, self.id, |j| j.over.contains_key(&i)) == Some(true)
+    }
+
     /// Notes that item `i` is about to be written over `dest` where it is;
     /// whether an earlier run had begun to. Fails as [`hold`](Self::hold).
     fn hold_over(&self, i: usize, dest: &str) -> std::result::Result<bool, Fault> {
@@ -2026,6 +2112,20 @@ fn whole_at(inner: &Inner, link: &Arc<Link>, path: &str) {
             j.over.retain(|_, over| over != path);
         }
     }
+}
+
+/// What comes after item `i` of the same source: they go together.
+fn rest_of(items: &[Item], i: usize) -> impl Iterator<Item = usize> {
+    (i + 1..items.len()).take_while(move |&k| items[k].top == items[i].top)
+}
+
+/// What the folder that is item `i` holds.
+fn inside(items: &[Item], i: usize) -> impl Iterator<Item = usize> {
+    let folder = items[i].rel.as_str();
+    rest_of(items, i).filter(move |&k| {
+        let rest = items[k].rel.strip_prefix(folder);
+        folder.is_empty() || rest.is_some_and(|rest| rest.starts_with('/'))
+    })
 }
 
 /// Marks item `i` finished: `next` goes past every finished item.
@@ -2217,8 +2317,16 @@ impl JobRun<'_> {
                     DirectoryDest::Remote(dest.to_owned()),
                     fresh,
                 )
-                .await
-                .map_err(to_dest)?;
+                .await;
+            let made = match made {
+                // Made, and it cannot be got ready: left so, nobody would.
+                Err(e) if self.directories.has_made(i) => return Err(Fault::Job(e)),
+                // It is there, a link that leads where nobody lets it look.
+                Err(e @ Error::Denied(_)) if matches!(remote.lstat(dest).await, Ok(Some(_))) => {
+                    return Err(Fault::place(e));
+                }
+                made => made.map_err(to_dest)?,
+            };
             return self.merged(item, made, dest.to_owned());
         }
         // What is there stays, if it was asked for later. Seen first of all:
@@ -2238,6 +2346,7 @@ impl JobRun<'_> {
         let (file, source) = local.open_source(src).map_err(Fault::source)?;
         let mut file = tokio::fs::File::from_std(file);
         let part_of = |dest: &str, s: &Entry| part_path(dest, &name, s.size, s.modified);
+        let asked = dest;
         let mut dest = dest.to_owned();
         let (mut existing, mut had) = (None, None);
         if !fresh {
@@ -2267,15 +2376,14 @@ impl JobRun<'_> {
             let there = there.filter(|_| !self.keeps_both(item));
             let link = there.as_ref().is_some_and(|e| e.kind == Kind::Link);
             existing = if link {
-                remote.stat(&dest).await?
+                remote.stat(&dest).await.map_err(Fault::place)?
             } else {
                 there
             };
             // The half an earlier run of this job wrote over it is not a
             // newer file to keep.
-            let begun = with_job(self.inner, self.id, |j| j.over.contains_key(&i));
             if let Some(e) = &existing
-                && begun != Some(true)
+                && !self.begun(i)
                 && keep_existing(choice, e, item)
             {
                 return Ok(Done::Skipped);
@@ -2287,13 +2395,13 @@ impl JobRun<'_> {
             had = part_there.map_err(to_dest)?;
             // A link stays a link: what is replaced is the file it leads to.
             if link && let Some(existing) = &existing {
-                dest = remote.realpath(&dest).await?;
+                dest = remote.realpath(&dest).await.map_err(Fault::place)?;
                 others = self.outdone_by(item, &Part::there(&dest));
                 if self.is_one_of(existing, &dest, &others).await? {
                     return Ok(Done::Skipped);
                 }
                 let part = remote.lstat(&part_of(&dest, &source)).await;
-                had = part.map_err(to_dest)?;
+                had = part.map_err(Fault::place)?;
             }
         }
         let size = source.size;
@@ -2322,12 +2430,35 @@ impl JobRun<'_> {
         let mut handle = remote.open_write(&part, had.is_none(), mode).await;
         // Between being seen and being opened somebody may have deleted it, or
         // begun it again: going on where it ended would leave a hole, with
-        // every write acknowledged.
-        if had.is_some() && matches!(handle, Err(Error::NotFound(_))) {
+        // every write acknowledged. And that of a file that nobody writes
+        // cannot be written either, once closed: it begins again.
+        let again = had.is_some()
+            && match handle {
+                Err(Error::NotFound(_)) => true,
+                Err(Error::Denied(_)) => match remote.remove_file(&part).await {
+                    Err(Error::Lost) => return Err(Error::Lost.into()),
+                    removed => removed.is_ok(),
+                },
+                _ => false,
+            };
+        if again {
             offset = 0;
             handle = remote.open_write(&part, true, mode).await;
         }
-        let handle = handle.map_err(|e| to_dest(e.of(&dest)))?;
+        let handle = handle.map_err(|e| match e.of(&dest) {
+            e @ Error::Denied(_) if had.is_none() || again => {
+                // It made none.
+                with_job(self.inner, self.id, |j| j.parts.remove(&i));
+                // A link leads to another folder.
+                if dest == asked {
+                    to_dest(e)
+                } else {
+                    Fault::place(e)
+                }
+            }
+            e @ Error::Denied(_) => Fault::place(e),
+            e => to_dest(e),
+        })?;
         if offset > 0 {
             match remote.stat_handle(&part, &handle).await {
                 Ok(now) if Some(now.size) >= had => {}
@@ -2378,7 +2509,10 @@ impl JobRun<'_> {
                 // Only what was there when this began, if it is still that.
                 Err(e @ Error::Exists(_)) => match remote.lstat(&dest).await? {
                     Some(now) if self.put_before(item, &there, &now) => over = true,
-                    _ => return Err(Fault::Item(e)),
+                    _ => {
+                        self.take_back(item, size);
+                        return Err(Fault::Item(e));
+                    }
                 },
                 renamed => renamed.map_err(|e| e.of(&dest))?,
             }
@@ -2388,6 +2522,8 @@ impl JobRun<'_> {
         } else {
             Ok(None)
         };
+        // A server that takes files and gives them no name refuses them all:
+        // that is the job's.
         let aside = aside.map_err(|e| e.of(&dest))?;
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(dest.clone()));
         Ok(Done::Copied {
@@ -2424,10 +2560,10 @@ impl JobRun<'_> {
                 }
                 // The server refused: it is as it was.
                 with_job(self.inner, self.id, |j| j.over.remove(&i));
-                return Err(if e.is_of_one() {
-                    Fault::Item(e)
-                } else {
-                    Fault::Job(e)
+                return Err(match e {
+                    Error::Denied(_) => Fault::place(e),
+                    e if e.is_of_one() => Fault::Item(e),
+                    e => Fault::Job(e),
                 });
             }
         };
@@ -2468,9 +2604,14 @@ impl JobRun<'_> {
                 .and_then(|e| e.ok_or_else(|| Error::NotFound(src.to_owned())))
                 .map_err(Fault::source)
         };
+        // It is there, and does not let itself be looked into.
+        let to_there = |e: Error| match e {
+            Error::Denied(_) if matches!(local.lstat(dest), Ok(Some(_))) => Fault::place(e),
+            e => to_dest(e),
+        };
         let place = Part::Local(dest.to_owned());
         let others = self.outdone_by(item, &place);
-        let existing = download_existing(local, dest, on_conflict, item.dir).map_err(to_dest)?;
+        let existing = download_existing(local, dest, on_conflict, item.dir).map_err(to_there)?;
         if item.dir {
             let source = source().await?;
             if !source.is_dir() {
@@ -2485,7 +2626,7 @@ impl JobRun<'_> {
                     false,
                 )
                 .await
-                .map_err(to_dest)?;
+                .map_err(to_there)?;
             return self.merged(item, made, local.display(dest).display().to_string());
         }
         let existing = existing.filter(|_| !self.keeps_both(item));
@@ -2567,8 +2708,8 @@ impl JobRun<'_> {
         };
         let outdone = !others.is_empty();
         (self.hold(i, Part::Local(part.clone()), place, outdone, local)).await?;
-        let got = (self.download_part(local, &copying, &part, current.mode, size)).await;
-        let (file, size, mut kept) = got.map_err(to_dest)?;
+        let (file, size, mut kept) =
+            (self.download_part(local, &copying, &part, current.mode, size)).await?;
         // What the disk does not take of them is no reason to have no copy.
         kept = kept.and(set_local_mode(&file, current.mode).unwrap_or(Kept::NotAll));
         if let Some(t) = source.modified.and_then(|t| u64::try_from(t).ok())
@@ -2586,9 +2727,22 @@ impl JobRun<'_> {
             && let Some(now) = local.lstat(dest)?
             && !self.put_before(item, &there, &now)
         {
+            self.take_back(item, size);
             return Err(Fault::Item(Error::Exists(shown(dest))));
         }
-        (local.install(&part, dest)).map_err(|e| e.of(&shown(dest)))?;
+        if let Err(e) = local.install(&part, dest) {
+            let e = e.of(&shown(dest));
+            // On Windows, a program has open what is there. If not, it is the
+            // folder that gives no names, and would refuse them all.
+            let open = cfg!(windows)
+                && matches!(e, Error::Denied(_))
+                && matches!(local.lstat(dest), Ok(Some(_)));
+            if !open {
+                return Err(e.into());
+            }
+            self.take_back(item, size);
+            return Err(Fault::place(e));
+        }
         let not_kept = (kept == Kept::NotAll).then(|| Note::NotKept(shown(dest)));
         Ok(Done::Copied {
             size,
@@ -2609,12 +2763,13 @@ impl JobRun<'_> {
         part: &Path,
         mode: Option<u32>,
         size: u64,
-    ) -> Result<(std::fs::File, u64, Kept)> {
+    ) -> std::result::Result<(std::fs::File, u64, Kept), Fault> {
         let local_err = |e: std::io::Error| Error::local(c.here, &e);
         // Made here, not on a thread of its own: once the job has stopped,
         // nothing it began makes a part after a cancel deleted it.
         let opened = local.open_part(part, mode);
-        let (file, had, kept) = opened.map_err(|e| e.of(&c.here.display().to_string()))?;
+        let to_dest = |e: Error| Fault::dest(e.of(&c.here.display().to_string()), c.there);
+        let (file, had, kept) = opened.map_err(to_dest)?;
         let offset = if had <= size { had } else { 0 };
         let mut file = tokio::fs::File::from_std(file);
         file.set_len(offset).await.map_err(local_err)?;
@@ -2634,7 +2789,7 @@ impl JobRun<'_> {
         file.sync_all().await.map_err(local_err)?;
         let file = file.into_std().await;
         if file.metadata().map_err(local_err)?.len() != size {
-            return Err(Error::Changed(c.there.to_owned()));
+            return Err(Error::Changed(c.there.to_owned()).into());
         }
         Ok((file, size, kept))
     }
@@ -3970,6 +4125,191 @@ mod tests {
         }
     }
 
+    /// A folder that takes nothing new does not stop what goes anywhere else,
+    /// be it the one chosen to copy into. If nothing can be copied, the job
+    /// fails, and goes on with all of it once it is let in; and so it does if
+    /// it cannot get ready a folder that it has made.
+    #[tokio::test]
+    async fn a_folder_that_takes_nothing_new_does_not_stop_the_rest() {
+        /// What takes nothing new, what is copied, and what is left out;
+        /// nothing, if the job fails.
+        type Case<'a> = (&'a [&'a str], &'a [&'a str], &'a [&'a str]);
+        let dir = tempfile::tempdir().unwrap();
+        let names = ["a/new/w", "a/open/y", "a/x", "b/z", "c"];
+        let (_, data) = files(dir.path(), &names);
+        let all = ["a", "b", "c"].map(|name| dir.path().join(name).display().to_string());
+        let all = [&all[0], &all[1], &all[2]].map(String::as_str);
+        let one = &all[..1];
+        let cases: [Case<'_>; 7] = [
+            (&["/there/a"], &all, &["/there/a/new", "/there/a/x"]),
+            (&["/there"], &all, &["/there/b", "/there/c"]),
+            (&["/there/a/open"], one, &["/there/a/open/y"]),
+            (&["/there/a"], one, &[]),
+            (&["/there", "/there/a", "/there/a/open"], &all, &[]),
+            (&["/there/a/new"], one, &[]),
+            (&["/there/a/new"], &all, &[]),
+        ];
+        for (locked, chosen, left_out) in cases {
+            let fake = Fake::default();
+            {
+                let mut state = fake.state();
+                let folders = ["/there", "/there/a", "/there/a/open"];
+                state.folders.extend(folders.map(String::from));
+                state.locked.extend(locked.iter().map(ToString::to_string));
+            }
+            let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+            let id = t.add(link, upload(chosen, OnConflict::Replace));
+            let mut ended = t.wait(id).await.unwrap();
+            if left_out.is_empty() {
+                assert_eq!(ended.state, JobState::Failed, "{locked:?}: {ended:?}");
+                assert!(matches!(ended.error, Some(Error::Denied(_))), "{ended:?}");
+                assert_eq!(ended.uncopied, 0, "{locked:?}: {ended:?}");
+                fake.state().locked.clear();
+                t.resume(id);
+                ended = t.wait(id).await.unwrap();
+            }
+            assert_eq!(ended.state, JobState::Done, "{locked:?}: {:?}", ended.error);
+            let mut why = ended.uncopied_why.clone();
+            why.sort_by_key(ToString::to_string);
+            let denied = |path: &&str| Error::Denied((*path).to_owned());
+            assert_eq!(why, left_out.iter().map(denied).collect::<Vec<_>>());
+            // Each of these holds, or is, one file.
+            let chosen = if chosen.len() == 1 { 3 } else { 5 };
+            let copied = chosen - left_out.len();
+            assert_eq!(ended.files_done as usize, copied, "{locked:?}");
+            let bytes = (copied << 20) as u64;
+            assert_eq!((ended.done, ended.total), (bytes, bytes), "{locked:?}");
+            let state = fake.state();
+            assert_eq!(state.files.len(), copied, "{:?}", state.files.keys());
+            assert!(state.files.values().all(|file| *file == data));
+        }
+    }
+
+    /// If all it copies takes the place of files that nobody lets it write, it
+    /// is the job that fails, and it goes on with all of them once it may.
+    #[tokio::test]
+    async fn files_that_all_refuse_fail_the_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, data) = files(dir.path(), &["a", "b"]);
+        let fake = Fake::default();
+        {
+            let mut state = fake.state();
+            for path in ["/there/a", "/there/b"] {
+                state.files.insert(path.into(), b"theirs".to_vec());
+                state.others.insert(path.into());
+            }
+            state.refuse_others = true;
+        }
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let id = t.add(link, upload(&[&paths[0], &paths[1]], OnConflict::Replace));
+        let ended = t.wait(id).await.unwrap();
+        assert_eq!((ended.state, ended.uncopied), (JobState::Failed, 0));
+        assert!(matches!(ended.error, Some(Error::Denied(_))), "{ended:?}");
+        assert!(ended.incomplete.is_empty());
+        fake.state().refuse_others = false;
+        t.resume(id);
+        let ended = t.wait(id).await.unwrap();
+        assert_eq!(ended.state, JobState::Done, "{:?}", ended.error);
+        assert_eq!((ended.files_done, ended.uncopied), (2, 0));
+        assert_eq!(ended.done, ended.total);
+        assert!(fake.state().files.values().all(|file| *file == data));
+    }
+
+    /// Nor does the job end if what is refused is a file that it had begun to
+    /// write over: only it says that it is half written.
+    #[tokio::test]
+    async fn a_half_written_file_is_still_said_when_its_folder_closes() {
+        let dir = tempfile::tempdir().unwrap();
+        files(dir.path(), &["a/x", "b"]);
+        let chosen = ["a", "b"].map(|name| dir.path().join(name).display().to_string());
+        let fake = Fake::default();
+        {
+            let mut state = fake.state();
+            state.folders.insert("/there/a".into());
+            state.locked.insert("/there/a".into());
+            state.files.insert("/there/a/x".into(), b"half".to_vec());
+            state.others.insert("/there/a/x".into());
+        }
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let id = t.add(link, upload(&[&chosen[0], &chosen[1]], OnConflict::Replace));
+        with_job(&t.inner, id, |j| j.over.insert(1, "/there/a/x".into()));
+        let ended = t.wait(id).await.unwrap();
+        let denied = Error::Denied("/there/a/x".into());
+        assert_eq!((ended.state, ended.error), (JobState::Failed, Some(denied)));
+        assert_eq!(ended.incomplete, ["/there/a/x"]);
+    }
+
+    /// The part of a file that nobody may write cannot be written either: the
+    /// copy that was stopped begins again, and is not left out.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_read_only_file_goes_on_after_a_stop() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, data) = files(dir.path(), &["a/b/file"]);
+        let read_only = std::fs::Permissions::from_mode(0o444);
+        std::fs::set_permissions(&paths[0], read_only).unwrap();
+        let fake = Fake::default();
+        fake.state().write_takes = Duration::from_millis(10);
+        let folders = ["/there/a", "/there/a/b"].map(String::from);
+        fake.state().folders.extend(folders);
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let folder = dir.path().join("a").display().to_string();
+        let id = t.add(link, upload(&[&folder], OnConflict::Replace));
+        writing(&fake).await;
+        t.pause(id);
+        assert_eq!(t.wait(id).await.unwrap().state, JobState::Paused);
+        {
+            let state = fake.state();
+            let part: Vec<&String> = state.files.keys().collect();
+            assert!(part.len() == 1 && part[0].ends_with(PART), "{part:?}");
+            assert!(state.read_only.contains(part[0]), "{part:?}");
+        }
+        t.resume(id);
+        let ended = t.wait(id).await.unwrap();
+        assert_eq!(ended.state, JobState::Done, "{:?}", ended.error);
+        assert_eq!((ended.files_done, ended.uncopied_why), (1, vec![]));
+        let state = fake.state();
+        assert_eq!(state.files.len(), 1, "{:?}", state.files.keys());
+        assert!(state.files["/there/a/b/file"] == data);
+    }
+
+    /// On Windows, a file that a program has open does not let another take
+    /// its place: it stays, and the rest of what was chosen is copied.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_file_in_use_does_not_stop_the_others() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let there = dir.path().join("b");
+        std::fs::write(&there, b"in use").unwrap();
+        const FILE_SHARE_READ: u32 = 1;
+        let mut open = std::fs::File::options();
+        let held = open.read(true).share_mode(FILE_SHARE_READ).open(&there);
+        let held = held.unwrap();
+        let fake = Fake::default();
+        for name in ["a", "b", "c"] {
+            let path = format!("/from/{name}");
+            fake.state().files.insert(path, vec![7; 1 << 20]);
+        }
+        let (t, link) = (Transfers::new(Handle::current()), linked(&fake).await);
+        let request = Request {
+            direction: Direction::Download,
+            dest_dir: dir.path().display().to_string(),
+            ..upload(&["/from/a", "/from/b", "/from/c"], OnConflict::Replace)
+        };
+        let id = t.add(link, request);
+        let ended = t.wait(id).await.unwrap();
+        assert_eq!(ended.state, JobState::Done, "{:?}", ended.error);
+        let denied = Error::Denied(there.display().to_string());
+        assert_eq!((ended.files_done, ended.uncopied_why), (2, vec![denied]));
+        assert_eq!((ended.done, ended.total), (2 << 20, 2 << 20));
+        drop(held);
+        assert_eq!(std::fs::read(&there).unwrap(), b"in use");
+        let left = || std::fs::read_dir(dir.path()).unwrap().count();
+        assert!(soon(|| left() == 3).await, "its part stays: {}", left());
+    }
+
     /// The connection may be cut once a copy has its name and before that is
     /// answered: one that keeps both does not make another for it.
     #[tokio::test]
@@ -4336,6 +4676,8 @@ mod tests {
         let mut flow = Flow {
             dirs: HashMap::new(),
             out: HashSet::new(),
+            copied: false,
+            refused: Vec::new(),
             weight: 0,
             pace: &pace,
             browsed: &|| None,
