@@ -333,5 +333,7 @@ void main() {
     expect(core.saved, {
       'ow-1': {'end': 'web'},
     });
+    // The providers that opening it refreshes.
+    await tester.pump(const Duration(seconds: 1));
   });
 }

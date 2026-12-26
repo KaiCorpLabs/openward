@@ -496,7 +496,11 @@ fn answered_too_late(f: &Fixture, relay: &Arc<Relay>, host: ItemId, answer: Stri
         | Prompt::Passphrase { .. } => {
             if times.fetch_add(1, Ordering::SeqCst) == 1 {
                 through.cut();
-                std::thread::sleep(Duration::from_millis(500));
+                // The app answers from a thread of its own: meanwhile the
+                // connection goes on, and sees that it was cut.
+                tokio::task::block_in_place(|| {
+                    std::thread::sleep(Duration::from_millis(500));
+                });
             }
             text(&answer)
         }
