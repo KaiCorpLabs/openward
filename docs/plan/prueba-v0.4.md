@@ -53,7 +53,12 @@ grande, copiar a un USB y volver a importar.
 - Dejar que falle una copia grande, arrastrar otra vez el mismo archivo, pausarla,
   **Quitar las fallidas** y reanudar: sigue donde iba.
 - Copiar 40 archivos que ya existen: se llega al último, y **A todos** está a la vista.
-- En Windows, descargar sobre un archivo abierto en otro programa.
+- Subir varias carpetas sobre otras que ya existen, una de ellas sin permiso de
+  escritura: lo que iba a esa queda sin copiar, con su ruta en «Ver cuáles», y lo demás
+  se copia. Subir solo archivos a esa carpeta falla; al darle permiso, **Reanudar** los
+  copia.
+- En Windows, descargar varios archivos, uno de ellos sobre un documento abierto en un
+  programa que lo bloquee, como Word: ese queda sin copiar y los demás se copian.
 
 **Carpetas y panel**
 
