@@ -52,6 +52,8 @@ String stateText(AppLocalizations l, TunnelView t) => switch (t.state) {
   TunnelStateKind.opening => l.tunnelOpening,
   TunnelStateKind.open =>
     t.connections > 0 ? l.tunnelOpenWith(t.connections) : l.tunnelOpen,
+  TunnelStateKind.reconnecting => l.reconnectingEllipsis,
+  TunnelStateKind.waiting => l.tunnelWaiting,
   TunnelStateKind.failed =>
     t.error?.kind == TunnelErrorKind.lost ? l.tunnelLost : l.tunnelFailed,
 };
@@ -268,6 +270,7 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
     final c = ow.colors;
     final l = context.l10n;
     final failed = t.state == TunnelStateKind.failed;
+    final waiting = t.state == TunnelStateKind.waiting;
     final tone = switch (t.state) {
       TunnelStateKind.open => c.accentText,
       TunnelStateKind.failed => c.danger,
@@ -276,7 +279,9 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
     final suggestion = failed ? suggestedPort(ref, t) : null;
     final small = compactButtonStyle(context);
     final action = switch (t.state) {
-      TunnelStateKind.open => OutlinedButton(
+      TunnelStateKind.open ||
+      TunnelStateKind.reconnecting ||
+      TunnelStateKind.waiting => OutlinedButton(
         key: ValueKey('tunnel.close.${t.spec.label}'),
         style: small,
         onPressed: () => _board.close(t.id),
@@ -286,7 +291,7 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
         dimension: 16,
         child: CircularProgressIndicator(strokeWidth: 2),
       ),
-      _ => OutlinedButton(
+      TunnelStateKind.closed || TunnelStateKind.failed => OutlinedButton(
         key: ValueKey('tunnel.open.${t.spec.label}'),
         style: compactButtonStyle(
           context,
@@ -366,7 +371,9 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                         StatusDot(switch (t.state) {
                           TunnelStateKind.open => Status.connected,
                           TunnelStateKind.failed => Status.failed,
-                          TunnelStateKind.opening => Status.connecting,
+                          TunnelStateKind.opening ||
+                          TunnelStateKind.reconnecting => Status.connecting,
+                          TunnelStateKind.waiting => Status.warning,
                           TunnelStateKind.closed => Status.idle,
                         }, size: 8),
                         const SizedBox(width: 8),
@@ -390,6 +397,34 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                   },
                 ),
               ]),
+              if (waiting) ...[
+                const SizedBox(height: 8),
+                Callout(
+                  tone: Tone.warn,
+                  padding: const EdgeInsets.fromLTRB(
+                    OwSpace.s6,
+                    OwSpace.s3,
+                    OwSpace.s3,
+                    OwSpace.s3,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l.tunnelWaitingBody(t.hostLabel),
+                          style: const TextStyle(fontSize: OwText.small),
+                        ),
+                      ),
+                      OutlinedButton(
+                        key: ValueKey('tunnel.open.${t.spec.label}'),
+                        style: small,
+                        onPressed: () => openTunnel(context, ref, t),
+                        child: Text(l.openAction),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (failed) ...[
                 const SizedBox(height: 8),
                 Callout(
@@ -609,9 +644,14 @@ class _TunnelPopover extends ConsumerWidget {
                 ListTile(
                   dense: true,
                   leading: Switch(
-                    value:
-                        t.state == TunnelStateKind.open ||
-                        t.state == TunnelStateKind.opening,
+                    // On while it is to be open: off is what closes it.
+                    value: switch (t.state) {
+                      TunnelStateKind.open ||
+                      TunnelStateKind.opening ||
+                      TunnelStateKind.reconnecting ||
+                      TunnelStateKind.waiting => true,
+                      TunnelStateKind.closed || TunnelStateKind.failed => false,
+                    },
                     onChanged: (on) =>
                         on ? openTunnel(context, ref, t) : board.close(t.id),
                   ),

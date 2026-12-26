@@ -496,6 +496,7 @@ impl App {
             tunnels: Arc::clone(&self.tunnels),
             transfers: self.transfers.clone(),
             runtime: self.runtime.handle().clone(),
+            unattended: None,
         }
     }
 
@@ -534,76 +535,44 @@ impl App {
             .collect()
     }
 
-    /// How many tunnels are open. Not which: this does not ask the vault.
+    /// How many tunnels are open or coming back by themselves. Not which:
+    /// this does not ask the vault.
     pub fn open_tunnels(&self) -> usize {
         self.tunnels
             .states()
             .values()
-            .filter(|s| matches!(s, TunnelState::Open { .. }))
+            .filter(|s| {
+                matches!(
+                    s,
+                    TunnelState::Open { .. } | TunnelState::Reconnecting { waiting: false }
+                )
+            })
             .count()
     }
 
     /// Opens a saved tunnel over its host's connection, connecting if none
     /// is up (questions and the outcome of that arrive on `sink`, which
-    /// gets `Connected` once it listens). Returns at once.
+    /// gets `Connected` once it listens). Returns at once. It is open until
+    /// it is closed: after a cut it comes back by itself, asking nothing.
     pub fn open_tunnel(&self, id: ItemId, sink: Arc<dyn EventSink>) -> Result<(), PlanError> {
         let gate = self.security.gate();
-        let _permission = gate.read()?;
+        let permission = gate.read()?;
 
         let spec = self.vault().port_forward(id)?.clone();
         let plan = Plan::for_host(&self.vault(), spec.host, &self.local)?.ssh()?;
-        let Some(ticket) = self.tunnels.begin(id) else {
+        // Tells the sink how it ended, however it does.
+        let outcome = tunnels::Outcome::new(&sink);
+        let Some(opening) = self.tunnels.begin(id, Some(spec.host)) else {
             // Open or opening already: nothing to do here.
-            sink.send(Event::Closed {
-                exit_code: None,
-                failure: None,
-            });
             return Ok(());
         };
+        let ticket = opening.ticket();
+        let made = (plan, permission.epoch());
         let ctx = self.ctx(&sink);
-        self.runtime.spawn(async move {
-            let live = match ctx.reusable(&plan) {
-                Some(live) => live,
-                None => {
-                    ctx.sink.send(Event::Route {
-                        hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
-                    });
-                    match connect::run(&plan, &ctx).await {
-                        Ok(sessions) => {
-                            let live = Live::new(&plan, sessions, ctx.runtime.clone());
-                            ctx.live.add(&live);
-                            ctx.learn_systems(&plan, &live);
-                            live
-                        }
-                        Err(failure) => {
-                            ctx.tunnels
-                                .fail(id, ticket, TunnelError::Connection(failure.clone()));
-                            return ctx.sink.send(Event::Closed {
-                                exit_code: None,
-                                failure: Some(failure),
-                            });
-                        }
-                    }
-                }
-            };
-            ctx.tunnels
-                .open_on(id, ticket, spec, Arc::clone(&live), false)
-                .await;
-            match ctx.tunnels.states().get(&id) {
-                Some(TunnelState::Open { .. }) => {
-                    ctx.sink.send(Event::Connected(live.connected.clone()));
-                }
-                Some(TunnelState::Failed { error, .. }) => ctx.sink.send(Event::Closed {
-                    exit_code: None,
-                    failure: Some(events::Failure::Other(error.to_string())),
-                }),
-                // Closed meanwhile.
-                _ => ctx.sink.send(Event::Closed {
-                    exit_code: None,
-                    failure: None,
-                }),
-            }
-        });
+        let task = self
+            .runtime
+            .spawn(tunnels::open(ctx, (id, spec), opening, made, outcome));
+        self.tunnels.set_task(id, ticket, task.abort_handle());
         Ok(())
     }
 

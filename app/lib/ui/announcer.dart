@@ -111,6 +111,9 @@ class _AnnouncerState extends ConsumerState<Announcer> {
       if (was == null || was == t.state) continue;
       _say(switch (t.state) {
         TunnelStateKind.open => l.announceTunnelOpen(t.spec.label, t.port),
+        TunnelStateKind.reconnecting || TunnelStateKind.waiting
+            when was == TunnelStateKind.open =>
+          l.announceTunnelLost(t.spec.label),
         TunnelStateKind.failed when t.error?.kind == TunnelErrorKind.lost =>
           l.announceTunnelLost(t.spec.label),
         TunnelStateKind.failed => l.announceTunnelFailed(

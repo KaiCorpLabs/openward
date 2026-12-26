@@ -6509,6 +6509,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get tunnelWaiting => 'Waiting for the host';
+
+  @override
+  String tunnelWaitingBody(String host) {
+    return 'It dropped, and logging in to $host asks for something only you can answer. It opens when you connect to the host, or open it now.';
+  }
+
+  @override
   String get tunnels => 'Tunnels';
 
   @override

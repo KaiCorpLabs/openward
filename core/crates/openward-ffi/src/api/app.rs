@@ -45,7 +45,7 @@ pub struct LiveWork {
     /// Copies moving, waiting or paused, and those that failed leaving a
     /// file half written on the server.
     pub transfers: u32,
-    /// Tunnels open.
+    /// Tunnels open, or coming back after a cut.
     pub tunnels: u32,
 }
 

@@ -53,6 +53,11 @@ pub enum TunnelStateKind {
     Closed,
     Opening,
     Open,
+    /// Its connection was lost, and it is trying to open again.
+    Reconnecting,
+    /// It opens again once something connects to its host: logging in takes
+    /// an answer, that it does not ask for by itself.
+    Waiting,
     Failed,
 }
 
@@ -202,6 +207,12 @@ fn view(t: TunnelInfo) -> TunnelView {
         TunnelState::Open { port, connections } => {
             (TunnelStateKind::Open, *port, *connections, None, false)
         }
+        TunnelState::Reconnecting { waiting: false } => {
+            (TunnelStateKind::Reconnecting, 0, 0, None, false)
+        }
+        TunnelState::Reconnecting { waiting: true } => {
+            (TunnelStateKind::Waiting, 0, 0, None, false)
+        }
         TunnelState::Failed { error, on_connect } => (
             TunnelStateKind::Failed,
             0,
@@ -294,7 +305,8 @@ impl OpenWard {
     }
 
     /// Opens a tunnel, connecting to its host if needed. The stream is that
-    /// connection's events (questions, and `connected` once it listens).
+    /// connection's events (questions, and `connected` once it listens). If
+    /// it is cut later it opens again by itself, without a word here.
     pub fn open_tunnel(&self, id: String, events: StreamSink<SessionEvent>) {
         let gate = self.app.security().gate();
         super::security::connection(&gate, None, events, |sink| {

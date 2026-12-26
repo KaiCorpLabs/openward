@@ -2030,6 +2030,8 @@
   "tunnelRemotePortBusy": "{host} did not open port {port} (in use or not allowed).",
   "tunnelType": "Type",
   "tunnelVia": "through {host}",
+  "tunnelWaiting": "Waiting for the host",
+  "tunnelWaitingBody": "It dropped, and logging in to {host} asks for something only you can answer. It opens when you connect to the host, or open it now.",
   "tunnels": "Tunnels",
   "tunnelsCount": "{total, plural, =1{1 tunnel} other{{total} tunnels}} · {open} open",
   "tunnelsIntro": "Saved port forwards, each with a host. They open by hand or when connecting to the host, over the same connection as the terminal.",

@@ -1,9 +1,14 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/l10n/app_localizations.dart';
+import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/tunnels/tunnel_editor.dart';
+import 'package:openward/tunnels/tunnels.dart';
 import 'package:openward/tunnels/tunnels_page.dart';
+
+import 'fakes.dart';
+import 'phone.dart';
 
 TunnelView tunnel(
   TunnelKind kind, {
@@ -41,8 +46,59 @@ TunnelErrorView error(
   bool remote = false,
 }) => TunnelErrorView(kind: kind, port: port, remote: remote, message: 'm');
 
+/// The core with these tunnels, that says which were closed or opened.
+class _Core extends PhoneCore {
+  final asked = <String>[];
+
+  @override
+  void closeTunnel({required String id}) => asked.add('close $id');
+
+  @override
+  Stream<SessionEvent> openTunnel({required String id}) {
+    asked.add('open $id');
+    return Stream.value(
+      event(SessionEventKind.closed, closed: const ClosedView()),
+    );
+  }
+}
+
 void main() {
+  setUpAll(initPhone);
+
   final es = lookupAppLocalizations(const Locale('es'));
+
+  /// CX-104: coming back, a tunnel can be closed; waiting for its host, also
+  /// opened, which is what asks.
+  testWidgets('a tunnel that is coming back', (tester) async {
+    final core = _Core()
+      ..tunnelList = [
+        tunnel(TunnelKind.local, state: TunnelStateKind.reconnecting),
+      ];
+    final ref = phoneContainer(core);
+    await startPhone(
+      tester,
+      ref,
+      size: tablet,
+      home: const Scaffold(body: TunnelsPage()),
+    );
+    final close = find.byKey(const ValueKey('tunnel.close.Postgres'));
+    final open = find.byKey(const ValueKey('tunnel.open.Postgres'));
+    expect(find.text(es.reconnectingEllipsis), findsOneWidget);
+    expect(open, findsNothing);
+    await tester.tap(close);
+    expect(core.asked, ['close 1']);
+
+    core.tunnelList = [
+      tunnel(TunnelKind.local, state: TunnelStateKind.waiting),
+    ];
+    ref.read(tunnelBoardProvider).refresh();
+    await tester.pump();
+    expect(find.text(es.tunnelWaitingBody('db-primary')), findsOneWidget);
+    await tester.tap(close);
+    await tester.tap(open);
+    expect(core.asked, ['close 1', 'close 1', 'open 1']);
+    await endPhone(tester);
+  });
 
   test('what a tunnel forwards, in a line', () {
     expect(
@@ -126,6 +182,18 @@ void main() {
       error: error(TunnelErrorKind.lost),
     );
     expect(stateText(es, lost), 'Se cortó');
+    // CX-104: one that comes back by itself says so, or what it waits for.
+    expect(
+      stateText(
+        es,
+        tunnel(TunnelKind.local, state: TunnelStateKind.reconnecting),
+      ),
+      'Reconectando…',
+    );
+    expect(
+      stateText(es, tunnel(TunnelKind.local, state: TunnelStateKind.waiting)),
+      'Esperando al host',
+    );
     expect(
       es.tunnelDidNotOpen('pgAdmin', tunnelErrorText(es, busy)),
       'No se abrió «pgAdmin» al conectar: el puerto 5433 de este equipo está ocupado.',

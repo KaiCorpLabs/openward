@@ -2410,6 +2410,251 @@ fn a_tunnel_closed_while_opening_stays_closed() {
     assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok());
 }
 
+/// Only records what it is told: its questions stay unanswered.
+struct Listens(Mutex<Sender<Event>>);
+
+impl EventSink for Listens {
+    fn send(&self, event: Event) {
+        let _ = self.0.lock().unwrap().send(event);
+    }
+}
+
+/// The bastion through `relay`, with a password to type.
+fn password_host(f: &Fixture, relay: &Relay) -> ItemId {
+    f.host(
+        "with password",
+        "127.0.0.1",
+        relay.port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    )
+}
+
+fn is_open(s: &TunnelState) -> bool {
+    matches!(s, TunnelState::Open { .. })
+}
+
+fn is_free(port: u16) -> bool {
+    std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+fn assert_goes_through(port: u16) {
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    assert!(banner(&mut s).starts_with("SSH-2.0-OpenSSH"));
+}
+
+/// CX-110: closed with its question on screen, the login ends there: the
+/// question is withdrawn, whoever opened it is told, and opening it again
+/// starts over.
+#[test]
+fn closing_a_tunnel_that_asks_ends_its_login() {
+    let f = Fixture::new(servers!());
+    let password = f.password("demo");
+    let relay = Relay::to(BASTION);
+    let host = password_host(&f, &relay);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    let (tx, rx) = channel();
+    let sink = Arc::new(Listens(Mutex::new(tx)));
+    f.app
+        .open_tunnel(local, Arc::clone(&sink) as Arc<dyn EventSink>)
+        .unwrap();
+    let asked = loop {
+        match rx.recv_timeout(Duration::from_secs(20)).expect("no prompt") {
+            Event::Prompt { id, .. } => break id,
+            Event::Closed { failure, .. } => panic!("did not ask: {failure:?}"),
+            _ => {}
+        }
+    };
+    f.app.close_tunnel(local);
+    assert_eq!(outcome(&rx).0.unwrap_err(), None, "closed, not failed");
+    assert!(!f.app.answer(asked, text(&password)), "still waiting");
+    assert_eq!(f.state(local), TunnelState::Closed);
+    // Nothing of that login is left.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Arc::strong_count(&sink) > 1 {
+        assert!(Instant::now() < deadline, "it goes on");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let rx = f.open_tunnel(local, move |_| text(&password));
+    outcome(&rx).0.unwrap();
+    assert_goes_through(port);
+}
+
+/// CX-104: with no terminal to come back with, a tunnel opened by hand does
+/// so on its own, as many times as it is cut.
+#[test]
+fn a_tunnel_opened_by_hand_comes_back_after_a_cut() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    let rx = f.open_tunnel(local, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    for _ in 0..2 {
+        relay.cut();
+        assert_eq!(
+            f.wait_state(local, |s| !is_open(s)),
+            TunnelState::Reconnecting { waiting: false }
+        );
+        assert_eq!(f.app.open_tunnels(), 1, "quitting would end it");
+        f.wait_state(local, is_open);
+        assert_goes_through(port);
+    }
+    f.app.close_tunnel(local);
+    assert_eq!(f.state(local), TunnelState::Closed);
+}
+
+/// Closed while it was coming back, it does not.
+#[test]
+fn a_tunnel_closed_after_a_cut_stays_closed() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    let rx = f.open_tunnel(local, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    relay.cut();
+    f.wait_state(local, |s| !is_open(s));
+    f.app.close_tunnel(local);
+    // It would have been back by now.
+    std::thread::sleep(Duration::from_secs(4));
+    assert_eq!(f.state(local), TunnelState::Closed);
+    assert_eq!(f.app.open_tunnels(), 0);
+    assert!(is_free(port));
+}
+
+/// The login takes a password: cut, the tunnel asks nothing by itself, and
+/// is back with the host's next connection, or by hand.
+#[test]
+fn a_tunnel_that_needs_a_password_waits_for_its_host() {
+    let f = Fixture::new(servers!());
+    let password = f.password("demo");
+    let relay = Relay::to(BASTION);
+    let host = password_host(&f, &relay);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    let answer = move |p: &Prompt| match p {
+        Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => text(&password),
+        _ => Answer::Cancel,
+    };
+    let by_hand = f.open_tunnel(local, answer.clone());
+    outcome(&by_hand).0.unwrap();
+    let waits = || {
+        relay.cut();
+        let waiting = TunnelState::Reconnecting { waiting: true };
+        f.wait_state(local, |s| *s == waiting);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(f.state(local), waiting);
+        assert!(is_free(port));
+    };
+    waits();
+    let more: Vec<_> = by_hand.try_iter().collect();
+    let asks = |e: &Event| matches!(e, Event::Prompt { .. } | Event::Closed { .. });
+    assert!(!more.iter().any(asks), "{more:?}");
+
+    let (term, shell) = f.connect(host, answer.clone());
+    outcome(&shell).0.unwrap();
+    f.wait_state(local, is_open);
+    assert_goes_through(port);
+
+    drop(term);
+    waits();
+    let (connected, prompts) = outcome(&f.open_tunnel(local, answer));
+    connected.unwrap();
+    assert!(!prompts.is_empty(), "by hand it asks");
+    assert_goes_through(port);
+}
+
+/// Cut with the vault locked, it tries nothing until that opens.
+#[test]
+fn a_tunnel_cut_with_the_vault_locked_waits_for_it() {
+    let f = Fixture::new(servers!());
+    encrypt_fixture(&f);
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    outcome(&f.open_tunnel(local, |_| Answer::Cancel))
+        .0
+        .unwrap();
+    f.app.lock_vault().unwrap();
+    relay.cut();
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(relay.through.lock().unwrap().is_empty(), "tried locked");
+    f.app
+        .security()
+        .unlock(b"Meteor-7-Parchment-Unfurl-Quartz-92!")
+        .unwrap();
+    f.wait_state(local, is_open);
+    assert_goes_through(port);
+}
+
+/// One that opens on connect does so with the host's next connection, even
+/// if nothing had noticed yet that the one it was on is gone.
+#[test]
+fn a_dead_connection_does_not_keep_a_tunnel_from_opening_with_the_next() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let port = free_port();
+    let auto = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        true,
+    );
+    let (first, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    f.wait_state(auto, is_open);
+    drop(first);
+    relay.cut();
+    let (_term, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    // Time for whoever looks at the first connection to do so.
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(is_open(&f.state(auto)), "{:?}", f.state(auto));
+    assert_goes_through(port);
+}
+
 /// A browser through a SOCKS tunnel opens hundreds of connections at once:
 /// the tunnel answers them all and is still there after. (To a closed port
 /// of the server: hundreds at its sshd would make it drop the other

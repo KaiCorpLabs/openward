@@ -31,7 +31,8 @@ class BackgroundWork {
   /// Copies running or waiting their turn.
   final int transfers;
 
-  /// Tunnels open or opening.
+  /// Tunnels open, opening or coming back. Not those that wait for their
+  /// host: there is nothing they do meanwhile.
   final int tunnels;
 
   int get count => sessions + transfers + tunnels;
@@ -127,7 +128,8 @@ class BackgroundWorkNotifier extends Notifier<BackgroundWork> {
           .where(
             (t) =>
                 t.state == TunnelStateKind.open ||
-                t.state == TunnelStateKind.opening,
+                t.state == TunnelStateKind.opening ||
+                t.state == TunnelStateKind.reconnecting,
           )
           .length,
     );

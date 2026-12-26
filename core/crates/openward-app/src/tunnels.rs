@@ -1,8 +1,14 @@
 //! Saved tunnels, opened over the host's connection: the one a terminal or
 //! a browser has up, or one of their own. An open tunnel keeps that
-//! connection alive; closing it lets go. When the connection drops the
-//! tunnel closes, and one that opens on connect comes back with the next
-//! connection to its host.
+//! connection alive; closing it lets go.
+//!
+//! When the connection drops, a tunnel opened by hand comes back by itself
+//! ([`open`]): over the connection to its host that is up by then, or one of
+//! its own, tried again as terminals do ([`Reconnect`]). Nobody is there to
+//! answer questions, so a login that has any leaves it waiting for a
+//! terminal, a browser or another tunnel to connect to its host. It is over
+//! when it is closed, or when what fails is not the network. One that opened
+//! on connect closes, and comes back with the next connection to its host.
 //!
 //! The UI asks for [`Tunnels::states`] when [`Tunnels::set_waker`] says
 //! something changed: a state, or a local tunnel's connections. A remote
@@ -13,18 +19,23 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::pin::pin;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use openward_vault::Vault;
 use openward_vault::proto::{ForwardKind, ItemId, PortForward};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::sync::Notify;
+use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
-use crate::connect::lock;
-use crate::events::Failure;
+use crate::connect::{self, Ctx, lock};
+use crate::events::{Event, EventSink, Failure};
 use crate::live::Live;
+use crate::plan::Plan;
+use crate::reconnect::{Ended, Reconnect, unplannable};
 use crate::terminal::Waker;
 
 /// Tells the UI that a tunnel changed.
@@ -52,6 +63,12 @@ pub enum TunnelState {
         port: u16,
         /// Connections going through it now.
         connections: u32,
+    },
+    /// Its connection went away, and it opens again by itself.
+    Reconnecting {
+        /// Logging in takes an answer: it does not try on its own, but
+        /// opens once something else connects to its host.
+        waiting: bool,
     },
     Failed {
         error: TunnelError,
@@ -109,6 +126,20 @@ struct Running {
     remote: Option<(String, u32)>,
 }
 
+impl Running {
+    /// Lets go of it, and waits until its port is free to listen on again.
+    async fn let_go(mut self) {
+        let tasks = std::mem::take(&mut self.tasks);
+        drop(self);
+        for t in &tasks {
+            t.abort();
+        }
+        for t in tasks {
+            let _ = t.await;
+        }
+    }
+}
+
 impl Drop for Running {
     fn drop(&mut self) {
         for t in &self.tasks {
@@ -122,11 +153,38 @@ impl Drop for Running {
     }
 }
 
+/// A tunnel opened by hand: it is to be open until it is closed.
+struct Wanted {
+    host: ItemId,
+    ticket: u64,
+    /// Told when something connects to its host.
+    wake: Arc<Notify>,
+    /// What opens it and keeps it open.
+    task: Option<AbortHandle>,
+}
+
+/// An opening that starts.
+pub(crate) struct Opening {
+    ticket: u64,
+    /// It was coming back by itself.
+    again: bool,
+    /// What was left of it on a connection that is gone.
+    stale: Option<Running>,
+    wake: Arc<Notify>,
+}
+
+impl Opening {
+    pub fn ticket(&self) -> u64 {
+        self.ticket
+    }
+}
+
 #[derive(Default)]
 struct State {
     running: HashMap<ItemId, Running>,
-    /// What the others last did: opening, failed, closed.
+    /// What the others last did: opening, coming back, failed, closed.
     other: HashMap<ItemId, TunnelState>,
+    wanted: HashMap<ItemId, Wanted>,
     /// Each tunnel's latest opening or closing. An opening that is no
     /// longer the latest when it is done (closed meanwhile, or opened
     /// again) lets go of what it opened.
@@ -144,8 +202,17 @@ impl State {
     fn current(&self, id: ItemId, ticket: u64) -> bool {
         self.tickets.get(&id) == Some(&ticket)
     }
+
+    /// Not to be open any more: what was opening it stops where it is, and
+    /// its question is withdrawn.
+    fn unwant(&mut self, id: ItemId) {
+        if let Some(task) = self.wanted.remove(&id).and_then(|w| w.task) {
+            task.abort();
+        }
+    }
 }
 
+#[derive(Clone)]
 pub(crate) struct Tunnels {
     runtime: Handle,
     state: Arc<Mutex<State>>,
@@ -234,40 +301,76 @@ impl Tunnels {
         out
     }
 
-    /// Starts opening it: the ticket that [`Tunnels::open_on`] needs.
-    /// `None` if it is open or opening already.
-    pub fn begin(&self, id: ItemId) -> Option<u64> {
+    /// Starts opening it; `by_hand`, for its host, to keep it open from then
+    /// on. `None` if it is open or opening already, or comes back by itself
+    /// and this is not by hand.
+    pub fn begin(&self, id: ItemId, by_hand: Option<ItemId>) -> Option<Opening> {
         let mut s = lock(&self.state);
-        if s.running.contains_key(&id) || s.other.get(&id) == Some(&TunnelState::Opening) {
+        // One whose connection is gone is not open, noticed or not.
+        let open = |r: &Running| !r.live.is_closed();
+        if s.running.get(&id).is_some_and(open)
+            || s.other.get(&id) == Some(&TunnelState::Opening)
+            || (by_hand.is_none() && s.wanted.contains_key(&id))
+        {
             return None;
         }
+        let stale = s.running.remove(&id);
+        s.unwant(id);
         let ticket = s.ticket(id);
-        s.other.insert(id, TunnelState::Opening);
+        let before = s.other.insert(id, TunnelState::Opening);
+        let wake = Arc::new(Notify::new());
+        if let Some(host) = by_hand {
+            let wanted = Wanted {
+                host,
+                ticket,
+                wake: Arc::clone(&wake),
+                task: None,
+            };
+            s.wanted.insert(id, wanted);
+        }
         drop(s);
         self.changes.tell();
-        Some(ticket)
+        Some(Opening {
+            ticket,
+            again: stale.is_some() || matches!(before, Some(TunnelState::Reconnecting { .. })),
+            stale,
+            wake,
+        })
     }
 
-    /// The opening `ticket` failed, if it is still the latest.
-    pub fn fail(&self, id: ItemId, ticket: u64, error: TunnelError) {
+    /// `task` carries out the opening `ticket`: it ends with it.
+    pub fn set_task(&self, id: ItemId, ticket: u64, task: AbortHandle) {
         let mut s = lock(&self.state);
-        if s.current(id, ticket) {
-            s.other.insert(
-                id,
-                TunnelState::Failed {
-                    error,
-                    on_connect: false,
-                },
-            );
-            drop(s);
-            self.changes.tell();
+        match s.wanted.get_mut(&id).filter(|w| w.ticket == ticket) {
+            Some(wanted) => wanted.task = Some(task),
+            // Closed meanwhile, or over already.
+            None => task.abort(),
         }
+    }
+
+    /// The tunnel of `ticket` failed, opening or open, if that is still the
+    /// latest: it does not come back by itself. `on_connect` marks it as one
+    /// of those opened as the host connected.
+    pub fn fail(&self, id: ItemId, ticket: u64, error: TunnelError, on_connect: bool) {
+        let mut s = lock(&self.state);
+        if !s.current(id, ticket) {
+            return;
+        }
+        let running = s.running.remove(&id);
+        // Its task is not aborted: it may be the one that says so.
+        s.wanted.remove(&id);
+        s.other
+            .insert(id, TunnelState::Failed { error, on_connect });
+        drop(s);
+        drop(running);
+        self.changes.tell();
     }
 
     /// Closes it, if open, and forgets it (it was deleted).
     pub fn forget(&self, id: ItemId) {
         let mut s = lock(&self.state);
         let running = s.running.remove(&id);
+        s.unwant(id);
         s.other.remove(&id);
         s.tickets.remove(&id);
         drop(s);
@@ -275,11 +378,12 @@ impl Tunnels {
         self.changes.tell();
     }
 
-    /// Closes it, if open or opening. The connection goes too, unless
-    /// something else uses it.
+    /// Closes it, if open, opening or coming back. The connection goes too,
+    /// unless something else uses it.
     pub fn close(&self, id: ItemId) {
         let mut s = lock(&self.state);
         let running = s.running.remove(&id);
+        s.unwant(id);
         s.ticket(id);
         s.other.insert(id, TunnelState::Closed);
         drop(s);
@@ -288,43 +392,33 @@ impl Tunnels {
     }
 
     /// Opens `spec` over `live`, for the opening `ticket` (from
-    /// [`Tunnels::begin`]). `on_connect` marks a failure as one of those
-    /// opened as the host connected.
-    pub async fn open_on(
+    /// [`Tunnels::begin`]). If it cannot, why; `None` if it was closed or
+    /// opened again meanwhile.
+    async fn open_on(
         &self,
         id: ItemId,
         ticket: u64,
-        spec: PortForward,
-        live: Arc<Live>,
-        on_connect: bool,
-    ) {
-        // Closed while it connected (a question pending): it does not take
-        // the port, not even for the moment that letting it go would last.
+        spec: &PortForward,
+        live: &Arc<Live>,
+    ) -> Result<(), Option<TunnelError>> {
+        // Closed while it connected: it does not take the port, not even
+        // for the moment that letting it go would last.
         if !lock(&self.state).current(id, ticket) {
-            return;
+            return Err(None);
         }
-        let result = self.listen(id, ticket, &spec, &live).await;
+        let running = self.listen(id, ticket, spec, live).await;
         let mut s = lock(&self.state);
         if !s.current(id, ticket) {
-            // Closed or opened again meanwhile: not to be left open.
+            // Not to be left open.
             drop(s);
-            drop(result);
-            return;
+            drop(running);
+            return Err(None);
         }
-        match result {
-            Ok(running) => {
-                s.other.remove(&id);
-                s.running.insert(id, running);
-                drop(s);
-                self.watch(id, ticket, live);
-            }
-            Err(error) => {
-                s.other
-                    .insert(id, TunnelState::Failed { error, on_connect });
-                drop(s);
-            }
-        }
+        s.running.insert(id, running.map_err(Some)?);
+        s.other.remove(&id);
+        drop(s);
         self.changes.tell();
+        Ok(())
     }
 
     /// Opens on `live` those of `forwards` that open on connect and are
@@ -334,67 +428,84 @@ impl Tunnels {
             if !spec.autostarts() {
                 continue;
             }
-            let Some(ticket) = self.begin(id) else {
+            let Some(Opening { ticket, stale, .. }) = self.begin(id, None) else {
                 continue;
             };
-            self.open_on(id, ticket, spec, Arc::clone(live), true).await;
+            if let Some(stale) = stale {
+                stale.let_go().await;
+            }
+            match self.open_on(id, ticket, &spec, live).await {
+                Ok(()) => self.watch(id, ticket),
+                Err(Some(error)) => self.fail(id, ticket, error, true),
+                Err(None) => {}
+            }
+        }
+    }
+
+    /// Something connected to `host`: its tunnels that are coming back go
+    /// over that connection, now.
+    pub fn wake(&self, host: ItemId) {
+        for wanted in lock(&self.state).wanted.values() {
+            if wanted.host == host {
+                wanted.wake.notify_waiters();
+            }
         }
     }
 
     /// Closes the tunnel when its connection goes.
-    fn watch(&self, id: ItemId, ticket: u64, live: Arc<Live>) {
-        let state = Arc::clone(&self.state);
-        let changes = self.changes.clone();
-        let weak = Arc::downgrade(&live);
-        drop(live);
+    fn watch(&self, id: ItemId, ticket: u64) {
+        let tunnels = self.clone();
         self.runtime.spawn(async move {
-            loop {
-                tokio::time::sleep(WATCH).await;
-                let Some(live) = weak.upgrade() else { return };
-                let mut s = lock(&state);
-                let ours = s.running.get(&id).is_some_and(|r| r.ticket == ticket);
-                if !ours {
-                    return;
-                }
-                if live.is_closed() {
-                    let running = s.running.remove(&id);
-                    s.other.insert(
-                        id,
-                        TunnelState::Failed {
-                            error: TunnelError::Lost,
-                            on_connect: false,
-                        },
-                    );
-                    drop(s);
-                    drop(running);
-                    changes.tell();
-                    return;
-                }
+            if tunnels.lost(id, ticket, &Notify::new()).await {
+                tunnels.fail(id, ticket, TunnelError::Lost, false);
             }
         });
     }
 
-    /// Marks the opening `ticket` failed when one of its listeners stops
+    /// Waits until the connection of the open tunnel goes: looking every
+    /// [`WATCH`], and when it is woken. False if it stops being open first.
+    async fn lost(&self, id: ItemId, ticket: u64, wake: &Notify) -> bool {
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(WATCH) => {}
+                () = wake.notified() => {}
+            }
+            let s = lock(&self.state);
+            match s.running.get(&id).filter(|r| r.ticket == ticket) {
+                None => return false,
+                Some(running) if running.live.is_closed() => return true,
+                Some(_) => {}
+            }
+        }
+    }
+
+    /// The tunnel is coming back; what it had open goes. False if it was
+    /// closed, or opened again, meanwhile.
+    async fn reconnecting(&self, id: ItemId, ticket: u64, waiting: bool) -> bool {
+        let running = {
+            let mut s = lock(&self.state);
+            if !s.current(id, ticket) {
+                return false;
+            }
+            s.other.insert(id, TunnelState::Reconnecting { waiting });
+            s.running.remove(&id)
+        };
+        self.changes.tell();
+        if let Some(running) = running {
+            running.let_go().await;
+        }
+        true
+    }
+
+    /// Marks the tunnel of `ticket` failed when one of its listeners stops
     /// for good.
     fn on_stop(&self, id: ItemId, ticket: u64) -> impl Fn(std::io::Error) + Send + 'static {
-        let state = Arc::clone(&self.state);
-        let changes = self.changes.clone();
+        let tunnels = self.clone();
         move |error| {
-            let mut s = lock(&state);
-            if !s.running.get(&id).is_some_and(|r| r.ticket == ticket) {
-                return;
+            let open = lock(&tunnels.state).running.contains_key(&id);
+            if open {
+                tunnels.fail(id, ticket, TunnelError::Other(error.to_string()), false);
             }
-            let running = s.running.remove(&id);
-            s.other.insert(
-                id,
-                TunnelState::Failed {
-                    error: TunnelError::Other(error.to_string()),
-                    on_connect: false,
-                },
-            );
-            drop(s);
-            drop(running);
-            changes.tell();
         }
     }
 
@@ -420,18 +531,26 @@ impl Tunnels {
                 let address = listen_address(spec, true);
                 let dest = spec.dest_host.clone().unwrap_or_default();
                 let dest_port = spec.dest_port.unwrap_or(0);
-                live.target()
+                let asked = live
+                    .target()
                     .remote_forward_on(
                         &address,
                         u32::from(spec.listen_port),
                         (&dest, dest_port),
                         active,
                     )
-                    .await
-                    .map_err(|_| TunnelError::PortInUse {
-                        port: spec.listen_port,
-                        remote: true,
-                    })?;
+                    .await;
+                if asked.is_err() {
+                    // Cut as it was asked, the port has nothing to do with it.
+                    return Err(if live.is_gone().await {
+                        TunnelError::Lost
+                    } else {
+                        TunnelError::PortInUse {
+                            port: spec.listen_port,
+                            remote: true,
+                        }
+                    });
+                }
                 running.remote = Some((address, u32::from(spec.listen_port)));
             }
             ForwardKind::Local | ForwardKind::Dynamic => {
@@ -507,6 +626,276 @@ impl Tunnels {
             }
         }
         Ok(running)
+    }
+}
+
+/// Where the outcome of an opening is told, once. If the opening is cut
+/// short, by closing the tunnel, that is told too: whoever asked waits for
+/// one.
+pub(crate) struct Outcome(Option<Arc<dyn EventSink>>);
+
+impl Outcome {
+    pub fn new(sink: &Arc<dyn EventSink>) -> Self {
+        Self(Some(Arc::clone(sink)))
+    }
+
+    fn tell(mut self, event: Event) {
+        if let Some(sink) = self.0.take() {
+            sink.send(event);
+        }
+    }
+}
+
+impl Drop for Outcome {
+    fn drop(&mut self) {
+        if let Some(sink) = self.0.take() {
+            sink.send(Event::Closed {
+                exit_code: None,
+                failure: None,
+            });
+        }
+    }
+}
+
+/// Where the events of a tunnel that comes back by itself go: whoever opened
+/// it stopped listening once it was open.
+struct Nobody;
+
+impl EventSink for Nobody {
+    fn send(&self, _: Event) {}
+}
+
+/// Opens a tunnel by hand, by `plan`, made with the access `epoch` to the
+/// vault, and keeps it open until it is closed: that aborts this.
+pub(crate) async fn open(
+    ctx: Ctx,
+    (id, spec): (ItemId, PortForward),
+    opening: Opening,
+    (plan, epoch): (Plan, u64),
+    outcome: Outcome,
+) {
+    let Opening {
+        ticket,
+        again,
+        stale,
+        wake,
+    } = opening;
+    if let Some(stale) = stale {
+        stale.let_go().await;
+    }
+    let mut keeper = Keeper {
+        id,
+        ticket,
+        wake,
+        label: plan
+            .hops
+            .last()
+            .map(|h| h.label.clone())
+            .unwrap_or_default(),
+        spec,
+        epoch,
+    };
+    let down = match attempt(&ctx, &keeper, &plan).await {
+        Ok(live) => {
+            outcome.tell(Event::Connected(live.connected.clone()));
+            None
+        }
+        // Closed: the outcome says so as it goes.
+        Err(None) => return,
+        Err(Some(error)) => {
+            let failure = match &error {
+                TunnelError::Connection(failure) => failure.clone(),
+                error => Failure::Other(error.to_string()),
+            };
+            let down = keeper.network(&error).filter(|_| again);
+            if down.is_none() {
+                ctx.tunnels.fail(id, ticket, error, false);
+            } else if !ctx.tunnels.reconnecting(id, ticket, false).await {
+                return;
+            }
+            outcome.tell(Event::Closed {
+                exit_code: None,
+                failure: Some(failure),
+            });
+            if down.is_none() {
+                return;
+            }
+            down
+        }
+    };
+    keeper.keep(ctx, down).await;
+}
+
+/// One try: over the connection to its host that is up, or one it makes.
+/// `None` if the tunnel was closed meanwhile.
+async fn attempt(
+    ctx: &Ctx,
+    keeper: &Keeper,
+    plan: &Plan,
+) -> Result<Arc<Live>, Option<TunnelError>> {
+    let live = match ctx.reusable(plan) {
+        Some(live) => live,
+        None => {
+            ctx.sink.send(Event::Route {
+                hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
+            });
+            let sessions = connect::run(plan, ctx)
+                .await
+                .map_err(|failure| Some(TunnelError::Connection(failure)))?;
+            let live = Live::new(plan, sessions, ctx.runtime.clone());
+            ctx.live.add(&live);
+            ctx.learn_systems(plan, &live);
+            // The host's other tunnels need no login of their own.
+            ctx.tunnels.wake(keeper.spec.host);
+            live
+        }
+    };
+    // In a task of its own: closed halfway, what the server opened for it
+    // still has to be let go of.
+    let (tunnels, on) = (Arc::clone(&ctx.tunnels), Arc::clone(&live));
+    let (id, ticket, spec) = (keeper.id, keeper.ticket, keeper.spec.clone());
+    ctx.runtime
+        .spawn(async move { tunnels.open_on(id, ticket, &spec, &on).await })
+        .await
+        .unwrap_or_else(|e| Err(Some(TunnelError::Other(e.to_string()))))?;
+    Ok(live)
+}
+
+/// What keeps a tunnel opened by hand open.
+struct Keeper {
+    id: ItemId,
+    ticket: u64,
+    wake: Arc<Notify>,
+    /// Its host's.
+    label: String,
+    spec: PortForward,
+    /// The access to the vault of the last try.
+    epoch: u64,
+}
+
+impl Keeper {
+    /// The network failure that `error` is, if it is one.
+    fn network(&self, error: &TunnelError) -> Option<Failure> {
+        match error {
+            TunnelError::Lost => Some(Failure::lost(self.label.clone())),
+            TunnelError::Connection(failure @ Failure::Network { .. }) => Some(failure.clone()),
+            _ => None,
+        }
+    }
+
+    /// The way to its host, as the vault says now.
+    fn plan(&self, ctx: &Ctx, vault: &Vault) -> Result<Plan, Failure> {
+        let host = self.spec.host;
+        Plan::for_host(vault, host, &ctx.local)
+            .and_then(Plan::ssh)
+            .map_err(|e| unplannable(e, Some(host), &self.label))
+    }
+
+    /// The plan to go by when a connection to its host is up, and the access
+    /// it is made with.
+    fn up(&self, ctx: &Ctx) -> Option<(Plan, u64)> {
+        let gate = ctx.security.gate();
+        let permission = gate.read().ok()?;
+        let plan = self.plan(ctx, &lock(&ctx.vault)).ok()?;
+        ctx.reusable(&plan)?;
+        Some((plan, permission.epoch()))
+    }
+
+    /// Opens the tunnel again each time its connection goes, from being open
+    /// or, with `down`, from having lost it for that. Nobody is there to ask.
+    async fn keep(&mut self, mut ctx: Ctx, mut down: Option<Failure>) {
+        let asked = Arc::new(AtomicBool::new(false));
+        ctx.sink = Arc::new(Nobody);
+        ctx.unattended = Some(Arc::clone(&asked));
+        let (id, ticket) = (self.id, self.ticket);
+        let mut reconnect = Reconnect::new(true);
+        let mut connected = false;
+        // The login takes an answer: only over someone else's connection.
+        let mut waiting = false;
+        loop {
+            let failure = match down.take() {
+                Some(failure) => failure,
+                None => {
+                    if !ctx.tunnels.lost(id, ticket, &self.wake).await {
+                        return;
+                    }
+                    (connected, waiting) = (true, false);
+                    Failure::lost(self.label.clone())
+                }
+            };
+            if !ctx.tunnels.reconnecting(id, ticket, waiting).await {
+                return;
+            }
+            // Listening before looking: a connection made in between is not
+            // missed.
+            let mut woken = pin!(self.wake.notified());
+            woken.as_mut().enable();
+            let (plan, epoch) = match self.up(&ctx) {
+                Some(next) => next,
+                None if waiting => {
+                    let gate = ctx.security.gate();
+                    if gate.is_open() {
+                        woken.await;
+                    } else {
+                        gate.opened().await;
+                    }
+                    down = Some(failure);
+                    continue;
+                }
+                None => {
+                    let ended = Ended {
+                        failure: Some(failure.clone()),
+                        connected: std::mem::take(&mut connected),
+                        epoch: self.epoch,
+                    };
+                    let plan = |vault: &Vault| self.plan(&ctx, vault);
+                    let again = tokio::select! {
+                        () = woken => None,
+                        again = reconnect.next(&ctx, ended, || true, plan) => Some(again),
+                    };
+                    match again {
+                        Some(Ok(next)) => next,
+                        Some(Err(why)) => {
+                            let error = TunnelError::Connection(why.unwrap_or(failure));
+                            return ctx.tunnels.fail(id, ticket, error, false);
+                        }
+                        None => {
+                            down = Some(failure);
+                            continue;
+                        }
+                    }
+                }
+            };
+            self.epoch = epoch;
+            asked.store(false, Ordering::Relaxed);
+            let error = match attempt(&ctx, self, &plan).await {
+                Ok(_) => continue,
+                Err(None) => return,
+                Err(Some(error)) => error,
+            };
+            down = self.network(&error);
+            if down.is_some() {
+                if error == TunnelError::Lost {
+                    // The connection may not know yet, and be found again.
+                    tokio::time::sleep(WATCH).await;
+                }
+                continue;
+            }
+            match error {
+                // The vault was locked under it: `next` waits for it and
+                // tells what that explains.
+                TunnelError::Connection(failure)
+                    if ctx.security.gate().check(self.epoch).is_err() =>
+                {
+                    down = Some(failure);
+                }
+                TunnelError::Connection(failure) if asked.load(Ordering::Relaxed) => {
+                    waiting = true;
+                    down = Some(failure);
+                }
+                error => return ctx.tunnels.fail(id, ticket, error, false),
+            }
+        }
     }
 }
 
@@ -673,14 +1062,14 @@ mod tests {
     async fn an_opening_closed_meanwhile_is_outdated() {
         let tunnels = Tunnels::new(Handle::current());
         let id = ItemId::new();
-        let first = tunnels.begin(id).unwrap();
-        assert_eq!(tunnels.begin(id), None, "opening already");
+        let first = tunnels.begin(id, None).unwrap().ticket;
+        assert!(tunnels.begin(id, None).is_none(), "opening already");
         tunnels.close(id);
         assert_eq!(tunnels.states()[&id], TunnelState::Closed);
-        tunnels.fail(id, first, TunnelError::Lost);
+        tunnels.fail(id, first, TunnelError::Lost, false);
         assert_eq!(tunnels.states()[&id], TunnelState::Closed, "outdated");
-        let second = tunnels.begin(id).unwrap();
-        tunnels.fail(id, second, TunnelError::Lost);
+        let second = tunnels.begin(id, None).unwrap().ticket;
+        tunnels.fail(id, second, TunnelError::Lost, false);
         assert!(matches!(
             tunnels.states()[&id],
             TunnelState::Failed {
@@ -688,6 +1077,75 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    /// CX-110: what opens a tunnel ends when it is closed, forgotten or
+    /// opened again, even if it is only known after that.
+    #[tokio::test]
+    async fn closing_a_tunnel_ends_its_opening() {
+        let tunnels = Tunnels::new(Handle::current());
+        let (id, host) = (ItemId::new(), ItemId::new());
+        let begin = || {
+            let ticket = tunnels.begin(id, Some(host)).unwrap().ticket;
+            (ticket, tokio::spawn(std::future::pending::<()>()))
+        };
+        for end in [Tunnels::close, Tunnels::forget] {
+            let (ticket, task) = begin();
+            tunnels.set_task(id, ticket, task.abort_handle());
+            end(&tunnels, id);
+            assert!(task.await.unwrap_err().is_cancelled());
+
+            let (ticket, task) = begin();
+            end(&tunnels, id);
+            tunnels.set_task(id, ticket, task.abort_handle());
+            assert!(task.await.unwrap_err().is_cancelled());
+        }
+        let (ticket, task) = begin();
+        tunnels.set_task(id, ticket, task.abort_handle());
+        assert!(tunnels.reconnecting(id, ticket, true).await);
+        assert!(tunnels.begin(id, None).is_none(), "it comes back by itself");
+        let (_, next) = begin();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert!(!next.is_finished());
+    }
+
+    /// A failure is told by the very task that opens: it is not cut short.
+    #[tokio::test]
+    async fn a_failure_does_not_end_the_task_that_tells_it() {
+        let tunnels = Tunnels::new(Handle::current());
+        let id = ItemId::new();
+        let ticket = tunnels.begin(id, Some(ItemId::new())).unwrap().ticket;
+        let task = tokio::spawn(std::future::pending::<()>());
+        tunnels.set_task(id, ticket, task.abort_handle());
+        tunnels.fail(id, ticket, TunnelError::Lost, false);
+        tokio::task::yield_now().await;
+        assert!(!task.is_finished());
+        // Nor does it come back by itself any more.
+        assert!(tunnels.begin(id, None).is_some());
+    }
+
+    /// Whoever asked for a tunnel hears how it went, once, however it ends.
+    #[test]
+    fn an_opening_cut_short_says_it_is_closed() {
+        #[derive(Default)]
+        struct Heard(Mutex<Vec<Event>>);
+        impl EventSink for Heard {
+            fn send(&self, event: Event) {
+                lock(&self.0).push(event);
+            }
+        }
+        let closed = |failure| Event::Closed {
+            exit_code: None,
+            failure,
+        };
+        let heard = Arc::new(Heard::default());
+        let sink: Arc<dyn EventSink> = heard.clone();
+        drop(Outcome::new(&sink));
+        Outcome::new(&sink).tell(closed(Some(Failure::Cancelled)));
+        assert_eq!(
+            *lock(&heard.0),
+            [closed(None), closed(Some(Failure::Cancelled))]
+        );
     }
 
     #[test]

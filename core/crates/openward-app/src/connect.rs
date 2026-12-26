@@ -14,6 +14,7 @@
 //! the next one, which is how publickey + 2FA works.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use openward_ssh::client::{
@@ -57,6 +58,9 @@ pub(crate) struct Ctx {
     /// The queue, to tell of the connections that are back.
     pub transfers: openward_sftp::Transfers,
     pub runtime: tokio::runtime::Handle,
+    /// Set for a connection made with nobody there: its questions get no
+    /// answer, no key asks for a touch, and this tells that one would have.
+    pub unattended: Option<Arc<AtomicBool>>,
 }
 
 impl Ctx {
@@ -103,11 +107,12 @@ impl Ctx {
     }
 
     /// Opens on a new connection the tunnels of its host that open on
-    /// connect.
+    /// connect, and those that were coming back.
     pub async fn autostart(&self, plan: &Plan, live: &Arc<crate::live::Live>) {
         let Some(host) = plan.hops.last().and_then(|h| h.host) else {
             return;
         };
+        self.tunnels.wake(host);
         let forwards: Vec<_> = lock(&self.vault)
             .port_forwards()
             .into_iter()
@@ -180,7 +185,19 @@ pub(crate) async fn learn_systems(
 }
 
 impl Ctx {
+    /// Whether nobody is there for what the login is about to ask, which it
+    /// takes note of.
+    fn nobody_there(&self) -> bool {
+        if let Some(asked) = &self.unattended {
+            asked.store(true, Ordering::Relaxed);
+        }
+        self.unattended.is_some()
+    }
+
     async fn ask(&self, prompt: Prompt) -> Answer {
+        if self.nobody_there() {
+            return Answer::Cancel;
+        }
         self.prompts
             .ask_permitted(&self.sink, prompt, &self.security.gate())
             .await
@@ -787,6 +804,9 @@ async fn public_keys(
                 Err(crate::enclave::Error::Locked) => return Err(Failure::Cancelled),
                 Err(e) => return Err(Failure::Other(e.to_string())),
             };
+            if ctx.nobody_there() {
+                return Err(Failure::Cancelled);
+            }
             let public = d.public().map_err(|e| Failure::Other(e.to_string()))?;
             let label = lock(&ctx.vault)
                 .secret(&id)
@@ -888,6 +908,9 @@ async fn security_key(
     at: (usize, usize),
 ) -> Result<Result<Outcome, crate::events::SecurityKeyProblem>, Failure> {
     use crate::events::SecurityKeyProblem;
+    if ctx.nobody_there() {
+        return Err(Failure::Cancelled);
+    }
     let key = Arc::new(key);
     let mut pin: Option<zeroize::Zeroizing<String>> = None;
     for attempt in 0..3 {

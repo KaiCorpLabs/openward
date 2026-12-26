@@ -9998,6 +9998,18 @@ abstract class AppLocalizations {
   /// **'por {host}'**
   String tunnelVia(String host);
 
+  /// No description provided for @tunnelWaiting.
+  ///
+  /// In es, this message translates to:
+  /// **'Esperando al host'**
+  String get tunnelWaiting;
+
+  /// No description provided for @tunnelWaitingBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se cortó, y entrar en {host} pide algo que solo puedes responder tú. Se abrirá cuando conectes con el host, o ábrelo ahora.'**
+  String tunnelWaitingBody(String host);
+
   /// No description provided for @tunnels.
   ///
   /// In es, this message translates to:

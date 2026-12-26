@@ -6530,6 +6530,14 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get tunnelWaiting => 'Esperando al host';
+
+  @override
+  String tunnelWaitingBody(String host) {
+    return 'Se cortó, y entrar en $host pide algo que solo puedes responder tú. Se abrirá cuando conectes con el host, o ábrelo ahora.';
+  }
+
+  @override
   String get tunnels => 'Túneles';
 
   @override
