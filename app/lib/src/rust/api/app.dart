@@ -508,9 +508,6 @@ abstract class OpenWard implements RustOpaqueInterface {
     required bool termiusConfirmed,
   });
 
-  /// Tries after losing a connection, before giving up.
-  int reconnectAttempts();
-
   Future<void> recoverVault({required String kit});
 
   /// Which kit opens the vault now, as its sheet says it. Not the kit, nor
