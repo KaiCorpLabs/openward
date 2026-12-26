@@ -17,11 +17,13 @@ use tokio::task::AbortHandle;
 
 const VERSION: u8 = 2;
 const WRITE: u8 = 6;
+const LSTAT: u8 = 7;
 const SETSTAT: u8 = 9;
 const FSETSTAT: u8 = 10;
 const REMOVE: u8 = 13;
 const MKDIR: u8 = 14;
 const RMDIR: u8 = 15;
+const REALPATH: u8 = 16;
 const RENAME: u8 = 18;
 const STATUS: u8 = 101;
 const NAME: u8 = 104;
@@ -58,6 +60,10 @@ impl Hold {
         Self::of(MKDIR, path)
     }
 
+    pub fn lstat(path: String) -> (Self, oneshot::Receiver<()>, oneshot::Sender<()>) {
+        Self::of(LSTAT, path)
+    }
+
     /// The rename that would take `path` somewhere else.
     pub fn rename(path: String) -> (Self, oneshot::Receiver<()>, oneshot::Sender<()>) {
         Self::of(RENAME, path)
@@ -85,6 +91,9 @@ pub struct Faults {
     /// What the server says of its files comes without their permissions.
     pub hide_modes: bool,
     pub no_posix_rename: bool,
+    /// Asked where an absolute path leads, it says that path: a link in it
+    /// stays, which the protocol lets a server do.
+    pub plain_realpath: bool,
     /// No folder can be deleted.
     pub refuse_rmdir: bool,
     /// The first folder made after one was deleted fails.
@@ -233,6 +242,13 @@ async fn pass_on(
             }
             continue;
         }
+        let asked = || string(&packet, 5).filter(|path| path.starts_with(b"/"));
+        if let (true, REALPATH, Some(path)) = (faults.plain_realpath, kind, asked()) {
+            if answers.send(name(&packet, path)).await.is_err() {
+                return;
+            }
+            continue;
+        }
         deleted |= kind == RMDIR;
         if matches!(kind, SETSTAT | FSETSTAT) {
             let code = match faults.setstat {
@@ -322,6 +338,20 @@ fn status(request: &[u8], code: u32) -> Vec<u8> {
     out.extend(&request[1..5]);
     out.extend(code.to_be_bytes());
     out.extend([0u8; 8]);
+    out
+}
+
+/// The answer to `request` that names `path`, with nothing known of it.
+fn name(request: &[u8], path: &[u8]) -> Vec<u8> {
+    let mut out = vec![NAME];
+    out.extend(&request[1..5]);
+    out.extend(1u32.to_be_bytes());
+    // The name, and the line `ls -l` would give.
+    for _ in 0..2 {
+        out.extend((path.len() as u32).to_be_bytes());
+        out.extend(path);
+    }
+    out.extend(0u32.to_be_bytes());
     out
 }
 

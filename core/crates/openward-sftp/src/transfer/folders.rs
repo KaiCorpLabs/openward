@@ -236,7 +236,7 @@ impl Directories {
     pub(super) async fn finish(
         &self,
         remote: &Remote,
-        local: &LocalRoot,
+        local: Option<&LocalRoot>,
         note: impl Fn(Note),
     ) -> Result<()> {
         for (i, dir) in self.pending() {
@@ -246,6 +246,7 @@ impl Directories {
                     mode,
                     modified,
                 } => {
+                    let local = local.ok_or_else(super::stopped)?;
                     let kept = dir.finish(local, *lock(mode), *modified)?;
                     (kept, dir.display())
                 }

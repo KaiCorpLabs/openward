@@ -74,7 +74,7 @@ pub struct Plan {
 /// was made. Routing equivalence alone is not enough to share a session:
 /// two saved hosts can name the same server while deliberately using
 /// different pins, identities, agents, or proxy configuration.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ReuseProfile {
     hops: Vec<ReuseHop>,
     agent_forward: bool,
@@ -563,6 +563,23 @@ mod tests {
 
         let mut changed = base.clone();
         changed.hops[0].host = Some(other);
+        separate(changed);
+
+        // What is left on its connection is of that server, and that person's.
+        let mut changed = base.clone();
+        changed.hops[0].address = "192.0.2.77".into();
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].port += 1;
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops[0].user.push('2');
+        separate(changed);
+
+        let mut changed = base.clone();
+        changed.hops.insert(0, changed.hops[0].clone());
         separate(changed);
 
         let mut changed = base.clone();

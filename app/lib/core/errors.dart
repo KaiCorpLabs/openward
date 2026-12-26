@@ -50,6 +50,7 @@ String errorReason(AppLocalizations l, Object e) => switch (e) {
     VaultErrorKind.storage => l.errStorage,
     VaultErrorKind.other => l.errInternal,
   },
+  FileError(kind: FileErrorKind.elsewhere) => l.editElsewhere,
   FileError() => fileErrorText(l, e),
   EditFailure(:final kind, :final program) => switch (kind) {
     EditFailureKind.cancelled => l.editCancelled,

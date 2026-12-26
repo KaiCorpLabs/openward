@@ -341,6 +341,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelled => 'Cancelled.';
 
   @override
+  String checkingCopy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Checking whether $count items are already at the destination…',
+      one: 'Checking whether it is already at the destination…',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String cannotConnect(String label) {
     return 'Could not connect to $label';
   }
@@ -762,6 +773,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get connectionElsewhere =>
+      'Nothing was done: the connection is now to another server or as another user.';
+
+  @override
   String get conflictWhat => 'What to do';
 
   @override
@@ -1002,6 +1017,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String deleteNotText(String path) {
+    return 'There is a name inside that is not valid text and cannot be deleted from here: $path';
+  }
+
+  @override
   String deleteOne(String name) {
     return 'Delete $name?';
   }
@@ -1009,6 +1029,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String deleteRemoteBody(String host) {
     return 'They are deleted on $host. Servers have no trash: this cannot be undone.';
+  }
+
+  @override
+  String deleteStopped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Cancelled: $count items already deleted.',
+      one: 'Cancelled: 1 item already deleted.',
+      zero: 'Cancelled: nothing was deleted.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1025,6 +1057,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deletedIdentity => '(deleted identity)';
+
+  @override
+  String get deletingDone => 'Deleted.';
+
+  @override
+  String get deletingPlain => 'Deleting…';
+
+  @override
+  String deletingProgress(int done, int found) {
+    return 'Deleting… $done of $found found';
+  }
 
   @override
   String get destination => 'Destination';
@@ -1181,6 +1224,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editCancelled => 'The copy was cancelled.';
+
+  @override
+  String get editElsewhere =>
+      'The connection is now to another server or as another user.';
 
   @override
   String get editEllipsis => 'Edit…';
@@ -1570,6 +1617,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String fileNotText(String path) {
     return 'The name is not valid text and cannot be copied; rename it at the source: $path';
+  }
+
+  @override
+  String get nameNotText =>
+      'The name is not valid text: it cannot be opened, copied, renamed or deleted from here.';
+
+  @override
+  String namesNotText(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items are left out: their names are not valid text.',
+      one: '1 item is left out: its name is not valid text.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2301,6 +2363,31 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String listingPartial(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Partial list: $count items',
+      one: 'Partial list: 1 item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String listingSoFar(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items so far…',
+      one: '1 item so far…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get listingStop => 'Stop';
+
+  @override
   String get itsPort => 'Its port';
 
   @override
@@ -2344,6 +2431,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String jobLostNoTab(String done, String total, String host) {
+    return 'It dropped at $done of $total; open $host in SFTP to go on';
+  }
+
+  @override
+  String jobLostWaits(String done, String total) {
+    return 'The connection dropped at $done of $total; it goes on when it is back';
+  }
+
+  @override
+  String jobManyNames(String name, int more) {
+    return '$name and $more more';
+  }
+
+  @override
   String jobNoteNotKept(String path) {
     return 'Copied, but the destination does not keep permissions or dates: $path';
   }
@@ -2375,6 +2477,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jobQueuedNoSize => 'Queued';
+
+  @override
+  String jobWaitsHost(String host) {
+    return 'Queued: waiting for other copies on $host';
+  }
+
+  @override
+  String get jobWaitsTurn => 'Queued: waiting its turn';
 
   @override
   String jobSkipped(int count) {
@@ -4271,6 +4381,15 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String permProgress(int done, int found) {
+    return 'Changing permissions… $done of $found found';
+  }
+
+  @override
+  String get permStopped =>
+      'Cancelled: some permissions may already have changed.';
 
   @override
   String permBefore(String mode) {

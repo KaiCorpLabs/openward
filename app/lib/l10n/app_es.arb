@@ -265,6 +265,14 @@
     }
   },
   "cancelled": "Cancelado.",
+  "checkingCopy": "{count, plural, =1{Comprobando si ya está en el destino…} other{Comprobando si {count} elementos ya están en el destino…}}",
+  "@checkingCopy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cannotConnect": "No se ha podido conectar con {label}",
   "@cannotConnect": {
     "placeholders": {
@@ -597,6 +605,7 @@
       }
     }
   },
+  "connectionElsewhere": "No se ha hecho nada: la conexión es ahora con otro servidor o con otro usuario.",
   "conflictWhat": "Qué hacer",
   "conflictYours": "El tuyo",
   "conflictYoursNewer": "el tuyo es más nuevo",
@@ -806,6 +815,14 @@
       }
     }
   },
+  "deleteNotText": "Dentro hay un nombre que no es texto válido y no se puede eliminar desde aquí: {path}",
+  "@deleteNotText": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "deleteOne": "¿Eliminar {name}?",
   "@deleteOne": {
     "placeholders": {
@@ -822,6 +839,14 @@
       }
     }
   },
+  "deleteStopped": "{count, plural, =0{Cancelado: no se ha eliminado nada.} =1{Cancelado: 1 elemento ya eliminado.} other{Cancelado: {count} elementos ya eliminados.}}",
+  "@deleteStopped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "deleteWorkspaceBody": "Solo se elimina la distribución guardada: los hosts, y lo que esté abierto, se quedan.",
   "deleteWorkspaceTitle": "¿Eliminar «{name}»?",
   "@deleteWorkspaceTitle": {
@@ -833,6 +858,19 @@
   },
   "deletedHost": "(host eliminado)",
   "deletedIdentity": "(identidad eliminada)",
+  "deletingDone": "Eliminado.",
+  "deletingPlain": "Eliminando…",
+  "deletingProgress": "Eliminando… {done} de {found} encontrados",
+  "@deletingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "found": {
+        "type": "int"
+      }
+    }
+  },
   "destination": "Destino",
   "details": "Detalles",
   "discardChanges": "Descartar",
@@ -1006,6 +1044,7 @@
     }
   },
   "editCancelled": "La copia se canceló.",
+  "editElsewhere": "La conexión es ahora con otro servidor o con otro usuario.",
   "editEllipsis": "Editar…",
   "editGroup": "Editar grupo…",
   "editGroupTitle": "Editar grupo",
@@ -1360,6 +1399,15 @@
     "placeholders": {
       "path": {
         "type": "String"
+      }
+    }
+  },
+  "nameNotText": "El nombre no es texto válido: no se puede abrir, copiar, renombrar ni eliminar desde aquí.",
+  "namesNotText": "{count, plural, =1{Se deja 1 elemento: su nombre no es texto válido.} other{Se dejan {count} elementos: sus nombres no son texto válido.}}",
+  "@namesNotText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -1878,6 +1926,23 @@
       }
     }
   },
+  "listingPartial": "{count, plural, =1{Listado a medias: 1 elemento} other{Listado a medias: {count} elementos}}",
+  "@listingPartial": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listingSoFar": "{count, plural, =1{1 elemento por ahora…} other{{count} elementos por ahora…}}",
+  "@listingSoFar": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listingStop": "Parar",
   "itsPort": "Su puerto",
   "jobCancelled": "Cancelada",
   "jobCounting": "Contando…",
@@ -1925,6 +1990,42 @@
       },
       "total": {
         "type": "String"
+      }
+    }
+  },
+  "jobLostNoTab": "Se cortó con {done} de {total}; abre {host} en SFTP para seguir",
+  "@jobLostNoTab": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "jobLostWaits": "Se cortó la conexión con {done} de {total}; sigue al reconectar",
+  "@jobLostWaits": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "jobManyNames": "{name} y {more} más",
+  "@jobManyNames": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "more": {
+        "type": "int"
       }
     }
   },
@@ -1983,6 +2084,15 @@
     }
   },
   "jobQueuedNoSize": "En cola",
+  "jobWaitsHost": "En cola: espera a otras copias de {host}",
+  "@jobWaitsHost": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "jobWaitsTurn": "En cola: espera su turno",
   "jobSkipped": "{count, plural, =1{1 ya estaba} other{{count} ya estaban}}",
   "@jobSkipped": {
     "placeholders": {
@@ -3261,6 +3371,18 @@
       }
     }
   },
+  "permProgress": "Cambiando permisos… {done} de {found} encontrados",
+  "@permProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "found": {
+        "type": "int"
+      }
+    }
+  },
+  "permStopped": "Cancelado: puede que algunos permisos ya hayan cambiado.",
   "permBefore": "Antes: {mode}",
   "@permBefore": {
     "placeholders": {

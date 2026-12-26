@@ -45,14 +45,23 @@ double _rowHeightIn(BuildContext context) =>
 
 /// What is dragged from one side to the other.
 class FileDrag {
-  FileDrag(this.from, List<String> Function() paths) : _paths = paths;
+  FileDrag(this.from, this.dir, this._entries);
 
   final Side from;
-  final List<String> Function() _paths;
+
+  /// Where they are.
+  final Folder dir;
+  final List<FileEntry> _entries;
 
   /// Worked out once, as the drag starts: every row on view has its own
   /// ready, and the selection may be thousands.
-  late final List<String> paths = _paths();
+  late final List<String> paths = [
+    for (final e in _entries)
+      if (!e.garbled) dir.at(e.name),
+  ];
+
+  /// How many of what is dragged stay, as their names are not text.
+  int get unnamed => _entries.length - paths.length;
 }
 
 /// The places of one side the keyboard goes to: the files, and what is
@@ -316,7 +325,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// What is selected can be copied to the other side: the one rule, for
   /// the button, the menu and the keys.
-  bool get _canCopy => _joined && _pane.selection.isNotEmpty;
+  bool get _canCopy => _joined && !_c.checking && _pane.selection.isNotEmpty;
 
   /// The other side's name, for "upload to" and "download".
   String get _otherName => _remote ? context.l10n.thisComputer : _c.label;
@@ -369,19 +378,29 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   void _show(String text) =>
       _notices?.showSnackBar(SnackBar(content: Text(text)));
 
-  /// Runs a file operation; its error goes to a snackbar. True if it
-  /// went well.
-  Future<bool> _run(Future<void> Function() op) async {
+  /// Runs a file operation; its error goes to a snackbar, in the words of
+  /// `say` if it has any for it. True if it went well. Of what was stopped
+  /// here nothing is said: whoever did it knows.
+  Future<bool> _run(
+    Future<void> Function() op, {
+    String? Function(AppLocalizations l, FileError e)? say,
+  }) async {
     try {
       await op();
       return true;
     } on FileError catch (e) {
+      if (e.kind == FileErrorKind.cancelled) return false;
       if (_notices case final notices?) {
-        _sayFailed(fileErrorText(notices.context.l10n, e), e);
+        final l = notices.context.l10n;
+        _sayFailed(say?.call(l, e) ?? fileErrorText(l, e), e);
       }
       return false;
     }
   }
+
+  /// Why nothing can be done with what has a name that is not text: it cannot
+  /// be sent as it is, and what is shown in its place names something else.
+  void _sayUnnamed() => _show(context.l10n.nameNotText);
 
   /// A failure in words, with the system's own if they say more.
   void _sayFailed(String text, Object e) {
@@ -410,33 +429,46 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   //
   // Each takes what it acts on, and the folder it is in, as they were when
   // it was asked for: with its question open the listing of another folder
-  // may arrive.
-
-  String _at(String dir, String name) => _pane.paths.join(dir, name);
+  // may arrive, or the tab be on another server.
 
   /// Shows what an action did in `dir`, with `name` selected, if the pane
   /// is still there.
-  Future<void> _refreshAt(String dir, {String? name}) async {
-    await _pane.refreshAt(dir);
-    if (name != null && _pane.path == dir) _pane.click(name);
+  Future<void> _refreshAt(Folder dir, {String? name}) =>
+      _pane.refreshAt(dir.path, select: name);
+
+  /// Whether `e`, in `dir`, opens like a folder; null if it cannot be told,
+  /// and that is said. A link in a listing that has not ended is asked about
+  /// here: taken for a file, the folder it leads to would be copied.
+  Future<bool?> _isFolder(FileEntry e, Folder dir) async {
+    if (e.isDir || _pane.isFollowed(e.name)) return e.isDir;
+    FileEntry? there;
+    final known = await _run(
+      () async => there = await dir.fs.stat(dir.at(e.name)),
+    );
+    return known ? there?.isDir ?? false : null;
   }
 
-  /// Copies paths of this side into the other side's folder: the one on
-  /// view, or `to`.
-  Future<void> _copy(List<String> paths, {Side? from, String? to}) async {
+  /// Copies `paths`, which are of the side `from` and in `dir` if they were
+  /// on view, into the folder `to` of the other.
+  Future<void> _copy(
+    List<String> paths, {
+    required Side from,
+    Folder? dir,
+    required Folder to,
+  }) async {
     final l = context.l10n;
-    final source = from ?? widget.side;
-    final dest = _c.pane(source == Side.local ? Side.remote : Side.local);
-    final destDir = to ?? dest.path;
-    if (destDir.isEmpty || paths.isEmpty) return;
-    final where = source == Side.local ? _c.label : l.thisComputer;
+    final destDir = to.path;
+    final server = to.server ?? dir?.server;
+    if (destDir.isEmpty || paths.isEmpty || server == null) return;
+    final where = from == Side.local ? _c.label : l.thisComputer;
     var left = 0;
     var unasked = false;
     final ok = await _run(
       () => _c.copy(
-        source,
+        from,
         paths,
         destDir,
+        server: server,
         ask: (conflicts) async {
           // Looking may take a while: with the pane gone the window asks,
           // unless its tab was closed.
@@ -470,7 +502,15 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// Brings a remote file here and opens it with this computer's app for
   /// it, or one chosen; each save goes back up while this tab is open.
-  Future<void> _openHere(FileEntry e, String dir, {bool choose = false}) async {
+  Future<void> _openHere(FileEntry e, Folder dir, {bool choose = false}) async {
+    if (e.garbled) return _sayUnnamed();
+    final folder = await _isFolder(e, dir);
+    final server = dir.server;
+    if (folder == null || server == null || !mounted) return;
+    if (folder) {
+      if (_pane.folder == dir) await _pane.enter(e);
+      return;
+    }
     final l = context.l10n;
     Future<void> Function(String) opener = openWithSystem;
     if (choose) {
@@ -495,7 +535,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       if (!run || !mounted) return;
     }
     try {
-      await _c.edits.open(_at(dir, e.name), e, opener);
+      await _c.edits.open(dir.at(e.name), e, opener, server: server);
       if (mounted) announce(context, l.openRemoteFollowing(e.shownName));
     } on Object catch (error) {
       // Not only the server's: the program, or a disk with no room.
@@ -548,32 +588,58 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   Future<void> _copySelection() async {
-    if (_canCopy) await _copyEntries(_pane.selection, _pane.path);
+    if (!_canCopy) return;
+    await _copyEntries(_pane.selection, _pane.folder, to: _other.folder);
   }
 
   Future<void> _copyEntries(
     List<FileEntry> entries,
-    String dir, {
-    String? to,
-  }) => _copy([for (final e in entries) _at(dir, e.name)], to: to);
+    Folder dir, {
+    required Folder to,
+  }) async {
+    final named = _named(entries);
+    if (named.isEmpty) return;
+    final paths = [for (final e in named) dir.at(e.name)];
+    await _copy(paths, from: widget.side, dir: dir, to: to);
+  }
 
-  Future<void> _activate(FileEntry e) async {
-    if (e.isDir) {
+  /// Those of `entries` something can be done with; the rest is said to stay.
+  List<FileEntry> _named(List<FileEntry> entries) {
+    final named = [
+      for (final e in entries)
+        if (!e.garbled) e,
+    ];
+    if (entries.length > named.length) {
+      named.isEmpty
+          ? _sayUnnamed()
+          : _show(context.l10n.namesNotText(entries.length - named.length));
+    }
+    return named;
+  }
+
+  /// Enters a folder. A file is copied to the other side, if `copies`.
+  Future<void> _activate(FileEntry e, {bool copies = true}) async {
+    if (e.garbled) return _sayUnnamed();
+    final dir = _pane.folder, to = _other.folder;
+    final folder = await _isFolder(e, dir);
+    if (folder == null || !mounted || _pane.folder != dir) return;
+    if (folder) {
       await _pane.enter(e);
-    } else if (_joined) {
-      await _copy([_pane.pathOf(e.name)]);
+    } else if (copies && _joined) {
+      await _copyEntries([e], dir, to: to);
     }
   }
 
   /// Copies files the user picks (Files, Drive, Downloads…) into this
   /// side's folder, to upload from there.
-  Future<void> _importFiles(String dir) async {
+  Future<void> _importFiles(Folder dir) async {
     final picked = await openFiles();
     if (picked.isEmpty) return;
     var names = const <String>[];
     final ok = await _busy(
       () => _run(
-        () async => names = await importFiles(picked, dir: dir, fs: _pane.fs),
+        () async =>
+            names = await importFiles(picked, dir: dir.path, fs: dir.fs),
       ),
     );
     // Its side may have gone from view; what it lists stays.
@@ -582,9 +648,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
 
   /// Hands a file of this side to the system's "save to" sheet. Its copy
   /// may take a while: a dump, or a place in the cloud.
-  Future<void> _saveTo(FileEntry e, String dir) => _busy(() async {
+  Future<void> _saveTo(FileEntry e, Folder dir) => _busy(() async {
     try {
-      if (await exportFile(_at(dir, e.name)) && mounted) {
+      if (await exportFile(dir.at(e.name)) && mounted) {
         _show(context.l10n.mobileSavedTo(e.shownName));
       }
     } on PlatformException catch (error) {
@@ -608,16 +674,17 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   }
 
   /// With no folder on view there is nowhere to make one.
-  Future<void> _newFolder(String dir) async {
-    if (dir.isEmpty) return;
+  Future<void> _newFolder(Folder dir) async {
+    if (dir.path.isEmpty) return;
     final l = context.l10n;
     final name = await askName(context, title: l.newFolder, action: l.create);
     if (name == null) return;
-    final ok = await _run(() => _pane.fs.mkdir(_at(dir, name)));
+    final ok = await _run(() => dir.fs.mkdir(dir.at(name)));
     await _refreshAt(dir, name: ok ? name : null);
   }
 
-  Future<void> _rename(FileEntry e, String dir) async {
+  Future<void> _rename(FileEntry e, Folder dir) async {
+    if (e.garbled) return _sayUnnamed();
     final l = context.l10n;
     final name = await askName(
       context,
@@ -626,46 +693,64 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       initial: e.name,
     );
     if (name == null || name == e.name) return;
-    final ok = await _run(
-      () => _pane.fs.rename(_at(dir, e.name), _at(dir, name)),
-    );
+    final ok = await _run(() => dir.fs.rename(dir.at(e.name), dir.at(name)));
     await _refreshAt(dir, name: ok ? name : null);
   }
 
-  Future<void> _permissions(FileEntry e, String dir) async {
+  Future<void> _permissions(FileEntry e, Folder dir) async {
+    if (e.garbled) return _sayUnnamed();
     final l = context.l10n;
-    final n = await showPermissions(
+    final done = await showPermissions(
       context,
       entry: e,
-      path: _at(dir, e.name),
-      fs: _pane.fs,
+      path: dir.at(e.name),
+      fs: dir.fs,
     );
-    if (n == null) return;
-    if (n > 1) _show(l.permApplied(n));
+    if (done == null) return;
+    if (done.stopped) {
+      _show(l.permStopped);
+    } else if (done.changed > 1) {
+      _show(l.permApplied(done.changed));
+    }
     await _refreshAt(dir);
   }
 
-  Future<void> _delete(List<FileEntry> entries, String dir) async {
-    if (entries.isEmpty) return;
+  /// One at a time on each side: how far it is shows over the list.
+  Future<void> _delete(List<FileEntry> entries, Folder dir) async {
+    if (entries.isEmpty || _pane.doing(FileTaskKind.deleting)) return;
+    final l = context.l10n;
+    final named = _named(entries);
+    if (named.isEmpty) return;
     final ok = await confirmDelete(
       context,
-      entries: entries,
+      entries: named,
       host: _remote ? _c.label : null,
     );
-    if (!ok) return;
-    await _run(
-      () => _pane.fs.remove([for (final e in entries) _at(dir, e.name)]),
+    if (!ok || _pane.doing(FileTaskKind.deleting)) return;
+    final task = FileTask(FileTaskKind.deleting, named.length);
+    final paths = [for (final e in named) dir.at(e.name)];
+    final gone = await _run(
+      () => _pane.during(task, () => dir.fs.remove(paths, task: task)),
+      // It is in a folder that was to go, and stays with it.
+      say: (l, e) => e.kind == FileErrorKind.badName
+          ? l.deleteNotText(visibleName(e.path))
+          : null,
     );
+    if (task.cancelled) {
+      _show(l.deleteStopped(task.done));
+    } else if (gone && task.told && mounted) {
+      announce(context, l.deletingDone);
+    }
     await _refreshAt(dir);
   }
 
   /// The path of each to the clipboard, a line each; with none, `dir`. With
   /// no folder on view there is none to copy: what was copied stays.
-  void _copyPaths(List<FileEntry> entries, String dir) {
-    if (dir.isEmpty) return;
+  void _copyPaths(List<FileEntry> entries, Folder dir) {
+    if (dir.path.isEmpty) return;
     final paths = entries.isEmpty
-        ? [dir]
-        : [for (final e in entries) _at(dir, e.name)];
+        ? [dir.path]
+        : [for (final e in entries) dir.at(e.name)];
     unawaited(Clipboard.setData(ClipboardData(text: paths.join('\n'))));
   }
 
@@ -675,6 +760,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   /// cannot be listed, also when it is the first one.
   void _typePath() {
     if (_remote && _c.connected == null) return;
+    _sent++;
     _path.text = _pane.path;
     _selectPath();
     setState(() => _typing = true);
@@ -693,13 +779,20 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final dir = _pane.resolve(typed);
     if (dir.isEmpty) return _stopTyping();
     final sent = ++_sent;
-    final opened = await _pane.open(dir);
-    if (!mounted || !_typing || sent != _sent) return;
+    bool waits() => mounted && _typing && sent == _sent;
+    final opened = await _pane.open(
+      dir,
+      // It is there, though the rest may take a while.
+      onView: () {
+        if (waits()) _stopTyping();
+      },
+    );
+    if (!mounted || !waits()) return;
     switch (opened) {
       case Opened.listed:
         _stopTyping();
-      // Sent again, or the connection came back: what is typed is still to
-      // be answered, or to be sent once more.
+      // Sent again, stopped, or the connection came back: what is typed is
+      // still to be answered, or to be sent once more.
       case Opened.superseded:
         break;
       // It stays, to be mended; the list says what is wrong with it, and a
@@ -863,7 +956,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final alone = !keys.isControlPressed && !keys.isMetaPressed && !alt;
     final cmdOnly = cmd && !shift && !alt;
     final cmdShift = cmd && shift && !alt;
-    final dir = _pane.path;
+    final dir = _pane.folder;
     final selection = _pane.selection;
     final one = selection.length == 1 ? selection.first : null;
 
@@ -989,7 +1082,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
   Future<void> _menu(Offset at, FileEntry? e) async {
     final l = context.l10n;
     if (e != null && !_pane.selected.contains(e.name)) _pane.click(e.name);
-    final dir = _pane.path, to = _other.path;
+    final dir = _pane.folder, to = _other.folder;
     final selection = _pane.selection;
     final one = selection.length == 1 ? selection.first : null;
     final connected = _c.connected != null;
@@ -1030,7 +1123,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       items: [
         if (selection.isNotEmpty) ...[
           item(
-            _remote ? l.downloadTo(visibleName(to)) : l.uploadToHost(_c.label),
+            _remote
+                ? l.downloadTo(visibleName(to.path))
+                : l.uploadToHost(_c.label),
             keys('⌘↩', 'Ctrl+↩'),
             _canCopy ? () => _copyEntries(selection, dir, to: to) : null,
           ),
@@ -1074,7 +1169,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         item(
           l.newFolder,
           keys('⌘⇧N', '${l.ctrlShiftPrefix}N'),
-          dir.isEmpty ? null : () => _newFolder(dir),
+          dir.path.isEmpty ? null : () => _newFolder(dir),
         ),
         // On a phone, the way to type one.
         item(
@@ -1101,7 +1196,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           item(
             l.deleteEllipsis,
             keys('⌘⌫', l.keyDelete),
-            () => _delete(selection, dir),
+            _pane.doing(FileTaskKind.deleting)
+                ? null
+                : () => _delete(selection, dir),
             danger: true,
           ),
         ],
@@ -1145,7 +1242,19 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             key: ValueKey('sftp.working'),
             minHeight: 2,
           ),
-        Expanded(child: _Region(widget.focus.body, child: _list())),
+        Expanded(
+          child: _Region(
+            widget.focus.body,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final task in pane.tasks)
+                  _TaskStrip(task, key: ObjectKey(task)),
+                Expanded(child: _list()),
+              ],
+            ),
+          ),
+        ),
         _Region(widget.focus.foot, child: _footer()),
       ],
     );
@@ -1167,21 +1276,23 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           ),
       ],
     );
-    final canDrop = _remote && _c.connected != null && pane.path.isNotEmpty;
+    // Not while another copy is being looked into: it would be lost.
+    final canDrop =
+        _c.connected != null && pane.path.isNotEmpty && !_c.checking;
     // The builder runs later: it must not see `body` reassigned below.
     final content = body;
     body = DragTarget<FileDrag>(
-      onWillAcceptWithDetails: (d) =>
-          d.data.from != widget.side &&
-          _c.connected != null &&
-          pane.path.isNotEmpty,
+      onWillAcceptWithDetails: (d) => d.data.from != widget.side && canDrop,
       onMove: (_) {
         if (!_dropping) setState(() => _dropping = true);
       },
       onLeave: (_) => setState(() => _dropping = false),
       onAcceptWithDetails: (d) {
         setState(() => _dropping = false);
-        unawaited(_copy(d.data.paths, from: d.data.from));
+        final FileDrag(:from, :dir, :paths, :unnamed) = d.data;
+        if (paths.isEmpty) return _sayUnnamed();
+        if (unnamed > 0) _show(l.namesNotText(unnamed));
+        unawaited(_copy(paths, from: from, dir: dir, to: pane.folder));
       },
       builder: (context, _, _) => content,
     );
@@ -1193,7 +1304,13 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
         onDragExited: (_) => setState(() => _dropping = false),
         onDragDone: (d) {
           setState(() => _dropping = false);
-          unawaited(_copy([for (final f in d.files) f.path], from: Side.local));
+          unawaited(
+            _copy(
+              [for (final f in d.files) f.path],
+              from: Side.local,
+              to: pane.folder,
+            ),
+          );
         },
         child: body,
       );
@@ -1309,7 +1426,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             _iconButton(
               Icons.create_new_folder_outlined,
               withKeys(l.newFolder, keysFor('⌘⇧N', '${l.ctrlShiftPrefix}N')),
-              pane.path.isEmpty ? null : () => _newFolder(pane.path),
+              pane.path.isEmpty ? null : () => _newFolder(pane.folder),
               key: ValueKey('$side.newFolder'),
             ),
             _iconButton(
@@ -1665,7 +1782,11 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
             onLongPressStart: touchFirst
                 ? ((d) => _menu(d.globalPosition, null))
                 : null,
-            child: Opacity(opacity: pane.loading ? 0.6 : 1, child: list),
+            // What is coming is as good as what will come.
+            child: Opacity(
+              opacity: pane.loading && !pane.coming ? 0.6 : 1,
+              child: list,
+            ),
           ),
         ),
       ],
@@ -1706,27 +1827,20 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     );
   }
 
-  FileDrag _dragOf(List<FileEntry> entries) {
-    final dir = _pane.path;
-    return FileDrag(
-      widget.side,
-      () => [for (final e in entries) _at(dir, e.name)],
-    );
-  }
+  FileDrag _dragOf(List<FileEntry> entries) =>
+      FileDrag(widget.side, _pane.folder, entries);
 
   /// The drag of all that is selected, the same for each of its rows.
   FileDrag _dragSelection() {
     final entries = _pane.selection;
-    if (_selectionDrag case (final of, final dir, final drag)
-        when identical(of, entries) && dir == _pane.path) {
+    if (_selectionDrag case final drag?
+        when identical(drag._entries, entries) && drag.dir == _pane.folder) {
       return drag;
     }
-    final drag = _dragOf(entries);
-    _selectionDrag = (entries, _pane.path, drag);
-    return drag;
+    return _selectionDrag = _dragOf(entries);
   }
 
-  (List<FileEntry>, String, FileDrag)? _selectionDrag;
+  FileDrag? _selectionDrag;
 
   Widget _row(FileEntry e) {
     final ow = context.ow;
@@ -1758,6 +1872,17 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               children: [
                 Icon(icon, size: 16, color: iconColor),
                 const SizedBox(width: 9),
+                if (e.garbled) ...[
+                  Tooltip(
+                    message: l.nameNotText,
+                    child: Icon(
+                      Icons.warning_amber_rounded,
+                      size: 16,
+                      color: c.warn,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 Flexible(
                   // What the name hides, shown: the server picks it, and
                   // a bidi mark can dress `fdp.exe` as `exe.pdf`.
@@ -1843,7 +1968,9 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
               ? ((d) => _menu(d.globalPosition, e))
               : null,
           // A tap opens a folder, as a double click does here.
-          onTap: touchFirst && e.isDir ? () => _activate(e) : null,
+          onTap: touchFirst && (e.isDir || !pane.isFollowed(e.name))
+              ? () => _activate(e, copies: false)
+              : null,
           // Nothing else here wants the press: a plain Draggable would take
           // it at once and flash its badge on every click.
           child: MoveDraggable<FileDrag>(
@@ -1870,7 +1997,29 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
     final l = context.l10n;
     final pane = _pane;
     final n = pane.selection.length;
-    final count = l.itemCount(pane.visible.length);
+    final shown = pane.visible.length;
+    Widget text(String count) => Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: count),
+          if (n > 0) ...[
+            const TextSpan(text: ' · '),
+            TextSpan(
+              text: pane.selection.every((e) => e.isDir)
+                  ? l.selectedCountOnly(n)
+                  : l.selectedCount(n, formatSize(l, pane.selectedBytes)),
+              style: TextStyle(color: c.text),
+            ),
+          ],
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+    );
+    final button = TextButton.styleFrom(
+      minimumSize: Size(0, OwSize.control(30)),
+    );
     return Container(
       height: OwSize.bar(42),
       padding: const EdgeInsets.only(left: OwSpace.s6, right: OwSpace.s4),
@@ -1880,29 +2029,32 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
       child: Row(
         children: [
           Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: count),
-                  if (n > 0) ...[
-                    const TextSpan(text: ' · '),
-                    TextSpan(
-                      text: pane.selection.every((e) => e.isDir)
-                          ? l.selectedCountOnly(n)
-                          : l.selectedCount(
-                              n,
-                              formatSize(l, pane.selectedBytes),
-                            ),
-                      style: TextStyle(color: c.text),
-                    ),
-                  ],
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-            ),
+            child: pane.coming
+                ? _Lasting(
+                    meanwhile: text(l.itemCount(shown)),
+                    child: text(l.listingSoFar(shown)),
+                  )
+                : text(
+                    pane.partial ? l.listingPartial(shown) : l.itemCount(shown),
+                  ),
           ),
+          if (pane.canStop)
+            _Lasting(
+              child: TextButton(
+                key: ValueKey('${widget.side.name}.stop'),
+                onPressed: pane.stop,
+                style: button,
+                child: Text(l.listingStop),
+              ),
+            )
+          else if (pane.partial)
+            TextButton(
+              key: ValueKey('${widget.side.name}.reload'),
+              onPressed: pane.refresh,
+              style: button,
+              child: Text(l.reload),
+            ),
+          const SizedBox(width: 6),
           OutlinedButton(
             key: ValueKey('${widget.side.name}.copy'),
             onPressed: _canCopy ? _copySelection : null,
@@ -1958,6 +2110,117 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Shows `child` once it has been here a moment: what ends soon does not
+/// flash.
+class _Lasting extends StatefulWidget {
+  const _Lasting({
+    required this.child,
+    this.meanwhile = const SizedBox.shrink(),
+    this.onShown,
+  });
+
+  final Widget child;
+  final Widget meanwhile;
+  final VoidCallback? onShown;
+
+  @override
+  State<_Lasting> createState() => _LastingState();
+}
+
+class _LastingState extends State<_Lasting> {
+  bool _shown = false;
+  late final Timer _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait = Timer(const Duration(milliseconds: 250), () {
+      setState(() => _shown = true);
+      widget.onShown?.call();
+    });
+  }
+
+  @override
+  void dispose() {
+    _wait.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _shown ? widget.child : widget.meanwhile;
+}
+
+/// What a task is called while it goes on, with how far it is.
+String _taskText(AppLocalizations l, FileTask task) => switch (task.kind) {
+  FileTaskKind.checking => l.checkingCopy(task.count),
+  FileTaskKind.deleting when task.found == 0 => l.deletingPlain,
+  FileTaskKind.deleting => l.deletingProgress(task.done, task.found),
+  FileTaskKind.permissions => l.permProgress(task.done, task.found),
+};
+
+/// What is being asked of many files, over the list, and the way to stop it.
+/// The bar does not say how much is left: each folder opened adds to it.
+class _TaskStrip extends StatelessWidget {
+  const _TaskStrip(this.task, {super.key});
+
+  final FileTask task;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return ListenableBuilder(
+      listenable: task,
+      builder: (context, _) => task.ended
+          ? const SizedBox.shrink()
+          : _Lasting(
+              // Once: read each time it counts, there would be no end to it.
+              onShown: () {
+                task.told = true;
+                announce(context, _taskText(l, task));
+              },
+              child: _strip(context),
+            ),
+    );
+  }
+
+  Widget _strip(BuildContext context) {
+    final c = context.ow.colors;
+    final l = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const LinearProgressIndicator(minHeight: 2),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            OwSpace.s6,
+            OwSpace.s2,
+            OwSpace.s2,
+            OwSpace.s2,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _taskText(l, task),
+                  key: ValueKey('task.${task.kind.name}'),
+                  style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+                ),
+              ),
+              if (task.canCancel)
+                TextButton(
+                  key: ValueKey('task.${task.kind.name}.cancel'),
+                  onPressed: task.cancel,
+                  child: Text(l.cancel),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

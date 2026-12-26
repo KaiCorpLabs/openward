@@ -120,7 +120,7 @@ class BackgroundWorkNotifier extends Notifier<BackgroundWork> {
     }
     return BackgroundWork(
       sessions: sessions,
-      transfers: ref.read(transferQueueProvider).moving,
+      transfers: ref.read(transferQueueProvider).underway,
       tunnels: ref
           .read(tunnelBoardProvider)
           .tunnels

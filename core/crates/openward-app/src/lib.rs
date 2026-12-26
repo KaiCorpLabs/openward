@@ -54,7 +54,7 @@ pub use openward_serial::{PortInfo, ports as serial_ports};
 pub use openward_sftp as files;
 pub use openward_vault as vault;
 pub use plan::{Plan, PlanError};
-pub use sftp::Sftp;
+pub use sftp::{Sftp, Site};
 pub use terminal::{LogState, Terminal};
 pub use tunnels::{ListenScope, TunnelError, TunnelState};
 
@@ -80,7 +80,7 @@ pub struct App {
     enclave: Mutex<Arc<dyn enclave::Backend>>,
     prompts: Arc<Prompts>,
     live: Arc<Registry>,
-    links: sftp::Links,
+    links: Arc<sftp::Links>,
     transfers: Transfers,
     tunnels: Arc<Tunnels>,
     logs: Arc<Logs>,
@@ -174,7 +174,7 @@ impl App {
             enclave: Mutex::new(Arc::new(enclave::System)),
             prompts,
             live: Arc::default(),
-            links: sftp::Links::default(),
+            links: Arc::default(),
             transfers: Transfers::new(runtime.handle().clone()),
             tunnels: Arc::new(Tunnels::new(runtime.handle().clone())),
             logs,
@@ -497,6 +497,7 @@ impl App {
             sink: Arc::clone(sink),
             live: Arc::clone(&self.live),
             tunnels: Arc::clone(&self.tunnels),
+            transfers: self.transfers.clone(),
             runtime: self.runtime.handle().clone(),
         }
     }
@@ -793,7 +794,8 @@ impl App {
                 .and_then(Plan::ssh)
                 .map_err(|e| reconnect::unplannable(e, target.host(), &label))
         };
-        sftp::start(sftp, (plan, epoch), plan_of, link, self.ctx(&sink));
+        let place = sftp::Place::new(sftp, Arc::clone(&self.links), link);
+        sftp::start(sftp, (plan, epoch), plan_of, place, self.ctx(&sink));
         Ok(())
     }
 
@@ -802,10 +804,10 @@ impl App {
         &self.transfers
     }
 
-    /// Queues a copy over `sftp`'s connection; it goes on if the browser
-    /// closes.
-    pub fn transfer(&self, sftp: &Sftp, request: Request) -> u64 {
-        self.transfers.add(sftp.link(), request)
+    /// Queues a copy from or to the server at `site`; it goes on if the browser
+    /// closes, and on no other server.
+    pub fn transfer(&self, site: &Site, request: Request) -> u64 {
+        self.transfers.add(site.link(), request)
     }
 
     /// Runs the user's shell (`program` `None`) or a program on this

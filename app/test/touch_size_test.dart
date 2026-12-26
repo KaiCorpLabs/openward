@@ -89,6 +89,7 @@ class _Core extends PhoneCore {
           direction: TransferDirection.upload,
           name: 'copia-$i.tar.gz',
           source: '/files/copia-$i.tar.gz',
+          sources: 1,
           destDir: '/srv',
           host: 'web-1',
           isDir: false,

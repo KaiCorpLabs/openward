@@ -40,7 +40,7 @@ import 'package:openward/src/rust/api/identities.dart';
 import 'package:openward/src/rust/api/local_data.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart'
-    show ConflictChoice, TransferDirection;
+    show ConflictChoice, TransferDirection, TransferSource;
 import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/hosts/hosts_page.dart';
 import 'package:openward/hosts/sidebar.dart';
@@ -3195,9 +3195,16 @@ Host db
     final remote = '/home/demo/$name';
     final work = Directory('${dir.path}/edit')..createSync();
     final mine = File('${work.path}/$name')..writeAsStringSync('primera\n');
-    await c.copy(Side.local, [mine.path], '/home/demo', ask: (_) async => {});
+    final server = c.browser.server()!;
+    await c.copy(
+      Side.local,
+      [mine.path],
+      '/home/demo',
+      server: server,
+      ask: (_) async => {},
+    );
     Future<int?> size() async =>
-        (await c.browser.stat(path: remote))?.size.toInt();
+        (await c.browser.stat(server: server, path: remote))?.size.toInt();
     await _until(
       tester,
       () => c.remote.entries.any((e) => e.name == name),
@@ -3213,7 +3220,7 @@ Host db
     };
     await c.edits.open(remote, entry, (local) async {
       File(local).writeAsStringSync('cambiada aquí\n');
-    });
+    }, server: server);
     await tester.pump();
     expect(find.byKey(const ValueKey('sftp.edits')), findsOneWidget);
     await _until(
@@ -3231,6 +3238,7 @@ Host db
       Side.local,
       [mine.path],
       '/home/demo',
+      server: server,
       ask: (conflicts) async {
         return {for (final x in conflicts) x.source: ConflictChoice.replace};
       },
@@ -3252,7 +3260,11 @@ Host db
     expect(await size(), there);
     expect(c.edits.unsaved, hasLength(1));
 
-    await c.browser.remove(paths: [remote]);
+    await c.browser.remove(
+      server: server,
+      paths: [remote],
+      work: c.browser.work(),
+    );
     container.read(tabsProvider.notifier).close(0);
     await _settle(tester);
   });
@@ -3397,8 +3409,13 @@ Host db
     );
 
     // Renamed there.
+    final server = c.browser.server()!;
     Future<bool> there(String name) async =>
-        await c.browser.stat(path: '/home/demo/$folder/$name') != null;
+        await c.browser.stat(
+          server: server,
+          path: '/home/demo/$folder/$name',
+        ) !=
+        null;
     await press(LogicalKeyboardKey.tab);
     await onFiles(Side.remote);
     await press(LogicalKeyboardKey.arrowDown);
@@ -3431,7 +3448,7 @@ Host db
     await onFiles(Side.remote);
     await _until(
       tester,
-      () => c.queue.jobs.length == 3 && c.queue.jobs.every((j) => j.finished),
+      () => c.queue.jobs.length == 2 && c.queue.jobs.every((j) => j.finished),
       'the copies done',
     );
     for (var i = 0; i < 4 && !within('transfer queue'); i++) {
@@ -3454,7 +3471,11 @@ Host db
     await press(LogicalKeyboardKey.enter);
     await _until(tester, () => c.queue.jobs.isEmpty, 'the queue empty');
 
-    await c.browser.remove(paths: ['/home/demo/$folder']);
+    await c.browser.remove(
+      server: server,
+      paths: ['/home/demo/$folder'],
+      work: c.browser.work(),
+    );
     container.read(tabsProvider.notifier).close(0);
     await _settle(tester);
   });
@@ -3639,10 +3660,13 @@ Host db
         ..closeSync();
       final copy = app.transfer(
         browser: c.browser,
+        server: c.browser.server()!,
         direction: TransferDirection.upload,
-        source: big.path,
+        sources: [
+          TransferSource(path: big.path, onConflict: ConflictChoice.replace),
+        ],
         destDir: '/home/demo',
-        onConflict: ConflictChoice.replace,
+        interactive: false,
       );
       app.pauseTransfer(id: copy);
       final queue = container.read(transferQueueProvider)..poke();

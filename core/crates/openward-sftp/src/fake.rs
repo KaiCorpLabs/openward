@@ -1,7 +1,7 @@
 //! A server in this process, for what a real one cannot be made to do when a
 //! test wants it: take its time, or stop answering. Its files are in memory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -9,24 +9,74 @@ use russh_sftp::protocol::{
     Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode,
 };
 use russh_sftp::server::Handler;
+use tokio::sync::Semaphore;
 
 use crate::Remote;
 
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) files: BTreeMap<String, Vec<u8>>,
+    pub(crate) folders: BTreeSet<String>,
+    /// Names that differ only in case are the same one.
+    pub(crate) folds_case: bool,
+    /// Their dates, of those that were given one.
+    pub(crate) dates: BTreeMap<String, u32>,
+    /// Files of somebody else's.
+    pub(crate) others: BTreeSet<String>,
     /// Nothing can be opened.
     pub(crate) refuse_open: bool,
+    /// Somebody else's cannot be written.
+    pub(crate) refuse_others: bool,
+    /// Each opening waits for one of these.
+    pub(crate) hold_open: Option<Arc<Semaphore>>,
+    /// Openings that came.
+    pub(crate) opens: usize,
     /// This file is deleted just before it is next opened.
     pub(crate) deleted_on_open: Option<String>,
     /// What each write takes.
     pub(crate) write_takes: Duration,
+    /// And each read.
+    pub(crate) read_takes: Duration,
     /// From this write on, none is answered.
     pub(crate) silent_from: Option<usize>,
     /// The write that starts here is not done nor answered.
     pub(crate) unanswered: Option<u64>,
     /// Writes that came.
     pub(crate) writes: usize,
+    /// The next rename is done, and it is the last thing this session does.
+    pub(crate) mute_after_rename: bool,
+    /// Folders that said all they have, and not yet that it was all.
+    listed: BTreeSet<String>,
+}
+
+impl State {
+    /// What the file at `path` is called, if there is one.
+    fn called(&self, path: String) -> String {
+        let same = |name: &&String| self.folds_case && name.eq_ignore_ascii_case(&path);
+        self.files.keys().find(same).cloned().unwrap_or(path)
+    }
+
+    fn attrs(&self, path: &str) -> Option<FileAttributes> {
+        let date = self.dates.get(path).copied();
+        let (size, owner, mode) = match self.files.get(path) {
+            Some(file) => (
+                file.len() as u64,
+                u32::from(self.others.contains(path)),
+                0o100_644,
+            ),
+            None if self.folders.contains(path) => (0, 0, 0o040_700),
+            None => return None,
+        };
+        Some(FileAttributes {
+            size: Some(size),
+            uid: Some(owner),
+            gid: Some(owner),
+            permissions: Some(mode),
+            atime: date,
+            mtime: date,
+            ..FileAttributes::empty()
+        })
+    }
 }
 
 /// A handle is the path it is open on.
@@ -56,14 +106,10 @@ fn status(id: u32) -> Status {
 }
 
 impl Fake {
-    fn attrs(&self, id: u32, path: &str) -> Result<Attrs, StatusCode> {
+    fn attrs(&self, id: u32, path: String) -> Result<Attrs, StatusCode> {
         let state = self.state();
-        let file = state.files.get(path).ok_or(StatusCode::NoSuchFile)?;
-        let attrs = FileAttributes {
-            size: Some(file.len() as u64),
-            permissions: Some(0o100_644),
-            ..FileAttributes::empty()
-        };
+        let attrs = state.attrs(&state.called(path));
+        let attrs = attrs.ok_or(StatusCode::NoSuchFile)?;
         Ok(Attrs { id, attrs })
     }
 }
@@ -89,9 +135,21 @@ impl Handler for Fake {
         flags: OpenFlags,
         _: FileAttributes,
     ) -> Result<Handle, StatusCode> {
+        let hold = {
+            let mut state = self.state();
+            state.opens += 1;
+            state.hold_open.clone()
+        };
+        if let Some(hold) = hold {
+            hold.acquire().await.unwrap().forget();
+        }
         let mut state = self.state();
+        let path = state.called(path);
         if state.refuse_open {
             return Err(StatusCode::Failure);
+        }
+        if state.refuse_others && state.others.contains(&path) && flags.contains(OpenFlags::WRITE) {
+            return Err(StatusCode::PermissionDenied);
         }
         if state.deleted_on_open.take_if(|it| *it == path).is_some() {
             state.files.remove(&path);
@@ -150,6 +208,10 @@ impl Handler for Fake {
         offset: u64,
         len: u32,
     ) -> Result<Data, StatusCode> {
+        let takes = self.state().read_takes;
+        if !takes.is_zero() {
+            tokio::time::sleep(takes).await;
+        }
         let state = self.state();
         let file = state.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
         let rest = file.get(offset as usize..).filter(|rest| !rest.is_empty());
@@ -159,35 +221,88 @@ impl Handler for Fake {
     }
 
     async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
-        self.attrs(id, &path)
+        self.attrs(id, path)
     }
 
     async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
-        self.attrs(id, &path)
+        self.attrs(id, path)
     }
 
     async fn fstat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
-        self.attrs(id, &path)
+        self.attrs(id, path)
     }
 
     async fn setstat(
         &mut self,
         id: u32,
-        _: String,
-        _: FileAttributes,
+        path: String,
+        attrs: FileAttributes,
     ) -> Result<Status, StatusCode> {
+        let mut state = self.state();
+        let path = state.called(path);
+        if let Some(date) = attrs.mtime {
+            state.dates.insert(path, date);
+        }
         Ok(status(id))
     }
 
     async fn remove(&mut self, id: u32, path: String) -> Result<Status, StatusCode> {
-        let gone = self.state().files.remove(&path);
+        let mut state = self.state();
+        let path = state.called(path);
+        state.dates.remove(&path);
+        let gone = state.files.remove(&path);
         gone.map(|_| status(id)).ok_or(StatusCode::NoSuchFile)
     }
 
     async fn rename(&mut self, id: u32, from: String, to: String) -> Result<Status, StatusCode> {
-        let mut state = self.state();
-        let file = state.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
-        state.files.insert(to, file);
+        let mute = {
+            let mut state = self.state();
+            let from = state.called(from);
+            if state.files.contains_key(&state.called(to.clone())) {
+                return Err(StatusCode::Failure);
+            }
+            let file = state.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
+            if let Some(date) = state.dates.remove(&from) {
+                state.dates.insert(to.clone(), date);
+            }
+            state.files.insert(to, file);
+            std::mem::take(&mut state.mute_after_rename)
+        };
+        if mute {
+            std::future::pending::<()>().await;
+        }
         Ok(status(id))
+    }
+
+    async fn mkdir(
+        &mut self,
+        id: u32,
+        path: String,
+        _: FileAttributes,
+    ) -> Result<Status, StatusCode> {
+        let made = self.state().folders.insert(path);
+        made.then(|| status(id)).ok_or(StatusCode::Failure)
+    }
+
+    async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, StatusCode> {
+        let there = self.state().folders.contains(&path);
+        there
+            .then_some(Handle { id, handle: path })
+            .ok_or(StatusCode::NoSuchFile)
+    }
+
+    async fn readdir(&mut self, id: u32, path: String) -> Result<Name, StatusCode> {
+        let mut state = self.state();
+        if state.listed.remove(&path) {
+            return Err(StatusCode::Eof);
+        }
+        let files = (state.files.keys().chain(&state.folders))
+            .filter_map(|inside| {
+                let name = inside.strip_prefix(&path)?.strip_prefix('/')?;
+                (!name.contains('/')).then(|| File::new(name, state.attrs(inside).unwrap()))
+            })
+            .collect();
+        state.listed.insert(path);
+        Ok(Name { id, files })
     }
 }

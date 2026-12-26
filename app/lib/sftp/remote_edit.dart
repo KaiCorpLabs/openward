@@ -73,6 +73,7 @@ class RemoteEdit {
   RemoteEdit({
     required this.remote,
     required this.local,
+    required this.server,
     required this.remoteModified,
     required (DateTime, int) now,
   }) : _seen = now,
@@ -83,6 +84,10 @@ class RemoteEdit {
 
   /// Its copy on this computer.
   final String local;
+
+  /// The server it came from ([SftpBrowser.server]). On another, a file with
+  /// the same path is another file: nothing goes up while the tab is there.
+  final String server;
 
   /// The server's modification time when this copy and its file were last
   /// the same (seconds since the epoch): brought, or uploaded.
@@ -166,27 +171,31 @@ class RemoteEdits extends ChangeNotifier {
     return _dir = dir;
   }
 
-  /// Brings `remote` here and calls `opener` with its copy; from then on,
-  /// each save goes up. One open already is opened again, not copied. If
-  /// nothing opens a new one, there is nothing to follow.
+  /// Brings `remote`, of `server`, here and calls `opener` with its copy; from
+  /// then on, each save goes up. One open already is opened again, not copied.
+  /// If nothing opens a new one, there is nothing to follow.
   Future<void> open(
     String remote,
     FileEntry entry,
-    Future<void> Function(String local) opener,
-  ) async {
-    final had = edits.where((e) => e.remote == remote).firstOrNull;
+    Future<void> Function(String local) opener, {
+    required String server,
+  }) async {
+    final had = edits
+        .where((e) => e.remote == remote && e.server == server)
+        .firstOrNull;
     if (had != null) return opener(had.local);
     // A folder of its own: two files of the same name do not meet.
     final dir = Directory(
       '${_folder.path}/${DateTime.now().microsecondsSinceEpoch}',
     )..createSync(recursive: true);
-    await _transfer(TransferDirection.download, remote, dir.path);
+    await _transfer(TransferDirection.download, server, remote, dir.path);
     if (_disposed) return;
     final local = '${dir.path}/${entry.name}';
     await markFromOutside(local);
     final edit = RemoteEdit(
       remote: remote,
       local: local,
+      server: server,
       remoteModified: entry.modified,
       now: (File(local).lastModifiedSync(), File(local).lengthSync()),
     );
@@ -236,12 +245,12 @@ class RemoteEdits extends ChangeNotifier {
     }
   }
 
-  /// `path` on the server now. One that the lock cut off is asked again.
-  Future<FileEntry?> _stat(String path) async {
+  /// How `e` is on its server now. One that the lock cut off is asked again.
+  Future<FileEntry?> _stat(RemoteEdit e) async {
     while (true) {
       await _opened();
       try {
-        return await browser.stat(path: path);
+        return await browser.stat(server: e.server, path: e.remote);
       } on Object {
         if (_disposed || vaultOpen(app)) rethrow;
       }
@@ -284,7 +293,7 @@ class RemoteEdits extends ChangeNotifier {
     e.busy = true;
     _tell();
     try {
-      final there = await _stat(e.remote);
+      final there = await _stat(e);
       final changed =
           there != null &&
           e.remoteModified != null &&
@@ -306,11 +315,12 @@ class RemoteEdits extends ChangeNotifier {
       now = _look(e.local) ?? now;
       await _transfer(
         TransferDirection.upload,
+        e.server,
         e.local,
         dir.isEmpty ? '/' : dir,
       );
       e
-        ..remoteModified = (await _stat(e.remote))?.modified
+        ..remoteModified = (await _stat(e))?.modified
         .._seen = now
         .._same = now
         ..uploaded = DateTime.now()
@@ -331,9 +341,10 @@ class RemoteEdits extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// Queues one copy and waits for it to end.
+  /// Queues one copy, from or to `server`, and waits for it to end.
   Future<void> _transfer(
     TransferDirection direction,
+    String server,
     String source,
     String destDir,
   ) async {
@@ -343,10 +354,13 @@ class RemoteEdits extends ChangeNotifier {
       if (_disposed) return;
       id = app.transfer(
         browser: browser,
+        server: server,
         direction: direction,
-        source: source,
+        sources: [
+          TransferSource(path: source, onConflict: ConflictChoice.replace),
+        ],
         destDir: destDir,
-        onConflict: ConflictChoice.replace,
+        interactive: true,
       );
       // It locked right then, and nothing was queued.
     } while (id == BigInt.zero && !vaultOpen(app));

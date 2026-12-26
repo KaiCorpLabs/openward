@@ -159,6 +159,97 @@ class _ConflictDialogState extends State<_ConflictDialog> {
         color: c.textSubtle,
       ),
     );
+    const inset = EdgeInsets.fromLTRB(
+      OwSpace.s6,
+      OwSpace.s4,
+      OwSpace.s4,
+      OwSpace.s4,
+    );
+    Widget cells(Widget name, Widget ours, Widget theirs, Widget what) => Row(
+      children: [
+        Expanded(flex: 11, child: name),
+        Expanded(flex: 10, child: ours),
+        Expanded(flex: 10, child: theirs),
+        SizedBox(width: 170, child: what),
+      ],
+    );
+    Widget head(String text) => Padding(padding: inset, child: header(text));
+    Widget row(ConflictView v) => Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      child: cells(
+        Padding(
+          padding: inset,
+          child: Row(
+            children: [
+              Icon(
+                v.ours.isDir
+                    ? Icons.folder_outlined
+                    : Icons.insert_drive_file_outlined,
+                size: 16,
+                color: c.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  v.ours.shownName,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          side(v.ours),
+          style: TextStyle(fontSize: OwText.small, color: c.text),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              side(v.theirs),
+              style: TextStyle(fontSize: OwText.small, color: c.text),
+            ),
+            if (verdict(v) case (final text, final color) when text.isNotEmpty)
+              Text(
+                text,
+                style: TextStyle(fontSize: OwText.small, color: color),
+              ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.all(OwSpace.s3),
+          child: DropdownButtonFormField<ConflictChoice>(
+            key: ValueKey('conflict.${v.ours.name}'),
+            initialValue: _choices[v.source],
+            isDense: OwSize.dense,
+            isExpanded: true,
+            decoration: InputDecoration(
+              isDense: OwSize.dense,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: OwSpace.s5,
+                vertical: OwSpace.s4,
+              ),
+            ),
+            items: [
+              for (final choice in _choicesOf(v))
+                DropdownMenuItem(
+                  value: choice,
+                  child: Text(
+                    _label(l, choice),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: OwText.body),
+                  ),
+                ),
+            ],
+            onChanged: (choice) => setState(() => _choices[v.source] = choice!),
+          ),
+        ),
+      ),
+    );
     return AlertDialog(
       title: Text(
         widget.total == 1
@@ -171,184 +262,85 @@ class _ConflictDialogState extends State<_ConflictDialog> {
       ),
       content: SizedBox(
         width: 640,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: l.conflictIn),
-                  TextSpan(
-                    text: visibleName(widget.dest),
-                    style: monoStyle(context, color: c.text),
-                  ),
-                  TextSpan(
-                    text: rest > 0 ? l.conflictRest(rest) : l.conflictChoose,
-                  ),
-                ],
+        // There may be thousands: only the rows on view are made.
+        child: CustomScrollView(
+          shrinkWrap: true,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: l.conflictIn),
+                    TextSpan(
+                      text: visibleName(widget.dest),
+                      style: monoStyle(context, color: c.text),
+                    ),
+                    TextSpan(
+                      text: rest > 0 ? l.conflictRest(rest) : l.conflictChoose,
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 14),
-            Container(
+            // Before the rows, not to go through them all to get here.
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(vertical: OwSpace.s6),
+              sliver: SliverToBoxAdapter(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(l.forAll, style: small),
+                    for (final choice in _forAll)
+                      OutlinedButton(
+                        onPressed: () => _all(choice),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: Size(0, OwSize.control(30)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: OwSpace.s5,
+                          ),
+                        ),
+                        child: Text(_label(l, choice)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            DecoratedSliver(
+              position: DecorationPosition.foreground,
               decoration: BoxDecoration(
                 border: Border.all(color: c.border),
                 borderRadius: BorderRadius.circular(ow.shape.radius),
               ),
-              child: Table(
-                columnWidths: const {
-                  0: FlexColumnWidth(1.1),
-                  1: FlexColumnWidth(),
-                  2: FlexColumnWidth(),
-                  3: FixedColumnWidth(170),
-                },
-                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                children: [
-                  TableRow(
-                    decoration: BoxDecoration(color: c.sunken),
-                    children: [
-                      for (final h in [
-                        l.conflictFile,
-                        l.conflictYours,
-                        l.conflictTheirs(widget.where),
-                        l.conflictWhat,
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            OwSpace.s6,
-                            OwSpace.s4,
-                            OwSpace.s4,
-                            OwSpace.s4,
-                          ),
-                          child: header(h),
+              sliver: SliverList.builder(
+                itemCount: 1 + widget.conflicts.length,
+                itemBuilder: (_, i) => i > 0
+                    ? row(widget.conflicts[i - 1])
+                    : ColoredBox(
+                        color: c.sunken,
+                        child: cells(
+                          head(l.conflictFile),
+                          head(l.conflictYours),
+                          head(l.conflictTheirs(widget.where)),
+                          head(l.conflictWhat),
                         ),
-                    ],
-                  ),
-                  for (final v in widget.conflicts)
-                    TableRow(
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: c.border)),
                       ),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            OwSpace.s6,
-                            OwSpace.s4,
-                            OwSpace.s4,
-                            OwSpace.s4,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                v.ours.isDir
-                                    ? Icons.folder_outlined
-                                    : Icons.insert_drive_file_outlined,
-                                size: 16,
-                                color: c.textMuted,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  v.ours.shownName,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          side(v.ours),
-                          style: TextStyle(
-                            fontSize: OwText.small,
-                            color: c.text,
-                          ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              side(v.theirs),
-                              style: TextStyle(
-                                fontSize: OwText.small,
-                                color: c.text,
-                              ),
-                            ),
-                            if (verdict(v).$1.isNotEmpty)
-                              Text(
-                                verdict(v).$1,
-                                style: TextStyle(
-                                  fontSize: OwText.small,
-                                  color: verdict(v).$2,
-                                ),
-                              ),
-                          ],
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(OwSpace.s3),
-                          child: DropdownButtonFormField<ConflictChoice>(
-                            key: ValueKey('conflict.${v.ours.name}'),
-                            initialValue: _choices[v.source],
-                            isDense: OwSize.dense,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              isDense: OwSize.dense,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: OwSpace.s5,
-                                vertical: OwSpace.s4,
-                              ),
-                            ),
-                            items: [
-                              for (final choice in _choicesOf(v))
-                                DropdownMenuItem(
-                                  value: choice,
-                                  child: Text(
-                                    _label(l, choice),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: OwText.body,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                            onChanged: (choice) =>
-                                setState(() => _choices[v.source] = choice!),
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(l.forAll, style: small),
-                for (final choice in _forAll)
-                  OutlinedButton(
-                    onPressed: () => _all(choice),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: Size(0, OwSize.control(30)),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: OwSpace.s5,
-                      ),
+            SliverPadding(
+              padding: const EdgeInsets.only(top: OwSpace.s6),
+              sliver: SliverToBoxAdapter(
+                child: Callout(
+                  tone: Tone.info,
+                  child: Text(
+                    l.partNote,
+                    style: const TextStyle(
+                      fontSize: OwText.small,
+                      height: 1.45,
                     ),
-                    child: Text(_label(l, choice)),
                   ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Callout(
-              tone: Tone.info,
-              child: Text(
-                l.partNote,
-                style: const TextStyle(fontSize: OwText.small, height: 1.45),
+                ),
               ),
             ),
           ],
@@ -372,15 +364,19 @@ class _ConflictDialogState extends State<_ConflictDialog> {
   }
 }
 
+/// What came of changing permissions: how many entries changed; or it was
+/// `stopped` on the way, and some may have.
+typedef PermissionsDone = ({int changed, bool stopped});
+
 /// The permission bits of `entry`, to change; for a folder, also of what
-/// it holds. Returns how many entries changed, or null if nothing did.
-Future<int?> showPermissions(
+/// it holds. Null if nothing changed.
+Future<PermissionsDone?> showPermissions(
   BuildContext context, {
   required FileEntry entry,
   required String path,
   required FileSystem fs,
 }) {
-  return showDialog<int>(
+  return showDialog<PermissionsDone>(
     context: context,
     builder: (_) => _PermissionsDialog(entry: entry, path: path, fs: fs),
   );
@@ -410,7 +406,10 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
   bool _numericValid = true;
   bool _preserveSpecial = true;
   bool _recursive = false;
-  bool _busy = false;
+
+  /// The change being made, until it ends.
+  FileTask? _task;
+  bool get _busy => _task != null;
   String? _error;
 
   /// Behind [_error], for «Detalles» when the core's words say more.
@@ -473,31 +472,57 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
 
   Future<void> _apply() async {
     if (_loading || _effective?.mode == null || !_numericValid || _busy) return;
+    final task = FileTask(FileTaskKind.permissions, 1);
     setState(() {
-      _busy = true;
+      _task = task;
       _error = null;
       _cause = null;
     });
     try {
-      final n = await widget.fs.chmod(
+      final changed = await widget.fs.chmod(
         widget.path,
         _mode,
         recursive: _recursive,
         preserveSpecial: _preserveSpecial,
+        task: task,
       );
-      if (mounted) Navigator.pop(context, n);
+      _close((changed: changed, stopped: false));
     } on FileError catch (e) {
       if (!mounted) return;
+      if (e.kind == FileErrorKind.cancelled) return _close(_stopped);
       setState(() {
-        _busy = false;
+        _task = null;
         _error = fileErrorText(context.l10n, e);
         _cause = e;
       });
+    } finally {
+      task.end();
     }
+  }
+
+  /// How many it had changed is not known: what it has gone through counts
+  /// links and devices too, which it leaves alone.
+  static const PermissionsDone _stopped = (changed: 0, stopped: true);
+
+  /// Out of here: what is being changed stops first, if it can. Told again
+  /// it does not wait for the answer, which may take long to come.
+  void _cancel() {
+    final task = _task;
+    if (task == null) return _close();
+    if (task.canCancel) return task.cancel();
+    _close(task.cancelled ? _stopped : (changed: 0, stopped: false));
+  }
+
+  /// Closes the dialog, unless it is on its way out: that would close what
+  /// is below it.
+  void _close([PermissionsDone? done]) {
+    if (!mounted || !(ModalRoute.of(context)?.isActive ?? false)) return;
+    Navigator.pop(context, done);
   }
 
   @override
   void dispose() {
+    _task?.cancel();
     _octal.dispose();
     super.dispose();
   }
@@ -558,7 +583,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
       letterSpacing: 0.5,
       color: c.textSubtle,
     );
-    return AlertDialog(
+    final dialog = AlertDialog(
       icon: Icon(
         dir ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
         color: c.textMuted,
@@ -687,6 +712,19 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
                 style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
               ),
             ],
+            if (_task case final task? when _recursive) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(minHeight: 2),
+              const SizedBox(height: 6),
+              ListenableBuilder(
+                listenable: task,
+                builder: (context, _) => Text(
+                  task.found == 0 ? '' : l.permProgress(task.done, task.found),
+                  key: const ValueKey('perm.progress'),
+                  style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+                ),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!, style: TextStyle(color: c.danger)),
@@ -700,10 +738,7 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
         ),
       ),
       actions: [
-        OutlinedButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.cancel),
-        ),
+        OutlinedButton(onPressed: _cancel, child: Text(l.cancel)),
         FilledButton(
           onPressed:
               _busy || _loading || _effective?.mode == null || !_numericValid
@@ -712,6 +747,14 @@ class _PermissionsDialogState extends State<_PermissionsDialog> {
           child: Text(l.apply),
         ),
       ],
+    );
+    // Esc and a press outside are its Cancel.
+    return PopScope(
+      canPop: !_busy,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _cancel();
+      },
+      child: dialog,
     );
   }
 }
@@ -858,6 +901,7 @@ String fileErrorText(AppLocalizations l, FileError e) {
     FileErrorKind.denied => l.fileDenied(path),
     FileErrorKind.exists => l.fileExists(path),
     FileErrorKind.lost => l.fileLost,
+    FileErrorKind.elsewhere => l.connectionElsewhere,
     FileErrorKind.changed => l.fileChanged(path),
     FileErrorKind.broken => l.fileBroken(path),
     FileErrorKind.outside => l.fileOutside(path),
@@ -871,6 +915,7 @@ String fileErrorText(AppLocalizations l, FileError e) {
     FileErrorKind.full => l.fileFull(path),
     FileErrorKind.readOnly => l.fileReadOnly(path),
     FileErrorKind.quota => l.fileQuota(path),
+    FileErrorKind.cancelled => l.cancelled,
     // The core's words are in «Detalles».
     FileErrorKind.other => l.fileOther,
   };

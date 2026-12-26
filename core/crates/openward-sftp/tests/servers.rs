@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use openward_sftp::transfer::{FILES_AT_ONCE, PART, RESUME_OVERLAP, part_path};
 use openward_sftp::{
-    Direction, Entry, Error, JobState, Kind, Link, OnConflict, Remote, Request, Transfers, join,
+    Batch, Direction, Entry, Error, JobState, Kind, Link, OnConflict, Opener, Remote, Request,
+    Source, Transfers, Wait, Work, join,
 };
 use openward_ssh::client::{self, Auth, Hop, Options, Session, Target};
 use openward_ssh::known_hosts::{KnownHosts, Unknown};
@@ -191,21 +192,48 @@ struct Far {
 
 impl Far {
     async fn new(to: u16, delay: Duration) -> Self {
-        let listener = tokio::net::TcpListener::bind((HOST, 0)).await.unwrap();
+        Self::through(to, delay, None).await
+    }
+
+    /// One that also lets only `rate` bytes a second through each way. Little
+    /// of what does not fit waits here: it does in whoever sends it, as
+    /// behind a narrow line.
+    async fn slow(to: u16, delay: Duration, rate: u32) -> Self {
+        Self::through(to, delay, Some(rate)).await
+    }
+
+    async fn through(to: u16, delay: Duration, rate: Option<u32>) -> Self {
+        // A narrow line keeps little of what comes to it, and the system
+        // would keep megabytes here.
+        let socket = move || {
+            let socket = tokio::net::TcpSocket::new_v4().unwrap();
+            if rate.is_some() {
+                socket.set_recv_buffer_size(128 << 10).unwrap();
+            }
+            socket
+        };
+        let at = |port| std::net::SocketAddr::new(HOST.parse().unwrap(), port);
+        let near = socket();
+        near.bind(at(0)).unwrap();
+        let listener = near.listen(16).unwrap();
         let port = listener.local_addr().unwrap().port();
         let pipes = Arc::new(Mutex::new(Vec::new()));
         let held = Arc::clone(&pipes);
         tokio::spawn(async move {
             while let Ok((near, _)) = listener.accept().await {
-                let Ok(far) = tokio::net::TcpStream::connect((HOST, to)).await else {
+                let Ok(far) = socket().connect(at(to)).await else {
                     continue;
                 };
                 let _ = (near.set_nodelay(true), far.set_nodelay(true));
                 let (near_read, near_write) = near.into_split();
                 let (far_read, far_write) = far.into_split();
                 let mut pipes = held.lock().unwrap();
-                pipes.extend(late(near_read, far_write, delay));
-                pipes.extend(late(far_read, near_write, delay));
+                for (from, to) in [(near_read, far_write), (far_read, near_write)] {
+                    pipes.extend(match rate {
+                        Some(rate) => narrow(from, to, delay, rate),
+                        None => late(from, to, delay),
+                    });
+                }
             }
         });
         Self { port, pipes }
@@ -255,6 +283,44 @@ fn late(mut from: OwnedReadHalf, mut to: OwnedWriteHalf, delay: Duration) -> [Ab
         }
     });
     [write.abort_handle(), read.abort_handle()]
+}
+
+/// [`late`], and no more than `rate` bytes a second.
+fn narrow(
+    mut from: OwnedReadHalf,
+    mut to: OwnedWriteHalf,
+    delay: Duration,
+    rate: u32,
+) -> [AbortHandle; 2] {
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<(tokio::time::Instant, Vec<u8>)>(8);
+    let write = tokio::spawn(async move {
+        let mut free = tokio::time::Instant::now();
+        while let Some((at, data)) = rx.recv().await {
+            free = free.max(at + delay);
+            tokio::time::sleep_until(free).await;
+            free += Duration::from_secs_f64(data.len() as f64 / f64::from(rate));
+            if to.write_all(&data).await.is_err() {
+                break;
+            }
+        }
+    });
+    let read = tokio::spawn(async move {
+        let mut buf = vec![0u8; 16 << 10];
+        while let Ok(n @ 1..) = from.read(&mut buf).await {
+            let sent = (tokio::time::Instant::now(), buf[..n].to_vec());
+            if tx.send(sent).await.is_err() {
+                break;
+            }
+        }
+    });
+    [write.abort_handle(), read.abort_handle()]
+}
+
+/// Says a number the documents quote, so that the run's log has it: of a test
+/// that passes, what `println` writes is not shown.
+fn measured(what: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "measured: {what}");
 }
 
 /// The SFTP requests sent on a stream, by type.
@@ -420,12 +486,7 @@ async fn copy(
 ) -> openward_sftp::JobView {
     let id = t.add(
         Arc::clone(l),
-        Request {
-            direction,
-            source: source.into(),
-            dest_dir: dest_dir.into(),
-            on_conflict,
-        },
+        Request::one(direction, source, dest_dir, on_conflict),
     );
     t.wait(id).await.unwrap()
 }
@@ -589,12 +650,12 @@ async fn copies_private_and_readonly_directories_and_retries_final_metadata() {
         let (t, l) = (transfers(), link(&through.remote));
         let id = t.add(
             Arc::clone(&l),
-            Request {
-                direction: Direction::Upload,
-                source: path_str(&tree),
-                dest_dir: s.dir.clone(),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Upload,
+                path_str(&tree),
+                s.dir.clone(),
+                OnConflict::Replace,
+            ),
         );
         let failed = t.wait(id).await.unwrap();
         assert_eq!(
@@ -700,12 +761,12 @@ async fn directory_creation_keeps_ownership_when_paused_or_cancelled_in_flight()
         let (t, l) = (transfers(), link(&through.remote));
         let id = t.add(
             l,
-            Request {
-                direction: Direction::Upload,
-                source: path_str(&tree),
-                dest_dir: s.dir.clone(),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Upload,
+                path_str(&tree),
+                s.dir.clone(),
+                OnConflict::Replace,
+            ),
         );
         tokio::time::timeout(Duration::from_secs(10), entered_rx)
             .await
@@ -1327,6 +1388,7 @@ async fn downloads_refuse_prepared_local_parts_without_touching_their_targets() 
             Direction::Download,
             std::slice::from_ref(&source),
             &path_str(dest.path()),
+            &Work::default(),
         )
         .await
         .unwrap();
@@ -1830,12 +1892,12 @@ async fn resuming_does_not_trip_on_what_was_left_out() {
     let (t, l) = (transfers(), link(&remote));
     let id = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Newer,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Newer,
+        ),
     );
     until_bytes(&t, id, 4 << 20).await;
     far.cut();
@@ -1915,11 +1977,13 @@ async fn an_upload_cut_while_writing_in_place_is_finished_not_skipped() {
     let far = Far::new(PORT, Duration::from_millis(10)).await;
     let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
     let (t, l) = (transfers(), link(&remote));
-    let request = |on_conflict| Request {
-        direction: Direction::Upload,
-        source: path_str(&file),
-        dest_dir: "/srv/shared".into(),
-        on_conflict,
+    let request = |on_conflict| {
+        Request::one(
+            Direction::Upload,
+            path_str(&file),
+            "/srv/shared",
+            on_conflict,
+        )
     };
     let id = t.add(Arc::clone(&l), request(OnConflict::Newer));
     until_bytes(&t, id, 4 << 20).await;
@@ -1988,12 +2052,12 @@ async fn a_failed_local_acquisition_can_be_retried_after_the_path_is_available()
     let dest = local.path().join("later");
     let down = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Download,
-            source: join(&s.dir, "file"),
-            dest_dir: path_str(&dest),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Download,
+            join(&s.dir, "file"),
+            path_str(&dest),
+            OnConflict::Replace,
+        ),
     );
     assert_eq!(t.wait(down).await.unwrap().state, JobState::Failed);
     std::fs::create_dir(&dest).unwrap();
@@ -2016,11 +2080,13 @@ async fn pause_resume_and_cancel() {
     let file = local.path().join("video.bin");
     std::fs::write(&file, &data).unwrap();
     let (t, l) = (transfers(), link(&s.remote));
-    let request = || Request {
-        direction: Direction::Upload,
-        source: path_str(&file),
-        dest_dir: s.dir.clone(),
-        on_conflict: OnConflict::Replace,
+    let request = || {
+        Request::one(
+            Direction::Upload,
+            path_str(&file),
+            s.dir.clone(),
+            OnConflict::Replace,
+        )
     };
     let progress = |t: &Transfers, id| t.jobs().into_iter().find(|j| j.id == id).unwrap();
 
@@ -2097,12 +2163,7 @@ async fn a_cancelled_folder_is_not_left_private() {
             let t = transfers();
             let id = t.add(
                 link(&remote),
-                Request {
-                    direction,
-                    source,
-                    dest_dir,
-                    on_conflict: OnConflict::Replace,
-                },
+                Request::one(direction, source, dest_dir, OnConflict::Replace),
             );
             until_bytes(&t, id, 2 << 20).await;
             t.cancel(id);
@@ -2186,12 +2247,12 @@ async fn a_link_without_a_session_fails_and_resumes_later() {
     let l = Link::new("web-1");
     let id = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&file),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&file),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     let failed = t.wait(id).await.unwrap();
     assert_eq!(failed.state, JobState::Failed);
@@ -2440,11 +2501,13 @@ async fn pause_and_cancel_in_the_middle_of_many_files() {
     let tree = local.path().join("tree");
     let files = small_files(&tree, 6, 300);
     let (t, l) = (transfers(), link(&remote));
-    let upload = |dest_dir: &str| Request {
-        direction: Direction::Upload,
-        source: path_str(&tree),
-        dest_dir: dest_dir.to_owned(),
-        on_conflict: OnConflict::Replace,
+    let upload = |dest_dir: &str| {
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            dest_dir.to_owned(),
+            OnConflict::Replace,
+        )
     };
 
     let id = t.add(Arc::clone(&l), upload(&s.dir));
@@ -2514,12 +2577,12 @@ async fn pause_and_cancel_in_the_middle_of_many_files() {
     let down = tempfile::tempdir().unwrap();
     let id = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Download,
-            source: join(&s.dir, "tree"),
-            dest_dir: path_str(down.path()),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Download,
+            join(&s.dir, "tree"),
+            path_str(down.path()),
+            OnConflict::Replace,
+        ),
     );
     until(&t, id, 60).await;
     t.cancel(id);
@@ -2553,18 +2616,18 @@ async fn a_folder_goes_on_after_the_connection_drops() {
     let (t, l) = (transfers(), link(&remote));
     let back = tempfile::tempdir().unwrap();
     let requests = [
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
-        Request {
-            direction: Direction::Download,
-            source: join(&s.dir, "tree"),
-            dest_dir: path_str(back.path()),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
+        Request::one(
+            Direction::Download,
+            join(&s.dir, "tree"),
+            path_str(back.path()),
+            OnConflict::Replace,
+        ),
     ];
     let mut connections = Vec::new();
     for request in requests {
@@ -2613,12 +2676,12 @@ async fn an_upload_resumes_from_what_was_confirmed() {
         let t = transfers();
         let id = t.add(
             link(&remote),
-            Request {
-                direction: Direction::Upload,
-                source: path_str(&file),
-                dest_dir: s.dir.clone(),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Upload,
+                path_str(&file),
+                s.dir.clone(),
+                OnConflict::Replace,
+            ),
         );
         until_bytes(&t, id, 2 << 20).await;
         t.pause(id);
@@ -2672,12 +2735,7 @@ async fn a_source_that_changed_leaves_no_old_part() {
         let t = transfers();
         let id = t.add(
             link(&remote),
-            Request {
-                direction,
-                source,
-                dest_dir,
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(direction, source, dest_dir, OnConflict::Replace),
         );
         until_bytes(&t, id, 2 << 20).await;
         t.pause(id);
@@ -2726,12 +2784,12 @@ async fn a_part_in_a_folder_the_job_made_resumes() {
     let (t, l) = (transfers(), link(&s.remote));
     let id = t.add(
         Arc::clone(&l),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     while view(&t, id).done < RESUME_OVERLAP + (4 << 20) {
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -2795,12 +2853,12 @@ async fn a_part_of_a_folder_stays_for_the_file_copied_alone() {
     let down = |source, dest: &Path| {
         t.add(
             Arc::clone(&l),
-            Request {
-                direction: Direction::Download,
-                source: join(&s.dir, source),
-                dest_dir: path_str(dest),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Download,
+                join(&s.dir, source),
+                path_str(dest),
+                OnConflict::Replace,
+            ),
         )
     };
     let folder = down("tree", back.path());
@@ -2843,12 +2901,12 @@ async fn stopping_leaves_nothing_open_on_the_server() {
     let t = transfers();
     let id = t.add(
         link(&remote),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     for n in 0..20 {
         tokio::time::sleep(Duration::from_millis(15 + n)).await;
@@ -3085,12 +3143,12 @@ async fn a_pause_between_the_two_renames_loses_nothing() {
         let t = transfers();
         let id = t.add(
             link(&through.remote),
-            Request {
-                direction: Direction::Upload,
-                source: path_str(&file),
-                dest_dir: s.dir.clone(),
-                on_conflict: OnConflict::Replace,
-            },
+            Request::one(
+                Direction::Upload,
+                path_str(&file),
+                s.dir.clone(),
+                OnConflict::Replace,
+            ),
         );
         let came = tokio::time::timeout(Duration::from_secs(10), entered);
         came.await.unwrap().unwrap();
@@ -3191,12 +3249,12 @@ async fn a_folder_taken_away_to_make_it_again_is_made_on_resume() {
     let t = transfers();
     let id = t.add(
         link(&through.remote),
-        Request {
-            direction: Direction::Upload,
-            source: path_str(&tree),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        },
+        Request::one(
+            Direction::Upload,
+            path_str(&tree),
+            s.dir.clone(),
+            OnConflict::Replace,
+        ),
     );
     let failed = t.wait(id).await.unwrap();
     assert_eq!(failed.state, JobState::Failed, "{:?}", failed.error);
@@ -3318,12 +3376,12 @@ async fn downloads_to_a_disk_without_modes() {
     let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
     let id = t.add(
         link(&remote),
-        Request {
-            direction: Direction::Download,
+        Request::one(
+            Direction::Download,
             source,
-            dest_dir: path_str(&fat.here),
-            on_conflict: OnConflict::Replace,
-        },
+            path_str(&fat.here),
+            OnConflict::Replace,
+        ),
     );
     until_bytes(&t, id, 4 << 20).await;
     t.pause(id);
@@ -3410,12 +3468,12 @@ async fn new_folders_keep_the_group_of_a_setgid_parent() {
             )
             .await;
             let (t, l) = (transfers(), link(&through.remote));
-            let request = Request {
-                direction: Direction::Upload,
-                source: path_str(&tree),
-                dest_dir: parent.clone(),
-                on_conflict: OnConflict::Replace,
-            };
+            let request = Request::one(
+                Direction::Upload,
+                path_str(&tree),
+                parent.clone(),
+                OnConflict::Replace,
+            );
             let id = t.add(l, request);
             came.await.unwrap();
             let mode = async |rel: &str| s.remote.lstat(&at(rel)).await.unwrap().unwrap().mode;
@@ -3461,12 +3519,12 @@ async fn a_hole_left_by_a_cut_is_written() {
         )
         .await;
         let (t, l) = (transfers(), link(&through.remote));
-        let request = Request {
-            direction: Direction::Upload,
-            source: path_str(&file),
-            dest_dir: s.dir.clone(),
-            on_conflict: OnConflict::Replace,
-        };
+        let request = Request::one(
+            Direction::Upload,
+            path_str(&file),
+            s.dir.clone(),
+            OnConflict::Replace,
+        );
         let id = t.add(Arc::clone(&l), request.clone());
         until_bytes(&t, id, 30 << 20).await;
         through.cut();
@@ -3580,6 +3638,21 @@ async fn measure_many_small_files_far_away() {
         again.push((on, started.elapsed(), sent.take()));
     }
 
+    // The same files, chosen one by one, somewhere else.
+    s.sh("mkdir flat").await;
+    let flat = join(&s.dir, "flat");
+    let paths: Vec<String> = (files.iter().map(|(rel, _)| path_str(&tree.join(rel)))).collect();
+    let started = Instant::now();
+    let work = Work::default();
+    let found = openward_sftp::conflicts(&remote, Direction::Upload, &paths, &flat, &work).await;
+    assert!(found.unwrap().is_empty());
+    let (check_time, check_sent) = (started.elapsed(), sent.take());
+    let chosen = paths.into_iter().map(|p| (p, OnConflict::Replace));
+    let id = t.add(Arc::clone(&l), selection(Direction::Upload, chosen, flat));
+    let job = t.wait(id).await.unwrap();
+    assert_eq!((job.state, job.files_done), (JobState::Done, n as u32));
+    let (chosen_time, chosen_sent) = (started.elapsed() - check_time, sent.take());
+
     // What a download does first, alone: walk the folder.
     let started = Instant::now();
     let walked = remote.walk(&join(&s.dir, "tree")).await.unwrap().found;
@@ -3630,6 +3703,16 @@ async fn measure_many_small_files_far_away() {
         );
     }
     println!(
+        "  chosen one by one: {:.1} s to ask, {}",
+        check_time.as_secs_f64(),
+        requests(&check_sent, n)
+    );
+    println!(
+        "  and {:.1} s to copy, {}",
+        chosen_time.as_secs_f64(),
+        requests(&chosen_sent, n)
+    );
+    println!(
         "  walk: {:.1} s, {}",
         walk_time.as_secs_f64(),
         requests(&walk_sent, n)
@@ -3639,5 +3722,1034 @@ async fn measure_many_small_files_far_away() {
         down_time.as_secs_f64(),
         requests(&down_sent, n)
     );
+    s.done().await;
+}
+
+/// A folder of 50,000 files, 20 ms there and back: its first names come long
+/// before the last ones, and whoever leaves it stops the listing.
+#[tokio::test]
+async fn a_huge_folder_shows_before_it_ends_and_can_be_cancelled() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "huge").await;
+    s.sh("mkdir huge && cd huge && seq 1 50000 | xargs touch")
+        .await;
+    let huge = join(&s.dir, "huge");
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let sent = Sent::default();
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    sent.take();
+    let started = Instant::now();
+    let (mut first, mut parts, mut names) = (None, 0, Vec::new());
+    let work = Work::default();
+    let whole = remote.list_batches(&huge, &work, |batch| {
+        let Batch::Entries(more) = batch else {
+            panic!("there are no links")
+        };
+        first.get_or_insert_with(|| started.elapsed());
+        parts += 1;
+        names.extend(more.into_iter().map(|e| e.name.parse::<u32>().unwrap()));
+        true
+    });
+    whole.await.unwrap();
+    let (first, all) = (first.unwrap(), started.elapsed());
+    measured(&format!(
+        "50,000 entries at 20 ms: first rows in {first:?}, all in {all:?} and {parts} parts, {}",
+        requests(&sent.take(), names.len())
+    ));
+    assert!(first < all / 4, "{first:?} of {all:?}");
+    names.sort_unstable();
+    assert!(names.into_iter().eq(1..=50_000), "each name, and once");
+
+    // Left as soon as it shows: it stops with the answers on their way, and
+    // the folder is closed. The next thing asked does not wait for it.
+    for by_hand in [true, false] {
+        let work = Work::default();
+        let mut got = 0;
+        let left = remote.list_batches(&huge, &work, |batch| {
+            if let Batch::Entries(more) = batch {
+                got += more.len();
+            }
+            if by_hand {
+                work.cancel();
+            }
+            by_hand
+        });
+        assert_eq!(left.await, Err(Error::Cancelled));
+        assert!((1..50_000).contains(&got), "{got}");
+        let started = Instant::now();
+        assert!(remote.stat(&huge).await.unwrap().is_some());
+        assert!(started.elapsed() < all / 4);
+        let sent = at_rest(async || sent.0.lock().unwrap().clone()).await;
+        let of = |kind: u8| sent.get(&kind).copied().unwrap_or(0);
+        assert_eq!(of(11), of(4), "every folder opened is closed");
+        assert!(of(12) < 50, "{}", requests(&sent, got));
+    }
+    s.sh("rm -rf huge").await;
+    s.done().await;
+}
+
+/// The names of a folder do not wait for where its links lead, which comes
+/// after them; and what it says in the end is what [`Remote::list`] says.
+#[tokio::test]
+async fn links_come_after_the_listing_and_at_once() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "links-far").await;
+    s.sh(
+        "printf hola > a && mkdir sub many && for i in $(seq 1 100); do \
+         ln -s ../a many/file$i; ln -s ../sub many/dir$i; ln -s nothing many/broken$i; done",
+    )
+    .await;
+    let many = join(&s.dir, "many");
+    let rtt = Duration::from_millis(50);
+    let far = Far::new(OPENSSH, rtt / 2).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let mut there = BTreeMap::new();
+    let mut listed = None;
+    let work = Work::default();
+    let whole = remote.list_batches(&many, &work, |batch| {
+        let (entries, links) = match batch {
+            Batch::Entries(entries) => (entries, false),
+            Batch::Links(links) => (links, true),
+        };
+        for e in entries {
+            assert!(links || (e.link_target.is_none() && !e.link_dir));
+            let before = there.insert(e.name.clone(), e);
+            assert_eq!(before.is_some(), links);
+        }
+        if links {
+            assert_eq!(there.len(), 300, "all the names before any link");
+        } else {
+            listed = Some(Instant::now());
+        }
+        true
+    });
+    whole.await.unwrap();
+    let took = listed.unwrap().elapsed();
+    measured(&format!("300 links at 50 ms, followed: {took:?}"));
+    let as_before = rtt * 2 * 300 / 16;
+    assert!(took < as_before / 2, "{took:?}, it was {as_before:?}");
+    assert_eq!(there["file7"].link_target.as_deref(), Some("../a"));
+    assert_eq!((there["file7"].size, there["file7"].link_dir), (4, false));
+    assert!(there["dir7"].link_dir && !there["broken7"].link_dir);
+    let mut list = s.remote.list(&many).await.unwrap();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    assert_eq!(there.into_values().collect::<Vec<_>>(), list);
+    s.done().await;
+}
+
+/// A folder of 5,000 entries, deleted 20 ms away: it says how far it is, and
+/// cancelled it stops there. What a link inside leads to stays.
+#[tokio::test]
+async fn removing_a_big_folder_counts_and_can_be_cancelled() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "removing").await;
+    let make = "mkdir -p outside && touch outside/keep && for a in 0 1 2 3 4 5 6 7 8 9; do \
+         for b in 0 1 2 3 4 5 6 7 8 9; do mkdir -p tree/d$a/e$b && \
+         (cd tree/d$a/e$b && seq 1 49 | xargs touch); done; done && \
+         ln -s ../../../outside tree/d3/e3/link && ln -s ../outside tree/link";
+    // The files, the links and the folders, itself too.
+    let total: u64 = 4_900 + 2 + 111;
+    let tree = join(&s.dir, "tree");
+    let rtt = Duration::from_millis(20);
+    let far = Far::new(OPENSSH, rtt / 2).await;
+    let sent = Sent::default();
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    let remove = |work: &Arc<Work>| {
+        let (remote, work, tree) = (Arc::clone(&remote), Arc::clone(work), tree.clone());
+        tokio::spawn(async move { remote.remove_all(&[tree], &work).await })
+    };
+
+    s.sh(make).await;
+    sent.take();
+    let work = Arc::new(Work::default());
+    let started = Instant::now();
+    let removing = remove(&work);
+    let mut seen = vec![(0, 0)];
+    while !removing.is_finished() {
+        seen.push(work.progress());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    removing.await.unwrap().unwrap();
+    let took = started.elapsed();
+    measured(&format!(
+        "deleting {total} entries at 20 ms: {took:?}, {}",
+        requests(&sent.take(), total as usize)
+    ));
+    assert!(s.entry("tree").await.is_none());
+    assert!(s.entry("outside/keep").await.is_some());
+    assert_eq!(work.progress(), (total, total));
+    assert!(
+        seen.windows(2)
+            .all(|w| w[0].0 <= w[1].0 && w[0].1 <= w[1].1)
+    );
+    assert!(seen.iter().any(|&(done, found)| 0 < done && done < found));
+    assert!(took < rtt * total as u32 / 4, "{took:?}");
+
+    s.sh(make).await;
+    let work = Arc::new(Work::default());
+    let removing = remove(&work);
+    while work.progress().0 < 1_000 {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    work.cancel();
+    assert_eq!(removing.await.unwrap(), Err(Error::Cancelled));
+    let left = s.ssh.exec(&format!("find {tree} | wc -l")).await.unwrap();
+    let left: u64 = left.text().trim().parse().unwrap();
+    let (gone, counted) = (total - left, work.progress().0);
+    assert!(left > 0, "nothing was left");
+    assert!(
+        (counted..=counted + 16).contains(&gone),
+        "{gone} gone, {counted} counted"
+    );
+    let sent = at_rest(async || sent.0.lock().unwrap().clone()).await;
+    assert_eq!(sent.get(&11), sent.get(&4), "every folder opened is closed");
+    s.sh("rm -rf tree").await;
+    s.done().await;
+}
+
+/// A folder that another took the place of, once its parent was listed, is
+/// not opened: a link there would have what it leads to deleted.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_that_took_a_folders_place_is_not_followed() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "swapped").await;
+    s.sh("mkdir -p tree/sub outside && touch tree/sub/x outside/keep")
+        .await;
+    let (hold, came, go) = Hold::lstat(join(&s.dir, "tree/sub"));
+    let through = faulty(
+        &s.ssh,
+        Faults {
+            hold: Some(hold),
+            ..Faults::default()
+        },
+    )
+    .await;
+    let (remote, tree) = (Arc::clone(&through.remote), join(&s.dir, "tree"));
+    let removing = tokio::spawn(async move { remote.remove(&tree).await });
+    (tokio::time::timeout(Duration::from_secs(20), came).await)
+        .expect("the folder is looked at before it is opened")
+        .unwrap();
+    s.sh("mv tree/sub moved && ln -s ../outside tree/sub").await;
+    go.send(()).unwrap();
+    removing.await.unwrap().unwrap();
+    assert!(s.entry("tree").await.is_none());
+    assert!(s.entry("outside/keep").await.is_some());
+    assert!(s.entry("moved/x").await.is_some());
+    s.done().await;
+}
+
+/// A name that is not text cannot be asked for, so its folder cannot be
+/// deleted: it says so, and which, before it takes anything from there.
+#[tokio::test]
+async fn a_folder_with_a_name_that_is_not_text_is_not_emptied() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "not-text").await;
+    s.sh("mkdir -p bad good && touch bad/keep && touch \"$(printf 'bad/caf\\351')\" && chmod 500 bad")
+        .await;
+    let bad = join(&s.dir, "bad");
+    let named = Err(Error::BadName(join(&bad, "caf\u{fffd}")));
+    assert_eq!(s.remote.remove(&bad).await, named);
+    assert!(s.entry("bad/keep").await.is_some());
+    let changed = s.remote.chmod(&bad, 0o750, true).await;
+    assert_eq!(changed.map(|_| ()), named);
+    assert_eq!(s.entry("bad").await.unwrap().mode, Some(0o500));
+    // One that is text, however it looks, is like any other.
+    s.sh("touch \"$(printf 'good/caf\\357\\277\\275')\"").await;
+    s.remote.remove(&join(&s.dir, "good")).await.unwrap();
+    assert!(s.entry("good").await.is_none());
+    s.sh("chmod 700 bad && rm -r bad").await;
+    s.done().await;
+}
+
+/// Changing the permissions of many files goes many at once; and cancelled,
+/// every folder has the ones it had or the ones asked for, not those it is
+/// given meanwhile to get in.
+#[tokio::test]
+async fn a_cancelled_chmod_leaves_no_folder_wider() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "chmod-far").await;
+    s.sh("mkdir many && (cd many && seq 1 250 | xargs touch) && \
+         for a in 0 1 2 3 4 5; do for b in 0 1 2 3 4 5; do mkdir -p tree/d$a/e$b && \
+         (cd tree/d$a/e$b && seq 1 20 | xargs touch); done; done && \
+         find tree -depth -type d -exec chmod 500 {} +")
+        .await;
+    let rtt = Duration::from_millis(20);
+    let far = Far::new(OPENSSH, rtt / 2).await;
+    let sent = Sent::default();
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    sent.take();
+    let started = Instant::now();
+    let many = join(&s.dir, "many");
+    assert_eq!(remote.chmod(&many, 0o700, true).await.unwrap(), 251);
+    let took = started.elapsed();
+    measured(&format!(
+        "chmod of 250 files at 20 ms: {took:?}, {}",
+        requests(&sent.take(), 250)
+    ));
+    assert!(took < rtt * 250 / 2, "{took:?}");
+
+    let work = Arc::new(Work::default());
+    let changing = {
+        let (remote, work, tree) = (Arc::clone(&remote), Arc::clone(&work), join(&s.dir, "tree"));
+        tokio::spawn(async move { remote.chmod_all(&tree, 0o750, true, false, &work).await })
+    };
+    while work.progress().0 < 200 {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    work.cancel();
+    assert_eq!(changing.await.unwrap(), Err(Error::Cancelled));
+    let modes = (s.ssh)
+        .exec(&format!(
+            "cd {} && find tree -type d -printf '%m\\n' | sort | uniq -c",
+            s.dir
+        ))
+        .await
+        .unwrap();
+    let modes = modes.text();
+    let modes: Vec<&str> = (modes.lines())
+        .filter_map(|l| l.split_whitespace().last())
+        .collect();
+    assert_eq!(modes, ["500", "750"], "as they were, or as asked");
+    s.sh("chmod -R u+rwX tree").await;
+    s.done().await;
+}
+
+/// Not every server says where a link leads when asked for the real path. The
+/// folder behind one that was chosen ends all the same with the permissions
+/// asked for, or, if it could not be done, with those it had.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_chosen_link_to_a_folder_gets_its_mode() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "chmod-link").await;
+    s.sh(
+        "mkdir -p real/in && touch real/in/run && chmod 755 real/in/run && chmod 500 real/in && \
+         chmod 500 real && ln -s real chosen",
+    )
+    .await;
+    let faults = |fail| Faults {
+        plain_realpath: true,
+        fail_mode_once: fail,
+        ..Faults::default()
+    };
+    let chosen = join(&s.dir, "chosen");
+    let modes = async || {
+        let modes = "stat -c %a real real/in real/in/run | xargs";
+        let out = s.ssh.exec(&format!("cd {} && {modes}", s.dir)).await;
+        out.unwrap().text().trim().to_owned()
+    };
+    let run = Some((join(&chosen, "in/run"), 0o740));
+    let through = faulty(&s.ssh, faults(run)).await;
+    let failed = through.remote.chmod(&chosen, 0o740, true).await;
+    assert!(failed.is_err());
+    assert_eq!(modes().await, "500 500 755", "as they were");
+    let through = faulty(&s.ssh, faults(None)).await;
+    let changed = through.remote.chmod(&chosen, 0o740, true).await;
+    assert_eq!(changed, Ok(3));
+    assert_eq!(modes().await, "740 740 740");
+    let is_link = s.entry("chosen").await.unwrap().kind == Kind::Link;
+    assert!(is_link);
+    s.done().await;
+}
+
+/// `paths` in one request, with what to do about each.
+fn selection(
+    direction: Direction,
+    paths: impl IntoIterator<Item = (String, OnConflict)>,
+    dest_dir: impl Into<String>,
+) -> Request {
+    let source = |(path, on_conflict)| Source { path, on_conflict };
+    Request {
+        direction,
+        sources: paths.into_iter().map(source).collect(),
+        dest_dir: dest_dir.into(),
+        interactive: false,
+    }
+}
+
+/// UI-130: what was chosen together is one job. It keeps the answer given for
+/// each thing, and what is wrong with one does not stop the rest.
+#[tokio::test]
+async fn many_sources_are_one_job() {
+    use OnConflict::{KeepBoth, Newer, Replace, Skip};
+    let fx = servers!();
+    for port in ALL {
+        let s = server(&fx, port, "many-sources").await;
+        let (local, back) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let here = |name: &str| local.path().join(name);
+        let mut names: Vec<String> = (0..40).map(|n| format!("f{n:02}.txt")).collect();
+        let mut files = Vec::new();
+        for (n, name) in names.iter().enumerate() {
+            let data = pattern(n * 997, n as u8);
+            std::fs::write(here(name), &data).unwrap();
+            files.push((name.clone(), data));
+        }
+        for dir in ["d1", "d2"] {
+            let inside = small_files(&here(dir), 2, 6).into_iter();
+            files.extend(inside.map(|(rel, data)| (format!("{dir}/{rel}"), data)));
+            names.push(dir.to_owned());
+        }
+        let (t, l) = (transfers(), link(&s.remote));
+
+        names.insert(7, "gone".into());
+        let paths: Vec<String> = names.iter().map(|n| path_str(&here(n))).collect();
+        let all = paths.iter().map(|p| (p.clone(), Replace));
+        let id = t.add(Arc::clone(&l), selection(Direction::Upload, all, &s.dir));
+        let up = t.wait(id).await.unwrap();
+        assert_eq!(up.state, JobState::Done, "port {port}: {:?}", up.error);
+        assert_eq!((t.jobs().len(), up.sources, up.is_dir), (1, 43, false));
+        assert_eq!((up.files, up.files_done, up.skipped), (52, 52, 0));
+        assert_eq!(up.uncopied_why, [Error::NotFound(paths[7].clone())]);
+        assert_eq!(up.done, up.total);
+
+        // They are all there now, and are asked about in their order.
+        let work = Work::default();
+        let there =
+            openward_sftp::conflicts(&s.remote, Direction::Upload, &paths, &s.dir, &work).await;
+        let there: Vec<String> = there.unwrap().into_iter().map(|c| c.source).collect();
+        names.remove(7);
+        let mut paths = paths;
+        paths.remove(7);
+        assert_eq!((there, work.progress()), (paths.clone(), (43, 43)));
+
+        s.sh("printf hidden > secret && chmod 000 secret").await;
+        let mut there: Vec<_> = names.iter().map(|n| (join(&s.dir, n), Replace)).collect();
+        there.insert(3, (join(&s.dir, "secret"), Replace));
+        let id = t.add(
+            Arc::clone(&l),
+            selection(Direction::Download, there, path_str(back.path())),
+        );
+        let down = t.wait(id).await.unwrap();
+        assert_eq!(down.state, JobState::Done, "port {port}: {:?}", down.error);
+        assert_eq!((down.sources, down.files, down.files_done), (43, 53, 52));
+        assert_eq!(
+            down.uncopied_why,
+            [Error::Denied(join(&s.dir, "secret"))],
+            "port {port}"
+        );
+        same_files(back.path(), &files);
+        assert!(local_parts(back.path()).is_empty());
+
+        // Each with its own answer.
+        for name in ["f00", "f01", "f02", "f03", "f04", "d1/new", "d2/new"] {
+            let extension = if name.starts_with('f') { ".txt" } else { "" };
+            std::fs::write(here(&format!("{name}{extension}")), name).unwrap();
+        }
+        let dated = |name: &str, secs| {
+            let file = std::fs::File::options().write(true).open(here(name));
+            let date = std::time::UNIX_EPOCH + Duration::from_secs(secs);
+            file.unwrap().set_modified(date).unwrap();
+        };
+        dated("f02.txt", 4_000_000_000);
+        dated("f03.txt", 1_000_000_000);
+        let answers = [
+            ("f00.txt", Replace),
+            ("f01.txt", Skip),
+            ("f02.txt", Newer),
+            ("f03.txt", Newer),
+            ("f04.txt", KeepBoth),
+            ("d1", Skip),
+            ("d2", KeepBoth),
+        ];
+        let answers = answers.map(|(name, on)| (path_str(&here(name)), on));
+        let id = t.add(
+            Arc::clone(&l),
+            selection(Direction::Upload, answers, &s.dir),
+        );
+        let mixed = t.wait(id).await.unwrap();
+        assert_eq!(mixed.state, JobState::Done, "{:?}", mixed.error);
+        assert_eq!(
+            (mixed.files, mixed.files_done, mixed.skipped),
+            (19, 10, 9),
+            "port {port}"
+        );
+        for (name, holds) in [
+            ("f00.txt", "f00"),
+            ("f02.txt", "f02"),
+            ("f04 (1).txt", "f04"),
+            ("d2 (1)/new", "d2/new"),
+        ] {
+            assert_eq!(s.cat(name).await, holds.as_bytes(), "port {port}: {name}");
+        }
+        for (name, data) in &files {
+            if ["f01.txt", "f03.txt", "f04.txt"].contains(&name.as_str()) {
+                assert_eq!(&s.cat(name).await, data, "port {port}: {name}");
+            }
+        }
+        for name in ["d1/new", "d2/new"] {
+            assert!(s.entry(name).await.is_none(), "port {port}: {name}");
+        }
+        assert!(s.parts_below("").await.is_empty());
+        s.sh("chmod 600 secret").await;
+        s.done().await;
+    }
+}
+
+/// SF-5: that two folders are chosen together does not let a link in one lead
+/// to the other, as it would not if they were copied one by one.
+#[cfg(unix)]
+#[tokio::test]
+async fn links_between_selected_folders_stay_outside() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "between").await;
+    let local = tempfile::tempdir().unwrap();
+    let here = |name: &str| local.path().join(name);
+    for dir in ["a", "b"] {
+        std::fs::create_dir(here(dir)).unwrap();
+    }
+    std::fs::write(here("a/own"), b"own").unwrap();
+    std::fs::write(here("b/x"), b"x").unwrap();
+    std::os::unix::fs::symlink("../b/x", here("a/l")).unwrap();
+    std::os::unix::fs::symlink("own", here("a/inside")).unwrap();
+    let (t, l) = (transfers(), link(&s.remote));
+    let both = ["a", "b"].map(|dir| (path_str(&here(dir)), OnConflict::Replace));
+    let id = t.add(l, selection(Direction::Upload, both, &s.dir));
+    let up = t.wait(id).await.unwrap();
+    assert_eq!(up.state, JobState::Done, "{:?}", up.error);
+    assert_eq!((up.files, up.files_done), (3, 3));
+    assert_eq!(up.uncopied_why, [Error::Outside(path_str(&here("a/l")))]);
+    assert_eq!(s.cat("a/inside").await, b"own");
+    assert_eq!(s.cat("b/x").await, b"x");
+    s.done().await;
+}
+
+/// DT-132: 300 files chosen one by one, 20 ms there and back, take about what
+/// their folder does; and to know which are there already, all are asked for
+/// at once.
+#[tokio::test]
+async fn a_selection_costs_about_what_its_folder_does() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "selection").await;
+    let far = Far::new(OPENSSH, Duration::from_millis(10)).await;
+    let sent = Sent::default();
+    let (_ssh, remote) = far.remote(&fx, &sent).await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    let sources: Vec<String> = (0..300)
+        .map(|i| {
+            let path = tree.join(format!("f{i:04}.txt"));
+            std::fs::write(&path, pattern(100 + i * 7, i as u8)).unwrap();
+            path_str(&path)
+        })
+        .collect();
+    let (t, l) = (transfers(), link(&remote));
+    let all = |sent: &BTreeMap<u8, u64>| sent.values().sum::<u64>();
+    sent.take();
+    let started = Instant::now();
+    let folder = copy(
+        &t,
+        &l,
+        Direction::Upload,
+        path_str(&tree),
+        &s.dir,
+        OnConflict::Replace,
+    )
+    .await;
+    assert_eq!(folder.state, JobState::Done, "{:?}", folder.error);
+    let (folder, asked) = (started.elapsed(), sent.take());
+    measured(&format!(
+        "300 files at 20 ms, as a folder: {folder:?}, {}",
+        requests(&asked, 300)
+    ));
+
+    s.sh("mkdir flat").await;
+    let flat = join(&s.dir, "flat");
+    let started = Instant::now();
+    for _ in 0..10 {
+        assert!(remote.stat(&flat).await.unwrap().is_some());
+    }
+    let one = started.elapsed() / 10;
+    sent.take();
+    let started = Instant::now();
+    let work = Work::default();
+    let found = openward_sftp::conflicts(&remote, Direction::Upload, &sources, &flat, &work);
+    assert!(found.await.unwrap().is_empty());
+    let check = started.elapsed();
+    measured(&format!(
+        "300 files at 20 ms, asking what is there: {check:?}, {}",
+        requests(&sent.take(), 300)
+    ));
+    assert!(check < one * 300 / 8, "{check:?}, and one takes {one:?}");
+    // Stopped, it says so: never that nothing is there.
+    let work = Work::default();
+    let found = openward_sftp::conflicts(&remote, Direction::Upload, &sources, &flat, &work);
+    let stop = async {
+        while work.progress().0 == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        work.cancel();
+    };
+    let (found, ()) = tokio::join!(found, stop);
+    assert_eq!(found, Err(Error::Cancelled));
+    assert!(work.progress().0 < 300);
+    at_rest(async || sent.0.lock().unwrap().clone()).await;
+    assert!(all(&sent.take()) < 300);
+
+    let started = Instant::now();
+    let chosen = sources.iter().map(|p| (p.clone(), OnConflict::Replace));
+    let id = t.add(
+        Arc::clone(&l),
+        selection(Direction::Upload, chosen, flat.clone()),
+    );
+    let chosen = t.wait(id).await.unwrap();
+    assert_eq!((chosen.state, chosen.files_done), (JobState::Done, 300));
+    let (chosen, asked_more) = (started.elapsed(), sent.take());
+    measured(&format!(
+        "300 files at 20 ms, chosen one by one: {chosen:?}, {}",
+        requests(&asked_more, 300)
+    ));
+    assert!(chosen < folder * 2, "{chosen:?}, and the folder {folder:?}");
+    // What has the name, and the part an earlier copy left.
+    let extra = all(&asked_more).saturating_sub(all(&asked));
+    assert!(extra <= 2 * 300, "{extra} more requests");
+    s.done().await;
+}
+
+/// A folder copied again while it is being copied may have changed: what the
+/// first copy had already sent goes again, and so does what came since.
+#[tokio::test]
+async fn a_folder_copied_again_takes_what_changed() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "again").await;
+    s.sh("mkdir dist && echo before > dist/a.js").await;
+    let local = tempfile::tempdir().unwrap();
+    let dist = local.path().join("dist");
+    std::fs::create_dir(&dist).unwrap();
+    // As a build does: another file with its name.
+    let put = |name: &str, data: &[u8]| {
+        let new = local.path().join("new");
+        std::fs::write(&new, data).unwrap();
+        std::fs::rename(&new, dist.join(name)).unwrap();
+    };
+    let big = [pattern(12 << 20, 1), pattern(5 << 20, 2)];
+    put("a.js", b"first");
+    put("z.bin", &big[0]);
+    let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let (t, l) = (transfers(), link(&remote));
+    let add = || {
+        let (dist, dest) = (path_str(&dist), s.dir.clone());
+        let request = Request::one(Direction::Upload, dist, dest, OnConflict::Replace);
+        t.add(Arc::clone(&l), request)
+    };
+    let first = add();
+    until(&t, first, 1).await;
+    assert_eq!(view(&t, first).state, JobState::Running);
+    put("a.js", b"second");
+    put("b.js", b"new");
+    put("z.bin", &big[1]);
+    let second = add();
+    for id in [first, second] {
+        let done = t.wait(id).await.unwrap();
+        assert_eq!((done.state, done.uncopied), (JobState::Done, 0), "{done:?}");
+    }
+    assert_eq!(s.cat("dist/a.js").await, b"second");
+    assert_eq!(s.cat("dist/b.js").await, b"new");
+    assert!(s.cat("dist/z.bin").await == big[1], "the old one was left");
+    assert!(s.parts_below("dist").await.is_empty());
+    s.done().await;
+}
+
+/// Of several things chosen, one that finds a folder where a file of it goes,
+/// or that is something else by the time its turn comes, does not stop the
+/// rest.
+#[tokio::test]
+async fn one_that_cannot_be_put_there_does_not_stop_the_rest() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "not-there").await;
+    let local = tempfile::tempdir().unwrap();
+    for (name, data) in [("a/x", "ax"), ("a/y", "ay"), ("b/x", "bx")] {
+        let path = local.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, data).unwrap();
+    }
+    s.sh("mkdir -p to/a/x").await;
+    let (t, l) = (transfers(), link(&s.remote));
+    let replaced = |paths: Vec<String>| paths.into_iter().map(|p| (p, OnConflict::Replace));
+    let folders = replaced(vec![
+        path_str(&local.path().join("a")),
+        path_str(&local.path().join("b")),
+    ]);
+    let to = join(&s.dir, "to");
+    let id = t.add(
+        Arc::clone(&l),
+        selection(Direction::Upload, folders, to.clone()),
+    );
+    let done = t.wait(id).await.unwrap();
+    assert_eq!((done.state, done.files_done), (JobState::Done, 2));
+    assert_eq!(done.uncopied_why, [Error::Exists(join(&to, "a/x"))]);
+    assert_eq!(s.cat("to/a/y").await, b"ay");
+    assert_eq!(s.cat("to/b/x").await, b"bx");
+
+    // Down: one is a folder by the time it is opened.
+    s.sh(
+        "mkdir from && truncate -s 16M from/big && echo two > from/two && echo three > from/three",
+    )
+    .await;
+    let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+    let (_ssh, remote) = far.remote(&fx, &Sent::default()).await;
+    let from = |name: &str| join(&s.dir, &format!("from/{name}"));
+    let files = replaced(["big", "two", "three"].map(from).into());
+    let here = local.path().join("here");
+    std::fs::create_dir(&here).unwrap();
+    let id = t.add(
+        link(&remote),
+        selection(Direction::Download, files, path_str(&here)),
+    );
+    // It goes alone at first.
+    until_bytes(&t, id, 1).await;
+    t.pause(id);
+    assert_eq!(view(&t, id).files_done, 0);
+    s.sh("rm from/two && mkdir from/two").await;
+    t.resume(id);
+    let done = t.wait(id).await.unwrap();
+    assert_eq!((done.state, done.files_done), (JobState::Done, 2));
+    assert_eq!(done.uncopied_why, [Error::Changed(from("two"))]);
+    assert_eq!(std::fs::read(here.join("three")).unwrap(), b"three\n");
+    s.done().await;
+}
+
+/// Opens other SFTP sessions on `ssh`, as the app does for the copies.
+fn opener(ssh: Session) -> Opener {
+    let ssh = Arc::new(ssh);
+    Arc::new(move || {
+        let ssh = Arc::clone(&ssh);
+        Box::pin(async move {
+            let stream = (ssh.sftp().await).map_err(|e| Error::Other(e.to_string()))?;
+            Remote::open(stream).await
+        })
+    })
+}
+
+/// DT-115: a folder opened while something big is copied over a line of
+/// 4 MiB/s does not wait, at each request, for all that the copy has on its
+/// way: that goes on another channel of the same connection, and is little
+/// while somebody browses.
+#[tokio::test]
+async fn browsing_does_not_wait_behind_a_big_copy() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "behind").await;
+    s.sh("mkdir small to0 to1 && touch small/a small/b && truncate -s 96M there.bin")
+        .await;
+    let small = join(&s.dir, "small");
+    let local = tempfile::tempdir().unwrap();
+    let here = local.path().join("here.bin");
+    (std::fs::File::create(&here).unwrap())
+        .set_len(96 << 20)
+        .unwrap();
+    for (direction, source) in [
+        (Direction::Upload, path_str(&here)),
+        (Direction::Download, join(&s.dir, "there.bin")),
+    ] {
+        let mut took = Vec::new();
+        for apart in [false, true] {
+            // Each has its own, or it would go on from the part of another.
+            let to = format!("to{}", u8::from(apart));
+            let dest_dir = match direction {
+                Direction::Upload => join(&s.dir, &to),
+                Direction::Download => {
+                    std::fs::create_dir(local.path().join(&to)).unwrap();
+                    path_str(&local.path().join(&to))
+                }
+            };
+            let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+            let (ssh, browsing) = far.remote(&fx, &Sent::default()).await;
+            let l = link(&browsing);
+            // Without the opener to hold it, the connection would close.
+            let held = if apart {
+                l.set_kept(Arc::clone(&browsing), Arc::new(()), opener(ssh));
+                None
+            } else {
+                Some(ssh)
+            };
+            let listing = async || {
+                let started = Instant::now();
+                assert_eq!(browsing.list(&small).await.unwrap().len(), 2);
+                started.elapsed()
+            };
+            let alone = listing().await;
+            let t = transfers();
+            let request = Request::one(direction, source.clone(), dest_dir, OnConflict::Unasked);
+            let id = t.add(Arc::clone(&l), request);
+            // Until the copy has as much under way as it will have: nobody
+            // has browsed for the 8 seconds that this takes.
+            until_bytes(&t, id, 32 << 20).await;
+            let behind = listing().await;
+            let next = listing().await;
+            assert_eq!(view(&t, id).state, JobState::Running);
+            t.cancel(id);
+            far.cut();
+            drop(held);
+            let channels = if apart { "two channels" } else { "one channel" };
+            measured(&format!(
+                "listing behind {direction:?}, {channels}: {behind:?}, the next one \
+                 {next:?} ({alone:?} with no copy)"
+            ));
+            took.push(behind);
+        }
+        assert!(took[1] * 2 < took[0], "{direction:?}: {took:?}");
+    }
+    s.done().await;
+}
+
+/// A copy goes as fast as its line lets it, a narrow one or one to a far
+/// server, and not much slower while somebody opens one folder after another.
+#[tokio::test]
+async fn browsing_leaves_a_copy_its_speed() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "speed").await;
+    s.sh("mkdir small && touch small/a small/b && truncate -s 512M there.bin")
+        .await;
+    let small = join(&s.dir, "small");
+    let local = tempfile::tempdir().unwrap();
+    let here = local.path().join("here.bin");
+    (std::fs::File::create(&here).unwrap())
+        .set_len(64 << 20)
+        .unwrap();
+    // How much is copied before it is measured, and by its end. That from far
+    // away takes a while to know how fast it goes.
+    for (line, delay, rate, up, down) in [
+        (
+            "4 MiB/s",
+            5,
+            Some(4 << 20),
+            (4 << 20, 24 << 20),
+            (4 << 20, 24 << 20),
+        ),
+        (
+            "100 ms away",
+            50,
+            None,
+            (4 << 20, 48 << 20),
+            (128 << 20, 384 << 20),
+        ),
+    ] {
+        for (direction, source, (start, end)) in [
+            (Direction::Upload, path_str(&here), up),
+            (Direction::Download, join(&s.dir, "there.bin"), down),
+        ] {
+            let mut speeds = Vec::new();
+            for browsed in [false, true] {
+                let name = format!("{line} {direction:?} {browsed}").replace(['/', ' '], "-");
+                let dest_dir = match direction {
+                    Direction::Upload => {
+                        s.sh(&format!("mkdir {name}")).await;
+                        join(&s.dir, &name)
+                    }
+                    Direction::Download => {
+                        std::fs::create_dir(local.path().join(&name)).unwrap();
+                        path_str(&local.path().join(&name))
+                    }
+                };
+                let far = Far::through(OPENSSH, Duration::from_millis(delay), rate).await;
+                let (ssh, browsing) = far.remote(&fx, &Sent::default()).await;
+                let l = link(&browsing);
+                l.set_kept(Arc::clone(&browsing), Arc::new(()), opener(ssh));
+                if !browsed {
+                    // What was asked to connect is long past.
+                    tokio::time::sleep(Duration::from_secs(6)).await;
+                }
+                let t = transfers();
+                let on = OnConflict::Unasked;
+                let request = Request::one(direction, source.clone(), dest_dir, on);
+                let id = t.add(Arc::clone(&l), request);
+                until_bytes(&t, id, start).await;
+                let (started, from) = (Instant::now(), view(&t, id).done);
+                let look = async {
+                    let mut looked = 0;
+                    while view(&t, id).done < end && browsed {
+                        assert_eq!(browsing.list(&small).await.unwrap().len(), 2);
+                        looked += 1;
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                    }
+                    looked
+                };
+                let (looked, ()) = tokio::join!(look, until_bytes(&t, id, end));
+                let copied = (view(&t, id).done - from) as f64 / (1 << 20) as f64;
+                let speed = copied / started.elapsed().as_secs_f64();
+                t.cancel(id);
+                far.cut();
+                measured(&format!(
+                    "{direction:?}, {line}: {speed:.2} MiB/s, {looked} folders opened"
+                ));
+                speeds.push(speed);
+            }
+            assert!(
+                speeds[1] * 2.0 > speeds[0],
+                "{direction:?}, {line}: {speeds:?}"
+            );
+        }
+    }
+    s.done().await;
+}
+
+/// The copies go on the browser's channel if the server gives no other.
+#[tokio::test]
+async fn a_server_with_one_session_still_copies() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "one-session").await;
+    let local = tempfile::tempdir().unwrap();
+    let file = local.path().join("a.txt");
+    std::fs::write(&file, b"a").unwrap();
+    let l = Link::new("test");
+    let refused: Opener =
+        Arc::new(|| Box::pin(async { Err(Error::Other("no more sessions".into())) }));
+    l.set_kept(Arc::clone(&s.remote), Arc::new(()), refused);
+    let t = transfers();
+    let done = copy(
+        &t,
+        &l,
+        Direction::Upload,
+        path_str(&file),
+        s.dir.clone(),
+        OnConflict::Unasked,
+    )
+    .await;
+    assert_eq!(done.state, JobState::Done, "{:?}", done.error);
+    assert_eq!(s.cat("a.txt").await, b"a");
+    s.done().await;
+}
+
+/// DT-134: with as many copies to a server as may run, and more waiting, one
+/// that someone waits for goes past them all.
+#[tokio::test]
+async fn a_remote_edit_goes_past_two_big_copies() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "edit-past").await;
+    s.sh("echo config > edited.conf").await;
+    let local = tempfile::tempdir().unwrap();
+    let far = Far::slow(OPENSSH, Duration::from_millis(5), 4 << 20).await;
+    let (ssh, browsing) = far.remote(&fx, &Sent::default()).await;
+    let l = Link::new("test");
+    l.set_kept(browsing, Arc::new(()), opener(ssh));
+    let t = transfers();
+    let big: Vec<u64> = (0..3)
+        .map(|n| {
+            let file = local.path().join(format!("big{n}"));
+            (std::fs::File::create(&file).unwrap())
+                .set_len(96 << 20)
+                .unwrap();
+            let request = Request::one(
+                Direction::Upload,
+                path_str(&file),
+                s.dir.clone(),
+                OnConflict::Unasked,
+            );
+            t.add(Arc::clone(&l), request)
+        })
+        .collect();
+    until_bytes(&t, big[0], 4 << 20).await;
+    let states = || {
+        big.iter()
+            .map(|&id| (view(&t, id).state, view(&t, id).waits))
+    };
+    let as_before = [
+        (JobState::Running, None),
+        (JobState::Running, None),
+        (JobState::Queued, Some(Wait::Host)),
+    ];
+    assert!(states().eq(as_before), "{:?}", states().collect::<Vec<_>>());
+    let mut request = Request::one(
+        Direction::Download,
+        join(&s.dir, "edited.conf"),
+        path_str(local.path()),
+        OnConflict::Replace,
+    );
+    request.interactive = true;
+    let id = t.add(Arc::clone(&l), request);
+    assert_eq!(t.wait(id).await.unwrap().state, JobState::Done);
+    assert!(states().eq(as_before), "{:?}", states().collect::<Vec<_>>());
+    let edited = std::fs::read(local.path().join("edited.conf")).unwrap();
+    assert_eq!(edited, b"config\n");
+    for id in big {
+        t.cancel(id);
+    }
+    far.cut();
+    s.done().await;
+}
+
+/// DT-105: what a cut stopped goes on when the connection is back, with
+/// nobody's help: not what was paused, nor what someone waited for.
+#[tokio::test]
+async fn a_lost_copy_goes_on_when_the_link_is_back() {
+    let fx = servers!();
+    let s = server(&fx, OPENSSH, "goes-on").await;
+    let far = Far::new(OPENSSH, Duration::from_millis(5)).await;
+    let local = tempfile::tempdir().unwrap();
+    let tree = local.path().join("tree");
+    let files = small_files(&tree, 6, 300);
+    for name in ["paused", "edited"] {
+        (std::fs::File::create(local.path().join(name)).unwrap())
+            .set_len(256 << 20)
+            .unwrap();
+    }
+    let (t, l) = (transfers(), Link::new("test"));
+    let watch = l.watch();
+    let connect = async || {
+        let (ssh, remote) = far.remote(&fx, &Sent::default()).await;
+        l.set_kept(remote, Arc::new(()), opener(ssh));
+        t.link_is_back(&l);
+    };
+    connect().await;
+    let add = |name: &str, interactive| {
+        let mut request = Request::one(
+            Direction::Upload,
+            path_str(&local.path().join(name)),
+            s.dir.clone(),
+            OnConflict::Unasked,
+        );
+        request.interactive = interactive;
+        t.add(Arc::clone(&l), request)
+    };
+    let paused = add("paused", false);
+    until_bytes(&t, paused, 1).await;
+    t.pause(paused);
+    let id = add("tree", false);
+    // Twice: it goes on as often as it gets further.
+    for more in [40, 80] {
+        until(&t, id, more).await;
+        let edited = add("edited", true);
+        until_bytes(&t, edited, 1).await;
+        far.cut();
+        l.set(None);
+        for id in [id, edited] {
+            let failed = t.wait(id).await.unwrap();
+            assert_eq!(failed.error, Some(Error::Lost));
+        }
+        assert_eq!(view(&t, id).waits, Some(Wait::Connection));
+        assert!(view(&t, id).files_done < 300);
+        connect().await;
+        assert_eq!(view(&t, edited).state, JobState::Failed);
+        assert_eq!(view(&t, edited).waits, None);
+        t.cancel(edited);
+    }
+    let done = t.wait(id).await.unwrap();
+    assert_eq!(
+        (done.state, done.files_done, done.skipped, done.uncopied),
+        (JobState::Done, 300, 0, 0),
+        "{:?} {:?}",
+        done.error,
+        done.uncopied_why
+    );
+    assert_eq!(done.done, done.total);
+    assert_eq!(view(&t, paused).state, JobState::Paused);
+    t.cancel(paused);
+    drop(watch);
+    assert!(s.parts_below("tree").await.is_empty());
+    assert_eq!(s.files_below("tree").await, 300);
+    let back = tempfile::tempdir().unwrap();
+    let down = copy(
+        &t,
+        &l,
+        Direction::Download,
+        join(&s.dir, "tree"),
+        path_str(back.path()),
+        OnConflict::Unasked,
+    )
+    .await;
+    assert_eq!(down.state, JobState::Done, "{:?}", down.error);
+    same_files(&back.path().join("tree"), &files);
     s.done().await;
 }

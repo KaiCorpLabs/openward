@@ -20,7 +20,10 @@ import 'transfers.dart';
 
 /// "1 en curso · 2 en cola · 1 con error · 2 sin copiar".
 String queueSummary(AppLocalizations l, List<TransferView> jobs) {
-  int count(TransferState s) => jobs.where((j) => j.state == s).length;
+  // One cut off that goes on by itself is not in need of anybody.
+  int count(TransferState s) => jobs
+      .where((j) => (j.reconnecting ? TransferState.queued : j.state) == s)
+      .length;
   final parts = [
     if (count(TransferState.running) > 0)
       l.queueRunning(count(TransferState.running)),
@@ -40,11 +43,17 @@ String queueSummary(AppLocalizations l, List<TransferView> jobs) {
   return parts.join(' · ');
 }
 
+/// What a job copies: the file or folder, or the first of those chosen.
+String jobName(AppLocalizations l, TransferView j) =>
+    j.sources > 1 ? l.jobManyNames(j.shownName, j.sources - 1) : j.shownName;
+
 /// What a job is doing, in a line.
 String jobStatus(AppLocalizations l, TransferView j) {
   String size(int n) => formatSize(l, n);
   switch (j.state) {
     case TransferState.queued:
+      if (j.waits == TransferWait.host) return l.jobWaitsHost(j.host);
+      if (j.waits == TransferWait.turn) return l.jobWaitsTurn;
       return j.total > 0 ? l.jobQueued(size(j.total)) : l.jobQueuedNoSize;
     case TransferState.running:
       if (j.total == 0) return l.jobCounting;
@@ -64,7 +73,12 @@ String jobStatus(AppLocalizations l, TransferView j) {
     case TransferState.failed:
       final e = j.error;
       if (e != null && e.kind == FileErrorKind.lost) {
-        return l.jobLost(size(j.done), size(j.total));
+        final (done, total) = (size(j.done), size(j.total));
+        return switch (j.waits) {
+          TransferWait.connection => l.jobLostWaits(done, total),
+          TransferWait.browser => l.jobLostNoTab(done, total, j.host),
+          _ => l.jobLost(done, total),
+        };
       }
       return e == null ? l.jobFailed : fileErrorText(l, e);
     case TransferState.done:
@@ -119,7 +133,7 @@ bool _hasMore(TransferView j) =>
 /// know of what it copied.
 Future<void> showUncopied(BuildContext context, TransferView j) {
   final l = context.l10n;
-  final name = visibleName(j.name);
+  final name = jobName(l, j);
   final more = j.uncopied - j.uncopiedWhy.length;
   final leftOut = [
     for (final why in j.uncopiedWhy) fileErrorText(l, why),
@@ -308,7 +322,7 @@ class _QueueStrip extends StatelessWidget {
     final now = running == null
         ? null
         : Text(
-            '${running.shownName} · ${jobStatus(l, running)}',
+            '${jobName(l, running)} · ${jobStatus(l, running)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: monoStyle(context, color: c.textMuted),
@@ -355,7 +369,7 @@ class _QueueStrip extends StatelessWidget {
       ],
     );
     return Container(
-      height: narrow ? null : 44,
+      height: narrow ? null : OwSize.bar(44),
       margin: const EdgeInsets.fromLTRB(OwSpace.s4, 0, OwSpace.s4, OwSpace.s4),
       padding: EdgeInsets.fromLTRB(
         OwSpace.s6,
@@ -411,16 +425,21 @@ class QueuePanel extends StatelessWidget {
     final c = ow.colors;
     final l = context.l10n;
     final buttons = [
-      if (queue.moving > 0) _SmallButton(l.pauseAll, onPressed: queue.pauseAll),
+      if (queue.underway > 0)
+        _SmallButton(l.pauseAll, onPressed: queue.pauseAll),
       if (queue.jobs.any((j) => j.finished))
         _SmallButton(
           l.clearFinished,
           key: const ValueKey('queue.clear'),
           onPressed: queue.clearFinished,
         ),
-      // Not for one that stays, as only it says what it left half written.
+      // Not for one that stays, as only it says what it left half written, or
+      // goes on by itself.
       if (queue.jobs.any(
-        (j) => j.state == TransferState.failed && j.incomplete.isEmpty,
+        (j) =>
+            j.state == TransferState.failed &&
+            j.incomplete.isEmpty &&
+            !j.reconnecting,
       ))
         _SmallButton(
           l.clearFailed,
@@ -528,8 +547,9 @@ class _JobRow extends StatelessWidget {
     final l = context.l10n;
     final j = job;
     final up = j.direction == TransferDirection.upload;
+    final failed = j.state == TransferState.failed && !j.reconnecting;
     final tone = switch (j.state) {
-      TransferState.failed => c.danger,
+      TransferState.failed when failed => c.danger,
       TransferState.done || TransferState.cancelled => c.textSubtle,
       TransferState.running => c.accentText,
       _ => c.textMuted,
@@ -553,7 +573,7 @@ class _JobRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          j.shownName,
+          jobName(l, j),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w500),
@@ -575,7 +595,7 @@ class _JobRow extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: OwText.small,
-            color: j.state == TransferState.failed ? c.danger : c.text,
+            color: failed ? c.danger : c.text,
           ),
         ),
         if (note != null)
@@ -606,7 +626,9 @@ class _JobRow extends StatelessWidget {
     final buttons = Wrap(
       spacing: 6,
       children: [
-        if (j.moving) _SmallButton(l.pause, onPressed: () => queue.pause(j.id)),
+        // One that waits for its connection would go on by itself.
+        if (j.underway)
+          _SmallButton(l.pause, onPressed: () => queue.pause(j.id)),
         if (j.state == TransferState.failed &&
             j.error?.kind == FileErrorKind.other)
           _SmallButton(
@@ -618,7 +640,7 @@ class _JobRow extends StatelessWidget {
             l.uncopiedShow,
             onPressed: () => showUncopied(context, j),
           ),
-        if (j.state == TransferState.paused || j.state == TransferState.failed)
+        if (j.state == TransferState.paused || failed)
           _SmallButton(
             l.resume,
             accent: true,
@@ -688,7 +710,9 @@ class TransferIndicator extends ConsumerWidget {
         final c = ow.colors;
         final l = context.l10n;
         final progress = queue.progress;
-        final failed = queue.jobs.any((j) => j.state == TransferState.failed);
+        final failed = queue.jobs.any(
+          (j) => j.state == TransferState.failed && !j.reconnecting,
+        );
         final text = progress != null
             ? NumberFormat.percentPattern(l.localeName)
                   .format((progress * 100).floor() / 100)

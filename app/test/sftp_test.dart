@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:openward/l10n/app_localizations.dart';
@@ -14,6 +15,7 @@ import 'package:openward/ui/themes.dart';
 import 'package:path/path.dart' as p;
 
 import 'fakes.dart';
+import 'sftp_fakes.dart' show FakeServer, FakeWork, fileEntry;
 
 FileEntry entry(
   String name, {
@@ -49,14 +51,14 @@ class FakeFiles implements FileSystem {
   Future<String> home() async => '/home/demo';
 
   @override
-  Future<List<FileEntry>> list(String dir) async {
+  Stream<Listed> list(String dir) async* {
     final found = tree[dir];
     if (found == null) {
       // The core's own error type, which is neither.
       // ignore: only_throw_errors
       throw FileError(kind: FileErrorKind.denied, path: dir, message: '');
     }
-    return found;
+    yield (entries: found, links: false);
   }
 
   @override
@@ -75,7 +77,7 @@ class FakeFiles implements FileSystem {
   Future<void> rename(String from, String to) async {}
 
   @override
-  Future<void> remove(List<String> paths) async {}
+  Future<void> remove(List<String> paths, {FileTask? task}) async {}
 
   @override
   Future<int> chmod(
@@ -83,6 +85,7 @@ class FakeFiles implements FileSystem {
     int mode, {
     required bool recursive,
     bool preserveSpecial = true,
+    FileTask? task,
   }) async {
     chmods.add((path, mode, recursive, preserveSpecial));
     return 1;
@@ -98,10 +101,78 @@ class SlowFiles extends FakeFiles {
   final slow = Completer<void>();
 
   @override
-  Future<List<FileEntry>> list(String dir) async {
+  Stream<Listed> list(String dir) async* {
     if (dir == '/slow') await slow.future;
-    return super.list(dir);
+    yield* super.list(dir);
   }
+}
+
+/// A server whose listings come as the test says.
+class LiveFiles extends FakeFiles {
+  LiveFiles() : super({});
+
+  /// The folders asked for, in order.
+  final asked = <String>[];
+
+  /// Those nobody waited for to the end.
+  final left = <String>[];
+  late StreamController<Listed> _parts;
+
+  @override
+  Stream<Listed> list(String dir) {
+    asked.add(dir);
+    var ended = false;
+    // Ended, or left, by each test.
+    // ignore: close_sinks
+    late final StreamController<Listed> parts;
+    parts = StreamController(
+      onCancel: () {
+        if (!ended && !parts.isClosed) left.add(dir);
+        ended = true;
+      },
+    );
+    return (_parts = parts).stream;
+  }
+
+  /// More of the latest.
+  Future<void> give(List<FileEntry> entries, {bool links = false}) {
+    _parts.add((entries: entries, links: links));
+    return pumpEventQueue();
+  }
+
+  Future<void> end([FileErrorKind? why]) {
+    if (why != null) {
+      _parts.addError(FileError(kind: why, path: asked.last, message: ''));
+    }
+    unawaited(_parts.close());
+    return pumpEventQueue();
+  }
+}
+
+/// A server that changes permissions once told to.
+class ApplyingFiles extends FakeFiles {
+  ApplyingFiles()
+    : super(
+        {},
+        statResult: (_) async =>
+            entry('run.sh', kind: FileKind.dir, mode: 0x1ed),
+      );
+
+  final server = FakeServer();
+  final applied = Completer<void>();
+
+  @override
+  Future<int> chmod(
+    String path,
+    int mode, {
+    required bool recursive,
+    bool preserveSpecial = true,
+    FileTask? task,
+  }) => task!.follow(server, (work) async {
+    await applied.future;
+    (work as FakeWork).check();
+    return 9;
+  });
 }
 
 /// This machine's side as it would be on Windows.
@@ -123,24 +194,27 @@ class LateHome extends FakeFiles {
 }
 
 TransferView job({
-  String name = 'build.tar.gz',
   TransferState state = TransferState.running,
   TransferDirection direction = TransferDirection.upload,
+  String name = 'build.tar.gz',
   String dir = '/Users/ana/dist',
   int total = 0,
   int done = 0,
   double rate = 0,
   int skipped = 0,
+  int sources = 1,
   int? uncopied,
   List<FileError> uncopiedWhy = const [],
   List<String> incomplete = const [],
   List<TransferNote> notes = const [],
+  TransferWait? waits,
   FileError? error,
 }) => TransferView(
   id: BigInt.one,
   direction: direction,
   name: name,
   source: '$dir/$name',
+  sources: sources,
   destDir: '/var/www/app',
   host: 'web-1',
   isDir: false,
@@ -155,6 +229,7 @@ TransferView job({
   done: done,
   rate: rate,
   state: state,
+  waits: waits,
   error: error,
 );
 
@@ -316,6 +391,220 @@ void main() {
     files.tree['/home/demo'] = [];
     await pane.open('/nope');
     expect(pane.visible, hasLength(2));
+  });
+
+  group('a listing that comes in parts', () {
+    late LiveFiles files;
+    late FilePane pane;
+    setUp(() => pane = FilePane(Side.remote, files = LiveFiles()));
+
+    List<String> names() => [for (final e in pane.visible) e.name];
+
+    /// Shows `/here`, with `names` in it, listed to the end.
+    Future<void> here(List<String> names) async {
+      final going = pane.open('/here');
+      await files.give([for (final name in names) entry(name)]);
+      await files.end();
+      expect(await going, Opened.listed);
+      expect([pane.path, pane.loading, pane.partial], ['/here', false, false]);
+    }
+
+    test('shows as it comes, and stops', () async {
+      await here(['old.txt']);
+      pane
+        ..click('old.txt')
+        ..setFilter('old');
+      var seen = 0;
+      final going = pane.open('/big', onView: () => seen++);
+      await pumpEventQueue();
+      expect([pane.path, pane.loading, pane.coming], ['/here', true, false]);
+      expect([seen, pane.canStop], [0, true]);
+      await files.give([entry('b.txt')]);
+      expect([pane.path, pane.loading, pane.coming], ['/big', true, true]);
+      expect(
+        [seen, names()],
+        [
+          1,
+          ['b.txt'],
+        ],
+      );
+      expect([pane.selected, pane.filter], [isEmpty, '']);
+      // What is done with what is there stays as more comes.
+      pane
+        ..click('b.txt')
+        ..setFilter('.txt');
+      await files.give([entry('a.txt'), entry('c.log')]);
+      expect(
+        [seen, names()],
+        [
+          1,
+          ['a.txt', 'b.txt'],
+        ],
+      );
+      expect(
+        [pane.selected, pane.cursor],
+        [
+          {'b.txt'},
+          'b.txt',
+        ],
+      );
+      pane.stop();
+      expect(await going, Opened.listed);
+      expect(files.left, ['/big'], reason: 'no more is asked for');
+      expect([pane.loading, pane.coming, pane.partial], [false, false, true]);
+      expect(pane.entries, hasLength(3));
+      expect(pane.error, isNull);
+    });
+
+    test('stopped before anything came, the view stays', () async {
+      await here(['old.txt']);
+      final going = pane.open('/big');
+      pane.stop();
+      expect(await going, Opened.superseded);
+      expect([pane.path, pane.loading, pane.partial], ['/here', false, false]);
+      expect(names(), ['old.txt']);
+      expect(files.left, ['/big']);
+    });
+
+    test('that fails halfway leaves what came, and says so', () async {
+      final going = pane.open('/big');
+      await files.give([entry('a.txt')]);
+      await files.end(FileErrorKind.lost);
+      expect(await going, Opened.listed);
+      expect([pane.path, pane.partial], ['/big', true]);
+      expect(pane.error?.kind, FileErrorKind.lost);
+      expect(names(), ['a.txt']);
+      // Listed to the end, that is forgotten.
+      final again = pane.refresh();
+      await files.give([entry('a.txt'), entry('b.txt')]);
+      expect(names(), ['a.txt']);
+      await files.end();
+      await again;
+      expect([pane.error, pane.partial], [isNull, false]);
+      expect(names(), ['a.txt', 'b.txt']);
+    });
+
+    test('is left for another one, and is not whole', () async {
+      final going = pane.open('/big');
+      await files.give([entry('a.txt')]);
+      final other = pane.open('/other');
+      expect(await going, Opened.superseded);
+      expect(files.left, ['/big']);
+      await files.end(FileErrorKind.denied);
+      expect(await other, Opened.failed);
+      expect([pane.path, pane.partial], ['/big', true]);
+      expect(pane.error?.path, '/other');
+    });
+
+    test('a refresh keeps the rows until it ends', () async {
+      await here(['a.txt', 'b.txt']);
+      pane.click('b.txt');
+      var again = pane.refresh();
+      await files.give([entry('c.txt')]);
+      expect(names(), ['a.txt', 'b.txt']);
+      expect([pane.loading, pane.coming, pane.canStop], [true, false, true]);
+      await files.give([entry('b.txt')]);
+      await files.end();
+      await again;
+      expect(
+        [names(), pane.selected],
+        [
+          ['b.txt', 'c.txt'],
+          {'b.txt'},
+        ],
+      );
+      // Stopped, they are those there were.
+      again = pane.refresh();
+      await files.give([entry('d.txt')]);
+      pane.stop();
+      await again;
+      expect(
+        [names(), pane.partial],
+        [
+          ['b.txt', 'c.txt'],
+          false,
+        ],
+      );
+    });
+
+    test('is not begun again for what is done meanwhile', () async {
+      final going = pane.open('/big');
+      await files.give([entry('a.txt')]);
+      for (var i = 0; i < 3; i++) {
+        await pane.refreshAt('/big', select: 'new');
+      }
+      expect(files.asked, ['/big']);
+      expect(pane.selected, isEmpty);
+      await files.end();
+      expect(files.asked, ['/big', '/big'], reason: 'once, when it ends');
+      await files.give([entry('a.txt'), entry('new')]);
+      await files.end();
+      expect(await going, Opened.listed);
+      expect(
+        [names(), pane.selected],
+        [
+          ['a.txt', 'new'],
+          {'new'},
+        ],
+      );
+      expect(files.asked, hasLength(2));
+      // Stopped, whoever did it does not want it listed again.
+      final again = pane.refresh();
+      await pane.refreshAt('/big');
+      pane.stop();
+      await again;
+      expect([files.asked.length, pane.loading], [3, false]);
+    });
+
+    test('the folder it came from is selected when it comes', () async {
+      Future<void> up(void Function() meanwhile, Set<String> selected) async {
+        await here([]);
+        final going = pane.up();
+        await files.give([entry('etc', kind: FileKind.dir)]);
+        meanwhile();
+        await files.give([entry('here', kind: FileKind.dir)]);
+        await files.end();
+        await going;
+        expect([pane.path, pane.selected], ['/', selected]);
+      }
+
+      await up(() {}, {'here'});
+      expect(pane.cursor, 'here');
+      // Unless something else was chosen by then.
+      await up(() => pane.click('etc'), {'etc'});
+    });
+
+    test('a link is known once it is followed', () async {
+      final going = pane.open('/srv');
+      final link = entry('now', kind: FileKind.link);
+      await files.give([entry('a', kind: FileKind.dir), link, entry('b')]);
+      expect(names(), ['a', 'b', 'now']);
+      expect([pane.isFollowed('now'), pane.isFollowed('b')], [false, true]);
+      final followed = entry('now', kind: FileKind.link, linkDir: true);
+      await files.give([followed], links: true);
+      expect(names(), ['a', 'now', 'b'], reason: 'with the folders');
+      expect(pane.isFollowed('now'), isTrue);
+      await files.end();
+      await going;
+      // Stopped before that, it is still to be asked about.
+      final again = pane.open('/srv/a');
+      await files.give([link]);
+      pane.stop();
+      await again;
+      expect(pane.isFollowed('now'), isFalse);
+    });
+
+    test('nobody asks for more once the pane is gone', () async {
+      final going = pane.open('/big');
+      await files.give([entry('a.txt')]);
+      final task = FileTask(FileTaskKind.deleting, 1);
+      final deleting = pane.during(task, pumpEventQueue);
+      pane.dispose();
+      expect(files.left, ['/big']);
+      expect(task.cancelled, isTrue);
+      expect(await going, Opened.failed);
+      await deleting;
+    });
   });
 
   test('a path typed on Windows goes by its rules', () {
@@ -655,11 +944,46 @@ void main() {
       ),
       'Se cortó la conexión con 312 MB de 1,2 GB copiados',
     );
+    // What it waits for: its connection, or somebody to open the host.
+    TransferView cut(TransferWait waits) => job(
+      state: TransferState.failed,
+      total: 1229 * mb,
+      done: 312 * mb,
+      waits: waits,
+      error: const FileError(kind: FileErrorKind.lost, path: '', message: ''),
+    );
+    final (again, closed) = (
+      cut(TransferWait.connection),
+      cut(TransferWait.browser),
+    );
+    expect(
+      jobStatus(es, again),
+      'Se cortó la conexión con 312 MB de 1,2 GB; sigue al reconectar',
+    );
+    expect(
+      jobStatus(es, closed),
+      'Se cortó con 312 MB de 1,2 GB; abre web-1 en SFTP para seguir',
+    );
+    expect(queueSummary(es, [again, closed]), '1 en cola · 1 con error');
+    TransferView queued(TransferWait waits) =>
+        job(state: TransferState.queued, total: 1229 * mb, waits: waits);
+    expect(
+      jobStatus(es, queued(TransferWait.host)),
+      'En cola: espera a otras copias de web-1',
+    );
+    expect(
+      jobStatus(es, queued(TransferWait.turn)),
+      'En cola: espera su turno',
+    );
     expect(
       jobStatus(es, job(state: TransferState.done, total: 2048, skipped: 2)),
       'Hecho · 2,0 KB · 2 ya estaban',
     );
     expect(jobRoute(es, job()), '/Users/ana/dist → web-1:/var/www/app');
+    // Of several, the first and how many more.
+    expect(jobName(es, job()), 'build.tar.gz');
+    expect(jobName(es, job(sources: 401)), 'build.tar.gz y 400 más');
+    expect(jobName(en, job(sources: 2)), 'build.tar.gz and 1 more');
     expect(
       jobRoute(es, job(direction: TransferDirection.download)),
       'web-1:/Users/ana/dist → /var/www/app',
@@ -763,12 +1087,20 @@ void main() {
     });
 
     testWidgets('those that failed can be cleared, but not one that only it '
-        'says what it left half written', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(900, 700));
+        'says what it left half written, nor goes on by itself', (
+      tester,
+    ) async {
+      // Room for three buttons in the letters of the tests, which are wide.
+      await tester.binding.setSurfaceSize(const Size(1200, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final app = FakeOpenWard()
         ..transferList = [
           job(state: TransferState.failed, incomplete: ['/srv/notes.txt']),
+          job(
+            state: TransferState.failed,
+            waits: TransferWait.connection,
+            error: fault(FileErrorKind.lost, ''),
+          ),
           job(state: TransferState.done),
         ];
       final queue = TransferQueue(app)..poke();
@@ -788,6 +1120,7 @@ void main() {
         ),
       );
       expect(find.text('Quitar las fallidas'), findsNothing);
+      expect(find.text('Reanudar'), findsOneWidget);
       app.transferList = [
         ...app.transferList,
         job(state: TransferState.failed),
@@ -796,6 +1129,36 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Quitar las fallidas'));
       expect(app.calls, ['clear failed']);
+      app.transferList = [];
+      await tester.pump(const Duration(milliseconds: 260));
+    });
+
+    testWidgets('one that waits for its connection can be paused', (
+      tester,
+    ) async {
+      final app = FakeOpenWard()
+        ..transferList = [
+          job(
+            state: TransferState.failed,
+            waits: TransferWait.connection,
+            error: fault(FileErrorKind.lost, ''),
+          ),
+        ];
+      final queue = TransferQueue(app)..poke();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: materialTheme(OwThemes.grafito),
+          home: Scaffold(body: QueuePanel(queue: queue)),
+        ),
+      );
+      await tester.tap(find.text('Pausar'));
+      await tester.tap(find.text('Pausar todo'));
+      expect(app.calls, ['pause 1', 'pause all']);
+      // It would go on asking.
+      queue.dispose();
     });
 
     testWidgets('with what the names of a server hide written out', (
@@ -1095,6 +1458,48 @@ void main() {
     });
   });
 
+  testWidgets('of many files that are there, each can be reached', (
+    tester,
+  ) async {
+    const count = 40;
+    ConflictView conflict(int n) => ConflictView(
+      source: '/here/f$n',
+      ours: fileEntry('f$n', modified: 100),
+      theirs: fileEntry('f$n', modified: 50),
+    );
+    final answers = await _askConflicts(tester, [
+      for (var n = 0; n < count; n++) conflict(n),
+    ]);
+    expect(tester.takeException(), isNull);
+    // What is for all of them, without going through them.
+    final skip = find.widgetWithText(OutlinedButton, 'Saltar');
+    expect(skip.hitTestable(), findsOneWidget);
+    await tester.tap(skip);
+    await tester.pumpAndSettle();
+    final last = find.byKey(const ValueKey('conflict.f${count - 1}'));
+    await tester.scrollUntilVisible(
+      last,
+      400,
+      scrollable: find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reemplazar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('conflict.go')));
+    await tester.pumpAndSettle();
+    expect(answers.single, {
+      for (var n = 0; n < count - 1; n++) '/here/f$n': ConflictChoice.skip,
+      '/here/f${count - 1}': ConflictChoice.replace,
+    });
+  });
+
   testWidgets('permissions: boxes and octal agree, and apply', (tester) async {
     final fs = FakeFiles({
       '/srv': [entry('run.sh', mode: 0x1ed, owner: 'deploy')],
@@ -1245,6 +1650,49 @@ void main() {
     },
   );
 
+  testWidgets('permissions: Cancel while applying stops it', (tester) async {
+    final fs = ApplyingFiles();
+    await _showPermissions(tester, fs);
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar'));
+    await tester.pump();
+    final work = fs.server.works.single;
+    work
+      ..done = 3
+      ..found = 8;
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(find.text('Cambiando permisos… 3 de 8 encontrados'), findsOneWidget);
+    // Esc is its Cancel: it does not leave it going on behind.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(work.cancelled, isTrue);
+    expect(find.text('Permisos de run.sh'), findsOneWidget);
+    fs.applied.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Permisos de run.sh'), findsNothing);
+  });
+
+  testWidgets('permissions: Cancel twice leaves the page below', (
+    tester,
+  ) async {
+    final fs = ApplyingFiles();
+    await _showPermissions(tester, fs);
+    await tester.tap(find.text('Aplicar'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 20));
+    // The server answers while the dialog is on its way out.
+    expect(find.text('Permisos de run.sh'), findsOneWidget);
+    fs.applied.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Permisos de run.sh'), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+  });
+
   testWidgets('incomplete octal input cannot apply the previous mode', (
     tester,
   ) async {
@@ -1262,6 +1710,41 @@ void main() {
     );
     expect(fs.chmods, isEmpty);
   });
+}
+
+/// The question about `conflicts`, in the app's theme; what it answers.
+Future<List<Map<String, ConflictChoice>?>> _askConflicts(
+  WidgetTester tester,
+  List<ConflictView> conflicts,
+) async {
+  final answers = <Map<String, ConflictChoice>?>[];
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: materialTheme(OwThemes.grafito),
+      locale: const Locale('es'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async => answers.add(
+              await askConflicts(
+                context,
+                conflicts: conflicts,
+                total: conflicts.length,
+                where: 'web-1',
+                dest: '/srv',
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+  return answers;
 }
 
 /// The permissions dialog, in the app's theme.

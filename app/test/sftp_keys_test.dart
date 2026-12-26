@@ -2,6 +2,7 @@
 // over them, keeps for itself.
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
@@ -433,6 +434,7 @@ void main() {
         Side.local,
         [c.local.pathOf('here.txt')],
         '/home/demo',
+        server: 'web-1',
         ask: (_) async => null,
       );
       await tester.pump(const Duration(milliseconds: 100));
@@ -1384,6 +1386,23 @@ void main() {
       );
     }, variant: _here);
 
+    testWidgets('on another server by the time it is answered, nothing is '
+        'copied', (tester) async {
+      await asked(tester, theirs: 50);
+      app.moves();
+      await tester.pumpAndSettle();
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(
+        find.text(
+          'No se ha hecho nada: la conexión es ahora con otro servidor o '
+          'con otro usuario.',
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('replaced, it goes without a word', (tester) async {
       await asked(tester, theirs: 50);
       expect(find.widgetWithText(FilledButton, 'Reemplazar 1'), findsOneWidget);
@@ -1486,6 +1505,470 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
       expect(app.calls, isEmpty);
     });
+  });
+
+  group('what takes long', () {
+    /// Time for it to say so.
+    Future<void> wait(WidgetTester tester) =>
+        tester.pump(const Duration(milliseconds: 300));
+    Finder at(String key) => find.byKey(ValueKey(key));
+
+    /// Copies what is selected. Not until it settles: from a moment on what
+    /// says that it goes on never does.
+    Future<void> copy(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+    }
+
+    testWidgets('a copy being checked cannot be started again', (tester) async {
+      await open(tester);
+      await ready(tester);
+      final looking = app.server.looking = Completer();
+      c.local.selectAll();
+      await tester.pumpAndSettle();
+      await copy(tester);
+      expect(c.checking, isTrue);
+      expect(at('task.checking'), findsNothing, reason: 'it may be short');
+      await wait(tester);
+      expect(
+        find.text('Comprobando si 2 elementos ya están en el destino…'),
+        findsOneWidget,
+      );
+      // The key, the button, a drop, and those of the other side.
+      await copy(tester);
+      for (final side in Side.values) {
+        c.pane(side).selectAll();
+        await tester.pump();
+        final button = tester.widget<OutlinedButton>(at('${side.name}.copy'));
+        expect(button.onPressed, isNull, reason: side.name);
+      }
+      final drag = await tester.startGesture(
+        tester.getCenter(row(Side.local, 'here.txt')),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(10, 0));
+      await tester.pump();
+      await drag.moveTo(tester.getCenter(row(Side.remote, 'two.txt')));
+      await tester.pump();
+      await drag.up();
+      await tester.pump();
+      looking.complete();
+      await tester.pumpAndSettle();
+      expect(c.checking, isFalse);
+      expect(app.asked, hasLength(1), reason: 'one transfer for them all');
+      expect(app.calls, [
+        'upload ${c.local.pathOf('docs')}',
+        'upload ${c.local.pathOf('here.txt')}',
+      ]);
+      // Nothing was there, and nobody was asked: the core is told so.
+      expect([for (final s in app.asked.single) s.onConflict], [null, null]);
+      expect(at('task.checking'), findsNothing);
+      // And now another.
+      c.local.click('here.txt');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(app.asked, hasLength(2));
+    }, variant: _here);
+
+    testWidgets('stopped while it is checked, nothing is copied', (
+      tester,
+    ) async {
+      await open(tester);
+      await ready(tester);
+      final looking = app.server.looking = Completer();
+      c.local.click('here.txt');
+      await tester.pumpAndSettle();
+      await copy(tester);
+      await wait(tester);
+      final work = app.server.works.last;
+      await tester.tap(at('task.checking.cancel'));
+      await tester.pump();
+      expect(work.cancelled, isTrue);
+      looking.complete();
+      await tester.pumpAndSettle();
+      expect(app.calls, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(c.checking, isFalse);
+    });
+
+    testWidgets('what was answered goes with each', (tester) async {
+      await open(tester);
+      await ready(tester);
+      app.server.conflictList = [
+        ConflictView(
+          source: c.local.pathOf('here.txt'),
+          ours: fileEntry('here.txt', modified: 100),
+          theirs: fileEntry('here.txt', modified: 50),
+        ),
+      ];
+      c.local.selectAll();
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(c.checking, isTrue, reason: 'until it is answered');
+      await tester.tap(at('conflict.go'));
+      await tester.pumpAndSettle();
+      expect(
+        {for (final s in app.asked.single) s.path: s.onConflict},
+        {
+          c.local.pathOf('docs'): null,
+          c.local.pathOf('here.txt'): ConflictChoice.replace,
+        },
+      );
+    });
+
+    /// Deletes what is selected on the server, which takes its time.
+    Future<FakeWork> delete(WidgetTester tester) async {
+      await open(tester);
+      await ready(tester);
+      app.server.deleting = Completer();
+      c.focus(Side.remote);
+      c.remote.click('there.txt');
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.delete);
+      await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+      await wait(tester);
+      await wait(tester);
+      expect(find.text('Eliminando…'), findsOneWidget);
+      return app.server.works.last
+        ..done = 3
+        ..found = 10;
+    }
+
+    testWidgets('deleting shows how far it is, and stops', (tester) async {
+      final work = await delete(tester);
+      await wait(tester);
+      expect(find.text('Eliminando… 3 de 10 encontrados'), findsOneWidget);
+      // The rest goes on meanwhile, but for another one.
+      c.remote.click('two.txt');
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing);
+      work.done = 4;
+      await tester.tap(at('task.deleting.cancel'));
+      await tester.pump();
+      expect(work.cancelled, isTrue);
+      expect(at('task.deleting.cancel'), findsNothing);
+      app.server.deleting!.complete();
+      await tester.pumpAndSettle();
+      expect(at('task.deleting'), findsNothing);
+      expect(
+        find.text('Cancelado: 4 elementos ya eliminados.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('changing permissions stops too, and does not say how many', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server
+        ..folders.add('/home/demo/site')
+        ..modes['/home/demo/site'] = 0x1ed
+        ..changing = Completer();
+      await ready(tester);
+      c.focus(Side.remote);
+      c.remote.click('site');
+      await tester.pumpAndSettle();
+      await withCommand(tester, LogicalKeyboardKey.keyI);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar'));
+      await tester.pump();
+      final work = app.server.works.last
+        // Of them, some links it does not touch.
+        ..done = 20
+        ..found = 30;
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(work.cancelled, isTrue);
+      app.server.changing!.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('20'), findsNothing);
+      expect(
+        find.text('Cancelado: puede que algunos permisos ya hayan cambiado.'),
+        findsOneWidget,
+      );
+    }, variant: _here);
+
+    testWidgets('and with its tab', (tester) async {
+      final work = await delete(tester);
+      container.read(tabsProvider.notifier).closeConnection(c);
+      await tester.pumpWidget(sftpApp(container, const Text('elsewhere')));
+      expect(work.cancelled, isTrue);
+      app.server.deleting!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a big folder can be used, and stopped, while it comes', (
+      tester,
+    ) async {
+      await open(tester);
+      for (var i = 0; i < 5; i++) {
+        app.server.write('/home/demo/big/file$i', 'x');
+      }
+      await ready(tester);
+      app.server
+        ..first['/home/demo/big'] = 2
+        ..slow['/home/demo/big'] = Completer();
+      final going = c.remote.open('/home/demo/big');
+      await tester.pump();
+      await tester.pump();
+      expect(row(Side.remote, 'file1'), findsOneWidget);
+      expect(find.text('2 elementos por ahora…'), findsNothing);
+      await wait(tester);
+      expect(find.text('2 elementos por ahora…'), findsOneWidget);
+      await tester.tap(at('remote.stop'));
+      await tester.pump();
+      expect(await going, Opened.listed);
+      await tester.pump();
+      expect(app.server.works.last.cancelled, isTrue);
+      expect(at('remote.stop'), findsNothing);
+      expect(find.text('Listado a medias: 2 elementos'), findsOneWidget);
+      app.server.slow.clear();
+      await tester.tap(at('remote.reload'));
+      await tester.pumpAndSettle();
+      expect(row(Side.remote, 'file4'), findsOneWidget);
+      expect(at('remote.reload'), findsNothing);
+    });
+
+    testWidgets('a path typed is there with the first of its files', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server.write('/srv/a', 'x');
+      app.server.write('/srv/b', 'x');
+      await ready(tester);
+      app.server
+        ..first['/srv'] = 1
+        ..slow['/srv'] = Completer();
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      await tester.tap(at('remote.path.free'));
+      await tester.pumpAndSettle();
+      await tester.enterText(at('remote.path'), '/srv');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump();
+      expect(c.remote.coming, isTrue);
+      expect(at('remote.path'), findsNothing);
+      expect(onList(), isTrue);
+      // The next one is not closed by what is left of that.
+      await tester.tap(at('remote.path.free'));
+      await tester.pump();
+      app.server.slow['/srv']!.complete();
+      await tester.pumpAndSettle();
+      expect(c.remote.loading, isFalse);
+      expect(at('remote.path'), findsOneWidget);
+    }, variant: _here);
+
+    testWidgets('a link not followed yet is asked about, not copied', (
+      tester,
+    ) async {
+      await open(tester);
+      app.server
+        ..write('/srv/logs/app.log', 'x')
+        ..write('/srv/file', 'x')
+        ..links['/srv/current'] = '/srv/logs'
+        ..links['/srv/note'] = '/srv/file';
+      await ready(tester);
+      app.server
+        ..first['/srv'] = 10
+        ..slow['/srv'] = Completer();
+      unawaited(c.remote.open('/srv'));
+      c.focus(Side.remote);
+      await tester.pumpAndSettle();
+      expect(c.remote.isFollowed('current'), isFalse);
+      c.remote.click('note');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(app.calls, ['download /srv/note']);
+      c.remote.click('current');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(c.remote.path, '/srv/current');
+      expect(app.calls, hasLength(1));
+    }, variant: _here);
+
+    testWidgets('what has no text for a name is left where it is', (
+      tester,
+    ) async {
+      const why =
+          'El nombre no es texto válido: no se puede abrir, copiar, '
+          'renombrar ni eliminar desde aquí.';
+      await open(tester);
+      app.server
+        ..write('/home/demo/caf\u{FFFD}', 'x')
+        ..garbled.add('/home/demo/caf\u{FFFD}');
+      await ready(tester);
+      c.focus(Side.remote);
+      c.remote.click('caf\u{FFFD}');
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(why), findsOneWidget);
+      for (final key in [
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.f2,
+        LogicalKeyboardKey.delete,
+      ]) {
+        await press(tester, key);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text(why), findsOneWidget, reason: key.keyLabel);
+        appMessenger.currentState!.clearSnackBars();
+        await tester.pumpAndSettle();
+      }
+      // With others, they go.
+      c.remote.selectAll();
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(app.calls, [
+        'download /home/demo/there.txt',
+        'download /home/demo/two.txt',
+      ]);
+      expect(
+        find.text('Se deja 1 elemento: su nombre no es texto válido.'),
+        findsOneWidget,
+      );
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(find.text('¿Eliminar 2 elementos?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+      await tester.pumpAndSettle();
+      expect(app.server.removed, [
+        '/home/demo/there.txt',
+        '/home/demo/two.txt',
+      ]);
+    }, variant: _here);
+  });
+
+  testWidgets('what was asked about one server is not deleted on another', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click('there.txt');
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.delete);
+    app.moves();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+    await tester.pumpAndSettle();
+    expect(app.server.text('/home/demo/there.txt'), 'x');
+    expect(
+      find.text(
+        'No se ha hecho nada: la conexión es ahora con otro servidor o con '
+        'otro usuario.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('what was on view of one server is not deleted on another', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click('there.txt');
+    await tester.pumpAndSettle();
+    // The new one takes its time to say what it has.
+    final wait = app.server.slow['/home/demo'] = Completer();
+    app.moves();
+    await tester.pump();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump(const Duration(milliseconds: 400));
+    final delete = find.widgetWithText(FilledButton, 'Eliminar');
+    if (delete.evaluate().isNotEmpty) await tester.tap(delete);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(app.server.text('/home/demo/there.txt'), 'x');
+    expect(row(Side.remote, 'there.txt'), findsNothing);
+    wait.complete();
+    await tester.pumpAndSettle();
+    expect(row(Side.remote, 'there.txt'), findsOneWidget);
+    expect(c.remote.selected, isEmpty);
+  });
+
+  testWidgets('what one server has is not run from another', (tester) async {
+    await open(tester);
+    app.server.write('/home/demo/setup.jar', 'x');
+    await ready(tester);
+    c.focus(Side.remote);
+    await tester.tap(row(Side.remote, 'setup.jar'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    final run = find.byKey(const ValueKey('sftp.openRuns.run'));
+    expect(run, findsOneWidget);
+    app.moves();
+    await tester.pumpAndSettle();
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    expect(app.calls, isEmpty);
+    expect(c.edits.edits, isEmpty);
+    expect(find.textContaining('con otro servidor'), findsOneWidget);
+  }, skip: Platform.isWindows);
+
+  testWidgets('what is asked while it connects again is done once it has', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    c.focus(Side.remote);
+    c.remote.click('there.txt');
+    await tester.pumpAndSettle();
+    app.sftpEvents.add(sftpCut);
+    await tester.pump();
+    c.start();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump(const Duration(milliseconds: 400));
+    app.sftpEvents.add(sftpConnected);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+    await tester.pumpAndSettle();
+    expect(app.server.text('/home/demo/there.txt'), isNull);
+    expect(find.textContaining('No se ha hecho nada'), findsNothing);
+  });
+
+  testWidgets('the queue hears of a cut, and of its end', (tester) async {
+    TransferView copy(TransferState state, [TransferWait? waits]) =>
+        TransferView(
+          id: BigInt.one,
+          direction: TransferDirection.upload,
+          name: 'big.bin',
+          source: '/tmp/big.bin',
+          sources: 1,
+          destDir: '/srv',
+          host: 'web-1',
+          isDir: false,
+          files: 1,
+          filesDone: 0,
+          skipped: 0,
+          uncopied: 0,
+          uncopiedWhy: const [],
+          incomplete: const [],
+          notes: const [],
+          total: 100,
+          done: 40,
+          rate: 0,
+          state: state,
+          waits: waits,
+        );
+    await open(tester);
+    await connect(tester);
+    app.transferList = [copy(TransferState.failed)];
+    c.queue.poke();
+    await tester.pump(const Duration(seconds: 1));
+    expect(c.queue.underway, 0);
+    // It is known to be gone a little after the copy says so.
+    app.transferList = [copy(TransferState.failed, TransferWait.connection)];
+    app.sftpEvents.add(sftpCut);
+    await tester.pump();
+    await tester.pump();
+    expect((c.queue.underway, c.queue.moving), (1, 0));
+    app.transferList = [copy(TransferState.running)];
+    app.sftpEvents.add(event(SessionEventKind.connected));
+    await tester.pump();
+    await tester.pump();
+    expect(c.queue.moving, 1);
+    app.transferList = [copy(TransferState.done)];
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pumpAndSettle();
+    expect(c.queue.moving, 0);
   });
 
   testWidgets('the selected rows share one drag, with all of them', (

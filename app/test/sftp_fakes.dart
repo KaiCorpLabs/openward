@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openward/core/errors.dart' show appMessenger, appNavigator;
 import 'package:openward/l10n/l10n.dart';
@@ -25,13 +27,17 @@ FileEntry fileEntry(
   FileKind kind = FileKind.file,
   int size = 1,
   int? modified,
+  bool garbled = false,
+  bool linkDir = false,
+  int? mode,
 }) => FileEntry(
   name: name,
-  garbled: false,
+  garbled: garbled,
   kind: kind,
-  linkDir: false,
+  linkDir: linkDir,
   size: size,
   modified: modified,
+  mode: mode,
 );
 
 /// This machine's side as the core tells it: a home with a folder in it.
@@ -55,6 +61,27 @@ class LocalSideApi extends Fake implements RustLibApi {
   }) async => File(from).renameSync(to);
 }
 
+/// What follows a long operation: [done] of [found], as the test says.
+class FakeWork extends Fake implements FileWork {
+  bool cancelled = false;
+  int done = 0;
+  int found = 0;
+
+  @override
+  void cancel() => cancelled = true;
+
+  @override
+  WorkProgress progress() => WorkProgress(done: done, found: found);
+
+  /// The core's answer to whoever stopped it.
+  void check() {
+    if (!cancelled) return;
+    // The core's own error type, which is neither.
+    // ignore: only_throw_errors
+    throw const FileError(kind: FileErrorKind.cancelled, path: '', message: '');
+  }
+}
+
 /// A server in memory: the text of its files, when each was last written,
 /// and the folders, those the files need and those made.
 class FakeServer extends Fake implements SftpBrowser {
@@ -62,13 +89,40 @@ class FakeServer extends Fake implements SftpBrowser {
   final folders = <String>{'/home/demo'};
   int _clock = 1000;
 
+  /// The one that answers now.
+  String on = 'web-1';
+  final _others = <String, (Map<String, (String, int)>, Set<String>)>{};
+
+  /// Another one answers from now on. The first time it has what this one
+  /// does.
+  void become(String other) {
+    if (other == on) return;
+    final here = _others[on] = ({...files}, {...folders});
+    final (its, folds) = _others.remove(other) ?? here;
+    on = other;
+    files
+      ..clear()
+      ..addAll(its);
+    folders
+      ..clear()
+      ..addAll(folds);
+  }
+
   /// Nothing can be asked of it any more: as with the core's, that is a
   /// mistake of the app's and no error of a file.
   bool _gone = false;
 
-  void _use() {
+  /// `server`, if it is asked something of it, must be the one that answers.
+  void _use([String? server]) {
     if (_gone) throw StateError('the browser was disposed of');
+    if (server == null || server == on) return;
+    // The core's own error type, which is neither.
+    // ignore: only_throw_errors
+    throw const FileError(kind: FileErrorKind.elsewhere, path: '', message: '');
   }
+
+  @override
+  String? server() => on;
 
   /// Thrown by whatever is asked, while set.
   FileError? down;
@@ -88,6 +142,36 @@ class FakeServer extends Fake implements SftpBrowser {
   /// It takes until then to look.
   Completer<void>? looking;
 
+  /// It takes until then to delete.
+  Completer<void>? deleting;
+
+  /// It takes until then to change permissions.
+  Completer<void>? changing;
+
+  /// Folders of which only so many entries come at first, and the rest once
+  /// [slow] says.
+  final first = <String, int>{};
+
+  /// Whose names are not text.
+  final garbled = <String>{};
+
+  /// The permissions of the folders it says them of.
+  final modes = <String, int>{};
+
+  /// Links, and where they lead: said after the rest, once [slow] says.
+  final links = <String, String>{};
+
+  /// What is being asked, or was, the latest at the end.
+  final works = <FakeWork>[];
+
+  @override
+  FileWork work() {
+    _use();
+    final work = FakeWork();
+    works.add(work);
+    return work;
+  }
+
   /// What was asked for, in order.
   final removed = <String>[];
   final renamed = <(String, String)>[];
@@ -100,13 +184,28 @@ class FakeServer extends Fake implements SftpBrowser {
       [...files.keys, ...folders].any((p) => p.startsWith('$path/')) ||
       folders.contains(path);
 
-  bool _exists(String path) => files.containsKey(path) || isFolder(path);
+  bool _exists(String path) =>
+      files.containsKey(path) || links.containsKey(path) || isFolder(path);
 
   FileEntry _entry(String path) {
     final name = path.split('/').last;
     final file = files[path];
-    if (file == null) return fileEntry(name, kind: FileKind.dir);
-    return fileEntry(name, size: file.$1.length, modified: file.$2);
+    final garbled = this.garbled.contains(path);
+    if (links.containsKey(path)) return fileEntry(name, kind: FileKind.link);
+    if (file == null) {
+      return fileEntry(
+        name,
+        kind: FileKind.dir,
+        garbled: garbled,
+        mode: modes[path],
+      );
+    }
+    return fileEntry(
+      name,
+      size: file.$1.length,
+      modified: file.$2,
+      garbled: garbled,
+    );
   }
 
   Never _fail(FileErrorKind kind, String path) =>
@@ -115,47 +214,93 @@ class FakeServer extends Fake implements SftpBrowser {
       throw down ?? FileError(kind: kind, path: path, message: '');
 
   @override
-  Future<String> home() async {
-    _use();
+  Future<String> home({required String server}) async {
+    _use(server);
     return '/home/demo';
   }
 
   @override
-  Future<List<FileEntry>> list({required String path}) async {
+  Stream<ListBatch> list({
+    required String server,
+    required String path,
+    required FileWork work,
+  }) async* {
     _use();
-    if (slow[path] case final wait?) await wait.future;
+    ListBatch part(
+      List<FileEntry> entries, {
+      bool links = false,
+      bool done = false,
+    }) => ListBatch(entries: entries, links: links, done: done);
+    try {
+      _use(server);
+      final first = this.first[path] ?? 0;
+      if (first > 0) yield part(_inside(path).take(first).toList());
+      if (slow[path] case final wait?) await wait.future;
+      (work as FakeWork).check();
+      final rest = _inside(path);
+      yield part(rest.skip(first).toList());
+      yield part([
+        for (final e in rest)
+          if (e.kind == FileKind.link)
+            fileEntry(
+              e.name,
+              kind: FileKind.link,
+              linkDir: isFolder(links['$path/${e.name}']!),
+            ),
+      ], links: true);
+      yield part(const [], done: true);
+    } on FileError catch (error) {
+      yield ListBatch(
+        entries: const [],
+        links: false,
+        done: false,
+        error: error,
+      );
+    }
+  }
+
+  List<FileEntry> _inside(String dir) {
+    final path = links[dir] ?? dir;
     if (down != null || denied.contains(path)) {
       _fail(FileErrorKind.denied, path);
     }
     if (!isFolder(path)) _fail(FileErrorKind.notFound, path);
     final root = path == '/' ? '/' : '$path/';
     final names = {
-      for (final p in [...folders, ...files.keys])
+      for (final p in [...folders, ...files.keys, ...links.keys])
         if (p.startsWith(root)) p.substring(root.length).split('/').first,
     };
     return [for (final name in names) _entry('$root$name')];
   }
 
   @override
-  Future<FileEntry?> stat({required String path}) async {
-    _use();
+  Future<FileEntry?> stat({
+    required String server,
+    required String path,
+  }) async {
     final first = onStat;
     onStat = null;
     first?.call();
+    _use(server);
     if (down != null) _fail(FileErrorKind.lost, path);
-    return _exists(path) ? _entry(path) : null;
+    final target = links[path] ?? path;
+    return _exists(target) ? _entry(target) : null;
   }
 
   @override
-  Future<void> mkdir({required String path}) async {
-    _use();
+  Future<void> mkdir({required String server, required String path}) async {
+    _use(server);
     if (_exists(path)) _fail(FileErrorKind.exists, path);
     folders.add(path);
   }
 
   @override
-  Future<void> rename({required String from, required String to}) async {
-    _use();
+  Future<void> rename({
+    required String server,
+    required String from,
+    required String to,
+  }) async {
+    _use(server);
     renamed.add((from, to));
     if (!_exists(from)) _fail(FileErrorKind.notFound, from);
     if (_exists(to)) _fail(FileErrorKind.exists, to);
@@ -172,9 +317,15 @@ class FakeServer extends Fake implements SftpBrowser {
   }
 
   @override
-  Future<void> remove({required List<String> paths}) async {
-    _use();
+  Future<void> remove({
+    required String server,
+    required List<String> paths,
+    required FileWork work,
+  }) async {
+    _use(server);
     removed.addAll(paths);
+    await deleting?.future;
+    (work as FakeWork).check();
     for (final path in paths) {
       if (!_exists(path)) _fail(FileErrorKind.notFound, path);
       bool inside(String p) => p == path || p.startsWith('$path/');
@@ -184,13 +335,31 @@ class FakeServer extends Fake implements SftpBrowser {
   }
 
   @override
+  Future<PlatformInt64> chmod({
+    required String server,
+    required String path,
+    required int mode,
+    required bool recursive,
+    bool? preserveSpecial,
+    required FileWork work,
+  }) async {
+    _use(server);
+    await changing?.future;
+    (work as FakeWork).check();
+    return PlatformInt64Util.from(1);
+  }
+
+  @override
   Future<List<ConflictView>> conflicts({
+    required String server,
     required TransferDirection direction,
     required List<String> sources,
     required String destDir,
+    required FileWork work,
   }) async {
-    _use();
+    _use(server);
     await looking?.future;
+    (work as FakeWork).check();
     return conflictList;
   }
 
@@ -210,12 +379,32 @@ class SftpOpenWard extends FakeOpenWard {
   /// Done once the next copy is queued.
   void Function()? onTransfer;
 
+  /// What was to be copied, and what was answered about it, a list for each
+  /// transfer.
+  final asked = <List<TransferSource>>[];
+
   /// How the copies end, with nothing copied; done, unless told.
   TransferState? ends;
   int _ids = 0;
   // Ends with the test.
   // ignore: close_sinks
-  final sftpEvents = StreamController<SessionEvent>();
+  var sftpEvents = StreamController<SessionEvent>();
+  bool _connected = false;
+
+  /// The tab comes back on another server, in the place of the one it was on.
+  void moves() {
+    server.become('another');
+    sftpEvents.add(sftpMoved);
+  }
+
+  /// And then on the first one.
+  void movesBack() {
+    server.become('web-1');
+    sftpEvents.add(sftpConnected);
+  }
+
+  @override
+  int reconnectAttempts() => 5;
 
   @override
   SftpBrowser sftp() => server;
@@ -230,42 +419,55 @@ class SftpOpenWard extends FakeOpenWard {
   Stream<SessionEvent> connectSftp({
     required SftpBrowser browser,
     required String hostId,
-  }) => sftpEvents.stream;
+  }) {
+    // Each time it is another session.
+    if (_connected) sftpEvents = StreamController();
+    _connected = true;
+    return sftpEvents.stream;
+  }
 
   @override
   BigInt transfer({
     required SftpBrowser browser,
+    required String server,
     required TransferDirection direction,
-    required String source,
+    required List<TransferSource> sources,
     required String destDir,
-    required ConflictChoice onConflict,
+    required bool interactive,
   }) {
-    calls.add('${direction.name} $source');
+    final there = this.server.._use(server);
     final id = BigInt.from(++_ids);
-    final name = source.split(Platform.pathSeparator).last.split('/').last;
-    final error = server.down;
-    if (error == null && ends == null) {
+    String nameOf(String path) =>
+        path.split(Platform.pathSeparator).last.split('/').last;
+    final error = there.down;
+    asked.add(sources);
+    for (final TransferSource(path: source) in sources) {
+      calls.add('${direction.name} $source');
+      if (error != null || ends != null) continue;
+      final name = nameOf(source);
       // [LocalSideApi]'s files are on no disk.
       if (direction == TransferDirection.upload) {
         final file = File(source);
         final text = file.existsSync() ? file.readAsStringSync() : '';
-        server.write('$destDir/$name', text);
+        there.write('$destDir/$name', text);
       } else if (Directory(destDir).existsSync()) {
-        File('$destDir/$name').writeAsStringSync(server.text(source)!);
+        File('$destDir/$name').writeAsStringSync(there.text(source)!);
       }
     }
+    final count = sources.length;
     transferList = [
       ...transferList,
       TransferView(
         id: id,
         direction: direction,
-        name: name,
-        source: source,
+        name: nameOf(sources.first.path),
+        source: sources.first.path,
+        sources: count,
         destDir: destDir,
         host: 'web-1',
         isDir: false,
-        files: 1,
-        filesDone: error == null ? 1 : 0,
+        files: count,
+        filesDone: error == null ? count : 0,
         skipped: 0,
         uncopied: 0,
         uncopiedWhy: const [],
@@ -288,18 +490,49 @@ class SftpOpenWard extends FakeOpenWard {
 }
 
 /// The server answers.
-final sftpConnected = event(
+final sftpConnected = _connected('10.0.0.1', 'SHA256:x');
+
+/// Another one does, in its place: its host was edited.
+final sftpMoved = _connected('10.0.0.2', 'SHA256:y');
+
+/// The connection dropped, and the core is making it again.
+final sftpCut = event(
+  SessionEventKind.reconnecting,
+  reconnecting: ReconnectingView(
+    attempt: 1,
+    delayMs: BigInt.from(1000),
+    reason: const FailureView(
+      kind: FailureKind.network,
+      message: 'no answer for 20 s',
+      label: 'web-1',
+      host: 'web-1.example.com',
+      port: 22,
+      user: 'deploy',
+      algorithm: '',
+      fingerprint: '',
+      key: '',
+      methods: [],
+      reason: '',
+      previous: [],
+      seconds: 20,
+      expiredCertificate: '',
+    ),
+    awaitingUnlock: false,
+  ),
+);
+
+SessionEvent _connected(String host, String fingerprint) => event(
   SessionEventKind.connected,
-  connected: const ConnectedView(
+  connected: ConnectedView(
     protocol: ProtocolKind.ssh,
     mosh: false,
-    host: '10.0.0.1',
+    host: host,
     port: 22,
     kex: 'mlkem768x25519-sha256',
     postQuantum: true,
     cipher: 'aes256-gcm@openssh.com',
     hostKeyAlgorithm: 'ssh-ed25519',
-    fingerprint: 'SHA256:x',
+    fingerprint: fingerprint,
     trust: TrustKind.known,
     ca: '',
     hops: 0,

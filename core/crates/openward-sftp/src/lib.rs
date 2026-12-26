@@ -25,12 +25,16 @@ mod open;
 mod pipe;
 mod raw;
 mod transfer_local;
+mod tree;
+mod work;
 
 pub use entry::{Entry, Kind};
-pub use remote::Remote;
+pub use remote::{Batch, Remote};
 pub use transfer::{
-    Conflict, Direction, JobState, JobView, Link, Note, OnConflict, Request, Transfers, conflicts,
+    Conflict, Direction, JobState, JobView, Link, Note, OnConflict, Opener, Request, Source,
+    Transfers, Wait, Watch, conflicts,
 };
+pub use work::Work;
 
 /// What went wrong, as the UI words it.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -44,6 +48,10 @@ pub enum Error {
     /// The connection is gone (or never answered): try again once it is back.
     #[error("the connection was lost")]
     Lost,
+    /// What was asked for is of another server than the one the connection is
+    /// with now, or of another person's on it. Nothing was done.
+    #[error("the connection is now to another server, or as another user")]
+    Elsewhere,
     /// The file changed while it was being copied.
     #[error("{0}: changed while being copied")]
     Changed(String),
@@ -71,6 +79,10 @@ pub enum Error {
     ReadOnly(String),
     #[error("{0}: the disk quota is used up")]
     Quota(String),
+    /// Whoever asked for it stopped it ([`Work::cancel`]). Not an answer: of
+    /// what was asked, nothing is known.
+    #[error("cancelled")]
+    Cancelled,
     #[error("{0}")]
     Other(String),
 }
@@ -126,10 +138,12 @@ impl Error {
             | Self::BadName(_) => true,
             Self::Exists(_)
             | Self::Lost
+            | Self::Elsewhere
             | Self::Changed(_)
             | Self::Full(_)
             | Self::ReadOnly(_)
             | Self::Quota(_)
+            | Self::Cancelled
             | Self::Other(_) => false,
         }
     }
@@ -150,7 +164,7 @@ impl Error {
             | Self::Full(p)
             | Self::ReadOnly(p)
             | Self::Quota(p) => path.clone_into(p),
-            Self::Lost | Self::Other(_) => {}
+            Self::Lost | Self::Elsewhere | Self::Cancelled | Self::Other(_) => {}
         }
         self
     }
