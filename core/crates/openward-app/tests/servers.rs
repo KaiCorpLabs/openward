@@ -985,11 +985,11 @@ fn a_session_left_by_a_cut_ends_over_the_next_connection() {
     let (open, state) = tmux_shell(&next, &rx);
     assert_eq!(state, Persistence::New);
     assert_ne!(open, left);
-    assert_eq!(end(&left), [left.clone()]);
+    assert_eq!(end(&left), std::slice::from_ref(&left));
     assert!(!in_bastion(&left));
     assert!(in_bastion(&open));
     // One that is not there any more is known to have ended, too.
-    assert_eq!(end(&left), [left.clone()]);
+    assert_eq!(end(&left), std::slice::from_ref(&left));
     assert!(block_on(next.end_persistent_ssh()));
 }
 
