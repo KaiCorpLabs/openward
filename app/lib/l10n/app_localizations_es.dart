@@ -5286,12 +5286,26 @@ class AppLocalizationsEs extends AppLocalizations {
   String get retry => 'Reintentar';
 
   @override
-  String retryIn(int attempt, int max, int secs) {
-    return 'Reintento $attempt de $max en $secs s.';
+  String retryIn(int attempt, int secs) {
+    return 'Reintento $attempt en $secs s.';
   }
 
   @override
   String get retryNow => 'Reintentar ahora';
+
+  @override
+  String downForRetryIn(String away, int secs) {
+    return 'Sin conexión desde hace $away. Reintento en $secs s.';
+  }
+
+  @override
+  String get noConnection => 'Sin conexión.';
+
+  @override
+  String get seeTerminal => 'Ver el terminal';
+
+  @override
+  String get unfoldReconnect => 'Ver los detalles de la reconexión';
 
   @override
   String get revealInExplorer => 'Mostrar en el Explorador';

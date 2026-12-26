@@ -4029,13 +4029,10 @@
   "restorePanes": "Volver a los paneles",
   "resume": "Reanudar",
   "retry": "Reintentar",
-  "retryIn": "Reintento {attempt} de {max} en {secs} s.",
+  "retryIn": "Reintento {attempt} en {secs} s.",
   "@retryIn": {
     "placeholders": {
       "attempt": {
-        "type": "int"
-      },
-      "max": {
         "type": "int"
       },
       "secs": {
@@ -4044,6 +4041,20 @@
     }
   },
   "retryNow": "Reintentar ahora",
+  "downForRetryIn": "Sin conexión desde hace {away}. Reintento en {secs} s.",
+  "@downForRetryIn": {
+    "placeholders": {
+      "away": {
+        "type": "String"
+      },
+      "secs": {
+        "type": "int"
+      }
+    }
+  },
+  "noConnection": "Sin conexión.",
+  "seeTerminal": "Ver el terminal",
+  "unfoldReconnect": "Ver los detalles de la reconexión",
   "revealInExplorer": "Mostrar en el Explorador",
   "revealInFinder": "Mostrar en el Finder",
   "revealInFolder": "Mostrar la carpeta",

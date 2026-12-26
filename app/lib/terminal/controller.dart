@@ -162,6 +162,16 @@ class TerminalController extends ConnectionController {
 
   bool _shown = false;
 
+  /// The card of the cut going on is folded, to read what is under it:
+  /// through its retries, not at the next cut.
+  bool get cutFolded => _cutFolded;
+  bool _cutFolded = false;
+
+  void foldCut(bool folded) {
+    _cutFolded = folded;
+    _notify();
+  }
+
   TerminalRenderer? _renderer;
 
   /// The font family asked for the renderer: null is the platform's, which
@@ -211,6 +221,8 @@ class TerminalController extends ConnectionController {
 
   @override
   void start() {
+    // «Retry now» is still the same cut.
+    if (phase != Phase.reconnecting) _cutFolded = false;
     _shellGeneration++;
     line.shellChanged();
     super.start();
@@ -281,6 +293,7 @@ class TerminalController extends ConnectionController {
       _shellGeneration++;
       this.line.shellChanged();
     }
+    if (e.kind == SessionEventKind.connected) _cutFolded = false;
     final down = phase == Phase.reconnecting;
     final since = stalledSince ?? reconnectingSince;
     super.onEvent(e);
