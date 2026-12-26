@@ -1632,6 +1632,47 @@ fn too_many_keys_is_a_failed_login() {
     assert!(prompts.is_empty(), "{prompts:?}");
 }
 
+/// As it does after a wrong password: the server says that it gives up,
+/// unlike one that hung up while the question was on screen.
+#[cfg(unix)]
+#[test]
+fn a_wrong_password_that_is_one_too_many_is_a_failed_login() {
+    let f = Fixture::new(servers!());
+    let socket = f._dir.path().join("agent.sock");
+    // `MaxAuthTries` is 6: these, and the password.
+    let keys = (0..5)
+        .map(|_| PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap())
+        .collect();
+    test_agent(&socket, keys, false);
+    let host = f.host(
+        "keyring",
+        "127.0.0.1",
+        BASTION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    {
+        let mut vault = f.app.vault();
+        let mut h = vault.host(host).unwrap().clone();
+        h.settings.agent = Some(Agent::Socket(socket.display().to_string()));
+        vault.update(host, 1, Data::Host(h)).unwrap();
+    }
+    let (_t, rx) = f.connect(host, |p| match p {
+        Prompt::KeyboardInteractive { .. } => text("wrong"),
+        _ => Answer::Cancel,
+    });
+    let (result, prompts) = outcome(&rx);
+    assert!(
+        matches!(result, Err(Some(Failure::AuthFailed { .. }))),
+        "{result:?}"
+    );
+    assert_eq!(prompts.len(), 1, "{prompts:?}");
+}
+
 /// Dropbear has no PAM: the plain password method.
 #[test]
 fn dropbear_asks_for_the_password_itself() {

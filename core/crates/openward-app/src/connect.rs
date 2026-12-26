@@ -1280,6 +1280,7 @@ async fn keyboard_interactive(
                     if rounds > 10 {
                         return Err(Failure::Other("keyboard-interactive never ends".into()));
                     }
+                    let mut by_hand = false;
                     // Servers may send a round with nothing to ask.
                     let answers: Vec<Zeroizing<String>> = if prompts.is_empty() {
                         Vec::new()
@@ -1304,6 +1305,7 @@ async fn keyboard_interactive(
                                     .collect(),
                                 retry: attempt > 0,
                             };
+                            by_hand = true;
                             let answer = ctx.ask_for(s, hop, prompt).await?;
                             let Some((texts, remember)) = answer.texts() else {
                                 return Err(Failure::Cancelled);
@@ -1322,7 +1324,20 @@ async fn keyboard_interactive(
                         }
                     };
                     let answers = answers.iter().map(|a| a.as_str().to_owned()).collect();
-                    step = s.kbd_respond(answers).await.map_err(network(hop))?;
+                    let next = s.kbd_respond(answers).await;
+                    // Nothing reads the connection while the question is on
+                    // screen: that the server hung up meanwhile, as in
+                    // `ask_for`, is only known now.
+                    let unanswered = match &next {
+                        Ok(Kbd::Done(Outcome::Continue { methods, .. })) => methods.is_empty(),
+                        Ok(_) => false,
+                        Err(_) => true,
+                    };
+                    if by_hand && unanswered && s.went_silently() {
+                        s.forget_attempts();
+                        return Err(Failure::lost(hop.label.clone()));
+                    }
+                    step = next.map_err(network(hop))?;
                 }
             }
         };

@@ -160,6 +160,8 @@ struct Shared {
     asking: bool,
     /// Time spent asking so far, still to add to the opening's limit.
     asked: Duration,
+    /// The server said that it was hanging up, and why.
+    dismissed: bool,
 }
 
 /// The server did not answer in time.
@@ -230,6 +232,19 @@ pub struct Handler {
 
 impl client::Handler for Handler {
     type Error = anyhow::Error;
+
+    async fn disconnected(
+        &mut self,
+        reason: client::DisconnectReason<Self::Error>,
+    ) -> Result<(), Self::Error> {
+        match reason {
+            client::DisconnectReason::ReceivedDisconnect(_) => {
+                self.shared.lock().unwrap().dismissed = true;
+                Ok(())
+            }
+            client::DisconnectReason::Error(e) => Err(e),
+        }
+    }
 
     async fn check_server_key(
         &mut self,
@@ -609,6 +624,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         started,
         asking: false,
         asked: Duration::ZERO,
+        dismissed: false,
     }));
     let handler = Handler {
         target: target.clone(),
@@ -1350,6 +1366,12 @@ impl Session {
         self.attempts > 0 && self.is_closed()
     }
 
+    /// It hung up without a word: a login that took too long, or a cut. A
+    /// server that gives up on us says so.
+    pub fn went_silently(&self) -> bool {
+        self.is_closed() && !self.shared.lock().unwrap().dismissed
+    }
+
     /// It hung up for another reason than what was tried.
     pub fn forget_attempts(&mut self) {
         self.attempts = 0;
@@ -1646,6 +1668,7 @@ mod tests {
                 started: Instant::now(),
                 asking: false,
                 asked: Duration::ZERO,
+                dismissed: false,
             })),
         };
         assert!(
