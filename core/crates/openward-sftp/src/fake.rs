@@ -25,6 +25,8 @@ pub(crate) struct State {
     pub(crate) others: BTreeSet<String>,
     /// Folders that take nothing new.
     pub(crate) locked: BTreeSet<String>,
+    /// Files that nobody may open to write, as they were made.
+    pub(crate) read_only: BTreeSet<String>,
     /// Nothing can be opened.
     pub(crate) refuse_open: bool,
     /// Somebody else's cannot be written.
@@ -141,7 +143,7 @@ impl Handler for Fake {
         id: u32,
         path: String,
         flags: OpenFlags,
-        _: FileAttributes,
+        attrs: FileAttributes,
     ) -> Result<Handle, StatusCode> {
         let hold = {
             let mut state = self.state();
@@ -159,7 +161,9 @@ impl Handler for Fake {
         if state.refuse_others && state.others.contains(&path) && flags.contains(OpenFlags::WRITE) {
             return Err(StatusCode::PermissionDenied);
         }
-        if !state.files.contains_key(&path) && state.refuses(&path) {
+        let there = state.files.contains_key(&path);
+        let closed = state.read_only.contains(&path) && flags.contains(OpenFlags::WRITE);
+        if (there && closed) || (!there && state.refuses(&path)) {
             return Err(StatusCode::PermissionDenied);
         }
         if state.deleted_on_open.take_if(|it| *it == path).is_some() {
@@ -167,6 +171,9 @@ impl Handler for Fake {
         }
         if !flags.contains(OpenFlags::CREATE) && !state.files.contains_key(&path) {
             return Err(StatusCode::NoSuchFile);
+        }
+        if !there && attrs.permissions.is_some_and(|mode| mode & 0o200 == 0) {
+            state.read_only.insert(path.clone());
         }
         let file = state.files.entry(path.clone()).or_default();
         if flags.contains(OpenFlags::TRUNCATE) {
@@ -261,6 +268,7 @@ impl Handler for Fake {
         let mut state = self.state();
         let path = state.called(path);
         state.dates.remove(&path);
+        state.read_only.remove(&path);
         let gone = state.files.remove(&path);
         gone.map(|_| status(id)).ok_or(StatusCode::NoSuchFile)
     }
@@ -275,6 +283,9 @@ impl Handler for Fake {
             let file = state.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
             if let Some(date) = state.dates.remove(&from) {
                 state.dates.insert(to.clone(), date);
+            }
+            if state.read_only.remove(&from) {
+                state.read_only.insert(to.clone());
             }
             state.files.insert(to, file);
             std::mem::take(&mut state.mute_after_rename)

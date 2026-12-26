@@ -4412,8 +4412,7 @@ async fn one_that_cannot_be_put_there_does_not_stop_the_rest() {
 }
 
 /// What is chosen together does not stop at a folder that takes nothing new,
-/// be it the one it goes in or one that a link leads to, up or down. The one
-/// chosen to copy into stops it, until it lets it go on.
+/// be it the one it goes in or one that a link leads to, up or down.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_shut_folder_does_not_stop_the_rest_of_a_selection() {
@@ -4458,26 +4457,37 @@ async fn a_shut_folder_does_not_stop_the_rest_of_a_selection() {
         assert_eq!(s.files_below("to").await, 2, "port {port}");
 
         s.sh(
-            "mkdir -p far/a/open far/e && printf x > far/a/x && printf y > far/a/open/y \
-             && printf z > far/e/z",
+            "mkdir -p far/a/open far/d far/e && printf x > far/a/x && printf y > far/a/open/y \
+             && printf w > far/d/w && printf z > far/e/z",
         )
         .await;
+        let far = |name: &&str| join(&s.dir, &format!("far/{name}"));
+        let chosen = |names: &[&str]| replaced(names.iter().map(far).collect());
         let back = local.path().join("back");
         std::fs::create_dir_all(back.join("a/open")).unwrap();
-        let chosen = || replaced(["a", "e"].map(|n| join(&s.dir, &format!("far/{n}"))).into());
+        std::fs::create_dir_all(back.join("shut/in")).unwrap();
+        std::os::unix::fs::symlink("shut/in", back.join("d")).unwrap();
         set_mode(&back.join("a"), 0o555);
-        let request = selection(Direction::Download, chosen(), path_str(&back));
+        set_mode(&back.join("shut"), 0o000);
+        let all = chosen(&["a", "d", "e"]);
+        let request = selection(Direction::Download, all, path_str(&back));
         let some = t.wait(t.add(Arc::clone(&l), request)).await.unwrap();
         set_mode(&back.join("a"), 0o755);
+        set_mode(&back.join("shut"), 0o755);
         assert_eq!(some.state, JobState::Done, "port {port}: {:?}", some.error);
-        assert_eq!(left_out(&some, &path_str(&back)), ["denied a/x"]);
+        assert_eq!(
+            left_out(&some, &path_str(&back)),
+            ["denied a/x", "denied d"]
+        );
         assert_eq!(std::fs::read(back.join("a/open/y")).unwrap(), b"y");
         assert_eq!(std::fs::read(back.join("e/z")).unwrap(), b"z");
 
+        // Where nothing can be put, the job fails, and goes on once it can.
         let closed = local.path().join("closed");
         std::fs::create_dir(&closed).unwrap();
         set_mode(&closed, 0o555);
-        let request = selection(Direction::Download, chosen(), path_str(&closed));
+        let two = chosen(&["a", "e"]);
+        let request = selection(Direction::Download, two, path_str(&closed));
         let id = t.add(Arc::clone(&l), request);
         let none = t.wait(id).await.unwrap();
         set_mode(&closed, 0o755);
