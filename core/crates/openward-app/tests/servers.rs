@@ -7,6 +7,7 @@ use std::future::Future;
 #[cfg(unix)]
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -16,11 +17,12 @@ use openward_app::events::{
     CertProblem, ChangedKey, Connected, Health, KeySource, MoshFallback, NetCause, Persistence,
     PreviousKey, SecurityKeyProblem, Stage, Trust,
 };
+use openward_app::vault::Error as VaultError;
 use openward_app::vault::proto::{
     Agent, Data, Group, Host, HostKeyPolicy, Identity, ItemId, Jump, Route, Settings, System,
     SystemSource, UseIdentity,
 };
-use openward_app::{Answer, App, Event, EventSink, Failure, Local, Prompt, Terminal};
+use openward_app::{Answer, App, Event, EventSink, Failure, Local, PlanError, Prompt, Terminal};
 #[cfg(unix)]
 use openward_ssh::russh::keys::{Algorithm, PrivateKey, agent};
 use zeroize::Zeroizing;
@@ -32,6 +34,8 @@ const FREEZE: u16 = 22101;
 // read the baseline keys; concurrent installers must not restore over a peer's
 // new key (or rename the same .restore file).
 static AUTHORIZED_KEYS_INSTALLER: Mutex<()> = Mutex::new(());
+// The bastion's tmux sessions are counted: one test at a time makes them.
+static BASTION_TMUX: Mutex<()> = Mutex::new(());
 
 fn fixtures() -> Option<PathBuf> {
     let dir = std::env::var_os("S2_FIXTURES")
@@ -160,6 +164,25 @@ impl Fixture {
         reply: impl Fn(&Prompt) -> Answer + Send + Sync + 'static,
     ) -> Receiver<Event> {
         self.connect_with(term, host, reply, false)
+    }
+
+    /// A new terminal on the tmux session `name`, as the app does when it
+    /// opens again.
+    fn resume(
+        &self,
+        host: ItemId,
+        name: &str,
+    ) -> Result<(Arc<Terminal>, Receiver<Event>), PlanError> {
+        let (tx, rx) = channel();
+        let ui = Arc::new(Ui {
+            app: OnceLock::new(),
+            tx: Mutex::new(tx),
+            reply: Box::new(|_| Answer::Cancel),
+        });
+        let _ = ui.app.set(Arc::downgrade(&self.app));
+        let term = self.app.terminal(80, 24, 1000);
+        self.app.resume_ssh(&term, host, name, ui)?;
+        Ok((term, rx))
     }
 
     fn connect_with(
@@ -396,6 +419,278 @@ fn a_lost_connection_comes_back() {
         ),
         "{reason:?}"
     );
+    term.text("echo back-$((6*7))\n");
+    wait_for(&term, "back-42");
+}
+
+/// Asked to retry with the server still away, it goes on trying: it does
+/// not start over as a connection that never was. And with it back, it does
+/// not wait for its turn.
+#[test]
+fn retrying_by_hand_does_not_end_the_reconnection() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    relay.down.store(true, Ordering::SeqCst);
+    relay.cut();
+    let mut asked = None;
+    let deadline = Instant::now() + Duration::from_secs(40);
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(left).expect("no reconnection") {
+            Event::Reconnecting { attempt: 1, .. } => term.retry_now(),
+            Event::Reconnecting { delay_ms, .. } if delay_ms >= 8000 => {
+                relay.down.store(false, Ordering::SeqCst);
+                asked = Some(Instant::now());
+                term.retry_now();
+            }
+            Event::Connected(_) => break,
+            Event::Closed { failure, .. } => panic!("gave up: {failure:?}"),
+            _ => {}
+        }
+    }
+    let took = asked.expect("it waited").elapsed();
+    assert!(took < Duration::from_secs(6), "{took:?}");
+}
+
+/// A login has a time limit: the server hangs up while its question is on
+/// screen. The answer that comes later was not turned down, and it is asked
+/// again.
+#[test]
+fn a_question_answered_too_late_is_asked_again() {
+    let f = Fixture::new(servers!());
+    let relay = Arc::new(Relay::to(BASTION));
+    let host = password_host(&f, &relay);
+    answered_too_late(&f, &relay, host, f.password("demo"));
+}
+
+/// The passphrase of a key is asked for with the server waiting too.
+#[test]
+fn a_passphrase_given_too_late_is_asked_again() {
+    let f = Fixture::new(servers!());
+    let relay = Arc::new(Relay::to(BASTION));
+    let host = f.host(
+        "with passphrase",
+        "127.0.0.1",
+        relay.port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519_pass"),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    answered_too_late(&f, &relay, host, "s2-passphrase".into());
+}
+
+/// `host`, through `relay`, asks one thing to log in. After a cut, the
+/// answer comes once the server is gone.
+fn answered_too_late(f: &Fixture, relay: &Arc<Relay>, host: ItemId, answer: String) {
+    let asked = Arc::new(AtomicU32::new(0));
+    let (times, through) = (Arc::clone(&asked), Arc::clone(relay));
+    let (term, rx) = f.connect(host, move |p| match p {
+        Prompt::Password { .. }
+        | Prompt::KeyboardInteractive { .. }
+        | Prompt::Passphrase { .. } => {
+            if times.fetch_add(1, Ordering::SeqCst) == 1 {
+                through.cut();
+                // The app answers from a thread of its own: meanwhile the
+                // connection goes on, and sees that it was cut.
+                tokio::task::block_in_place(|| {
+                    std::thread::sleep(Duration::from_millis(500));
+                });
+            }
+            text(&answer)
+        }
+        _ => Answer::Cancel,
+    });
+    outcome(&rx).0.unwrap();
+    relay.cut();
+    outcome(&rx).0.unwrap();
+    assert_eq!(asked.load(Ordering::SeqCst), 3);
+    term.text("echo back-$((6*7))\n");
+    wait_for(&term, "back-42");
+}
+
+/// The server is off and the bastion in front of it is not: each try logs
+/// in to the bastion, and is still one that did not get to the server. An
+/// agent with no keys on the way asks nobody anything.
+#[test]
+fn a_server_that_is_off_behind_a_bastion_is_waited_for() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let bastion = demo_host(&f, "bastion", relay.port, None);
+    let target = f.host(
+        "target1",
+        "target1",
+        22,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519"),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            route: Some(Route::Jump(vec![Jump::Host(bastion)])),
+            ..Settings::default()
+        },
+    );
+    let edit = |id: ItemId, change: &dyn Fn(&mut Settings)| {
+        let mut vault = f.app.vault();
+        let mut h = vault.host(id).unwrap().clone();
+        change(&mut h.settings);
+        let rev = vault.get(id).unwrap().rev;
+        vault.update(id, rev, Data::Host(h)).unwrap();
+    };
+    edit(bastion, &|s| {
+        s.agent = Some(Agent::Socket("/nobody/here".into()))
+    });
+    let (term, rx) = f.connect(target, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    // Nothing listens there.
+    edit(target, &|s| s.port = Some(2));
+    relay.cut();
+    loop {
+        match rx.recv_timeout(Duration::from_secs(30)).expect("stuck") {
+            Event::Reconnecting { attempt, .. } => {
+                // More than what a server that is noticed gets.
+                if attempt == 12 {
+                    edit(target, &|s| s.port = Some(22));
+                }
+                term.retry_now();
+            }
+            Event::Connected(_) => break,
+            Event::Closed { failure, .. } => panic!("gave up: {failure:?}"),
+            _ => {}
+        }
+    }
+}
+
+/// A port that goes to a server's, to cut what goes through it at once.
+struct Relay {
+    port: u16,
+    /// While it is set, new connections are dropped at once.
+    down: Arc<AtomicBool>,
+    through: Arc<Mutex<Vec<std::net::TcpStream>>>,
+}
+
+impl Relay {
+    fn to(port: u16) -> Self {
+        use std::net::{Shutdown, TcpListener, TcpStream};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let own = listener.local_addr().unwrap().port();
+        let through = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&through);
+        let down = Arc::new(AtomicBool::new(false));
+        let is_down = Arc::clone(&down);
+        std::thread::spawn(move || {
+            while let Ok((near, _)) = listener.accept() {
+                if is_down.load(Ordering::SeqCst) {
+                    continue;
+                }
+                let far = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                let (near2, far2) = (near.try_clone().unwrap(), far.try_clone().unwrap());
+                kept.lock()
+                    .unwrap()
+                    .extend([near.try_clone().unwrap(), far.try_clone().unwrap()]);
+                for (mut from, mut to) in [(near, far), (far2, near2)] {
+                    std::thread::spawn(move || {
+                        let _ = std::io::copy(&mut from, &mut to);
+                        let _ = to.shutdown(Shutdown::Both);
+                    });
+                }
+            }
+        });
+        Self {
+            port: own,
+            down,
+            through,
+        }
+    }
+
+    fn cut(&self) {
+        for stream in self.through.lock().unwrap().drain(..) {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
+/// Records events, and cuts the connection as the shell is about to open,
+/// for as many times as it is told.
+struct CutsTheShell {
+    relay: Relay,
+    cuts: AtomicU32,
+    tx: Mutex<Sender<Event>>,
+}
+
+impl EventSink for CutsTheShell {
+    fn send(&self, event: Event) {
+        let opening = matches!(
+            event,
+            Event::Stage {
+                stage: Stage::OpeningShell,
+                ..
+            }
+        );
+        if opening && self.cuts.load(Ordering::SeqCst) > 0 {
+            self.cuts.fetch_sub(1, Ordering::SeqCst);
+            self.relay.cut();
+        }
+        let _ = self.tx.lock().unwrap().send(event);
+    }
+}
+
+/// A connection cut after the login and before the shell was lost as any
+/// other: it is tried again, once it has been up, and says so if not.
+#[test]
+fn a_cut_as_the_shell_opens_is_tried_again() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let (tx, rx) = channel();
+    let ui = Arc::new(CutsTheShell {
+        relay,
+        cuts: AtomicU32::new(1),
+        tx: Mutex::new(tx),
+    });
+    let term = f.app.terminal(80, 24, 1000);
+    let lost = |reason: &Failure| {
+        matches!(
+            reason,
+            Failure::Network {
+                cause: NetCause::Lost,
+                ..
+            }
+        )
+    };
+    f.app
+        .connect(&term, host, Arc::clone(&ui) as Arc<dyn EventSink>)
+        .unwrap();
+    let first = outcome(&rx).0.unwrap_err();
+    assert!(first.as_ref().is_some_and(lost), "{first:?}");
+
+    f.app
+        .connect(&term, host, Arc::clone(&ui) as Arc<dyn EventSink>)
+        .unwrap();
+    outcome(&rx).0.unwrap();
+    ui.cuts.store(2, Ordering::SeqCst);
+    ui.relay.cut();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut tries = Vec::new();
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(left).expect("no reconnection") {
+            Event::Reconnecting {
+                attempt, reason, ..
+            } => {
+                assert!(lost(&reason), "{reason:?}");
+                tries.push(attempt);
+            }
+            Event::Connected(_) => break,
+            Event::Closed { failure, .. } => panic!("gave up: {failure:?}"),
+            _ => {}
+        }
+    }
+    assert_eq!(tries, [1, 2, 3]);
     term.text("echo back-$((6*7))\n");
     wait_for(&term, "back-42");
 }
@@ -682,18 +977,169 @@ fn a_persistent_session_without_tmux_is_an_ordinary_shell() {
     wait_for(&term, "plain-42");
 }
 
+fn bastion_has_tmux() -> bool {
+    std::process::Command::new(runtime())
+        .args(["exec", "bastion", "sh", "-c", "command -v tmux"])
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+/// Whether the tmux session `name` is there, asked past the app.
+fn in_bastion(name: &str) -> bool {
+    std::process::Command::new(runtime())
+        .args(["exec", "-u", "demo", "bastion", "tmux", "has-session"])
+        .args(["-t", &format!("={name}")])
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+/// Waits for a persistent shell to answer: its tmux session, and whether
+/// it was there.
+fn tmux_shell(term: &Terminal, rx: &Receiver<Event>) -> (String, Persistence) {
+    let mut found = None;
+    loop {
+        match rx
+            .recv_timeout(Duration::from_secs(60))
+            .expect("no outcome")
+        {
+            Event::Persistent { session, state } => found = Some((session, state)),
+            Event::Connected(_) => break,
+            Event::Closed { failure, .. } => panic!("{failure:?}"),
+            _ => {}
+        }
+    }
+    // tmux is up once its shell answers.
+    term.text("echo up-$((6*7))\n");
+    wait_for(term, "up-42");
+    found.expect("not a persistent session")
+}
+
+/// Closing a persistent terminal that is connected ends its session, and
+/// says so.
+#[test]
+fn closing_a_persistent_session_says_that_it_ended() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let host = bastion_host(&f, Some(true));
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (name, state) = tmux_shell(&term, &rx);
+    assert_eq!(state, Persistence::New);
+    assert!(in_bastion(&name));
+    assert!(block_on(term.end_persistent_ssh()));
+    assert!(!in_bastion(&name));
+}
+
+/// Closed while it was cut, the session stays on the server and nobody says
+/// otherwise; the next connection to the host ends it, and only it.
+#[test]
+fn a_session_left_by_a_cut_ends_over_the_next_connection() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "relayed", relay.port, Some(true));
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (left, _) = tmux_shell(&term, &rx);
+    relay.cut();
+    while !matches!(
+        rx.recv_timeout(Duration::from_secs(30))
+            .expect("the cut went unnoticed"),
+        Event::Reconnecting { .. }
+    ) {}
+    assert!(!block_on(term.end_persistent_ssh()));
+    assert!(in_bastion(&left));
+    let end = |name: &str| block_on(f.app.end_ssh_sessions(host, vec![name.to_owned()])).unwrap();
+    // It opens no connection of its own.
+    assert!(end(&left).is_empty());
+    assert!(in_bastion(&left));
+
+    let (next, rx) = f.connect(host, |_| Answer::Cancel);
+    let (open, state) = tmux_shell(&next, &rx);
+    assert_eq!(state, Persistence::New);
+    assert_ne!(open, left);
+    assert_eq!(end(&left), std::slice::from_ref(&left));
+    assert!(!in_bastion(&left));
+    assert!(in_bastion(&open));
+    // One that is not there any more is known to have ended, too.
+    assert_eq!(end(&left), std::slice::from_ref(&left));
+    assert!(block_on(next.end_persistent_ssh()));
+}
+
+/// A saved session is found as it was by a terminal of the next run; one
+/// that ended meanwhile closes the terminal instead of opening another.
+#[test]
+fn a_saved_session_is_resumed_only_while_it_exists() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let host = bastion_host(&f, Some(true));
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (name, _) = tmux_shell(&term, &rx);
+    term.text("MARK=kept-$((6*7)); echo set-$MARK\n");
+    wait_for(&term, "set-kept-42");
+    // As quitting the app does.
+    term.detach_on_exit();
+    drop(term);
+
+    let (term, rx) = f.resume(host, &name).unwrap();
+    assert_eq!(tmux_shell(&term, &rx), (name.clone(), Persistence::Resumed));
+    term.text("echo again-$MARK\n");
+    wait_for(&term, "again-kept-42");
+    assert!(block_on(term.end_persistent_ssh()));
+
+    let (_term, rx) = f.resume(host, &name).unwrap();
+    assert_eq!(closed(&rx), (Some(0), None));
+    assert!(!in_bastion(&name));
+}
+
+/// The name of a saved session goes in a shell command: only ours do. No S2
+/// needed, nor for a host that keeps no sessions any more.
+#[test]
+fn a_saved_session_with_another_name_is_refused() {
+    let f = Fixture::new(PathBuf::new());
+    let host = demo_host(&f, "keeps", 1, Some(true));
+    let good = format!("ow-{}", "0123456789abcdef".repeat(2));
+    for bad in ["", "main", "ow-1", format!("{good}'; reboot; '").as_str()] {
+        assert!(
+            matches!(
+                f.resume(host, bad),
+                Err(PlanError::Vault(VaultError::Invalid(_)))
+            ),
+            "{bad:?}"
+        );
+        // Not even with a good one beside it.
+        let names = vec![good.clone(), bad.to_owned()];
+        assert!(
+            matches!(
+                block_on(f.app.end_ssh_sessions(host, names)),
+                Err(PlanError::Vault(VaultError::Invalid(_)))
+            ),
+            "{bad:?}"
+        );
+    }
+    let host = demo_host(&f, "keeps none", 1, Some(false));
+    let (_term, rx) = f.resume(host, &good).unwrap();
+    assert_eq!(closed(&rx), (Some(0), None));
+}
+
 /// With tmux, a persistent session is found as it was after a cut and
 /// after reconnecting by hand, and ends with the terminal.
 #[test]
 fn a_persistent_session_comes_back_as_it_was() {
     let f = Fixture::new(servers!());
-    let has_tmux = std::process::Command::new(runtime())
-        .args(["exec", "bastion", "sh", "-c", "command -v tmux"])
-        .output()
-        .unwrap()
-        .status
-        .success();
-    if !has_tmux {
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
         return eprintln!("skipped: no tmux in bastion");
     }
     let persistence = |rx: &Receiver<Event>| {
@@ -1184,6 +1630,47 @@ fn too_many_keys_is_a_failed_login() {
         other => panic!("not a failed login: {other:?}"),
     }
     assert!(prompts.is_empty(), "{prompts:?}");
+}
+
+/// As it does after a wrong password: the server says that it gives up,
+/// unlike one that hung up while the question was on screen.
+#[cfg(unix)]
+#[test]
+fn a_wrong_password_that_is_one_too_many_is_a_failed_login() {
+    let f = Fixture::new(servers!());
+    let socket = f._dir.path().join("agent.sock");
+    // `MaxAuthTries` is 6: these, and the password.
+    let keys = (0..5)
+        .map(|_| PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap())
+        .collect();
+    test_agent(&socket, keys, false);
+    let host = f.host(
+        "keyring",
+        "127.0.0.1",
+        BASTION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    {
+        let mut vault = f.app.vault();
+        let mut h = vault.host(host).unwrap().clone();
+        h.settings.agent = Some(Agent::Socket(socket.display().to_string()));
+        vault.update(host, 1, Data::Host(h)).unwrap();
+    }
+    let (_t, rx) = f.connect(host, |p| match p {
+        Prompt::KeyboardInteractive { .. } => text("wrong"),
+        _ => Answer::Cancel,
+    });
+    let (result, prompts) = outcome(&rx);
+    assert!(
+        matches!(result, Err(Some(Failure::AuthFailed { .. }))),
+        "{result:?}"
+    );
+    assert_eq!(prompts.len(), 1, "{prompts:?}");
 }
 
 /// Dropbear has no PAM: the plain password method.
@@ -2117,6 +2604,355 @@ fn a_tunnel_closed_while_opening_stays_closed() {
     assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok());
 }
 
+/// Only records what it is told: its questions stay unanswered.
+struct Listens(Mutex<Sender<Event>>);
+
+impl EventSink for Listens {
+    fn send(&self, event: Event) {
+        let _ = self.0.lock().unwrap().send(event);
+    }
+}
+
+/// The bastion through `relay`, with a password to type.
+fn password_host(f: &Fixture, relay: &Relay) -> ItemId {
+    f.host(
+        "with password",
+        "127.0.0.1",
+        relay.port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    )
+}
+
+fn is_open(s: &TunnelState) -> bool {
+    matches!(s, TunnelState::Open { .. })
+}
+
+fn is_free(port: u16) -> bool {
+    std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+fn assert_goes_through(port: u16) {
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    assert!(banner(&mut s).starts_with("SSH-2.0-OpenSSH"));
+}
+
+/// CX-110: closed with its question on screen, the login ends there: the
+/// question is withdrawn, whoever opened it is told, and opening it again
+/// starts over.
+#[test]
+fn closing_a_tunnel_that_asks_ends_its_login() {
+    closed_while_it_asks(HostKeyPolicy::AcceptNew);
+}
+
+/// The host key's question too, which another task asks.
+#[test]
+fn closing_a_tunnel_that_asks_about_a_host_key_ends_its_login() {
+    closed_while_it_asks(HostKeyPolicy::Ask);
+}
+
+fn closed_while_it_asks(policy: HostKeyPolicy) {
+    let f = Fixture::new(servers!());
+    let password = f.password("demo");
+    let relay = Relay::to(BASTION);
+    let host = f.host(
+        "asks",
+        "127.0.0.1",
+        relay.port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(policy),
+            ..Settings::default()
+        },
+    );
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    let (tx, rx) = channel();
+    let sink = Arc::new(Listens(Mutex::new(tx)));
+    f.app
+        .open_tunnel(local, Arc::clone(&sink) as Arc<dyn EventSink>)
+        .unwrap();
+    let asked = loop {
+        match rx.recv_timeout(Duration::from_secs(20)).expect("no prompt") {
+            Event::Prompt { id, prompt } => {
+                let of_key = matches!(prompt, Prompt::HostKey { .. });
+                assert_eq!(of_key, policy == HostKeyPolicy::Ask, "{prompt:?}");
+                break id;
+            }
+            Event::Closed { failure, .. } => panic!("did not ask: {failure:?}"),
+            _ => {}
+        }
+    };
+    f.app.close_tunnel(local);
+    assert_eq!(outcome(&rx).0.unwrap_err(), None, "closed, not failed");
+    // Nothing of that login is left.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Arc::strong_count(&sink) > 1 {
+        assert!(Instant::now() < deadline, "it goes on");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!f.app.answer(asked, Answer::Accept), "still waiting");
+    assert_eq!(f.state(local), TunnelState::Closed);
+
+    let rx = f.open_tunnel(local, move |p| match p {
+        Prompt::HostKey { .. } => Answer::Accept,
+        _ => text(&password),
+    });
+    outcome(&rx).0.unwrap();
+    assert_goes_through(port);
+}
+
+/// CX-104: with no terminal to come back with, a tunnel opened by hand does
+/// so on its own, as many times as it is cut.
+#[test]
+fn a_tunnel_opened_by_hand_comes_back_after_a_cut() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    let rx = f.open_tunnel(local, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    for _ in 0..2 {
+        relay.cut();
+        assert_eq!(
+            f.wait_state(local, |s| !is_open(s)),
+            TunnelState::Reconnecting { waiting: false }
+        );
+        assert_eq!(f.app.open_tunnels(), 1, "quitting would end it");
+        f.wait_state(local, is_open);
+        assert_goes_through(port);
+    }
+    f.app.close_tunnel(local);
+    assert_eq!(f.state(local), TunnelState::Closed);
+}
+
+/// Those of a host that shared its connection share the one they come back
+/// over: whichever is first logs in, once.
+#[test]
+fn tunnels_cut_together_come_back_over_one_login() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let tunnels = [(); 4].map(|()| {
+        let port = free_port();
+        let dest = Some(("127.0.0.1", 22));
+        (f.tunnel(host, ForwardKind::Local, port, dest, false), port)
+    });
+    for (id, _) in tunnels {
+        outcome(&f.open_tunnel(id, |_| Answer::Cancel)).0.unwrap();
+    }
+    relay.cut();
+    for (id, _) in tunnels {
+        f.wait_state(id, |s| !is_open(s));
+    }
+    for (id, _) in tunnels {
+        f.wait_state(id, is_open);
+    }
+    // Both ends of one connection.
+    assert_eq!(relay.through.lock().unwrap().len(), 2);
+    for (_, port) in tunnels {
+        assert_goes_through(port);
+    }
+}
+
+/// A security key listed first, that the server does not know: nobody is
+/// there to touch it, and the next key logs in as it does by hand.
+#[test]
+fn a_security_key_in_the_way_does_not_keep_a_tunnel_from_coming_back() {
+    let f = Fixture::new(servers!());
+    let soft = Arc::new(openward_fido::soft::SoftKeys::new());
+    f.app.set_security_keys(soft.clone());
+    let key = openward_fido::new_key(&*soft, openward_fido::Kind::Ed25519, "unknown", None, false)
+        .unwrap()
+        .to_openssh(openward_ssh::russh::keys::ssh_key::LineEnding::LF)
+        .unwrap();
+    let keys = tempfile::tempdir().unwrap();
+    let path = keys.path().join("id_ed25519_sk");
+    std::fs::write(&path, key.as_bytes()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let relay = Relay::to(BASTION);
+    let host = f.host(
+        "two-keys",
+        "127.0.0.1",
+        relay.port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![
+                path.display().to_string(),
+                f.key("id_ed25519").unwrap().remove(0),
+            ]),
+            identities_only: Some(true),
+            agent: Some(openward_app::vault::proto::Agent::Off),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    let port = free_port();
+    let dest = Some(("127.0.0.1", 22));
+    let local = f.tunnel(host, ForwardKind::Local, port, dest, false);
+    let (opened, prompts) = outcome(&f.open_tunnel(local, |_| Answer::Cancel));
+    opened.unwrap();
+    assert!(prompts.is_empty(), "{prompts:?}");
+    relay.cut();
+    f.wait_state(local, |s| !is_open(s));
+    f.wait_state(local, is_open);
+    assert_goes_through(port);
+}
+
+/// Closed while it was coming back, it does not.
+#[test]
+fn a_tunnel_closed_after_a_cut_stays_closed() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    let rx = f.open_tunnel(local, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    relay.cut();
+    f.wait_state(local, |s| !is_open(s));
+    f.app.close_tunnel(local);
+    // It would have been back by now.
+    std::thread::sleep(Duration::from_secs(4));
+    assert_eq!(f.state(local), TunnelState::Closed);
+    assert_eq!(f.app.open_tunnels(), 0);
+    assert!(is_free(port));
+}
+
+/// The login takes a password: cut, the tunnel asks nothing by itself, and
+/// is back with the host's next connection, or by hand.
+#[test]
+fn a_tunnel_that_needs_a_password_waits_for_its_host() {
+    let f = Fixture::new(servers!());
+    let password = f.password("demo");
+    let relay = Relay::to(BASTION);
+    let host = password_host(&f, &relay);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    let answer = move |p: &Prompt| match p {
+        Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => text(&password),
+        _ => Answer::Cancel,
+    };
+    let by_hand = f.open_tunnel(local, answer.clone());
+    outcome(&by_hand).0.unwrap();
+    let waits = || {
+        relay.cut();
+        let waiting = TunnelState::Reconnecting { waiting: true };
+        f.wait_state(local, |s| *s == waiting);
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(f.state(local), waiting);
+        assert!(is_free(port));
+    };
+    waits();
+    let more: Vec<_> = by_hand.try_iter().collect();
+    let asks = |e: &Event| matches!(e, Event::Prompt { .. } | Event::Closed { .. });
+    assert!(!more.iter().any(asks), "{more:?}");
+
+    let (term, shell) = f.connect(host, answer.clone());
+    outcome(&shell).0.unwrap();
+    f.wait_state(local, is_open);
+    assert_goes_through(port);
+
+    drop(term);
+    waits();
+    let (connected, prompts) = outcome(&f.open_tunnel(local, answer));
+    connected.unwrap();
+    assert!(!prompts.is_empty(), "by hand it asks");
+    assert_goes_through(port);
+}
+
+/// Cut with the vault locked, it tries nothing until that opens.
+#[test]
+fn a_tunnel_cut_with_the_vault_locked_waits_for_it() {
+    let f = Fixture::new(servers!());
+    encrypt_fixture(&f);
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let port = free_port();
+    let local = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        false,
+    );
+    outcome(&f.open_tunnel(local, |_| Answer::Cancel))
+        .0
+        .unwrap();
+    f.app.lock_vault().unwrap();
+    relay.cut();
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(relay.through.lock().unwrap().is_empty(), "tried locked");
+    f.app
+        .security()
+        .unlock(b"Meteor-7-Parchment-Unfurl-Quartz-92!")
+        .unwrap();
+    f.wait_state(local, is_open);
+    assert_goes_through(port);
+}
+
+/// One that opens on connect does so with the host's next connection, even
+/// if nothing had noticed yet that the one it was on is gone.
+#[test]
+fn a_dead_connection_does_not_keep_a_tunnel_from_opening_with_the_next() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = demo_host(&f, "bastion", relay.port, None);
+    let port = free_port();
+    let auto = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", 22)),
+        true,
+    );
+    let (first, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    f.wait_state(auto, is_open);
+    drop(first);
+    relay.cut();
+    let (_term, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    // Time for whoever looks at the first connection to do so.
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(is_open(&f.state(auto)), "{:?}", f.state(auto));
+    assert_goes_through(port);
+}
+
 /// A browser through a SOCKS tunnel opens hundreds of connections at once:
 /// the tunnel answers them all and is still there after. (To a closed port
 /// of the server: hundreds at its sshd would make it drop the other
@@ -2195,6 +3031,79 @@ fn remote_tunnel() {
     ));
     wait_for(&term, "got-hola");
     f.app.close_tunnel(id);
+}
+
+/// After a cut the server can keep the port for the connection that was
+/// lost for a while: the tunnel waits for it instead of ending.
+#[test]
+fn a_remote_tunnel_waits_for_a_server_that_holds_its_port() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let port = 30000 + (std::process::id() % 2000) as u16;
+    let dest = Some(("127.0.0.1", 22));
+    let host = demo_host(&f, "relayed", relay.port, None);
+    let cut = f.tunnel(host, ForwardKind::Remote, port, dest, false);
+    outcome(&f.open_tunnel(cut, |_| Answer::Cancel)).0.unwrap();
+
+    relay.down.store(true, Ordering::SeqCst);
+    relay.cut();
+    f.wait_state(cut, |s| !is_open(s));
+    // Another one takes the port as soon as the server lets go of it.
+    let holder = f.tunnel(f.bastion(), ForwardKind::Remote, port, dest, false);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while outcome(&f.open_tunnel(holder, |_| Answer::Cancel))
+        .0
+        .is_err()
+    {
+        assert!(Instant::now() < deadline, "the server kept the port");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    relay.down.store(false, Ordering::SeqCst);
+    // Time enough for a try that finds the port taken.
+    std::thread::sleep(Duration::from_secs(9));
+    assert_eq!(
+        f.state(cut),
+        TunnelState::Reconnecting { waiting: false },
+        "gave up"
+    );
+    f.app.close_tunnel(holder);
+    f.wait_state(cut, is_open);
+}
+
+/// Opened by hand while it waited for its host, it waits for the port as
+/// well: the login that was just answered is not thrown away.
+#[test]
+fn a_remote_tunnel_opened_by_hand_as_it_comes_back_waits_for_its_port() {
+    let f = Fixture::new(servers!());
+    let password = f.password("demo");
+    let relay = Relay::to(BASTION);
+    let port = 32000 + (std::process::id() % 2000) as u16;
+    let dest = Some(("127.0.0.1", 22));
+    let host = password_host(&f, &relay);
+    let cut = f.tunnel(host, ForwardKind::Remote, port, dest, false);
+    let answer = move |p: &Prompt| match p {
+        Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => text(&password),
+        _ => Answer::Cancel,
+    };
+    outcome(&f.open_tunnel(cut, answer.clone())).0.unwrap();
+    relay.cut();
+    f.wait_state(cut, |s| *s == TunnelState::Reconnecting { waiting: true });
+    let holder = f.tunnel(f.bastion(), ForwardKind::Remote, port, dest, false);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while outcome(&f.open_tunnel(holder, |_| Answer::Cancel))
+        .0
+        .is_err()
+    {
+        assert!(Instant::now() < deadline, "the server kept the port");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    let (opened, prompts) = outcome(&f.open_tunnel(cut, answer));
+    assert!(matches!(opened, Err(Some(_))), "{opened:?}");
+    assert_eq!(prompts.len(), 1, "{prompts:?}");
+    assert_eq!(f.state(cut), TunnelState::Reconnecting { waiting: false });
+    f.app.close_tunnel(holder);
+    f.wait_state(cut, is_open);
 }
 
 /// A tunnel that opens on connect comes up with a terminal, over its

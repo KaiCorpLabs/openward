@@ -344,6 +344,12 @@ abstract class AppLocalizations {
   /// **'Túnel «{name}» abierto en el puerto {port}'**
   String announceTunnelOpen(String name, int port);
 
+  /// No description provided for @announceTunnelWaiting.
+  ///
+  /// In es, this message translates to:
+  /// **'El túnel «{name}» se cortó y espera: entrar en {host} pide algo que solo puedes responder tú'**
+  String announceTunnelWaiting(String name, String host);
+
   /// No description provided for @anyDestination.
   ///
   /// In es, this message translates to:
@@ -7913,14 +7919,38 @@ abstract class AppLocalizations {
   /// No description provided for @retryIn.
   ///
   /// In es, this message translates to:
-  /// **'Reintento {attempt} de {max} en {secs} s.'**
-  String retryIn(int attempt, int max, int secs);
+  /// **'Reintento {attempt} en {secs} s.'**
+  String retryIn(int attempt, int secs);
 
   /// No description provided for @retryNow.
   ///
   /// In es, this message translates to:
   /// **'Reintentar ahora'**
   String get retryNow;
+
+  /// No description provided for @downForRetryIn.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin conexión desde hace {away}. Reintento en {secs} s.'**
+  String downForRetryIn(String away, int secs);
+
+  /// No description provided for @noConnection.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin conexión.'**
+  String get noConnection;
+
+  /// No description provided for @seeTerminal.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver el terminal'**
+  String get seeTerminal;
+
+  /// No description provided for @unfoldReconnect.
+  ///
+  /// In es, this message translates to:
+  /// **'Ver los detalles de la reconexión'**
+  String get unfoldReconnect;
 
   /// No description provided for @revealInExplorer.
   ///
@@ -9973,6 +10003,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'por {host}'**
   String tunnelVia(String host);
+
+  /// No description provided for @tunnelWaiting.
+  ///
+  /// In es, this message translates to:
+  /// **'Esperando al host'**
+  String get tunnelWaiting;
+
+  /// No description provided for @tunnelWaitingBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se cortó, y entrar en {host} pide algo que solo puedes responder tú. Se abrirá cuando conectes con el host, o ábrelo ahora.'**
+  String tunnelWaitingBody(String host);
 
   /// No description provided for @tunnels.
   ///

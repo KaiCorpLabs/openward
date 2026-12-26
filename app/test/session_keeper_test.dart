@@ -201,7 +201,12 @@ void main() {
       await startPhone(tester, ref);
       expect(told, [1]);
       expect(text, '1 túnel abierto');
-      core.tunnelList = [_tunnel(TunnelStateKind.closed)];
+      // Cut, it needs the app awake to come back; not to wait for its host.
+      core.tunnelList = [_tunnel(TunnelStateKind.reconnecting)];
+      ref.read(tunnelBoardProvider).refresh();
+      await tester.pump();
+      expect(told, [1]);
+      core.tunnelList = [_tunnel(TunnelStateKind.waiting)];
       ref.read(tunnelBoardProvider).refresh();
       await tester.pump();
       expect(told, [1, 0]);

@@ -429,7 +429,7 @@ Todos los hallazgos del hito: SG-113, SG-114, DT-105, DT-107, DT-108, DT-109, DT
 
 Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar registro.
 - **Volver solo:** la reconexión sigue mientras no haya red y se entera de cuándo vuelve, con una señal del sistema al despertar o al cambiar de red ([CX-103](auditoria-0.4-hallazgos.md#cx-103)); los túneles recuerdan que deben estar abiertos y se suman a la reconexión del host ([CX-104](auditoria-0.4-hallazgos.md#cx-104)); un corte entre la autenticación y el shell se reintenta ([CX-107](auditoria-0.4-hallazgos.md#cx-107)); y cerrar una pestaña persistente sin conexión no deja la sesión tmux huérfana ([CX-102](auditoria-0.4-hallazgos.md#cx-102)).
-- **Una conexión por host o una por panel:** hoy cada panel abre la suya, con N preguntas a la vez tras un corte. Es una decisión escrita y lo que se informa es su coste ([CX-108](auditoria-0.4-hallazgos.md#cx-108)); va en [decisiones](#decisiones-que-hacen-falta).
+- **Una conexión por host o una por panel:** hoy cada panel abre la suya, con N preguntas a la vez tras un corte ([CX-108](auditoria-0.4-hallazgos.md#cx-108)). Se compartirá solo en los hosts que preguntan algo al entrar; está en [decisiones](#decisiones-que-hacen-falta).
 - **Autenticación:** los certificados que ofrece el agente ([CX-105](auditoria-0.4-hallazgos.md#cx-105)), las claves cifradas en PEM antiguo, PKCS#8 y PPK ([CX-112](auditoria-0.4-hallazgos.md#cx-112)) y el PIN de las claves FIDO `verify-required` ([CX-106](auditoria-0.4-hallazgos.md#cx-106)).
 - **Red:** Mosh usa la dirección que usó SSH ([CX-109](auditoria-0.4-hallazgos.md#cx-109)); un plazo por dirección, para que una IPv6 sin salida no impida probar IPv4 ([CX-114](auditoria-0.4-hallazgos.md#cx-114)); y cancelar la apertura de un túnel cancela su conexión ([CX-110](auditoria-0.4-hallazgos.md#cx-110)).
 - **Túneles y órdenes:** cerrar un túnel remoto corta lo que pasa por él ([CX-113](auditoria-0.4-hallazgos.md#cx-113)), y «Ejecutar en hosts» no escribe el comando en el inicio de sesión de un host Telnet ([CX-111](auditoria-0.4-hallazgos.md#cx-111)).
@@ -443,6 +443,28 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - reconectar tras cortar `vim` no deja el ratón ni la pantalla alterna activos;
 - en la CI de Windows, salir de la shell local cierra la pestaña;
 - borrar desde el visor un registro en grabación deja la lista sin él, o un aviso.
+
+**Qué deja hecho, volver solo** (CX-102, CX-103, CX-104, CX-107, CX-110, TM-103, UI-125, DS-117 y PR-108):
+- **La reconexión no se rinde mientras no haya red** ([CX-103](auditoria-0.4-hallazgos.md#cx-103)). Sigue unas doce horas, cada medio minuto como mucho, y prueba enseguida cuando el equipo recupera la red o cambia a otra. Si el servidor sí contesta, para a los ocho intentos: un acceso que manda un aviso al teléfono no se repite toda la noche.
+- **Un corte entre entrar y abrir la shell se reintenta** ([CX-107](auditoria-0.4-hallazgos.md#cx-107)), y también uno al pedir SFTP. Si el servidor cuelga mientras escribes la contraseña, la frase de la clave o el PIN, se vuelve a preguntar en vez de decir que estaba mal.
+- **«Reintentar ahora» con la red caída ya no cierra la sesión.** Adelanta el intento y, si falla, sigue esperando. Ya pasaba en la 0.4.0-beta.7.
+- **Los túneles abiertos a mano vuelven solos** ([CX-104](auditoria-0.4-hallazgos.md#cx-104)). Los de un mismo host vuelven con un solo inicio de sesión. Si entrar pide algo, esperan a que conectes con el host y la página lo dice. Uno remoto espera hasta quince minutos a que el servidor suelte su puerto.
+- **Cerrar un túnel corta lo que estaba abriendo** ([CX-110](auditoria-0.4-hallazgos.md#cx-110)) y retira su pregunta, también la de la clave del host, y se puede hacer desde la página de túneles.
+- **Cerrar sin conexión una pestaña persistente no deja huérfana su sesión de tmux** ([CX-102](auditoria-0.4-hallazgos.md#cx-102)): se apunta y se cierra la próxima vez que una terminal o el SFTP conectan con ese host.
+- **La shell nueva empieza limpia** ([TM-103](auditoria-0.4-hallazgos.md#tm-103)): ni el ratón, ni la pantalla alterna, ni el teclado de un `vim` que se cortó.
+- **La tarjeta de conexión perdida se pliega** en una línea para leer y copiar la salida ([DS-117](auditoria-0.4-hallazgos.md#ds-117)), y lo que estabas escribiendo en una pregunta no se borra ([UI-125](auditoria-0.4-hallazgos.md#ui-125)).
+- **Lectores de pantalla:** se avisa cuando hay que tocar la llave y cuando un túnel espera por ti, y un corte de SFTP se dice una vez, no en cada intento.
+
+**Diferencias con el plan, volver solo:**
+- **No hay una señal del sistema al despertar o cambiar de red.** Mientras algo espera, la app mira cada dos segundos por qué dirección saldría, que funciona igual en todos los sistemas y no envía nada.
+- **Con «sesión persistente» apagada después de abrir la pestaña,** la sesión de tmux que puede seguir en el servidor ni se cierra ni se olvida: vuelve a abrirse si enciendes otra vez la opción. Cerrarla podría cortar un trabajo en marcha.
+
+**Pendiente, volver solo:**
+- No se ve un router que ha perdido su propia salida, ni una VPN que solo lleva algunas direcciones: ahí se espera al siguiente intento.
+- Un agente SSH con su propia ventana de confirmación, o un ProxyCommand que pregunta, puede enseñarla en cada intento, hasta ocho.
+- Una sesión de tmux apuntada no se cierra si solo conectas por Mosh, o si has cambiado la dirección o el usuario del host. Una versión anterior de la app no entiende esa nota y la descarta.
+
+**Sin probar, volver solo:** nada a mano. Faltan un corte real de varios minutos, despertar el portátil en otra red, un segundo factor con aviso al teléfono, un agente bloqueado y un lector de pantalla. La CI corta la conexión contra los servidores de prueba, pero el corte de tres minutos de la puerta solo está en la cuenta de los intentos, no en tiempo real.
 
 Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX-108, CX-109, CX-110, CX-111, CX-112, CX-113, CX-114, CX-115, CX-116, CX-117, CX-118, CX-119, CX-121, CX-122, CX-123, CX-124, CX-125, CX-126, CX-127, CX-128, CX-129, CX-130, CX-131, SG-112, SG-115, SG-116, TM-103, TM-104, TM-105, TM-106, TM-107, TM-108, TM-113, TM-114, TM-116, TM-117, TM-118, TM-119, TM-120, TM-121, TM-122, TM-123, RG-101, RG-102, RG-103, RG-105, RG-106, RG-107, RG-108, RG-109, RG-110, RG-118, RG-122, RG-123, UI-125, UI-141, UI-161, UI-164, DS-117, DS-137, DS-148, DS-149, DS-150, DS-153, PR-108, PR-112.
 
@@ -533,8 +555,8 @@ Cada una bloquea el hito que se indica. La primera opción es la que se propone.
 | Rotación de claves ([SG-110](auditoria-0.4-hallazgos.md#sg-110)) | **Aprobada el 2026-12-23:** decirlo ya en la app y en el modelo de amenazas, con un flujo guiado «vault nuevo y restaurar»; la operación «Rotar claves» se decide con la sincronización. Descartada: construirla ahora | Q2 |
 | Qué pasa con lo que se edita al bloquear ([UI-107](auditoria-0.4-hallazgos.md#ui-107)) | **Aprobada el 2026-12-23:** mantener las rutas ocultas, como dice la spec, y cerrar solo las sensibles. Descartada: guardar un borrador y reabrirlo | Q2 |
 | Teléfono en horizontal ([MV-108](auditoria-0.4-hallazgos.md#mv-108)) | **Aprobada el 2026-12-23:** decidir la estructura por el lado corto y mantener la barra de teclas. Descartada: bloquear la orientación | Q2 |
-| Una conexión SSH por host o por panel ([CX-108](auditoria-0.4-hallazgos.md#cx-108)) | Mantener una por panel, dispersando los reintentos y encadenando las preguntas del mismo host · abrir canales sobre la conexión viva, con un ajuste por host para aislar | Q4 |
-| Texto buscable en sesiones tmux ([RG-105](auditoria-0.4-hallazgos.md#rg-105)) | Avisar ahora en la ayuda, en la fila y en el visor; sacar el texto del motor queda para después · hacerlo ahora | Q4 |
+| Una conexión SSH por host o por panel ([CX-108](auditoria-0.4-hallazgos.md#cx-108)) | **Aprobada el 2026-12-26:** compartir la conexión solo en los hosts que preguntan algo al entrar (contraseña, código, PIN…), al abrir y al volver de un corte; los que entran solos siguen con una por panel. Con ella se acepta que un panel nuevo en un host ya conectado no vuelva a pedir el segundo factor, como ya pasa con SFTP y los túneles. Descartadas: una por panel con las preguntas en fila, que sigue pidiendo un código por panel, y compartirla siempre | Q4 |
+| Texto buscable en sesiones tmux ([RG-105](auditoria-0.4-hallazgos.md#rg-105)) | **Aprobada el 2026-12-26:** avisar ahora en la ayuda, en la fila y en el visor, también de que en tmux no hay historial, sugerencias ni resaltado; sacar el texto queda para después. Descartada: hacerlo ahora | Q4 |
 | Protección de `main` y alertas ([BR-104](auditoria-0.4-hallazgos.md#br-104), [BR-103](auditoria-0.4-hallazgos.md#br-103)) | Exigir las comprobaciones de Linux y dejar macOS y Windows como informativas hasta arreglar la cola · exigir PR con todo | Q0 |
 | Base del paquete de Linux ([BR-109](auditoria-0.4-hallazgos.md#br-109)) | Medir y compilar sobre la LTS anterior · declarar el mínimo actual | Q7 |
 | Qué se hace con el russh vendorizado ([BR-101](auditoria-0.4-hallazgos.md#br-101)) | Parche como archivo, comprobado en la CI, y proponerlo upstream con criterio de salida escrito · mantenerlo como está | Q7 |

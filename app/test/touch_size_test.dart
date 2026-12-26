@@ -55,7 +55,11 @@ class _Core extends PhoneCore {
       ),
     ];
     tunnelList = [
-      for (final state in [TunnelStateKind.open, TunnelStateKind.closed])
+      for (final state in [
+        TunnelStateKind.open,
+        TunnelStateKind.closed,
+        TunnelStateKind.waiting,
+      ])
         TunnelView(
           id: state.name,
           rev: BigInt.one,

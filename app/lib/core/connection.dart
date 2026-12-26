@@ -153,6 +153,8 @@ abstract class ConnectionController extends ChangeNotifier {
     phase = everConnected && !isLocal ? Phase.reconnecting : Phase.connecting;
     stage = null;
     connected = null;
+    // Its shell ended: what comes is another.
+    if (closed != null && closed!.failure == null) persistent = null;
     closed = null;
     error = null;
     errorCause = null;
@@ -171,6 +173,19 @@ abstract class ConnectionController extends ChangeNotifier {
     );
     notify();
   }
+
+  /// Tries again now. One that is waiting for its next try goes on being
+  /// the same connection, which does not end if this one fails.
+  void retryNow() {
+    if (reconnectAt == null) return start();
+    reconnectAt = null;
+    hurry();
+    notify();
+  }
+
+  /// Tells the core not to wait for the next try.
+  @protected
+  void hurry() => start();
 
   @protected
   @mustCallSuper

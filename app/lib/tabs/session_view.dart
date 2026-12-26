@@ -543,14 +543,20 @@ class PaneContent extends ConsumerWidget {
         final c = controller;
         final prompt = c.prompts.isEmpty ? null : c.prompts.first;
         final failed = c.phase == Phase.closed && c.closed?.failure != null;
+        final lost = prompt == null && c.phase == Phase.reconnecting;
+        // Folded to read the terminal under it. A question unfolds it.
+        final folded = lost && c.cutFolded;
         // Over a terminal that has nothing to show yet, or whose connection
         // is coming back.
         final Widget? card = prompt != null
             ? PromptCard(key: ObjectKey(prompt), controller: c, prompt: prompt)
-            : c.phase == Phase.reconnecting
+            : folded
+            ? null
+            : lost
             ? ReconnectCard(
                 controller: c,
                 logId: (c.log?.recording ?? false) ? c.log!.id : null,
+                onFold: () => c.foldCut(true),
               )
             : c.everConnected
             ? null
@@ -574,7 +580,13 @@ class PaneContent extends ConsumerWidget {
                 // with it.
                 key: ObjectKey(c),
                 controller: c,
-                autofocus: active && card == null && !c.findOpen,
+                // On a phone, folding is to read: its keyboard would
+                // cover what there is.
+                autofocus:
+                    active &&
+                    card == null &&
+                    !c.findOpen &&
+                    !(folded && touchFirst),
                 mirrors: mirrors,
                 paneMenu: menu,
               ),
@@ -606,18 +618,34 @@ class PaneContent extends ConsumerWidget {
                 child: StalledNotice(controller: c),
               ),
             ],
-            if (card == null)
+            if (card == null && !folded)
               Positioned(
                 top: corner,
                 right: 14,
                 child: BackToast(controller: c),
+              ),
+            if (folded)
+              Positioned(
+                top: corner,
+                left: 14,
+                right: 14,
+                // Only the pill takes the pointer, not the room beside it.
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: ReconnectPill(
+                    controller: c,
+                    onUnfold: () => c.foldCut(false),
+                  ),
+                ),
               ),
             if (card != null)
               Positioned.fill(
                 // A quick connection (a few ms on a local network) never
                 // shows its card: only past 400 ms.
                 child: Delayed(
-                  key: ObjectKey((c, card.runtimeType)),
+                  // By value: the record is another one in each build, and
+                  // with it the card would lose what is typed in it.
+                  key: ValueKey((c, card.runtimeType)),
                   delay: card is ConnectingCard
                       ? OwMotion.showAfter
                       : Duration.zero,
@@ -667,7 +695,8 @@ class PaneContent extends ConsumerWidget {
             child: terminal,
           );
         }
-        return terminal;
+        // Tab goes from the terminal to its own card or pill first.
+        return FocusTraversalGroup(child: terminal);
       },
     );
   }

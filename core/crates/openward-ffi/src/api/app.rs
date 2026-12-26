@@ -7,7 +7,7 @@ use flutter_rust_bridge::frb;
 use openward_app::vault::proto::{
     Data, Group, Host, Protocol, Settings, Source, System, SystemSource,
 };
-use openward_app::{App, DEFAULT_SCROLLBACK, RECONNECT_ATTEMPTS};
+use openward_app::{App, DEFAULT_SCROLLBACK};
 use openward_import::ssh_config::Warning;
 
 use super::session::{PromptAnswer, SessionEvent, TerminalSession};
@@ -45,7 +45,7 @@ pub struct LiveWork {
     /// Copies moving, waiting or paused, and those that failed leaving a
     /// file half written on the server.
     pub transfers: u32,
-    /// Tunnels open.
+    /// Tunnels open, or coming back after a cut.
     pub tunnels: u32,
 }
 
@@ -721,6 +721,25 @@ impl OpenWard {
         })
     }
 
+    /// Ends on a saved host the tmux sessions `names`, left there by
+    /// terminals closed without a connection, over the one that is up, if
+    /// one is: it opens none and asks nothing. Returns those known to be
+    /// gone.
+    pub async fn end_ssh_sessions(
+        &self,
+        host_id: String,
+        names: Vec<String>,
+    ) -> Result<Vec<String>, VaultError> {
+        let gate = self.app.security().gate();
+        super::security::async_access(&gate, async {
+            Ok(self
+                .app
+                .end_ssh_sessions(super::vault::id(&host_id)?, names)
+                .await?)
+        })
+        .await?
+    }
+
     /// As [`OpenWard::connect`], over the connection to the host that is
     /// up already, if one is: no logging in again.
     pub fn connect_reusing(
@@ -794,12 +813,6 @@ impl OpenWard {
                 .open_serial(&session.term, path, line.line(None), sink);
             Ok(())
         })
-    }
-
-    /// Tries after losing a connection, before giving up.
-    #[frb(sync)]
-    pub fn reconnect_attempts(&self) -> u32 {
-        RECONNECT_ATTEMPTS
     }
 
     /// Runs the user's shell on this machine in `session`. In Dart this

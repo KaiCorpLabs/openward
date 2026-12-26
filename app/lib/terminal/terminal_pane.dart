@@ -74,9 +74,13 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   TerminalController get _c => widget.controller;
   TerminalSession get _session => widget.controller.session;
 
-  /// The program follows the mouse: never in a recording, whose program is
-  /// not there.
-  bool get _programMouse => !widget.readOnly && _c.mouseTracking;
+  /// Nobody takes what is typed or clicked: a recording, or a connection
+  /// that was lost and is not back.
+  bool get _programGone => widget.readOnly || _c.phase == Phase.reconnecting;
+
+  /// The program follows the mouse: never when it is not there. The mouse
+  /// selects then.
+  bool get _programMouse => !_programGone && _c.mouseTracking;
   TerminalRenderer? _renderer;
 
   int _cols = 0;
@@ -536,6 +540,14 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     // Tabs, search and the like: the window's.
     if (isAppShortcut(event, mods)) return KeyEventResult.ignored;
     if (widget.readOnly) return KeyEventResult.ignored;
+    // With the connection lost no program takes Tab: it moves to the
+    // actions over the terminal, which have no other way in.
+    if (hid == Hid.tab &&
+        _programGone &&
+        mods & (Mods.ctrl | Mods.alt | Mods.superKey) == 0 &&
+        _targets.length == 1) {
+      return KeyEventResult.ignored;
+    }
 
     final char = event.character ?? '';
     final printable = char.isNotEmpty && !isControlText(char);
@@ -1322,7 +1334,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     final lines = (_scrollPixels / h).truncate();
     if (lines == 0) return;
     _scrollPixels -= lines * h;
-    if (widget.readOnly) {
+    if (_programGone) {
       _session.scrollHistory(lines: lines);
     } else {
       _session.wheel(lines: lines, x: at.dx, y: at.dy, mods: hardwareMods());

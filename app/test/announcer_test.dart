@@ -1,0 +1,83 @@
+// What screen readers are told without the focus moving.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/l10n/app_localizations.dart';
+import 'package:openward/src/rust/api/session.dart';
+import 'package:openward/src/rust/api/tunnels.dart';
+import 'package:openward/tabs/tabs.dart';
+import 'package:openward/tunnels/tunnels.dart';
+import 'package:openward/ui/announcer.dart';
+
+import 'fakes.dart';
+import 'phone.dart';
+import 'tunnels_test.dart' show tunnel;
+
+void main() {
+  setUpAll(initPhone);
+
+  final es = lookupAppLocalizations(const Locale('es'));
+
+  late PhoneCore core;
+  late ProviderContainer ref;
+  setUp(() {
+    core = PhoneCore()..hostList = [phoneHost('h', 'web-1')];
+    ref = phoneContainer(core);
+  });
+
+  Future<void> show(WidgetTester tester) =>
+      startPhone(tester, ref, home: const Announcer(child: SizedBox()));
+
+  /// Since the last time.
+  List<String> said(WidgetTester tester) => [
+    for (final a in tester.takeAnnouncements()) a.message,
+  ];
+
+  testWidgets('a key to touch, each time that it waits for it', (tester) async {
+    ref.read(tabsProvider.notifier).openHost(core.hostList.first);
+    await show(tester);
+    Future<void> stage(StageKind kind) async {
+      core.lastEvents.add(
+        event(
+          SessionEventKind.stage,
+          stage: StageView(hop: 0, hops: 1, label: 'llave', stage: kind),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    said(tester);
+    await stage(StageKind.connecting);
+    await stage(StageKind.authenticating);
+    expect(said(tester), isEmpty);
+    await stage(StageKind.touchKey);
+    expect(said(tester), [es.stageTouchKey('llave')]);
+    await stage(StageKind.touchKey);
+    expect(said(tester), isEmpty);
+    // The next try.
+    await stage(StageKind.connecting);
+    await stage(StageKind.touchKey);
+    expect(said(tester), [es.stageTouchKey('llave')]);
+    await endPhone(tester);
+  });
+
+  testWidgets('a cut tunnel, and that it waits for the person', (tester) async {
+    core.tunnelList = [tunnel(TunnelKind.local, state: TunnelStateKind.open)];
+    await show(tester);
+    Future<void> turns(TunnelStateKind state) async {
+      core.tunnelList = [tunnel(TunnelKind.local, state: state)];
+      ref.read(tunnelBoardProvider).refresh();
+      await tester.pump();
+    }
+
+    said(tester);
+    await turns(TunnelStateKind.reconnecting);
+    expect(said(tester), [es.announceTunnelLost('Postgres')]);
+    await turns(TunnelStateKind.waiting);
+    expect(said(tester), [es.announceTunnelWaiting('Postgres', 'db-primary')]);
+    await turns(TunnelStateKind.reconnecting);
+    expect(said(tester), isEmpty);
+    await endPhone(tester);
+  });
+}

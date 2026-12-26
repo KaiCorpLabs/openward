@@ -172,6 +172,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String announceTunnelWaiting(String name, String host) {
+    return 'The tunnel “$name” dropped and is waiting: logging in to $host asks for something only you can answer';
+  }
+
+  @override
   String get anyDestination => 'Any destination';
 
   @override
@@ -5267,12 +5272,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get retry => 'Retry';
 
   @override
-  String retryIn(int attempt, int max, int secs) {
-    return 'Try $attempt of $max in $secs s.';
+  String retryIn(int attempt, int secs) {
+    return 'Try $attempt in $secs s.';
   }
 
   @override
   String get retryNow => 'Retry now';
+
+  @override
+  String downForRetryIn(String away, int secs) {
+    return 'Disconnected for $away. Next try in $secs s.';
+  }
+
+  @override
+  String get noConnection => 'Disconnected.';
+
+  @override
+  String get seeTerminal => 'See the terminal';
+
+  @override
+  String get unfoldReconnect => 'See the reconnection details';
 
   @override
   String get revealInExplorer => 'Show in Explorer';
@@ -6492,6 +6511,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String tunnelVia(String host) {
     return 'through $host';
+  }
+
+  @override
+  String get tunnelWaiting => 'Waiting for the host';
+
+  @override
+  String tunnelWaitingBody(String host) {
+    return 'It dropped, and logging in to $host asks for something only you can answer. It opens when you connect to the host, or open it now.';
   }
 
   @override

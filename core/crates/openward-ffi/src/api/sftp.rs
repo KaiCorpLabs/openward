@@ -443,6 +443,12 @@ impl SftpBrowser {
         self.sftp.server()
     }
 
+    /// Tries to connect again now, if it is waiting to.
+    #[frb(sync)]
+    pub fn retry_now(&self) {
+        self.sftp.retry_now();
+    }
+
     /// Puts a public key in the server's `~/.ssh/authorized_keys`, as
     /// `ssh-copy-id` does: in the server it is on. False when it was there
     /// already.

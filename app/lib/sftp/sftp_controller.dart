@@ -86,6 +86,9 @@ class SftpController extends ConnectionController {
   void stop() => browser.close();
 
   @override
+  void hurry() => browser.retryNow();
+
+  @override
   void onEvent(SessionEvent e) {
     super.onEvent(e);
     if (e.kind == SessionEventKind.connected) _onConnected();

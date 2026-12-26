@@ -1335,14 +1335,24 @@ impl TerminalSession {
         self.term.close();
     }
 
+    /// Tries to connect again now, if it is waiting to: the same
+    /// connection goes on, with its log.
+    #[frb(sync)]
+    pub fn retry_now(&self) {
+        self.term.retry_now();
+    }
+
     /// Releases the client without terminating its remote tmux session.
     #[frb(sync)]
     pub fn detach_on_exit(&self) {
         self.term.detach_on_exit();
     }
 
-    pub async fn end_persistent_ssh(&self) {
-        self.term.end_persistent_ssh().await;
+    /// Closes for good, and ends the tmux session on the server. Whether it
+    /// is known to be gone: false without a connection, and
+    /// [`super::app::OpenWard::end_ssh_sessions`] can end it over the next.
+    pub async fn end_persistent_ssh(&self) -> bool {
+        self.term.end_persistent_ssh().await
     }
 
     /// An explicitly closed local pane also ends its detached server.

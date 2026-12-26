@@ -179,34 +179,23 @@ class ConnectingCard extends StatelessWidget {
 
 /// Across the top of a terminal whose connection was lost: why, which
 /// try is next and when, and that typing goes nowhere meanwhile.
-class ReconnectBanner extends ConsumerStatefulWidget {
+class ReconnectBanner extends StatefulWidget {
   const ReconnectBanner({super.key, required this.controller});
 
   final ConnectionController controller;
 
   @override
-  ConsumerState<ReconnectBanner> createState() => _ReconnectBannerState();
+  State<ReconnectBanner> createState() => _ReconnectBannerState();
 }
 
-class _ReconnectBannerState extends ConsumerState<ReconnectBanner> {
-  // Started in initState: a `late` initializer runs at the first read,
-  // which would be dispose().
-  late final Timer _tick;
+class _ReconnectBannerState extends State<ReconnectBanner>
+    with CountsSeconds<ReconnectBanner> {
+  /// It has said something that waited for the person: from then on the cut
+  /// is old news. A new one comes with a new banner.
+  bool _saidOwn = false;
 
   @override
-  void initState() {
-    super.initState();
-    _tick = Timer.periodic(
-      const Duration(milliseconds: 250),
-      (_) => setState(() {}),
-    );
-  }
-
-  @override
-  void dispose() {
-    _tick.cancel();
-    super.dispose();
-  }
+  bool get counting => widget.controller.reconnectAt != null;
 
   @override
   Widget build(BuildContext context) {
@@ -217,11 +206,11 @@ class _ReconnectBannerState extends ConsumerState<ReconnectBanner> {
     final r = s.reconnecting;
     final at = s.reconnectAt;
     final String text;
-    if (s.awaitingUnlock) {
-      text = '${l.connectionLost(s.label, '')} ${l.awaitingUnlock}';
-    } else if (at != null && r != null) {
-      final left = at.difference(DateTime.now()).inMilliseconds;
-      final secs = (left / 1000).ceil().clamp(0, 60);
+    var lost = '';
+    // What a screen reader is told as it changes: not each second, nor at
+    // each try. What waits for the person is told in its own words.
+    String? told;
+    if (r != null) {
       final f = r.reason;
       final reason = f.kind != FailureKind.network
           ? failureText(l, f)
@@ -231,12 +220,23 @@ class _ReconnectBannerState extends ConsumerState<ReconnectBanner> {
       final why = reason.isEmpty
           ? ''
           : ' (${reason.endsWith('.') ? reason.substring(0, reason.length - 1) : reason})';
-      final max = ref.read(openWardProvider).reconnectAttempts();
-      text =
-          '${l.connectionLost(s.label, why)} '
-          '${l.retryIn(r.attempt, max, secs)} ${l.inputNotSent}';
+      lost = l.connectionLost(s.label, why);
+      told = '$lost ${l.inputNotSent}';
+    }
+    final stage = s.stage;
+    final own =
+        s.awaitingUnlock || (at == null && stage != null && takesTouch(stage));
+    _saidOwn |= own;
+    if (own) {
+      told = null;
+    } else if (_saidOwn) {
+      told = l.reconnectingEllipsis;
+    }
+    if (s.awaitingUnlock) {
+      text = '${l.connectionLost(s.label, '')} ${l.awaitingUnlock}';
+    } else if (at != null && r != null) {
+      text = '$lost ${retryText(l, s, r, at)} ${l.inputNotSent}';
     } else {
-      final stage = s.stage;
       text = stage == null
           ? l.reconnectingEllipsis
           : l.reconnectingStage(stageText(l, stage));
@@ -248,44 +248,46 @@ class _ReconnectBannerState extends ConsumerState<ReconnectBanner> {
         OwSpace.s6,
         OwSpace.s1,
       ),
-      child: Semantics(
-        liveRegion: true,
-        child: Callout(
-          tone: Tone.warn,
-          padding: const EdgeInsets.fromLTRB(
-            OwSpace.s6,
-            OwSpace.s3,
-            OwSpace.s3,
-            OwSpace.s3,
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.sync, size: 16, color: c.warn),
-              const SizedBox(width: 10),
-              Expanded(
+      child: Callout(
+        tone: Tone.warn,
+        padding: const EdgeInsets.fromLTRB(
+          OwSpace.s6,
+          OwSpace.s3,
+          OwSpace.s3,
+          OwSpace.s3,
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.sync, size: 16, color: c.warn),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Semantics(
+                container: true,
+                liveRegion: true,
                 child: Text(
                   text,
+                  semanticsLabel: told,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: c.text),
                 ),
               ),
-              if (at != null)
-                OutlinedButton(
-                  onPressed: s.start,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: Size(0, OwSize.control(28)),
-                    side: BorderSide(color: c.warnLine),
-                  ),
-                  child: Text(l.retryNow),
+            ),
+            if (at != null)
+              OutlinedButton(
+                onPressed: s.retryNow,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size(0, OwSize.control(28)),
+                  side: BorderSide(color: c.warnLine),
                 ),
-              TextButton(
-                onPressed: s.cancel,
-                style: TextButton.styleFrom(foregroundColor: c.textMuted),
-                child: Text(l.cancel),
+                child: Text(l.retryNow),
               ),
-            ],
-          ),
+            TextButton(
+              onPressed: s.cancel,
+              style: TextButton.styleFrom(foregroundColor: c.textMuted),
+              child: Text(l.cancel),
+            ),
+          ],
         ),
       ),
     );

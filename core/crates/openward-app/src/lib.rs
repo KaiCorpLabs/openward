@@ -37,6 +37,8 @@ mod local_sessions;
 mod mosh;
 mod private_file;
 mod system;
+mod tmux;
+mod way_out;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -243,13 +245,7 @@ impl App {
         name: &str,
         sink: Arc<dyn EventSink>,
     ) -> Result<(), PlanError> {
-        // The name is read from disk and will be used in a remote shell command.
-        if !name
-            .strip_prefix("ow-")
-            .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))
-        {
-            return Err(vault::Error::Invalid("invalid saved tmux session").into());
-        }
+        tmux::check_name(name)?;
         self.connect_to(terminal, Target::Host(host), sink, false, Some(name))
     }
 
@@ -344,7 +340,8 @@ impl App {
         let label = hop.label.clone();
         let begin = self.log_begin(&target, &label, address, &plan.term);
         let sink: Arc<dyn EventSink> = logs::LogSink::new(sink, &self.logs, terminal, begin);
-        let ctx = self.ctx(&sink);
+        let mut ctx = self.ctx(&sink);
+        ctx.hurry = Arc::clone(&terminal.hurry);
         let term = Arc::downgrade(terminal);
         let tmux = terminal.tmux_name(resume, tmux_session_name);
         let mut restoring = resume.is_some();
@@ -500,6 +497,9 @@ impl App {
             tunnels: Arc::clone(&self.tunnels),
             transfers: self.transfers.clone(),
             runtime: self.runtime.handle().clone(),
+            unattended: None,
+            progress: Arc::default(),
+            hurry: Arc::default(),
         }
     }
 
@@ -538,76 +538,44 @@ impl App {
             .collect()
     }
 
-    /// How many tunnels are open. Not which: this does not ask the vault.
+    /// How many tunnels are open or coming back by themselves. Not which:
+    /// this does not ask the vault.
     pub fn open_tunnels(&self) -> usize {
         self.tunnels
             .states()
             .values()
-            .filter(|s| matches!(s, TunnelState::Open { .. }))
+            .filter(|s| {
+                matches!(
+                    s,
+                    TunnelState::Open { .. } | TunnelState::Reconnecting { waiting: false }
+                )
+            })
             .count()
     }
 
     /// Opens a saved tunnel over its host's connection, connecting if none
     /// is up (questions and the outcome of that arrive on `sink`, which
-    /// gets `Connected` once it listens). Returns at once.
+    /// gets `Connected` once it listens). Returns at once. It is open until
+    /// it is closed: after a cut it comes back by itself, asking nothing.
     pub fn open_tunnel(&self, id: ItemId, sink: Arc<dyn EventSink>) -> Result<(), PlanError> {
         let gate = self.security.gate();
-        let _permission = gate.read()?;
+        let permission = gate.read()?;
 
         let spec = self.vault().port_forward(id)?.clone();
         let plan = Plan::for_host(&self.vault(), spec.host, &self.local)?.ssh()?;
-        let Some(ticket) = self.tunnels.begin(id) else {
+        // Tells the sink how it ended, however it does.
+        let outcome = tunnels::Outcome::new(&sink);
+        let Some(opening) = self.tunnels.begin(id, Some(spec.host)) else {
             // Open or opening already: nothing to do here.
-            sink.send(Event::Closed {
-                exit_code: None,
-                failure: None,
-            });
             return Ok(());
         };
+        let ticket = opening.ticket();
+        let made = (plan, permission.epoch());
         let ctx = self.ctx(&sink);
-        self.runtime.spawn(async move {
-            let live = match ctx.reusable(&plan) {
-                Some(live) => live,
-                None => {
-                    ctx.sink.send(Event::Route {
-                        hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
-                    });
-                    match connect::run(&plan, &ctx).await {
-                        Ok(sessions) => {
-                            let live = Live::new(&plan, sessions, ctx.runtime.clone());
-                            ctx.live.add(&live);
-                            ctx.learn_systems(&plan, &live);
-                            live
-                        }
-                        Err(failure) => {
-                            ctx.tunnels
-                                .fail(id, ticket, TunnelError::Connection(failure.clone()));
-                            return ctx.sink.send(Event::Closed {
-                                exit_code: None,
-                                failure: Some(failure),
-                            });
-                        }
-                    }
-                }
-            };
-            ctx.tunnels
-                .open_on(id, ticket, spec, Arc::clone(&live), false)
-                .await;
-            match ctx.tunnels.states().get(&id) {
-                Some(TunnelState::Open { .. }) => {
-                    ctx.sink.send(Event::Connected(live.connected.clone()));
-                }
-                Some(TunnelState::Failed { error, .. }) => ctx.sink.send(Event::Closed {
-                    exit_code: None,
-                    failure: Some(events::Failure::Other(error.to_string())),
-                }),
-                // Closed meanwhile.
-                _ => ctx.sink.send(Event::Closed {
-                    exit_code: None,
-                    failure: None,
-                }),
-            }
-        });
+        let task = self
+            .runtime
+            .spawn(tunnels::open(ctx, (id, spec), opening, made, outcome));
+        self.tunnels.set_task(id, ticket, task.abort_handle());
         Ok(())
     }
 
@@ -865,6 +833,7 @@ impl App {
             term: "xterm-256color".into(),
         };
         let sink = logs::LogSink::new(sink, &self.logs, terminal, begin);
+        terminal.new_shell();
         terminal.attach_pty(spawn, pty, reader, sink)
     }
 
@@ -1150,9 +1119,6 @@ fn default_security_keys() -> Arc<dyn openward_fido::Authenticator> {
     Arc::new(Unreachable)
 }
 
-/// Tries after losing a connection, before giving up.
-pub const RECONNECT_ATTEMPTS: u32 = 8;
-
 /// Why a connection was given up when the server stopped answering.
 pub(crate) fn no_answer(silent: Duration) -> String {
     format!("no answer for {} s", silent.as_secs())
@@ -1163,17 +1129,40 @@ fn tmux_session_name() -> String {
     format!("ow-{:032x}", rand::random::<u128>())
 }
 
-/// Check whether tmux and this session exist. An inconclusive probe
-/// returns None so a restore keeps its bookmark and retries.
-async fn tmux_state(target: &openward_ssh::client::Session, session: &str) -> Option<Persistence> {
+/// What asking a server about tmux tells.
+enum Probe {
+    Told(Persistence),
+    /// It is there and did not say in time: it is busy.
+    Late,
+    /// It says something else, or nothing at all: it runs no commands, has
+    /// no `sh`, or takes its time to let anyone in.
+    Odd,
+    /// The connection went away.
+    Gone,
+}
+
+/// Check whether tmux and this session exist.
+async fn tmux_state(live: &Live, session: &str) -> Probe {
     let check = format!(
         "sh -c 'command -v tmux >/dev/null 2>&1 || exit 3; tmux has-session -t ={session} 2>/dev/null'"
     );
-    match tokio::time::timeout(TMUX_CHECK, target.exec_short(&check)).await {
-        Ok(Ok(o)) if o.status == Some(0) => Some(Persistence::Resumed),
-        Ok(Ok(o)) if o.status == Some(1) => Some(Persistence::New),
-        Ok(Ok(o)) if o.status == Some(3) => Some(Persistence::NoTmux),
-        _ => None,
+    let asked = tokio::time::timeout(TMUX_CHECK, live.target().exec_short(&check)).await;
+    let unclear = match asked {
+        Ok(Ok(o)) => match o.status {
+            Some(0) => return Probe::Told(Persistence::Resumed),
+            Some(1) => return Probe::Told(Persistence::New),
+            Some(3) => return Probe::Told(Persistence::NoTmux),
+            _ => Probe::Odd,
+        },
+        Ok(Err(_)) => Probe::Odd,
+        Err(_) => Probe::Late,
+    };
+    match live.answers().await {
+        Some(true) => unclear,
+        Some(false) => Probe::Gone,
+        // Slow, or one that answers no such thing: the shell has its own
+        // watch.
+        None => Probe::Odd,
     }
 }
 
@@ -1187,14 +1176,6 @@ fn tmux_command(session: &str) -> String {
     )
 }
 
-/// 1, 2, 4, 8, 16 and then 30 seconds.
-pub(crate) fn reconnect_delay(attempt: u32) -> Duration {
-    Duration::from_secs((1u64 << attempt.saturating_sub(1).min(5)).min(30))
-}
-
-/// One connection, from the first hop to the shell closing. Returns the
-/// exit code, why it ended if not normally, and whether it got as far as
-/// the shell.
 /// A Telnet session: the jumps by SSH, the target's plain stream, and
 /// nothing to watch but the stream itself (Telnet has no keepalive of its
 /// own).
@@ -1214,6 +1195,7 @@ async fn telnet_session(
     };
     let Some(pipe) = term.upgrade().map(|t| {
         t.set_coding(plan.coding);
+        t.new_shell();
         t.pipe()
     }) else {
         return (None, None, false);
@@ -1222,6 +1204,7 @@ async fn telnet_session(
     // Input goes to the server before anyone hears it is connected.
     let pump = pipe.pump_telnet(Box::new(stream), &plan.term, &target.label);
     drop(pipe);
+    ctx.progress.connected(None);
     sink.send(Event::Connected(events::Connected {
         user: None,
         protocol: Protocol::Telnet,
@@ -1244,6 +1227,9 @@ async fn telnet_session(
     (exit_code, failure, true)
 }
 
+/// One connection, from the first hop to the shell closing. Returns the
+/// exit code, why it ended if not normally, and whether it got as far as
+/// the shell.
 async fn session(
     plan: &Plan,
     ctx: &Ctx,
@@ -1348,6 +1334,7 @@ async fn mosh_session(
     // mosh-client and mosh-server speak UTF-8 between them, whatever the
     // host's settings say.
     t.set_coding(plan.coding.utf8());
+    t.new_shell();
     let run = t.run_program(
         Spawn {
             program: Some(client.display().to_string()),
@@ -1367,6 +1354,7 @@ async fn mosh_session(
     let mut connected = live.connected.clone();
     connected.mosh = true;
     connected.agent_forward = false;
+    ctx.progress.connected(target_hop.keepalive);
     sink.send(Event::Connected(connected));
     // The connection stays while the first packets may still not come:
     // without them, the session goes on over it.
@@ -1408,6 +1396,10 @@ async fn shell(
     let sink = &ctx.sink;
     let Some(pipe) = term.upgrade().map(|t| {
         t.set_coding(plan.coding);
+        // tmux paints its own again.
+        if mode != TmuxMode::Restore {
+            t.new_shell();
+        }
         t.pipe()
     }) else {
         return (None, None, false);
@@ -1421,16 +1413,24 @@ async fn shell(
         stage: Stage::OpeningShell,
     });
     let target = live.target();
+    let lost = || (None, Some(Failure::lost(target_hop.label.clone())), false);
     let persistence = if mode != TmuxMode::Off {
-        let checked = tmux_state(target, tmux).await;
-        if mode == TmuxMode::Restore {
-            match checked {
-                Some(Persistence::Resumed) => {}
-                Some(_) => return (Some(0), None, false),
-                None => return (None, Some(Failure::lost(target_hop.label.clone())), false),
-            }
+        let mut checked = tmux_state(&live, tmux).await;
+        if matches!(checked, Probe::Late) && mode == TmuxMode::Enabled {
+            // Without tmux the next cut takes the work with it: a server
+            // that is only slow is asked twice.
+            checked = tmux_state(&live, tmux).await;
         }
-        let state = checked.unwrap_or(Persistence::NoTmux);
+        let state = match (checked, mode) {
+            (Probe::Gone, _) => return lost(),
+            (Probe::Told(Persistence::Resumed), _) => Persistence::Resumed,
+            // It ended on the server: so does the tab.
+            (Probe::Told(_), TmuxMode::Restore) => return (Some(0), None, false),
+            // Nothing says that it did: asked again later.
+            (Probe::Late | Probe::Odd, TmuxMode::Restore) => return lost(),
+            (Probe::Told(state), _) => state,
+            (Probe::Late | Probe::Odd, _) => Persistence::NoTmux,
+        };
         sink.send(Event::Persistent {
             session: tmux.to_owned(),
             state,
@@ -1442,30 +1442,52 @@ async fn shell(
     let in_tmux = matches!(persistence, Some(Persistence::New | Persistence::Resumed));
     let size = pipe.size();
     let (cols, rows) = (u32::from(size.cols), u32::from(size.rows));
-    let opened = if in_tmux {
-        let command = if mode == TmuxMode::Restore {
-            format!("sh -c 'exec tmux attach-session -t ={tmux}'")
+    let opening = async {
+        if in_tmux {
+            let command = if mode == TmuxMode::Restore {
+                format!("sh -c 'exec tmux attach-session -t ={tmux}'")
+            } else {
+                tmux_command(tmux)
+            };
+            target
+                .command_with(
+                    &command,
+                    &plan.term,
+                    cols,
+                    rows,
+                    &plan.env,
+                    plan.agent_forward,
+                )
+                .await
         } else {
-            tmux_command(tmux)
-        };
-        target
-            .command_with(
-                &command,
-                &plan.term,
-                cols,
-                rows,
-                &plan.env,
-                plan.agent_forward,
-            )
-            .await
-    } else {
-        target
-            .shell_with(&plan.term, cols, rows, &plan.env, plan.agent_forward)
-            .await
+            target
+                .shell_with(&plan.term, cols, rows, &plan.env, plan.agent_forward)
+                .await
+        }
+    };
+    // Nobody watches the connection yet, and a server that went silent
+    // would keep this waiting.
+    let silence = async {
+        match Timing::from_keepalive(target_hop.keepalive) {
+            Some(t) => alive::watch(|| target.ping(), None, t, |_| {}).await,
+            None => std::future::pending().await,
+        }
+    };
+    let opened = tokio::select! {
+        opened = opening => opened,
+        silent = silence => {
+            live.mark_lost();
+            let failure = Failure::silent(target_hop.label.clone(), silent);
+            return (None, Some(failure), false);
+        }
     };
     let channel = match opened {
         Ok(channel) => channel,
         Err(e) => {
+            // Cut in between: the next try may well get there.
+            if live.is_gone().await {
+                return lost();
+            }
             let failure = Failure::Other(format!("opening the shell: {e:#}"));
             return (None, Some(failure), false);
         }
@@ -1476,18 +1498,18 @@ async fn shell(
         let name = tmux.to_owned();
         t.set_closer(move || {
             let live = weak.upgrade()?;
-            Some(live.runtime().clone().spawn(async move {
-                let kill = format!("sh -c 'tmux kill-session -t ={name}'");
-                let _ =
-                    tokio::time::timeout(Duration::from_secs(3), live.target().exec_short(&kill))
-                        .await;
-            }))
+            Some(
+                live.runtime()
+                    .clone()
+                    .spawn(async move { tmux::end_session(live.target(), &name).await }),
+            )
         });
     }
     // Input goes to the shell before anyone hears it is connected.
     let pump = pipe.pump_ssh(channel, size, &target_hop.label);
     let activity = pipe.activity();
     drop(pipe);
+    ctx.progress.connected(target_hop.keepalive);
     sink.send(Event::Connected(live.connected.clone()));
     let watching = async {
         match Timing::from_keepalive(target_hop.keepalive) {
@@ -1760,12 +1782,6 @@ mod tests {
             std::fs::metadata(&data).unwrap().permissions().mode() & 0o7777,
             0o777
         );
-    }
-
-    #[test]
-    fn reconnect_delays_grow_to_half_a_minute() {
-        let secs: Vec<u64> = (1..=8).map(|a| reconnect_delay(a).as_secs()).collect();
-        assert_eq!(secs, [1, 2, 4, 8, 16, 30, 30, 30]);
     }
 
     /// Each of this device's defaults is set on its own: turning one on

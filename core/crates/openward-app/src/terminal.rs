@@ -26,13 +26,21 @@ use openward_telnet::Telnet;
 pub use openward_term::CursorShape;
 use openward_term::{FrameEncoder, Size, TermEngine};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::alive::Activity;
 use crate::charset::{Coding, Decoder};
 use crate::events::{Connected, Event, EventSink, Failure, SerialProblem};
 use crate::logs::{self, End};
+
+/// Turns off what a program that was cut may have left on (see
+/// [`Terminal::new_shell`]): half an escape sequence, a link, the kitty
+/// keyboard protocol, the mouse, focus and paste reports, reversed colors;
+/// and then what a soft reset (DECSTR) covers, which moves nothing.
+const PROGRAM_GONE: &[u8] = b"\x18\x1b]8;;\x1b\\\x1b[<99u\
+\x1b[?9;1000;1002;1003l\x1b[?1005;1006;1015;1016l\x1b[?1004;2004;5522l\
+\x1b[?2026;2031;2033;2048l\x1b[?5;67l\x1b[20l\x1b[!p";
 
 #[derive(Clone, Copy, Debug)]
 pub enum KeyKind {
@@ -279,7 +287,8 @@ impl RemoteInput {
     }
 }
 
-type RemoteCloser = Box<dyn FnOnce() -> Option<JoinHandle<()>> + Send>;
+/// Its task says whether the session is known to have ended.
+type RemoteCloser = Box<dyn FnOnce() -> Option<JoinHandle<bool>> + Send>;
 
 pub struct Terminal {
     pub(crate) local_attachment: Mutex<crate::local_sessions::LocalAttachment>,
@@ -298,6 +307,8 @@ pub struct Terminal {
     tmux: Mutex<Option<String>>,
     /// The host's character set and Backspace.
     coding: Mutex<Coding>,
+    /// Someone wants the next try to connect now.
+    pub(crate) hurry: Arc<Notify>,
 }
 
 /// Backspace's USB HID usage (keyboard page 7), as the UI gives it.
@@ -338,6 +349,7 @@ impl Terminal {
             closer: Mutex::new(None),
             tmux: Mutex::new(None),
             coding: Mutex::new(Coding::default()),
+            hurry: Arc::default(),
         })
     }
 
@@ -670,7 +682,7 @@ impl Terminal {
     /// What closing the terminal on purpose also does (replacing the last).
     pub(crate) fn set_closer(
         &self,
-        closer: impl FnOnce() -> Option<JoinHandle<()>> + Send + 'static,
+        closer: impl FnOnce() -> Option<JoinHandle<bool>> + Send + 'static,
     ) {
         *lock(&self.closer) = Some(Box::new(closer));
     }
@@ -685,6 +697,11 @@ impl Terminal {
         Self::output(&self.state, text.as_bytes());
     }
 
+    /// Tries to connect again now, if it is waiting to.
+    pub fn retry_now(&self) {
+        self.hurry.notify_waiters();
+    }
+
     pub(crate) fn set_task(&self, task: JoinHandle<()>) {
         if let Some(old) = lock(&self.task).replace(task) {
             old.abort();
@@ -697,7 +714,7 @@ impl Terminal {
         drop(self.start_close());
     }
 
-    fn start_close(&self) -> Option<JoinHandle<()>> {
+    fn start_close(&self) -> Option<JoinHandle<bool>> {
         let cleanup = lock(&self.closer).take().and_then(|close| close());
         self.detach_on_exit();
         cleanup
@@ -705,9 +722,12 @@ impl Terminal {
 
     /// An explicit pane close can be followed immediately by quitting the
     /// app. Let callers wait for the bounded tmux cleanup before doing so.
-    pub async fn end_persistent_ssh(&self) {
-        if let Some(cleanup) = self.start_close() {
-            let _ = cleanup.await;
+    /// Whether the session is known to be gone: false without a connection,
+    /// and [`crate::App::end_ssh_sessions`] can end it over the next one.
+    pub async fn end_persistent_ssh(&self) -> bool {
+        match self.start_close() {
+            Some(cleanup) => cleanup.await.unwrap_or(false),
+            None => false,
         }
     }
 
@@ -715,6 +735,21 @@ impl Terminal {
     pub fn detach_on_exit(&self) {
         self.end_log(End::Closed);
         self.detach();
+    }
+
+    /// Puts the terminal as a new shell expects it, without what a program
+    /// that was cut left on: its alternate screen, the mouse, the keyboard
+    /// protocol, half an escape sequence. What the screen shows, and where
+    /// the cursor is, stay. Its log keeps it too, for its text and for
+    /// playing it back.
+    pub(crate) fn new_shell(&self) {
+        let alt_screen = lock(&self.state).engine.input_modes().alt_screen;
+        Self::output(&self.state, PROGRAM_GONE);
+        if alt_screen {
+            // Only then: it takes the cursor back to where it was before.
+            // Each screen has a keyboard protocol of its own.
+            Self::output(&self.state, b"\x1b[?1049l\x1b[<99u\x1b[!p");
+        }
     }
 
     /// Ends the program `run_program` started, and only it: the session
@@ -728,7 +763,8 @@ impl Terminal {
             pty.kill();
         }
         drop(io);
-        let _ = Self::output(&self.state, b"\x1b[?1049l\x1b[!p\r\n");
+        self.new_shell();
+        Self::output(&self.state, b"\r\n");
     }
 
     /// Drops the connection or the local program, leaving a persistent
@@ -1453,6 +1489,40 @@ mod tests {
         });
         rx.recv_timeout(Duration::from_secs(3))
             .unwrap_or_else(|_| panic!("{what} does not come back"))
+    }
+
+    /// The network goes with an editor open, halfway through a sequence:
+    /// the shell that comes next is on the screen from before it, with the
+    /// mouse and the keyboard as any other.
+    #[test]
+    fn a_new_shell_inherits_nothing_from_the_program_that_was_cut() {
+        let term = Terminal::new(80, 24, 100);
+        let modes = || lock(&term.state).engine.input_modes();
+        let fresh = modes();
+        term.feed(b"$ vim notes\r\n");
+        term.feed(b"\x1b[?1049h\x1b[?1h\x1b=\x1b[>31u\x1b[?1003;1006;1004;2004h");
+        term.feed(b"\x1b[3;9rin vim\x1b[38;5");
+        let left = modes();
+        assert!(left.alt_screen && left.mouse_tracking && left.kitty_flags != 0);
+        assert!(left.bracketed_paste && left.focus_events);
+
+        term.new_shell();
+        assert_eq!(modes(), fresh);
+        let screen = term.screen_text();
+        assert!(screen.contains("$ vim notes"), "{screen}");
+        assert!(!screen.contains("in vim"), "{screen}");
+        assert_eq!(lock(&term.state).engine.cursor_cell(), Some((1, 0)));
+    }
+
+    /// Cut at a prompt there is nothing to turn off, and nothing moves.
+    #[test]
+    fn a_new_shell_goes_on_where_the_last_one_was() {
+        let term = Terminal::new(80, 24, 100);
+        term.feed(b"one\r\ntwo");
+        term.new_shell();
+        assert_eq!(lock(&term.state).engine.cursor_cell(), Some((1, 3)));
+        term.feed(b"!");
+        assert!(term.screen_text().contains("one\ntwo!"));
     }
 
     /// `sleep` reads nothing: a paste past what the kernel holds (1 KiB on

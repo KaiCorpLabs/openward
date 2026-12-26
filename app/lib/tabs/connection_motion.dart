@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/providers.dart';
+import '../home/start_page.dart' show durationText;
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
 import '../src/rust/api/session.dart';
@@ -326,8 +326,9 @@ RouteGraphic connectingRoute(AppLocalizations l, ConnectionController s) {
   );
 }
 
-/// `1 min 12 s`, `40 s`.
+/// `9 h 5 min`, `1 min 12 s`, `40 s`.
 String awayText(AppLocalizations l, Duration d) {
+  if (d.inHours >= 1) return durationText(l, d);
   final s = d.inSeconds;
   return s >= 60 ? l.durationMinSec(s ~/ 60, s % 60) : l.durationSec(s);
 }
@@ -456,13 +457,81 @@ class _BlinkState extends State<_Blink> with SingleTickerProviderStateMixin {
   );
 }
 
+/// Builds again each second while there is a wait to count down and it is
+/// on view; a connection can be down for hours.
+mixin CountsSeconds<T extends StatefulWidget> on State<T> {
+  Timer? _second;
+
+  /// There are seconds to count now.
+  bool get counting;
+
+  void _count() {
+    if (!counting || !TickerMode.valuesOf(context).enabled) {
+      _second?.cancel();
+      _second = null;
+      return;
+    }
+    _second ??= Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => setState(() {}),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _count();
+  }
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _count();
+  }
+
+  @override
+  void dispose() {
+    _second?.cancel();
+    super.dispose();
+  }
+}
+
+/// Down for long enough that since when says more than how many tries.
+bool downAWhile(ConnectionController s) {
+  final since = s.reconnectingSince;
+  return since != null &&
+      DateTime.now().difference(since) >= const Duration(minutes: 2);
+}
+
+/// The next try and the seconds until it, at [at].
+String retryText(
+  AppLocalizations l,
+  ConnectionController s,
+  ReconnectingView r,
+  DateTime at,
+) {
+  final left = at.difference(DateTime.now()).inMilliseconds;
+  final secs = (left / 1000).ceil().clamp(0, 60);
+  if (!downAWhile(s)) return l.retryIn(r.attempt, secs);
+  final away = DateTime.now().difference(s.reconnectingSince!);
+  return l.downForRetryIn(durationText(l, away), secs);
+}
+
 /// Over a terminal whose connection was lost: the way broken, the next try
 /// and when, and what is kept (a tmux session) or not (an ordinary shell),
 /// and its session log if one is recorded.
 class ReconnectCard extends ConsumerStatefulWidget {
-  const ReconnectCard({super.key, required this.controller, this.logId});
+  const ReconnectCard({
+    super.key,
+    required this.controller,
+    required this.onFold,
+    this.logId,
+  });
 
   final ConnectionController controller;
+
+  /// Leaves a [ReconnectPill] in its place, to read the terminal.
+  final VoidCallback onFold;
 
   /// The recording of this connection, to see what was seen before.
   final String? logId;
@@ -471,25 +540,10 @@ class ReconnectCard extends ConsumerStatefulWidget {
   ConsumerState<ReconnectCard> createState() => _ReconnectCardState();
 }
 
-class _ReconnectCardState extends ConsumerState<ReconnectCard> {
-  // Started in initState: a `late` initializer runs at the first read,
-  // which would be dispose().
-  late final Timer _tick;
-
+class _ReconnectCardState extends ConsumerState<ReconnectCard>
+    with CountsSeconds<ReconnectCard> {
   @override
-  void initState() {
-    super.initState();
-    _tick = Timer.periodic(
-      const Duration(milliseconds: 250),
-      (_) => setState(() {}),
-    );
-  }
-
-  @override
-  void dispose() {
-    _tick.cancel();
-    super.dispose();
-  }
+  bool get counting => widget.controller.reconnectAt != null;
 
   /// Why it was lost, in words.
   String _why(AppLocalizations l, FailureView f) {
@@ -511,7 +565,6 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
     final at = s.reconnectAt;
     final waiting = s.awaitingUnlock;
     final trying = !waiting && (at == null || DateTime.now().isAfter(at));
-    final max = ref.read(openWardProvider).reconnectAttempts();
     final kept = switch (s.persistent?.state) {
       PersistenceKind.new_ || PersistenceKind.resumed => true,
       _ => false,
@@ -546,7 +599,6 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
     } else if (!trying && r != null && at != null) {
       final total = Duration(milliseconds: r.delayMs.toInt());
       final left = at.difference(DateTime.now());
-      final secs = (left.inMilliseconds / 1000).ceil().clamp(0, 60);
       final share = total.inMilliseconds == 0
           ? 0.0
           : (left.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
@@ -564,7 +616,7 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              l.retryIn(r.attempt, max, secs),
+              retryText(l, s, r, at),
               style: TextStyle(color: c.text),
             ),
           ),
@@ -590,8 +642,10 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
         ],
       );
     }
+    // Not a live region, which would read out every second: the cut is
+    // announced once (Announcer).
     return Semantics(
-      liveRegion: true,
+      container: true,
       child: OverlayPanel(
         key: const ValueKey('pane.reconnect'),
         width: 500,
@@ -608,7 +662,8 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
               Text(why, style: TextStyle(color: c.textMuted)),
             ],
             const SizedBox(height: 16),
-            graphic,
+            // Still after a while: it would draw frames for hours.
+            TickerMode(enabled: trying || !downAWhile(s), child: graphic),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.fromLTRB(
@@ -660,14 +715,132 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard> {
                           ref.read(tabsProvider.notifier).closeConnection(s),
                       child: Text(l.closeTab),
                     ),
+                    OutlinedButton(
+                      key: const ValueKey('reconnect.fold'),
+                      onPressed: widget.onFold,
+                      child: Text(l.seeTerminal),
+                    ),
                     if (!trying && !waiting) ...[
                       FilledButton(
                         key: const ValueKey('reconnect.now'),
-                        onPressed: s.start,
+                        onPressed: s.retryNow,
                         child: Text(l.retryNow),
                       ),
                     ],
                   ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The [ReconnectCard] folded, at the top of the terminal: the state and
+/// the countdown, trying now, and the card again. The rest of the terminal
+/// can be read, selected and searched.
+class ReconnectPill extends StatefulWidget {
+  const ReconnectPill({
+    super.key,
+    required this.controller,
+    required this.onUnfold,
+  });
+
+  final ConnectionController controller;
+  final VoidCallback onUnfold;
+
+  @override
+  State<ReconnectPill> createState() => _ReconnectPillState();
+}
+
+class _ReconnectPillState extends State<ReconnectPill>
+    with CountsSeconds<ReconnectPill> {
+  @override
+  bool get counting => widget.controller.reconnectAt != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final ow = context.ow;
+    final c = ow.colors;
+    final l = context.l10n;
+    final s = widget.controller;
+    final r = s.reconnecting;
+    final at = s.reconnectAt;
+    final waits = r != null && at != null && DateTime.now().isBefore(at);
+    final String text;
+    if (!waits) {
+      text = statusText(l, s);
+    } else {
+      final next = retryText(l, s, r, at);
+      text = downAWhile(s) ? next : '${l.noConnection} $next';
+    }
+    return Semantics(
+      container: true,
+      child: Container(
+        key: const ValueKey('pane.reconnect.pill'),
+        padding: const EdgeInsets.fromLTRB(
+          OwSpace.s6,
+          OwSpace.s1,
+          OwSpace.s2,
+          OwSpace.s1,
+        ),
+        decoration: BoxDecoration(
+          color: c.warnSoft,
+          border: Border.all(color: c.warnLine),
+          borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
+          boxShadow: OwElevation.raised,
+        ),
+        // In a narrow pane, or with large text, the actions go under.
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  s.awaitingUnlock ? Icons.lock_outline : Icons.sync,
+                  size: 16,
+                  color: c.warn,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    text,
+                    style: TextStyle(fontSize: OwText.small, color: c.text),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (waits)
+                  Flexible(
+                    child: TextButton(
+                      key: const ValueKey('reconnect.now'),
+                      onPressed: s.retryNow,
+                      child: Text(
+                        l.retryNow,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                IconButton(
+                  key: const ValueKey('reconnect.unfold'),
+                  tooltip: l.unfoldReconnect,
+                  onPressed: widget.onUnfold,
+                  iconSize: 18,
+                  constraints: BoxConstraints(
+                    minWidth: OwSize.control(28),
+                    minHeight: OwSize.control(28),
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.expand_more, color: c.text),
                 ),
               ],
             ),
