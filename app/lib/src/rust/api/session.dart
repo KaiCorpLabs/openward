@@ -37,7 +37,10 @@ abstract class TerminalSession implements RustOpaqueInterface {
   /// An explicitly closed local pane also ends its detached server.
   Future<void> endPersistentLocal();
 
-  Future<void> endPersistentSsh();
+  /// Closes for good, and ends the tmux session on the server. Whether it
+  /// is known to be gone: false without a connection, and
+  /// [`super::app::OpenWard::end_ssh_sessions`] can end it over the next.
+  Future<bool> endPersistentSsh();
 
   void endSearch();
 
@@ -94,6 +97,10 @@ abstract class TerminalSession implements RustOpaqueInterface {
   void redraw();
 
   void resize({required int cols, required int rows});
+
+  /// Tries to connect again now, if it is waiting to: the same
+  /// connection goes on, with its log.
+  void retryNow();
 
   String screenText();
 

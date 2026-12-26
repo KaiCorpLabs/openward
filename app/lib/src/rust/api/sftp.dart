@@ -114,6 +114,9 @@ abstract class SftpBrowser implements RustOpaqueInterface {
     required String to,
   });
 
+  /// Tries to connect again now, if it is waiting to.
+  void retryNow();
+
   /// Which server it is on, and as whom, in no format to rely on; `None`
   /// until it has connected. Of nothing in the vault: it answers with it
   /// locked too.

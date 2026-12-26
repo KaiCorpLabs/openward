@@ -139,7 +139,19 @@ class TunnelSpec {
           autostart == other.autostart;
 }
 
-enum TunnelStateKind { closed, opening, open, failed }
+enum TunnelStateKind {
+  closed,
+  opening,
+  open,
+
+  /// Its connection was lost, and it is trying to open again.
+  reconnecting,
+
+  /// It opens again once something connects to its host: logging in takes
+  /// an answer, that it does not ask for by itself.
+  waiting,
+  failed,
+}
 
 class TunnelView {
   final String id;

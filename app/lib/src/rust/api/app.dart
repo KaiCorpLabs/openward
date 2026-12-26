@@ -161,6 +161,15 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   Future<void> enableNative({required bool linuxAck});
 
+  /// Ends on a saved host the tmux sessions `names`, left there by
+  /// terminals closed without a connection, over the one that is up, if
+  /// one is: it opens none and asks nothing. Returns those known to be
+  /// gone.
+  Future<List<String>> endSshSessions({
+    required String hostId,
+    required List<String> names,
+  });
+
   void eraseLocalDocument({required LocalDocument kind});
 
   /// Writes a copy of a private key in `to`, over what is there only if
@@ -411,7 +420,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   });
 
   /// Opens a tunnel, connecting to its host if needed. The stream is that
-  /// connection's events (questions, and `connected` once it listens).
+  /// connection's events (questions, and `connected` once it listens). If
+  /// it is cut later it opens again by itself, without a word here.
   Stream<SessionEvent> openTunnel({required String id});
 
   /// As [`OpenWard::open`], with another home folder and its `.ssh`
@@ -753,7 +763,7 @@ class LiveWork {
   /// file half written on the server.
   final int transfers;
 
-  /// Tunnels open.
+  /// Tunnels open, or coming back after a cut.
   final int tunnels;
 
   const LiveWork({required this.transfers, required this.tunnels});
