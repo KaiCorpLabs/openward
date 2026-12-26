@@ -53,6 +53,11 @@ impl Changes {
 /// How often an open tunnel checks that its connection is still there.
 const WATCH: Duration = Duration::from_secs(1);
 
+/// How often a server is asked again for a port that it keeps for the
+/// connection that was lost, and how many times: a quarter of an hour.
+const HELD_WAIT: Duration = Duration::from_secs(10);
+const HELD: u32 = 90;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TunnelState {
     Closed,
@@ -752,13 +757,27 @@ async fn attempt(
     };
     // In a task of its own: closed halfway, what the server opened for it
     // still has to be let go of.
-    let (tunnels, on) = (Arc::clone(&ctx.tunnels), Arc::clone(&live));
-    let (id, ticket, spec) = (keeper.id, keeper.ticket, keeper.spec.clone());
-    ctx.runtime
-        .spawn(async move { tunnels.open_on(id, ticket, &spec, &on).await })
-        .await
-        .unwrap_or_else(|e| Err(Some(TunnelError::Other(e.to_string()))))?;
-    Ok(live)
+    let mut held = 0;
+    loop {
+        let (tunnels, on) = (Arc::clone(&ctx.tunnels), Arc::clone(&live));
+        let (id, ticket, spec) = (keeper.id, keeper.ticket, keeper.spec.clone());
+        let opened = ctx
+            .runtime
+            .spawn(async move { tunnels.open_on(id, ticket, &spec, &on).await })
+            .await
+            .unwrap_or_else(|e| Err(Some(TunnelError::Other(e.to_string()))));
+        match opened {
+            // Coming back: a server that did not notice the cut keeps its
+            // port for the connection that was lost.
+            Err(Some(TunnelError::PortInUse { remote: true, .. }))
+                if ctx.unattended.is_some() && held < HELD =>
+            {
+                held += 1;
+                tokio::time::sleep(HELD_WAIT).await;
+            }
+            opened => return opened.map(|()| live),
+        }
+    }
 }
 
 /// What keeps a tunnel opened by hand open.

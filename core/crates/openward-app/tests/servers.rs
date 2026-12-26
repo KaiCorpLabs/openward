@@ -7,7 +7,7 @@ use std::future::Future;
 #[cfg(unix)]
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -426,6 +426,8 @@ fn a_lost_connection_comes_back() {
 /// A port that goes to a server's, to cut what goes through it at once.
 struct Relay {
     port: u16,
+    /// While it is set, new connections are dropped at once.
+    down: Arc<AtomicBool>,
     through: Arc<Mutex<Vec<std::net::TcpStream>>>,
 }
 
@@ -436,8 +438,13 @@ impl Relay {
         let own = listener.local_addr().unwrap().port();
         let through = Arc::new(Mutex::new(Vec::new()));
         let kept = Arc::clone(&through);
+        let down = Arc::new(AtomicBool::new(false));
+        let is_down = Arc::clone(&down);
         std::thread::spawn(move || {
             while let Ok((near, _)) = listener.accept() {
+                if is_down.load(Ordering::SeqCst) {
+                    continue;
+                }
                 let far = TcpStream::connect(("127.0.0.1", port)).unwrap();
                 let (near2, far2) = (near.try_clone().unwrap(), far.try_clone().unwrap());
                 kept.lock()
@@ -451,7 +458,11 @@ impl Relay {
                 }
             }
         });
-        Self { port: own, through }
+        Self {
+            port: own,
+            down,
+            through,
+        }
     }
 
     fn cut(&self) {
@@ -2733,6 +2744,43 @@ fn remote_tunnel() {
     ));
     wait_for(&term, "got-hola");
     f.app.close_tunnel(id);
+}
+
+/// After a cut the server can keep the port for the connection that was
+/// lost for a while: the tunnel waits for it instead of ending.
+#[test]
+fn a_remote_tunnel_waits_for_a_server_that_holds_its_port() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let port = 30000 + (std::process::id() % 2000) as u16;
+    let dest = Some(("127.0.0.1", 22));
+    let host = demo_host(&f, "relayed", relay.port, None);
+    let cut = f.tunnel(host, ForwardKind::Remote, port, dest, false);
+    outcome(&f.open_tunnel(cut, |_| Answer::Cancel)).0.unwrap();
+
+    relay.down.store(true, Ordering::SeqCst);
+    relay.cut();
+    f.wait_state(cut, |s| !is_open(s));
+    // Another one takes the port as soon as the server lets go of it.
+    let holder = f.tunnel(f.bastion(), ForwardKind::Remote, port, dest, false);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while outcome(&f.open_tunnel(holder, |_| Answer::Cancel))
+        .0
+        .is_err()
+    {
+        assert!(Instant::now() < deadline, "the server kept the port");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    relay.down.store(false, Ordering::SeqCst);
+    // Time enough for a try that finds the port taken.
+    std::thread::sleep(Duration::from_secs(9));
+    assert_eq!(
+        f.state(cut),
+        TunnelState::Reconnecting { waiting: false },
+        "gave up"
+    );
+    f.app.close_tunnel(holder);
+    f.wait_state(cut, is_open);
 }
 
 /// A tunnel that opens on connect comes up with a terminal, over its

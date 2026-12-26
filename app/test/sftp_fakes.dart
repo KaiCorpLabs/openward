@@ -403,7 +403,6 @@ class SftpOpenWard extends FakeOpenWard {
     sftpEvents.add(sftpConnected);
   }
 
-
   @override
   SftpBrowser sftp() => server;
 
