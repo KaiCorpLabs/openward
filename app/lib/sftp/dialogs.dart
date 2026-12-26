@@ -795,17 +795,28 @@ Future<bool> askChangedThere(RemoteEdit e) async {
 }
 
 /// A file error in words.
-String fileErrorText(AppLocalizations l, FileError e) => switch (e.kind) {
-  FileErrorKind.locked => l.vaultLocked,
-  FileErrorKind.notFound => l.fileNotFound(e.path),
-  FileErrorKind.denied => l.fileDenied(e.path),
-  FileErrorKind.exists => l.fileExists(e.path),
-  FileErrorKind.lost => l.fileLost,
-  FileErrorKind.changed => l.fileChanged(e.path),
-  FileErrorKind.broken => l.fileBroken(e.path),
-  FileErrorKind.outside => l.fileOutside(e.path),
-  FileErrorKind.special => l.fileSpecial(e.path),
-  FileErrorKind.badName => l.fileBadName(e.path),
-  // The core's words are in «Detalles».
-  FileErrorKind.other => l.fileOther,
-};
+String fileErrorText(AppLocalizations l, FileError e) {
+  final path = visibleName(e.path);
+  return switch (e.kind) {
+    FileErrorKind.locked => l.vaultLocked,
+    FileErrorKind.notFound => l.fileNotFound(path),
+    FileErrorKind.denied => l.fileDenied(path),
+    FileErrorKind.exists => l.fileExists(path),
+    FileErrorKind.lost => l.fileLost,
+    FileErrorKind.changed => l.fileChanged(path),
+    FileErrorKind.broken => l.fileBroken(path),
+    FileErrorKind.outside => l.fileOutside(path),
+    FileErrorKind.folderLink => l.fileFolderLink(path),
+    FileErrorKind.special => l.fileSpecial(path),
+    // What is not text comes with this in its place.
+    FileErrorKind.badName when e.path.contains('\u{FFFD}') => l.fileNotText(
+      path,
+    ),
+    FileErrorKind.badName => l.fileBadName(path),
+    FileErrorKind.full => l.fileFull(path),
+    FileErrorKind.readOnly => l.fileReadOnly(path),
+    FileErrorKind.quota => l.fileQuota(path),
+    // The core's words are in «Detalles».
+    FileErrorKind.other => l.fileOther,
+  };
+}

@@ -770,6 +770,12 @@ abstract class AppLocalizations {
   /// **'Quitar el filtro'**
   String get clearFilter;
 
+  /// No description provided for @clearFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'Quitar las fallidas'**
+  String get clearFailed;
+
   /// No description provided for @clearFinished.
   ///
   /// In es, this message translates to:
@@ -2324,6 +2330,18 @@ abstract class AppLocalizations {
   /// **'¿Eliminar «{label}»?'**
   String forgetCredentialTitle(String label);
 
+  /// No description provided for @fileFolderLink.
+  ///
+  /// In es, this message translates to:
+  /// **'Enlace a una carpeta, que no se sigue: {path}'**
+  String fileFolderLink(String path);
+
+  /// No description provided for @fileFull.
+  ///
+  /// In es, this message translates to:
+  /// **'No queda espacio en el disco: {path}'**
+  String fileFull(String path);
+
   /// No description provided for @fileLost.
   ///
   /// In es, this message translates to:
@@ -2342,6 +2360,12 @@ abstract class AppLocalizations {
   /// **'No existe: {path}'**
   String fileNotFound(String path);
 
+  /// No description provided for @fileNotText.
+  ///
+  /// In es, this message translates to:
+  /// **'El nombre no es texto válido y no se puede copiar; cámbialo en el origen: {path}'**
+  String fileNotText(String path);
+
   /// No description provided for @fileOther.
   ///
   /// In es, this message translates to:
@@ -2353,6 +2377,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Enlace hacia fuera de la carpeta: {path}'**
   String fileOutside(String path);
+
+  /// No description provided for @fileQuota.
+  ///
+  /// In es, this message translates to:
+  /// **'Has llegado al límite de espacio: {path}'**
+  String fileQuota(String path);
+
+  /// No description provided for @fileReadOnly.
+  ///
+  /// In es, this message translates to:
+  /// **'El disco es de solo lectura: {path}'**
+  String fileReadOnly(String path);
 
   /// No description provided for @fileSpecial.
   ///
@@ -3469,6 +3505,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Se cortó la conexión con {done} de {total} copiados'**
   String jobLost(String done, String total);
+
+  /// No description provided for @jobNoteNotKept.
+  ///
+  /// In es, this message translates to:
+  /// **'Copiado, pero el destino no guarda los permisos o la fecha: {path}'**
+  String jobNoteNotKept(String path);
+
+  /// No description provided for @jobNoteSetAside.
+  ///
+  /// In es, this message translates to:
+  /// **'El archivo anterior no se pudo borrar y sigue como {path}'**
+  String jobNoteSetAside(String path);
+
+  /// No description provided for @jobNoteStillPrivate.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta carpeta ya estaba y solo la abre su dueño: {path}'**
+  String jobNoteStillPrivate(String path);
 
   /// No description provided for @jobPaused.
   ///
@@ -9569,7 +9623,7 @@ abstract class AppLocalizations {
   /// No description provided for @uncopiedHint.
   ///
   /// In es, this message translates to:
-  /// **'El resto está copiado. Cuando los arregles, copia otra vez lo que falte.'**
+  /// **'El resto está copiado. Si arreglas alguno, copia otra vez lo que falte.'**
   String get uncopiedHint;
 
   /// No description provided for @uncopiedShow.

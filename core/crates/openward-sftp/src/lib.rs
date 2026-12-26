@@ -10,19 +10,26 @@
 //! window, like Dropbear), and it keeps what listings say of owners. The
 //! channel comes from `openward-ssh` (`Session::sftp`).
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 pub mod entry;
 pub mod local;
 pub mod remote;
 pub mod transfer;
 
+#[cfg(test)]
+mod fake;
 mod flight;
+mod modes;
+mod open;
 mod pipe;
+mod raw;
 mod transfer_local;
 
 pub use entry::{Entry, Kind};
 pub use remote::Remote;
 pub use transfer::{
-    Conflict, Direction, JobState, JobView, Link, OnConflict, Request, Transfers, conflicts,
+    Conflict, Direction, JobState, JobView, Link, Note, OnConflict, Request, Transfers, conflicts,
 };
 
 /// What went wrong, as the UI words it.
@@ -47,12 +54,23 @@ pub enum Error {
     /// copied into: never followed (SF-5).
     #[error("{0}: a link that leads outside the folder")]
     Outside(String),
+    /// A link to a folder inside a folder being copied: not followed, as it
+    /// could go round for ever or copy the same twice.
+    #[error("{0}: a link to a folder, which is not followed")]
+    FolderLink(String),
     /// A device, a socket or a pipe where a file was expected.
     #[error("{0}: not a regular file")]
     Special(String),
     /// A name the system it would be written on does not take.
     #[error("{0}: not a valid name there")]
     BadName(String),
+    /// No room on this machine's disk. Of a server's, it says no reason.
+    #[error("{0}: the disk is full")]
+    Full(String),
+    #[error("{0}: the disk is read-only")]
+    ReadOnly(String),
+    #[error("{0}: the disk quota is used up")]
+    Quota(String),
     #[error("{0}")]
     Other(String),
 }
@@ -103,9 +121,49 @@ impl Error {
             | Self::Denied(_)
             | Self::Broken(_)
             | Self::Outside(_)
+            | Self::FolderLink(_)
             | Self::Special(_)
             | Self::BadName(_) => true,
-            Self::Exists(_) | Self::Lost | Self::Changed(_) | Self::Other(_) => false,
+            Self::Exists(_)
+            | Self::Lost
+            | Self::Changed(_)
+            | Self::Full(_)
+            | Self::ReadOnly(_)
+            | Self::Quota(_)
+            | Self::Other(_) => false,
+        }
+    }
+
+    /// The same, said of `path`: of what is being copied, not of the part it
+    /// is written under.
+    pub(crate) fn of(mut self, path: &str) -> Self {
+        match &mut self {
+            Self::NotFound(p)
+            | Self::Denied(p)
+            | Self::Exists(p)
+            | Self::Changed(p)
+            | Self::Broken(p)
+            | Self::Outside(p)
+            | Self::FolderLink(p)
+            | Self::Special(p)
+            | Self::BadName(p)
+            | Self::Full(p)
+            | Self::ReadOnly(p)
+            | Self::Quota(p) => path.clone_into(p),
+            Self::Lost | Self::Other(_) => {}
+        }
+        self
+    }
+
+    /// The same, of something with a name a server gave. A name that is not
+    /// text comes with `U+FFFD` in the place of what is not: what is not
+    /// found by it is there, under a name that cannot be asked for.
+    pub(crate) fn of_listed(self) -> Self {
+        match self {
+            Self::NotFound(p) | Self::Broken(p) if p.contains(char::REPLACEMENT_CHARACTER) => {
+                Self::BadName(p)
+            }
+            e => e,
         }
     }
 
@@ -121,6 +179,9 @@ impl Error {
             K::NotFound => Self::NotFound(path),
             K::PermissionDenied => Self::Denied(path),
             K::AlreadyExists => Self::Exists(path),
+            K::StorageFull => Self::Full(path),
+            K::ReadOnlyFilesystem => Self::ReadOnly(path),
+            K::QuotaExceeded => Self::Quota(path),
             _ => Self::Other(format!("{path}: {e}")),
         }
     }
@@ -141,6 +202,27 @@ pub fn join(dir: &str, name: &str) -> String {
 /// could list `../../.zshrc` to have a download write outside its folder.
 pub(crate) fn is_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
+}
+
+/// The most bytes a file system takes in a name, with few exceptions.
+pub(crate) const NAME_MAX: usize = 255;
+
+/// A name nobody has, for what is called `name` while it is out of its place.
+pub(crate) fn name_aside(name: &str, suffix: &str) -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mark = format!(".ow-{nanos:x}.{suffix}");
+    if name.len() + mark.len() <= NAME_MAX {
+        format!("{name}{mark}")
+    } else {
+        mark
+    }
+}
+
+/// Whether two names differ, and only in upper and lower case.
+pub(crate) fn differ_in_case(a: &str, b: &str) -> bool {
+    a != b && a.to_lowercase() == b.to_lowercase()
 }
 
 /// Whether a file here can take `name`; `windows` if here is Windows, where
@@ -206,6 +288,45 @@ mod tests {
         for bad in ["", ".", "..", "../../.zshrc", "a/b", "/etc", "a\0b"] {
             assert!(!is_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn names_for_what_is_out_of_its_place() {
+        let aside = name_aside("notes.txt", "old");
+        assert!(aside.starts_with("notes.txt.ow-") && aside.ends_with(".old"));
+        let aside = name_aside(&"n".repeat(250), "old");
+        assert!(aside.starts_with(".ow-") && aside.ends_with(".old"));
+        assert!(differ_in_case("Año.txt", "AÑO.txt"));
+        assert!(!differ_in_case("a", "a") && !differ_in_case("a", "b"));
+    }
+
+    #[test]
+    fn what_is_not_found_by_a_name_that_is_not_text() {
+        for lost in [Error::NotFound, Error::Broken] {
+            let bad = Error::BadName("/a/caf\u{fffd}".into());
+            assert_eq!(lost("/a/caf\u{fffd}".into()).of_listed(), bad);
+            assert_eq!(lost("/a/café".into()).of_listed(), lost("/a/café".into()));
+        }
+        let denied = Error::Denied("/a/caf\u{fffd}".into());
+        assert_eq!(denied.clone().of_listed(), denied);
+    }
+
+    /// What a disk has against writing on it is said, with the file.
+    #[test]
+    fn what_a_disk_does_not_take() {
+        use std::io::ErrorKind as K;
+        let error =
+            |kind| Error::local(std::path::Path::new("/mnt/a"), &std::io::Error::from(kind));
+        for (kind, said) in [
+            (K::StorageFull, Error::Full("/mnt/a".into())),
+            (K::ReadOnlyFilesystem, Error::ReadOnly("/mnt/a".into())),
+            (K::QuotaExceeded, Error::Quota("/mnt/a".into())),
+        ] {
+            assert!(!said.is_of_one(), "the rest does not fit either");
+            assert_eq!(error(kind), said);
+        }
+        assert_eq!(error(K::StorageFull).of("/b"), Error::Full("/b".into()));
+        assert_eq!(Error::Lost.of("/b"), Error::Lost);
     }
 
     /// What Windows does not take as a file's name, or takes for something

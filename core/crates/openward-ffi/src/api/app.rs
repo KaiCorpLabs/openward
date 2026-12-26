@@ -1000,4 +1000,15 @@ impl OpenWard {
         })
         .unwrap_or_default()
     }
+
+    /// Those that failed, but for the ones that say which file they left
+    /// half written on the server.
+    #[frb(sync)]
+    pub fn clear_failed_transfers(&self) {
+        let gate = self.app.security().gate();
+        super::security::access(&gate, true, || {
+            self.app.transfers().clear_failed();
+        })
+        .unwrap_or_default()
+    }
 }

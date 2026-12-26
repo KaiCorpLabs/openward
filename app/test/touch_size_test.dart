@@ -98,6 +98,7 @@ class _Core extends PhoneCore {
           uncopied: 0,
           uncopiedWhy: const [],
           incomplete: const [],
+          notes: const [],
           total: 4000,
           done: 1200,
           rate: 250,

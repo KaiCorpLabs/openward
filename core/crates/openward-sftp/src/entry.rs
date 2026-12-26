@@ -16,6 +16,9 @@ pub enum Kind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub name: String,
+    /// The name is not text: `name` only resembles it, and does not lead to
+    /// what has it.
+    pub garbled: bool,
     pub kind: Kind,
     /// A link that leads to a directory: it opens like one.
     pub link_dir: bool,
@@ -49,6 +52,9 @@ impl Entry {
     pub(crate) fn remote(name: String, longname: &str, attrs: &FileAttributes) -> Self {
         let (owner, group) = owners(longname);
         Self {
+            // What the library puts for bytes that are not text, and hardly
+            // anybody else.
+            garbled: name.contains(char::REPLACEMENT_CHARACTER),
             name,
             kind: kind(attrs),
             link_dir: false,
@@ -75,6 +81,7 @@ impl Entry {
         };
         Self {
             name,
+            garbled: false,
             kind,
             link_dir: false,
             link_target: None,

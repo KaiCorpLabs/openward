@@ -332,6 +332,9 @@ class FakeOpenWard extends Fake implements OpenWard {
 
   @override
   void clearFinishedTransfers() => calls.add('clear finished');
+
+  @override
+  void clearFailedTransfers() => calls.add('clear failed');
 }
 
 /// A container with [app] for the core and its files in a folder of its

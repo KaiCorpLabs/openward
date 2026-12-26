@@ -11,6 +11,8 @@
 #   jump chain: bastion (22100) → target1 → target2, internal networks only
 #
 # Fixtures go to $S2_FIXTURES (default: the user cache), never the repo.
+# $S2_FAT, if set, is a folder on a disk without Unix permissions (FAT): the
+# bastion has it as /srv/fat.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -50,8 +52,11 @@ run() { # name image [extra args…]
 }
 run s2-openssh-8.9 s2-openssh-8.9 -p 127.0.0.1:22089:22
 run s2-openssh-9.2 s2-openssh-9.2 -p 127.0.0.1:22092:22
+fat=()
+[[ -z "${S2_FAT:-}" ]] || fat=(-v "$S2_FAT:/srv/fat")
 # The bastion's Mosh too: mosh-server takes the first free port from 60001.
-run bastion s2-openssh-10.0 -p 127.0.0.1:22100:22 -p 127.0.0.1:60001-60004:60001-60004/udp
+run bastion s2-openssh-10.0 -p 127.0.0.1:22100:22 -p 127.0.0.1:60001-60004:60001-60004/udp \
+  ${fat[@]+"${fat[@]}"}
 run s2-freeze s2-openssh-10.0 -p 127.0.0.1:22101:22
 run s2-dropbear s2-dropbear -p 127.0.0.1:22200:22
 "$runtime" network connect s2-jump-a bastion
