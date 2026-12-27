@@ -199,10 +199,16 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   }
 
   /// Takes the keyboard after this frame, even from another field (the
-  /// search box a host was opened from).
+  /// search box a host was opened from). A question over the terminal has it
+  /// instead.
   void _focusSoon() {
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) focusNode.requestFocus();
+      if (!mounted) return;
+      if (_c.prompts.isNotEmpty && _c.focusPrompt != null) {
+        _c.focusPrompt!();
+      } else {
+        focusNode.requestFocus();
+      }
     });
   }
 

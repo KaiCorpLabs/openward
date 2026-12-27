@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
 use crate::connect::{self, Ctx, Got, lock};
-use crate::events::{Answer, Asked, Connected, Event, EventSink, Failure, Prompt};
+use crate::events::{Answer, Asked, Connected, Event, EventSink, Failure, NetCause, Prompt};
 use crate::live::{Live, Seat};
 use crate::plan::{Plan, ReuseProfile};
 
@@ -84,6 +84,9 @@ struct Waiting {
     /// It came after the last answer: if that was wrong, or was to stop, it
     /// had no part in it.
     late: bool,
+    /// It came with the question on screen already, for who knows how long:
+    /// the server may have hung up by then.
+    found_asking: bool,
 }
 
 /// What a login tells those who wait for it, in order.
@@ -116,6 +119,7 @@ impl Login {
     /// One more waits for it, and is told what the others were.
     fn take_in(&mut self, mut new: Waiting) {
         new.late = self.answered && self.question.is_none();
+        new.found_asking = self.question.is_some();
         let tell = new.tell.clone();
         self.waiting.push(new);
         // First: what is asked is then known to be for them all.
@@ -226,6 +230,18 @@ impl Logins {
         true
     }
 
+    /// Whether login `id` has asked the person something.
+    pub fn has_asked(&self, id: u64) -> bool {
+        lock(&self.0).login(id).is_some_and(|l| l.asked)
+    }
+
+    /// What login `id` was about to ask came to nothing, and nobody noticed.
+    pub fn asked_nothing(&self, id: u64) {
+        if let Some(login) = lock(&self.0).login(id) {
+            login.asked = false;
+        }
+    }
+
     /// As [`Logins::asks`], when it may be that it asks: what it does next
     /// already tells the person, with a code sent to a telephone. It is not in
     /// the way of the others where the last one got in without asking (a saved
@@ -259,7 +275,9 @@ impl Logins {
             let mut s = lock(&self.0);
             let number = s.number();
             if let Some(login) = s.login(id) {
-                login.waiting.iter_mut().for_each(|w| w.late = false);
+                for w in &mut login.waiting {
+                    (w.late, w.found_asking) = (false, false);
+                }
                 login.tell(|| Told::Ask(number, prompt.clone()));
                 login.question = Some(Question {
                     number,
@@ -285,9 +303,13 @@ impl Logins {
         let login = &mut s.going[at];
         let question = login.question.take_if(|q| q.number == number)?;
         // The others may still want it: only this one leaves. A server that
-        // is not to be trusted is not for any of them.
-        let trusts = matches!(question.prompt, Prompt::HostKey { .. });
-        if matches!(answer, Answer::Cancel) && login.waiting.len() > 1 && !trusts {
+        // is not to be trusted is not for any of them, and to give no
+        // passphrase is to go on without that key.
+        let for_all = matches!(
+            question.prompt,
+            Prompt::HostKey { .. } | Prompt::Passphrase { .. }
+        );
+        if matches!(answer, Answer::Cancel) && login.waiting.len() > 1 && !for_all {
             login.question = Some(question);
             s.leave(waiting);
             return Some(Failure::Cancelled);
@@ -343,6 +365,7 @@ impl Logins {
             id: s.number(),
             tell,
             late: false,
+            found_asking: false,
         };
         let here = Here {
             logins: Arc::clone(self),
@@ -416,6 +439,10 @@ impl Logins {
                 Ok(live) if i == 0 || live.is_shared() => Outcome::Up(Arc::clone(live), i == 0),
                 Ok(_) => Outcome::Again,
                 Err(failure) if waiting.late && is_for_an_answer(failure) => Outcome::Again,
+                Err(Failure::Network {
+                    cause: NetCause::Lost,
+                    ..
+                }) if waiting.found_asking => Outcome::Again,
                 Err(failure) => Outcome::Failed(failure.clone()),
             };
             let _ = waiting.tell.send(Told::Over(got, outcome));
@@ -677,6 +704,13 @@ impl Visit {
         }
         true
     }
+
+    /// Whether the server closed the connection as this session was opening,
+    /// with others on it: some do that to one too many, and it may get in over
+    /// another.
+    pub fn was_hung_up(&self) -> bool {
+        self.round < ROUNDS && self.seat.is_hung_up()
+    }
 }
 
 impl Drop for Visit {
@@ -746,12 +780,27 @@ mod tests {
                         id,
                         tell,
                         late: false,
+                        found_asking: false,
                     });
                     (id, told)
                 })
                 .collect();
             s.going.push(login);
             (id, all)
+        }
+
+        /// One more waits for `login`.
+        fn joins(&self, login: u64) -> (u64, Told) {
+            let mut s = lock(&self.logins.0);
+            let (tell, told) = mpsc::unbounded_channel();
+            let id = s.number();
+            s.login(login).unwrap().take_in(Waiting {
+                id,
+                tell,
+                late: false,
+                found_asking: false,
+            });
+            (id, told)
         }
 
         fn ask(&self, login: u64, prompt: Prompt) -> JoinHandle<Answer> {
@@ -852,6 +901,50 @@ mod tests {
     }
 
     #[test]
+    fn going_on_without_a_key_is_for_all_who_wait() {
+        let h = Host::new();
+        let (login, mut all) = h.login(2);
+        let passphrase = Prompt::Passphrase {
+            key: "id_ed25519".into(),
+            retry: false,
+        };
+        let answer = h.ask(login, passphrase);
+        let number = asked(&mut all[0].1);
+        assert!(h.logins.answer(all[1].0, number, Answer::Cancel).is_none());
+        let answer = h.runtime.block_on(answer).unwrap();
+        assert!(matches!(answer, Answer::Cancel));
+        assert_eq!(lock(&h.logins.0).login(login).unwrap().waiting.len(), 2);
+    }
+
+    /// The server may have hung up long before the answer.
+    #[test]
+    fn one_that_finds_the_question_on_screen_asks_again_if_it_was_too_late() {
+        let h = Host::new();
+        let (login, mut one) = h.login(1);
+        let answer = h.ask(login, password());
+        let number = asked(&mut one[0].1);
+        let mut later = h.joins(login);
+        assert_eq!(asked(&mut later.1), number);
+        assert!(h.logins.answer(later.0, number, Answer::Accept).is_none());
+        h.runtime.block_on(answer).unwrap();
+        let lost = Failure::lost("host".into());
+        h.logins.over(login, Got::default(), Err(lost.clone()));
+        assert!(matches!(outcome(&mut one[0].1), Outcome::Failed(f) if f == lost));
+        assert!(matches!(outcome(&mut later.1), Outcome::Again));
+    }
+
+    #[test]
+    fn a_key_that_is_not_there_asks_nothing() {
+        let h = Host::new();
+        let (login, _one) = h.login(1);
+        assert!(!h.logins.has_asked(login));
+        assert!(h.logins.asks(login));
+        assert!(h.logins.has_asked(login));
+        h.logins.asked_nothing(login);
+        assert!(!h.logins.is_shared(login));
+    }
+
+    #[test]
     fn one_that_comes_after_a_wrong_answer_has_no_part_in_it() {
         let h = Host::new();
         let (login, mut one) = h.login(1);
@@ -860,12 +953,7 @@ mod tests {
         let wrong = Answer::Text(Vec::new());
         assert!(h.logins.answer(one[0].0, number, wrong).is_none());
         h.runtime.block_on(answer).unwrap();
-        let (tell, mut late) = mpsc::unbounded_channel();
-        lock(&h.logins.0).login(login).unwrap().take_in(Waiting {
-            id: 100,
-            tell,
-            late: false,
-        });
+        let (_, mut late) = h.joins(login);
         let failure = Failure::Cancelled;
         h.logins.over(login, Got::default(), Err(failure.clone()));
         assert!(matches!(outcome(&mut one[0].1), Outcome::Failed(f) if f == failure));

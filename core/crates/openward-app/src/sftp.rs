@@ -499,21 +499,30 @@ async fn open(visit: &Visit, label: &str) -> Result<Result<Arc<Remote>, Failure>
         Err(e) if e.is::<NoSftp>() => {
             // Cut as it was asked, it says nothing of its SFTP. One that
             // does not answer to being asked has said that it has none.
-            return Ok(Err(if live.answers().await == Some(false) {
+            let cut = live.answers().await == Some(false);
+            if cut && visit.was_hung_up() {
+                return Err(NoRoom);
+            }
+            return Ok(Err(if cut {
                 Failure::lost(label)
             } else {
                 Failure::NoSftp { label }
             }));
         }
-        Err(e) if visit.was_refused(&e) => return Err(NoRoom),
+        Err(e) if visit.was_refused(&e) || visit.was_hung_up() => return Err(NoRoom),
         Err(e) => return Ok(Err(Failure::network(label, &e))),
     };
-    Ok(match Remote::open(stream).await {
-        Ok(remote) => Ok(remote),
+    match Remote::open(stream).await {
+        Ok(remote) => Ok(Ok(remote)),
         // Cut in between: the next try may well get there.
-        Err(_) if live.is_gone().await => Err(Failure::lost(label)),
-        Err(e) => Err(Failure::Other(format!("starting SFTP: {e}"))),
-    })
+        Err(_) if live.is_gone().await => {
+            if visit.was_hung_up() {
+                return Err(NoRoom);
+            }
+            Ok(Err(Failure::lost(label)))
+        }
+        Err(e) => Ok(Err(Failure::Other(format!("starting SFTP: {e}")))),
+    }
 }
 
 /// Opens other SFTP sessions on `live`, for the copies.

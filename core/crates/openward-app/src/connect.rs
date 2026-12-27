@@ -366,15 +366,14 @@ pub(crate) enum For {
 /// going on for everyone makes, or its own. And whether it is new, and this is
 /// who it was made for.
 pub(crate) async fn over(plan: &Plan, ctx: &Ctx, what: For) -> Result<(Arc<Live>, bool), Failure> {
-    let checked = plan.hops.last().is_some_and(|hop| hop.keepalive.is_some());
     loop {
         // Read before looking: one that comes up later is looked for again.
         let seen = ctx.live.added();
         if !ctx.logins.are_apart(plan) || what == For::Tunnel {
             for live in ctx.usable(plan, what) {
-                // Nothing may have noticed yet that it is gone. A server that
-                // is never asked is taken at its word.
-                if !checked || still_there(plan, ctx, &live).await {
+                // Nothing may have noticed yet that it is gone, or be going
+                // to, if the host is not checked on.
+                if still_there(plan, ctx, &live).await {
                     return Ok((live, false));
                 }
             }
@@ -1079,9 +1078,6 @@ async fn public_keys(
             if ctx.nobody_there() {
                 continue;
             }
-            if !ctx.is_the_one() {
-                std::future::pending::<()>().await;
-            }
             match security_key(s, hop, ctx, path, key, at).await? {
                 Ok(outcome) if !rejected(&outcome) => return Ok(outcome),
                 Ok(outcome) => last = outcome,
@@ -1173,7 +1169,13 @@ async fn security_key(
         );
         let problem = Arc::new(Mutex::new(None));
         let said = Arc::clone(&problem);
+        let asked = ctx.login.is_some_and(|login| ctx.logins.has_asked(login));
+        let here = ctx.clone();
+        // Called if the server knows the key.
         let sign: SignFn = Arc::new(move |data: &[u8]| {
+            if !here.is_the_one() {
+                anyhow::bail!("another login has it touched");
+            }
             openward_fido::sign(
                 &*auth,
                 &signing_key,
@@ -1192,7 +1194,17 @@ async fn security_key(
         match (signed, failed) {
             (Ok(outcome), _) => return Ok(Ok(outcome)),
             (Err(_), Some(openward_fido::FidoError::WrongPin)) => pin = None,
-            (Err(_), Some(e)) => return Ok(Err(SecurityKeyProblem::of(&e))),
+            (Err(_), Some(e)) => {
+                use openward_fido::FidoError::{NoAccess, NoKey, TooManyKeys};
+                // It did not get to blink.
+                if matches!(e, NoKey | TooManyKeys | NoAccess)
+                    && !asked
+                    && let Some(login) = ctx.login
+                {
+                    ctx.logins.asked_nothing(login);
+                }
+                return Ok(Err(SecurityKeyProblem::of(&e)));
+            }
             (Err(e), None) => return Err(network(hop)(e)),
         }
     }

@@ -43,8 +43,11 @@ class _PromptCardState extends State<PromptCard> {
   @override
   void initState() {
     super.initState();
+    if (widget.active != null) widget.controller.focusPrompt = _focus;
     if (widget.active ?? false) _takeKeyboard();
   }
+
+  void _focus() => (_fields.isEmpty ? _card : _first).requestFocus();
 
   @override
   void didUpdateWidget(PromptCard oldWidget) {
@@ -63,9 +66,10 @@ class _PromptCardState extends State<PromptCard> {
       final at = FocusManager.instance.primaryFocus;
       final free =
           at == null ||
-          at is FocusScopeNode ||
+          // Not that of a drawer, which has it with nothing focused in it.
+          (at is FocusScopeNode && _card.ancestors.contains(at)) ||
           at.context?.findAncestorWidgetOfExactType<PaneContent>() != null;
-      if (free) (_fields.isEmpty ? _card : _first).requestFocus();
+      if (free) _focus();
     });
   }
 
@@ -85,6 +89,9 @@ class _PromptCardState extends State<PromptCard> {
     for (final f in _fields) {
       f.clear();
       f.dispose();
+    }
+    if (widget.controller.focusPrompt == _focus) {
+      widget.controller.focusPrompt = null;
     }
     _first.dispose();
     _card.dispose();
@@ -317,7 +324,8 @@ class _PromptCardState extends State<PromptCard> {
               if (together > 1) ...[
                 const SizedBox(height: 12),
                 Text(
-                  hostKey
+                  // Cancelling a passphrase goes on without that key.
+                  hostKey || _p.kind == PromptKind.passphrase
                       ? l.togetherTrust(together)
                       : l.togetherAnswer(together),
                   key: const ValueKey('prompt.together'),

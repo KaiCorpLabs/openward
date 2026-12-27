@@ -80,7 +80,7 @@ void main() {
     await endPhone(tester);
   });
 
-  testWidgets('a question that several sessions show, once', (tester) async {
+  testWidgets('what several sessions wait for, once', (tester) async {
     final tabs = ref.read(tabsProvider.notifier);
     tabs.openHost(core.hostList.first);
     tabs.openHost(core.hostList.first);
@@ -101,6 +101,18 @@ void main() {
     expect(said(tester), [
       es.announcePromptTogether(sessions.first.displayTitle, 2),
     ]);
+    await each(
+      event(
+        SessionEventKind.stage,
+        stage: const StageView(
+          hop: 0,
+          hops: 1,
+          label: 'llave',
+          stage: StageKind.touchKey,
+        ),
+      ),
+    );
+    expect(said(tester), [es.stageTouchKey('llave')]);
     await endPhone(tester);
   });
 

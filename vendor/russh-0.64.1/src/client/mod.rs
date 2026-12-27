@@ -348,22 +348,19 @@ impl<H: Handler> Drop for Handle<H> {
 /// against the server's `MaxSessions` for as long as the connection lasts.
 struct Unclaimed<'a> {
     receiver: Option<Receiver<ChannelMsg>>,
-    opened: Option<ChannelId>,
     sender: &'a UnboundedSender<Msg>,
 }
 
 impl Drop for Unclaimed<'_> {
     fn drop(&mut self) {
-        if let Some(mut receiver) = self.receiver.take() {
-            receiver.close();
-            while let Ok(msg) = receiver.try_recv() {
-                if let ChannelMsg::Open { id, .. } = msg {
-                    self.opened = Some(id);
-                }
+        let Some(mut receiver) = self.receiver.take() else {
+            return;
+        };
+        receiver.close();
+        while let Ok(msg) = receiver.try_recv() {
+            if let ChannelMsg::Open { id, .. } = msg {
+                let _ = self.sender.send(Msg::Channel(id, ChannelMsg::Close));
             }
-        }
-        if let Some(id) = self.opened {
-            let _ = self.sender.send(Msg::Channel(id, ChannelMsg::Close));
         }
     }
 }
@@ -752,7 +749,6 @@ impl<H: Handler> Handle<H> {
     ) -> Result<Channel<Msg>, crate::Error> {
         let mut unclaimed = Unclaimed {
             receiver: Some(receiver),
-            opened: None,
             sender: &self.priority_sender,
         };
         loop {
@@ -763,11 +759,8 @@ impl<H: Handler> Handle<H> {
                 Some(ChannelMsg::Open {
                     id,
                     max_packet_size,
-                    window_size,
+                    ..
                 }) => {
-                    unclaimed.opened = Some(id);
-                    window_size_ref.update(window_size).await;
-                    unclaimed.opened = None;
                     let Some(receiver) = unclaimed.receiver.take() else {
                         return Err(crate::Error::Inconsistent);
                     };

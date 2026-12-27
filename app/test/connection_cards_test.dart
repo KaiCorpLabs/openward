@@ -212,9 +212,12 @@ void main() {
     tester.testTextInput.enterText('one');
     await tester.pump();
     expect(typed(), ['one', '']);
+    // As the shortcut for the next pane does.
     tab.panes.focus(second);
-    await tester.pump();
-    await tester.pump();
+    ref.read(tabsProvider.notifier).focusActive(tab);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
     tester.testTextInput.enterText('two');
     await tester.pump();
     expect(typed(), ['one', 'two']);
@@ -230,6 +233,31 @@ void main() {
     expect(find.byType(PromptCard), findsNothing);
     await tester.pumpWidget(const SizedBox());
     other.dispose();
+    await end(tester);
+  });
+
+  testWidgets('a question does not take the keyboard from an open drawer', (
+    tester,
+  ) async {
+    c.start();
+    final scaffold = GlobalKey<ScaffoldState>();
+    await startPhone(
+      tester,
+      ref,
+      size: const Size(1200, 800),
+      home: Scaffold(
+        key: scaffold,
+        drawer: const Drawer(),
+        body: TabView(tab: SessionTab(c)),
+      ),
+    );
+    scaffold.currentState!.openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await send(tester, event(SessionEventKind.prompt, prompt: _password(7)));
+    await tester.pump();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.focusNode!.hasFocus, isFalse);
     await end(tester);
   });
 

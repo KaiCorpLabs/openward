@@ -107,16 +107,19 @@ impl Seat {
     }
 
     /// Whether the server closed the connection as this one opened, or right
-    /// after, and there were others: it may be for that. Told once.
-    pub fn was_too_many(&self) -> bool {
+    /// after, and there were others: it may be for that.
+    pub fn is_hung_up(&self) -> bool {
         let gone = !self.live.lost.load(Ordering::Relaxed)
             && self.live.sessions.iter().any(Session::is_closed);
-        let mut room = lock(&self.live.room);
+        let room = lock(&self.live.room);
         let mine = room.seats.iter().find(|(id, _)| *id == self.id);
         let new = !mine.is_some_and(|(_, at)| settled(*at));
-        let too_many = gone && room.crowded && new && !room.blamed;
-        room.blamed |= too_many;
-        too_many
+        gone && room.crowded && new
+    }
+
+    /// As [`Seat::is_hung_up`], told once for each connection.
+    pub fn was_too_many(&self) -> bool {
+        self.is_hung_up() && !std::mem::replace(&mut lock(&self.live.room).blamed, true)
     }
 
     /// Whether the server has held more than one at a time.

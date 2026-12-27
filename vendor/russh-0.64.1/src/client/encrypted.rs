@@ -480,6 +480,12 @@ impl Session {
                 };
 
                 if let Some(channel) = self.channels.get(&local_id) {
+                    // OpenWard: here and not in the task that opened it, which
+                    // could do so after an adjustment that comes next.
+                    channel
+                        .window_size()
+                        .update(msg.initial_window_size)
+                        .await;
                     let waited_for = channel
                         .send(ChannelMsg::Open {
                             id: local_id,

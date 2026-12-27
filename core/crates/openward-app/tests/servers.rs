@@ -640,7 +640,7 @@ impl Relay {
 /// Records events, and cuts the connection as the shell is about to open,
 /// for as many times as it is told.
 struct CutsTheShell {
-    relay: Relay,
+    relay: Arc<Relay>,
     cuts: AtomicU32,
     tx: Mutex<Sender<Event>>,
 }
@@ -671,7 +671,7 @@ fn a_cut_as_the_shell_opens_is_tried_again() {
     let host = demo_host(&f, "bastion", relay.port, None);
     let (tx, rx) = channel();
     let ui = Arc::new(CutsTheShell {
-        relay,
+        relay: Arc::new(relay),
         cuts: AtomicU32::new(1),
         tx: Mutex::new(tx),
     });
@@ -814,6 +814,7 @@ struct Pane {
     asked: usize,
     /// How many wait for the same login.
     together: usize,
+    persistent: Option<Persistence>,
     up: Option<Connected>,
     closed: Option<Option<Failure>>,
 }
@@ -837,6 +838,7 @@ impl Pane {
                 }
                 Event::PromptGone { id } => assert_eq!(self.question.take(), Some(id)),
                 Event::Together { waiting } => self.together = waiting,
+                Event::Persistent { state, .. } => self.persistent = Some(state),
                 Event::Reconnecting { .. } => self.up = None,
                 Event::Connected(c) => self.up = Some(c),
                 Event::Closed { failure, .. } => self.closed = Some(failure),
@@ -872,8 +874,12 @@ impl Pane {
 impl Fixture {
     fn pane(&self, host: ItemId) -> Pane {
         let (tx, rx) = channel();
+        self.pane_to(host, Arc::new(Listens(Mutex::new(tx))), rx)
+    }
+
+    /// One that tells `sink`, which passes it on to `rx`.
+    fn pane_to(&self, host: ItemId, sink: Arc<dyn EventSink>, rx: Receiver<Event>) -> Pane {
         let term = self.app.terminal(80, 24, 1000);
-        let sink = Arc::new(Listens(Mutex::new(tx)));
         self.app.connect(&term, host, sink).unwrap();
         Pane {
             term,
@@ -881,6 +887,7 @@ impl Fixture {
             question: None,
             asked: 0,
             together: 1,
+            persistent: None,
             up: None,
             closed: None,
         }
@@ -1097,6 +1104,98 @@ fn a_server_of_one_session_is_asked_for_each_pane() {
         pane.says("here");
     }
     assert!(asked.elapsed() < Duration::from_secs(30));
+}
+
+/// Some servers hang up as one more session opens. The pane that was opening
+/// logs in again, instead of giving up as one that never got there.
+#[test]
+fn a_pane_that_is_hung_up_on_as_it_joins_logs_in_again() {
+    let f = Fixture::new(servers!());
+    let relay = Arc::new(Relay::to(BASTION));
+    let host = password_host(&f, &relay);
+    let mut a = f.logged_in(host);
+    let (tx, rx) = channel();
+    let cuts = CutsTheShell {
+        relay,
+        cuts: AtomicU32::new(1),
+        tx: Mutex::new(tx),
+    };
+    let mut b = f.pane_to(host, Arc::new(cuts), rx);
+    // The other one lost its connection too.
+    b.asks(2);
+    a.asks(2);
+    b.answer(&f, text(&f.password("demo")));
+    for pane in [&mut a, &mut b] {
+        assert!(pane.is_up().shared);
+        pane.says("here");
+    }
+    assert_eq!((a.asked, b.asked), (2, 1));
+}
+
+/// Persistent sessions share a connection too, and each comes back to its own
+/// after a cut.
+#[test]
+fn persistent_panes_that_share_a_connection_come_back_to_their_sessions() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let relay = Relay::to(BASTION);
+    let host = persistent_password_host(&f, relay.port);
+    let mut a = f.logged_in(host);
+    let mut b = f.pane(host);
+    b.is_up();
+    for (pane, mine) in [(&a, "one"), (&b, "two")] {
+        assert_eq!(pane.persistent, Some(Persistence::New));
+        pane.term.text(&format!("mine={mine}\n"));
+        assert_eq!(echoed(&pane.term, "set", "$mine"), mine);
+    }
+    relay.cut();
+    for pane in [&mut a, &mut b] {
+        pane.until(|p| p.up.is_none());
+        pane.asks(2);
+    }
+    a.answer(&f, text(&f.password("demo")));
+    for (pane, mine) in [(&mut a, "one"), (&mut b, "two")] {
+        assert!(pane.is_up().shared);
+        assert_eq!(pane.persistent, Some(Persistence::Resumed));
+        assert_eq!(echoed(&pane.term, "kept", "$mine"), mine);
+    }
+    for pane in [&a, &b] {
+        assert!(block_on(pane.term.end_persistent_ssh()));
+    }
+}
+
+/// Where the server lets one session in, looking for tmux is what it turns
+/// down: the pane logs in by itself, and has its tmux.
+#[test]
+fn a_persistent_pane_that_is_not_let_in_is_persistent_over_another_connection() {
+    let f = Fixture::new(servers!());
+    let host = persistent_password_host(&f, ONE_SESSION);
+    let a = f.logged_in(host);
+    let b = f.logged_in(host);
+    for pane in [&a, &b] {
+        assert_eq!(pane.persistent, Some(Persistence::New));
+        assert_eq!(pane.asked, 1);
+        pane.says("here");
+        pane.term.close();
+    }
+}
+
+fn persistent_password_host(f: &Fixture, port: u16) -> ItemId {
+    f.host(
+        "persistent",
+        "127.0.0.1",
+        port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            persistent_session: Some(true),
+            ..Settings::default()
+        },
+    )
 }
 
 /// A program that reads nothing of a lot that is pasted holds back its own
@@ -2331,7 +2430,7 @@ fn sftp_goes_over_the_terminal_connection() {
             _ => {}
         }
     };
-    assert_eq!(stages, [openward_app::events::Stage::OpeningSftp]);
+    assert!(!stages.contains(&Stage::Authenticating), "{stages:?}");
     assert_eq!(connected.fingerprint, terminal.fingerprint);
     let home = block_on(sftp.site().home()).unwrap();
     assert_eq!(home, "/home/demo");
@@ -3679,7 +3778,7 @@ fn through_a_proxy_that_asks_for_a_password() {
             ..Settings::default()
         },
     );
-    let (_term, rx) = f.connect(host, |p| match p {
+    let (term, rx) = f.connect(host, |p| match p {
         Prompt::ProxyLogin { retry: false, .. } => text("mal"),
         Prompt::ProxyLogin { retry: true, .. } => text("secreto"),
         _ => Answer::Cancel,
@@ -3702,6 +3801,8 @@ fn through_a_proxy_that_asks_for_a_password() {
         ]
     );
     // Cancelling gives up.
+    drop(term);
+    until_gone(&rx);
     let (_term, rx) = f.connect(host, |_| Answer::Cancel);
     assert_eq!(outcome(&rx).0.unwrap_err(), Some(Failure::Cancelled));
 }
@@ -3772,7 +3873,7 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
             ..Settings::default()
         },
     );
-    let (_term, rx) = f.connect(with_key, |p| panic!("asked: {p:?}"));
+    let (term, rx) = f.connect(with_key, |p| panic!("asked: {p:?}"));
     let mut touched = false;
     let logged_in = loop {
         match rx
@@ -3790,6 +3891,8 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
     };
 
     // Another key plugged in: not this one.
+    drop(term);
+    until_gone(&rx);
     f.app.set_security_keys(Arc::new(SoftKeys::new()));
     let (_term, rx) = f.connect(with_key, |p| match p {
         Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => text("not-this-one"),

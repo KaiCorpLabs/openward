@@ -1388,6 +1388,8 @@ async fn mosh_session(
     let mut connected = visit.connected();
     connected.mosh = true;
     connected.agent_forward = false;
+    // The connection goes, and the next session logs in.
+    connected.shared = false;
     ctx.progress.connected(target_hop.keepalive);
     sink.send(Event::Connected(connected));
     // The connection stays while the first packets may still not come:
@@ -1471,6 +1473,7 @@ async fn shell(
             return Err(NoRoom);
         }
         let state = match (checked, mode) {
+            (Probe::Gone, _) if visit.was_hung_up() => return Err(NoRoom),
             (Probe::Gone, _) => return lost(),
             (Probe::Told(Persistence::Resumed), _) => Persistence::Resumed,
             // It ended on the server: so does the tab.
@@ -1541,7 +1544,11 @@ async fn shell(
         Err(e) => {
             // Cut in between: the next try may well get there.
             if live.is_gone().await {
-                return lost();
+                return if visit.was_hung_up() {
+                    Err(NoRoom)
+                } else {
+                    lost()
+                };
             }
             let failure = Failure::Other(format!("opening the shell: {e:#}"));
             return Ok((None, Some(failure), false));

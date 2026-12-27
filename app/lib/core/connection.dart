@@ -129,6 +129,9 @@ abstract class ConnectionController extends ChangeNotifier {
   /// included: what is answered in one does for them all.
   int together = 1;
 
+  /// Gives the keyboard to the question over its pane, while there is one.
+  VoidCallback? focusPrompt;
+
   StreamSubscription<SessionEvent>? _events;
   bool _disposed = false;
 

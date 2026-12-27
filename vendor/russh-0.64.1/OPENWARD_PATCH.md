@@ -28,14 +28,15 @@ OpenWard changes these upstream source files:
     is added to what the writers have left instead of put in its place. They take
     their part as they queue the data, so the value the session knows is larger:
     they went over the window, and with data pending on one channel russh sends
-    nothing on any. What is pending is also dropped when the server closes the
+    nothing on any. The first window is set where the adjustments are, in the
+    order they come. What is pending is also dropped when the server closes the
     channel.
   - `src/client/mod.rs` (`take_in`, `caught_up`), `src/session.rs` (`use_window`),
     `src/channels/channel_ref.rs` (`is_behind`): the window of a channel whose
     reader falls behind is not opened again until it catches up. Upstream opens it
     as the data comes, so the only brake was the session's loop waiting for that
     reader, with everything else on the connection. OpenWard gives channels room
-    for a whole window (`channel_buffer_size`).
+    for a whole window, whatever the size of its packets (`channel_buffer_size`).
 
 D6 does not introduce the password Method drop/Debug protections: those already
 exist upstream. Keeping strings zeroizing at this boundary does not promise to
