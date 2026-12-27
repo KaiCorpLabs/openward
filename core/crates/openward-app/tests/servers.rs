@@ -3807,9 +3807,39 @@ fn through_a_proxy_that_asks_for_a_password() {
     assert_eq!(outcome(&rx).0.unwrap_err(), Some(Failure::Cancelled));
 }
 
+/// No security key is plugged in.
+struct Unplugged;
+
+impl openward_fido::Authenticator for Unplugged {
+    fn ready(&self) -> Result<(), openward_fido::FidoError> {
+        Err(openward_fido::FidoError::NoKey)
+    }
+
+    fn assert(
+        &self,
+        _: &str,
+        _: &[u8],
+        _: &[u8],
+        _: Option<&str>,
+    ) -> Result<openward_fido::Assertion, openward_fido::FidoError> {
+        unreachable!("there is none to touch")
+    }
+
+    fn make(
+        &self,
+        _: openward_fido::Kind,
+        _: &str,
+        _: Option<&str>,
+        _: bool,
+    ) -> Result<openward_fido::Made, openward_fido::FidoError> {
+        unreachable!("there is none to touch")
+    }
+}
+
 /// A security key's sk-ssh-ed25519 key on the server: it logs in, asking
 /// for the touch; with another key plugged in, the failure says it was not
-/// this one. (A key in software, which signs as a real one does.)
+/// this one. With none, the next key of the host logs in, and nobody was
+/// asked anything. (A key in software, which signs as a real one does.)
 #[test]
 fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
     use openward_fido::soft::SoftKeys;
@@ -3900,6 +3930,25 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
     });
     let other = outcome(&rx).0;
 
+    f.app.set_security_keys(Arc::new(Unplugged));
+    let mut either = vec![path.display().to_string()];
+    either.extend(f.key("id_ed25519").unwrap());
+    let with_either = f.host(
+        "with-either-key",
+        "127.0.0.1",
+        BASTION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(either),
+            identities_only: Some(true),
+            agent: Some(openward_app::vault::proto::Agent::Off),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    let mut unplugged = f.pane(with_either);
+    unplugged.until(|p| p.up.is_some() || p.closed.is_some());
+
     if let Some(bytes) = &original {
         let next = format!("{file}.restore");
         block_on(remote.write_all(&next, bytes, 0o600)).unwrap();
@@ -3908,6 +3957,7 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
     assert!(added.unwrap(), "the key went in");
     logged_in.unwrap();
     assert!(touched, "the touch was asked for");
+    assert!(!unplugged.is_up().shared);
     assert!(
         matches!(
             other,

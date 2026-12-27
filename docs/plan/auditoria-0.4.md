@@ -469,9 +469,9 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 **Qué deja hecho, conexión compartida** ([CX-108](auditoria-0.4-hallazgos.md#cx-108)):
 - **Los hosts que preguntan algo al entrar usan una sola conexión.** Se pregunta una vez, al abrir y al volver de un corte: la pregunta sale en todos los paneles que esperan, dice cuántos son, y lo que respondas en uno sirve para todos. Un panel nuevo, el SFTP y los túneles de ese host entran sin preguntar.
 - **Los que entran solos siguen igual:** una conexión por panel, y un corte en una no afecta a las demás.
-- **Cancelar en un panel solo cierra ese.** Los demás siguen esperando la respuesta, también si se cierra el panel que empezó. No confiar en la clave del host sí vale para todos.
+- **Cancelar en un panel solo cierra ese.** Los demás siguen esperando la respuesta, también si se cierra el panel que empezó. No confiar en la clave del host y seguir sin la frase de una clave SSH sí valen para todos, y la pregunta lo dice.
 - **Si el servidor no admite más sesiones en una conexión, se abre otra.** OpenSSH admite diez, y las siguientes comparten la segunda. Con un servidor que solo admite una, cada panel pregunta por su cuenta, como antes.
-- **Un panel atascado no para a los demás:** ni un programa que no lee lo que pegas, ni un túnel cuyo cliente deja de leer. Para eso hay dos arreglos en la copia de `russh`, apuntados en su [lista de cambios](../../vendor/russh-0.64.1/OPENWARD_PATCH.md).
+- **Un panel atascado no para a los demás:** ni un programa que no lee lo que pegas, ni un túnel cuyo cliente deja de leer. Para eso hay cambios en la copia de `russh`, apuntados en su [lista de cambios](../../vendor/russh-0.64.1/OPENWARD_PATCH.md).
 - **«Detalles de la conexión» dice si es compartida.**
 
 **Límites, conexión compartida:**
@@ -481,6 +481,9 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - Dos hosts distintos detrás del mismo bastión preguntan cada uno por el bastión, y también Telnet a través de uno.
 - Una sesión por Mosh no mantiene abierta la conexión.
 - Un servidor que rechaza una sesión tarda un segundo y medio más en decirlo, porque se vuelve a pedir por si acababa de cerrarse otra.
+- Hay servidores que, en vez de rechazar una sesión de más, cuelgan. El panel nuevo entra entonces por su cuenta, pero los que ya estaban se cortan y vuelven a preguntar. A la segunda vez se deja de compartir con ese host mientras la app siga abierta.
+- Una llave de seguridad enchufada que el sistema no deja usar (en Windows sin permisos de administrador, en Linux sin regla `udev`) cuenta como si el host preguntara.
+- Antes de usar una conexión abierta se comprueba que responde. Con un servidor que no contesta a esa comprobación, cada panel pregunta por su cuenta.
 
 **Sin probar, conexión compartida:** nada a mano. Faltan un segundo factor con aviso al teléfono, una llave de seguridad con varios paneles a la vez, un equipo de red que solo admita una sesión y un lector de pantalla.
 

@@ -94,6 +94,12 @@ pub enum FidoError {
 /// What talks to a security key. Its calls block while the key waits for
 /// a touch: run them off the async runtime.
 pub trait Authenticator: Send + Sync {
+    /// Whether there is one key to ask, before telling the person to touch
+    /// it. It does not disturb one that is waiting to be.
+    fn ready(&self) -> Result<(), FidoError> {
+        Ok(())
+    }
+
     /// Signs `data` with the credential `key_handle` of `application`.
     fn assert(
         &self,

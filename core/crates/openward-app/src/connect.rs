@@ -295,8 +295,10 @@ impl Ctx {
     /// server that hung up by the time of the answer (a login has a time
     /// limit) turned nothing down: it is one to try again.
     async fn ask_for(&self, s: &mut Session, hop: &Hop, prompt: Prompt) -> Result<Answer, Failure> {
+        // Without a passphrase it goes on, with the next key.
+        let goes_on = matches!(prompt, Prompt::Passphrase { .. });
         let answer = self.ask(prompt).await;
-        if s.is_closed() && !matches!(answer, Answer::Cancel) {
+        if s.is_closed() && (goes_on || !matches!(answer, Answer::Cancel)) {
             s.forget_attempts();
             return Err(Failure::lost(hop.label.clone()));
         }
@@ -1032,12 +1034,12 @@ async fn public_keys(
                 .map_err(|e| Failure::Other(e.to_string()))?
                 .info
                 .label;
-            ctx.sink.send(Event::Stage {
+            let touch = Event::Stage {
                 hop: at.0,
                 hops: at.1,
                 label,
                 stage: Stage::TouchId,
-            });
+            };
             let signer =
                 crate::enclave::signer(Arc::clone(&ctx.enclave), d, Arc::clone(&gate), epoch);
             let here = ctx.clone();
@@ -1046,6 +1048,7 @@ async fn public_keys(
                 if here.nobody_there() || !here.is_the_one() {
                     return Err(crate::enclave::Error::Cancelled.into());
                 }
+                here.sink.send(touch.clone());
                 signer(data)
             });
             let outcome =
@@ -1156,12 +1159,12 @@ async fn security_key(
             }
         }
         // The hop's place, with the key's file for a label.
-        ctx.sink.send(Event::Stage {
+        let touch = Event::Stage {
             hop: at.0,
             hops: at.1,
             label: path.display().to_string(),
             stage: Stage::TouchKey,
-        });
+        };
         let (auth, signing_key, given) = (
             Arc::clone(&ctx.security_keys),
             Arc::clone(&key),
@@ -1169,23 +1172,21 @@ async fn security_key(
         );
         let problem = Arc::new(Mutex::new(None));
         let said = Arc::clone(&problem);
-        let asked = ctx.login.is_some_and(|login| ctx.logins.has_asked(login));
         let here = ctx.clone();
-        // Called if the server knows the key.
+        // Called if the server knows the key. The person is told once there is
+        // one to touch, and by the login that goes on for all.
         let sign: SignFn = Arc::new(move |data: &[u8]| {
+            let failed = |e: openward_fido::FidoError| {
+                *lock(&said) = Some(e.clone());
+                anyhow::Error::new(e)
+            };
+            auth.ready().map_err(failed)?;
             if !here.is_the_one() {
                 anyhow::bail!("another login has it touched");
             }
-            openward_fido::sign(
-                &*auth,
-                &signing_key,
-                data,
-                given.as_deref().map(String::as_str),
-            )
-            .map_err(|e| {
-                *lock(&said) = Some(e.clone());
-                anyhow::Error::new(e)
-            })
+            here.sink.send(touch.clone());
+            let pin = given.as_deref().map(String::as_str);
+            openward_fido::sign(&*auth, &signing_key, data, pin).map_err(failed)
         });
         let signed = s
             .auth_signed(&hop.user, key.public_key().clone(), sign)
@@ -1194,17 +1195,7 @@ async fn security_key(
         match (signed, failed) {
             (Ok(outcome), _) => return Ok(Ok(outcome)),
             (Err(_), Some(openward_fido::FidoError::WrongPin)) => pin = None,
-            (Err(_), Some(e)) => {
-                use openward_fido::FidoError::{NoAccess, NoKey, TooManyKeys};
-                // It did not get to blink.
-                if matches!(e, NoKey | TooManyKeys | NoAccess)
-                    && !asked
-                    && let Some(login) = ctx.login
-                {
-                    ctx.logins.asked_nothing(login);
-                }
-                return Ok(Err(SecurityKeyProblem::of(&e)));
-            }
+            (Err(_), Some(e)) => return Ok(Err(SecurityKeyProblem::of(&e))),
             (Err(e), None) => return Err(network(hop)(e)),
         }
     }

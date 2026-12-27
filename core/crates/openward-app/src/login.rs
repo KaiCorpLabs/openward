@@ -230,18 +230,6 @@ impl Logins {
         true
     }
 
-    /// Whether login `id` has asked the person something.
-    pub fn has_asked(&self, id: u64) -> bool {
-        lock(&self.0).login(id).is_some_and(|l| l.asked)
-    }
-
-    /// What login `id` was about to ask came to nothing, and nobody noticed.
-    pub fn asked_nothing(&self, id: u64) {
-        if let Some(login) = lock(&self.0).login(id) {
-            login.asked = false;
-        }
-    }
-
     /// As [`Logins::asks`], when it may be that it asks: what it does next
     /// already tells the person, with a code sent to a telephone. It is not in
     /// the way of the others where the last one got in without asking (a saved
@@ -711,6 +699,12 @@ impl Visit {
     pub fn was_hung_up(&self) -> bool {
         self.round < ROUNDS && self.seat.is_hung_up()
     }
+
+    /// As [`Visit::was_hung_up`], asking the server if it may be: the
+    /// connection can take a moment to know.
+    pub async fn is_hung_up(&self) -> bool {
+        self.seat.had_company() && self.live().is_gone().await && self.was_hung_up()
+    }
 }
 
 impl Drop for Visit {
@@ -931,17 +925,6 @@ mod tests {
         h.logins.over(login, Got::default(), Err(lost.clone()));
         assert!(matches!(outcome(&mut one[0].1), Outcome::Failed(f) if f == lost));
         assert!(matches!(outcome(&mut later.1), Outcome::Again));
-    }
-
-    #[test]
-    fn a_key_that_is_not_there_asks_nothing() {
-        let h = Host::new();
-        let (login, _one) = h.login(1);
-        assert!(!h.logins.has_asked(login));
-        assert!(h.logins.asks(login));
-        assert!(h.logins.has_asked(login));
-        h.logins.asked_nothing(login);
-        assert!(!h.logins.is_shared(login));
     }
 
     #[test]

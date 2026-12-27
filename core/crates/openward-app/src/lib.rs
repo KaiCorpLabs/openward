@@ -1112,6 +1112,9 @@ fn default_security_keys() -> Arc<dyn openward_fido::Authenticator> {
 fn default_security_keys() -> Arc<dyn openward_fido::Authenticator> {
     struct Unreachable;
     impl openward_fido::Authenticator for Unreachable {
+        fn ready(&self) -> Result<(), openward_fido::FidoError> {
+            Err(openward_fido::FidoError::NoAccess)
+        }
         fn assert(
             &self,
             _: &str,
@@ -1342,12 +1345,13 @@ async fn mosh_session(
     let (port, key) = match started {
         Ok(Ok(out)) => match mosh::connect_line(&out.text()) {
             Some(found) => found,
+            None if visit.is_hung_up().await => return Err(NoRoom),
             None => {
                 let problem = mosh::server_problem(&out.text(), out.status);
                 return over_ssh(visit, problem).await;
             }
         },
-        Ok(Err(e)) if visit.was_refused(&e) => return Err(NoRoom),
+        Ok(Err(e)) if visit.was_refused(&e) || visit.is_hung_up().await => return Err(NoRoom),
         Ok(Err(e)) => return over_ssh(visit, MoshFallback::Other(format!("{e:#}"))).await,
         Err(_) => {
             let silent = no_answer(mosh::SERVER_START);

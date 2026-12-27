@@ -11,7 +11,7 @@ use openward_ssh::russh::{self, Channel, ChannelId, ChannelMsg, server};
 use tokio::sync::Notify;
 use tokio::time::timeout;
 
-/// More than fit in any queue that is counted in messages and not in bytes.
+/// More than the messages that fit in a channel's queue.
 const MANY: usize = 40_000;
 
 /// Runs `many`, that many packets of a byte each, and anything else, which
@@ -49,8 +49,8 @@ impl server::Handler for Server {
         let (handle, sent) = (session.handle(), Arc::clone(&self.sent));
         tokio::spawn(async move {
             if many {
-                for _ in 0..MANY {
-                    handle.data(channel, "x").await.unwrap();
+                for i in 0..MANY {
+                    handle.data(channel, vec![i as u8]).await.unwrap();
                 }
                 sent.notify_one();
             } else {
@@ -109,14 +109,14 @@ async fn a_session_that_reads_nothing_does_not_stop_the_rest() {
         .unwrap();
     assert_eq!(other.text(), "here");
 
-    // And none of it was lost.
-    let mut read = 0;
-    while read < MANY {
+    // And it gets all of it, in order.
+    let mut read = Vec::new();
+    while read.len() < MANY {
         match timeout(limit, stuck.wait()).await.expect("the rest of it") {
-            Some(ChannelMsg::Data { data }) => read += data.len(),
+            Some(ChannelMsg::Data { data }) => read.extend_from_slice(&data),
             Some(ChannelMsg::Success) => {}
             other => panic!("{other:?}"),
         }
     }
-    assert_eq!(read, MANY);
+    assert!(read.iter().enumerate().all(|(i, byte)| *byte == i as u8));
 }

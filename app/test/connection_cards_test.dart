@@ -258,6 +258,13 @@ void main() {
     await tester.pump();
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.focusNode!.hasFocus, isFalse);
+    // It has it once the drawer is gone.
+    scaffold.currentState!.closeDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
+    expect(field.focusNode!.hasFocus, isTrue);
     await end(tester);
   });
 

@@ -36,7 +36,11 @@ OpenWard changes these upstream source files:
     reader falls behind is not opened again until it catches up. Upstream opens it
     as the data comes, so the only brake was the session's loop waiting for that
     reader, with everything else on the connection. OpenWard gives channels room
-    for a whole window, whatever the size of its packets (`channel_buffer_size`).
+    for a whole window (`channel_buffer_size`).
+  - `src/channels/channel_ref.rs` (`send_data`, `flush`): what comes in small
+    packets for a reader that is behind is queued together. The window counts
+    bytes and the queue messages, so a program that writes a byte at a time
+    filled the second long before the first.
 
 D6 does not introduce the password Method drop/Debug protections: those already
 exist upstream. Keeping strings zeroizing at this boundary does not promise to

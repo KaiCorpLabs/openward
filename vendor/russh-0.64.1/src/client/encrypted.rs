@@ -603,7 +603,7 @@ impl Session {
                 }
 
                 if let Some(chan) = self.channels.get(&channel_num) {
-                    let _ = chan.send(ChannelMsg::Data { data: data.clone() }).await;
+                    chan.send_data(None, data.clone()).await;
                 }
 
                 client.data(channel_num, &data, self).await
@@ -625,12 +625,7 @@ impl Session {
                 }
 
                 if let Some(chan) = self.channels.get(&channel_num) {
-                    let _ = chan
-                        .send(ChannelMsg::ExtendedData {
-                            ext: extended_code,
-                            data: data.clone(),
-                        })
-                        .await;
+                    chan.send_data(Some(extended_code), data.clone()).await;
                 }
 
                 client

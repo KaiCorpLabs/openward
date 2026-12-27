@@ -1627,7 +1627,8 @@ impl Session {
                 Some(reader) if reader.is_behind() && !reader.is_closed() => {
                     self.behind.push(channel);
                 }
-                Some(_) => {
+                Some(reader) => {
+                    reader.flush();
                     if let Some(enc) = self.common.encrypted.as_mut() {
                         enc.adjust_window_size(channel, &[], target)?;
                     }

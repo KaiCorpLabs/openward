@@ -101,18 +101,14 @@ void main() {
     expect(said(tester), [
       es.announcePromptTogether(sessions.first.displayTitle, 2),
     ]);
-    await each(
-      event(
-        SessionEventKind.stage,
-        stage: const StageView(
-          hop: 0,
-          hops: 1,
-          label: 'llave',
-          stage: StageKind.touchKey,
-        ),
-      ),
-    );
-    expect(said(tester), [es.stageTouchKey('llave')]);
+    // At once, one for each hop.
+    for (final (hop, label) in ['llave', 'otra'].indexed) {
+      for (final stage in [StageKind.connecting, StageKind.touchKey]) {
+        final view = StageView(hop: hop, hops: 2, label: label, stage: stage);
+        await each(event(SessionEventKind.stage, stage: view));
+      }
+    }
+    expect(said(tester), [es.stageTouchKey('llave'), es.stageTouchKey('otra')]);
     await endPhone(tester);
   });
 

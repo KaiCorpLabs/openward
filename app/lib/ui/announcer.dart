@@ -43,7 +43,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
 
   /// When each host's login last asked for something: with several sessions
   /// waiting for it, they all show it, and it is one thing to answer.
-  final Map<(Object, StageKind?), DateTime> _asked = {};
+  final Map<(Object, StageView?), DateTime> _asked = {};
   final Map<String, TunnelStateKind> _tunnels = {};
   late final TunnelBoard _board = ref.read(tunnelBoardProvider);
 
@@ -115,7 +115,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
       if (stage != null &&
           takesTouch(stage) &&
           stage.stage != before?.stage &&
-          _isNews(c, stage.stage)) {
+          _isNews(c, stage)) {
         _say(stageText(l, stage));
       }
       _sessions[c] = (c.phase, c.prompts.length, stage);
@@ -124,7 +124,7 @@ class _AnnouncerState extends ConsumerState<Announcer> {
 
   /// Whether what `c` asks for (an answer, or the `touch` of a key) has not
   /// been told of another session that waits for the same login.
-  bool _isNews(TerminalController c, [StageKind? touch]) {
+  bool _isNews(TerminalController c, [StageView? touch]) {
     final what = (c.hostId ?? c.target?.label ?? c, touch);
     final now = DateTime.now();
     final last = _asked[what];

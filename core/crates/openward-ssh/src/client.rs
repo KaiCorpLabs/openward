@@ -659,11 +659,10 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         // reopened by halves, caps a download at ~1 MiB per round trip
         // (about 20 MiB/s at 50 ms); SFTP needs far more in flight.
         window_size: 16 << 20,
-        // As many messages, each with a byte at least: the window is full
-        // before the queue is, so that what one channel has not read yet does
-        // not hold up the others, nor the answer to whether the server is
-        // there. It takes no memory until they come.
-        channel_buffer_size: 16 << 20,
+        // Room for all of it: what one channel has not read yet does not hold
+        // up the others, nor the answer to whether the server is there. Small
+        // packets for one that is behind are put together.
+        channel_buffer_size: 32 << 10,
         ..Default::default()
     };
     if opts.host_certificates {

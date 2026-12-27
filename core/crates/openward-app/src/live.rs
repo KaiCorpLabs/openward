@@ -106,6 +106,11 @@ impl Seat {
         (open, room.seats.len().saturating_sub(open + 1))
     }
 
+    /// Whether there has been another at the same time.
+    pub fn had_company(&self) -> bool {
+        lock(&self.live.room).crowded
+    }
+
     /// Whether the server closed the connection as this one opened, or right
     /// after, and there were others: it may be for that.
     pub fn is_hung_up(&self) -> bool {

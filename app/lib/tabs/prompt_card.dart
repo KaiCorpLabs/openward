@@ -58,19 +58,26 @@ class _PromptCardState extends State<PromptCard> {
   }
 
   /// Takes the keyboard after this frame, if a terminal has it, or another of
-  /// these cards, or nothing: what is typed goes to the one in sight.
+  /// these cards, or nothing: what is typed goes to the one in sight. What is
+  /// open over it (a drawer, a dialog) keeps it until it closes.
   void _takeKeyboard() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _card.hasFocus) return;
-      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
-      final at = FocusManager.instance.primaryFocus;
-      final free =
-          at == null ||
-          // Not that of a drawer, which has it with nothing focused in it.
-          (at is FocusScopeNode && _card.ancestors.contains(at)) ||
-          at.context?.findAncestorWidgetOfExactType<PaneContent>() != null;
-      if (free) _focus();
-    });
+    FocusManager.instance.removeListener(_takeKeyboard);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !(widget.active ?? false) || _card.hasFocus) return;
+        final at = FocusManager.instance.primaryFocus;
+        final scope = at is FocusScopeNode ? at : at?.enclosingScope;
+        final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
+        final inPane =
+            at?.context?.findAncestorWidgetOfExactType<PaneContent>() != null;
+        final outside = scope != null && !_card.ancestors.contains(scope);
+        if (covered || (outside && !inPane)) {
+          FocusManager.instance.addListener(_takeKeyboard);
+        } else if (inPane || at == null || at is FocusScopeNode) {
+          _focus();
+        }
+      })
+      ..ensureVisualUpdate();
   }
 
   int get _fieldCount => switch (_p.kind) {
@@ -85,6 +92,7 @@ class _PromptCardState extends State<PromptCard> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_takeKeyboard);
     // Dart cannot wipe strings; at least the fields let go of them now.
     for (final f in _fields) {
       f.clear();
