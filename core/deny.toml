@@ -90,6 +90,9 @@ skip = [
     "io-lifetimes@^2", "windows-sys@^0.59", "windows-sys@^0.60",
     # The windows crates, chrono and backtrace; jni is on the new one.
     "windows-link@^0.2",
+    # zbus, on the new ones. It comes with secret-service, only for Linux:
+    # no build has both.
+    "windows-link@^0.100", "windows-sys@^0.61",
     # alacritty_terminal, only for the spikes.
     "base64@^0.22",
     # ctap-hid-fido2 (pad).
