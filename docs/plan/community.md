@@ -284,7 +284,7 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
   - se eligen los hosts (filtro por nombre, dirección, grupo o etiqueta; hasta 16) y lo que el snippet pregunta;
   - se abre una pestaña nueva con un panel por host en rejilla, y el snippet se escribe en cada uno en cuanto su shell está listo, con los valores de ese host;
   - el resultado de cada host queda en su panel.
-- **Reutilizar la conexión:** los hosts que ya están conectados (en otra pestaña, por SFTP o por un túnel) abren un shell nuevo por esa conexión, sin volver a iniciar sesión (`App::connect_reusing`). Una reconexión abre la suya.
+- **Reutilizar la conexión:** los hosts que ya están conectados (en otra pestaña, por SFTP o por un túnel) abren un shell nuevo por esa conexión, sin volver a iniciar sesión (`App::connect_reusing`). Al reconectar, cada panel abre la suya, salvo en los hosts que preguntan algo al entrar, que comparten una ([Q4](auditoria-0.4.md#q4--conexión-terminal-y-registros-43-jornadas)).
 - **«Snippet al conectar»**, heredable, en «Avanzado» del editor y para los tres protocolos:
   - se escribe en cada shell nuevo en cuanto está listo, al conectar y al reconectar;
   - no se escribe al volver a una sesión persistente tal como estaba;

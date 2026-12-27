@@ -429,7 +429,7 @@ Todos los hallazgos del hito: SG-113, SG-114, DT-105, DT-107, DT-108, DT-109, DT
 
 Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar registro.
 - **Volver solo:** la reconexión sigue mientras no haya red y se entera de cuándo vuelve, con una señal del sistema al despertar o al cambiar de red ([CX-103](auditoria-0.4-hallazgos.md#cx-103)); los túneles recuerdan que deben estar abiertos y se suman a la reconexión del host ([CX-104](auditoria-0.4-hallazgos.md#cx-104)); un corte entre la autenticación y el shell se reintenta ([CX-107](auditoria-0.4-hallazgos.md#cx-107)); y cerrar una pestaña persistente sin conexión no deja la sesión tmux huérfana ([CX-102](auditoria-0.4-hallazgos.md#cx-102)).
-- **Una conexión por host o una por panel:** hoy cada panel abre la suya, con N preguntas a la vez tras un corte ([CX-108](auditoria-0.4-hallazgos.md#cx-108)). Se compartirá solo en los hosts que preguntan algo al entrar; está en [decisiones](#decisiones-que-hacen-falta).
+- **Una conexión por host o una por panel:** cada panel abría la suya, con N preguntas a la vez tras un corte ([CX-108](auditoria-0.4-hallazgos.md#cx-108)). Se comparte solo en los hosts que preguntan algo al entrar; está en [decisiones](#decisiones-que-hacen-falta).
 - **Autenticación:** los certificados que ofrece el agente ([CX-105](auditoria-0.4-hallazgos.md#cx-105)), las claves cifradas en PEM antiguo, PKCS#8 y PPK ([CX-112](auditoria-0.4-hallazgos.md#cx-112)) y el PIN de las claves FIDO `verify-required` ([CX-106](auditoria-0.4-hallazgos.md#cx-106)).
 - **Red:** Mosh usa la dirección que usó SSH ([CX-109](auditoria-0.4-hallazgos.md#cx-109)); un plazo por dirección, para que una IPv6 sin salida no impida probar IPv4 ([CX-114](auditoria-0.4-hallazgos.md#cx-114)); y cancelar la apertura de un túnel cancela su conexión ([CX-110](auditoria-0.4-hallazgos.md#cx-110)).
 - **Túneles y órdenes:** cerrar un túnel remoto corta lo que pasa por él ([CX-113](auditoria-0.4-hallazgos.md#cx-113)), y «Ejecutar en hosts» no escribe el comando en el inicio de sesión de un host Telnet ([CX-111](auditoria-0.4-hallazgos.md#cx-111)).
@@ -465,6 +465,24 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - Una sesión de tmux apuntada no se cierra si solo conectas por Mosh, o si has cambiado la dirección o el usuario del host. Una versión anterior de la app no entiende esa nota y la descarta.
 
 **Sin probar, volver solo:** nada a mano. Faltan un corte real de varios minutos, despertar el portátil en otra red, un segundo factor con aviso al teléfono, un agente bloqueado y un lector de pantalla. La CI corta la conexión contra los servidores de prueba, pero el corte de tres minutos de la puerta solo está en la cuenta de los intentos, no en tiempo real.
+
+**Qué deja hecho, conexión compartida** ([CX-108](auditoria-0.4-hallazgos.md#cx-108)):
+- **Los hosts que preguntan algo al entrar usan una sola conexión.** Se pregunta una vez, al abrir y al volver de un corte: la pregunta sale en todos los paneles que esperan, dice cuántos son, y lo que respondas en uno sirve para todos. Un panel nuevo, el SFTP y los túneles de ese host entran sin preguntar.
+- **Los que entran solos siguen igual:** una conexión por panel, y un corte en una no afecta a las demás.
+- **Cancelar en un panel solo cierra ese.** Los demás siguen esperando la respuesta, también si se cierra el panel que empezó. No confiar en la clave del host sí vale para todos.
+- **Si el servidor no admite más sesiones en una conexión, se abre otra.** OpenSSH admite diez, y las siguientes comparten la segunda. Con un servidor que solo admite una, cada panel pregunta por su cuenta, como antes.
+- **Un panel atascado no para a los demás:** ni un programa que no lee lo que pegas, ni un túnel cuyo cliente deja de leer. Para eso hay dos arreglos en la copia de `russh`, apuntados en su [lista de cambios](../../vendor/russh-0.64.1/OPENWARD_PATCH.md).
+- **«Detalles de la conexión» dice si es compartida.**
+
+**Límites, conexión compartida:**
+- Un corte afecta a todos los paneles que comparten la conexión, y para volver a identificarse desde cero hay que cerrar todas las sesiones de ese host.
+- Que un host pregunta no se sabe hasta que lo hace. Se recuerda mientras la app está abierta.
+- Un agente SSH con su propia ventana de confirmación, o un aviso al teléfono sin pregunta en la terminal, no se detecta: esos hosts siguen con una conexión por panel.
+- Dos hosts distintos detrás del mismo bastión preguntan cada uno por el bastión, y también Telnet a través de uno.
+- Una sesión por Mosh no mantiene abierta la conexión.
+- Un servidor que rechaza una sesión tarda un segundo y medio más en decirlo, porque se vuelve a pedir por si acababa de cerrarse otra.
+
+**Sin probar, conexión compartida:** nada a mano. Faltan un segundo factor con aviso al teléfono, una llave de seguridad con varios paneles a la vez, un equipo de red que solo admita una sesión y un lector de pantalla.
 
 Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX-108, CX-109, CX-110, CX-111, CX-112, CX-113, CX-114, CX-115, CX-116, CX-117, CX-118, CX-119, CX-121, CX-122, CX-123, CX-124, CX-125, CX-126, CX-127, CX-128, CX-129, CX-130, CX-131, SG-112, SG-115, SG-116, TM-103, TM-104, TM-105, TM-106, TM-107, TM-108, TM-113, TM-114, TM-116, TM-117, TM-118, TM-119, TM-120, TM-121, TM-122, TM-123, RG-101, RG-102, RG-103, RG-105, RG-106, RG-107, RG-108, RG-109, RG-110, RG-118, RG-122, RG-123, UI-125, UI-141, UI-161, UI-164, DS-117, DS-137, DS-148, DS-149, DS-150, DS-153, PR-108, PR-112.
 
