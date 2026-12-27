@@ -24,6 +24,11 @@ pub enum SessionEventKind {
     Route,
     Stage,
     Prompt,
+    /// A question waits for no answer any more (`prompt_gone`): another
+    /// session of the host that waits for the same login gave it.
+    PromptGone,
+    /// How many sessions wait for the login that goes on (`together`).
+    Together,
     Connected,
     /// The connection was lost and is tried again (`reconnecting`).
     Reconnecting,
@@ -72,6 +77,11 @@ pub struct SessionEvent {
     pub route: Vec<String>,
     pub stage: Option<StageView>,
     pub prompt: Option<PromptView>,
+    /// The id of the question, with `PromptGone`.
+    pub prompt_gone: Option<u64>,
+    /// How many sessions of the host wait for the same login, this one
+    /// included: what is answered in one does for them all.
+    pub together: Option<u32>,
     pub connected: Option<ConnectedView>,
     pub reconnecting: Option<ReconnectingView>,
     pub health: Option<HealthView>,
@@ -268,6 +278,10 @@ pub struct ConnectedView {
     pub ca: String,
     pub hops: u32,
     pub connect_ms: f64,
+    /// The sessions of the host go over this one connection, for its login
+    /// asks the person something.
+    #[frb(default = "false")]
+    pub shared: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -639,6 +653,8 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
         route: Vec::new(),
         stage: None,
         prompt: None,
+        prompt_gone: None,
+        together: None,
         connected: None,
         reconnecting: None,
         health: None,
@@ -700,6 +716,14 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
             v.kind = SessionEventKind::Prompt;
             v.prompt = Some(prompt_view(id, prompt));
         }
+        Event::PromptGone { id } => {
+            v.kind = SessionEventKind::PromptGone;
+            v.prompt_gone = Some(id);
+        }
+        Event::Together { waiting } => {
+            v.kind = SessionEventKind::Together;
+            v.together = Some(waiting.try_into().unwrap_or(u32::MAX));
+        }
         Event::Connected(Connected {
             user,
             protocol,
@@ -715,6 +739,7 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
             trust,
             hops,
             connect_ms,
+            shared,
         }) => {
             v.kind = SessionEventKind::Connected;
             let (trust, ca) = match trust {
@@ -738,6 +763,7 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
                 ca,
                 hops: hops as u32,
                 connect_ms,
+                shared,
             });
         }
         Event::Health(h) => {
@@ -1439,10 +1465,12 @@ mod tests {
                 trust: Trust::Known,
                 hops: 1,
                 connect_ms: 0.0,
+                shared: agent_forward,
             });
             let view = event_view(event).connected.unwrap();
             assert_eq!(view.user.as_deref(), user);
             assert_eq!(view.agent_forward, agent_forward);
+            assert_eq!(view.shared, agent_forward);
         }
     }
 }

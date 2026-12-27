@@ -111,13 +111,15 @@ impl Reconnect {
     /// The plan of the next attempt and the access it is made with, when it
     /// is time for it; the failure to close with if there is to be none.
     /// `plan` reads the vault again: the host may have been edited.
-    /// `wanted` is false once nobody waits for the connection.
+    /// `wanted` is false once nobody waits for the connection. It is time,
+    /// too, when `made` says that there is one to go over.
     pub async fn next(
         &mut self,
         ctx: &Ctx,
         ended: Ended,
         wanted: impl Fn() -> bool,
         plan: impl Fn(&Vault) -> Result<Plan, Failure>,
+        made: impl Future<Output = ()>,
     ) -> Result<(Plan, u64), Option<Failure>> {
         let got = ctx.progress.take();
         // One that came up and went at once is a try like any other.
@@ -155,6 +157,7 @@ impl Reconnect {
                         self.tries.network_changed();
                     }
                     () = hurried => self.tries.hurried(),
+                    () = made => {}
                 }
             }
             // The vault was locked under the attempt: its questions were

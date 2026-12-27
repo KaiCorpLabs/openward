@@ -26,10 +26,11 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
-use crate::alive::{self, Timing};
-use crate::connect::{self, Ctx, lock};
+use crate::alive::Timing;
+use crate::connect::{self, Ctx, For, lock};
 use crate::events::{Connected, Event, Failure, Stage};
 use crate::live::Live;
+use crate::login::{NoRoom, Visit};
 use crate::plan::{Plan, ReuseProfile};
 use crate::reconnect::{Ended, Reconnect};
 use openward_vault::Vault;
@@ -102,12 +103,25 @@ impl Links {
             .filter(|(theirs, _)| *theirs == profile)
             .filter_map(|(_, link)| link.upgrade())
             .find(|link| link.is_of(server));
-        known.unwrap_or_else(|| {
-            let link = Link::new(link.label());
-            link.is_of(server);
-            links.push((profile, Arc::downgrade(&link)));
-            link
-        })
+        known.unwrap_or_else(|| Self::one_more(&mut links, profile, link.label(), server))
+    }
+
+    /// A link of its own for `server`, next to `link`: another browser is on
+    /// that one, over a connection that is still up.
+    fn beside(&self, profile: ReuseProfile, link: &Arc<Link>, server: &str) -> Arc<Link> {
+        Self::one_more(&mut lock(&self.0), profile, link.label(), server)
+    }
+
+    fn one_more(
+        links: &mut Vec<(ReuseProfile, Weak<Link>)>,
+        profile: ReuseProfile,
+        label: &str,
+        server: &str,
+    ) -> Arc<Link> {
+        let link = Link::new(label);
+        link.is_of(server);
+        links.push((profile, Arc::downgrade(&link)));
+        link
     }
 }
 
@@ -375,7 +389,9 @@ pub(crate) fn start(
     ctx.hurry = Arc::clone(&sftp.hurry);
     let task = sftp.runtime.spawn(async move {
         let mut reconnect = Reconnect::new(false);
+        let mut made = ctx.live.watch();
         loop {
+            made.mark_unchanged();
             let (failure, connected) = session(&plan, &ctx, &mut place).await;
             let profile = plan.reuse_profile();
             let ended = Ended {
@@ -384,7 +400,9 @@ pub(crate) fn start(
                 epoch,
             };
             let wanted = || place.sftp.strong_count() > 0;
-            match reconnect.next(&ctx, ended, wanted, &plan_of).await {
+            // A terminal of the host got there: it goes over that one.
+            let up = ctx.comes_up(&mut made, &plan, For::Session);
+            match reconnect.next(&ctx, ended, wanted, &plan_of, up).await {
                 Ok(next) => {
                     (plan, epoch) = next;
                     // The host may have been edited.
@@ -415,59 +433,41 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     sink.send(Event::Route {
         hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
     });
-    let live = match ctx.reusable(plan) {
-        Some(live) => live,
-        None => match connect::run(plan, ctx).await {
-            Ok(sessions) => {
-                let live = Live::new(plan, sessions, ctx.runtime.clone());
-                ctx.live.add(&live);
-                ctx.learn_systems(plan, &live);
-                ctx.autostart(plan, &live).await;
-                live
-            }
-            Err(failure) => return (Some(failure), false),
-        },
-    };
     let last = plan.hops.len() - 1;
     let label = plan.hops[last].label.clone();
-    ctx.stage(plan, last, Stage::OpeningSftp);
-    let stream = match live.target().sftp().await {
-        Ok(stream) => stream,
-        Err(e) if e.is::<NoSftp>() => {
-            // Cut as it was asked, it says nothing of its SFTP. One that
-            // does not answer to being asked has said that it has none.
-            let failure = if live.answers().await == Some(false) {
-                Failure::lost(label)
-            } else {
-                Failure::NoSftp { label }
-            };
-            return (Some(failure), false);
+    let mut round = 0;
+    let (visit, remote) = loop {
+        round += 1;
+        let (live, new) = match connect::over(plan, ctx, For::Session).await {
+            Ok(made) => made,
+            Err(failure) => return (Some(failure), false),
+        };
+        if new {
+            ctx.learn_systems(plan, &live);
+            ctx.autostart(plan, &live).await;
         }
-        Err(e) => {
-            let failure = Failure::network(label, &e);
-            return (Some(failure), false);
-        }
-    };
-    let remote = match Remote::open(stream).await {
-        Ok(remote) => remote,
-        Err(e) => {
-            // Cut in between: the next try may well get there.
-            let failure = if live.is_gone().await {
-                Failure::lost(label)
-            } else {
-                Failure::Other(format!("starting SFTP: {e}"))
-            };
-            return (Some(failure), false);
+        let visit = Visit::new(plan, ctx, (live, new), round);
+        ctx.stage(plan, last, Stage::OpeningSftp);
+        match open(&visit, &label).await {
+            Ok(Ok(remote)) => break (visit, remote),
+            Ok(Err(failure)) => return (Some(failure), false),
+            Err(NoRoom) => {}
         }
     };
+    let live = visit.live();
     let keep: Arc<dyn Any + Send + Sync> = live.clone();
     let server = who_and_where(&live.connected);
-    place.move_to((place.links).of_server(plan.reuse_profile(), &place.link, &server));
+    let profile = plan.reuse_profile();
+    place.move_to((place.links).of_server(profile.clone(), &place.link, &server));
+    let other = (place.link.kept::<Live>()).filter(|other| !Arc::ptr_eq(other, live));
+    if other.is_some_and(|other| !other.is_closed()) {
+        place.move_to(place.links.beside(profile, &place.link, &server));
+    }
     let link = &place.link;
-    link.set_kept(remote, Arc::clone(&keep), another(&live));
+    link.set_kept(remote, Arc::clone(&keep), another(live));
     ctx.transfers.link_is_back(link);
     ctx.progress.connected(plan.hops[last].keepalive);
-    sink.send(Event::Connected(live.connected.clone()));
+    sink.send(Event::Connected(visit.connected()));
     // Closed under it (by the terminal's watcher, say), or not answering.
     let closed = async {
         while !live.is_closed() {
@@ -476,15 +476,7 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     };
     let watching = async {
         match Timing::from_keepalive(plan.hops[last].keepalive) {
-            Some(t) => {
-                alive::watch(
-                    || live.target().ping(),
-                    None,
-                    t,
-                    |h| sink.send(Event::Health(h)),
-                )
-                .await
-            }
+            Some(t) => live.watch(None, t, |h| sink.send(Event::Health(h))).await,
             None => std::future::pending().await,
         }
     };
@@ -497,6 +489,31 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     };
     link.unset(&keep);
     (Some(failure), true)
+}
+
+/// Starts SFTP over the connection of `visit`.
+async fn open(visit: &Visit, label: &str) -> Result<Result<Arc<Remote>, Failure>, NoRoom> {
+    let (live, label) = (visit.live(), label.to_owned());
+    let stream = match live.target().sftp().await {
+        Ok(stream) => stream,
+        Err(e) if e.is::<NoSftp>() => {
+            // Cut as it was asked, it says nothing of its SFTP. One that
+            // does not answer to being asked has said that it has none.
+            return Ok(Err(if live.answers().await == Some(false) {
+                Failure::lost(label)
+            } else {
+                Failure::NoSftp { label }
+            }));
+        }
+        Err(e) if visit.was_refused(&e) => return Err(NoRoom),
+        Err(e) => return Ok(Err(Failure::network(label, &e))),
+    };
+    Ok(match Remote::open(stream).await {
+        Ok(remote) => Ok(remote),
+        // Cut in between: the next try may well get there.
+        Err(_) if live.is_gone().await => Err(Failure::lost(label)),
+        Err(e) => Err(Failure::Other(format!("starting SFTP: {e}"))),
+    })
 }
 
 /// Opens other SFTP sessions on `live`, for the copies.
@@ -588,6 +605,7 @@ mod tests {
                 trust: crate::events::Trust::Known,
                 hops: 1,
                 connect_ms: 0.0,
+                shared: false,
             })
         };
         let one = to("demo", "web", 22, "SHA256:x");

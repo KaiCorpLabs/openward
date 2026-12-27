@@ -38,6 +38,17 @@ pub enum Event {
         id: u64,
         prompt: Prompt,
     },
+    /// Question `id` waits for no answer any more: another session of the
+    /// same host, waiting for the same login, gave it.
+    PromptGone {
+        id: u64,
+    },
+    /// How many sessions of the host wait for the login that goes on: what is
+    /// answered in one does for them all. Sent when it changes; 1 once there
+    /// is nothing to share.
+    Together {
+        waiting: usize,
+    },
     Connected(Connected),
     /// An established connection was lost; it is tried again after
     /// `delay_ms`, or before if the network changes. The screen stays;
@@ -147,6 +158,9 @@ pub struct Connected {
     pub trust: Trust,
     pub hops: usize,
     pub connect_ms: f64,
+    /// The host's sessions go over this one connection: its login asks the
+    /// person something, and is not made once for each.
+    pub shared: bool,
 }
 
 /// How the target's host key was trusted.
@@ -609,12 +623,28 @@ pub(crate) struct Prompts {
     pending: Mutex<HashMap<u64, oneshot::Sender<Answer>>>,
 }
 
-/// Forgets a question whose asker went away (its session was closed).
-struct Forget<'a>(&'a Prompts, u64);
+/// A question on screen. It is forgotten when its asker goes away (its
+/// session was closed).
+pub(crate) struct Asked {
+    prompts: Arc<Prompts>,
+    id: u64,
+    answer: oneshot::Receiver<Answer>,
+}
 
-impl Drop for Forget<'_> {
+impl Asked {
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// Waits for the answer: once.
+    pub async fn answer(&mut self) -> Answer {
+        (&mut self.answer).await.unwrap_or(Answer::Cancel)
+    }
+}
+
+impl Drop for Asked {
     fn drop(&mut self) {
-        self.0.lock().remove(&self.1);
+        self.prompts.lock().remove(&self.id);
     }
 }
 
@@ -624,25 +654,38 @@ impl Prompts {
     }
 
     /// Registers the prompt while holding permission, before a lock can drain
-    /// it. The permission guard is never held across the user's answer.
+    /// it. The permission guard is never held across the user's answer. `None`
+    /// if the vault is locked.
+    pub fn put(
+        self: &Arc<Self>,
+        sink: &Arc<dyn EventSink>,
+        prompt: Prompt,
+        gate: &crate::security::AccessGate,
+    ) -> Option<Asked> {
+        let _permission = gate.read().ok()?;
+        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let (tx, answer) = oneshot::channel();
+        self.lock().insert(id, tx);
+        let asked = Asked {
+            prompts: Arc::clone(self),
+            id,
+            answer,
+        };
+        sink.send(Event::Prompt { id, prompt });
+        Some(asked)
+    }
+
+    /// As [`Prompts::put`], waiting for the answer.
     pub async fn ask_permitted(
-        &self,
+        self: &Arc<Self>,
         sink: &Arc<dyn EventSink>,
         prompt: Prompt,
         gate: &crate::security::AccessGate,
     ) -> Answer {
-        let (id, rx) = {
-            let Ok(_permission) = gate.read() else {
-                return Answer::Cancel;
-            };
-            let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-            let (tx, rx) = oneshot::channel();
-            self.lock().insert(id, tx);
-            sink.send(Event::Prompt { id, prompt });
-            (id, rx)
-        };
-        let _forget = Forget(self, id);
-        rx.await.unwrap_or(Answer::Cancel)
+        match self.put(sink, prompt, gate) {
+            Some(mut asked) => asked.answer().await,
+            None => Answer::Cancel,
+        }
     }
 
     pub fn cancel_all(&self) {

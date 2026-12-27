@@ -34,6 +34,7 @@ pub mod vault_keys;
 mod connect;
 mod live;
 mod local_sessions;
+mod login;
 mod mosh;
 mod private_file;
 mod system;
@@ -61,10 +62,12 @@ pub use terminal::{LogState, Terminal};
 pub use tunnels::{ListenScope, TunnelError, TunnelState};
 
 use alive::Timing;
-use connect::{Ctx, lock};
+use connect::{Ctx, For, lock};
 use events::{Persistence, Prompts, Stage};
 use live::{Live, Registry};
+use login::{Logins, NoRoom, Visit};
 use openward_sftp::{Request, Transfers};
+use openward_ssh::client::NoMoreSessions;
 use tunnels::Tunnels;
 
 /// Scrollback lines when settings say nothing.
@@ -82,6 +85,7 @@ pub struct App {
     enclave: Mutex<Arc<dyn enclave::Backend>>,
     prompts: Arc<Prompts>,
     live: Arc<Registry>,
+    logins: Arc<Logins>,
     links: Arc<sftp::Links>,
     transfers: Transfers,
     tunnels: Arc<Tunnels>,
@@ -176,6 +180,7 @@ impl App {
             enclave: Mutex::new(Arc::new(enclave::System)),
             prompts,
             live: Arc::default(),
+            logins: Arc::default(),
             links: Arc::default(),
             transfers: Transfers::new(runtime.handle().clone()),
             tunnels: Arc::new(Tunnels::new(runtime.handle().clone())),
@@ -227,7 +232,10 @@ impl App {
 
     /// Connects `terminal` to a saved host; on a terminal that was
     /// connected before, it reconnects and keeps the screen. Returns at once:
-    /// progress, questions and the outcome arrive on `sink`.
+    /// progress, questions and the outcome arrive on `sink`. It has a
+    /// connection of its own, unless logging in to the host asks the person
+    /// something: its terminals share one then, and what they wait for is
+    /// asked once ([`login`]).
     pub fn connect(
         &self,
         terminal: &Arc<Terminal>,
@@ -252,7 +260,7 @@ impl App {
     /// As [`App::connect`], over the connection to the host that is up
     /// already, if one is (another terminal's, an SFTP browser's, a
     /// tunnel's): a new shell, without logging in again. A reconnection
-    /// opens its own.
+    /// goes by [`App::connect`].
     pub fn connect_reusing(
         &self,
         terminal: &Arc<Terminal>,
@@ -349,7 +357,9 @@ impl App {
         let task = self.runtime.spawn(async move {
             let mut reconnect = reconnect::Reconnect::new(restoring);
             let mut first = true;
+            let mut made = ctx.live.watch();
             loop {
+                made.mark_unchanged();
                 if restoring && !plan.persistent {
                     return sink.send(Event::Closed {
                         exit_code: Some(0),
@@ -378,6 +388,8 @@ impl App {
                             .plan(vault, &ctx.local)
                             .map_err(|e| reconnect::unplannable(e, target.host(), &label))
                     },
+                    // Another terminal of the host got there: it is shared.
+                    ctx.comes_up(&mut made, &plan, For::Pane),
                 );
                 match again.await {
                     Ok(next) => (plan, epoch) = next,
@@ -450,6 +462,7 @@ impl App {
                         trust: events::Trust::Known,
                         hops: 1,
                         connect_ms: started.elapsed().as_secs_f64() * 1000.0,
+                        shared: false,
                     };
                     match term.attach_serial(&path, port, connected, Arc::clone(&sink)) {
                         Ok(()) => return,
@@ -494,6 +507,8 @@ impl App {
             prompts: Arc::clone(&self.prompts),
             sink: Arc::clone(sink),
             live: Arc::clone(&self.live),
+            logins: Arc::clone(&self.logins),
+            login: None,
             tunnels: Arc::clone(&self.tunnels),
             transfers: self.transfers.clone(),
             runtime: self.runtime.handle().clone(),
@@ -1137,6 +1152,8 @@ enum Probe {
     /// It says something else, or nothing at all: it runs no commands, has
     /// no `sh`, or takes its time to let anyone in.
     Odd,
+    /// It lets no more sessions in on this connection.
+    NoRoom(anyhow::Error),
     /// The connection went away.
     Gone,
 }
@@ -1154,6 +1171,7 @@ async fn tmux_state(live: &Live, session: &str) -> Probe {
             Some(3) => return Probe::Told(Persistence::NoTmux),
             _ => Probe::Odd,
         },
+        Ok(Err(e)) if e.is::<NoMoreSessions>() => return Probe::NoRoom(e),
         Ok(Err(_)) => Probe::Odd,
         Err(_) => Probe::Late,
     };
@@ -1167,6 +1185,10 @@ async fn tmux_state(live: &Live, session: &str) -> Probe {
 }
 
 const TMUX_CHECK: Duration = Duration::from_secs(5);
+
+/// How long it takes to know that a server does not answer to one more
+/// session on a connection, and does to the rest.
+const LETS_IN: Duration = Duration::from_secs(15);
 
 /// tmux attaching to `session` or making it, without its status bar and
 /// with the wheel scrolling its history (those of this session only).
@@ -1220,6 +1242,7 @@ async fn telnet_session(
         trust: events::Trust::Known,
         hops: plan.hops.len(),
         connect_ms: started.elapsed().as_secs_f64() * 1000.0,
+        shared: false,
     }));
     let (exit_code, failure) = pump.await;
     // The jumps carried it: they go now.
@@ -1227,9 +1250,12 @@ async fn telnet_session(
     (exit_code, failure, true)
 }
 
-/// One connection, from the first hop to the shell closing. Returns the
-/// exit code, why it ended if not normally, and whether it got as far as
-/// the shell.
+/// How a session went: the exit code, why it ended if not normally, and
+/// whether it got as far as the shell.
+type Went = (Option<u32>, Option<Failure>, bool);
+
+/// One connection, from the first hop to the shell closing. With `reuse`, over
+/// one that is up if there is any.
 async fn session(
     plan: &Plan,
     ctx: &Ctx,
@@ -1237,38 +1263,43 @@ async fn session(
     tmux: &str,
     reuse: bool,
     restoring: bool,
-) -> (Option<u32>, Option<Failure>, bool) {
-    let sink = &ctx.sink;
-    sink.send(Event::Route {
+) -> Went {
+    ctx.sink.send(Event::Route {
         hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
     });
-    let live = match reuse.then(|| ctx.reusable(plan)).flatten() {
-        // Up already: its tunnels and the system it learnt are there.
-        Some(live) => live,
-        None => {
-            let live = match connect::run(plan, ctx).await {
-                Ok(sessions) => Live::new(plan, sessions, ctx.runtime.clone()),
-                Err(failure) => return (None, Some(failure), false),
-            };
-            // An SFTP browser for the same host can go over it.
-            ctx.live.add(&live);
+    let what = if reuse { For::Session } else { For::Pane };
+    let mut round = 0;
+    loop {
+        round += 1;
+        let (live, new) = match connect::over(plan, ctx, what).await {
+            Ok(made) => made,
+            Err(failure) => return (None, Some(failure), false),
+        };
+        if new {
             ctx.learn_systems(plan, &live);
-            ctx.autostart(plan, &live).await;
-            live
         }
-    };
-    if restoring {
-        return shell(plan, ctx, term, tmux, live, TmuxMode::Restore).await;
+        // Over one that was asked for as it is, its tunnels are there.
+        if new || !reuse {
+            ctx.autostart(plan, &live).await;
+        }
+        let visit = Visit::new(plan, ctx, (live, new), round);
+        let went = if restoring {
+            shell(plan, ctx, term, tmux, visit, TmuxMode::Restore).await
+        } else if let Some(server) = &plan.mosh {
+            mosh_session(plan, ctx, term, tmux, visit, server).await
+        } else {
+            let mode = if plan.persistent {
+                TmuxMode::Enabled
+            } else {
+                TmuxMode::Off
+            };
+            shell(plan, ctx, term, tmux, visit, mode).await
+        };
+        // The server did not let it in there: over another connection.
+        if let Ok(went) = went {
+            return went;
+        }
     }
-    if let Some(server) = &plan.mosh {
-        return mosh_session(plan, ctx, term, tmux, live, server).await;
-    }
-    let mode = if plan.persistent {
-        TmuxMode::Enabled
-    } else {
-        TmuxMode::Off
-    };
-    shell(plan, ctx, term, tmux, live, mode).await
 }
 
 /// The session over Mosh, on a connection that is up: SSH starts the
@@ -1280,9 +1311,9 @@ async fn mosh_session(
     ctx: &Ctx,
     term: &Weak<Terminal>,
     tmux: &str,
-    live: Arc<Live>,
+    visit: Visit,
     server: &str,
-) -> (Option<u32>, Option<Failure>, bool) {
+) -> Result<Went, NoRoom> {
     use events::MoshFallback;
     let sink = &ctx.sink;
     let last = plan.hops.len() - 1;
@@ -1293,42 +1324,45 @@ async fn mosh_session(
         label: target_hop.label.clone(),
         stage: Stage::OpeningShell,
     });
-    let over_ssh = |reason| {
+    let over_ssh = |visit, reason| {
         sink.send(Event::MoshFallback { reason });
-        shell(plan, ctx, term, tmux, Arc::clone(&live), TmuxMode::Enabled)
+        shell(plan, ctx, term, tmux, visit, TmuxMode::Enabled)
     };
     let Some(client) = openward_ssh::client::find_program("mosh-client").await else {
-        return over_ssh(MoshFallback::NoClient).await;
+        return over_ssh(visit, MoshFallback::NoClient).await;
     };
     // Straight to the server: it listens where SSH came in. Through
     // jumps, everywhere (the packets come from outside).
     let command = mosh::server_command(server, plan.hops.len() == 1);
     let started = tokio::time::timeout(
         mosh::SERVER_START,
-        live.target()
-            .exec_until(&command, |out| mosh::connect_line(out).is_some()),
+        (visit.live().target()).exec_until(&command, |out| mosh::connect_line(out).is_some()),
     )
     .await;
     let (port, key) = match started {
         Ok(Ok(out)) => match mosh::connect_line(&out.text()) {
             Some(found) => found,
-            None => return over_ssh(mosh::server_problem(&out.text(), out.status)).await,
+            None => {
+                let problem = mosh::server_problem(&out.text(), out.status);
+                return over_ssh(visit, problem).await;
+            }
         },
-        Ok(Err(e)) => return over_ssh(MoshFallback::Other(format!("{e:#}"))).await,
+        Ok(Err(e)) if visit.was_refused(&e) => return Err(NoRoom),
+        Ok(Err(e)) => return over_ssh(visit, MoshFallback::Other(format!("{e:#}"))).await,
         Err(_) => {
             let silent = no_answer(mosh::SERVER_START);
-            return over_ssh(MoshFallback::Other(silent)).await;
+            return over_ssh(visit, MoshFallback::Other(silent)).await;
         }
     };
     let ip = match tokio::net::lookup_host((target_hop.address.as_str(), port)).await {
         Ok(mut found) => match found.next() {
             Some(addr) => addr.ip(),
-            None => return over_ssh(MoshFallback::NoUdp).await,
+            None => return over_ssh(visit, MoshFallback::NoUdp).await,
         },
-        Err(_) => return over_ssh(MoshFallback::NoUdp).await,
+        Err(_) => return over_ssh(visit, MoshFallback::NoUdp).await,
     };
     let Some(t) = term.upgrade() else {
-        return (None, None, false);
+        return Ok((None, None, false));
     };
     let size = t.size();
     // mosh-client and mosh-server speak UTF-8 between them, whatever the
@@ -1349,9 +1383,9 @@ async fn mosh_session(
     drop(t);
     let mut program = match run {
         Ok(program) => program,
-        Err(e) => return over_ssh(MoshFallback::Other(format!("{e:#}"))).await,
+        Err(e) => return over_ssh(visit, MoshFallback::Other(format!("{e:#}"))).await,
     };
-    let mut connected = live.connected.clone();
+    let mut connected = visit.connected();
     connected.mosh = true;
     connected.agent_forward = false;
     ctx.progress.connected(target_hop.keepalive);
@@ -1360,21 +1394,21 @@ async fn mosh_session(
     // without them, the session goes on over it.
     match mosh::client_start(&mut program).await {
         // It ended early (it could not start, or the user left at once).
-        mosh::ClientStart::Exited(exit_code) => return (exit_code, None, true),
+        mosh::ClientStart::Exited(exit_code) => return Ok((exit_code, None, true)),
         // Nothing came back over UDP.
         mosh::ClientStart::NoUdp => {
             // Not detach: that would end this very session.
             if let Some(t) = term.upgrade() {
                 t.end_program();
             }
-            return over_ssh(MoshFallback::NoUdp).await;
+            return over_ssh(visit, MoshFallback::NoUdp).await;
         }
         mosh::ClientStart::KeepMosh => {}
     }
-    // Mosh has it now: the connection goes, unless a browser uses it.
-    drop(live);
+    // Mosh has it now: the connection goes, unless something else uses it.
+    drop(visit);
     let exit_code = program.exited.await.ok().flatten();
-    (exit_code, None, true)
+    Ok((exit_code, None, true))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1390,9 +1424,10 @@ async fn shell(
     ctx: &Ctx,
     term: &Weak<Terminal>,
     tmux: &str,
-    live: Arc<Live>,
+    visit: Visit,
     mode: TmuxMode,
-) -> (Option<u32>, Option<Failure>, bool) {
+) -> Result<Went, NoRoom> {
+    let live = Arc::clone(visit.live());
     let sink = &ctx.sink;
     let Some(pipe) = term.upgrade().map(|t| {
         t.set_coding(plan.coding);
@@ -1402,7 +1437,7 @@ async fn shell(
         }
         t.pipe()
     }) else {
-        return (None, None, false);
+        return Ok((None, None, false));
     };
     let last = plan.hops.len() - 1;
     let target_hop = &plan.hops[last];
@@ -1413,7 +1448,7 @@ async fn shell(
         stage: Stage::OpeningShell,
     });
     let target = live.target();
-    let lost = || (None, Some(Failure::lost(target_hop.label.clone())), false);
+    let lost = || Ok((None, Some(Failure::lost(target_hop.label.clone())), false));
     let persistence = if mode != TmuxMode::Off {
         let mut checked = tmux_state(&live, tmux).await;
         if matches!(checked, Probe::Late) && mode == TmuxMode::Enabled {
@@ -1421,15 +1456,29 @@ async fn shell(
             // that is only slow is asked twice.
             checked = tmux_state(&live, tmux).await;
         }
+        // It may not be busy, but one that says nothing to one session more.
+        if matches!(checked, Probe::Late)
+            && visit.has_others()
+            && let Ok(Err(e)) = tokio::time::timeout(LETS_IN, target.lets_in()).await
+            && e.is::<NoMoreSessions>()
+        {
+            checked = Probe::NoRoom(e);
+        }
+        // Refused here, it would be again for the shell.
+        if let Probe::NoRoom(e) = &checked
+            && visit.was_refused(e)
+        {
+            return Err(NoRoom);
+        }
         let state = match (checked, mode) {
             (Probe::Gone, _) => return lost(),
             (Probe::Told(Persistence::Resumed), _) => Persistence::Resumed,
             // It ended on the server: so does the tab.
-            (Probe::Told(_), TmuxMode::Restore) => return (Some(0), None, false),
+            (Probe::Told(_), TmuxMode::Restore) => return Ok((Some(0), None, false)),
             // Nothing says that it did: asked again later.
-            (Probe::Late | Probe::Odd, TmuxMode::Restore) => return lost(),
+            (Probe::Late | Probe::Odd | Probe::NoRoom(_), TmuxMode::Restore) => return lost(),
             (Probe::Told(state), _) => state,
-            (Probe::Late | Probe::Odd, _) => Persistence::NoTmux,
+            (Probe::Late | Probe::Odd | Probe::NoRoom(_), _) => Persistence::NoTmux,
         };
         sink.send(Event::Persistent {
             session: tmux.to_owned(),
@@ -1443,7 +1492,7 @@ async fn shell(
     let size = pipe.size();
     let (cols, rows) = (u32::from(size.cols), u32::from(size.rows));
     let opening = async {
-        if in_tmux {
+        let mut channel = if in_tmux {
             let command = if mode == TmuxMode::Restore {
                 format!("sh -c 'exec tmux attach-session -t ={tmux}'")
             } else {
@@ -1458,18 +1507,23 @@ async fn shell(
                     &plan.env,
                     plan.agent_forward,
                 )
-                .await
+                .await?
         } else {
             target
                 .shell_with(&plan.term, cols, rows, &plan.env, plan.agent_forward)
-                .await
+                .await?
+        };
+        if visit.has_others() {
+            // The terminal, and what runs on it.
+            channel.is_let_in(2).await?;
         }
+        anyhow::Ok(channel)
     };
     // Nobody watches the connection yet, and a server that went silent
     // would keep this waiting.
     let silence = async {
         match Timing::from_keepalive(target_hop.keepalive) {
-            Some(t) => alive::watch(|| target.ping(), None, t, |_| {}).await,
+            Some(t) => live.watch(None, t, |_| {}).await,
             None => std::future::pending().await,
         }
     };
@@ -1478,18 +1532,19 @@ async fn shell(
         silent = silence => {
             live.mark_lost();
             let failure = Failure::silent(target_hop.label.clone(), silent);
-            return (None, Some(failure), false);
+            return Ok((None, Some(failure), false));
         }
     };
     let channel = match opened {
         Ok(channel) => channel,
+        Err(e) if visit.was_refused(&e) => return Err(NoRoom),
         Err(e) => {
             // Cut in between: the next try may well get there.
             if live.is_gone().await {
                 return lost();
             }
             let failure = Failure::Other(format!("opening the shell: {e:#}"));
-            return (None, Some(failure), false);
+            return Ok((None, Some(failure), false));
         }
     };
     // Closing the tab ends the tmux session too; a cut does not.
@@ -1510,16 +1565,11 @@ async fn shell(
     let activity = pipe.activity();
     drop(pipe);
     ctx.progress.connected(target_hop.keepalive);
-    sink.send(Event::Connected(live.connected.clone()));
+    sink.send(Event::Connected(visit.connected()));
     let watching = async {
         match Timing::from_keepalive(target_hop.keepalive) {
             Some(t) => {
-                let health = alive::watch(
-                    || live.target().ping(),
-                    Some(&activity),
-                    t,
-                    |h| sink.send(Event::Health(h)),
-                );
+                let health = live.watch(Some(&activity), t, |h| sink.send(Event::Health(h)));
                 // Each jump host is asked as often, to tell which part of
                 // the route is slow.
                 let hops = async {
@@ -1550,9 +1600,8 @@ async fn shell(
             (None, Some(failure))
         }
     };
-    // The connection closes now, unless a browser still uses it.
-    drop(live);
-    (exit_code, failure, true)
+    // The connection closes now, unless something else still uses it.
+    Ok((exit_code, failure, true))
 }
 
 /// The data directory, readable by its owner only on Unix: made so, and

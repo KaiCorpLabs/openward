@@ -133,6 +133,15 @@ impl WindowSizeRef {
         self.notifier.notify_one();
     }
 
+    /// OpenWard: `more` bytes on top of what the writers have left. They take
+    /// theirs as they queue the data, before the session has sent it.
+    pub(crate) async fn grow(&self, more: u32) {
+        let mut value = self.value.lock().await;
+        *value = value.saturating_add(more);
+        drop(value);
+        self.notifier.notify_one();
+    }
+
     pub(crate) fn subscribe(&self) -> Arc<Notify> {
         Arc::clone(&self.notifier)
     }

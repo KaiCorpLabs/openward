@@ -17,6 +17,25 @@ OpenWard changes these upstream source files:
   responses in an owned `AuthResponse(Zeroizing<String>)` on entry; they are redacted from Debug.
 - `src/client/encrypted.rs`: encodes those zeroizing responses by borrowed str,
   preserving the wire protocol and releasing/wiping queue-owned values after use.
+- For connections that several panes share (CX-108), where one channel is not to
+  stop or take the place of the others:
+  - `src/client/encrypted.rs`, `src/client/mod.rs` (`Unclaimed`): a channel whose
+    confirmation comes when whoever opened it no longer waits is closed. It would
+    stay open, and count against the server's `MaxSessions`, until the last pane
+    went. `src/client/session.rs` (`close`) forgets a channel closed from here,
+    whose entry stayed for as long as the connection did.
+  - `src/client/encrypted.rs`, `src/channels/mod.rs` (`grow`): a window adjustment
+    is added to what the writers have left instead of put in its place. They take
+    their part as they queue the data, so the value the session knows is larger:
+    they went over the window, and with data pending on one channel russh sends
+    nothing on any. What is pending is also dropped when the server closes the
+    channel.
+  - `src/client/mod.rs` (`take_in`, `caught_up`), `src/session.rs` (`use_window`),
+    `src/channels/channel_ref.rs` (`is_behind`): the window of a channel whose
+    reader falls behind is not opened again until it catches up. Upstream opens it
+    as the data comes, so the only brake was the session's loop waiting for that
+    reader, with everything else on the connection. OpenWard gives channels room
+    for a whole window (`channel_buffer_size`).
 
 D6 does not introduce the password Method drop/Debug protections: those already
 exist upstream. Keeping strings zeroizing at this boundary does not promise to

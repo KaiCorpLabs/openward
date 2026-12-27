@@ -11022,6 +11022,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_u_64(raw);
+  }
+
+  @protected
   WorkspaceSpec dco_decode_box_autoadd_workspace_spec(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_workspace_spec(raw);
@@ -11104,8 +11110,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ConnectedView dco_decode_connected_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return ConnectedView(
       user: dco_decode_opt_String(arr[0]),
       protocol: dco_decode_protocol_kind(arr[1]),
@@ -11122,6 +11128,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ca: dco_decode_String(arr[12]),
       hops: dco_decode_u_32(arr[13]),
       connectMs: dco_decode_f_64(arr[14]),
+      shared: dco_decode_bool(arr[15]),
     );
   }
 
@@ -12532,6 +12539,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
   WorkspaceSplit? dco_decode_opt_box_autoadd_workspace_split(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_workspace_split(raw);
@@ -13063,22 +13076,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SessionEvent dco_decode_session_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return SessionEvent(
       kind: dco_decode_session_event_kind(arr[0]),
       route: dco_decode_list_String(arr[1]),
       stage: dco_decode_opt_box_autoadd_stage_view(arr[2]),
       prompt: dco_decode_opt_box_autoadd_prompt_view(arr[3]),
-      connected: dco_decode_opt_box_autoadd_connected_view(arr[4]),
-      reconnecting: dco_decode_opt_box_autoadd_reconnecting_view(arr[5]),
-      health: dco_decode_opt_box_autoadd_health_view(arr[6]),
-      hopRttMs: dco_decode_list_opt_box_autoadd_u_32(arr[7]),
-      persistent: dco_decode_opt_box_autoadd_persistent_view(arr[8]),
-      program: dco_decode_opt_String(arr[9]),
-      closed: dco_decode_opt_box_autoadd_closed_view(arr[10]),
-      unknownSystems: dco_decode_list_String(arr[11]),
-      moshFallback: dco_decode_opt_box_autoadd_mosh_fallback_view(arr[12]),
+      promptGone: dco_decode_opt_box_autoadd_u_64(arr[4]),
+      together: dco_decode_opt_box_autoadd_u_32(arr[5]),
+      connected: dco_decode_opt_box_autoadd_connected_view(arr[6]),
+      reconnecting: dco_decode_opt_box_autoadd_reconnecting_view(arr[7]),
+      health: dco_decode_opt_box_autoadd_health_view(arr[8]),
+      hopRttMs: dco_decode_list_opt_box_autoadd_u_32(arr[9]),
+      persistent: dco_decode_opt_box_autoadd_persistent_view(arr[10]),
+      program: dco_decode_opt_String(arr[11]),
+      closed: dco_decode_opt_box_autoadd_closed_view(arr[12]),
+      unknownSystems: dco_decode_list_String(arr[13]),
+      moshFallback: dco_decode_opt_box_autoadd_mosh_fallback_view(arr[14]),
     );
   }
 
@@ -14416,6 +14431,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
   WorkspaceSpec sse_decode_box_autoadd_workspace_spec(
     SseDeserializer deserializer,
   ) {
@@ -14513,6 +14534,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_ca = sse_decode_String(deserializer);
     var var_hops = sse_decode_u_32(deserializer);
     var var_connectMs = sse_decode_f_64(deserializer);
+    var var_shared = sse_decode_bool(deserializer);
     return ConnectedView(
       user: var_user,
       protocol: var_protocol,
@@ -14529,6 +14551,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ca: var_ca,
       hops: var_hops,
       connectMs: var_connectMs,
+      shared: var_shared,
     );
   }
 
@@ -16693,6 +16716,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   WorkspaceSplit? sse_decode_opt_box_autoadd_workspace_split(
     SseDeserializer deserializer,
   ) {
@@ -17312,6 +17346,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_route = sse_decode_list_String(deserializer);
     var var_stage = sse_decode_opt_box_autoadd_stage_view(deserializer);
     var var_prompt = sse_decode_opt_box_autoadd_prompt_view(deserializer);
+    var var_promptGone = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_together = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_connected = sse_decode_opt_box_autoadd_connected_view(deserializer);
     var var_reconnecting = sse_decode_opt_box_autoadd_reconnecting_view(
       deserializer,
@@ -17332,6 +17368,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       route: var_route,
       stage: var_stage,
       prompt: var_prompt,
+      promptGone: var_promptGone,
+      together: var_together,
       connected: var_connected,
       reconnecting: var_reconnecting,
       health: var_health,
@@ -18908,6 +18946,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_workspace_spec(
     WorkspaceSpec self,
     SseSerializer serializer,
@@ -18999,6 +19043,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.ca, serializer);
     sse_encode_u_32(self.hops, serializer);
     sse_encode_f_64(self.connectMs, serializer);
+    sse_encode_bool(self.shared, serializer);
   }
 
   @protected
@@ -20893,6 +20938,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_64(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_workspace_split(
     WorkspaceSplit? self,
     SseSerializer serializer,
@@ -21392,6 +21447,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.route, serializer);
     sse_encode_opt_box_autoadd_stage_view(self.stage, serializer);
     sse_encode_opt_box_autoadd_prompt_view(self.prompt, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.promptGone, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.together, serializer);
     sse_encode_opt_box_autoadd_connected_view(self.connected, serializer);
     sse_encode_opt_box_autoadd_reconnecting_view(self.reconnecting, serializer);
     sse_encode_opt_box_autoadd_health_view(self.health, serializer);

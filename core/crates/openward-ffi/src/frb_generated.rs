@@ -13211,6 +13211,7 @@ impl SseDecode for crate::api::session::ConnectedView {
         let mut var_ca = <String>::sse_decode(deserializer);
         let mut var_hops = <u32>::sse_decode(deserializer);
         let mut var_connectMs = <f64>::sse_decode(deserializer);
+        let mut var_shared = <bool>::sse_decode(deserializer);
         return crate::api::session::ConnectedView {
             user: var_user,
             protocol: var_protocol,
@@ -13227,6 +13228,7 @@ impl SseDecode for crate::api::session::ConnectedView {
             ca: var_ca,
             hops: var_hops,
             connect_ms: var_connectMs,
+            shared: var_shared,
         };
     }
 }
@@ -15623,6 +15625,17 @@ impl SseDecode for Option<u32> {
     }
 }
 
+impl SseDecode for Option<u64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::workspaces::WorkspaceSplit> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16429,6 +16442,8 @@ impl SseDecode for crate::api::session::SessionEvent {
         let mut var_route = <Vec<String>>::sse_decode(deserializer);
         let mut var_stage = <Option<crate::api::session::StageView>>::sse_decode(deserializer);
         let mut var_prompt = <Option<crate::api::session::PromptView>>::sse_decode(deserializer);
+        let mut var_promptGone = <Option<u64>>::sse_decode(deserializer);
+        let mut var_together = <Option<u32>>::sse_decode(deserializer);
         let mut var_connected =
             <Option<crate::api::session::ConnectedView>>::sse_decode(deserializer);
         let mut var_reconnecting =
@@ -16447,6 +16462,8 @@ impl SseDecode for crate::api::session::SessionEvent {
             route: var_route,
             stage: var_stage,
             prompt: var_prompt,
+            prompt_gone: var_promptGone,
+            together: var_together,
             connected: var_connected,
             reconnecting: var_reconnecting,
             health: var_health,
@@ -16468,15 +16485,17 @@ impl SseDecode for crate::api::session::SessionEventKind {
             0 => crate::api::session::SessionEventKind::Route,
             1 => crate::api::session::SessionEventKind::Stage,
             2 => crate::api::session::SessionEventKind::Prompt,
-            3 => crate::api::session::SessionEventKind::Connected,
-            4 => crate::api::session::SessionEventKind::Reconnecting,
-            5 => crate::api::session::SessionEventKind::Health,
-            6 => crate::api::session::SessionEventKind::Hops,
-            7 => crate::api::session::SessionEventKind::HostsChanged,
-            8 => crate::api::session::SessionEventKind::Persistent,
-            9 => crate::api::session::SessionEventKind::MoshFallback,
-            10 => crate::api::session::SessionEventKind::Started,
-            11 => crate::api::session::SessionEventKind::Closed,
+            3 => crate::api::session::SessionEventKind::PromptGone,
+            4 => crate::api::session::SessionEventKind::Together,
+            5 => crate::api::session::SessionEventKind::Connected,
+            6 => crate::api::session::SessionEventKind::Reconnecting,
+            7 => crate::api::session::SessionEventKind::Health,
+            8 => crate::api::session::SessionEventKind::Hops,
+            9 => crate::api::session::SessionEventKind::HostsChanged,
+            10 => crate::api::session::SessionEventKind::Persistent,
+            11 => crate::api::session::SessionEventKind::MoshFallback,
+            12 => crate::api::session::SessionEventKind::Started,
+            13 => crate::api::session::SessionEventKind::Closed,
             _ => unreachable!("Invalid variant for SessionEventKind: {}", inner),
         };
     }
@@ -18327,6 +18346,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::ConnectedView {
             self.ca.into_into_dart().into_dart(),
             self.hops.into_into_dart().into_dart(),
             self.connect_ms.into_into_dart().into_dart(),
+            self.shared.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -20846,6 +20866,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::SessionEvent {
             self.route.into_into_dart().into_dart(),
             self.stage.into_into_dart().into_dart(),
             self.prompt.into_into_dart().into_dart(),
+            self.prompt_gone.into_into_dart().into_dart(),
+            self.together.into_into_dart().into_dart(),
             self.connected.into_into_dart().into_dart(),
             self.reconnecting.into_into_dart().into_dart(),
             self.health.into_into_dart().into_dart(),
@@ -20877,15 +20899,17 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::SessionEventKind {
             Self::Route => 0.into_dart(),
             Self::Stage => 1.into_dart(),
             Self::Prompt => 2.into_dart(),
-            Self::Connected => 3.into_dart(),
-            Self::Reconnecting => 4.into_dart(),
-            Self::Health => 5.into_dart(),
-            Self::Hops => 6.into_dart(),
-            Self::HostsChanged => 7.into_dart(),
-            Self::Persistent => 8.into_dart(),
-            Self::MoshFallback => 9.into_dart(),
-            Self::Started => 10.into_dart(),
-            Self::Closed => 11.into_dart(),
+            Self::PromptGone => 3.into_dart(),
+            Self::Together => 4.into_dart(),
+            Self::Connected => 5.into_dart(),
+            Self::Reconnecting => 6.into_dart(),
+            Self::Health => 7.into_dart(),
+            Self::Hops => 8.into_dart(),
+            Self::HostsChanged => 9.into_dart(),
+            Self::Persistent => 10.into_dart(),
+            Self::MoshFallback => 11.into_dart(),
+            Self::Started => 12.into_dart(),
+            Self::Closed => 13.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -22298,6 +22322,7 @@ impl SseEncode for crate::api::session::ConnectedView {
         <String>::sse_encode(self.ca, serializer);
         <u32>::sse_encode(self.hops, serializer);
         <f64>::sse_encode(self.connect_ms, serializer);
+        <bool>::sse_encode(self.shared, serializer);
     }
 }
 
@@ -24279,6 +24304,16 @@ impl SseEncode for Option<u32> {
     }
 }
 
+impl SseEncode for Option<u64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u64>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::workspaces::WorkspaceSplit> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -24954,6 +24989,8 @@ impl SseEncode for crate::api::session::SessionEvent {
         <Vec<String>>::sse_encode(self.route, serializer);
         <Option<crate::api::session::StageView>>::sse_encode(self.stage, serializer);
         <Option<crate::api::session::PromptView>>::sse_encode(self.prompt, serializer);
+        <Option<u64>>::sse_encode(self.prompt_gone, serializer);
+        <Option<u32>>::sse_encode(self.together, serializer);
         <Option<crate::api::session::ConnectedView>>::sse_encode(self.connected, serializer);
         <Option<crate::api::session::ReconnectingView>>::sse_encode(self.reconnecting, serializer);
         <Option<crate::api::session::HealthView>>::sse_encode(self.health, serializer);
@@ -24974,15 +25011,17 @@ impl SseEncode for crate::api::session::SessionEventKind {
                 crate::api::session::SessionEventKind::Route => 0,
                 crate::api::session::SessionEventKind::Stage => 1,
                 crate::api::session::SessionEventKind::Prompt => 2,
-                crate::api::session::SessionEventKind::Connected => 3,
-                crate::api::session::SessionEventKind::Reconnecting => 4,
-                crate::api::session::SessionEventKind::Health => 5,
-                crate::api::session::SessionEventKind::Hops => 6,
-                crate::api::session::SessionEventKind::HostsChanged => 7,
-                crate::api::session::SessionEventKind::Persistent => 8,
-                crate::api::session::SessionEventKind::MoshFallback => 9,
-                crate::api::session::SessionEventKind::Started => 10,
-                crate::api::session::SessionEventKind::Closed => 11,
+                crate::api::session::SessionEventKind::PromptGone => 3,
+                crate::api::session::SessionEventKind::Together => 4,
+                crate::api::session::SessionEventKind::Connected => 5,
+                crate::api::session::SessionEventKind::Reconnecting => 6,
+                crate::api::session::SessionEventKind::Health => 7,
+                crate::api::session::SessionEventKind::Hops => 8,
+                crate::api::session::SessionEventKind::HostsChanged => 9,
+                crate::api::session::SessionEventKind::Persistent => 10,
+                crate::api::session::SessionEventKind::MoshFallback => 11,
+                crate::api::session::SessionEventKind::Started => 12,
+                crate::api::session::SessionEventKind::Closed => 13,
                 _ => {
                     unimplemented!("");
                 }

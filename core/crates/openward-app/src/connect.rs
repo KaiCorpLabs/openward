@@ -13,7 +13,9 @@
 //! A method the server accepts only in part ("partial success") moves on to
 //! the next one, which is how publickey + 2FA works.
 
+use std::future::pending;
 use std::path::{Path, PathBuf};
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -39,6 +41,7 @@ use crate::events::{
 };
 use crate::live::{Live, Registry};
 use crate::local::Local;
+use crate::login::{self, Logins};
 use crate::plan::{Hop, Plan};
 use crate::system;
 use crate::tunnels::Tunnels;
@@ -56,6 +59,10 @@ pub(crate) struct Ctx {
     pub sink: Arc<dyn EventSink>,
     /// Connections that are up, to share.
     pub live: Arc<Registry>,
+    /// Those that are logging in.
+    pub logins: Arc<Logins>,
+    /// The one of them this is for: it asks those who wait for it.
+    pub login: Option<u64>,
     pub tunnels: Arc<Tunnels>,
     /// The queue, to tell of the connections that are back.
     pub transfers: openward_sftp::Transfers,
@@ -95,6 +102,11 @@ impl Progress {
     /// It is connected, over a connection checked every `keepalive`.
     pub fn connected(&self, keepalive: Option<Duration>) {
         *lock(&self.works_from) = Some(Instant::now() + works_after(keepalive));
+    }
+
+    /// The login it waited for, made by another, went like this.
+    pub fn went(&self, got: Got) {
+        self.logged_in.store(got.noticed, Ordering::Relaxed);
     }
 
     /// How the try that ended went, to start with the next one.
@@ -255,9 +267,28 @@ impl Ctx {
         if self.nobody_there() {
             return Answer::Cancel;
         }
-        self.prompts
-            .ask_permitted(&self.sink, prompt, &self.security.gate())
-            .await
+        match self.login {
+            Some(login) => self.logins.ask(login, prompt).await,
+            None => {
+                self.prompts
+                    .ask_permitted(&self.sink, prompt, &self.security.gate())
+                    .await
+            }
+        }
+    }
+
+    /// Whether this login is the one to have a key touched: false when the
+    /// others wait for another, and this one is over.
+    fn is_the_one(&self) -> bool {
+        self.login.is_none_or(|login| self.logins.asks(login))
+    }
+
+    /// Before a step that may be a question in itself (a server sends the
+    /// code to a telephone as it starts): only one login goes on.
+    async fn may_ask(&self) {
+        if self.login.is_some_and(|login| !self.logins.may_ask(login)) {
+            pending().await
+        }
     }
 
     /// Asks something to log in to `hop` over `s`, which waits meanwhile. A
@@ -292,6 +323,82 @@ impl Ctx {
     pub fn reusable(&self, plan: &Plan) -> Option<Arc<Live>> {
         reusable(plan, &self.live, &self.vault, &self.security)
     }
+
+    /// The live connections by this plan that are for `what`.
+    fn usable(&self, plan: &Plan, what: For) -> impl Iterator<Item = Arc<Live>> {
+        (self.live)
+            .find(plan, move |live| {
+                reusable_live(plan, live, &self.vault, &self.security)
+            })
+            .filter(move |live| match what {
+                For::Pane => live.is_shared() && live.has_room(),
+                For::Session => live.has_room(),
+                For::Tunnel => true,
+            })
+    }
+
+    /// Until a connection by this plan that is for `what` comes up, of those
+    /// `seen` hears of.
+    pub async fn comes_up(&self, seen: &mut watch::Receiver<u64>, plan: &Plan, what: For) {
+        while seen.changed().await.is_ok() {
+            if self.usable(plan, what).next().is_some() {
+                return;
+            }
+        }
+        pending().await
+    }
+}
+
+/// What a connection is wanted for: what decides which of those that are up
+/// will do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum For {
+    /// A terminal: one of its own, unless logging in asks the person.
+    Pane,
+    /// A shell that is to log in again only if it has to, or the file browser.
+    Session,
+    /// A tunnel, which opens no session: a server that lets no more of those
+    /// in still lets it.
+    Tunnel,
+}
+
+/// A connection by `plan` for `what`: one that is up, the one a login that is
+/// going on for everyone makes, or its own. And whether it is new, and this is
+/// who it was made for.
+pub(crate) async fn over(plan: &Plan, ctx: &Ctx, what: For) -> Result<(Arc<Live>, bool), Failure> {
+    let checked = plan.hops.last().is_some_and(|hop| hop.keepalive.is_some());
+    loop {
+        // Read before looking: one that comes up later is looked for again.
+        let seen = ctx.live.added();
+        if !ctx.logins.are_apart(plan) || what == For::Tunnel {
+            for live in ctx.usable(plan, what) {
+                // Nothing may have noticed yet that it is gone. A server that
+                // is never asked is taken at its word.
+                if !checked || still_there(plan, ctx, &live).await {
+                    return Ok((live, false));
+                }
+            }
+        }
+        if let Some(made) = login::log_in(plan, ctx, seen).await? {
+            return Ok(made);
+        }
+    }
+}
+
+/// Whether the server of `live` answers, telling that it is being asked if it
+/// takes its time to.
+async fn still_there(plan: &Plan, ctx: &Ctx, live: &Live) -> bool {
+    let answers = pin!(live.answers());
+    let slow = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        ctx.stage(plan, 0, Stage::Connecting);
+        pending().await
+    };
+    tokio::select! {
+        biased;
+        answered = answers => answered == Some(true),
+        never = slow => never,
+    }
 }
 
 fn known_hosts(
@@ -313,7 +420,9 @@ pub(crate) fn reusable(
     vault: &Mutex<Vault>,
     security: &crate::security::VaultSession,
 ) -> Option<Arc<Live>> {
-    registry.find(plan, |live| reusable_live(plan, live, vault, security))
+    registry
+        .find(plan, |live| reusable_live(plan, live, vault, security))
+        .next()
 }
 
 pub(crate) fn reusable_live(
@@ -772,7 +881,10 @@ async fn authenticate(
         };
         let outcome = match method {
             MethodKind::PublicKey => public_keys(s, hop, ctx, unchanged, &mut why, at).await,
-            MethodKind::KeyboardInteractive => keyboard_interactive(s, hop, ctx, unchanged).await,
+            MethodKind::KeyboardInteractive => {
+                ctx.may_ask().await;
+                keyboard_interactive(s, hop, ctx, unchanged).await
+            }
             _ => password(s, hop, ctx, unchanged).await,
         };
         match outcome {
@@ -932,7 +1044,7 @@ async fn public_keys(
             let here = ctx.clone();
             // Called if the server knows the key; if not, the next may do.
             let sign: SignFn = Arc::new(move |data: &[u8]| {
-                if here.nobody_there() {
+                if here.nobody_there() || !here.is_the_one() {
                     return Err(crate::enclave::Error::Cancelled.into());
                 }
                 signer(data)
@@ -966,6 +1078,9 @@ async fn public_keys(
             // As one that is not plugged in: the next may do.
             if ctx.nobody_there() {
                 continue;
+            }
+            if !ctx.is_the_one() {
+                std::future::pending::<()>().await;
             }
             match security_key(s, hop, ctx, path, key, at).await? {
                 Ok(outcome) if !rejected(&outcome) => return Ok(outcome),

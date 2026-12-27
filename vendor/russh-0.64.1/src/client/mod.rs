@@ -96,6 +96,10 @@ pub struct Session {
     target_window_size: u32,
     pending_reads: Vec<Vec<u8>>,
     pending_len: u32,
+    /// OpenWard: channels that get no more until their readers catch up, and
+    /// when to look at them next.
+    behind: Vec<ChannelId>,
+    look_behind: Option<tokio::time::Instant>,
     priority_sender: UnboundedSender<Msg>,
     priority_receiver: UnboundedReceiver<Msg>,
     inbound_channel_sender: Sender<Msg>,
@@ -103,6 +107,9 @@ pub struct Session {
     open_global_requests: VecDeque<GlobalRequestResponse>,
     server_sig_algs: Option<Vec<Algorithm>>,
 }
+
+/// OpenWard: how often it looks whether the reader of a channel caught up.
+const LOOK_BEHIND: Duration = Duration::from_millis(20);
 
 impl Drop for Session {
     fn drop(&mut self) {
@@ -323,6 +330,8 @@ pub enum DisconnectReason<E: From<crate::Error> + Send> {
 /// the request/response cycle.
 pub struct Handle<H: Handler> {
     sender: Sender<Msg>,
+    /// OpenWard: to close a channel that came for nobody, from a drop.
+    priority_sender: UnboundedSender<Msg>,
     receiver: UnboundedReceiver<Reply>,
     join: russh_util::runtime::JoinHandle<Result<(), H::Error>>,
     channel_buffer_size: usize,
@@ -331,6 +340,31 @@ pub struct Handle<H: Handler> {
 impl<H: Handler> Drop for Handle<H> {
     fn drop(&mut self) {
         debug!("drop handle")
+    }
+}
+
+/// OpenWard: a channel that whoever opened it may stop waiting for, with its
+/// confirmation already here. It is closed then: left open, it would count
+/// against the server's `MaxSessions` for as long as the connection lasts.
+struct Unclaimed<'a> {
+    receiver: Option<Receiver<ChannelMsg>>,
+    opened: Option<ChannelId>,
+    sender: &'a UnboundedSender<Msg>,
+}
+
+impl Drop for Unclaimed<'_> {
+    fn drop(&mut self) {
+        if let Some(mut receiver) = self.receiver.take() {
+            receiver.close();
+            while let Ok(msg) = receiver.try_recv() {
+                if let ChannelMsg::Open { id, .. } = msg {
+                    self.opened = Some(id);
+                }
+            }
+        }
+        if let Some(id) = self.opened {
+            let _ = self.sender.send(Msg::Channel(id, ChannelMsg::Close));
+        }
     }
 }
 
@@ -713,17 +747,30 @@ impl<H: Handler> Handle<H> {
     /// Wait for confirmation that a channel is open
     async fn wait_channel_confirmation(
         &self,
-        mut receiver: Receiver<ChannelMsg>,
+        receiver: Receiver<ChannelMsg>,
         window_size_ref: WindowSizeRef,
     ) -> Result<Channel<Msg>, crate::Error> {
+        let mut unclaimed = Unclaimed {
+            receiver: Some(receiver),
+            opened: None,
+            sender: &self.priority_sender,
+        };
         loop {
+            let Some(receiver) = unclaimed.receiver.as_mut() else {
+                return Err(crate::Error::Inconsistent);
+            };
             match receiver.recv().await {
                 Some(ChannelMsg::Open {
                     id,
                     max_packet_size,
                     window_size,
                 }) => {
+                    unclaimed.opened = Some(id);
                     window_size_ref.update(window_size).await;
+                    unclaimed.opened = None;
+                    let Some(receiver) = unclaimed.receiver.take() else {
+                        return Err(crate::Error::Inconsistent);
+                    };
 
                     return Ok(Channel {
                         write_half: ChannelWriteHalf {
@@ -1230,6 +1277,7 @@ where
         session_sender,
     );
     session.begin_rekey()?;
+    let priority_sender = session.priority_sender.clone();
     let (kex_done_signal, kex_done_signal_rx) = oneshot::channel();
     let join = russh_util::runtime::spawn(session.run(stream, handler, Some(kex_done_signal)));
 
@@ -1243,6 +1291,7 @@ where
 
     Ok(Handle {
         sender: handle_sender,
+        priority_sender,
         receiver: handle_receiver,
         join,
         channel_buffer_size,
@@ -1301,6 +1350,8 @@ impl Session {
             channels: HashMap::new(),
             pending_reads: Vec::new(),
             pending_len: 0,
+            behind: Vec::new(),
+            look_behind: None,
             open_global_requests: VecDeque::new(),
             server_sig_algs: None,
         }
@@ -1392,6 +1443,10 @@ impl Session {
             let rekey_timer =
                 crate::future_or_pending(self.rekey_time_remaining(), tokio::time::sleep);
             pin!(rekey_timer);
+            // OpenWard: to see whether those who read a channel caught up.
+            let behind_timer =
+                crate::future_or_pending(self.look_behind, tokio::time::sleep_until);
+            pin!(behind_timer);
             tokio::select! {
                 r = &mut reading => {
                     let (stream_read, mut buffer, mut opening_cipher) = match r {
@@ -1438,6 +1493,7 @@ impl Session {
                     // The flush after the select sees the elapsed limit.
                     debug!("rekey time limit reached");
                 }
+                () = &mut behind_timer => self.caught_up()?,
                 () = &mut keepalive_timer => {
                     if let Some(ref mut enc) = self.common.encrypted
                         && matches!(enc.state, EncryptedState::Authenticated)
@@ -1546,6 +1602,49 @@ impl Session {
         }
 
         result
+    }
+
+    /// OpenWard: counts `data` that came for `channel`. More is asked for
+    /// only while its reader keeps up: what waits for it is bounded by the
+    /// window, and does not stop what comes for the others. Whether more was
+    /// asked for.
+    fn take_in(&mut self, channel: ChannelId, data: &[u8]) -> Result<bool, crate::Error> {
+        let target = self.common.config.window_size;
+        let behind = (self.channels.get(&channel)).is_some_and(ChannelRef::is_behind);
+        let Some(enc) = self.common.encrypted.as_mut() else {
+            return Ok(false);
+        };
+        if !behind {
+            return enc.adjust_window_size(channel, data, target);
+        }
+        enc.use_window(channel, data);
+        if !self.behind.contains(&channel) {
+            self.behind.push(channel);
+        }
+        self.look_behind
+            .get_or_insert_with(|| tokio::time::Instant::now() + LOOK_BEHIND);
+        Ok(false)
+    }
+
+    /// OpenWard: asks for more for the channels whose readers caught up.
+    fn caught_up(&mut self) -> Result<(), crate::Error> {
+        let target = self.common.config.window_size;
+        for channel in std::mem::take(&mut self.behind) {
+            match self.channels.get(&channel) {
+                Some(reader) if reader.is_behind() && !reader.is_closed() => {
+                    self.behind.push(channel);
+                }
+                Some(_) => {
+                    if let Some(enc) = self.common.encrypted.as_mut() {
+                        enc.adjust_window_size(channel, &[], target)?;
+                    }
+                }
+                None => {}
+            }
+        }
+        self.look_behind =
+            (!self.behind.is_empty()).then(|| tokio::time::Instant::now() + LOOK_BEHIND);
+        Ok(())
     }
 
     fn process_disconnect(

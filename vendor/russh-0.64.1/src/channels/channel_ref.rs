@@ -22,6 +22,12 @@ impl ChannelRef {
     pub(crate) fn window_size(&self) -> &WindowSizeRef {
         &self.window_size
     }
+
+    /// OpenWard: whoever reads it is this far behind with what came.
+    pub(crate) fn is_behind(&self) -> bool {
+        const BEHIND: usize = 64;
+        self.sender.max_capacity() - self.sender.capacity() > BEHIND
+    }
 }
 
 impl std::ops::Deref for ChannelRef {
