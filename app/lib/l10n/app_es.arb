@@ -5836,5 +5836,34 @@
   "keysIntroVault": "Las claves de ~/.ssh, que se quedan ahí, y las que guardas cifradas en el vault. Aquí puedes crear claves, traer las que tengas y subir la parte pública a un servidor.",
   "logsGoToSecurity": "Ir a Seguridad",
   "vaultSection": "Vault",
-  "vaultNativeUnsupported": "Este equipo no ofrece una protección que OpenWard pueda usar."
+  "vaultNativeUnsupported": "Este equipo no ofrece una protección que OpenWard pueda usar.",
+  "togetherAnswer": "Hay {count} conexiones esperando a este servidor: lo que escribas sirve para todas. Si cancelas, solo se cierra esta.",
+  "@togetherAnswer": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "togetherTrust": "Hay {count} conexiones esperando a este servidor: lo que respondas sirve para todas.",
+  "@togetherTrust": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "announcePromptTogether": "{name} pregunta algo antes de seguir; la respuesta sirve para {count} conexiones",
+  "@announcePromptTogether": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sharedConnection": "Compartida",
+  "sharedConnectionInfo": "Las sesiones de este servidor van por esta misma conexión, sin volver a preguntar en cada una"
 }

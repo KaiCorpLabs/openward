@@ -697,6 +697,7 @@ Future<void> showConnectionInfo(BuildContext context, ConnectionController c) {
                 row(l.fingerprint, k.fingerprint, mono: true),
                 row(l.trust, trust),
                 if (k.agentForward) row(l.agentForward, l.agentForwardInfo),
+                if (k.shared) row(l.sharedConnection, l.sharedConnectionInfo),
               ],
               row(l.time, l.milliseconds(k.connectMs.round())),
             ],

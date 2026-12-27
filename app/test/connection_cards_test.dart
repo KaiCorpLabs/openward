@@ -113,8 +113,12 @@ void main() {
   final card = key('pane.reconnect');
   final pill = key('pane.reconnect.pill');
 
-  Future<void> send(WidgetTester tester, SessionEvent e) async {
-    core.events[session]!.add(e);
+  Future<void> send(
+    WidgetTester tester,
+    SessionEvent e, {
+    TerminalController? to,
+  }) async {
+    core.events[(to ?? c).session as _Session]!.add(e);
     await tester.pump();
     await tester.pump();
   }
@@ -169,6 +173,61 @@ void main() {
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       isEmpty,
     );
+    await tester.pumpWidget(const SizedBox());
+    other.dispose();
+    await end(tester);
+  });
+
+  testWidgets('a question that two panes show is typed in the active one', (
+    tester,
+  ) async {
+    final es = lookupAppLocalizations(const Locale('es'));
+    final other = TerminalController(
+      app: core,
+      label: 'web-1',
+      target: const QuickTarget(address: '10.0.0.1'),
+    );
+    final first = Pane(c);
+    final second = Pane(other);
+    final tab = SessionTab.withPanes(
+      Panes.of(PaneSplit(Axis.horizontal, first, second)),
+    );
+    tab.panes.focus(first);
+    other.start();
+    await show(tester, tab: tab);
+    for (final (i, to) in [c, other].indexed) {
+      await send(tester, event(SessionEventKind.together, together: 2), to: to);
+      await send(
+        tester,
+        event(SessionEventKind.prompt, prompt: _password(7 + i)),
+        to: to,
+      );
+    }
+    expect(find.text(es.togetherAnswer(2)), findsNWidgets(2));
+    List<String> typed() => [
+      for (final field in tester.widgetList<TextField>(find.byType(TextField)))
+        field.controller!.text,
+    ];
+
+    tester.testTextInput.enterText('one');
+    await tester.pump();
+    expect(typed(), ['one', '']);
+    tab.panes.focus(second);
+    await tester.pump();
+    await tester.pump();
+    tester.testTextInput.enterText('two');
+    await tester.pump();
+    expect(typed(), ['one', 'two']);
+
+    // Answered in the second: the first has nothing to ask.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(core.calls.last, 'answer 8');
+    await send(
+      tester,
+      event(SessionEventKind.promptGone, promptGone: BigInt.from(7)),
+    );
+    expect(find.byType(PromptCard), findsNothing);
     await tester.pumpWidget(const SizedBox());
     other.dispose();
     await end(tester);

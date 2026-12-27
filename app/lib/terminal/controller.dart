@@ -283,6 +283,10 @@ class TerminalController extends ConnectionController {
   /// long away.
   String Function(DateTime at, Duration away)? comebackLine;
 
+  /// The comeback line of this try is written: a server that lets no more
+  /// sessions in on a connection has the shell opened again over another.
+  bool _cameBack = false;
+
   /// The words of the line that says why the session goes over SSH when
   /// Mosh was asked for, set by the pane.
   String Function(MoshFallbackView why)? moshFallbackLine;
@@ -296,6 +300,8 @@ class TerminalController extends ConnectionController {
       this.line.shellChanged();
     }
     if (e.kind == SessionEventKind.connected) _cutFolded = false;
+    // One more try begins.
+    if (e.kind == SessionEventKind.route) _cameBack = false;
     final down = phase == Phase.reconnecting;
     final since = stalledSince ?? reconnectingSince;
     super.onEvent(e);
@@ -321,8 +327,10 @@ class TerminalController extends ConnectionController {
     if (down &&
         !inTmux &&
         line != null &&
+        !_cameBack &&
         e.kind == SessionEventKind.stage &&
         e.stage?.stage == StageKind.openingShell) {
+      _cameBack = true;
       final now = DateTime.now();
       final text = line(
         now,

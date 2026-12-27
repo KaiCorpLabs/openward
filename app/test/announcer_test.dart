@@ -13,6 +13,24 @@ import 'fakes.dart';
 import 'phone.dart';
 import 'tunnels_test.dart' show tunnel;
 
+final _password = PromptView(
+  id: BigInt.one,
+  kind: PromptKind.password,
+  label: 'web-1',
+  host: '10.0.0.1',
+  port: 22,
+  user: 'deploy',
+  algorithm: '',
+  fingerprint: '',
+  key: '',
+  name: '',
+  instructions: '',
+  questions: const [],
+  retry: false,
+  knownTypes: const [],
+  inDoubt: null,
+);
+
 void main() {
   setUpAll(initPhone);
 
@@ -59,6 +77,30 @@ void main() {
     await stage(StageKind.connecting);
     await stage(StageKind.touchKey);
     expect(said(tester), [es.stageTouchKey('llave')]);
+    await endPhone(tester);
+  });
+
+  testWidgets('a question that several sessions show, once', (tester) async {
+    final tabs = ref.read(tabsProvider.notifier);
+    tabs.openHost(core.hostList.first);
+    tabs.openHost(core.hostList.first);
+    await show(tester);
+    Future<void> each(SessionEvent e) async {
+      for (final events in core.events.values.toList()) {
+        events.add(e);
+        await tester.pump();
+        await tester.pump();
+      }
+    }
+
+    final sessions = ref.read(tabsProvider).sessions.toList();
+    expect(sessions, hasLength(2));
+    await each(event(SessionEventKind.together, together: 2));
+    said(tester);
+    await each(event(SessionEventKind.prompt, prompt: _password));
+    expect(said(tester), [
+      es.announcePromptTogether(sessions.first.displayTitle, 2),
+    ]);
     await endPhone(tester);
   });
 

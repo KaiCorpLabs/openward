@@ -40,6 +40,10 @@ class Announcer extends ConsumerStatefulWidget {
 class _AnnouncerState extends ConsumerState<Announcer> {
   /// How each one was: its phase, its questions and what it waits for.
   final Map<TerminalController, (Phase, int, StageView?)> _sessions = {};
+
+  /// When the hosts whose sessions wait for one login asked something: it is
+  /// one question, whatever the number of sessions that show it.
+  final Map<Object, DateTime> _askedTogether = {};
   final Map<String, TunnelStateKind> _tunnels = {};
   late final TunnelBoard _board = ref.read(tunnelBoardProvider);
 
@@ -100,13 +104,26 @@ class _AnnouncerState extends ConsumerState<Announcer> {
           _ => '',
         });
       }
-      if (c.prompts.length > asked) _say(l.announcePrompt(name));
+      if (c.prompts.length > asked) _sayAsked(c, name);
       final stage = c.stage;
       if (stage != null && takesTouch(stage) && stage.stage != before?.stage) {
         _say(stageText(l, stage));
       }
       _sessions[c] = (c.phase, c.prompts.length, stage);
     }
+  }
+
+  void _sayAsked(TerminalController c, String name) {
+    final l = context.l10n;
+    if (c.together < 2) return _say(l.announcePrompt(name));
+    final host = c.hostId ?? c.target?.label ?? c;
+    final now = DateTime.now();
+    final last = _askedTogether[host];
+    _askedTogether[host] = now;
+    if (last != null && now.difference(last) < const Duration(seconds: 1)) {
+      return;
+    }
+    _say(l.announcePromptTogether(name, c.together));
   }
 
   void _onTunnels() {

@@ -12457,6 +12457,36 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Este equipo no ofrece una protección que OpenWard pueda usar.'**
   String get vaultNativeUnsupported;
+
+  /// No description provided for @togetherAnswer.
+  ///
+  /// In es, this message translates to:
+  /// **'Hay {count} conexiones esperando a este servidor: lo que escribas sirve para todas. Si cancelas, solo se cierra esta.'**
+  String togetherAnswer(int count);
+
+  /// No description provided for @togetherTrust.
+  ///
+  /// In es, this message translates to:
+  /// **'Hay {count} conexiones esperando a este servidor: lo que respondas sirve para todas.'**
+  String togetherTrust(int count);
+
+  /// No description provided for @announcePromptTogether.
+  ///
+  /// In es, this message translates to:
+  /// **'{name} pregunta algo antes de seguir; la respuesta sirve para {count} conexiones'**
+  String announcePromptTogether(String name, int count);
+
+  /// No description provided for @sharedConnection.
+  ///
+  /// In es, this message translates to:
+  /// **'Compartida'**
+  String get sharedConnection;
+
+  /// No description provided for @sharedConnectionInfo.
+  ///
+  /// In es, this message translates to:
+  /// **'Las sesiones de este servidor van por esta misma conexión, sin volver a preguntar en cada una'**
+  String get sharedConnectionInfo;
 }
 
 class _AppLocalizationsDelegate

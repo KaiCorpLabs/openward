@@ -8157,4 +8157,26 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get vaultNativeUnsupported =>
       'Este equipo no ofrece una protección que OpenWard pueda usar.';
+
+  @override
+  String togetherAnswer(int count) {
+    return 'Hay $count conexiones esperando a este servidor: lo que escribas sirve para todas. Si cancelas, solo se cierra esta.';
+  }
+
+  @override
+  String togetherTrust(int count) {
+    return 'Hay $count conexiones esperando a este servidor: lo que respondas sirve para todas.';
+  }
+
+  @override
+  String announcePromptTogether(String name, int count) {
+    return '$name pregunta algo antes de seguir; la respuesta sirve para $count conexiones';
+  }
+
+  @override
+  String get sharedConnection => 'Compartida';
+
+  @override
+  String get sharedConnectionInfo =>
+      'Las sesiones de este servidor van por esta misma conexión, sin volver a preguntar en cada una';
 }

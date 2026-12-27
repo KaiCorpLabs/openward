@@ -8132,4 +8132,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get vaultNativeUnsupported =>
       'This device offers no protection that OpenWard can use.';
+
+  @override
+  String togetherAnswer(int count) {
+    return '$count connections are waiting for this server: what you type is used for all of them. Cancel closes only this one.';
+  }
+
+  @override
+  String togetherTrust(int count) {
+    return '$count connections are waiting for this server: your answer is used for all of them.';
+  }
+
+  @override
+  String announcePromptTogether(String name, int count) {
+    return '$name asks something before going on; the answer is used for $count connections';
+  }
+
+  @override
+  String get sharedConnection => 'Shared';
+
+  @override
+  String get sharedConnectionInfo =>
+      'The sessions of this server go over this one connection, without asking again in each';
 }

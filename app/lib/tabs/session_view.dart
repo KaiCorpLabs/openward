@@ -549,7 +549,12 @@ class PaneContent extends ConsumerWidget {
         // Over a terminal that has nothing to show yet, or whose connection
         // is coming back.
         final Widget? card = prompt != null
-            ? PromptCard(key: ObjectKey(prompt), controller: c, prompt: prompt)
+            ? PromptCard(
+                key: ObjectKey(prompt),
+                controller: c,
+                prompt: prompt,
+                active: active,
+              )
             : folded
             ? null
             : lost
