@@ -62,6 +62,10 @@ pub struct LogEntry {
     pub recorded: bool,
     pub bytes: u64,
     pub commands: u32,
+    /// All of it went by in full screen, as in tmux, GNU Screen or Mosh: it
+    /// can be watched, but it left no text and no commands. Null when it is
+    /// not known without reading it: its preview and its player tell.
+    pub full_screen: Option<bool>,
     /// Kept until taken back, whatever the limits.
     pub saved: bool,
     pub note: String,
@@ -97,6 +101,7 @@ fn entry_view(e: Entry) -> LogEntry {
         recorded: e.recorded,
         bytes: e.bytes,
         commands: e.commands,
+        full_screen: e.full_screen,
         saved: e.saved.is_some(),
         note: e.saved.map(|s| s.note).unwrap_or_default(),
     }
@@ -138,6 +143,8 @@ pub struct LogPreview {
     /// The last lines.
     pub lines: Vec<LogLine>,
     pub markers: Vec<LogMarker>,
+    /// All of it went by in full screen: those lines are none of it.
+    pub full_screen: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -432,6 +439,7 @@ impl OpenWard {
             Ok(LogPreview {
                 lines: lines_view(p.lines),
                 markers: p.markers.into_iter().map(marker_view).collect(),
+                full_screen: p.full_screen,
             })
         })?
     }
@@ -502,6 +510,13 @@ impl LogPlayer {
     pub fn complete(&self) -> bool {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::access(&gate, true, || self.player.complete()).unwrap_or_default()
+    }
+
+    /// All of it went by in full screen: it left no text and no commands.
+    #[frb(sync)]
+    pub fn full_screen(&self) -> bool {
+        let gate = std::sync::Arc::clone(&self.access);
+        super::security::access(&gate, true, || self.player.full_screen()).unwrap_or_default()
     }
 
     #[frb(sync)]

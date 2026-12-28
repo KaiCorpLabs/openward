@@ -25,6 +25,19 @@ pub(crate) struct TextFilter {
     params: String,
     /// In the alternate screen: nothing is kept.
     alt: bool,
+    /// Something took the whole screen, now or before.
+    full: bool,
+    /// It has just let go of it. Its next line is a goodbye: `[exited]`,
+    /// `[screen is terminating]`, `[mosh is exiting.]`.
+    leaving: bool,
+    /// It has lines other than those goodbyes.
+    has_text: bool,
+    /// The same two of the shell that is on: a session has one for each
+    /// connection, and the one after a Mosh that did not get through.
+    shell_full: bool,
+    shell_text: bool,
+    /// One of the shells before it had text, and nothing in full screen.
+    outside: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -40,6 +53,32 @@ enum State {
 }
 
 impl TextFilter {
+    /// Whether all of it went by in full screen, as in tmux, GNU Screen or
+    /// Mosh: there is no text of what was done. A session that never left
+    /// them (`inside`) has none, however much is printed around it: by its
+    /// login, or by a Mosh that could not say goodbye to its server. Not
+    /// so if one of its shells was never in full screen: a tmux told not to
+    /// use it leaves its text.
+    pub(crate) fn full_screen(&self, inside: bool) -> bool {
+        self.full && (!self.has_text || (inside && !self.outside && !self.shell_outside()))
+    }
+
+    fn shell_outside(&self) -> bool {
+        self.shell_text && !self.shell_full
+    }
+
+    /// What comes next is another shell's.
+    pub(crate) fn new_shell(&mut self) {
+        self.outside |= self.shell_outside();
+        self.shell_full = self.alt;
+        self.shell_text = false;
+    }
+
+    /// It has text of its own.
+    pub(crate) fn has_text(&self) -> bool {
+        self.has_text
+    }
+
     /// Takes output that arrived at `t`; each line it completes goes to
     /// `emit` with the moment it began.
     pub(crate) fn feed(&mut self, t: f64, text: &str, emit: &mut impl FnMut(f64, &str)) {
@@ -200,7 +239,11 @@ impl TextFilter {
                     if finale == 'h' {
                         self.end_line(t, emit);
                         self.alt = true;
+                        self.full = true;
+                        self.shell_full = true;
+                        self.leaving = false;
                     } else {
+                        self.leaving |= self.alt;
                         self.alt = false;
                         self.line.clear();
                         self.col = 0;
@@ -253,6 +296,10 @@ impl TextFilter {
         let text = self.text.trim_end();
         if !text.trim_start().is_empty() {
             emit(self.since.unwrap_or(t), text);
+            if !std::mem::take(&mut self.leaving) {
+                self.has_text = true;
+                self.shell_text = true;
+            }
         }
         self.line.clear();
         self.col = 0;
@@ -322,6 +369,48 @@ mod tests {
             )]),
             ["$ vim notas", "$ echo fin", "fin"]
         );
+    }
+
+    #[test]
+    fn a_session_all_in_full_screen_is_told_apart() {
+        let full = |inside: bool, text: &str| {
+            let mut f = TextFilter::default();
+            f.feed(0.0, text, &mut |_, _| {});
+            f.finish(&mut |_, _| {});
+            f.full_screen(inside)
+        };
+        // As each begins and ends.
+        let tmux = "\x1b[?1049h\x1b[22;0;0t\x1b[H\x1b[2J$ ls\r\nnotas\r\n\x1b[?1049l\x1b[23;0;0t[exited]\r\n";
+        assert!(full(true, tmux));
+        // Closed with its tab, or cut and back.
+        assert!(full(true, "\x1b[?1049h$ ls\r\n"));
+        assert!(full(true, &tmux.repeat(2)));
+        assert!(full(
+            false,
+            "\x1b[!p\x1b[?3;4l\x1b[?1049h$ ls\r\n\x1b[24;1H\r\n\x1b[?1049l[screen is terminating]\r\n"
+        ));
+        assert!(full(
+            false,
+            "\x1b[?1049h\x1b[?1h$ ls\r\n\x1b[?1049l\r\n[mosh is exiting.]\r\n"
+        ));
+        // What the login prints before tmux is not the session's, nor is
+        // what it prints when the connection comes back.
+        let login = format!("Mantenimiento el lunes\r\nHasta las 9\r\n{tmux}");
+        assert!(full(true, &login));
+        assert!(full(true, &login.repeat(2)));
+        assert!(!full(false, &login));
+        // A tmux told not to use the alternate screen.
+        assert!(!full(true, "\x1b[H\x1b[2J$ ls\r\nnotas\r\n[exited]\r\n"));
+        // An editor in a shell, and a program that is all there is.
+        assert!(!full(
+            false,
+            "$ vim notas\r\n\x1b[?1049h~\r\n\x1b[?1049l$ exit\r\n"
+        ));
+        assert!(!full(false, "\x1b[?1049hhtop\x1b[?1049l$ ls\r\nnotas\r\n"));
+        assert!(full(false, "\x1b[?1049hhtop\x1b[?1049l"));
+        // Nothing, or no more than a prompt.
+        assert!(!full(true, ""));
+        assert!(!full(false, "$ "));
     }
 
     #[test]

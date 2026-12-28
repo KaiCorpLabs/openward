@@ -19,6 +19,9 @@ abstract class LogPlayer implements RustOpaqueInterface {
 
   double duration();
 
+  /// All of it went by in full screen: it left no text and no commands.
+  bool fullScreen();
+
   List<LogMarker> markers();
 
   void pause();
@@ -78,6 +81,11 @@ class LogEntry {
   final BigInt bytes;
   final int commands;
 
+  /// All of it went by in full screen, as in tmux, GNU Screen or Mosh: it
+  /// can be watched, but it left no text and no commands. Null when it is
+  /// not known without reading it: its preview and its player tell.
+  final bool? fullScreen;
+
   /// Kept until taken back, whatever the limits.
   final bool saved;
   final String note;
@@ -97,6 +105,7 @@ class LogEntry {
     required this.recorded,
     required this.bytes,
     required this.commands,
+    this.fullScreen,
     required this.saved,
     required this.note,
   });
@@ -117,6 +126,7 @@ class LogEntry {
       recorded.hashCode ^
       bytes.hashCode ^
       commands.hashCode ^
+      fullScreen.hashCode ^
       saved.hashCode ^
       note.hashCode;
 
@@ -139,6 +149,7 @@ class LogEntry {
           recorded == other.recorded &&
           bytes == other.bytes &&
           commands == other.commands &&
+          fullScreen == other.fullScreen &&
           saved == other.saved &&
           note == other.note;
 }
@@ -295,10 +306,17 @@ class LogPreview {
   final List<LogLine> lines;
   final List<LogMarker> markers;
 
-  const LogPreview({required this.lines, required this.markers});
+  /// All of it went by in full screen: those lines are none of it.
+  final bool fullScreen;
+
+  const LogPreview({
+    required this.lines,
+    required this.markers,
+    required this.fullScreen,
+  });
 
   @override
-  int get hashCode => lines.hashCode ^ markers.hashCode;
+  int get hashCode => lines.hashCode ^ markers.hashCode ^ fullScreen.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -306,7 +324,8 @@ class LogPreview {
       other is LogPreview &&
           runtimeType == other.runtimeType &&
           lines == other.lines &&
-          markers == other.markers;
+          markers == other.markers &&
+          fullScreen == other.fullScreen;
 }
 
 /// A group or a host that turns the session log on or off itself.

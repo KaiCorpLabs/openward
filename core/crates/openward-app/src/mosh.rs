@@ -134,6 +134,7 @@ mod tests {
                     ..Default::default()
                 },
                 CONNECTION_FAILED,
+                || {},
             )
             .unwrap();
         assert_eq!(
@@ -189,6 +190,7 @@ mod tests {
                     ..Default::default()
                 },
                 CONNECTION_FAILED,
+                || {},
             )
             .unwrap();
         assert_eq!(client_start(&mut program).await, ClientStart::NoUdp);

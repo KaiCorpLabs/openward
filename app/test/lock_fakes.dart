@@ -44,8 +44,14 @@ class FakePlayer extends Fake implements LogPlayer {
   double at = 0;
   bool disposed = false;
 
+  /// All of it in full screen, as in tmux.
+  bool full = false;
+  List<LogMarker> marks = const [];
+
   @override
-  List<LogMarker> markers() => const [];
+  bool fullScreen() => full;
+  @override
+  List<LogMarker> markers() => marks;
   @override
   double duration() => 100;
   @override
@@ -66,7 +72,13 @@ class FakePlayer extends Fake implements LogPlayer {
   bool get isDisposed => disposed;
 }
 
-LogEntry logEntry(String id, {String label = 'web-1'}) => LogEntry(
+LogEntry logEntry(
+  String id, {
+  String label = 'web-1',
+  int commands = 1,
+  LogEnd end = LogEnd.closed,
+  bool? fullScreen,
+}) => LogEntry(
   id: id,
   place: LogPlace.host,
   hostId: 'web',
@@ -74,11 +86,12 @@ LogEntry logEntry(String id, {String label = 'web-1'}) => LogEntry(
   address: '$label.example.com',
   startedMs: DateTime.now().millisecondsSinceEpoch - 60000,
   endedMs: DateTime.now().millisecondsSinceEpoch,
-  end: LogEnd.closed,
+  end: end,
   tmux: false,
   recorded: true,
   bytes: BigInt.from(2048),
-  commands: 1,
+  commands: commands,
+  fullScreen: fullScreen,
   saved: false,
   note: '',
 );
@@ -123,6 +136,12 @@ class LockCore extends FakeOpenWard {
   List<LogEntry> logList = [];
   List<SshKey> keyList = [];
   final players = <FakePlayer>[];
+
+  /// Its recordings are all in full screen, as in tmux.
+  bool full = false;
+
+  /// What they have marked.
+  List<LogMarker> marks = const [];
 
   /// What reading another program's file comes to.
   Completer<ProgramRead>? reading;
@@ -184,7 +203,7 @@ class LockCore extends FakeOpenWard {
     required int lines,
   }) async {
     _gate();
-    return const LogPreview(lines: [], markers: []);
+    return LogPreview(lines: const [], markers: const [], fullScreen: full);
   }
 
   @override
@@ -202,7 +221,9 @@ class LockCore extends FakeOpenWard {
     required int scrollback,
   }) async {
     _gate();
-    final p = FakePlayer();
+    final p = FakePlayer()
+      ..full = full
+      ..marks = marks;
     players.add(p);
     return p;
   }
@@ -292,18 +313,20 @@ class LockCore extends FakeOpenWard {
 }
 
 /// The app itself, unlocked, with its settings in a folder of the test's.
-/// Its container.
+/// Its container. Unless [seenNews] is this version, what is new in it
+/// opens over the window.
 Future<ProviderContainer> pumpApp(
   WidgetTester tester,
   LockCore core, {
   bool welcomed = true,
+  String seenNews = '',
   ShortcutProfile shortcuts = ShortcutProfile.system,
 }) async {
   final dir = Directory.systemTemp.createTempSync('openward-lock-');
   addTearDown(() => dir.deleteSync(recursive: true));
   final file = File('${dir.path}/settings.json')
     ..writeAsStringSync(
-      '{"welcomed": $welcomed, "language": "es", '
+      '{"welcomed": $welcomed, "seen_news": "$seenNews", "language": "es", '
       '"shortcut_profile": "${shortcuts.name}"}',
     );
   final container = ProviderContainer(

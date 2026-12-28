@@ -1003,17 +1003,36 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
             _row(
               field: 'persistent_session',
               label: l.persistentSession,
-              editor: DropdownButtonFormField<bool>(
-                style: fieldTextStyle(context),
-                key: const ValueKey('settings.persistent'),
-                autofocus: focusFor('persistent_session'),
-                initialValue: f.persistent ?? false,
-                isExpanded: true,
-                items: [
-                  DropdownMenuItem(value: true, child: Text(l.persistentOn)),
-                  DropdownMenuItem(value: false, child: Text(l.persistentOff)),
+              editor: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButtonFormField<bool>(
+                    style: fieldTextStyle(context),
+                    key: const ValueKey('settings.persistent'),
+                    autofocus: focusFor('persistent_session'),
+                    initialValue: f.persistent ?? false,
+                    isExpanded: true,
+                    items: [
+                      DropdownMenuItem(
+                        value: true,
+                        child: Text(l.persistentOn),
+                      ),
+                      DropdownMenuItem(
+                        value: false,
+                        child: Text(l.persistentOff),
+                      ),
+                    ],
+                    onChanged: (v) => f.update(() => f.persistent = v),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l.persistentNote,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: ow.colors.textMuted,
+                    ),
+                  ),
                 ],
-                onChanged: (v) => f.update(() => f.persistent = v),
               ),
             ),
             _row(

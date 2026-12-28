@@ -1336,6 +1336,7 @@ fn mosh_host(f: &Fixture, label: &str, port: u16) -> ItemId {
             identity_files: f.key("id_ed25519"),
             host_key_policy: Some(HostKeyPolicy::AcceptNew),
             mosh: Some(true),
+            session_log: Some(true),
             ..Settings::default()
         },
     )
@@ -1412,6 +1413,11 @@ fn a_mosh_session_over_udp() {
             _ => {}
         }
     }
+    // Its log has all of it to watch, from the first byte, and no text.
+    let logs = f.app.logs();
+    let [entry] = logs.list().try_into().unwrap();
+    assert!(recorded_output(logs, &entry.id).contains("\x1b[?1049h"));
+    assert_eq!(entry.full_screen, Some(true));
 }
 
 /// A server whose UDP does not get through (this one's is not published):
@@ -1431,6 +1437,48 @@ fn mosh_without_udp_goes_on_over_ssh() {
     assert!(!again.mosh);
     term.text("echo back-$((6*7))\n");
     wait_for(&term, "back-42");
+    term.text("exit\n");
+    closed(&rx);
+    // Only a plain shell leaves text in its log.
+    let [entry] = f.app.logs().list().try_into().unwrap();
+    assert_eq!(entry.full_screen, Some(entry.tmux));
+}
+
+/// The log of a session in tmux says that it has no text: there is nothing
+/// to search or to export, and all of it to watch.
+#[test]
+fn the_log_of_a_persistent_session_says_that_it_has_no_text() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let host = f.host(
+        "bastion",
+        "127.0.0.1",
+        BASTION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519"),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            persistent_session: Some(true),
+            session_log: Some(true),
+            ..Settings::default()
+        },
+    );
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    assert_eq!(tmux_shell(&term, &rx).1, Persistence::New);
+    term.text("echo inside-$((6*7))\n");
+    wait_for(&term, "inside-42");
+    term.text("exit\n");
+    closed(&rx);
+    let logs = f.app.logs();
+    let [entry] = logs.list().try_into().unwrap();
+    assert!(entry.tmux);
+    assert_eq!(entry.full_screen, Some(true));
+    assert!(recorded_output(logs, &entry.id).contains("inside-42"));
+    let text = logs.text(&entry.id).unwrap();
+    assert!(!text.iter().any(|(_, line)| line.contains("inside-42")));
 }
 
 /// Without tmux on the server (Dropbear's has none), a persistent session

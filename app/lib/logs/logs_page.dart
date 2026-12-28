@@ -437,7 +437,10 @@ class _LogsPageState extends ConsumerState<LogsPage> {
           ),
         ),
       );
-      return top.isEmpty ? nothing : ListView(children: [...top, nothing]);
+      final note = searching && !_searching;
+      return top.isEmpty && !note
+          ? nothing
+          : ListView(children: [...top, nothing, if (note) _searchNote()]);
     }
     final rows = <Widget>[...top];
     for (final (day, entries) in byDay(shown)) {
@@ -478,19 +481,21 @@ class _LogsPageState extends ConsumerState<LogsPage> {
         );
       }
     }
-    if (searching) {
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.all(OwSpace.s6),
-          child: Text(
-            l.logsSearchNote,
-            style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-          ),
-        ),
-      );
-    }
+    if (searching) rows.add(_searchNote());
     return ListView(children: rows);
   }
+
+  /// What a search does not look in, under what it found or did not find.
+  Widget _searchNote() => Padding(
+    padding: const EdgeInsets.all(OwSpace.s6),
+    child: Text(
+      context.l10n.logsSearchNote,
+      style: TextStyle(
+        fontSize: OwText.small,
+        color: context.ow.colors.textMuted,
+      ),
+    ),
+  );
 }
 
 class _Row extends StatelessWidget {
@@ -521,12 +526,15 @@ class _Row extends StatelessWidget {
     final e = entry;
     final env = logEnv(e);
     final open = e.end == LogEnd.open;
+    // In full screen, as in tmux: no text, and no commands to count.
+    final noText = e.fullScreen ?? false;
     final (stateText, stateColor, stateIcon) = switch (e.end) {
       LogEnd.open when e.recorded => (l.logsLive, c.accentText, null),
       LogEnd.open => (l.logsOpenEntry, c.textMuted, null),
       LogEnd.lost => (l.logsCut, c.warn, Icons.warning_amber_rounded),
       LogEnd.appQuit => (l.logsAppQuit, c.warn, Icons.warning_amber_rounded),
       LogEnd.closed when !e.recorded => (l.logsNotRecorded, c.textMuted, null),
+      LogEnd.closed when noText => (l.logsNoText, c.textMuted, null),
       LogEnd.closed => (l.logsCommands(e.commands), c.textMuted, null),
     };
     final second = e.saved && e.note.isNotEmpty ? '«${e.note}»' : e.address;
@@ -669,6 +677,14 @@ class _Row extends StatelessWidget {
                           ),
                         ],
                       ),
+                      if (noText && e.end != LogEnd.closed)
+                        Text(
+                          l.logsNoText,
+                          style: TextStyle(
+                            fontSize: OwText.small,
+                            color: c.textMuted,
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -846,7 +862,9 @@ class _PreviewState extends ConsumerState<_Preview> {
             [
               '${whenText(l, e)} – ${end == null ? l.logsNow : hm.format(end)}',
               lengthText(l, e),
-              if (e.recorded) l.logsCommands(e.commands),
+              // None, when it is not known whether it could have any.
+              if (e.recorded && !(e.fullScreen ?? e.commands == 0))
+                l.logsCommands(e.commands),
               if (e.recorded && end != null) formatSize(l, e.bytes.toInt()),
             ].join(' · '),
             style: TextStyle(fontSize: OwText.small, color: c.textMuted),
@@ -961,7 +979,14 @@ class _PreviewState extends ConsumerState<_Preview> {
         final last = commands.reversed.take(3).toList().reversed;
         return ListView(
           children: [
-            if (p.lines.isNotEmpty) box(p.lines),
+            if (p.fullScreen)
+              Text(
+                l.logNoText,
+                key: const ValueKey('logs.preview.noText'),
+                style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+              )
+            else if (p.lines.isNotEmpty)
+              box(p.lines),
             if (last.isNotEmpty) ...[
               const SizedBox(height: OwSpace.s6),
               SectionLabel(l.logsLastCommands),

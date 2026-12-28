@@ -41,6 +41,8 @@ enum Pending {
     Output(f64, Vec<u8>),
     Resize(f64, u16, u16),
     Marker(f64, String),
+    /// What comes next is another shell's. Not in the recording.
+    Shell,
 }
 
 struct Queue {
@@ -69,7 +71,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub(crate) struct Recorder {
     shared: Arc<Shared>,
-    writer: Mutex<Option<JoinHandle<()>>>,
+    /// Ends with the filter that went over all the output.
+    writer: Mutex<Option<JoinHandle<TextFilter>>>,
 }
 
 impl Recorder {
@@ -173,6 +176,14 @@ impl Recorder {
         }
     }
 
+    /// What comes out from here on is another shell's.
+    pub(crate) fn new_shell(&self) {
+        let mut q = lock(&self.shared.queue);
+        if !q.done {
+            q.events.push(Pending::Shell);
+        }
+    }
+
     pub(crate) fn marker(&self, label: String) {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
@@ -216,14 +227,13 @@ impl Recorder {
         lock(&self.shared.queue).failed.clone()
     }
 
-    /// Writes what is left and closes the files. Once; later calls return
-    /// at once.
-    pub(crate) fn finish(&self) {
+    /// Writes what is left and closes the files. Returns the filter that
+    /// went over it all, for what it saw. Once; later calls return at once,
+    /// with nothing.
+    pub(crate) fn finish(&self) -> Option<TextFilter> {
         lock(&self.shared.queue).done = true;
         self.shared.wake.notify_one();
-        if let Some(writer) = lock(&self.writer).take() {
-            let _ = writer.join();
-        }
+        lock(&self.writer).take()?.join().ok()
     }
 }
 
@@ -235,7 +245,7 @@ impl Drop for Recorder {
 
 type Gz = GzEncoder<BufWriter<Writer>>;
 
-fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) {
+fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
     let mut utf8 = Utf8Stream::default();
     let mut filter = TextFilter::default();
     let mut out = String::new();
@@ -281,6 +291,7 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) {
                     cast::push_event(&mut out, *t, 'r', &cast::size_data(*cols, *rows));
                 }
                 Pending::Marker(t, label) => cast::push_event(&mut out, *t, 'm', label),
+                Pending::Shell => filter.new_shell(),
             }
         }
         if omitted > 0 {
@@ -318,10 +329,10 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) {
             let mut q = lock(&shared.queue);
             q.failed = Some(e.to_string());
             q.events.clear();
-            return;
+            return filter;
         }
         if done {
-            return;
+            return filter;
         }
     }
 }

@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -110,6 +111,11 @@ pub struct Entry {
     /// Commands marked in the recording.
     #[serde(default)]
     pub commands: u32,
+    /// All of it went by in full screen, as in tmux, GNU Screen or Mosh: it
+    /// can be watched, but it left no text and no commands. Not known while
+    /// it goes on, after a sudden exit, or before this was noted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_screen: Option<bool>,
     #[serde(default)]
     pub saved: Option<Saved>,
 }
@@ -186,6 +192,8 @@ pub struct Preview {
     pub lines: Vec<(f64, String)>,
     /// Every marker, `(seconds, label)`.
     pub markers: Vec<(f64, String)>,
+    /// All of it went by in full screen ([`Entry::full_screen`]).
+    pub full_screen: bool,
 }
 
 /// Matches shown per session; the rest are counted.
@@ -636,6 +644,7 @@ impl Logs {
             recorded: begin.record,
             bytes: 0,
             commands: 0,
+            full_screen: None,
             saved: None,
         };
         let recorder = if begin.record {
@@ -679,6 +688,7 @@ impl Logs {
             logs: Arc::clone(self),
             recorder,
             key: Mutex::new(key),
+            plain: AtomicBool::new(!entry.tmux),
             entry: Mutex::new(entry),
         }))
     }
@@ -983,7 +993,7 @@ impl Logs {
     /// What the page shows of a session: its last text lines and its
     /// markers (commands and OpenWard's own), without replaying it.
     pub fn preview(&self, id: &str, lines: usize) -> std::io::Result<Preview> {
-        self.recorded(id)?;
+        let entry = self.recorded(id)?;
         let mut last = std::collections::VecDeque::with_capacity(lines + 1);
         self.for_each_line(id, |t, line| {
             last.push_back((t, line.to_owned()));
@@ -992,19 +1002,29 @@ impl Logs {
             }
             true
         })?;
+        let look = entry.full_screen.is_none() && entry.commands == 0;
+        let (markers, looked) = self.skim(id, look)?;
         Ok(Preview {
             lines: last.into(),
-            markers: self.markers(id)?,
+            markers,
+            full_screen: entry.full_screen.unwrap_or(looked),
         })
     }
 
     /// A recording's markers, `(seconds, label)`, reading only those.
     pub fn markers(&self, id: &str) -> std::io::Result<Vec<(f64, String)>> {
         self.recorded(id)?;
+        Ok(self.skim(id, false)?.0)
+    }
+
+    /// A recording's markers and, with `look`, whether all of it went by in
+    /// full screen.
+    fn skim(&self, id: &str, look: bool) -> std::io::Result<(Vec<(f64, String)>, bool)> {
         let file = self.reader(id, true)?;
         let mut input = BufReader::new(MultiGzDecoder::new(file));
         let mut line = String::new();
         let mut markers = Vec::new();
+        let mut filter = text::TextFilter::default();
         // The header.
         input.read_line(&mut line)?;
         loop {
@@ -1014,17 +1034,22 @@ impl Logs {
                 Ok(_) if !line.ends_with('\n') => break,
                 Ok(_) => {}
             }
-            // Output is most of it: only markers are parsed.
-            if !line.contains(", \"m\", ") {
+            // Output is most of it: only what is needed is parsed.
+            let looking = look && !filter.has_text();
+            if !looking && !line.contains(", \"m\", ") {
                 continue;
             }
-            if let Ok((t, code, label)) = serde_json::from_str::<(f64, String, String)>(&line)
-                && code == "m"
-            {
-                markers.push((t, label));
+            let Ok((t, code, data)) = serde_json::from_str::<(f64, String, String)>(&line) else {
+                continue;
+            };
+            match code.as_str() {
+                "m" => markers.push((t, data)),
+                "o" if looking => filter.feed(t, &data, &mut |_, _| {}),
+                _ => {}
             }
         }
-        Ok(markers)
+        filter.finish(&mut |_, _| {});
+        Ok((markers, look && filter.full_screen(false)))
     }
 
     /// The `index`th command (from 0), its line and what came out after
@@ -1071,7 +1096,12 @@ impl Logs {
 
     /// A player for a recording, with a terminal of its own.
     pub fn player(&self, id: &str, scrollback: usize) -> std::io::Result<Arc<Player>> {
-        Ok(Player::new(self.read(id)?, scrollback))
+        let entry = self.recorded(id)?;
+        let rec = self.read(id)?;
+        let full_screen = entry
+            .full_screen
+            .unwrap_or_else(|| entry.commands == 0 && full_screen(&rec));
+        Ok(Player::new(rec, full_screen, scrollback))
     }
 
     /// A session going on ran one more command: its entry says so.
@@ -1098,6 +1128,21 @@ impl Logs {
         self.prune();
         self.changed();
     }
+}
+
+/// Whether all of a recording went by in full screen.
+fn full_screen(rec: &Recording) -> bool {
+    let mut filter = text::TextFilter::default();
+    for (t, event) in &rec.events {
+        if let cast::Event::Output(s) = event {
+            filter.feed(*t, s, &mut |_, _| {});
+            if filter.has_text() {
+                break;
+            }
+        }
+    }
+    filter.finish(&mut |_, _| {});
+    filter.full_screen(false)
 }
 
 /// Deletes a file; one that is not there is deleted already.
@@ -1170,6 +1215,9 @@ pub struct Session {
     recorder: Option<Recorder>,
     key: Mutex<Option<Arc<LocalKey>>>,
     entry: Mutex<Entry>,
+    /// A shell of it was neither in tmux nor over Mosh: what is printed
+    /// outside full screen is its own.
+    plain: AtomicBool,
 }
 
 impl Session {
@@ -1221,6 +1269,17 @@ impl Session {
         lock(&self.entry).tmux = tmux;
     }
 
+    /// Another shell of the session begins: before anything it prints.
+    pub(crate) fn new_shell(&self) {
+        if let Some(r) = &self.recorder {
+            r.new_shell();
+        }
+    }
+
+    pub(crate) fn set_plain(&self, plain: bool) {
+        self.plain.store(plain, Ordering::Relaxed);
+    }
+
     /// Stops recording what comes out, or starts again. False when there
     /// is no recording, or it already was so.
     pub(crate) fn pause(&self, paused: bool) -> bool {
@@ -1245,7 +1304,9 @@ impl Session {
                 return;
             }
             if let Some(r) = &self.recorder {
-                r.finish();
+                let inside = !self.plain.load(Ordering::Relaxed);
+                let full = r.finish().map(|seen| seen.full_screen(inside));
+                entry.full_screen = full.map(|full| full && entry.commands == 0);
             }
             entry.end = end;
             entry.ended_ms = Some(now_ms().max(entry.started_ms));

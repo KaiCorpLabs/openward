@@ -487,6 +487,34 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Sin probar, conexión compartida:** nada a mano. Faltan un segundo factor con aviso al teléfono, una llave de seguridad con varios paneles a la vez, un equipo de red que solo admita una sesión y un lector de pantalla.
 
+**Qué deja hecho, avisos de las sesiones persistentes** ([RG-105](auditoria-0.4-hallazgos.md#rg-105)):
+- **Medido en Linux** con tmux 3.2a y 3.6, GNU Screen 4.9 y Mosh 1.3 y 1.4, **y en macOS** con tmux 3.8a, el GNU Screen del sistema (4.0.3), el de Homebrew (5.0.3) y Mosh 1.4: los tres ocupan la pantalla completa desde que arrancan hasta que terminan. De toda la sesión solo queda como texto la despedida (`[exited]` o parecida).
+- **Antes de elegirlo:** el editor de hosts y grupos, bajo «Sesión persistente» y bajo Mosh, y el ajuste de los terminales locales dicen que ahí no se guarda en el historial lo que escribes, no hay sugerencias ni resaltado y el registro no tiene texto. También lo dicen las ayudas del historial, de las sugerencias, del resaltado y del propio registro.
+- **Con la sesión abierta** lo dice el cartel de la insignia de tmux, y la de Mosh estrena el suyo.
+- **En Registros:** la fila pone «Sin texto» en vez de «0 comandos», y la vista previa y el visor explican que se puede reproducir, pero que no sale en las búsquedas ni se exporta como texto. Exportar y copiar como texto se desactivan. Una búsqueda sin resultados dice dónde no se busca.
+- **Se decide por lo que se grabó,** no por la opción del host: quien configura tmux para no usar la pantalla alterna conserva el texto, y no ve el aviso. Tampoco lo ve una sesión que en algún momento fue una terminal normal.
+- **El registro de una sesión por Mosh empieza en su primer byte.** Antes podía perder el principio, y entonces guardaba como texto cada redibujado.
+- La ayuda de Mosh ya no promete que, sin UDP, la sesión sigue en tmux: solo si el servidor lo tiene.
+
+**Límites, avisos de las sesiones persistentes:**
+- Los registros de versiones anteriores, los que siguen abiertos y los que cortó un cierre brusco no lo dicen en la fila; sí en la vista previa y en el visor, salvo que el servidor escribiera algo antes de entrar en tmux.
+- Un tmux abierto a mano en una terminal normal no cuenta: lo que se escribió antes de entrar es texto.
+
+**Sin probar, avisos de las sesiones persistentes:** nada a mano. Tampoco un registro de un terminal local en GNU Screen con la app en marcha: solo se ha medido lo que escribe Screen.
+
+**Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Salvo donde se dice, está leído en el código, sin una prueba que lo reproduzca.
+
+| Área | Qué pasa | Dónde | Hito |
+|---|---|---|---|
+| Registros | La nota o la estrella que se pone a un registro que sigue grabando se pierde al cerrar la sesión. | `openward-app/src/logs/mod.rs` (`finished`) | Q4 |
+| Registros | El visor abre al final: en una sesión de tmux se ve solo la despedida, y hay que volver atrás para ver algo. | `app/lib/logs/log_viewer.dart` (`_show`) | Q4 |
+| Registros | Con la letra al doble, «Abrir el registro» no cabe en la vista previa junto a «Conectar otra vez». Salió en una prueba, con una letra el doble de ancha. | `app/lib/logs/logs_page.dart` (`_Preview`) | Q4 |
+| Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4 |
+| Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4 |
+| Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4 |
+| Conexión | Si Mosh entra después de haber seguido por SSH en tmux, la insignia de tmux se queda. | `openward-app/src/logs/sink.rs`, `app/lib/core/connection.dart` | Q4 |
+| Conexión | «tmux no está en este servidor» sale también cuando está y no contestó a tiempo o es demasiado antiguo. | `app/lib/tabs/connection_motion.dart` | Q4 |
+
 Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX-108, CX-109, CX-110, CX-111, CX-112, CX-113, CX-114, CX-115, CX-116, CX-117, CX-118, CX-119, CX-121, CX-122, CX-123, CX-124, CX-125, CX-126, CX-127, CX-128, CX-129, CX-130, CX-131, SG-112, SG-115, SG-116, TM-103, TM-104, TM-105, TM-106, TM-107, TM-108, TM-113, TM-114, TM-116, TM-117, TM-118, TM-119, TM-120, TM-121, TM-122, TM-123, RG-101, RG-102, RG-103, RG-105, RG-106, RG-107, RG-108, RG-109, RG-110, RG-118, RG-122, RG-123, UI-125, UI-141, UI-161, UI-164, DS-117, DS-137, DS-148, DS-149, DS-150, DS-153, PR-108, PR-112.
 
 ### Q5 · Rendimiento, medido (~30 jornadas)
@@ -577,7 +605,7 @@ Cada una bloquea el hito que se indica. La primera opción es la que se propone.
 | Qué pasa con lo que se edita al bloquear ([UI-107](auditoria-0.4-hallazgos.md#ui-107)) | **Aprobada el 2026-12-23:** mantener las rutas ocultas, como dice la spec, y cerrar solo las sensibles. Descartada: guardar un borrador y reabrirlo | Q2 |
 | Teléfono en horizontal ([MV-108](auditoria-0.4-hallazgos.md#mv-108)) | **Aprobada el 2026-12-23:** decidir la estructura por el lado corto y mantener la barra de teclas. Descartada: bloquear la orientación | Q2 |
 | Una conexión SSH por host o por panel ([CX-108](auditoria-0.4-hallazgos.md#cx-108)) | **Aprobada el 2026-12-26:** compartir la conexión solo en los hosts que preguntan algo al entrar (contraseña, código, PIN…), al abrir y al volver de un corte; los que entran solos siguen con una por panel. Con ella se acepta que un panel nuevo en un host ya conectado no vuelva a pedir el segundo factor, como ya pasa con SFTP y los túneles. Descartadas: una por panel con las preguntas en fila, que sigue pidiendo un código por panel, y compartirla siempre | Q4 |
-| Texto buscable en sesiones tmux ([RG-105](auditoria-0.4-hallazgos.md#rg-105)) | **Aprobada el 2026-12-26:** avisar ahora en la ayuda, en la fila y en el visor, también de que en tmux no hay historial, sugerencias ni resaltado; sacar el texto queda para después. Descartada: hacerlo ahora | Q4 |
+| Texto buscable en sesiones tmux ([RG-105](auditoria-0.4-hallazgos.md#rg-105)) | **Aprobada el 2026-12-26:** avisar ahora en la ayuda, en la fila y en el visor, también de que en tmux no hay historial, sugerencias ni resaltado; sacar el texto queda para después. Los avisos están hechos. Descartada: hacerlo ahora | Q4 |
 | Protección de `main` y alertas ([BR-104](auditoria-0.4-hallazgos.md#br-104), [BR-103](auditoria-0.4-hallazgos.md#br-103)) | Exigir las comprobaciones de Linux y dejar macOS y Windows como informativas hasta arreglar la cola · exigir PR con todo | Q0 |
 | Base del paquete de Linux ([BR-109](auditoria-0.4-hallazgos.md#br-109)) | Medir y compilar sobre la LTS anterior · declarar el mínimo actual | Q7 |
 | Qué se hace con el russh vendorizado ([BR-101](auditoria-0.4-hallazgos.md#br-101)) | Parche como archivo, comprobado en la CI, y proponerlo upstream con criterio de salida escrito · mantenerlo como está | Q7 |

@@ -520,15 +520,19 @@ impl Terminal {
 
     /// Runs a local program (`mosh-client`) without telling anyone: what
     /// it prints feeds the screen, and the caller hears when `needle` shows
-    /// in it and when it ends, with its exit code.
+    /// in it and when it ends, with its exit code. `running` is called
+    /// before anything it prints is read: a log that begins there has it
+    /// all.
     pub(crate) fn run_program(
         &self,
         spawn: Spawn,
         needle: &'static str,
+        running: impl FnOnce(),
     ) -> anyhow::Result<Program> {
         let (pty, mut reader) = Pty::spawn(&spawn)?;
         let pty = Arc::new(pty);
         let input = self.install_pty(&pty, &spawn)?;
+        running();
         let (saw, seen) = tokio::sync::oneshot::channel();
         let (ended, exited) = tokio::sync::oneshot::channel();
         let state = Arc::clone(&self.state);
