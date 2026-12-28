@@ -9,10 +9,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::cast::{Event, Recording};
+use super::text::TextFilter;
 use crate::Terminal;
 
 /// A silence longer than this plays as this long.
 const IDLE_LIMIT: f64 = 2.0;
+/// What the moment before another is.
+const JUST_BEFORE: f64 = 1e-3;
 /// How often a playing recording moves on.
 const TICK: Duration = Duration::from_millis(16);
 
@@ -72,6 +75,27 @@ impl Player {
     /// All of it went by in full screen ([`super::Entry::full_screen`]).
     pub fn full_screen(&self) -> bool {
         self.full_screen
+    }
+
+    /// The moment to show it at first: its end, or, if all of it went by
+    /// in full screen, just before leaving it, with only a goodbye after.
+    pub fn opens_at(&self) -> f64 {
+        let mut left = None;
+        if self.full_screen {
+            let mut filter = TextFilter::default();
+            for (t, event) in &self.rec.events {
+                if let Event::Output(text) = event {
+                    let was = filter.alt();
+                    filter.feed(*t, text, &mut |_, _| {});
+                    match (was, filter.alt()) {
+                        (_, true) => left = None,
+                        (true, false) => left = Some(*t),
+                        (false, false) => {}
+                    }
+                }
+            }
+        }
+        left.map_or(self.duration(), |t| (t - JUST_BEFORE).max(0.0))
     }
 
     /// The markers, `(seconds, label)`: commands (`$ …`) and OpenWard's

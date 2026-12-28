@@ -467,6 +467,8 @@ pub(crate) struct StreamWriter {
     header: Vec<u8>,
     seq: u64,
     done: bool,
+    /// A frame was not written whole: any other after it could not be read.
+    broken: bool,
 }
 impl StreamWriter {
     fn new(mut file: File, key: Arc<LocalKey>, label: Vec<u8>) -> io::Result<Self> {
@@ -482,13 +484,21 @@ impl StreamWriter {
             header: h,
             seq: 0,
             done: false,
+            broken: false,
         })
     }
     fn frame(&mut self, b: &[u8]) -> io::Result<()> {
+        if self.broken {
+            return Err(err("broken stream"));
+        }
         let aad = [self.label.as_slice(), &self.header, &self.seq.to_be_bytes()].concat();
         let ct = self.key.seal(&aad, b).map_err(err)?;
-        self.file.write_all(&(ct.len() as u32).to_be_bytes())?;
-        self.file.write_all(&ct)?;
+        let mut frame = Vec::with_capacity(4 + ct.len());
+        frame.extend((ct.len() as u32).to_be_bytes());
+        frame.extend(ct);
+        self.file
+            .write_all(&frame)
+            .inspect_err(|_| self.broken = true)?;
         self.seq = self
             .seq
             .checked_add(1)
@@ -893,6 +903,81 @@ mod tests {
         fs::write(&p, &original[..original.len() - 1]).unwrap();
         assert!(reader(&p, Some(Arc::clone(&key)), false).is_err());
         assert!(reader(&p, Some(key), true).is_ok());
+    }
+    /// RG-102: after a frame that was not written whole nothing goes, and
+    /// what came before is read.
+    #[test]
+    fn a_stream_takes_nothing_after_a_failed_frame() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("record.cast.gz");
+        let key = Arc::new(LocalKey::generate().unwrap());
+        let mut w = StreamWriter::new(
+            File::create(&p).unwrap(),
+            Arc::clone(&key),
+            label(&p).unwrap(),
+        )
+        .unwrap();
+        w.write_all(b"first TEST").unwrap();
+        // A file that cannot be written, as a full disk.
+        let good = std::mem::replace(&mut w.file, File::open(&p).unwrap());
+        assert!(w.write_all(b"second TEST").is_err());
+        w.file = good;
+        // Half a frame got there.
+        w.file.write_all(&[0, 0, 0, 80, 1, 2, 3]).unwrap();
+        let cut = fs::read(&p).unwrap();
+        assert!(w.write_all(b"third TEST").is_err());
+        assert!(w.finish().is_err());
+        drop(w);
+        assert_eq!(fs::read(&p).unwrap(), cut);
+        assert!(reader(&p, Some(Arc::clone(&key)), false).is_err());
+        let mut out = Vec::new();
+        reader(&p, Some(key), true)
+            .unwrap()
+            .read_to_end(&mut out)
+            .unwrap();
+        assert_eq!(out, b"first TEST");
+    }
+    /// RG-102: a session that ends well after its recording could not be
+    /// written does not leave it unreadable.
+    #[test]
+    fn a_recording_cut_by_a_full_disk_opens_as_far_as_it_goes() {
+        let (_d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        let log = app.logs().begin(begin()).unwrap();
+        let id = log.id();
+        log.output(b"before-TEST\r\n");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !app.logs().plain_text(&id).unwrap().contains("before") {
+            assert!(std::time::Instant::now() < deadline, "no flush");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        log.break_writing();
+        log.output(b"after-TEST\r\n");
+        log.finish(End::Closed);
+        for _ in 0..2 {
+            let entry = app.logs().entry(&id).unwrap();
+            assert_eq!(entry.end, End::Closed);
+            assert_eq!(entry.stopped.unwrap().stop, crate::logs::Stop::Failed);
+            assert_eq!(app.logs().plain_text(&id).unwrap(), "before-TEST\n");
+            app.logs().player(&id, 100).unwrap();
+            app.lock_vault().unwrap();
+            app.security().unlock(b"public password").unwrap();
+        }
+    }
+    /// The note on a session that ends with the vault locked.
+    #[test]
+    fn a_note_outlives_a_session_that_ends_while_locked() {
+        let (_d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        let log = app.logs().begin(begin()).unwrap();
+        app.logs().save(&log.id(), "note TEST").unwrap();
+        app.lock_vault().unwrap();
+        log.finish(End::Closed);
+        assert!(app.logs().list().is_empty());
+        app.security().unlock(b"public password").unwrap();
+        let entry = app.logs().entry(&log.id()).unwrap();
+        assert_eq!(entry.saved.unwrap().note, "note TEST");
+        assert_eq!(entry.end, End::Closed);
     }
     #[test]
     fn a_corrupt_document_is_set_aside_with_its_original_bytes() {

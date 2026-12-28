@@ -32,7 +32,7 @@ use tokio::task::JoinHandle;
 use crate::alive::Activity;
 use crate::charset::{Coding, Decoder};
 use crate::events::{Connected, Event, EventSink, Failure, SerialProblem};
-use crate::logs::{self, End};
+use crate::logs::{self, End, Gap};
 
 /// Turns off what a program that was cut may have left on (see
 /// [`Terminal::new_shell`]): half an escape sequence, a link, the kitty
@@ -109,12 +109,16 @@ pub type Waker = Arc<dyn Fn() + Send + Sync>;
 /// A terminal's session log, as its pane shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogState {
-    pub id: String,
-    /// What comes out is recorded (not only the entry).
+    /// None when not even the entry could be made.
+    pub id: Option<String>,
+    /// There is a recording (not only the entry), even if it stopped.
     pub recording: bool,
     pub paused: bool,
-    /// Writing failed, and why: nothing more is recorded.
-    pub failed: Option<String>,
+    /// Nothing of what comes out is recorded any more, or ever was, and
+    /// it was to be.
+    pub stopped: Option<logs::Stopped>,
+    /// Some output came faster than it could be written, and is missing.
+    pub omitted: bool,
 }
 
 struct State {
@@ -127,6 +131,8 @@ struct State {
     waker: Option<Waker>,
     /// The session log of the connection going on, if one is kept.
     log: Option<Arc<logs::Session>>,
+    /// Why there is not even that, if it was to be recorded.
+    log_lost: Option<String>,
     /// Reads the host's output into UTF-8, when it writes another
     /// character set.
     decoder: Option<Decoder>,
@@ -135,6 +141,21 @@ struct State {
 }
 
 impl State {
+    /// Tells the log how the terminal is, if it left out some of what came
+    /// before: it goes on from there. `last`: whatever it takes, because
+    /// nothing else comes.
+    fn catch_up(&self, last: bool) {
+        let Some(log) = &self.log else { return };
+        let Some(gap) = log.behind(last) else { return };
+        if !last && !self.engine.at_ground() {
+            // The rest of a sequence that began meanwhile would be read
+            // there as text.
+            return;
+        }
+        let drawn = (gap == Gap::Omitted).then(|| self.engine.drawn());
+        log.catch_up(self.engine.screen_state(), drawn);
+    }
+
     /// Something to draw: tells the UI, once until it looks.
     fn touch(&mut self) {
         self.dirty = true;
@@ -340,6 +361,7 @@ impl Terminal {
                 notified: false,
                 waker: None,
                 log: None,
+                log_lost: None,
                 decoder: None,
                 input_lost: false,
             })),
@@ -392,9 +414,15 @@ impl Terminal {
         // The engine and the log only see UTF-8.
         let decoded = s.decoder.as_mut().map(|d| d.decode(bytes));
         let bytes = decoded.as_deref().unwrap_or(bytes);
-        s.engine.feed(bytes);
+        let mut rest = bytes;
+        if s.log.as_ref().is_some_and(|l| l.behind(false).is_some()) {
+            let n = s.engine.feed_to_ground(rest);
+            rest = &rest[n..];
+            s.catch_up(false);
+        }
+        s.engine.feed(rest);
         if let Some(log) = &s.log {
-            log.output(bytes);
+            log.output(rest);
         }
         s.touch();
         s.engine.take_host_writes()
@@ -422,7 +450,12 @@ impl Terminal {
     /// Starts keeping the session log of a connection that is up; one that
     /// was kept before ends.
     pub(crate) fn attach_log(&self, log: Arc<logs::Session>) {
-        let old = lock(&self.state).log.replace(log);
+        let old = {
+            let mut s = lock(&self.state);
+            s.catch_up(true);
+            s.log_lost = None;
+            s.log.replace(log)
+        };
         if let Some(old) = old {
             old.finish(End::Closed);
         }
@@ -431,7 +464,11 @@ impl Terminal {
     /// Ends the session log, if one is kept, saying how.
     pub(crate) fn end_log(&self, end: End) {
         // Outside the lock: finishing waits for the last write.
-        let log = lock(&self.state).log.take();
+        let log = {
+            let mut s = lock(&self.state);
+            s.catch_up(true);
+            s.log.take()
+        };
         if let Some(log) = log {
             log.finish(end);
         }
@@ -441,8 +478,15 @@ impl Terminal {
     pub(crate) fn release_log(&self, log: &Arc<logs::Session>) {
         let mut s = lock(&self.state);
         if s.log.as_ref().is_some_and(|kept| Arc::ptr_eq(kept, log)) {
+            s.catch_up(true);
             s.log = None;
         }
+    }
+
+    /// The connection that is up was to be recorded, and not even its entry
+    /// could be made, for this reason; None when it is over.
+    pub(crate) fn lose_log(&self, why: Option<String>) {
+        lock(&self.state).log_lost = why;
     }
 
     fn log(&self) -> Option<Arc<logs::Session>> {
@@ -459,17 +503,39 @@ impl Terminal {
     /// Stops keeping what comes out in the recording, or starts again.
     /// False if there is no recording, or it already was so.
     pub fn pause_log(&self, paused: bool) -> bool {
-        self.log().is_some_and(|log| log.pause(paused))
+        let s = lock(&self.state);
+        let Some(log) = &s.log else { return false };
+        let screen = paused.then(|| s.engine.screen_state().rows);
+        let changed = log.pause(paused, screen);
+        s.catch_up(false);
+        changed
     }
 
     /// The session log kept now, if any.
     pub fn log_state(&self) -> Option<LogState> {
-        self.log().map(|log| LogState {
-            id: log.id(),
-            recording: log.recording(),
-            paused: log.paused(),
-            failed: log.failed(),
-        })
+        let (log, lost) = {
+            let s = lock(&self.state);
+            (s.log.clone(), s.log_lost.clone())
+        };
+        match log {
+            Some(log) => Some(LogState {
+                id: Some(log.id()),
+                recording: log.recording(),
+                paused: log.paused(),
+                stopped: log.stopped(),
+                omitted: log.omitted(),
+            }),
+            None => lost.map(|why| LogState {
+                id: None,
+                recording: false,
+                paused: false,
+                stopped: Some(logs::Stopped {
+                    stop: logs::Stop::NotStarted,
+                    why: Some(why),
+                }),
+                omitted: false,
+            }),
+        }
     }
 
     /// Starts a local program and pipes it in.

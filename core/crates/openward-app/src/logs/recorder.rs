@@ -8,6 +8,7 @@
 
 use crate::protected::Writer;
 use openward_crypto::local::LocalKey;
+use openward_ghostty::ScreenState;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -18,7 +19,10 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 
 use super::cast::{self, Header, Mark, Utf8Stream};
+use super::resync::{Gap, Resync};
 use super::text::TextFilter;
+use super::{Stop, Stopped};
+use crate::terminal::Waker;
 
 /// How often what was written reaches the file.
 const FLUSH_EVERY: Duration = Duration::from_secs(2);
@@ -29,6 +33,9 @@ const WAKE_AT: usize = 256 * 1024;
 /// Output waiting past this (a disk far slower than the program) is left
 /// out, and a marker says so: the terminal never waits.
 const MAX_QUEUED: usize = 32 * 1024 * 1024;
+/// Markers of output left out, at most one this often: with a flood, it
+/// happens many times a second.
+const OMITTED_EVERY: f64 = 1.0;
 /// The most output one recording keeps (before compression).
 pub(crate) const MAX_OUTPUT: u64 = 1024 * 1024 * 1024;
 /// Two outputs this close are written as one event, up to this size: a
@@ -41,6 +48,8 @@ enum Pending {
     Output(f64, Vec<u8>),
     Resize(f64, u16, u16),
     Marker(f64, String),
+    /// Some output was left out, and it goes on from how the terminal is.
+    Resync(f64, Box<Resync>),
     /// What comes next is another shell's. Not in the recording.
     Shell,
 }
@@ -48,21 +57,72 @@ enum Pending {
 struct Queue {
     events: Vec<Pending>,
     bytes: usize,
-    /// Output left out since the last write.
-    omitted: u64,
+    /// The most that waits, and the most it takes in all.
+    max_queued: usize,
+    max_output: u64,
     /// Output taken so far.
     total: u64,
+    /// Output was left out, and nothing says yet how it left the terminal:
+    /// until then, no more is taken.
+    gap: Option<Gap>,
+    /// What was on screen when the pause began, if it is still what whoever
+    /// plays the recording has on theirs.
+    kept: Option<Vec<String>>,
+    /// Some output was left out because it did not fit, and when the last
+    /// marker of that was.
+    omitted: Option<f64>,
     paused: bool,
     full: bool,
     done: bool,
     /// The writer stopped on an error.
     failed: Option<String>,
+    /// It stopped, or left something out, and whoever shows it was not told.
+    news: bool,
 }
 
-struct Shared {
+impl Queue {
+    /// Nothing more goes into the recording.
+    fn over(&self) -> bool {
+        self.done || self.full || self.failed.is_some()
+    }
+}
+
+pub(super) struct Shared {
     queue: Mutex<Queue>,
     wake: Condvar,
     start: Instant,
+    /// Called, from the writer's thread, when it stops by itself or leaves
+    /// something out.
+    waker: Mutex<Option<Waker>>,
+    /// Makes the next write fail.
+    #[cfg(test)]
+    fail: std::sync::atomic::AtomicBool,
+}
+
+impl Shared {
+    /// Why it stopped before the session did, if it did.
+    pub(super) fn stopped(&self) -> Option<Stopped> {
+        let q = lock(&self.queue);
+        match &q.failed {
+            Some(why) => Some(Stopped {
+                stop: Stop::Failed,
+                why: Some(why.clone()),
+            }),
+            None => q.full.then_some(Stopped {
+                stop: Stop::Full,
+                why: None,
+            }),
+        }
+    }
+
+    /// Something of it changed. Never under a lock: whoever listens may
+    /// ask how it is.
+    pub(super) fn tell(&self) {
+        let waker = lock(&self.waker).clone();
+        if let Some(wake) = waker {
+            wake();
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -112,15 +172,23 @@ impl Recorder {
             queue: Mutex::new(Queue {
                 events: Vec::new(),
                 bytes: 0,
-                omitted: 0,
+                max_queued: MAX_QUEUED,
+                max_output: MAX_OUTPUT,
                 total: 0,
+                gap: None,
+                kept: None,
+                omitted: None,
                 paused: false,
                 full: false,
                 done: false,
                 failed: None,
+                news: false,
             }),
             wake: Condvar::new(),
             start: Instant::now(),
+            waker: Mutex::new(None),
+            #[cfg(test)]
+            fail: false.into(),
         });
         let theirs = Arc::clone(&shared);
         let writer = thread::Builder::new()
@@ -136,21 +204,58 @@ impl Recorder {
         self.shared.start.elapsed().as_secs_f64()
     }
 
+    pub(super) fn shared(&self) -> Arc<Shared> {
+        Arc::clone(&self.shared)
+    }
+
+    /// Called (from another thread) when it stops by itself or leaves
+    /// something out; at once, if it already did.
+    pub(crate) fn watch(&self, wake: Waker) {
+        *lock(&self.shared.waker) = Some(Arc::clone(&wake));
+        let told = {
+            let q = lock(&self.shared.queue);
+            (q.full || q.failed.is_some() || q.omitted.is_some()) && !q.news
+        };
+        if told {
+            wake();
+        }
+    }
+
     /// Output from the program, as the terminal got it.
     pub(crate) fn output(&self, bytes: &[u8]) {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
-        if q.paused || q.full || q.done || q.failed.is_some() {
-            return;
-        }
         let n = bytes.len();
-        if q.total + n as u64 > MAX_OUTPUT {
-            q.full = true;
-            q.events.push(Pending::Marker(t, Mark::Full.label().into()));
+        if q.over() || n == 0 {
             return;
         }
-        if q.bytes + n > MAX_QUEUED {
-            q.omitted += n as u64;
+        if q.paused {
+            // Over one that did not fit, too: nothing on screen is told.
+            if q.gap != Some(Gap::Paused) {
+                q.kept = q.kept.take().filter(|_| q.gap.is_none());
+                q.gap = Some(Gap::Paused);
+            }
+            return;
+        }
+        if q.gap.is_some() {
+            return;
+        }
+        if q.total + n as u64 > q.max_output {
+            q.full = true;
+            q.news = true;
+            q.events.push(Pending::Marker(t, Mark::Full.label().into()));
+            self.shared.wake.notify_one();
+            return;
+        }
+        if q.bytes + n > q.max_queued {
+            q.gap = Some(Gap::Omitted);
+            q.kept = None;
+            if q.omitted.is_none_or(|last| t - last >= OMITTED_EVERY) {
+                q.news |= q.omitted.is_none();
+                q.omitted = Some(t);
+                q.events
+                    .push(Pending::Marker(t, Mark::Omitted.label().into()));
+            }
             return;
         }
         q.total += n as u64;
@@ -171,15 +276,48 @@ impl Recorder {
     pub(crate) fn resize(&self, cols: u16, rows: u16) {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
-        if !q.done {
+        if !q.over() {
+            // What was on screen is no longer where it was.
+            q.kept = None;
             q.events.push(Pending::Resize(t, cols, rows));
         }
+    }
+
+    /// Why some output is missing, when it is time to say how that left the
+    /// terminal ([`Self::catch_up`]): not while it is paused, nor while the
+    /// writer is behind, unless this is the `last` of it.
+    pub(crate) fn behind(&self, last: bool) -> Option<Gap> {
+        let q = lock(&self.shared.queue);
+        if q.paused || q.over() || (q.bytes > q.max_queued / 2 && !last) {
+            return None;
+        }
+        q.gap
+    }
+
+    /// Goes on after some output was left out: how the terminal is `now`,
+    /// and what draws it, unless what is on screen came out in a pause.
+    pub(crate) fn catch_up(&self, now: ScreenState, drawn: Option<Vec<u8>>) {
+        let t = self.now();
+        let mut q = lock(&self.shared.queue);
+        if q.paused || q.over() {
+            return;
+        }
+        let Some(gap) = q.gap.take() else {
+            return;
+        };
+        let drawn = drawn.filter(|_| gap == Gap::Omitted);
+        let n = drawn.as_ref().unwrap_or(&now.pen).len();
+        q.total += n as u64;
+        q.bytes += n;
+        let kept = q.kept.take();
+        q.events
+            .push(Pending::Resync(t, Box::new(Resync { now, kept, drawn })));
     }
 
     /// What comes out from here on is another shell's.
     pub(crate) fn new_shell(&self) {
         let mut q = lock(&self.shared.queue);
-        if !q.done {
+        if !q.over() {
             q.events.push(Pending::Shell);
         }
     }
@@ -187,7 +325,7 @@ impl Recorder {
     pub(crate) fn marker(&self, label: String) {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
-        if !q.done && !q.full {
+        if !q.over() {
             q.events.push(Pending::Marker(t, label));
         }
     }
@@ -197,7 +335,7 @@ impl Recorder {
     pub(crate) fn command(&self, label: String) -> bool {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
-        if q.paused || q.done || q.full {
+        if q.paused || q.over() {
             return false;
         }
         q.events.push(Pending::Marker(t, label));
@@ -205,14 +343,18 @@ impl Recorder {
     }
 
     /// Stops keeping output, or starts again; a marker notes each. False
-    /// if it already was so.
-    pub(crate) fn pause(&self, paused: bool) -> bool {
+    /// if it already was so. `screen` is what is on it as a pause begins:
+    /// what is still there when it ends needs no telling.
+    pub(crate) fn pause(&self, paused: bool, screen: Option<Vec<String>>) -> bool {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
-        if q.paused == paused || q.done {
+        if q.paused == paused || q.over() {
             return false;
         }
         q.paused = paused;
+        if paused && q.gap.is_none() {
+            q.kept = screen;
+        }
         let mark = if paused { Mark::Pause } else { Mark::Resume };
         q.events.push(Pending::Marker(t, mark.label().into()));
         true
@@ -222,9 +364,25 @@ impl Recorder {
         lock(&self.shared.queue).paused
     }
 
-    /// Why it stopped writing, if it did.
-    pub(crate) fn failed(&self) -> Option<String> {
-        lock(&self.shared.queue).failed.clone()
+    /// Some output came faster than it could be written, and is missing.
+    pub(crate) fn omitted(&self) -> bool {
+        lock(&self.shared.queue).omitted.is_some()
+    }
+
+    /// The most that waits, and the most it takes in all.
+    #[cfg(test)]
+    pub(super) fn limit(&self, max_queued: usize, max_output: u64) {
+        let mut q = lock(&self.shared.queue);
+        q.max_queued = max_queued;
+        q.max_output = max_output;
+    }
+
+    /// The disk fills up.
+    #[cfg(test)]
+    pub(super) fn fail(&self) {
+        self.shared
+            .fail
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Writes what is left and closes the files. Returns the filter that
@@ -254,7 +412,7 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
     let mut last_flush = Instant::now();
     let mut dirty = false;
     loop {
-        let (events, omitted, done) = {
+        let (events, news, done) = {
             let q = lock(&shared.queue);
             let (mut q, _) = shared
                 .wake
@@ -263,7 +421,7 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
             q.bytes = 0;
             (
                 std::mem::take(&mut q.events),
-                std::mem::take(&mut q.omitted),
+                std::mem::take(&mut q.news),
                 q.done,
             )
         };
@@ -291,18 +449,26 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
                     cast::push_event(&mut out, *t, 'r', &cast::size_data(*cols, *rows));
                 }
                 Pending::Marker(t, label) => cast::push_event(&mut out, *t, 'm', label),
+                Pending::Resync(t, resync) => {
+                    // The rest of what was cut never came.
+                    utf8 = Utf8Stream::default();
+                    filter.finish(&mut emit);
+                    let s = resync.output(filter.alt());
+                    filter.feed(*t, &s, &mut emit);
+                    cast::push_event(&mut out, *t, 'o', &s);
+                }
                 Pending::Shell => filter.new_shell(),
             }
-        }
-        if omitted > 0 {
-            let t = shared.start.elapsed().as_secs_f64();
-            cast::push_event(&mut out, t, 'm', Mark::Omitted.label());
         }
         if done {
             filter.finish(&mut emit);
         }
         let wrote = !out.is_empty() || !lines.is_empty();
         let result = (|| -> std::io::Result<()> {
+            #[cfg(test)]
+            if shared.fail.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(std::io::Error::other("no space left"));
+            }
             cast.write_all(out.as_bytes())?;
             text.write_all(lines.as_bytes())?;
             if done {
@@ -329,7 +495,13 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
             let mut q = lock(&shared.queue);
             q.failed = Some(e.to_string());
             q.events.clear();
+            q.bytes = 0;
+            drop(q);
+            shared.tell();
             return filter;
+        }
+        if news {
+            shared.tell();
         }
         if done {
             return filter;

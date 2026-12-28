@@ -4,6 +4,9 @@ use super::cast::{self, Event, Mark};
 use super::*;
 use crate::events::Failure;
 
+mod gaps;
+mod kept;
+
 fn open(dir: &Path) -> Arc<Logs> {
     Logs::open(dir, Config::default()).unwrap()
 }
@@ -304,7 +307,7 @@ fn an_entry_alone_has_no_recording() {
     let session = logs.begin(begin(false)).unwrap();
     session.output(b"nada\r\n");
     session.command("ls");
-    assert!(!session.pause(true));
+    assert!(!session.pause(true, None));
     let id = session.id();
     drop(session);
     let entry = logs.entry(&id).unwrap();
@@ -320,20 +323,24 @@ fn what_comes_out_while_paused_is_not_kept() {
     let dir = tempfile::tempdir().unwrap();
     let logs = open(dir.path());
     let session = logs.begin(begin(true)).unwrap();
-    session.output(b"antes\r\n");
-    assert!(session.pause(true));
-    assert!(!session.pause(true), "already paused");
+    let term = crate::Terminal::new(80, 24, 100);
+    term.attach_log(Arc::clone(&session));
+    term.feed(b"antes\r\n");
+    assert!(term.pause_log(true));
+    assert!(!term.pause_log(true), "already paused");
     assert!(session.paused());
     // Not even the command run in the pause.
-    session.command("cat .env");
-    session.output(b"TOKEN=s3cr3t\r\n");
-    assert!(session.pause(false));
-    session.command("ls");
-    session.output(b"despues\r\n");
-    session.finish(End::Closed);
+    term.log_command("cat .env");
+    term.feed(b"TOKEN=s3cr3t\r\n");
+    assert!(term.pause_log(false));
+    term.log_command("ls");
+    term.feed(b"despues\r\n");
+    term.close();
     let id = session.id();
     let rec = logs.read(&id).unwrap();
-    assert_eq!(outputs(&rec), "antes\r\ndespues\r\n");
+    let out = outputs(&rec);
+    assert!(out.starts_with("antes\r\n") && out.ends_with("despues\r\n"));
+    assert!(!out.contains("TOKEN"), "{out:?}");
     assert_eq!(
         markers(&rec),
         [Mark::Pause.label(), Mark::Resume.label(), "$ ls"]
@@ -401,6 +408,7 @@ fn fake(dir: &Path, id: &str, days_ago: i64, bytes: u64, saved: bool) {
         bytes,
         commands: 0,
         full_screen: None,
+        stopped: None,
         saved: saved.then(|| Saved {
             note: "por si acaso".into(),
             at_ms: started_ms,
@@ -673,14 +681,15 @@ fn a_terminal_feeds_its_log() {
     term.resize(90, 24);
     assert!(term.pause_log(true));
     let state = term.log_state().unwrap();
-    assert!(state.recording && state.paused && state.failed.is_none());
-    assert_eq!(state.id, session.id());
+    assert!(state.recording && state.paused && state.stopped.is_none());
+    assert_eq!(state.id, Some(session.id()));
     term.feed(b"oculto\r\n");
     assert!(term.pause_log(false));
     term.close();
     assert!(term.log_state().is_none());
     let rec = logs.read(&session.id()).unwrap();
-    assert_eq!(outputs(&rec), "$ echo hola\r\nhola\r\n");
+    let out = outputs(&rec);
+    assert!(out.starts_with("$ echo hola\r\nhola\r\n") && !out.contains("oculto"));
     assert!(rec.events.iter().any(|(_, e)| *e == Event::Resize(90, 24)));
     assert_eq!(logs.entry(&session.id()).unwrap().end, End::Closed);
 }
@@ -804,7 +813,7 @@ fn a_connection_s_events_begin_mark_and_end_its_log() {
     send(crate::Event::Started {
         program: "sh".into(),
     });
-    let id = term.log_state().unwrap().id;
+    let id = term.log_state().unwrap().id.unwrap();
     term.feed(b"uno\r\n");
     send(crate::Event::Reconnecting {
         attempt: 1,
@@ -819,7 +828,11 @@ fn a_connection_s_events_begin_mark_and_end_its_log() {
     send(crate::Event::Started {
         program: "sh".into(),
     });
-    assert_eq!(term.log_state().unwrap().id, id, "the same log goes on");
+    assert_eq!(
+        term.log_state().unwrap().id.as_ref(),
+        Some(&id),
+        "the same log goes on"
+    );
     term.feed(b"dos\r\n");
     send(crate::Event::Closed {
         exit_code: None,
@@ -898,7 +911,7 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
                         connect_ms: 1.0,
                         shared: false,
                     }));
-                    id = term.log_state().map(|s| s.id);
+                    id = term.log_state().and_then(|s| s.id);
                 }
                 Says(bytes) => term.feed(bytes),
                 Cut => {
@@ -1124,7 +1137,7 @@ fn a_preview_has_the_last_lines_and_the_markers() {
     }
     s.command("df -h");
     s.output(b"/dev/sdb1 95% \"lleno\"\r\n");
-    assert!(s.pause(true));
+    assert!(s.pause(true, None));
     s.finish(End::Lost);
     let id = s.id();
 

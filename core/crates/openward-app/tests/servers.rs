@@ -231,6 +231,7 @@ fn outcome(rx: &Receiver<Event>) -> (Result<Connected, Option<Failure>>, Vec<Pro
             | Event::Health(_)
             | Event::Hops { .. }
             | Event::HostsChanged { .. }
+            | Event::LogChanged
             | Event::MoshFallback { .. }
             | Event::Persistent { .. } => {}
         }
@@ -4367,7 +4368,7 @@ fn a_session_log_keeps_what_was_seen_never_a_hidden_password() {
 
     let logs = f.app.logs();
     let [entry] = logs.list().try_into().unwrap();
-    assert_eq!(entry.id, state.id);
+    assert_eq!(Some(&entry.id), state.id.as_ref());
     assert_eq!(entry.end, openward_app::logs::End::Closed);
     assert_eq!(entry.label, "bastion");
     assert_eq!(entry.address, format!("demo@127.0.0.1:{BASTION}"));
@@ -4411,7 +4412,7 @@ fn a_host_records_when_its_settings_say_so() {
     let session = |host| {
         let (term, rx) = f.connect(host, |_| Answer::Cancel);
         outcome(&rx).0.unwrap();
-        let id = term.log_state().unwrap().id;
+        let id = term.log_state().unwrap().id.unwrap();
         term.text("echo hola-$((2+3)); exit\n");
         assert_eq!(closed(&rx).1, None);
         f.app.logs().entry(&id).unwrap()
@@ -4477,7 +4478,7 @@ fn a_cut_keeps_the_log_whole_on_both_sides() {
 
     let logs = f.app.logs();
     let [entry] = logs.list().try_into().unwrap();
-    assert_eq!(entry.id, state.id);
+    assert_eq!(Some(&entry.id), state.id.as_ref());
     assert!(entry.recorded);
     assert_eq!(entry.end, openward_app::logs::End::Closed);
     let out = recorded_output(logs, &entry.id);
@@ -4514,7 +4515,7 @@ fn a_local_shell_is_recorded_when_asked() {
         });
         let term = app.terminal(80, 24, 1000);
         app.open_local(&term, Some("/bin/sh".into()), ui).unwrap();
-        let id = term.log_state().unwrap().id;
+        let id = term.log_state().unwrap().id.unwrap();
         term.text(&format!("echo {echo}-$((40+2)); exit 3\n"));
         assert_eq!(closed(&rx), (Some(3), None));
         app.logs().entry(&id).unwrap()

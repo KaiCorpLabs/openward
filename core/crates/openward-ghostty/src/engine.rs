@@ -13,7 +13,9 @@ use openward_term::{
 use crate::sys;
 
 pub mod find;
+mod format;
 pub mod input;
+pub mod resync;
 pub mod select;
 
 /// Nominal cell size passed to libghostty-vt. Only pixel-based reports

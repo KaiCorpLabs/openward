@@ -17,18 +17,20 @@
 pub mod cast;
 mod player;
 mod recorder;
+mod resync;
 mod sink;
 mod text;
 
 pub use player::Player;
+pub(crate) use resync::Gap;
 pub(crate) use sink::LogSink;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use flate2::read::MultiGzDecoder;
@@ -38,6 +40,7 @@ use crate::protected::{self, Damage};
 use crate::terminal::Waker;
 use cast::{Header, Mark, Recording};
 use openward_crypto::local::LocalKey;
+use openward_ghostty::ScreenState;
 use recorder::Recorder;
 use zeroize::Zeroizing;
 
@@ -82,6 +85,27 @@ pub struct Saved {
     pub at_ms: i64,
 }
 
+/// What kept a recording from holding all of its session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stop {
+    /// It could not begin: there is none.
+    NotStarted,
+    /// It could not be written any more (a full disk).
+    Failed,
+    /// It took all that a recording may.
+    Full,
+}
+
+/// A recording stopped before its session did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stopped {
+    pub stop: Stop,
+    /// What the system said, if it was an error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
 /// A session, recorded or not.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
@@ -116,8 +140,24 @@ pub struct Entry {
     /// it goes on, after a sudden exit, or before this was noted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_screen: Option<bool>,
+    /// It was to be recorded, and what came out from some moment on is
+    /// not in the recording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<Stopped>,
     #[serde(default)]
     pub saved: Option<Saved>,
+}
+
+impl Entry {
+    /// Its files may end anywhere: it goes on, OpenWard stopped with it,
+    /// or it could not be written any more.
+    fn cut_short(&self) -> bool {
+        matches!(self.end, End::Open | End::AppQuit)
+            || self
+                .stopped
+                .as_ref()
+                .is_some_and(|s| s.stop == Stop::Failed)
+    }
 }
 
 /// What a session that begins is.
@@ -238,12 +278,21 @@ struct Inner {
     config: Config,
     entries: BTreeMap<String, Entry>,
     /// Sessions going on now.
-    open: HashSet<String>,
+    open: HashMap<String, Live>,
     /// Sessions whose files do not open, known while unlocked: out of the
     /// entries, the limits and «delete all».
     aside: BTreeMap<String, Damage>,
     /// The folder could not be read whole.
     folder: Option<Damage>,
+}
+
+/// A session going on.
+struct Live {
+    session: Weak<Session>,
+    recording: Option<Arc<recorder::Shared>>,
+    /// Kept for good meanwhile: here, and not only in its entry, because
+    /// it may end with the vault locked and no entries.
+    saved: Option<Saved>,
 }
 
 impl Logs {
@@ -305,7 +354,7 @@ impl Logs {
             inner: Mutex::new(Inner {
                 config,
                 entries,
-                open: HashSet::new(),
+                open: HashMap::new(),
                 aside: BTreeMap::new(),
                 folder: None,
             }),
@@ -326,7 +375,7 @@ impl Logs {
             inner
                 .entries
                 .values()
-                .filter(|e| inner.open.contains(&e.id))
+                .filter(|e| inner.open.contains_key(&e.id))
                 .cloned()
                 .collect()
         };
@@ -398,7 +447,7 @@ impl Logs {
         let _files = lock(&self.files);
         {
             let inner = lock(&self.inner);
-            if !inner.aside.contains_key(id) || inner.open.contains(id) {
+            if !inner.aside.contains_key(id) || inner.open.contains_key(id) {
                 return Ok(false);
             }
         }
@@ -432,7 +481,7 @@ impl Logs {
     /// Takes in the recordings `ids`, or sets them aside. The caller holds
     /// `files`.
     fn load(&self, ids: BTreeSet<String>) {
-        let open = lock(&self.inner).open.clone();
+        let open: HashSet<String> = lock(&self.inner).open.keys().cloned().collect();
         for id in ids {
             let read = self.admit(&id, open.contains(&id));
             let mut inner = lock(&self.inner);
@@ -548,11 +597,14 @@ impl Logs {
                 self.text_path(id)
             },
             key,
-            matches!(entry.end, End::Open | End::AppQuit),
+            entry.cut_short(),
         )
     }
+    /// Its text, up to where it can be read.
     fn for_each_line(&self, id: &str, f: impl FnMut(f64, &str) -> bool) -> std::io::Result<()> {
-        for_each_input(self.reader(id, false)?, f)
+        // An error on the way leaves what came before it.
+        let _ = for_each_input(self.reader(id, false)?, f);
+        Ok(())
     }
     pub fn dir(&self) -> &Path {
         &self.dir
@@ -581,6 +633,21 @@ impl Logs {
         self.prune();
     }
 
+    /// What going by the limits of `config` would delete, and how much it
+    /// takes. Nothing if it is only what the ones of now delete anyway.
+    pub fn would_delete(&self, config: Config) -> (u32, u64) {
+        let inner = lock(&self.inner);
+        let now: HashSet<&str> = past_limits(&inner, inner.config)
+            .into_iter()
+            .map(|e| e.id.as_str())
+            .collect();
+        let then = past_limits(&inner, config);
+        if then.iter().all(|e| now.contains(e.id.as_str())) {
+            return (0, 0);
+        }
+        (then.len() as u32, then.iter().map(|e| e.bytes).sum())
+    }
+
     /// Every entry, the newest first.
     pub fn list(&self) -> Vec<Entry> {
         let inner = lock(&self.inner);
@@ -602,8 +669,9 @@ impl Logs {
     /// recording takes so far.
     fn now(&self, inner: &Inner, entry: &Entry) -> Entry {
         let mut entry = entry.clone();
-        if entry.recorded && inner.open.contains(&entry.id) {
+        if let Some(recording) = inner.open.get(&entry.id).and_then(|l| l.recording.as_ref()) {
             entry.bytes = files_size(&self.dir, &entry.id);
+            entry.stopped = recording.stopped();
         }
         entry
     }
@@ -627,6 +695,31 @@ impl Logs {
     }
 
     fn begin_with_id(self: &Arc<Self>, begin: Begin, id: String) -> std::io::Result<Arc<Session>> {
+        self.start(begin, id, None)
+    }
+
+    /// The entry alone of a session that was to be recorded and could not
+    /// be, for this reason.
+    pub(crate) fn begin_unrecorded(
+        self: &Arc<Self>,
+        mut begin: Begin,
+        why: String,
+    ) -> std::io::Result<Arc<Session>> {
+        begin.record = false;
+        let stopped = Stopped {
+            stop: Stop::NotStarted,
+            why: Some(why),
+        };
+        let id = crate::vault::proto::ItemId::new().to_string();
+        self.start(begin, id, Some(stopped))
+    }
+
+    fn start(
+        self: &Arc<Self>,
+        begin: Begin,
+        id: String,
+        stopped: Option<Stopped>,
+    ) -> std::io::Result<Arc<Session>> {
         let files = lock(&self.files);
         let key = self.cipher.new_recording(&self.dir, &id)?;
         let started_ms = now_ms();
@@ -645,6 +738,7 @@ impl Logs {
             bytes: 0,
             commands: 0,
             full_screen: None,
+            stopped,
             saved: None,
         };
         let recorder = if begin.record {
@@ -677,52 +771,70 @@ impl Logs {
             let _ = self.remove_files(&id);
             return Err(error);
         }
-        {
-            let mut inner = lock(&self.inner);
-            inner.open.insert(id.clone());
-            inner.entries.insert(id.clone(), entry.clone());
-        }
-        drop(files);
-        self.changed();
-        Ok(Arc::new(Session {
+        let session = Arc::new(Session {
             logs: Arc::clone(self),
             recorder,
             key: Mutex::new(key),
             plain: AtomicBool::new(!entry.tmux),
-            entry: Mutex::new(entry),
-        }))
+            deleted: AtomicBool::new(false),
+            entry: Mutex::new(entry.clone()),
+        });
+        {
+            let live = Live {
+                session: Arc::downgrade(&session),
+                recording: session.recorder.as_ref().map(Recorder::shared),
+                saved: None,
+            };
+            let mut inner = lock(&self.inner);
+            inner.open.insert(id.clone(), live);
+            inner.entries.insert(id, entry);
+        }
+        drop(files);
+        self.changed();
+        Ok(session)
     }
 
     /// Keeps an entry for good, with a note (or changes the note).
     pub fn save(&self, id: &str, note: &str) -> std::io::Result<()> {
-        self.update(id, |e| {
-            e.saved = Some(Saved {
+        self.set_saved(id, |was| {
+            Some(Saved {
                 note: note.trim().to_owned(),
-                at_ms: e.saved.as_ref().map_or_else(now_ms, |s| s.at_ms),
-            });
+                at_ms: was.map_or_else(now_ms, |s| s.at_ms),
+            })
         })
     }
 
     /// Lets the limits delete it again.
     pub fn unsave(&self, id: &str) -> std::io::Result<()> {
-        self.update(id, |e| e.saved = None)?;
+        self.set_saved(id, |_| None)?;
         self.prune();
         Ok(())
     }
 
-    fn update(&self, id: &str, change: impl FnOnce(&mut Entry)) -> std::io::Result<()> {
+    fn set_saved(
+        &self,
+        id: &str,
+        change: impl FnOnce(Option<Saved>) -> Option<Saved>,
+    ) -> std::io::Result<()> {
         let files = lock(&self.files);
-        let entry = {
-            let mut inner = lock(&self.inner);
-            let entry = inner
-                .entries
-                .get_mut(id)
-                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, id.to_owned()))?;
-            change(entry);
-            entry.clone()
-        };
+        let mut entry = lock(&self.inner)
+            .entries
+            .get(id)
+            .cloned()
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, id.to_owned()))?;
+        entry.saved = change(entry.saved.take());
         let key = self.cipher.recording_key(&self.dir, id)?;
         self.write_entry(&entry, key.as_deref())?;
+        {
+            // Only that: one going on may have counted another command.
+            let mut inner = lock(&self.inner);
+            if let Some(live) = inner.open.get_mut(id) {
+                live.saved.clone_from(&entry.saved);
+            }
+            if let Some(kept) = inner.entries.get_mut(id) {
+                kept.saved = entry.saved;
+            }
+        }
         drop(files);
         self.changed();
         Ok(())
@@ -734,7 +846,7 @@ impl Logs {
         let files = lock(&self.files);
         {
             let inner = lock(&self.inner);
-            if inner.open.contains(id) || !inner.entries.contains_key(id) {
+            if inner.open.contains_key(id) || !inner.entries.contains_key(id) {
                 return Ok(false);
             }
         }
@@ -743,6 +855,27 @@ impl Logs {
         drop(files);
         self.changed();
         Ok(true)
+    }
+
+    /// Deletes an entry and its recording even if its session goes on:
+    /// that goes on without them. False for one that is not there.
+    pub fn stop_and_delete(&self, id: &str) -> std::io::Result<bool> {
+        // It ends out of the locks: its last write is waited for.
+        let live = lock(&self.inner)
+            .open
+            .get(id)
+            .and_then(|live| live.session.upgrade());
+        let Some(session) = live else {
+            return self.delete(id);
+        };
+        session.deleted.store(true, Ordering::Relaxed);
+        session.finish(End::Closed);
+        let deleted = self.delete(id);
+        if let Some(r) = &session.recorder {
+            r.shared().tell();
+        }
+        // The limits may have deleted it just now.
+        deleted.map(|_| true)
     }
 
     /// Deletes closed sessions, saved ones and managed orphans. Active
@@ -756,7 +889,7 @@ impl Logs {
             (
                 inner
                     .open
-                    .iter()
+                    .keys()
                     .chain(inner.aside.keys())
                     .cloned()
                     .collect::<HashSet<_>>(),
@@ -831,29 +964,10 @@ impl Logs {
         let files = lock(&self.files);
         let doomed: Vec<String> = {
             let inner = lock(&self.inner);
-            let Config {
-                keep_days,
-                max_bytes,
-                ..
-            } = inner.config;
-            let cutoff = now_ms() - i64::from(keep_days) * 24 * 60 * 60 * 1000;
-            let mut oldest_first: Vec<&Entry> = inner
-                .entries
-                .values()
-                .filter(|e| e.saved.is_none() && !inner.open.contains(&e.id))
-                .collect();
-            oldest_first.sort_by_key(|e| (e.started_ms, e.id.clone()));
-            let mut total: u64 = inner.entries.values().map(|e| e.bytes).sum();
-            let mut doomed = Vec::new();
-            for e in oldest_first {
-                let old = keep_days > 0 && e.ended_ms.unwrap_or(e.started_ms) < cutoff;
-                let over = max_bytes > 0 && total > max_bytes;
-                if old || over {
-                    total = total.saturating_sub(e.bytes);
-                    doomed.push(e.id.clone());
-                }
-            }
-            doomed
+            past_limits(&inner, inner.config)
+                .iter()
+                .map(|e| e.id.clone())
+                .collect()
         };
         if doomed.is_empty() {
             return;
@@ -894,13 +1008,17 @@ impl Logs {
 
     /// Its text lines, `(seconds, line)`, as far as they are written.
     pub fn text(&self, id: &str) -> std::io::Result<Vec<(f64, String)>> {
-        self.recorded(id)?;
+        let entry = self.recorded(id)?;
         let mut lines = Vec::new();
-        self.for_each_line(id, |t, line| {
+        let read = for_each_input(self.reader(id, false)?, |t, line| {
             lines.push((t, line.to_owned()));
             true
-        })?;
-        Ok(lines)
+        });
+        // Half of it does not go out as if it were all.
+        match read {
+            Err(e) if !entry.cut_short() => Err(e),
+            _ => Ok(lines),
+        }
     }
 
     /// Looks for `query` (ignoring case) in the recordings' text, the
@@ -935,22 +1053,22 @@ impl Logs {
     /// Writes the recording as it is, an asciicast v2 file that asciinema
     /// plays.
     pub fn export_cast(&self, id: &str, to: &Path) -> std::io::Result<()> {
-        self.recorded(id)?;
+        let entry = self.recorded(id)?;
         let mut from = MultiGzDecoder::new(self.reader(id, true)?);
-        let mut out = std::io::BufWriter::new(create(to)?);
-        // A recording cut short ends at its last whole line.
         let mut whole = Vec::new();
-        let _ = std::io::Read::read_to_end(&mut from, &mut whole);
+        if let Err(e) = std::io::Read::read_to_end(&mut from, &mut whole)
+            && !entry.cut_short()
+        {
+            return Err(e);
+        }
+        // A recording cut short ends at its last whole line.
         let end = whole.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
-        out.write_all(&whole[..end])?;
-        out.flush()
+        export(to, &whole[..end])
     }
 
     /// Writes what was seen as plain text, a line per line.
     pub fn export_text(&self, id: &str, to: &Path) -> std::io::Result<()> {
-        let mut out = std::io::BufWriter::new(create(to)?);
-        out.write_all(self.plain_text(id)?.as_bytes())?;
-        out.flush()
+        export(to, self.plain_text(id)?.as_bytes())
     }
 
     /// What was seen as plain text, a line per line: to copy it.
@@ -1112,10 +1230,15 @@ impl Logs {
         self.changed();
     }
 
-    fn finished(&self, entry: Entry, key: Option<Arc<LocalKey>>) {
+    fn finished(&self, mut entry: Entry, key: Option<Arc<LocalKey>>) {
         {
             let _files = lock(&self.files);
-            let aside = lock(&self.inner).aside.contains_key(&entry.id);
+            let aside = {
+                let inner = lock(&self.inner);
+                // As it was left while it went on.
+                entry.saved = inner.open.get(&entry.id).and_then(|l| l.saved.clone());
+                inner.aside.contains_key(&entry.id)
+            };
             if !aside {
                 let _ = self.write_entry(&entry, key.as_deref());
             }
@@ -1128,6 +1251,40 @@ impl Logs {
         self.prune();
         self.changed();
     }
+}
+
+/// The entries past the limits of `config`: those older than the days
+/// kept, then the oldest until the space fits. Never a saved one, nor one
+/// going on.
+fn past_limits(inner: &Inner, config: Config) -> Vec<&Entry> {
+    let cutoff = now_ms() - i64::from(config.keep_days) * 24 * 60 * 60 * 1000;
+    let mut oldest_first: Vec<&Entry> = inner
+        .entries
+        .values()
+        .filter(|e| e.saved.is_none() && !inner.open.contains_key(&e.id))
+        .collect();
+    oldest_first.sort_by(|a, b| (a.started_ms, &a.id).cmp(&(b.started_ms, &b.id)));
+    let mut total: u64 = inner.entries.values().map(|e| e.bytes).sum();
+    oldest_first.retain(|e| {
+        let old = config.keep_days > 0 && e.ended_ms.unwrap_or(e.started_ms) < cutoff;
+        let over = config.max_bytes > 0 && total > config.max_bytes;
+        if old || over {
+            total = total.saturating_sub(e.bytes);
+        }
+        old || over
+    });
+    oldest_first
+}
+
+/// Writes a file the user chose, already read whole: what was there is
+/// not lost to a recording that cannot be read. Half of it does not stay.
+fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = create(to)?;
+    file.write_all(bytes)
+        .and_then(|()| file.flush())
+        .inspect_err(|_| {
+            let _ = fs::remove_file(to);
+        })
 }
 
 /// Whether all of a recording went by in full screen.
@@ -1185,6 +1342,7 @@ fn files_size(dir: &Path, id: &str) -> u64 {
 }
 
 /// Calls `f` with each whole line of a text file until it returns false.
+/// Says whether it could be read to its end.
 fn for_each_input(
     input: impl std::io::Read,
     mut f: impl FnMut(f64, &str) -> bool,
@@ -1194,7 +1352,8 @@ fn for_each_input(
     loop {
         line.clear();
         match input.read_line(&mut line) {
-            Ok(0) | Err(_) => return Ok(()),
+            Err(e) => return Err(e),
+            Ok(0) => return Ok(()),
             Ok(_) if !line.ends_with('\n') => return Ok(()),
             Ok(_) => {}
         }
@@ -1218,6 +1377,8 @@ pub struct Session {
     /// A shell of it was neither in tmux nor over Mosh: what is printed
     /// outside full screen is its own.
     plain: AtomicBool,
+    /// Its entry and its recording were deleted: it goes on without them.
+    deleted: AtomicBool,
 }
 
 impl Session {
@@ -1225,8 +1386,17 @@ impl Session {
         lock(&self.entry).id.clone()
     }
 
+    /// It has a recording, even if nothing more goes into it.
     pub fn recording(&self) -> bool {
-        self.recorder.is_some()
+        self.recorder.is_some() && !self.deleted.load(Ordering::Relaxed)
+    }
+
+    /// Called (from another thread) when the recording stops by itself,
+    /// leaves something out or is deleted.
+    pub(crate) fn watch(&self, wake: Waker) {
+        if let Some(r) = &self.recorder {
+            r.watch(wake);
+        }
     }
 
     pub(crate) fn output(&self, bytes: &[u8]) {
@@ -1282,17 +1452,49 @@ impl Session {
 
     /// Stops recording what comes out, or starts again. False when there
     /// is no recording, or it already was so.
-    pub(crate) fn pause(&self, paused: bool) -> bool {
-        self.recorder.as_ref().is_some_and(|r| r.pause(paused))
+    /// `screen` is what is on it, as [`Recorder::pause`] wants it.
+    pub(crate) fn pause(&self, paused: bool, screen: Option<Vec<String>>) -> bool {
+        self.recorder
+            .as_ref()
+            .is_some_and(|r| r.pause(paused, screen))
+    }
+
+    /// Why the recording needs to be told how the terminal is, if it does
+    /// ([`Recorder::behind`]).
+    pub(crate) fn behind(&self, last: bool) -> Option<Gap> {
+        self.recorder.as_ref()?.behind(last)
+    }
+
+    pub(crate) fn catch_up(&self, now: ScreenState, drawn: Option<Vec<u8>>) {
+        if let Some(r) = &self.recorder {
+            r.catch_up(now, drawn);
+        }
     }
 
     pub fn paused(&self) -> bool {
         self.recorder.as_ref().is_some_and(Recorder::paused)
     }
 
-    /// Why the recording stopped, if writing failed.
-    pub fn failed(&self) -> Option<String> {
-        self.recorder.as_ref().and_then(Recorder::failed)
+    /// Why what comes out is not being recorded, if it was to be.
+    pub fn stopped(&self) -> Option<Stopped> {
+        if self.deleted.load(Ordering::Relaxed) {
+            return None;
+        }
+        match &self.recorder {
+            Some(r) => r.shared().stopped(),
+            None => lock(&self.entry).stopped.clone(),
+        }
+    }
+
+    /// Some output came faster than it could be written, and is missing.
+    pub fn omitted(&self) -> bool {
+        self.recorder.as_ref().is_some_and(Recorder::omitted)
+    }
+
+    /// The disk takes no more from now on.
+    #[cfg(test)]
+    pub(crate) fn break_writing(&self) {
+        self.recorder.as_ref().unwrap().fail();
     }
 
     /// Ends the session: the recording is closed and the entry says how
@@ -1307,6 +1509,14 @@ impl Session {
                 let inside = !self.plain.load(Ordering::Relaxed);
                 let full = r.finish().map(|seen| seen.full_screen(inside));
                 entry.full_screen = full.map(|full| full && entry.commands == 0);
+                entry.stopped = r.shared().stopped();
+                if full.is_none() && entry.stopped.is_none() {
+                    // Its writer did not get to the end.
+                    entry.stopped = Some(Stopped {
+                        stop: Stop::Failed,
+                        why: None,
+                    });
+                }
             }
             entry.end = end;
             entry.ended_ms = Some(now_ms().max(entry.started_ms));

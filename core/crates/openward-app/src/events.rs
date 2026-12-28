@@ -90,6 +90,10 @@ pub enum Event {
     MoshFallback {
         reason: MoshFallback,
     },
+    /// The session's log is not as it was, for a reason of its own: it
+    /// stopped, it left something out, or it was deleted
+    /// ([`crate::terminal::Terminal::log_state`]).
+    LogChanged,
     /// A local program is running: input goes to it from now on.
     Started {
         program: String,
