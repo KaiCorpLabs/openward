@@ -488,7 +488,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 **Sin probar, conexión compartida:** nada a mano. Faltan un segundo factor con aviso al teléfono, una llave de seguridad con varios paneles a la vez, un equipo de red que solo admita una sesión y un lector de pantalla.
 
 **Qué deja hecho, avisos de las sesiones persistentes** ([RG-105](auditoria-0.4-hallazgos.md#rg-105)):
-- **Medido en Linux** con tmux 3.2a y 3.6, GNU Screen 4.9 y Mosh 1.3 y 1.4: los tres ocupan la pantalla completa desde el primer byte hasta el último. De toda la sesión solo queda como texto la despedida (`[exited]` o parecida).
+- **Medido en Linux** con tmux 3.2a y 3.6, GNU Screen 4.9 y Mosh 1.3 y 1.4, **y en macOS** con tmux 3.8a, el GNU Screen del sistema (4.0.3), el de Homebrew (5.0.3) y Mosh 1.4: los tres ocupan la pantalla completa desde que arrancan hasta que terminan. De toda la sesión solo queda como texto la despedida (`[exited]` o parecida).
 - **Antes de elegirlo:** el editor de hosts y grupos, bajo «Sesión persistente» y bajo Mosh, y el ajuste de los terminales locales dicen que ahí no se guarda en el historial lo que escribes, no hay sugerencias ni resaltado y el registro no tiene texto. También lo dicen las ayudas del historial, de las sugerencias, del resaltado y del propio registro.
 - **Con la sesión abierta** lo dice el cartel de la insignia de tmux, y la de Mosh estrena el suyo.
 - **En Registros:** la fila pone «Sin texto» en vez de «0 comandos», y la vista previa y el visor explican que se puede reproducir, pero que no sale en las búsquedas ni se exporta como texto. Exportar y copiar como texto se desactivan. Una búsqueda sin resultados dice dónde no se busca.
@@ -500,7 +500,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - Los registros de versiones anteriores, los que siguen abiertos y los que cortó un cierre brusco no lo dicen en la fila; sí en la vista previa y en el visor, salvo que el servidor escribiera algo antes de entrar en tmux.
 - Un tmux abierto a mano en una terminal normal no cuenta: lo que se escribió antes de entrar es texto.
 
-**Sin probar, avisos de las sesiones persistentes:** nada a mano, ni el GNU Screen que trae macOS.
+**Sin probar, avisos de las sesiones persistentes:** nada a mano. Tampoco un registro de un terminal local en GNU Screen con la app en marcha: solo se ha medido lo que escribe Screen.
 
 **Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Está leído en el código, sin una prueba que lo reproduzca.
 
