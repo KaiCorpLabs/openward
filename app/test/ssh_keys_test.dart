@@ -38,4 +38,18 @@ void main() {
     expect(text[0], text[0].toUpperCase());
     expect(text, endsWith('.'));
   });
+
+  test('a key of a kind that is not supported says of which', () {
+    final text = keyFailureText(
+      AppLocalizationsEs(),
+      const SshKeyFailure(
+        kind: SshKeyFailureKind.unsupported,
+        message: 'DES-CBC is not supported',
+        unsupported: 'DES-CBC',
+      ),
+      'id_rsa',
+    );
+    expect(text, contains('DES-CBC'));
+    expect(text, isNot(contains('supported')));
+  });
 }

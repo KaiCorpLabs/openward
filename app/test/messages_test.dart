@@ -11,6 +11,7 @@ FailureView _failure(
   String reason = '',
   String expired = '',
   SecurityKeyKind? securityKey,
+  UnreadKeyView? unreadKey,
 }) => FailureView(
   kind: kind,
   message: 'db: $reason',
@@ -29,6 +30,7 @@ FailureView _failure(
   seconds: seconds,
   expiredCertificate: expired,
   securityKey: securityKey,
+  unreadKey: unreadKey,
 );
 
 FailureView _network(NetKind net, {int seconds = 0, String reason = ''}) =>
@@ -143,6 +145,35 @@ void main() {
       _failure(FailureKind.authFailed, expired: '~/.ssh/id_ed25519-cert.pub'),
     );
     expect(cert, contains('id_ed25519-cert.pub'));
+    // A key that was not read: which, and with what it is protected.
+    const des = UnreadKeyView(path: '~/.ssh/id_old', unsupported: 'DES-CBC');
+    final unsupported = failureText(
+      l,
+      _failure(FailureKind.authFailed, unreadKey: des),
+    );
+    expect(unsupported, contains('~/.ssh/id_old'));
+    expect(unsupported, contains('DES-CBC'));
+    final unread = failureText(
+      l,
+      _failure(
+        FailureKind.authFailed,
+        unreadKey: const UnreadKeyView(path: '~/.ssh/id_old'),
+      ),
+    );
+    expect(unread, contains('~/.ssh/id_old'));
+    expect(unread, isNot(equals(unsupported)));
+    // What was tried and ran out, before what was not tried.
+    expect(
+      failureText(
+        l,
+        _failure(
+          FailureKind.authFailed,
+          expired: '~/.ssh/id_ed25519-cert.pub',
+          unreadKey: des,
+        ),
+      ),
+      cert,
+    );
     // Every kind has its own words, none the core's English.
     final said = {
       for (final k in SecurityKeyKind.values) securityKeyReason(l, k),

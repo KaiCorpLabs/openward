@@ -3,10 +3,11 @@
 //!
 //! Authentication order per hop:
 //! 1. `none`, which also tells which methods the server takes;
-//! 2. public keys: the agent's keys that match an identity file, the
-//!    agent's other keys (unless `IdentitiesOnly`), then the identity files
-//!    not offered through the agent, each with its certificate first if it
-//!    has one (`CertificateFile`, or `<key>-cert.pub`);
+//! 2. public keys: the agent's keys that match an identity file (or a
+//!    `CertificateFile`), the agent's other keys (unless `IdentitiesOnly`),
+//!    then the identity files not offered through the agent. Each goes first
+//!    with its certificates, if it has any in force: those the agent holds,
+//!    `CertificateFile` and `<key>-cert.pub`;
 //! 3. keyboard-interactive, with the questions shown to the user;
 //! 4. password.
 //!
@@ -21,12 +22,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use openward_ssh::client::{
-    self as ssh, Agent, AgentRefused, Hop as Transport, HostKeyHook, HostKeyQuery, Kbd, KeyError,
-    Options, Outcome, Session, SignFn, Target, UntrustedHost,
+    self as ssh, Agent, AgentIdentity, AgentRefused, Hop as Transport, HostKeyHook, HostKeyQuery,
+    Kbd, KeyError, Options, Outcome, Session, SignFn, Target, UntrustedHost,
 };
 use openward_ssh::known_hosts::{KnownHosts, Unknown, Verdict};
 use openward_ssh::proxy::ProxyAuthRequired;
 use openward_ssh::russh::MethodKind;
+use openward_ssh::russh::keys::ssh_key::public::KeyData;
 use openward_ssh::russh::keys::{
     Certificate, HashAlg, PrivateKey, PublicKey, PublicKeyOrCertificate,
 };
@@ -37,7 +39,7 @@ use zeroize::Zeroizing;
 
 use crate::events::{
     Answer, ChangedKey, Event, EventSink, Failure, KeySource, PreviousKey, Prompt, Prompts,
-    Question, Stage,
+    Question, Stage, UnreadKey,
 };
 use crate::live::{Live, Registry};
 use crate::local::Local;
@@ -853,14 +855,15 @@ async fn authenticate(
         Outcome::Continue { methods, .. } => methods,
     };
     // Why it failed, likely: a key's certificate that had run out, a
-    // security key that did not sign.
+    // security key that did not sign, a key that could not be read.
     let mut why = Why::default();
     let failed = |methods: &[MethodKind], why: &Why| Failure::AuthFailed {
         label: hop.label.clone(),
         user: user.to_owned(),
         methods: methods.iter().map(|m| <&str>::from(m).to_owned()).collect(),
-        expired_certificate: why.expired.clone(),
+        expired_certificate: why.expired_for(methods),
         security_key: why.security_key,
+        unread_key: why.unread.clone(),
     };
     let mut tried = Vec::new();
     loop {
@@ -905,7 +908,61 @@ async fn authenticate(
 #[derive(Default)]
 struct Why {
     expired: Option<String>,
+    /// The same of one that the agent holds, for a key that the host does
+    /// not name.
+    expired_in_agent: Option<String>,
     security_key: Option<crate::events::SecurityKeyProblem>,
+    /// The first key that could not be read.
+    unread: Option<Box<UnreadKey>>,
+}
+
+impl Why {
+    /// The certificate to speak of when a server that takes `methods` let
+    /// nobody in. The agent's own are offered to every host: one of them is
+    /// only likely to be missed where nothing but keys will do.
+    fn expired_for(&self, methods: &[MethodKind]) -> Option<String> {
+        let only_keys = methods == [MethodKind::PublicKey];
+        self.expired
+            .clone()
+            .or_else(|| self.expired_in_agent.clone().filter(|_| only_keys))
+    }
+}
+
+/// One of the agent's keys, with how the agent holds it.
+struct Held {
+    key: PublicKey,
+    /// Alone.
+    plain: bool,
+    /// With each of its user certificates.
+    certificates: Vec<Certificate>,
+}
+
+/// The agent's identities by key, in the order it has them.
+fn held_keys(identities: Vec<AgentIdentity>) -> Vec<Held> {
+    let mut held: Vec<Held> = Vec::new();
+    for identity in identities {
+        let key = identity.public_key().into_owned();
+        let known = held.iter().position(|h| h.key.key_data() == key.key_data());
+        let at = known.unwrap_or_else(|| {
+            held.push(Held {
+                key,
+                plain: false,
+                certificates: Vec::new(),
+            });
+            held.len() - 1
+        });
+        match identity {
+            AgentIdentity::PublicKey { .. } => held[at].plain = true,
+            AgentIdentity::Certificate { certificate, .. } => {
+                if certificate.cert_type().is_user() {
+                    held[at].certificates.push(certificate);
+                }
+            }
+        }
+    }
+    // One with a host's certificate and nothing else is no use here.
+    held.retain(|h| h.plain || !h.certificates.is_empty());
+    held
 }
 
 async fn public_keys(
@@ -920,11 +977,6 @@ async fn public_keys(
     let files: Vec<(&Path, Option<PublicKey>)> = hop
         .identity_files
         .iter()
-        .filter(|p| {
-            p.is_file()
-                || crate::vault_keys::reference(p).is_some()
-                || crate::enclave::reference(p).is_some()
-        })
         .map(|p| {
             let public = if crate::enclave::reference(p).is_some() {
                 crate::enclave::public(&lock(&ctx.vault), p)
@@ -940,14 +992,34 @@ async fn public_keys(
             (p.as_path(), public)
         })
         .collect();
+    let explicit: Vec<(Certificate, PathBuf)> = hop
+        .certificate_files
+        .iter()
+        .filter_map(|p| user_certificate(p))
+        .collect();
+    // The certificates in files for `key`, which `path` is the file of.
+    let in_files = |key: &KeyData, path: Option<&Path>| -> Vec<(Certificate, PathBuf)> {
+        let source = path.map(|path| {
+            crate::vault_keys::source_path(&lock(&ctx.vault), path)
+                .unwrap_or_else(|| path.to_owned())
+        });
+        explicit
+            .iter()
+            .cloned()
+            .chain(source.and_then(|path| user_certificate(&with_suffix(&path, "-cert.pub"))))
+            .filter(|(c, _)| c.public_key() == key)
+            .collect()
+    };
+    // What the server has already refused.
     let mut offered: Vec<PublicKey> = Vec::new();
+    let mut certified: Vec<Certificate> = Vec::new();
 
     let mut agent = match &hop.agent {
         Some(socket) => Agent::connect(socket).await.ok(),
         None => None,
     };
     let held = match &mut agent {
-        Some(agent) => agent.keys().await.unwrap_or_default(),
+        Some(agent) => held_keys(agent.identities().await.unwrap_or_default()),
         None => Vec::new(),
     };
     // One that is closed or locked has none until someone opens it. Nobody
@@ -959,50 +1031,110 @@ async fn public_keys(
         asked.store(true, Ordering::Relaxed);
     }
     if let Some(mut agent) = agent {
-        let keys = held
-            .into_iter()
-            .filter(|key| {
-                !files.iter().any(|(path, p)| {
-                    crate::enclave::reference(path).is_some()
-                        && p.as_ref().is_some_and(|p| p.key_data() == key.key_data())
-                })
-            })
-            .collect::<Vec<_>>();
-        let listed = |k: &PublicKey| {
+        // The files of a key: none if the host does not name it.
+        let files_of = |key: &PublicKey| {
             files
                 .iter()
-                .any(|(_, p)| p.as_ref().is_some_and(|p| p.key_data() == k.key_data()))
+                .filter(|(_, p)| p.as_ref().is_some_and(|p| p.key_data() == key.key_data()))
+                .map(|(path, _)| *path)
+                .collect::<Vec<_>>()
         };
-        let (mut order, others): (Vec<_>, Vec<_>) = keys.into_iter().partition(|k| listed(k));
+        let (mut order, others): (Vec<_>, Vec<_>) = held
+            .into_iter()
+            .map(|h| (files_of(&h.key), h))
+            .filter(|(paths, _)| {
+                !paths
+                    .iter()
+                    .any(|path| crate::enclave::reference(path).is_some())
+            })
+            .partition(|(paths, h)| {
+                !paths.is_empty()
+                    || explicit
+                        .iter()
+                        .any(|(c, _)| c.public_key() == h.key.key_data())
+            });
+        let listed = order.len();
         if !hop.identities_only {
             order.extend(others);
         }
-        for key in order {
-            if s.is_closed() {
-                return Ok(last);
-            }
-            let outcome = match s.auth_agent(user, &mut agent, key.clone()).await {
-                Ok(outcome) => outcome,
-                Err(e) => match e.downcast_ref::<AgentRefused>() {
-                    // Not this one (a denied confirmation, a locked
-                    // agent): the next may do.
-                    Some(AgentRefused::Refused(_)) => {
-                        ctx.nobody_there();
-                        continue;
-                    }
-                    // Its answer may still come: the files are next.
-                    Some(AgentRefused::Silent(_)) => {
-                        ctx.nobody_there();
-                        break;
-                    }
-                    None => return Err(network(hop)(e)),
-                },
+        'keys: for (i, (paths, held)) in order.into_iter().enumerate() {
+            let expired = if i < listed {
+                &mut why.expired
+            } else {
+                &mut why.expired_in_agent
             };
-            offered.push(key);
-            if !rejected(&outcome) {
-                return Ok(outcome);
+            // Each with what the agent signs it with: a certificate that is
+            // only in a file, with the key.
+            let mut offers: Vec<(AgentIdentity, AgentIdentity)> = Vec::new();
+            let mut ran_out = None;
+            for cert in &held.certificates {
+                if in_force(cert) {
+                    offers.push((cert.clone().into(), cert.clone().into()));
+                } else {
+                    ran_out.get_or_insert_with(|| certificate_name(cert));
+                }
             }
-            last = outcome;
+            let signer = held
+                .certificates
+                .first()
+                .filter(|_| !held.plain)
+                .map_or_else(|| held.key.clone().into(), |c| c.clone().into());
+            let mut places: Vec<Option<&Path>> = paths.iter().copied().map(Some).collect();
+            if places.is_empty() {
+                places.push(None);
+            }
+            for (cert, path) in places
+                .into_iter()
+                .flat_map(|path| in_files(held.key.key_data(), path))
+            {
+                if !in_force(&cert) {
+                    ran_out.get_or_insert_with(|| path.display().to_string());
+                    continue;
+                }
+                let known = offers.iter().any(
+                    |(o, _)| matches!(o, AgentIdentity::Certificate { certificate, .. } if *certificate == cert),
+                );
+                if !known {
+                    offers.push((cert.into(), signer.clone()));
+                }
+            }
+            // One in force makes up for those that are not.
+            if offers.is_empty() && expired.is_none() {
+                *expired = ran_out;
+            }
+            if held.plain {
+                offers.push((held.key.clone().into(), held.key.clone().into()));
+            }
+            for (offer, signer) in offers {
+                if s.is_closed() {
+                    return Ok(last);
+                }
+                let outcome = match s.auth_agent(user, &mut agent, offer.clone(), &signer).await {
+                    Ok(outcome) => outcome,
+                    Err(e) => match e.downcast_ref::<AgentRefused>() {
+                        // Not this one (a denied confirmation, a locked
+                        // agent): the next may do.
+                        Some(AgentRefused::Refused(_)) => {
+                            ctx.nobody_there();
+                            continue 'keys;
+                        }
+                        // Its answer may still come: the files are next.
+                        Some(AgentRefused::Silent(_)) => {
+                            ctx.nobody_there();
+                            break 'keys;
+                        }
+                        None => return Err(network(hop)(e)),
+                    },
+                };
+                match offer {
+                    AgentIdentity::PublicKey { key, .. } => offered.push(key),
+                    AgentIdentity::Certificate { certificate, .. } => certified.push(certificate),
+                }
+                if !rejected(&outcome) {
+                    return Ok(outcome);
+                }
+                last = outcome;
+            }
         }
     }
 
@@ -1073,36 +1205,65 @@ async fn public_keys(
         {
             continue;
         }
-        let Some(key) = load_key(s, path, hop, ctx).await? else {
+        // Only the public half is here: the rest is the agent's.
+        if crate::vault_keys::reference(path).is_none() && !has_private(path) {
             continue;
+        }
+        let key = match load_key(s, path, hop, ctx).await? {
+            Loaded::Key(key) => *key,
+            Loaded::Skipped => continue,
+            Loaded::Unread(unsupported, message) => {
+                why.unread.get_or_insert_with(|| {
+                    Box::new(UnreadKey {
+                        path: path.display().to_string(),
+                        unsupported,
+                        message,
+                    })
+                });
+                continue;
+            }
         };
+        let mut certificates = Vec::new();
+        let mut ran_out = None;
+        for (cert, cert_path) in in_files(key.public_key().key_data(), Some(path)) {
+            if !in_force(&cert) {
+                ran_out.get_or_insert_with(|| cert_path.display().to_string());
+            } else if !certificates.contains(&cert) {
+                certificates.push(cert);
+            }
+        }
+        if certificates.is_empty() && why.expired.is_none() {
+            why.expired = ran_out;
+        }
+        certificates.retain(|cert| !certified.contains(cert));
         if openward_fido::is_security_key(&key) {
             // As one that is not plugged in: the next may do.
             if ctx.nobody_there() {
                 continue;
             }
-            match security_key(s, hop, ctx, path, key, at).await? {
-                Ok(outcome) if !rejected(&outcome) => return Ok(outcome),
-                Ok(outcome) => last = outcome,
-                Err(problem) => why.security_key = Some(problem),
+            let key = Arc::new(key);
+            let mut pin = None;
+            let offers = certificates
+                .into_iter()
+                .map(AgentIdentity::from)
+                .chain([key.public_key().clone().into()]);
+            for offer in offers {
+                if s.is_closed() {
+                    break;
+                }
+                match security_key(s, hop, ctx, path, &key, offer, &mut pin, at).await? {
+                    Ok(outcome) if !rejected(&outcome) => return Ok(outcome),
+                    Ok(outcome) => last = outcome,
+                    Err(problem) => {
+                        why.security_key = Some(problem);
+                        break;
+                    }
+                }
             }
             continue;
         }
         let key = Arc::new(key);
-        let source = crate::vault_keys::source_path(&lock(&ctx.vault), path);
-        let found = certificate_for(
-            &key,
-            source.as_deref().unwrap_or(path),
-            &hop.certificate_files,
-        );
-        let found = found.filter(|(cert, cert_path)| {
-            let valid = in_force(cert);
-            if !valid {
-                why.expired = Some(cert_path.display().to_string());
-            }
-            valid
-        });
-        if let Some((cert, _)) = found {
+        for cert in certificates {
             let outcome = s
                 .auth_cert(user, Arc::clone(&key), cert)
                 .await
@@ -1110,6 +1271,17 @@ async fn public_keys(
             if !rejected(&outcome) {
                 return Ok(outcome);
             }
+            last = outcome;
+            if s.is_closed() {
+                return Ok(last);
+            }
+        }
+        // The agent had it, and there was no `.pub` to tell.
+        if offered
+            .iter()
+            .any(|o| o.key_data() == key.public_key().key_data())
+        {
+            continue;
         }
         let outcome = s.auth_key(user, key).await.map_err(network(hop))?;
         if !rejected(&outcome) {
@@ -1121,31 +1293,42 @@ async fn public_keys(
 }
 
 /// `<key>.pub`, to match identity files with agent keys without
-/// decrypting them.
+/// decrypting them. An identity file may also be the public half itself,
+/// of a key that only the agent has.
 fn public_half(private: &Path) -> Option<PublicKey> {
-    let mut path = private.as_os_str().to_owned();
-    path.push(".pub");
-    PublicKey::read_openssh_file(Path::new(&path)).ok()
+    PublicKey::read_openssh_file(&with_suffix(private, ".pub"))
+        .or_else(|_| PublicKey::read_openssh_file(private))
+        .ok()
 }
 
-/// Loads a key, asking for its passphrase up to three times. `None` skips
-/// it: unreadable, or the user would rather not (as ssh does on an empty
-/// passphrase).
-/// A key of a security key: touched (with its PIN when it was made with
-/// `verify-required`), it signs. Why it did not, if it did not.
+/// There is a file, and it is not a public key's.
+fn has_private(path: &Path) -> bool {
+    path.is_file() && PublicKey::read_openssh_file(path).is_err()
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut path = path.as_os_str().to_owned();
+    path.push(suffix);
+    PathBuf::from(path)
+}
+
+/// A key of a security key, `offer`ed alone or with its certificate:
+/// touched (with its PIN when it was made with `verify-required`), it signs.
+/// Why it did not, if it did not. The PIN stays in `pin` for its next offer.
+#[allow(clippy::too_many_arguments)]
 async fn security_key(
     s: &mut Session,
     hop: &Hop,
     ctx: &Ctx,
     path: &Path,
-    key: PrivateKey,
+    key: &Arc<PrivateKey>,
+    offer: AgentIdentity,
+    pin: &mut Option<Zeroizing<String>>,
     at: (usize, usize),
 ) -> Result<Result<Outcome, crate::events::SecurityKeyProblem>, Failure> {
     use crate::events::SecurityKeyProblem;
-    let key = Arc::new(key);
-    let mut pin: Option<zeroize::Zeroizing<String>> = None;
     for attempt in 0..3 {
-        if openward_fido::needs_pin(&key) && pin.is_none() {
+        if openward_fido::needs_pin(key) && pin.is_none() {
             let prompt = Prompt::SecurityKeyPin {
                 key: path.display().to_string(),
                 retry: attempt > 0,
@@ -1153,7 +1336,7 @@ async fn security_key(
             let Answer::Text(mut texts) = ctx.ask_for(s, hop, prompt).await? else {
                 return Err(Failure::Cancelled);
             };
-            pin = texts.drain(..).next().filter(|p| !p.is_empty());
+            *pin = texts.drain(..).next().filter(|p| !p.is_empty());
             if pin.is_none() {
                 return Err(Failure::Cancelled);
             }
@@ -1165,11 +1348,8 @@ async fn security_key(
             label: path.display().to_string(),
             stage: Stage::TouchKey,
         };
-        let (auth, signing_key, given) = (
-            Arc::clone(&ctx.security_keys),
-            Arc::clone(&key),
-            pin.clone(),
-        );
+        let (auth, signing_key, given) =
+            (Arc::clone(&ctx.security_keys), Arc::clone(key), pin.clone());
         let problem = Arc::new(Mutex::new(None));
         let said = Arc::clone(&problem);
         let here = ctx.clone();
@@ -1188,13 +1368,11 @@ async fn security_key(
             let pin = given.as_deref().map(String::as_str);
             openward_fido::sign(&*auth, &signing_key, data, pin).map_err(failed)
         });
-        let signed = s
-            .auth_signed(&hop.user, key.public_key().clone(), sign)
-            .await;
+        let signed = s.auth_signed(&hop.user, offer.clone(), sign).await;
         let failed = lock(&problem).take();
         match (signed, failed) {
             (Ok(outcome), _) => return Ok(Ok(outcome)),
-            (Err(_), Some(openward_fido::FidoError::WrongPin)) => pin = None,
+            (Err(_), Some(openward_fido::FidoError::WrongPin)) => *pin = None,
             (Err(_), Some(e)) => return Ok(Err(SecurityKeyProblem::of(&e))),
             (Err(e), None) => return Err(network(hop)(e)),
         }
@@ -1214,7 +1392,10 @@ fn damaged(hop: &Hop) -> Failure {
 enum NotLoaded {
     Encrypted,
     WrongPassphrase,
-    /// As ssh does with one it cannot read: the next one.
+    /// As ssh does with one it cannot read: the next one. What it uses that
+    /// is not supported, if that is why, and the error.
+    Unread(Option<String>, String),
+    /// Not there any more.
     Skip,
     Stop(Failure),
 }
@@ -1230,7 +1411,11 @@ fn load_material(
         return ssh::load_key(path, phrase).map_err(|e| match e {
             KeyError::Encrypted => NotLoaded::Encrypted,
             KeyError::WrongPassphrase => NotLoaded::WrongPassphrase,
-            KeyError::Unreadable(_) => NotLoaded::Skip,
+            KeyError::Unsupported(what) => {
+                let message = KeyError::Unsupported(what.clone()).to_string();
+                NotLoaded::Unread(Some(what), message)
+            }
+            KeyError::Unreadable(why) => NotLoaded::Unread(None, why),
         });
     }
     let gate = ctx.security.gate();
@@ -1256,25 +1441,33 @@ fn phrase_binding(path: &Path, ctx: &Ctx) -> Option<String> {
     };
     Some(format!("key:{}", public.trim()))
 }
-async fn load_key(
-    s: &mut Session,
-    path: &Path,
-    hop: &Hop,
-    ctx: &Ctx,
-) -> Result<Option<PrivateKey>, Failure> {
+
+/// How reading a key went.
+enum Loaded {
+    Key(Box<PrivateKey>),
+    /// It is gone, its passphrase was not the right one, or the user would
+    /// rather not (as ssh does on an empty passphrase).
+    Skipped,
+    /// As [`NotLoaded::Unread`].
+    Unread(Option<String>, String),
+}
+
+/// Loads a key, asking for its passphrase up to three times.
+async fn load_key(s: &mut Session, path: &Path, hop: &Hop, ctx: &Ctx) -> Result<Loaded, Failure> {
     let consent_epoch = ctx.security.gate().ticket().ok();
     match load_material(path, hop, ctx, None) {
-        Ok(key) => return Ok(Some(key)),
+        Ok(key) => return Ok(Loaded::Key(Box::new(key))),
         Err(NotLoaded::Encrypted) => {}
         Err(NotLoaded::Stop(failure)) => return Err(failure),
-        Err(_) => return Ok(None),
+        Err(NotLoaded::Unread(what, message)) => return Ok(Loaded::Unread(what, message)),
+        Err(NotLoaded::WrongPassphrase | NotLoaded::Skip) => return Ok(Loaded::Skipped),
     }
     let binding = phrase_binding(path, ctx);
     if let Some(binding) = &binding
         && let Some(secret) = ctx.saved(openward_vault::SecretKind::Passphrase, binding)
         && let Ok(key) = load_material(path, hop, ctx, Some(&secret))
     {
-        return Ok(Some(key));
+        return Ok(Loaded::Key(Box::new(key)));
     }
     for attempt in 0..3 {
         let prompt = Prompt::Passphrase {
@@ -1282,10 +1475,10 @@ async fn load_key(
             retry: attempt > 0,
         };
         let Some((texts, remember)) = ctx.ask_for(s, hop, prompt).await?.texts() else {
-            return Ok(None);
+            return Ok(Loaded::Skipped);
         };
         let Some(phrase) = texts.first().filter(|p| !p.is_empty()) else {
-            return Ok(None);
+            return Ok(Loaded::Skipped);
         };
         match load_material(path, hop, ctx, Some(phrase)) {
             Ok(key) => {
@@ -1298,37 +1491,30 @@ async fn load_key(
                         phrase,
                     );
                 }
-                return Ok(Some(key));
+                return Ok(Loaded::Key(Box::new(key)));
             }
             Err(NotLoaded::WrongPassphrase) => continue,
             Err(NotLoaded::Stop(failure)) => return Err(failure),
-            Err(_) => return Ok(None),
+            Err(NotLoaded::Unread(what, message)) => return Ok(Loaded::Unread(what, message)),
+            Err(NotLoaded::Encrypted | NotLoaded::Skip) => return Ok(Loaded::Skipped),
         }
     }
-    Ok(None)
+    Ok(Loaded::Skipped)
 }
 
-/// The certificate for `key`: one of `explicit`, or `<key>-cert.pub`.
-/// The certificate that goes with `key`, and where it is: one of those
-/// named, or `<key>-cert.pub`.
-fn certificate_for(
-    key: &PrivateKey,
-    path: &Path,
-    explicit: &[PathBuf],
-) -> Option<(Certificate, PathBuf)> {
-    let mut implicit = path.as_os_str().to_owned();
-    implicit.push("-cert.pub");
-    explicit
-        .iter()
-        .map(|p| p.as_path())
-        .chain([Path::new(&implicit)])
-        .filter(|p| p.is_file())
-        .filter_map(|p| {
-            openward_ssh::russh::keys::load_openssh_certificate(p)
-                .ok()
-                .map(|c| (c, p.to_owned()))
-        })
-        .find(|(c, _)| c.public_key() == key.public_key().key_data())
+/// The user certificate in the file at `path`, and that path.
+fn user_certificate(path: &Path) -> Option<(Certificate, PathBuf)> {
+    let cert = openward_ssh::russh::keys::load_openssh_certificate(path).ok()?;
+    cert.cert_type().is_user().then(|| (cert, path.to_owned()))
+}
+
+/// What to call a certificate that is in no file: what its authority named
+/// it (`ssh-keygen -I`), or its serial number.
+fn certificate_name(cert: &Certificate) -> String {
+    match cert.key_id() {
+        "" => format!("#{}", cert.serial()),
+        name => name.to_owned(),
+    }
 }
 
 /// Valid now: after its start and before its end.
@@ -1555,6 +1741,23 @@ mod trust_tests {
         PublicKeyOrCertificate::PublicKey {
             key,
             hash_alg: None,
+        }
+    }
+
+    /// The agent's own certificates go to every host: that one ran out only
+    /// matters where nothing but a key would do.
+    #[test]
+    fn an_expired_certificate_of_the_agent_is_said_only_where_keys_are_needed() {
+        let mut why = Why {
+            expired_in_agent: Some("of the agent".into()),
+            ..Why::default()
+        };
+        let both = [MethodKind::PublicKey, MethodKind::Password];
+        assert_eq!(why.expired_for(&both), None);
+        assert_eq!(why.expired_for(&both[..1]).as_deref(), Some("of the agent"));
+        why.expired = Some("of the host".into());
+        for methods in [&both[..], &both[..1]] {
+            assert_eq!(why.expired_for(methods).as_deref(), Some("of the host"));
         }
     }
 

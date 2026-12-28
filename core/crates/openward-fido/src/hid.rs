@@ -6,11 +6,14 @@
 //! to talk to a FIDO key: there it says so, and the key goes through the
 //! agent of Windows' OpenSSH, which uses WebAuthn.
 
+use ctap_hid_fido2::fidokey::credential_management::credential_management_params::CredentialProtectionPolicy;
 use ctap_hid_fido2::fidokey::get_assertion::get_assertion_params::GetAssertionArgsBuilder;
+use ctap_hid_fido2::fidokey::get_info::{InfoOption, InfoParam};
 use ctap_hid_fido2::fidokey::make_credential::make_credential_params::{
-    CredentialSupportedKeyType, MakeCredentialArgsBuilder,
+    CredentialSupportedKeyType, Extension, MakeCredentialArgsBuilder,
 };
 use ctap_hid_fido2::public_key::PublicKeyType;
+use ctap_hid_fido2::verifier::create_challenge;
 use ctap_hid_fido2::{FidoKeyHidFactory, LibCfg, get_fidokey_devices};
 
 use crate::{Assertion, Authenticator, FidoError, Kind, Made, ecdsa_der_to_ssh};
@@ -49,7 +52,9 @@ fn denied(text: &str) -> bool {
 fn ctap_error(e: anyhow::Error) -> FidoError {
     let text = format!("{e:#}");
     let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
-    if has(&["PIN_REQUIRED", "PUAT_REQUIRED", "pin required"]) {
+    if has(&["PIN_NOT_SET"]) {
+        FidoError::PinNotSet
+    } else if has(&["PIN_REQUIRED", "PUAT_REQUIRED", "pin required"]) {
         FidoError::PinRequired
     } else if has(&["PIN_INVALID"]) {
         FidoError::WrongPin
@@ -59,6 +64,9 @@ fn ctap_error(e: anyhow::Error) -> FidoError {
         FidoError::NoAccess
     } else if has(&["NO_CREDENTIALS"]) {
         FidoError::NotThisKey
+    } else if has(&["UNSUPPORTED_EXTENSION"]) {
+        // Only one is asked for.
+        FidoError::CannotVerify
     } else if has(&[
         "USER_ACTION_TIMEOUT",
         "ACTION_TIMEOUT",
@@ -69,6 +77,21 @@ fn ctap_error(e: anyhow::Error) -> FidoError {
     } else {
         FidoError::Other(text)
     }
+}
+
+/// Whether the key can hold a credential that always asks for its PIN: it
+/// has one, and knows credProtect. Asked before anyone has to touch it.
+fn can_verify(device: &ctap_hid_fido2::FidoKeyHid) -> Result<(), FidoError> {
+    let pin = device
+        .enable_info_option(&InfoOption::ClientPin)
+        .map_err(ctap_error)?;
+    if pin != Some(true) {
+        return Err(FidoError::PinNotSet);
+    }
+    let protects = device
+        .enable_info_param(&InfoParam::ExtensionsCredProtect)
+        .map_err(ctap_error)?;
+    protects.then_some(()).ok_or(FidoError::CannotVerify)
 }
 
 impl Authenticator for HidKeys {
@@ -126,7 +149,13 @@ impl Authenticator for HidKeys {
         verify: bool,
     ) -> Result<Made, FidoError> {
         let device = device()?;
-        let challenge: Vec<u8> = (0..32).map(|i| i as u8 ^ 0x5a).collect();
+        if verify {
+            can_verify(&device)?;
+            if pin.is_none() {
+                return Err(FidoError::PinRequired);
+            }
+        }
+        let challenge = create_challenge();
         let key_type = match kind {
             Kind::Ed25519 => CredentialSupportedKeyType::Ed25519,
             Kind::Ecdsa => CredentialSupportedKeyType::Ecdsa256,
@@ -136,9 +165,23 @@ impl Authenticator for HidKeys {
             Some(pin) => args.pin(pin),
             None => args.without_pin_and_uv(),
         };
+        let required = CredentialProtectionPolicy::UserVerificationRequired;
+        if verify {
+            args = args.extensions(&[Extension::CredProtect(Some(required))]);
+        }
         let made = device
             .make_credential_with_args(&args.build())
             .map_err(ctap_error)?;
+        // What it says it made, not what it was asked for.
+        let protected = made.extensions.iter().any(|e| {
+            matches!(
+                e,
+                Extension::CredProtect(Some(CredentialProtectionPolicy::UserVerificationRequired))
+            )
+        });
+        if verify && !protected {
+            return Err(FidoError::CannotVerify);
+        }
         let der = &made.credential_publickey.der;
         // The public key in DER (SubjectPublicKeyInfo): its last bytes are
         // the key itself.

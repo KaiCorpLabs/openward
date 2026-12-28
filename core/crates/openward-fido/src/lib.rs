@@ -71,6 +71,9 @@ pub enum FidoError {
     /// The key asks for its PIN.
     #[error("the security key asks for its PIN")]
     PinRequired,
+    /// It has no PIN, and one is needed.
+    #[error("the security key has no PIN set")]
+    PinNotSet,
     #[error("wrong PIN")]
     WrongPin,
     /// Too many wrong PINs: it is locked until it is unplugged (or reset).
@@ -87,6 +90,10 @@ pub enum FidoError {
     /// for `/dev/hidraw*`.
     #[error("the system does not let OpenWard talk to the security key")]
     NoAccess,
+    /// It cannot hold a credential that always asks for the PIN (credProtect,
+    /// CTAP 2.1): it would only say so in its file.
+    #[error("this security key cannot make keys that always ask for the PIN")]
+    CannotVerify,
     #[error("security key: {0}")]
     Other(String),
 }
@@ -109,8 +116,10 @@ pub trait Authenticator: Send + Sync {
         pin: Option<&str>,
     ) -> Result<Assertion, FidoError>;
 
-    /// Makes a new credential for `application`, verified by PIN when
-    /// `verify` (`verify-required`).
+    /// Makes a new credential for `application`. With `verify`
+    /// (`verify-required`) the key itself signs nothing with it without its
+    /// PIN, whatever its file or a server say; one that cannot hold to that
+    /// makes none.
     fn make(
         &self,
         kind: Kind,
@@ -162,8 +171,9 @@ pub fn sign(
 ) -> Result<Vec<u8>, FidoError> {
     let (algorithm, flags, handle, application) =
         parts(key).ok_or_else(|| FidoError::Other("not a security key's file".into()))?;
+    // Without it, the key would say that it does not know the credential.
     let pin = if flags & USER_VERIFIED != 0 {
-        pin
+        Some(pin.ok_or(FidoError::PinRequired)?)
     } else {
         None
     };
@@ -291,6 +301,41 @@ mod tests {
             Err(FidoError::WrongPin)
         );
         assert!(sign(&soft, &key, b"x", Some("1234")).is_ok());
+    }
+
+    /// CX-106: `verify-required` is the credential's, not only its file's.
+    #[test]
+    fn the_key_asks_for_the_pin_whatever_the_file_says() {
+        let soft = soft::SoftKeys::with_pin("1234");
+        let key = new_key(&soft, Kind::Ed25519, "", Some("1234"), true).unwrap();
+        let KeypairData::SkEd25519(pair) = key.key_data() else {
+            panic!("an Ed25519 key");
+        };
+        let touch_only = SkEdPair::new(
+            pair.public().clone(),
+            USER_PRESENCE,
+            pair.key_handle().to_vec(),
+        )
+        .unwrap();
+        let edited = PrivateKey::new(KeypairData::SkEd25519(touch_only), "").unwrap();
+        assert!(!needs_pin(&edited));
+        assert_eq!(sign(&soft, &edited, b"x", None), Err(FidoError::NotThisKey));
+    }
+
+    #[test]
+    fn a_key_that_cannot_ask_for_its_pin_makes_no_verify_required_key() {
+        let make =
+            |soft: &soft::SoftKeys, pin| new_key(soft, Kind::Ed25519, "", pin, true).unwrap_err();
+        let no_pin = soft::SoftKeys::new();
+        assert_eq!(make(&no_pin, None), FidoError::PinNotSet);
+        assert_eq!(make(&no_pin, Some("1234")), FidoError::PinNotSet);
+        let with_pin = soft::SoftKeys::with_pin("1234");
+        assert_eq!(make(&with_pin, None), FidoError::PinRequired);
+        let old = soft::SoftKeys::with_pin("1234").without_protection();
+        assert_eq!(make(&old, Some("1234")), FidoError::CannotVerify);
+        // One that only asks for a touch is made as ever.
+        assert!(new_key(&no_pin, Kind::Ed25519, "", None, false).is_ok());
+        assert!(new_key(&old, Kind::Ed25519, "", Some("1234"), false).is_ok());
     }
 
     #[test]

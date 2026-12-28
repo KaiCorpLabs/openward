@@ -42,6 +42,10 @@ OpenWard changes these upstream source files:
     bytes and the queue messages, so a program that writes a byte at a time
     filled the second long before the first.
 
+- `src/keys/agent/client.rs` (`request_identities`): an identity of the agent that
+  cannot be read is left out (CX-105). Upstream gives an error for the whole list,
+  so one key of a kind `ssh-key` does not know hid all the others.
+
 D6 does not introduce the password Method drop/Debug protections: those already
 exist upstream. Keeping strings zeroizing at this boundary does not promise to
 wipe all packet buffers or library allocations.

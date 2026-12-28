@@ -1,7 +1,17 @@
 //! Private key files, read with `ssh-key` (through `russh`) as they are,
-//! and with one fix when it refuses them.
+//! with one fix when it refuses them, and with the decryption of the other
+//! formats done here.
 //!
-//! OpenSSH writes an ECDSA private scalar as an `mpint`, which drops
+//! **Protected keys.** `russh` reads the OpenSSH format whole. Of the
+//! others, it only knows a PEM encrypted with AES-128, and takes what comes
+//! out for RSA; an encrypted PKCS#8 or PuTTY key without its passphrase is an
+//! unreadable one, not one to ask about; and a passphrase given for a key
+//! that has none makes it fail. So those are told apart here by what they
+//! say of themselves ([`KeyError`]): protected, protected by something that
+//! is not read here (and by what), or not a key. What is decrypted is read
+//! by `russh` as the same key without a passphrase.
+//!
+//! **Short scalars.** OpenSSH writes an ECDSA private scalar as an `mpint`, which drops
 //! leading zero bytes: a P-256 scalar below 2^247, about one key in 512
 //! that `ssh-keygen` makes, takes 31 bytes, not 32 (or 33 with the sign
 //! byte). `ssh-key` (0.7.0-rc.11 and rc.12) asks for at least 32 bytes and
@@ -15,13 +25,16 @@
 //! well below their size), but they are padded the same way should that
 //! change. PEM, PKCS#8 and PuTTY keys keep a scalar `ssh-key` reads.
 //!
-//! Every function here first does what `ssh-key` does; the padding only
-//! runs when it fails for that reason. After a successful read or
+//! OpenSSH's format is first read as `ssh-key` does; the padding only runs
+//! when it fails for that reason. After a successful read or
 //! decryption, ECDSA scalars are checked too: leading zeros do not count
 //! towards the minimum, including in keys the old parser already accepts.
 
 use std::path::Path;
 
+use data_encoding::{BASE64, HEXUPPER_PERMISSIVE};
+use pkcs8::pkcs5::{self, pbes2};
+use pkcs8::{EncryptedPrivateKeyInfoRef, ObjectIdentifier};
 use russh::keys::ssh_key::cipher::Tag;
 use russh::keys::ssh_key::encoding::pem::PemLabel;
 use russh::keys::ssh_key::encoding::{self, Decode, DecodePem, Encode, Reader};
@@ -60,31 +73,320 @@ pub fn decrypt(key: &PrivateKey, passphrase: impl AsRef<[u8]>) -> ssh_key::Resul
     validate_scalar(key)
 }
 
-/// [`russh::keys::decode_secret_key`] (OpenSSH, PEM, PKCS#8 or PuTTY's
-/// format, decrypted with `passphrase`), also for an OpenSSH key with a
-/// short ECDSA scalar.
-pub fn decode_secret_key(
-    text: &str,
-    passphrase: Option<&str>,
-) -> Result<PrivateKey, russh::keys::Error> {
-    let key = match russh::keys::decode_secret_key(text, passphrase) {
-        Err(russh::keys::Error::SshKey(e)) if too_short(&e) => {
-            padded_pem(text.trim().as_bytes(), passphrase.map(str::as_bytes))
-                .ok_or(russh::keys::Error::SshKey(e))
-        }
-        other => other,
-    }?;
-    validate_scalar(key).map_err(russh::keys::Error::SshKey)
+/// Why a private key could not be read.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum KeyError {
+    /// It has a passphrase, and none was given.
+    #[error("the key is protected by a passphrase")]
+    Encrypted,
+    #[error("wrong passphrase")]
+    WrongPassphrase,
+    /// A key, but protected or made with something that is not read here:
+    /// its name, or its object identifier. No passphrase will do.
+    #[error("{0} is not supported")]
+    Unsupported(String),
+    #[error("{0}")]
+    Unreadable(String),
 }
 
-/// [`russh::keys::load_secret_key`]: [`decode_secret_key`] on the file at
-/// `path`.
+/// The private key in `text` (OpenSSH, PEM, PKCS#8 or PuTTY's format),
+/// decrypted with `passphrase` if it is protected. One that is not takes no
+/// notice of it.
+pub fn decode_secret_key(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
+    let text = text.trim();
+    let key = if text.starts_with(PUTTY) {
+        putty(text, passphrase)
+    } else {
+        pem(text, passphrase)
+    }?;
+    validate_scalar(key).map_err(unreadable)
+}
+
+/// [`decode_secret_key`] on the file at `path`.
 pub fn load_secret_key(
     path: impl AsRef<Path>,
     passphrase: Option<&str>,
-) -> Result<PrivateKey, russh::keys::Error> {
-    let text = Zeroizing::new(std::fs::read_to_string(path)?);
-    decode_secret_key(&text, passphrase)
+) -> Result<PrivateKey, KeyError> {
+    let path = path.as_ref();
+    let text = std::fs::read_to_string(path)
+        .map(Zeroizing::new)
+        .map_err(|e| unreadable(format!("{}: {e}", path.display())))?;
+    decode_secret_key(&text, passphrase).map_err(|e| match e {
+        KeyError::Unreadable(why) => unreadable(format!("{}: {why}", path.display())),
+        e => e,
+    })
+}
+
+fn unreadable(why: impl std::fmt::Display) -> KeyError {
+    KeyError::Unreadable(why.to_string())
+}
+
+/// What `russh` says of a key that has no passphrase, or no longer.
+fn refused(e: russh::keys::Error) -> KeyError {
+    use russh::keys::Error as E;
+    match e {
+        E::KeyIsEncrypted => KeyError::Encrypted,
+        E::UnknownAlgorithm(oid) => KeyError::Unsupported(oid.to_string()),
+        E::UnsupportedKeyType {
+            key_type_string, ..
+        } => KeyError::Unsupported(key_type_string),
+        E::SshKey(ssh_key::Error::AlgorithmUnsupported { algorithm }) => {
+            KeyError::Unsupported(algorithm.to_string())
+        }
+        e => unreadable(e),
+    }
+}
+
+/// OpenSSH's own format, padding a short scalar.
+fn openssh(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
+    let read = match russh::keys::decode_secret_key(text, passphrase) {
+        Err(russh::keys::Error::SshKey(e)) if too_short(&e) => {
+            padded_pem(text.as_bytes(), passphrase.map(str::as_bytes))
+                .ok_or(russh::keys::Error::SshKey(e))
+        }
+        read => read,
+    };
+    read.map_err(|e| match e {
+        // The two numbers a decrypted key starts with are not the same.
+        russh::keys::Error::SshKey(ssh_key::Error::Crypto) if passphrase.is_some() => {
+            KeyError::WrongPassphrase
+        }
+        e => refused(e),
+    })
+}
+
+/// The start of PuTTY's format, before its version.
+const PUTTY: &str = "PuTTY-User-Key-File-";
+
+/// PuTTY's format (versions 2 and 3), which says in the clear whether it is
+/// encrypted and with what.
+fn putty(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
+    let cipher = text.lines().find_map(|l| l.strip_prefix("Encryption: "));
+    let passphrase = match cipher.map(str::trim) {
+        None | Some("none") => None,
+        Some("aes256-cbc") => Some(passphrase.ok_or(KeyError::Encrypted)?),
+        Some(other) => return Err(KeyError::Unsupported(other.to_owned())),
+    };
+    PrivateKey::from_ppk(text, passphrase.map(str::to_owned)).map_err(|e| {
+        // The only thing the passphrase decides is whether its MAC is right.
+        // `ssh-key` does not give the name of that error.
+        if passphrase.is_some() && e.to_string().ends_with("incorrect MAC") {
+            KeyError::WrongPassphrase
+        } else {
+            refused(russh::keys::Error::SshKey(e))
+        }
+    })
+}
+
+/// A key between `-----BEGIN` and `-----END`: OpenSSH's, OpenSSL's older PEM
+/// (`RSA PRIVATE KEY`, `EC PRIVATE KEY`) or PKCS#8.
+fn pem(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
+    let block = Pem::find(text).ok_or_else(|| unreadable("not a private key"))?;
+    let (label, der) = match (block.label, block.header("DEK-Info")) {
+        ("OPENSSH PRIVATE KEY", _) => return openssh(text, passphrase),
+        ("DSA PRIVATE KEY", _) => return Err(KeyError::Unsupported("DSA".into())),
+        ("ENCRYPTED PRIVATE KEY", _) => ("PRIVATE KEY", sealed_pkcs8(&block.der()?, passphrase)?),
+        (label, Some(info)) => (label, old_pem(info, &block.der()?, passphrase)?),
+        (_, None) => return russh::keys::decode_secret_key(text, None).map_err(refused),
+    };
+    // Again as text, without a passphrase now.
+    let body = Zeroizing::new(BASE64.encode(&der));
+    let plain = Zeroizing::new(format!(
+        "-----BEGIN {label}-----\n{}\n-----END {label}-----\n",
+        body.as_str()
+    ));
+    russh::keys::decode_secret_key(&plain, None).map_err(refused)
+}
+
+/// The first private key of a PEM text; before it there may be its curve's
+/// parameters, a certificate or attributes.
+struct Pem<'a> {
+    label: &'a str,
+    /// `Proc-Type` and `DEK-Info`, when the older format encrypts it.
+    headers: Vec<(&'a str, &'a str)>,
+    /// Its base64, in one line.
+    body: Zeroizing<String>,
+}
+
+impl<'a> Pem<'a> {
+    fn find(text: &'a str) -> Option<Self> {
+        let mut lines = text.lines().map(str::trim);
+        let label = lines.find_map(|l| {
+            l.strip_prefix("-----BEGIN ")?
+                .strip_suffix("-----")
+                .filter(|label| label.ends_with("PRIVATE KEY"))
+        })?;
+        let mut found = Self {
+            label,
+            headers: Vec::new(),
+            // Whole from the start: growing would leave copies behind.
+            body: Zeroizing::new(String::with_capacity(text.len())),
+        };
+        for line in lines {
+            if line.starts_with("-----END ") {
+                return Some(found);
+            }
+            match line.split_once(':') {
+                Some((name, value)) => found.headers.push((name.trim(), value.trim())),
+                None => found.body.push_str(line),
+            }
+        }
+        None
+    }
+
+    fn header(&self, name: &str) -> Option<&'a str> {
+        self.headers
+            .iter()
+            .find_map(|&(n, value)| (n == name).then_some(value))
+    }
+
+    fn der(&self) -> Result<Zeroizing<Vec<u8>>, KeyError> {
+        BASE64
+            .decode(self.body.as_bytes())
+            .map(Zeroizing::new)
+            .map_err(unreadable)
+    }
+}
+
+/// What OpenSSL's older PEM keeps encrypted; `info` is its `DEK-Info`, the
+/// cipher and its IV.
+fn old_pem(
+    info: &str,
+    sealed: &[u8],
+    passphrase: Option<&str>,
+) -> Result<Zeroizing<Vec<u8>>, KeyError> {
+    let (name, iv) = info
+        .split_once(',')
+        .ok_or_else(|| unreadable("a DEK-Info without its IV"))?;
+    let cipher = match name.trim() {
+        "AES-128-CBC" => Cipher::Aes128Cbc,
+        "AES-192-CBC" => Cipher::Aes192Cbc,
+        "AES-256-CBC" => Cipher::Aes256Cbc,
+        "DES-EDE3-CBC" => Cipher::TdesCbc,
+        other => return Err(KeyError::Unsupported(other.to_owned())),
+    };
+    let block = cipher.block_size();
+    let (key_size, iv_size) = cipher.key_and_iv_size().unwrap_or_default();
+    let iv = HEXUPPER_PERMISSIVE
+        .decode(iv.trim().as_bytes())
+        .map_err(unreadable)?;
+    if iv.len() != iv_size || sealed.is_empty() || !sealed.len().is_multiple_of(block) {
+        return Err(unreadable("an encrypted PEM key that is cut short"));
+    }
+    let passphrase = passphrase.ok_or(KeyError::Encrypted)?;
+
+    // OpenSSL's `EVP_BytesToKey`: MD5, once, salted with the start of the IV.
+    let mut key = Zeroizing::new(Vec::with_capacity(48));
+    while key.len() < key_size {
+        let mut hash = md5::Context::new();
+        if let Some(last) = key.last_chunk::<16>() {
+            hash.consume(last);
+        }
+        hash.consume(passphrase);
+        hash.consume(&iv[..8]);
+        key.extend_from_slice(&hash.finalize().0);
+    }
+    key.truncate(key_size);
+
+    let mut plain = Zeroizing::new(sealed.to_vec());
+    cipher
+        .decrypt(&key, &iv, &mut plain, None)
+        .map_err(unreadable)?;
+    // Nothing checks the passphrase but what comes out: its padding, and one
+    // DER sequence as long as the rest.
+    unpadded(&plain, block)
+        .filter(|der| element(SEQUENCE, der).is_some_and(|(_, rest)| rest.is_empty()))
+        .map(|der| Zeroizing::new(der.to_vec()))
+        .ok_or(KeyError::WrongPassphrase)
+}
+
+/// What comes before PKCS#7's padding, if that is how it ends.
+fn unpadded(bytes: &[u8], block: usize) -> Option<&[u8]> {
+    let n = usize::from(*bytes.last()?);
+    let (data, padding) = bytes.split_at_checked(bytes.len().checked_sub(n)?)?;
+    let whole = (1..=block).contains(&n) && padding.iter().all(|&b| usize::from(b) == n);
+    whole.then_some(data)
+}
+
+/// An encrypted PKCS#8 key, decrypted.
+fn sealed_pkcs8(sealed: &[u8], passphrase: Option<&str>) -> Result<Zeroizing<Vec<u8>>, KeyError> {
+    check_pkcs8(sealed)?;
+    let info = EncryptedPrivateKeyInfoRef::try_from(sealed).map_err(|e| {
+        // A cipher or a derivation it does not know.
+        if let pkcs8::Error::Asn1(e) = e
+            && let pkcs8::der::ErrorKind::OidUnknown { oid } = e.kind()
+        {
+            KeyError::Unsupported(oid.to_string())
+        } else {
+            unreadable(e)
+        }
+    })?;
+    let passphrase = passphrase.ok_or(KeyError::Encrypted)?;
+    match info.decrypt(passphrase) {
+        Ok(plain) => Ok(Zeroizing::new(plain.as_bytes().to_vec())),
+        // As with the older PEM: what comes out is not a key.
+        Err(
+            pkcs8::Error::EncryptedPrivateKey(pkcs5::Error::DecryptFailed) | pkcs8::Error::Asn1(_),
+        ) => Err(KeyError::WrongPassphrase),
+        Err(pkcs8::Error::EncryptedPrivateKey(pkcs5::Error::UnsupportedAlgorithm { oid })) => {
+            Err(KeyError::Unsupported(oid.to_string()))
+        }
+        Err(e) => Err(unreadable(e)),
+    }
+}
+
+/// What is looked at in an encrypted PKCS#8 key (`EncryptedPrivateKeyInfo`)
+/// before `pkcs8` reads it: PKCS#5's first scheme and PKCS#12's are not
+/// decrypted here, and it takes for granted that a 3DES IV is whole.
+fn check_pkcs8(sealed: &[u8]) -> Result<(), KeyError> {
+    let bad = || unreadable("not an encrypted PKCS#8 key");
+    let oid = |bytes| ObjectIdentifier::from_bytes(bytes).map_err(|_| bad());
+    let (info, _) = element(SEQUENCE, sealed).ok_or_else(bad)?;
+    let (scheme, _) = element(SEQUENCE, info).ok_or_else(bad)?;
+    let (name, parameters) = element(OID, scheme).ok_or_else(bad)?;
+    let name = oid(name)?;
+    if name != pbes2::PBES2_OID {
+        return Err(KeyError::Unsupported(match name.to_string().as_str() {
+            "1.2.840.113549.1.5.3" => "pbeWithMD5AndDES-CBC".into(),
+            "1.2.840.113549.1.5.10" => "pbeWithSHA1AndDES-CBC".into(),
+            "1.2.840.113549.1.12.1.3" => "pbeWithSHA1And3-KeyTripleDES-CBC".into(),
+            other => other.to_owned(),
+        }));
+    }
+    let (parameters, _) = element(SEQUENCE, parameters).ok_or_else(bad)?;
+    let (_, cipher) = element(SEQUENCE, parameters).ok_or_else(bad)?;
+    let (cipher, _) = element(SEQUENCE, cipher).ok_or_else(bad)?;
+    let (name, iv) = element(OID, cipher).ok_or_else(bad)?;
+    let name = oid(name)?;
+    if name == pbes2::DES_EDE3_CBC_OID
+        && element(OCTET_STRING, iv).is_none_or(|(iv, _)| iv.len() != 8)
+    {
+        return Err(bad());
+    }
+    Ok(())
+}
+
+/// DER's tags, of what is read by hand.
+const OCTET_STRING: u8 = 0x04;
+const OID: u8 = 0x06;
+const SEQUENCE: u8 = 0x30;
+
+/// The DER element that `bytes` starts with, if it is a `tag`: what it
+/// holds, and what follows it.
+fn element(tag: u8, bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (&found, rest) = bytes.split_first()?;
+    let (&first, rest) = rest.split_first()?;
+    let (len, rest) = if first < 0x80 {
+        (usize::from(first), rest)
+    } else {
+        let (size, rest) = rest.split_at_checked(usize::from(first & 0x7f))?;
+        if size.is_empty() || size.len() > 4 {
+            return None;
+        }
+        let len = size.iter().fold(0, |n, &b| (n << 8) | usize::from(b));
+        (len, rest)
+    };
+    (found == tag).then(|| rest.split_at_checked(len)).flatten()
 }
 
 /// How `ssh-key` refuses a scalar shorter than it wants.
@@ -411,12 +713,140 @@ mod tests {
                 matches!(wrong, ssh_key::Error::Crypto),
                 "{cipher}: {wrong:?}"
             );
-            assert!(decode_secret_key(&text, Some("wrong")).is_err());
-            assert!(matches!(
-                decode_secret_key(&text, None),
-                Err(russh::keys::Error::KeyIsEncrypted)
-            ));
+            assert_eq!(
+                decode_secret_key(&text, Some("wrong")),
+                Err(KeyError::WrongPassphrase)
+            );
+            assert_eq!(decode_secret_key(&text, None), Err(KeyError::Encrypted));
         }
+    }
+
+    /// Made with `openssl`, and PuTTY's from `ssh-key`'s own tests.
+    fn format(name: &str) -> String {
+        fixture(&format!("formats/{name}"))
+    }
+
+    fn public(name: &str) -> PublicKey {
+        PublicKey::from_openssh(&format(&format!("{name}.pub"))).unwrap()
+    }
+
+    /// CX-112: what is protected asks for its passphrase, in every format.
+    #[test]
+    fn a_protected_key_of_any_format_says_so_and_opens() {
+        const PUTTYS: &str = "123";
+        for (name, of, phrase) in [
+            ("rsa-aes128.openssl", "rsa", PASSPHRASE),
+            ("rsa-aes192.openssl", "rsa", PASSPHRASE),
+            ("rsa-aes256.openssl", "rsa", PASSPHRASE),
+            ("rsa-des3.openssl", "rsa", PASSPHRASE),
+            ("ec-aes128.openssl", "ec", PASSPHRASE),
+            ("ec-aes256.openssl", "ec", PASSPHRASE),
+            ("ec-des3.openssl", "ec", PASSPHRASE),
+            ("rsa-aes256-sha256.pk8", "rsa", PASSPHRASE),
+            ("rsa-aes128-sha1.pk8", "rsa", PASSPHRASE),
+            ("ec-aes256-sha512.pk8", "ec", PASSPHRASE),
+            ("ec-des3-sha1.pk8", "ec", PASSPHRASE),
+            ("ec-aes256-scrypt.pk8", "ec", PASSPHRASE),
+            ("ed25519-aes256-sha256.pk8", "ed25519", PASSPHRASE),
+            ("putty-ed25519.ppk", "putty-ed25519", PUTTYS),
+            ("putty-ecdsa_p256.ppk", "putty-ecdsa_p256", PUTTYS),
+            ("putty-rsa_3072.ppk", "putty-rsa_3072", PUTTYS),
+            ("putty-rsa_3072-v2.ppk", "putty-rsa_3072", PUTTYS),
+        ] {
+            let unix = format(name).replace("\r\n", "\n");
+            for text in [unix.clone(), unix.replace('\n', "\r\n")] {
+                let read = |phrase| decode_secret_key(&text, phrase);
+                assert_eq!(read(None), Err(KeyError::Encrypted), "{name}");
+                for wrong in ["", "wrong"] {
+                    assert_eq!(read(Some(wrong)), Err(KeyError::WrongPassphrase), "{name}");
+                }
+                let key = read(Some(phrase)).unwrap_or_else(|e| panic!("{name}: {e}"));
+                assert_eq!(key.public_key().key_data(), public(of).key_data(), "{name}");
+                assert!(!key.is_encrypted(), "{name}");
+            }
+        }
+    }
+
+    /// Whoever asked for the passphrase too soon does not lose the key.
+    #[test]
+    fn a_key_without_a_passphrase_takes_no_notice_of_one() {
+        for (name, of) in [
+            ("rsa.openssl", "rsa"),
+            ("rsa.pk8", "rsa"),
+            ("ec.openssl", "ec"),
+            ("ec.pk8", "ec"),
+            ("ed25519.pk8", "ed25519"),
+        ] {
+            for phrase in [None, Some(PASSPHRASE)] {
+                let key = decode_secret_key(&format(name), phrase)
+                    .unwrap_or_else(|e| panic!("{name}: {e}"));
+                assert_eq!(key.public_key().key_data(), public(of).key_data(), "{name}");
+            }
+        }
+    }
+
+    /// No passphrase opens these: they are not asked for one.
+    #[test]
+    fn a_key_protected_by_something_else_says_by_what() {
+        let mut other_putty = format("putty-ed25519.ppk");
+        other_putty = other_putty.replace("aes256-cbc", "aes512-cbc");
+        for (text, what) in [
+            (format("rsa-des.openssl"), "DES-CBC"),
+            (format("ec-pbes1-des-md5.pk8"), "pbeWithMD5AndDES-CBC"),
+            (
+                format("ec-pkcs12-3des.pk8"),
+                "pbeWithSHA1And3-KeyTripleDES-CBC",
+            ),
+            (other_putty, "aes512-cbc"),
+        ] {
+            for phrase in [None, Some(PASSPHRASE)] {
+                assert_eq!(
+                    decode_secret_key(&text, phrase),
+                    Err(KeyError::Unsupported(what.into()))
+                );
+            }
+        }
+    }
+
+    /// `openssl ecparam -genkey` writes the curve before the key, and
+    /// `openssl pkcs12` attributes and certificates.
+    #[test]
+    fn what_comes_before_a_pem_key_does_not_matter() {
+        let before = "Bag Attributes\n    friendlyName: demo\n\
+                      -----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n\
+                      -----END EC PARAMETERS-----\n";
+        for name in ["ec-aes256.openssl", "ec-aes256-sha512.pk8", "ec.openssl"] {
+            let text = format!("{before}{}", format(name));
+            let key = decode_secret_key(&text, Some(PASSPHRASE))
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(key.public_key().key_data(), public("ec").key_data());
+        }
+    }
+
+    /// A key cut anywhere is refused, whatever its format, and never opens.
+    #[test]
+    fn a_protected_key_cut_short_is_refused() {
+        for name in ["ec-aes256.openssl", "ec-des3-sha1.pk8", "putty-ed25519.ppk"] {
+            let text = format(name);
+            for len in 0..text.trim_end().len() - 1 {
+                assert!(
+                    decode_secret_key(&text[..len], Some(PASSPHRASE)).is_err(),
+                    "{name}: {len}"
+                );
+            }
+            // Whole by its marks, with some of it missing.
+            let lines: Vec<&str> = text.lines().collect();
+            for skip in 1..lines.len() - 1 {
+                let mut lines = lines.clone();
+                lines.remove(skip);
+                let _ = decode_secret_key(&lines.join("\n"), Some(PASSPHRASE));
+            }
+        }
+        let empty = "-----BEGIN ENCRYPTED PRIVATE KEY-----\n-----END ENCRYPTED PRIVATE KEY-----";
+        assert!(matches!(
+            decode_secret_key(empty, Some(PASSPHRASE)),
+            Err(KeyError::Unreadable(_))
+        ));
     }
 
     #[test]

@@ -1185,6 +1185,37 @@
       }
     }
   },
+  "failureAuthKeyUnread": "{user}@{host} no ha podido autenticarse, y la clave {path} no se ha usado: OpenWard no ha podido leerla.",
+  "@failureAuthKeyUnread": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "failureAuthKeyUnsupported": "{user}@{host} no ha podido autenticarse, y la clave {path} no se ha usado: está hecha o protegida con {what}, que OpenWard no admite.",
+  "@failureAuthKeyUnsupported": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      },
+      "what": {
+        "type": "String"
+      }
+    }
+  },
   "failureAuthMethods": "{user}@{label} no ha podido autenticarse (el servidor acepta: {methods}).",
   "@failureAuthMethods": {
     "placeholders": {
@@ -2327,6 +2358,14 @@
   "keyTypeRsa": "Para servidores antiguos que no aceptan nada más nuevo. Tarda unos segundos en crearse.",
   "keyTypeSecurityEcdsa": "ECDSA P-256 en la llave: la tienen todas las llaves FIDO2.",
   "keyTypeSecurityEd25519": "Ed25519 en la llave: la mejor opción si tu llave la tiene (casi todas desde 2020).",
+  "keyUnsupported": "Esta clave está hecha o protegida con {what}, que OpenWard no admite. Si es su cifrado, guárdala en el formato de OpenSSH con el programa que la hizo.",
+  "@keyUnsupported": {
+    "placeholders": {
+      "what": {
+        "type": "String"
+      }
+    }
+  },
   "keys": "Claves",
   "keysHelp": "Una ruta por línea. OpenWard guarda la ruta, nunca la clave.",
   "keysInOrder": "Se prueban en este orden; arrastra para cambiarlo.",
@@ -4239,6 +4278,7 @@
       }
     }
   },
+  "securityKeyPinMissing": "Escribe el PIN de la llave: hace falta para una clave que lo pedirá cada vez.",
   "securityKeyPinOptional": "PIN de la llave (si tiene)",
   "securityKeyPinTitle": "PIN de la llave de seguridad",
   "seenFrom": "visto desde {host}",
@@ -4465,6 +4505,7 @@
       }
     }
   },
+  "skCannotVerify": "la llave no sabe hacer claves que pidan siempre su PIN (le falta credProtect)",
   "skLocked": "la llave está bloqueada por demasiados PIN incorrectos: desconéctala y vuelve a conectarla",
   "skNoAccess": "Windows no deja a OpenWard hablar con la llave: usa el agente de OpenSSH de Windows (ssh-add) para las llaves de seguridad",
   "skNoAccessLinux": "Linux no deja a OpenWard abrir la llave: falta la regla de udev que da acceso a /dev/hidraw* (la instalan los paquetes libfido2 o u2f-udev)",
@@ -4472,6 +4513,7 @@
   "skNotThisKey": "la llave conectada no es la de esta clave",
   "skNotTouched": "no se tocó la llave a tiempo",
   "skOther": "la llave de seguridad ha fallado (más en «Detalles»)",
+  "skPinNotSet": "la llave no tiene PIN: ponle uno con su programa y vuelve a probar",
   "skPinRequired": "la llave pide su PIN",
   "skTooManyKeys": "hay más de una llave de seguridad conectada: deja solo la de esta clave",
   "skWrongPin": "el PIN no es el de la llave",
@@ -5066,6 +5108,7 @@
   "variantLightOnly": "Claro",
   "verificationTitle": "Verificación",
   "verifyRequired": "Pedir el PIN cada vez que se use",
+  "verifyRequiredNote": "Lo exigirá la propia llave. Las claves que hiciste así con OpenWard 0.4.0-beta.7 o anterior solo lo llevan escrito en su archivo: hazlas de nuevo.",
   "via": "vía {hops}",
   "@via": {
     "placeholders": {

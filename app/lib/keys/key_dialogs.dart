@@ -111,6 +111,14 @@ class _NewKeyState extends ConsumerState<_NewKey> {
   Future<void> _makeOnKey() async {
     final l = context.l10n;
     final name = _name.text.trim();
+    // The key would refuse it: say so before anyone has to touch it.
+    if (_verify && _pin.text.isEmpty) {
+      setState(() {
+        _error = l.securityKeyPinMissing;
+        _cause = null;
+      });
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -356,7 +364,7 @@ class _NewKeyState extends ConsumerState<_NewKey> {
             else if (_onKey) ...[
               _labelled(
                 context,
-                l.securityKeyPinOptional,
+                _verify ? l.securityKeyPinTitle : l.securityKeyPinOptional,
                 TextField(
                   key: const ValueKey('newKey.pin'),
                   controller: _pin,
@@ -370,6 +378,16 @@ class _NewKeyState extends ConsumerState<_NewKey> {
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
                 title: Text(l.verifyRequired),
+                subtitle: _verify
+                    ? Text(
+                        l.verifyRequiredNote,
+                        key: const ValueKey('newKey.verify.note'),
+                        style: TextStyle(
+                          fontSize: OwText.small,
+                          color: c.textMuted,
+                        ),
+                      )
+                    : null,
                 value: _verify,
                 onChanged: _busy
                     ? null

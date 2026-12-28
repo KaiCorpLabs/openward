@@ -17,6 +17,7 @@ pub struct SoftKeys {
     keys: Mutex<HashMap<Vec<u8>, (PrivateKey, bool)>>,
     counter: AtomicU32,
     pin: Option<String>,
+    unprotected: bool,
 }
 
 impl SoftKeys {
@@ -32,9 +33,16 @@ impl SoftKeys {
         }
     }
 
+    /// One from before credProtect.
+    pub fn without_protection(mut self) -> Self {
+        self.unprotected = true;
+        self
+    }
+
     fn check_pin(&self, given: Option<&str>) -> Result<(), FidoError> {
         match (&self.pin, given) {
-            (None, _) => Ok(()),
+            (None, None) => Ok(()),
+            (None, Some(_)) => Err(FidoError::PinNotSet),
             (Some(_), None) => Err(FidoError::PinRequired),
             (Some(p), Some(g)) if p == g => Ok(()),
             (Some(_), Some(_)) => Err(FidoError::WrongPin),
@@ -53,6 +61,10 @@ impl Authenticator for SoftKeys {
         let keys = self.keys.lock().unwrap();
         let (key, verify) = keys.get(key_handle).ok_or(FidoError::NotThisKey)?;
         if *verify {
+            // Without its PIN, as if it were not there (CTAP 2.1, 6.2.2).
+            if pin.is_none() {
+                return Err(FidoError::NotThisKey);
+            }
             self.check_pin(pin)?;
         }
         let flags = USER_PRESENCE | if *verify { USER_VERIFIED } else { 0 };
@@ -78,6 +90,14 @@ impl Authenticator for SoftKeys {
         pin: Option<&str>,
         verify: bool,
     ) -> Result<Made, FidoError> {
+        if verify {
+            if self.pin.is_none() {
+                return Err(FidoError::PinNotSet);
+            }
+            if self.unprotected {
+                return Err(FidoError::CannotVerify);
+            }
+        }
         self.check_pin(pin)?;
         let algorithm = match kind {
             Kind::Ed25519 => Algorithm::Ed25519,
