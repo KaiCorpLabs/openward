@@ -492,7 +492,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - **Antes de elegirlo:** el editor de hosts y grupos, bajo «Sesión persistente» y bajo Mosh, y el ajuste de los terminales locales dicen que ahí no se guarda en el historial lo que escribes, no hay sugerencias ni resaltado y el registro no tiene texto. También lo dicen las ayudas del historial, de las sugerencias, del resaltado y del propio registro.
 - **Con la sesión abierta** lo dice el cartel de la insignia de tmux, y la de Mosh estrena el suyo.
 - **En Registros:** la fila pone «Sin texto» en vez de «0 comandos», y la vista previa y el visor explican que se puede reproducir, pero que no sale en las búsquedas ni se exporta como texto. Exportar y copiar como texto se desactivan. Una búsqueda sin resultados dice dónde no se busca.
-- **Se decide por lo que se grabó,** no por la opción del host: quien configura tmux o Screen para no usar la pantalla alterna conserva el texto, y no ve el aviso. Tampoco lo ve una sesión que en algún momento fue una terminal normal.
+- **Se decide por lo que se grabó,** no por la opción del host: quien configura tmux para no usar la pantalla alterna conserva el texto, y no ve el aviso. Tampoco lo ve una sesión que en algún momento fue una terminal normal.
 - **El registro de una sesión por Mosh empieza en su primer byte.** Antes podía perder el principio, y entonces guardaba como texto cada redibujado.
 - La ayuda de Mosh ya no promete que, sin UDP, la sesión sigue en tmux: solo si el servidor lo tiene.
 

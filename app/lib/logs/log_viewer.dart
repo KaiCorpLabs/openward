@@ -478,11 +478,18 @@ class _Strip extends StatelessWidget {
         horizontal: OwSpace.s8,
         vertical: OwSpace.s3,
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: OwText.small,
-          color: warn ? c.text : c.textMuted,
+      // With large text on a phone, it would leave no room for the
+      // recording.
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height / 4,
+      ),
+      child: SingleChildScrollView(
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: OwText.small,
+            color: warn ? c.text : c.textMuted,
+          ),
         ),
       ),
     );

@@ -10,6 +10,7 @@ import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
 
 import 'lock_fakes.dart';
+import 'phone.dart';
 
 /// Its searches find nothing.
 class _NothingFound extends LockCore {
@@ -101,6 +102,34 @@ void main() {
     // In the list, and beside the field.
     expect(find.text(l.logsSearchNone), findsNWidgets(2));
     expect(find.text(l.logsSearchNote), findsOneWidget);
+  });
+
+  testWidgets('on a phone with large text, the notice leaves room', (
+    tester,
+  ) async {
+    final core = LockCore()
+      ..full = true
+      ..logList = [logEntry('a', commands: 0, fullScreen: true)];
+    final container = phoneContainer(core);
+    await container.read(logViewerProvider.notifier).open(core.logList.single);
+    const size = Size(640, 320);
+    await startPhone(
+      tester,
+      container,
+      size: size,
+      home: Builder(
+        // Twice the usual, for the test font.
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.noScaling),
+          child: const Scaffold(body: LogViewPage()),
+        ),
+      ),
+    );
+    final notice = tester.getSize(find.byKey(const ValueKey('log.noText')));
+    expect(notice.height, lessThanOrEqualTo(size.height / 4));
+    expect(tester.takeException(), isNull);
+    await endPhone(tester);
   });
 
   for (final full in [true, false]) {

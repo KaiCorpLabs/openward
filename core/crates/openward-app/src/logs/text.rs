@@ -32,6 +32,12 @@ pub(crate) struct TextFilter {
     leaving: bool,
     /// It has lines other than those goodbyes.
     has_text: bool,
+    /// The same two of the shell that is on: a session has one for each
+    /// connection, and the one after a Mosh that did not get through.
+    shell_full: bool,
+    shell_text: bool,
+    /// One of the shells before it had text, and nothing in full screen.
+    outside: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -50,9 +56,22 @@ impl TextFilter {
     /// Whether all of it went by in full screen, as in tmux, GNU Screen or
     /// Mosh: there is no text of what was done. A session that never left
     /// them (`inside`) has none, however much is printed around it: by its
-    /// login, or by a Mosh that could not say goodbye to its server.
+    /// login, or by a Mosh that could not say goodbye to its server. Not
+    /// so if one of its shells was never in full screen: a tmux told not to
+    /// use it leaves its text.
     pub(crate) fn full_screen(&self, inside: bool) -> bool {
-        self.full && (inside || !self.has_text)
+        self.full && (!self.has_text || (inside && !self.outside && !self.shell_outside()))
+    }
+
+    fn shell_outside(&self) -> bool {
+        self.shell_text && !self.shell_full
+    }
+
+    /// What comes next is another shell's.
+    pub(crate) fn new_shell(&mut self) {
+        self.outside |= self.shell_outside();
+        self.shell_full = self.alt;
+        self.shell_text = false;
     }
 
     /// It has text of its own.
@@ -221,6 +240,7 @@ impl TextFilter {
                         self.end_line(t, emit);
                         self.alt = true;
                         self.full = true;
+                        self.shell_full = true;
                         self.leaving = false;
                     } else {
                         self.leaving |= self.alt;
@@ -276,7 +296,10 @@ impl TextFilter {
         let text = self.text.trim_end();
         if !text.trim_start().is_empty() {
             emit(self.since.unwrap_or(t), text);
-            self.has_text |= !std::mem::take(&mut self.leaving);
+            if !std::mem::take(&mut self.leaving) {
+                self.has_text = true;
+                self.shell_text = true;
+            }
         }
         self.line.clear();
         self.col = 0;

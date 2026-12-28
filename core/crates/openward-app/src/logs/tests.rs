@@ -945,6 +945,25 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
         full_screen(vec![MOSH, Says(no_udp), NO_TMUX, SSH, WORK]),
         Some(false)
     );
+    // In a tmux told not to use the full screen, what is done is text:
+    // a Mosh before it, or after it, does not hide it.
+    assert_eq!(
+        full_screen(vec![MOSH, Says(no_udp), NEW, SSH, WORK]),
+        Some(false)
+    );
+    assert_eq!(
+        full_screen(vec![
+            MOSH,
+            Says(no_udp),
+            NEW,
+            SSH,
+            WORK,
+            Cut,
+            MOSH,
+            Says(TMUX)
+        ]),
+        Some(false)
+    );
     // A plain shell first, and tmux once the connection was back.
     assert_eq!(
         full_screen(vec![NO_TMUX, SSH, WORK, Cut, NEW, SSH, Says(TMUX)]),

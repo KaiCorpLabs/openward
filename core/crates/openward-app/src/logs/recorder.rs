@@ -41,6 +41,8 @@ enum Pending {
     Output(f64, Vec<u8>),
     Resize(f64, u16, u16),
     Marker(f64, String),
+    /// What comes next is another shell's. Not in the recording.
+    Shell,
 }
 
 struct Queue {
@@ -174,6 +176,14 @@ impl Recorder {
         }
     }
 
+    /// What comes out from here on is another shell's.
+    pub(crate) fn new_shell(&self) {
+        let mut q = lock(&self.shared.queue);
+        if !q.done {
+            q.events.push(Pending::Shell);
+        }
+    }
+
     pub(crate) fn marker(&self, label: String) {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
@@ -281,6 +291,7 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
                     cast::push_event(&mut out, *t, 'r', &cast::size_data(*cols, *rows));
                 }
                 Pending::Marker(t, label) => cast::push_event(&mut out, *t, 'm', label),
+                Pending::Shell => filter.new_shell(),
             }
         }
         if omitted > 0 {

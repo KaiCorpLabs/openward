@@ -57,6 +57,7 @@ impl LogSink {
                 s.tmux = matches!(state, Persistence::New | Persistence::Resumed);
                 if let Some(session) = &s.session {
                     session.set_tmux(s.tmux);
+                    session.new_shell();
                 }
             }
             Event::Connected(_) | Event::Started { .. } => {
@@ -65,6 +66,10 @@ impl LogSink {
                 if let Some(session) = &s.session {
                     if plain {
                         session.set_plain(true);
+                    }
+                    // Of the others, the one in tmux was told already.
+                    if mosh {
+                        session.new_shell();
                     }
                     if s.lost {
                         session.mark(Mark::Back);

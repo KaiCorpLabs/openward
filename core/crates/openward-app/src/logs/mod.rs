@@ -1269,6 +1269,13 @@ impl Session {
         lock(&self.entry).tmux = tmux;
     }
 
+    /// Another shell of the session begins: before anything it prints.
+    pub(crate) fn new_shell(&self) {
+        if let Some(r) = &self.recorder {
+            r.new_shell();
+        }
+    }
+
     pub(crate) fn set_plain(&self, plain: bool) {
         self.plain.store(plain, Ordering::Relaxed);
     }
