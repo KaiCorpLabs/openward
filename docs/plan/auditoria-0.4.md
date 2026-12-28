@@ -502,12 +502,13 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Sin probar, avisos de las sesiones persistentes:** nada a mano. Tampoco un registro de un terminal local en GNU Screen con la app en marcha: solo se ha medido lo que escribe Screen.
 
-**Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Está leído en el código, sin una prueba que lo reproduzca.
+**Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Salvo donde se dice, está leído en el código, sin una prueba que lo reproduzca.
 
 | Área | Qué pasa | Dónde | Hito |
 |---|---|---|---|
 | Registros | La nota o la estrella que se pone a un registro que sigue grabando se pierde al cerrar la sesión. | `openward-app/src/logs/mod.rs` (`finished`) | Q4 |
 | Registros | El visor abre al final: en una sesión de tmux se ve solo la despedida, y hay que volver atrás para ver algo. | `app/lib/logs/log_viewer.dart` (`_show`) | Q4 |
+| Registros | Con la letra al doble, «Abrir el registro» no cabe en la vista previa junto a «Conectar otra vez». Salió en una prueba, con una letra el doble de ancha. | `app/lib/logs/logs_page.dart` (`_Preview`) | Q4 |
 | Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4 |
 | Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4 |
 | Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4 |

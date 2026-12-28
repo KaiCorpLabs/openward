@@ -8,6 +8,7 @@ import 'package:openward/logs/log_viewer.dart';
 import 'package:openward/src/rust/api/logs.dart';
 import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
+import 'package:openward/welcome/whats_new.dart';
 
 import 'lock_fakes.dart';
 import 'phone.dart';
@@ -26,6 +27,9 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // The test font is twice as wide as a real one.
+    tester.platformDispatcher.textScaleFactorTestValue = 0.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
 
   Finder inRow(String id, String text) => find.descendant(
@@ -45,7 +49,7 @@ void main() {
         // From before it was noted.
         logEntry('old', commands: 0),
       ];
-    final container = await pumpApp(tester, core);
+    final container = await pumpApp(tester, core, seenNews: newsVersion);
     container.read(tabsProvider.notifier).openPage(PageKind.logs);
     await tester.pumpAndSettle();
     expect(inRow('tmux', l.logsNoText), findsOneWidget);
@@ -65,7 +69,7 @@ void main() {
     final core = LockCore()
       ..full = true
       ..logList = [logEntry('old', commands: 0)];
-    final container = await pumpApp(tester, core);
+    final container = await pumpApp(tester, core, seenNews: newsVersion);
     container.read(tabsProvider.notifier).openPage(PageKind.logs);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('logs.row.old')));
@@ -85,7 +89,7 @@ void main() {
   ) async {
     window(tester);
     final core = _NothingFound()..logList = [logEntry('a')];
-    final container = await pumpApp(tester, core);
+    final container = await pumpApp(tester, core, seenNews: newsVersion);
     container.read(tabsProvider.notifier).openPage(PageKind.logs);
     await tester.pumpAndSettle();
     expect(find.text(l.logsSearchNote), findsNothing);
@@ -147,7 +151,7 @@ void main() {
             LogMarker(at: at, kind: kind, command: ''),
         ]
         ..logList = [logEntry('a', commands: 0, fullScreen: full)];
-      final container = await pumpApp(tester, core);
+      final container = await pumpApp(tester, core, seenNews: newsVersion);
       await container
           .read(logViewerProvider.notifier)
           .open(core.logList.single);

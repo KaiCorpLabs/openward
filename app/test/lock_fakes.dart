@@ -313,18 +313,20 @@ class LockCore extends FakeOpenWard {
 }
 
 /// The app itself, unlocked, with its settings in a folder of the test's.
-/// Its container.
+/// Its container. Unless [seenNews] is this version, what is new in it
+/// opens over the window.
 Future<ProviderContainer> pumpApp(
   WidgetTester tester,
   LockCore core, {
   bool welcomed = true,
+  String seenNews = '',
   ShortcutProfile shortcuts = ShortcutProfile.system,
 }) async {
   final dir = Directory.systemTemp.createTempSync('openward-lock-');
   addTearDown(() => dir.deleteSync(recursive: true));
   final file = File('${dir.path}/settings.json')
     ..writeAsStringSync(
-      '{"welcomed": $welcomed, "language": "es", '
+      '{"welcomed": $welcomed, "seen_news": "$seenNews", "language": "es", '
       '"shortcut_profile": "${shortcuts.name}"}',
     );
   final container = ProviderContainer(
