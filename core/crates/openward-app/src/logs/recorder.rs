@@ -69,7 +69,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub(crate) struct Recorder {
     shared: Arc<Shared>,
-    writer: Mutex<Option<JoinHandle<()>>>,
+    /// Ends with the filter that went over all the output.
+    writer: Mutex<Option<JoinHandle<TextFilter>>>,
 }
 
 impl Recorder {
@@ -216,14 +217,13 @@ impl Recorder {
         lock(&self.shared.queue).failed.clone()
     }
 
-    /// Writes what is left and closes the files. Once; later calls return
-    /// at once.
-    pub(crate) fn finish(&self) {
+    /// Writes what is left and closes the files. Returns the filter that
+    /// went over it all, for what it saw. Once; later calls return at once,
+    /// with nothing.
+    pub(crate) fn finish(&self) -> Option<TextFilter> {
         lock(&self.shared.queue).done = true;
         self.shared.wake.notify_one();
-        if let Some(writer) = lock(&self.writer).take() {
-            let _ = writer.join();
-        }
+        lock(&self.writer).take()?.join().ok()
     }
 }
 
@@ -235,7 +235,7 @@ impl Drop for Recorder {
 
 type Gz = GzEncoder<BufWriter<Writer>>;
 
-fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) {
+fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
     let mut utf8 = Utf8Stream::default();
     let mut filter = TextFilter::default();
     let mut out = String::new();
@@ -318,10 +318,10 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) {
             let mut q = lock(&shared.queue);
             q.failed = Some(e.to_string());
             q.events.clear();
-            return;
+            return filter;
         }
         if done {
-            return;
+            return filter;
         }
     }
 }

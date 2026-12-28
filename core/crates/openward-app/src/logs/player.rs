@@ -19,6 +19,7 @@ const TICK: Duration = Duration::from_millis(16);
 pub struct Player {
     term: Arc<Terminal>,
     rec: Recording,
+    full_screen: bool,
     state: Mutex<State>,
 }
 
@@ -38,11 +39,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Player {
-    pub(crate) fn new(rec: Recording, scrollback: usize) -> Arc<Self> {
+    pub(crate) fn new(rec: Recording, full_screen: bool, scrollback: usize) -> Arc<Self> {
         let term = Terminal::new(rec.header.width, rec.header.height, scrollback);
         Arc::new(Self {
             term,
             rec,
+            full_screen,
             state: Mutex::new(State {
                 pos: 0.0,
                 next: 0,
@@ -65,6 +67,11 @@ impl Player {
     /// False when the recording stops short (the app closed suddenly).
     pub fn complete(&self) -> bool {
         self.rec.complete
+    }
+
+    /// All of it went by in full screen ([`super::Entry::full_screen`]).
+    pub fn full_screen(&self) -> bool {
+        self.full_screen
     }
 
     /// The markers, `(seconds, label)`: commands (`$ …`) and OpenWard's

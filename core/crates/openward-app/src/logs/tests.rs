@@ -400,6 +400,7 @@ fn fake(dir: &Path, id: &str, days_ago: i64, bytes: u64, saved: bool) {
         recorded: bytes > 0,
         bytes,
         commands: 0,
+        full_screen: None,
         saved: saved.then(|| Saved {
             note: "por si acaso".into(),
             at_ms: started_ms,
@@ -613,6 +614,7 @@ fn the_player_shows_the_screen_of_any_moment() {
             (2.0, Event::Output("\x1b[H\x1b[2Jtres".into())),
             (3.0, Event::Resize(30, 5)),
         ]),
+        false,
         100,
     );
     let screen = || p.terminal().screen_text();
@@ -640,6 +642,7 @@ fn playing_moves_on_and_long_silences_go_short() {
             (0.0, Event::Output("uno\r\n".into())),
             (60.0, Event::Output("fin".into())),
         ]),
+        false,
         100,
     );
     let started = Instant::now();
@@ -680,6 +683,90 @@ fn a_terminal_feeds_its_log() {
     assert_eq!(outputs(&rec), "$ echo hola\r\nhola\r\n");
     assert!(rec.events.iter().any(|(_, e)| *e == Event::Resize(90, 24)));
     assert_eq!(logs.entry(&session.id()).unwrap().end, End::Closed);
+}
+
+/// What tmux sends from its start until its tab closes.
+const TMUX: &[u8] = b"\x1b[?1049h\x1b[H\x1b[2J$ ls\r\nnotas\r\n$ ";
+
+/// The three that say it: the entry, the preview and the player.
+fn full_screen_of(logs: &Logs, id: &str) -> (Option<bool>, bool, bool) {
+    (
+        logs.entry(id).unwrap().full_screen,
+        logs.preview(id, 10).unwrap().full_screen,
+        logs.player(id, 100).unwrap().full_screen(),
+    )
+}
+
+#[test]
+fn a_session_in_full_screen_says_that_it_left_no_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let run = |tmux: bool, out: &[u8]| {
+        let session = logs
+            .begin(Begin {
+                tmux,
+                ..begin(true)
+            })
+            .unwrap();
+        session.output(out);
+        session.finish(End::Closed);
+        session.id()
+    };
+    let tmux = run(true, TMUX);
+    let mosh = run(false, TMUX);
+    let shell = run(false, b"$ vim notas\r\n\x1b[?1049h~\x1b[?1049l$ exit\r\n");
+    // A tmux that its user keeps out of the alternate screen.
+    let plain = run(true, b"\x1b[H\x1b[2J$ ls\r\nnotas\r\n");
+    for (id, full) in [
+        (&tmux, true),
+        (&mosh, true),
+        (&shell, false),
+        (&plain, false),
+    ] {
+        assert_eq!(full_screen_of(&logs, id), (Some(full), full, full));
+    }
+    assert!(logs.text(&tmux).unwrap().is_empty());
+    // It is all there to watch.
+    assert_eq!(outputs(&logs.read(&tmux).unwrap()).as_bytes(), TMUX);
+
+    let entry_only = logs.begin(begin(false)).unwrap();
+    entry_only.finish(End::Closed);
+    assert_eq!(logs.entry(&entry_only.id()).unwrap().full_screen, None);
+
+    // It is kept. An entry from before it was noted is looked at when it is
+    // read.
+    let old = dir.path().join(format!("{mosh}.json"));
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&old).unwrap()).unwrap();
+    assert!(
+        json.as_object_mut()
+            .unwrap()
+            .remove("full_screen")
+            .is_some()
+    );
+    fs::write(&old, json.to_string()).unwrap();
+    let again = open(dir.path());
+    assert_eq!(full_screen_of(&again, &tmux), (Some(true), true, true));
+    assert_eq!(full_screen_of(&again, &shell), (Some(false), false, false));
+    assert_eq!(full_screen_of(&again, &mosh), (None, true, true));
+}
+
+/// One going on, or cut by a sudden exit, is looked at as far as it is
+/// written.
+#[test]
+fn a_session_going_on_in_full_screen_is_told_as_it_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let session = logs.begin(begin(true)).unwrap();
+    let id = session.id();
+    session.output(TMUX);
+    until("the first flush", || {
+        logs.read(&id).is_ok_and(|rec| !rec.events.is_empty())
+    });
+    assert_eq!(full_screen_of(&logs, &id), (None, true, true));
+    let after = open(dir.path());
+    assert_eq!(after.entry(&id).unwrap().end, End::AppQuit);
+    assert_eq!(full_screen_of(&after, &id), (None, true, true));
+    drop(session);
 }
 
 struct Collect(Mutex<Vec<crate::Event>>);
