@@ -59,8 +59,11 @@ class FakePlayer extends Fake implements LogPlayer {
   List<LogMarker> markers() => marks;
   @override
   double duration() => 100;
+
+  /// It was closed as it should.
+  bool whole = true;
   @override
-  bool complete() => true;
+  bool complete() => whole;
   @override
   TerminalSession session() => terminal;
   @override
@@ -153,6 +156,9 @@ class LockCore extends FakeOpenWard {
   /// Its recordings are all in full screen, as in tmux.
   bool full = false;
 
+  /// They were closed as they should.
+  bool whole = true;
+
   /// What they have marked.
   List<LogMarker> marks = const [];
 
@@ -236,16 +242,47 @@ class LockCore extends FakeOpenWard {
     _gate();
     final p = FakePlayer()
       ..full = full
+      ..whole = whole
       ..marks = marks;
     players.add(p);
     return p;
   }
 
+  LogEntry _noted(LogEntry e, String? note) => LogEntry(
+    id: e.id,
+    place: e.place,
+    hostId: e.hostId,
+    label: e.label,
+    address: e.address,
+    startedMs: e.startedMs,
+    endedMs: e.endedMs,
+    end: e.end,
+    tmux: e.tmux,
+    recorded: e.recorded,
+    stopped: e.stopped,
+    stopReason: e.stopReason,
+    bytes: e.bytes,
+    commands: e.commands,
+    fullScreen: e.fullScreen,
+    saved: note != null,
+    note: note ?? '',
+  );
+
+  @override
+  Future<void> saveLog({required String id, required String note}) async {
+    _gate();
+    logList = [for (final e in logList) e.id == id ? _noted(e, note) : e];
+  }
+
   /// The sessions deleted, one by one.
   final deleted = <String>[];
+
+  /// The disk does not let it.
+  bool deleteFails = false;
   @override
   Future<bool> deleteLog({required String id}) async {
     _gate();
+    if (deleteFails) throw Exception('read-only');
     deleted.add(id);
     final before = logList.length;
     logList = [

@@ -964,6 +964,73 @@ mod tests {
             app.security().unlock(b"public password").unwrap();
         }
     }
+    /// The same, when not even its entry can be written as it ends.
+    #[test]
+    fn an_entry_there_was_no_room_for_is_known_after_a_lock() {
+        let (d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        let log = app.logs().begin(begin()).unwrap();
+        let id = log.id();
+        let path = d.path().join("logs").join(format!("{id}.json"));
+        // Nothing can be written over a folder.
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        log.break_writing();
+        log.output(b"after-TEST\r\n");
+        log.finish(End::Closed);
+        let known = || {
+            app.lock_vault().unwrap();
+            app.security().unlock(b"public password").unwrap();
+            let entry = app.logs().entry(&id).unwrap();
+            assert_eq!(entry.end, End::Closed);
+            assert_eq!(entry.stopped.unwrap().stop, crate::logs::Stop::Failed);
+        };
+        known();
+        fs::remove_dir(&path).unwrap();
+        known();
+        assert!(fs::read(&path).unwrap().starts_with(b"OWLD"));
+        known();
+    }
+    /// A recording that stops with the vault locked, in a session whose end
+    /// OpenWard does not see: the next start knows why, and what it takes.
+    #[test]
+    fn a_stop_while_locked_outlives_a_sudden_exit() {
+        let (d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        let log = app.logs().begin(begin()).unwrap();
+        let id = log.id();
+        app.logs().save(&id, "note TEST").unwrap();
+        log.output(b"before-TEST\r\n");
+        let wait = |what: &str, done: &dyn Fn() -> bool| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while !done() {
+                assert!(std::time::Instant::now() < deadline, "{what}");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        wait("no flush", &|| {
+            app.logs().plain_text(&id).unwrap().contains("before")
+        });
+        app.lock_vault().unwrap();
+        log.break_writing();
+        log.output(b"after-TEST\r\n");
+        wait("no stop", &|| log.stopped().is_some());
+        app.logs().note_stop(&id);
+        app.security().unlock(b"public password").unwrap();
+        let logs = crate::Logs::open_protected(
+            &d.path().join("logs"),
+            Default::default(),
+            Arc::clone(app.protected()),
+        )
+        .unwrap();
+        logs.unlock_private();
+        let entry = logs.entry(&id).unwrap();
+        assert_eq!(entry.end, End::AppQuit);
+        assert_eq!(entry.stopped.unwrap().stop, crate::logs::Stop::Failed);
+        assert_eq!(entry.saved.unwrap().note, "note TEST");
+        assert!(entry.bytes > 0);
+        assert_eq!(logs.usage().bytes, entry.bytes);
+    }
     /// The note on a session that ends with the vault locked.
     #[test]
     fn a_note_outlives_a_session_that_ends_while_locked() {

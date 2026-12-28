@@ -1112,7 +1112,7 @@
   "logsKeepHelp": "Saved ones never expire.",
   "logsLastCommands": "Last commands",
   "logsLimitAction": "Change and delete",
-  "logsLimitBody": "They are past the new limit and go as it changes: {size}. The saved ones stay. This cannot be undone.",
+  "logsLimitBody": "Changing the limit deletes what is past it: {size}. What is saved stays. This cannot be undone.",
   "@logsLimitBody": {
     "placeholders": {
       "size": {

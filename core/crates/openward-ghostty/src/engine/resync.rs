@@ -32,9 +32,9 @@ pub struct ScreenState {
     pub alt: bool,
     /// The text of each row, trailing blanks trimmed.
     pub rows: Vec<String>,
-    /// What gives its modes, margins, cursor and pen to a terminal of this
-    /// size, on the same screen, after a soft reset. It tells nothing of
-    /// what is written on it.
+    /// What gives its palette, modes, margins, cursor and pen to a terminal
+    /// of this size, on the same screen, after a soft reset. It tells
+    /// nothing of what is written on it.
     pub pen: Vec<u8>,
 }
 
@@ -93,6 +93,13 @@ impl GhosttyEngine {
         }
     }
 
+    /// Something is written on its screen, or in what may come back to it:
+    /// the history above, and the screen under the alternate one.
+    pub fn has_text(&self) -> bool {
+        let state = self.screen_state();
+        state.alt || self.history_rows() > 0 || state.rows.iter().any(|row| !row.is_empty())
+    }
+
     /// The sequences that write what is on the live screen on a blank one
     /// of its size, each row at its place, and leave it as this one is.
     pub fn drawn(&self) -> Vec<u8> {
@@ -130,10 +137,15 @@ impl GhosttyEngine {
         })
     }
 
-    /// Its modes, margins, cursor and pen. A cursor about to wrap needs a
-    /// character under it: with `text`, the one that is there.
+    /// Its palette, modes, margins, cursor and pen. A cursor about to wrap
+    /// needs a character under it: with `text`, the one that is there.
     fn pen(&self, text: bool) -> Vec<u8> {
         let mut out = Vec::new();
+        // What the login set, that a soft reset takes away.
+        for (i, [r, g, b]) in self.colors_set().palette {
+            let color = format!("\x1b]4;{i};rgb:{r:02x}/{g:02x}/{b:02x}\x1b\\");
+            out.extend_from_slice(color.as_bytes());
+        }
         for (mode, name) in DRAWING_MODES {
             let set = if self.mode(mode) { 'h' } else { 'l' };
             out.extend_from_slice(format!("\x1b[{name}{set}").as_bytes());
@@ -257,6 +269,34 @@ mod tests {
         }
         assert_eq!(live.cursor_cell(), Some((2, 5)));
         assert_eq!(copy.cursor_cell(), Some((2, 5)));
+    }
+
+    #[test]
+    fn the_palette_a_program_set_goes_with_the_pen() {
+        let mut live = engine();
+        live.feed(b"\x1b]4;1;rgb:12/34/56\x1b\\\x1b]4;200;#abcdef\x07");
+        let set = live.colors_set();
+        assert_eq!(set.palette.len(), 2);
+        let copy = other(&live, false);
+        assert_eq!(copy.colors_set(), set);
+        assert!(engine().colors_set().palette.is_empty());
+    }
+
+    #[test]
+    fn it_knows_whether_there_is_anything_that_could_be_seen() {
+        let mut live = engine();
+        assert!(!live.has_text());
+        live.feed(b"\x1b[31m\r\n\x1b[2;2H");
+        assert!(!live.has_text(), "nothing is written");
+        live.feed(b"uno");
+        assert!(live.has_text());
+        live.feed(b"\x1b[?1049h");
+        assert!(live.has_text(), "under this screen");
+        // Above it: a taller window brings it back.
+        let mut live = engine();
+        live.feed(b"uno\r\n\n\n\n\n\n\n\n");
+        assert!(live.screen_state().rows.iter().all(String::is_empty));
+        assert!(live.has_text());
     }
 
     #[test]

@@ -3349,7 +3349,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String logsLimitBody(String size) {
-    return 'They are past the new limit and go as it changes: $size. The saved ones stay. This cannot be undone.';
+    return 'Changing the limit deletes what is past it: $size. What is saved stays. This cannot be undone.';
   }
 
   @override

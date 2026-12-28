@@ -46,7 +46,7 @@ No es un control de cumplimiento: la grabación hecha en el cliente se puede evi
   - el gzip se cierra por bloques cada pocos segundos, así que un cierre brusco pierde como mucho el último bloque;
   - si el disco falla, o si el registro llega al máximo de una sesión, se detiene, y lo dicen el panel, la fila y el visor. Lo grabado hasta ahí se puede abrir. Nunca frena el terminal;
   - si la salida llega más deprisa de lo que se escribe, falta esa parte y el panel lo dice.
-- **Tras una pausa, o tras una parte que falta,** la grabación recibe el estado del terminal: pantalla alterna, modos, márgenes, colores y cursor. Lo que cambió en pantalla durante la pausa queda en blanco: no se quiso guardar ([RG-106](auditoria-0.4-hallazgos.md#rg-106)).
+- **Tras una pausa, o tras una parte que falta,** la grabación recibe el estado del terminal: pantalla alterna, modos, márgenes, colores y cursor. Lo que cambió en pantalla durante la pausa queda en blanco: no se quiso guardar ([RG-106](auditoria-0.4-hallazgos.md#rg-106)). La pantalla solo se dibuja otra vez cuando faltó una parte y nada de lo que hay salió en una pausa ni antes de empezar el registro.
 - **Metadatos de cada sesión, aunque no se grabe:**
   - dónde fue (`host:<id>`, `address:` o `local`) y su nombre;
   - el entorno y el sistema de ese momento;

@@ -454,6 +454,10 @@ impl Terminal {
             let mut s = lock(&self.state);
             s.catch_up(true);
             s.log_lost = None;
+            // Of the connection before, in the same tab.
+            if s.engine.has_text() {
+                log.hide_screen();
+            }
             s.log.replace(log)
         };
         if let Some(old) = old {

@@ -26,6 +26,14 @@ class _Shell extends QuietSession {
   @override
   void text({required String text}) => line += text;
   @override
+  bool key({
+    required int hidUsage,
+    required KeyKind kind,
+    required int mods,
+    required String text,
+    required int unshifted,
+  }) => true;
+  @override
   CellPos cursorCell() => CellPos(row: 0, col: 2 + line.length);
   @override
   TypedLine typedSince({required CellPos start}) =>
@@ -52,6 +60,7 @@ void main() {
   late LockCore core;
   late ProviderContainer ref;
   late TerminalController c;
+  var done = 0;
 
   Future<void> show(WidgetTester tester) async {
     core = LockCore()..logList = [logEntry('log', end: LogEnd.open)];
@@ -60,6 +69,7 @@ void main() {
     c = TerminalController.playback(app: core, label: 'web-1', session: session)
       ..phase = Phase.connected;
     addTearDown(c.dispose);
+    done = 0;
     await startPhone(
       tester,
       ref,
@@ -68,7 +78,7 @@ void main() {
         body: Center(
           child: ListenableBuilder(
             listenable: c,
-            builder: (_, _) => LogChip(controller: c),
+            builder: (_, _) => LogChip(controller: c, onDone: () => done++),
           ),
         ),
       ),
@@ -121,8 +131,11 @@ void main() {
     await tester.tap(item('stopReason'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No space left'), findsOneWidget);
+    // The terminal takes the keyboard back from it once it closes.
+    expect(done, 0);
     await tester.tap(find.text(l.close));
     await tester.pumpAndSettle();
+    expect(done, 1);
 
     c.phase = Phase.closed;
     await state(tester, null);
@@ -163,6 +176,11 @@ void main() {
     await state(tester, recording(omitted: true));
     expect(find.text(l.logTab), findsOneWidget);
     expect(tooltip(tester), contains(l.logOmitted));
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(item('pause'));
+    await tester.pumpAndSettle();
+    expect(done, 1);
     await state(
       tester,
       const LogStateView(
@@ -222,7 +240,7 @@ void main() {
       expect((c.session as _Shell).commands, ['uptime'], reason: c.label);
     }
     // Once in the history, whatever the panes.
-    expect(ref.read(historyProvider), hasLength(1));
+    expect(ref.read(historyProvider).single.count, 1);
     await endPhone(tester);
     for (final c in panes) {
       c.dispose();

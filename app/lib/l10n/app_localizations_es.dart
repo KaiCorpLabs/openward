@@ -3355,7 +3355,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String logsLimitBody(String size) {
-    return 'Pasan del nuevo límite y se borran al cambiarlo: $size. Los guardados se conservan. No se puede deshacer.';
+    return 'Al cambiar el límite se borra lo que pasa de él: $size. Lo guardado se conserva. No se puede deshacer.';
   }
 
   @override

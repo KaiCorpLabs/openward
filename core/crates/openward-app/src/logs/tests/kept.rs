@@ -96,6 +96,77 @@ fn a_damaged_recording_does_not_overwrite_the_file_chosen() {
     assert!(fs::read(&to).unwrap().starts_with(b"{\"version\""));
 }
 
+/// One that ended before anything of it was written has nothing to put in
+/// the place of that file.
+#[test]
+fn a_recording_with_nothing_written_does_not_empty_the_file_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let going_on = open(dir.path()).begin(begin(true)).unwrap();
+    let id = going_on.id();
+    // As the next start finds it.
+    let logs = open(dir.path());
+    assert_eq!(logs.entry(&id).unwrap().end, End::AppQuit);
+    let to = dir.path().join("mi-informe");
+    fs::write(&to, b"lo de antes").unwrap();
+    assert!(logs.export_cast(&id, &to).is_err());
+    assert!(logs.export_text(&id, &to).is_err());
+    assert_eq!(fs::read(&to).unwrap(), b"lo de antes");
+    assert_eq!(logs.plain_text(&id).unwrap(), "");
+}
+
+/// The file chosen is written over whole, and a link to it stays a link.
+#[test]
+fn an_export_takes_the_place_of_the_file_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(&dir.path().join("logs"));
+    let s = logs.begin(begin(true)).unwrap();
+    s.output(b"uno\r\n");
+    s.finish(End::Closed);
+    let to = dir.path().join("mi-informe");
+    fs::write(&to, b"lo de antes, que era mas largo").unwrap();
+    logs.export_text(&s.id(), &to).unwrap();
+    assert_eq!(fs::read(&to).unwrap(), b"uno\n");
+    #[cfg(unix)]
+    {
+        let link = dir.path().join("enlace");
+        std::os::unix::fs::symlink(&to, &link).unwrap();
+        logs.export_cast(&s.id(), &link).unwrap();
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert!(fs::read(&to).unwrap().starts_with(b"{\"version\""));
+    }
+    // Nothing else is left beside it.
+    let files = fs::read_dir(dir.path()).unwrap().count();
+    assert_eq!(files, if cfg!(unix) { 3 } else { 2 });
+    assert!(logs.export_text(&s.id(), dir.path()).is_err(), "a folder");
+    assert!(dir.path().is_dir());
+}
+
+/// With the disk full there is no room for the entry either: it is written
+/// once there is.
+#[test]
+fn an_entry_there_was_no_room_for_is_written_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let s = logs.begin(begin(true)).unwrap();
+    let id = s.id();
+    let path = dir.path().join(format!("{id}.json"));
+    let was = fs::read(&path).unwrap();
+    // Nothing can be written over a folder.
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    s.break_writing();
+    s.output(b"uno\r\n");
+    s.finish(End::Closed);
+    let ended = logs.entry(&id).unwrap();
+    assert_eq!(ended.stopped.as_ref().unwrap().stop, Stop::Failed);
+    logs.prune();
+    assert!(path.is_dir());
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, &was).unwrap();
+    logs.prune();
+    assert_eq!(open(dir.path()).entry(&id).unwrap(), ended);
+}
+
 #[test]
 fn a_recording_in_full_screen_opens_before_its_goodbye() {
     let opens = |full, events: Vec<(f64, &str)>| {

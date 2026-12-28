@@ -212,6 +212,14 @@ impl Up {
         f(self.session().recorder.as_ref().unwrap())
     }
 
+    /// Something comes out faster than it can be written, once.
+    fn overflow(&self, bytes: &[u8]) {
+        self.recorder(|r| r.limit(8, 1 << 30));
+        self.term.feed(bytes);
+        until("room", || self.recorder(|r| r.behind(false).is_some()));
+        self.recorder(|r| r.limit(1 << 20, 1 << 30));
+    }
+
     fn told(&self) -> bool {
         lock(&self.ui.0).contains(&crate::Event::LogChanged)
     }
@@ -244,8 +252,52 @@ fn output_too_fast_for_the_disk_is_told_and_the_screen_drawn_again() {
     assert_eq!(s.played, s.live);
     let markers = markers(&up.logs.read(&up.id).unwrap());
     assert!(!markers.is_empty() && markers.iter().all(|m| m == Mark::Omitted.label()));
-    assert_eq!(s.text.last().unwrap(), "sigue");
+    // Drawn, not said again: its text goes by lines.
+    assert_eq!(s.text, ["antes", "nea", "sigue"]);
     assert_eq!(s.entry.stopped, None, "it went on");
+}
+
+/// Once a pause is over, what it hid may still be on screen: that one is
+/// not drawn again.
+#[test]
+fn the_screen_is_not_drawn_again_with_what_a_pause_hid() {
+    let up = Up::new();
+    up.term.feed(b"\x1b[?1049h\x1b[H\x1b[2Jcabecera");
+    assert!(up.term.pause_log(true));
+    up.term.feed(b"\x1b[2;1HTOKEN=s3cr3t");
+    assert!(up.term.pause_log(false));
+    up.term.feed(b"\x1b[3;1Huno");
+    up.overflow(b"\x1b[4;1Hmucho mas de lo que cabe");
+    up.term.feed(b"\x1b[5;1Hdos");
+    up.close();
+    let s = seen(&up.logs, &up.term, &up.id);
+    assert_eq!(s.live[1], "TOKEN=s3cr3t");
+    assert!(!s.out.contains("s3cr3t"), "{:?}", s.out);
+    assert!(s.played[..4].iter().all(String::is_empty), "{:?}", s.played);
+    assert_eq!(s.played[4], "dos");
+}
+
+/// Nor what another session left in the same tab: it may not have been
+/// recorded, or its log may be deleted.
+#[test]
+fn the_screen_is_not_drawn_again_with_what_an_earlier_session_left() {
+    let up = Up::new();
+    up.term.feed(b"TOKEN=s3cr3t\r\n");
+    up.close();
+    let next = up.logs.begin(begin(true)).unwrap();
+    up.term.attach_log(Arc::clone(&next));
+    let up = Up {
+        id: next.id(),
+        ..up
+    };
+    up.term.feed(b"uno\r\n");
+    up.overflow(b"mucho mas de lo que cabe\r\n");
+    up.term.feed(b"dos\r\n");
+    up.term.end_log(End::Closed);
+    let s = seen(&up.logs, &up.term, &up.id);
+    assert_eq!(s.live[0], "TOKEN=s3cr3t");
+    assert!(!s.out.contains("s3cr3t"), "{:?}", s.out);
+    assert_eq!(s.text, ["uno", "dos"]);
 }
 
 /// A pause hides what is on screen, even if part of it did not fit before.
@@ -312,6 +364,9 @@ fn a_recording_that_cannot_be_written_says_why_and_keeps_the_rest() {
         why: Some("no space left".into()),
     });
     assert_eq!(up.term.log_state().unwrap().stopped, failed);
+    // Its entry has it already, if OpenWard is gone before the session.
+    let entry = open(up.logs.dir()).entry(&up.id).unwrap();
+    assert_eq!((entry.end, entry.stopped), (End::AppQuit, failed.clone()));
     assert!(!up.term.pause_log(true));
     up.term.log_command("ls");
     up.close();
@@ -398,4 +453,15 @@ fn deleting_a_session_going_on_stops_its_recording() {
     done.finish(End::Closed);
     assert!(up.logs.stop_and_delete(&done.id()).unwrap());
     assert_eq!(files(), 0);
+    // And one that ends at the same time.
+    for _ in 0..40 {
+        let ending = up.logs.begin(begin(true)).unwrap();
+        let id = ending.id();
+        let ends = std::thread::spawn(move || ending.finish(End::Lost));
+        assert!(up.logs.stop_and_delete(&id).unwrap());
+        assert!(up.logs.list().is_empty());
+        ends.join().unwrap();
+        assert!(up.logs.list().is_empty());
+        assert_eq!(files(), 0);
+    }
 }

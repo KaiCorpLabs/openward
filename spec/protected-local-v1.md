@@ -167,6 +167,10 @@ An active recorder retains only its recording key, not the vault/local master
 key. Lock clears local-document keys and the visible log index. Existing
 recorders can write ciphertext and finish without repopulating that index;
 new recording, reading/search/export and deletion are gated while locked.
+Metadata of a recording that stops by itself is rewritten at once with that
+key, locked or not. If it cannot be written as the session ends (a full disk),
+its ciphertext waits in memory for the next change of the store; if OpenWard
+stops before that, the file stays as it was.
 Session close drops its key. Delete/prune removes metadata and streams first and
 the wrapper last, only if all of them went: a stream that could not be deleted
 keeps the key that opens it, and deleting it can be tried again.

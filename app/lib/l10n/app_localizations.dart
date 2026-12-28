@@ -5069,7 +5069,7 @@ abstract class AppLocalizations {
   /// No description provided for @logsLimitBody.
   ///
   /// In es, this message translates to:
-  /// **'Pasan del nuevo límite y se borran al cambiarlo: {size}. Los guardados se conservan. No se puede deshacer.'**
+  /// **'Al cambiar el límite se borra lo que pasa de él: {size}. Lo guardado se conserva. No se puede deshacer.'**
   String logsLimitBody(String size);
 
   /// No description provided for @logsLimitTitle.

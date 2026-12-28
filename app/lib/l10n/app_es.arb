@@ -2719,7 +2719,7 @@
   "logsKeepHelp": "Los guardados no caducan nunca.",
   "logsLastCommands": "Últimos comandos",
   "logsLimitAction": "Cambiar y borrar",
-  "logsLimitBody": "Pasan del nuevo límite y se borran al cambiarlo: {size}. Los guardados se conservan. No se puede deshacer.",
+  "logsLimitBody": "Al cambiar el límite se borra lo que pasa de él: {size}. Lo guardado se conserva. No se puede deshacer.",
   "@logsLimitBody": {
     "placeholders": {
       "size": {

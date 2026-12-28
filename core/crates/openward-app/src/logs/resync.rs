@@ -31,7 +31,10 @@ impl Resync {
     ///
     /// After a pause, what changed on screen goes blank: it came out while
     /// nothing was kept, and may be why it was paused.
-    pub(super) fn output(&self, in_alt: bool) -> String {
+    ///
+    /// Without `draw`, not what is on screen: for the text to search, that
+    /// goes by lines, and has most of it from when it came out.
+    pub(super) fn output(&self, in_alt: bool, draw: bool) -> String {
         let now = &self.now;
         let same = |kept: &&Vec<String>| kept.len() == now.rows.len();
         let kept = self
@@ -68,7 +71,8 @@ impl Resync {
                 out.extend(std::iter::repeat_n('\n', now.rows.len()));
             }
         }
-        let rest = self.drawn.as_ref().unwrap_or(&now.pen);
+        let drawn = self.drawn.as_ref().filter(|_| draw);
+        let rest = drawn.unwrap_or(&now.pen);
         out.push_str(&String::from_utf8_lossy(rest));
         out
     }

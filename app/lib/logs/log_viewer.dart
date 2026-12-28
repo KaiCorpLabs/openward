@@ -380,6 +380,10 @@ Future<void> deleteLog(
   // As it is now: its session may have ended since it was read.
   final e = app.log(id: shown.id);
   if (e == null) return logs.refresh();
+  final viewer = ref.read(logViewerProvider.notifier);
+  // Whoever asks may be gone by the answer: the vault may lock, and open
+  // again, with the question on screen.
+  final root = Navigator.of(context, rootNavigator: true).context;
   final open = e.end == LogEnd.open;
   final sure = await confirmDestructive(
     context,
@@ -393,9 +397,12 @@ Future<void> deleteLog(
     action: e.recorded && open ? l.logStopAndDelete : l.delete,
     actionKey: const ValueKey('log.delete.confirm'),
   );
-  if (!sure || !context.mounted) return;
-  final viewer = ref.read(logViewerProvider.notifier);
-  final done = await runAction(context, () => app.deleteLog(id: e.id));
+  if (!sure || !root.mounted) return;
+  final done = await runAction(
+    root,
+    () => app.deleteLog(id: e.id),
+    failed: (l, err) => l.deleteFailed(errorReason(l, err)),
+  );
   logs.refresh();
   // Whoever deleted it, there is nothing left to watch.
   if (done && app.log(id: e.id) == null) viewer.gone(e.id);

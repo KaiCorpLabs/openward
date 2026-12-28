@@ -68,6 +68,11 @@ struct Queue {
     /// What was on screen when the pause began, if it is still what whoever
     /// plays the recording has on theirs.
     kept: Option<Vec<String>>,
+    /// Something on screen came out while nothing was kept: in a pause, or
+    /// before this recording. No telling when it is gone (a program may
+    /// leave it there for hours, and a wider window bring it back), so the
+    /// screen is not drawn again in this one.
+    hidden: bool,
     /// Some output was left out because it did not fit, and when the last
     /// marker of that was.
     omitted: Option<f64>,
@@ -177,6 +182,7 @@ impl Recorder {
                 total: 0,
                 gap: None,
                 kept: None,
+                hidden: false,
                 omitted: None,
                 paused: false,
                 full: false,
@@ -230,6 +236,7 @@ impl Recorder {
             return;
         }
         if q.paused {
+            q.hidden = true;
             // Over one that did not fit, too: nothing on screen is told.
             if q.gap != Some(Gap::Paused) {
                 q.kept = q.kept.take().filter(|_| q.gap.is_none());
@@ -295,7 +302,7 @@ impl Recorder {
     }
 
     /// Goes on after some output was left out: how the terminal is `now`,
-    /// and what draws it, unless what is on screen came out in a pause.
+    /// and what draws it, unless some of it is not to be told.
     pub(crate) fn catch_up(&self, now: ScreenState, drawn: Option<Vec<u8>>) {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
@@ -305,13 +312,19 @@ impl Recorder {
         let Some(gap) = q.gap.take() else {
             return;
         };
-        let drawn = drawn.filter(|_| gap == Gap::Omitted);
+        let drawn = drawn.filter(|_| gap == Gap::Omitted && !q.hidden);
         let n = drawn.as_ref().unwrap_or(&now.pen).len();
         q.total += n as u64;
         q.bytes += n;
         let kept = q.kept.take();
         q.events
             .push(Pending::Resync(t, Box::new(Resync { now, kept, drawn })));
+    }
+
+    /// There is something on screen from before this recording: it is not
+    /// this one's to tell.
+    pub(crate) fn hide_screen(&self) {
+        lock(&self.shared.queue).hidden = true;
     }
 
     /// What comes out from here on is another shell's.
@@ -453,9 +466,9 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
                     // The rest of what was cut never came.
                     utf8 = Utf8Stream::default();
                     filter.finish(&mut emit);
-                    let s = resync.output(filter.alt());
-                    filter.feed(*t, &s, &mut emit);
-                    cast::push_event(&mut out, *t, 'o', &s);
+                    let in_alt = filter.alt();
+                    filter.feed(*t, &resync.output(in_alt, false), &mut emit);
+                    cast::push_event(&mut out, *t, 'o', &resync.output(in_alt, true));
                 }
                 Pending::Shell => filter.new_shell(),
             }

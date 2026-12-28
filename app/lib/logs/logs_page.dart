@@ -208,20 +208,24 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     });
     final entries = ref.watch(logsProvider);
     final searching = _query.text.trim().isNotEmpty;
+    // What was found, as it is now: one may have been deleted since, or
+    // have got a note.
+    final now = {for (final e in entries) e.id: e};
+    final found = [
+      for (final f in _found)
+        if (now.containsKey(f.entry.id)) f,
+    ];
     final shown = searching
-        ? [
-            for (final f in _found)
-              if (_keep(f.entry)) f.entry,
-          ]
+        ? [for (final f in found) now[f.entry.id]!].where(_keep).toList()
         : entries.where(_keep).toList();
-    final hits = {for (final f in _found) f.entry.id: f};
+    final hits = {for (final f in found) f.entry.id: f};
     final selected =
         shown.where((e) => e.id == _selected).firstOrNull ?? shown.firstOrNull;
     final top = [
       _header(context, entries),
       const SizedBox(height: OwSpace.s7),
       if (entries.isNotEmpty) ...[
-        _searchField(context),
+        _searchField(context, found),
         const SizedBox(height: OwSpace.s6),
         _filters(context, searching ? shown : entries),
         const SizedBox(height: OwSpace.s6),
@@ -370,18 +374,18 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     );
   }
 
-  Widget _searchField(BuildContext context) {
+  Widget _searchField(BuildContext context, List<LogFound> found) {
     final l = context.l10n;
     final c = context.ow.colors;
     final q = _query.text.trim();
-    final total = _found.fold(0, (n, f) => n + f.total);
+    final total = found.fold(0, (n, f) => n + f.total);
     final status = q.isEmpty
         ? null
-        : _searching && _found.isEmpty
+        : _searching && found.isEmpty
         ? l.logsSearching
-        : _found.isEmpty
+        : found.isEmpty
         ? l.logsSearchNone
-        : '${l.logsHits(total)} ${l.logsHitsIn(_found.length)}';
+        : '${l.logsHits(total)} ${l.logsHitsIn(found.length)}';
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -541,7 +545,11 @@ class _LogsPageState extends ConsumerState<LogsPage> {
             onHit: narrow ? (h) => _open(e, at: h.at) : (h) => _select(e, h),
             onOpen: () => _open(e, at: e.id == selected?.id ? _hit?.at : null),
             onMenu: (at) => unawaited(_menu(e, at)),
-            onDelete: () => unawaited(deleteLog(context, ref, e)),
+            onDelete: () {
+              // The keyboard may be on another than the one chosen.
+              _select(e, e.id == _selected ? _hit : null);
+              unawaited(deleteLog(context, ref, e));
+            },
           ),
         );
       }
@@ -698,153 +706,162 @@ class _RowState extends State<_Row> {
           onDoubleTap: e.recorded ? widget.onOpen : null,
           child: Opacity(
             opacity: e.recorded || open ? 1 : 0.8,
-            child: Container(
-              constraints: BoxConstraints(minHeight: OwSize.control(0)),
-              padding: const EdgeInsets.symmetric(
-                horizontal: OwSpace.s6,
-                vertical: OwSpace.s4,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SystemBadge(code: logSystem(e), env: env, size: 22),
-                  const SizedBox(width: OwSpace.s6),
-                  Expanded(
-                    child: Column(
+            // The button beside what the row says, not in its padding: it
+            // would make each one taller.
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Container(
+                    constraints: BoxConstraints(minHeight: OwSize.control(0)),
+                    padding: EdgeInsets.fromLTRB(
+                      OwSpace.s6,
+                      OwSpace.s4,
+                      more ? OwSpace.s2 : OwSpace.s6,
+                      OwSpace.s4,
+                    ),
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                logLabel(l, e),
+                        SystemBadge(code: logSystem(e), env: env, size: 22),
+                        const SizedBox(width: OwSpace.s6),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      logLabel(l, e),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  if (env != null) ...[
+                                    const SizedBox(width: OwSpace.s4),
+                                    EnvChip(env),
+                                  ],
+                                  if (e.saved) ...[
+                                    const SizedBox(width: OwSpace.s3),
+                                    Icon(
+                                      Icons.star,
+                                      size: 14,
+                                      color: c.warn,
+                                      semanticLabel: l.logSaved,
+                                    ),
+                                  ],
+                                  if (e.tmux) ...[
+                                    const SizedBox(width: OwSpace.s3),
+                                    Pill('tmux', tone: PillTone.warm),
+                                  ],
+                                ],
+                              ),
+                              Text(
+                                second,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                ),
+                                style: e.saved && e.note.isNotEmpty
+                                    ? TextStyle(
+                                        fontSize: OwText.small,
+                                        color: c.textMuted,
+                                      )
+                                    : monoStyle(
+                                        context,
+                                        size: OwText.small,
+                                        color: c.textMuted,
+                                      ),
                               ),
-                            ),
-                            if (env != null) ...[
-                              const SizedBox(width: OwSpace.s4),
-                              EnvChip(env),
+                              if (hits != null) ...[
+                                const SizedBox(height: OwSpace.s2),
+                                for (final h in hits.hits.take(3))
+                                  _HitLine(
+                                    hit: h,
+                                    chosen: widget.chosenHit == h,
+                                    onTap: () => widget.onHit(h),
+                                  ),
+                                if (hits.total > 3)
+                                  Text(
+                                    l.logsMoreHits(hits.total - 3),
+                                    style: TextStyle(
+                                      fontSize: OwText.small,
+                                      color: c.textMuted,
+                                    ),
+                                  ),
+                              ],
                             ],
-                            if (e.saved) ...[
-                              const SizedBox(width: OwSpace.s3),
-                              Icon(
-                                Icons.star,
-                                size: 14,
-                                color: c.warn,
-                                semanticLabel: l.logSaved,
-                              ),
-                            ],
-                            if (e.tmux) ...[
-                              const SizedBox(width: OwSpace.s3),
-                              Pill('tmux', tone: PillTone.warm),
-                            ],
-                          ],
+                          ),
                         ),
-                        Text(
-                          second,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: e.saved && e.note.isNotEmpty
-                              ? TextStyle(
-                                  fontSize: OwText.small,
-                                  color: c.textMuted,
-                                )
-                              : monoStyle(
-                                  context,
-                                  size: OwText.small,
-                                  color: c.textMuted,
-                                ),
-                        ),
-                        if (hits != null) ...[
-                          const SizedBox(height: OwSpace.s2),
-                          for (final h in hits.hits.take(3))
-                            _HitLine(
-                              hit: h,
-                              chosen: widget.chosenHit == h,
-                              onTap: () => widget.onHit(h),
-                            ),
-                          if (hits.total > 3)
+                        const SizedBox(width: OwSpace.s6),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
                             Text(
-                              l.logsMoreHits(hits.total - 3),
+                              timeRange(l, e),
+                              style: monoStyle(
+                                context,
+                                size: OwText.small,
+                                color: e.recorded ? c.text : c.textMuted,
+                              ),
+                            ),
+                            Text(
+                              [
+                                lengthText(l, e),
+                                if (e.recorded && !open)
+                                  formatSize(l, e.bytes.toInt()),
+                              ].join(' · '),
                               style: TextStyle(
                                 fontSize: OwText.small,
                                 color: c.textMuted,
                               ),
                             ),
-                        ],
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (stateIcon != null) ...[
+                                  Icon(stateIcon, size: 13, color: stateColor),
+                                  const SizedBox(width: OwSpace.s1),
+                                ],
+                                if (live) ...[
+                                  const StatusDot(Status.connected, size: 7),
+                                  const SizedBox(width: OwSpace.s2),
+                                ],
+                                Text(
+                                  stateText,
+                                  style: TextStyle(
+                                    fontSize: OwText.small,
+                                    color: stateColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            for (final text in also)
+                              Text(
+                                text,
+                                style: TextStyle(
+                                  fontSize: OwText.small,
+                                  color: c.textMuted,
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: OwSpace.s6),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        timeRange(l, e),
-                        style: monoStyle(
-                          context,
-                          size: OwText.small,
-                          color: e.recorded ? c.text : c.textMuted,
-                        ),
-                      ),
-                      Text(
-                        [
-                          lengthText(l, e),
-                          if (e.recorded && !open)
-                            formatSize(l, e.bytes.toInt()),
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontSize: OwText.small,
-                          color: c.textMuted,
-                        ),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (stateIcon != null) ...[
-                            Icon(stateIcon, size: 13, color: stateColor),
-                            const SizedBox(width: OwSpace.s1),
-                          ],
-                          if (live) ...[
-                            const StatusDot(Status.connected, size: 7),
-                            const SizedBox(width: OwSpace.s2),
-                          ],
-                          Text(
-                            stateText,
-                            style: TextStyle(
-                              fontSize: OwText.small,
-                              color: stateColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                      for (final text in also)
-                        Text(
-                          text,
-                          style: TextStyle(
-                            fontSize: OwText.small,
-                            color: c.textMuted,
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (more) ...[
-                    const SizedBox(width: OwSpace.s2),
-                    Builder(
-                      builder: (context) => IconButton(
-                        key: ValueKey('logs.more.${e.id}'),
-                        tooltip: l.logMoreActions,
-                        iconSize: 16,
-                        icon: Icon(Icons.more_horiz, color: c.textMuted),
-                        onPressed: () => _menuUnder(context),
-                      ),
+                ),
+                if (more)
+                  Builder(
+                    builder: (context) => IconButton(
+                      key: ValueKey('logs.more.${e.id}'),
+                      tooltip: l.logMoreActions,
+                      iconSize: 16,
+                      icon: Icon(Icons.more_horiz, color: c.textMuted),
+                      onPressed: () => _menuUnder(context),
                     ),
-                  ],
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),

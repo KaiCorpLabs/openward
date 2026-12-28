@@ -97,8 +97,10 @@ impl LogSink {
                     Ok(session) => {
                         session.set_plain(plain);
                         let (ui, logs) = (Arc::clone(&self.inner), Arc::downgrade(&self.logs));
+                        let id = session.id();
                         session.watch(Arc::new(move || {
                             if let Some(logs) = logs.upgrade() {
+                                logs.note_stop(&id);
                                 logs.changed();
                             }
                             ui.send(Event::LogChanged);

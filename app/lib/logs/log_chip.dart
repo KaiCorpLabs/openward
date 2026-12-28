@@ -21,6 +21,10 @@ import '../ui/widgets.dart';
 import 'log_viewer.dart';
 import 'logs.dart';
 
+/// What an item of its menu does: it ends when what it opens over the
+/// terminal closes.
+typedef _Action = FutureOr<void> Function();
+
 /// The pane's log: a dot that is green while it records, «En pausa ·
 /// m:ss» while paused, «Registro detenido» if it is not recorded any more
 /// and was to be, grey once the connection is over. Nothing if the tab
@@ -53,6 +57,21 @@ class _LogChipState extends ConsumerState<LogChip> {
   void dispose() {
     _tick?.cancel();
     super.dispose();
+  }
+
+  /// The keyboard goes back to the terminal, not to be taken from what the
+  /// action opened over it.
+  void _do(_Action action) {
+    final going = action();
+    if (going is Future<void>) {
+      unawaited(going.whenComplete(_done));
+    } else {
+      _done();
+    }
+  }
+
+  void _done() {
+    if (mounted) widget.onDone?.call();
   }
 
   void _ticking(bool paused) {
@@ -91,7 +110,7 @@ class _LogChipState extends ConsumerState<LogChip> {
         : stopped != null
         ? l.logChipStopped
         : l.logTab;
-    return PopupMenuButton<VoidCallback>(
+    return PopupMenuButton<_Action>(
       key: const ValueKey('log.chip'),
       tooltip: [
         if (stopped != null)
@@ -101,10 +120,7 @@ class _LogChipState extends ConsumerState<LogChip> {
         if (s.logOmitted) l.logOmitted,
       ].join('\n'),
       position: PopupMenuPosition.under,
-      onSelected: (f) {
-        f();
-        widget.onDone?.call();
-      },
+      onSelected: _do,
       onCanceled: widget.onDone,
       itemBuilder: (context) => _items(context, live: live, paused: paused),
       // 28: the least a control in a line of text takes.
@@ -158,11 +174,11 @@ class _LogChipState extends ConsumerState<LogChip> {
     );
   }
 
-  PopupMenuItem<VoidCallback> _item(
+  PopupMenuItem<_Action> _item(
     String key,
     IconData icon,
     String title,
-    VoidCallback f, {
+    _Action f, {
     String? help,
     Color? iconColor,
   }) {
@@ -200,7 +216,7 @@ class _LogChipState extends ConsumerState<LogChip> {
     );
   }
 
-  List<PopupMenuEntry<VoidCallback>> _items(
+  List<PopupMenuEntry<_Action>> _items(
     BuildContext context, {
     required bool live,
     required bool paused,
@@ -257,7 +273,7 @@ class _LogChipState extends ConsumerState<LogChip> {
           'log.openThis',
           Icons.subject,
           l.logOpenThis,
-          () => openLogById(context, ref, entry.id),
+          () => unawaited(openLogById(context, ref, entry.id)),
         ),
       if (s.logStopReason case final why?)
         _item(
@@ -301,7 +317,7 @@ class _LogChipState extends ConsumerState<LogChip> {
 
   /// «No guardar registros de web-1…», with where it is turned on: the
   /// host's editor, or Ajustes when it is on every host.
-  PopupMenuItem<VoidCallback>? _stopItem(String hostId) {
+  PopupMenuItem<_Action>? _stopItem(String hostId) {
     final l = context.l10n;
     final library = ref.read(libraryProvider);
     final host = library.host(hostId);

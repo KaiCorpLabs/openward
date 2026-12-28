@@ -549,6 +549,25 @@ impl GhosttyEngine {
     /// Reads what programs set over the theme's colors; true if it changed
     /// since the last time, and the screen has to be painted again.
     fn refresh_program_colors(&mut self) -> bool {
+        let now = self.colors_set();
+        if now == self.program {
+            return false;
+        }
+        self.overrides = if now.palette.is_empty() {
+            Vec::new()
+        } else {
+            let mut by_index = vec![None; 256];
+            for &(i, rgb) in &now.palette {
+                by_index[i as usize] = Some(rgb);
+            }
+            by_index
+        };
+        self.program = now;
+        true
+    }
+
+    /// What programs have set over the theme's colors, as of now.
+    fn colors_set(&self) -> ProgramColors {
         let read = |data| {
             let mut rgb = sys::GhosttyColorRgb::default();
             // SAFETY: valid terminal; out type as terminal.h documents.
@@ -569,7 +588,7 @@ impl GhosttyEngine {
                 &mut default,
             );
         }
-        let now = ProgramColors {
+        ProgramColors {
             foreground: set_over(
                 sys::GHOSTTY_TERMINAL_DATA_COLOR_FOREGROUND,
                 sys::GHOSTTY_TERMINAL_DATA_COLOR_FOREGROUND_DEFAULT,
@@ -587,21 +606,7 @@ impl GhosttyEngine {
                 .filter(|(_, (c, d))| (c.r, c.g, c.b) != (d.r, d.g, d.b))
                 .map(|(i, (c, _))| (i, [c.r, c.g, c.b]))
                 .collect(),
-        };
-        if now == self.program {
-            return false;
         }
-        self.overrides = if now.palette.is_empty() {
-            Vec::new()
-        } else {
-            let mut by_index = vec![None; 256];
-            for &(i, rgb) in &now.palette {
-                by_index[i as usize] = Some(rgb);
-            }
-            by_index
-        };
-        self.program = now;
-        true
     }
 
     /// A palette color the program changed, as the color it is now.
@@ -732,6 +737,18 @@ impl GhosttyEngine {
     }
 
     fn display_offset(&self) -> u32 {
+        let bar = self.scrollbar();
+        bar.total.saturating_sub(bar.offset + bar.len) as u32
+    }
+
+    /// How many rows there are above the screen.
+    fn history_rows(&self) -> u64 {
+        let bar = self.scrollbar();
+        bar.total.saturating_sub(bar.len)
+    }
+
+    /// All zeros if it is not known.
+    fn scrollbar(&self) -> sys::GhosttyTerminalScrollbar {
         let mut bar = sys::GhosttyTerminalScrollbar::default();
         // SAFETY: valid terminal, out-pointer to a local.
         let r = unsafe {
@@ -741,10 +758,11 @@ impl GhosttyEngine {
                 (&mut bar as *mut sys::GhosttyTerminalScrollbar).cast::<c_void>(),
             )
         };
-        if r != sys::GHOSTTY_SUCCESS {
-            return 0;
+        if r == sys::GHOSTTY_SUCCESS {
+            bar
+        } else {
+            sys::GhosttyTerminalScrollbar::default()
         }
-        bar.total.saturating_sub(bar.offset + bar.len) as u32
     }
 
     fn raw_cursor(&self) -> sys::GhosttyRenderStateCursor {

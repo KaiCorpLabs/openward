@@ -13,6 +13,7 @@ import 'package:openward/logs/log_viewer.dart';
 import 'package:openward/logs/logs_page.dart';
 import 'package:openward/settings/settings_page.dart';
 import 'package:openward/src/rust/api/logs.dart';
+import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
 import 'package:openward/ui/environment.dart';
@@ -54,7 +55,8 @@ void main() {
     await container.read(logViewerProvider.notifier).open(e);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
-    return container.read(logViewerProvider)!;
+    final viewer = container.read(logViewerProvider);
+    return viewer!;
   }
 
   Future<void> tap(WidgetTester tester, String name) async {
@@ -147,6 +149,64 @@ void main() {
     expect(core.deleted, ['b']);
   });
 
+  testWidgets('RG-110: a vault that locks with the question open does not '
+      'answer it', (tester) async {
+    final core = LockCore()..logList = [logEntry('a'), logEntry('b')];
+    await show(tester, core, PageKind.logs);
+    await tap(tester, 'logs.more.a');
+    await tap(tester, 'logs.menu.delete');
+    core.phase(VaultPhase.locked);
+    await tester.pumpAndSettle();
+    core.phase(VaultPhase.unlocked);
+    await tester.pumpAndSettle();
+    expect(find.text(l.logDeleteBody), findsOneWidget);
+    await tester.tap(key('log.delete.confirm'));
+    await tester.pumpAndSettle();
+    expect(core.deleted, ['a']);
+    expect(key('logs.row.a'), findsNothing);
+    expect(key('logs.row.b'), findsOneWidget);
+  });
+
+  testWidgets('RG-110: one that cannot be deleted says so', (tester) async {
+    final core = LockCore()..logList = [logEntry('a')];
+    await show(tester, core, PageKind.logs);
+    core.deleteFails = true;
+    await tap(tester, 'logs.more.a');
+    await tap(tester, 'logs.menu.delete');
+    await tester.tap(key('log.delete.confirm'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(l.deleteFailed('')), findsOneWidget);
+    expect(key('logs.row.a'), findsOneWidget);
+  });
+
+  testWidgets('RG-110: what is done from a search shows in it', (tester) async {
+    final core = LockCore()..logList = [logEntry('a'), logEntry('b')];
+    await show(tester, core, PageKind.logs);
+    await tester.enterText(key('logs.search'), 'uptime');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    String status() => tester.widget<Text>(key('logs.search.status')).data!;
+    expect(status(), '${l.logsHits(2)} ${l.logsHitsIn(2)}');
+    await tap(tester, 'logs.more.b');
+    await tap(tester, 'logs.menu.save');
+    await tester.enterText(find.byType(TextField).last, 'el arreglo');
+    await tester.tap(find.text(l.save));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: key('logs.row.b'),
+        matching: find.text('«el arreglo»'),
+      ),
+      findsOneWidget,
+    );
+    await tap(tester, 'logs.more.a');
+    await tap(tester, 'logs.menu.delete');
+    await tester.tap(key('log.delete.confirm'));
+    await tester.pumpAndSettle();
+    expect(key('logs.row.a'), findsNothing);
+    expect(status(), '${l.logsHits(1)} ${l.logsHitsIn(1)}');
+  });
+
   testWidgets('RG-110: on a phone, one with nothing to open has its menu', (
     tester,
   ) async {
@@ -173,6 +233,7 @@ void main() {
       stopReason: 'No space left on device',
     );
     final core = LockCore()
+      ..whole = false
       ..logList = [
         failed,
         logEntry('cut', stopped: LogStop.full, end: LogEnd.lost),
