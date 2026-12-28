@@ -9514,8 +9514,8 @@ abstract class AppLocalizations {
   /// No description provided for @startupSnippetTelnet.
   ///
   /// In es, this message translates to:
-  /// **'El snippet al conectar («{snippet}») no se escribe por Telnet: caería en el inicio de sesión del equipo y quedaría en sus registros. Ejecútalo desde Snippets cuando hayas entrado.'**
-  String startupSnippetTelnet(String snippet);
+  /// **'Por Telnet no se escribe: caería en el inicio de sesión del equipo y quedaría en sus registros. Ejecútalo desde Snippets cuando hayas entrado.'**
+  String get startupSnippetTelnet;
 
   /// No description provided for @state.
   ///

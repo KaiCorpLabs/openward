@@ -3,6 +3,7 @@
 //! server's `forwarded-tcpip` channels, and hands each to whoever asked for
 //! the forward.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
@@ -108,6 +109,66 @@ pub async fn dynamic(session: Arc<Session>) -> anyhow::Result<Forward> {
         }
     });
     Ok(Forward { port, task })
+}
+
+/// Who takes what comes to each address and port that the server listens on
+/// for us. One that is over keeps its place until the server has stopped
+/// listening: what still comes is refused, and not taken for that of another
+/// with the same port.
+pub(crate) struct Forwards<T>(HashMap<(String, u32), mpsc::UnboundedSender<T>>);
+
+impl<T> Default for Forwards<T> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl<T> Forwards<T> {
+    /// Hands over what came to `address:port`; it is dropped if it is
+    /// nobody's, or of one that is over.
+    pub fn hand(&self, address: &str, port: u32, came: T) {
+        if let Some(forward) = self.whose(address, port) {
+            let _ = forward.send(came);
+        }
+    }
+
+    /// A server may write the address in its own way: then it is for the
+    /// only one with that port, if there is only one.
+    fn whose(&self, address: &str, port: u32) -> Option<&mpsc::UnboundedSender<T>> {
+        if let Some(forward) = self.0.get(&(address.to_owned(), port)) {
+            return Some(forward);
+        }
+        let mut same_port = self.0.iter().filter(|((_, p), _)| *p == port);
+        match (same_port.next(), same_port.next()) {
+            (Some((_, forward)), None) => Some(forward),
+            _ => None,
+        }
+    }
+
+    /// The server is about to be asked to listen `at`: what comes right
+    /// behind its answer is already for `forward`. One that is in use there
+    /// keeps its place. Whether there was none, not even one that is over.
+    pub fn expect(&mut self, at: (String, u32), forward: &mpsc::UnboundedSender<T>) -> bool {
+        let before = self.0.get(&at);
+        let new = before.is_none();
+        if before.is_none_or(|f| f.is_closed()) {
+            self.0.insert(at, forward.clone());
+        }
+        new
+    }
+
+    /// The server listens `at`, for `forward`.
+    pub fn set(&mut self, at: (String, u32), forward: mpsc::UnboundedSender<T>) {
+        self.0.insert(at, forward);
+    }
+
+    /// The server does not listen `at` any more, unless it was asked again
+    /// meanwhile.
+    pub fn forget(&mut self, at: &(String, u32)) {
+        if self.0.get(at).is_some_and(|f| f.is_closed()) {
+            self.0.remove(at);
+        }
+    }
 }
 
 /// What comes to a port the server listens on for us
@@ -335,6 +396,62 @@ mod tests {
             assert!(asked.is_err(), "{sent:?} → {asked:?}");
             assert_eq!(&heard, answer, "{sent:?}");
         }
+    }
+
+    fn at(address: &str, port: u32) -> (String, u32) {
+        (address.to_owned(), port)
+    }
+
+    /// Two forwards may have the same port at different addresses.
+    #[test]
+    fn whose_a_forwarded_connection_is() {
+        let mut forwards = Forwards::default();
+        let mut add = |address: &str, port| {
+            let (forward, came) = mpsc::unbounded_channel();
+            forwards.set(at(address, port), forward);
+            came
+        };
+        let mut one = add("10.0.0.1", 8080);
+        let mut two = add("10.0.0.2", 8080);
+        let mut alone = add("localhost", 9090);
+        forwards.hand("10.0.0.2", 8080, "exact");
+        assert_eq!(two.try_recv(), Ok("exact"));
+        // The server says it in its own way.
+        forwards.hand("127.0.0.1", 9090, "its way");
+        assert_eq!(alone.try_recv(), Ok("its way"));
+        // To either: to neither, not to the wrong one.
+        forwards.hand("0.0.0.0", 8080, "either");
+        assert!(one.try_recv().is_err() && two.try_recv().is_err());
+    }
+
+    /// Closing one takes the server a moment, in which it still listens.
+    #[test]
+    fn what_comes_to_one_that_is_over_is_not_anothers() {
+        let mut forwards = Forwards::default();
+        let (first, came) = mpsc::unbounded_channel();
+        let (other, mut others) = mpsc::unbounded_channel();
+        assert!(forwards.expect(at("10.0.0.1", 8080), &first));
+        assert!(forwards.expect(at("10.0.0.2", 8080), &other));
+        drop(came);
+        forwards.hand("10.0.0.1", 8080, "late");
+        assert!(others.try_recv().is_err());
+
+        // Opened again before the server answered: that answer is not its.
+        let (again, mut came) = mpsc::unbounded_channel();
+        assert!(!forwards.expect(at("10.0.0.1", 8080), &again));
+        forwards.forget(&at("10.0.0.1", 8080));
+        forwards.hand("10.0.0.1", 8080, "new");
+        assert_eq!(came.try_recv(), Ok("new"));
+
+        // One in use is not pushed out by who asks for the same.
+        let (late, _came) = mpsc::unbounded_channel();
+        assert!(!forwards.expect(at("10.0.0.2", 8080), &late));
+        forwards.hand("10.0.0.2", 8080, "kept");
+        assert_eq!(others.try_recv(), Ok("kept"));
+
+        drop(came);
+        forwards.forget(&at("10.0.0.1", 8080));
+        assert_eq!(forwards.0.len(), 1);
     }
 
     /// Out of descriptors for a while: it waits and goes on. Failing for

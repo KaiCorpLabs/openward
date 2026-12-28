@@ -6254,9 +6254,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'Se escribe en cada shell nuevo en cuanto está listo: al conectar y al reconectar, no al volver a una sesión persistente tal como estaba, ni en los hosts por Telnet, donde caería en el inicio de sesión. Solo los que no preguntan nada.';
 
   @override
-  String startupSnippetTelnet(String snippet) {
-    return 'El snippet al conectar («$snippet») no se escribe por Telnet: caería en el inicio de sesión del equipo y quedaría en sus registros. Ejecútalo desde Snippets cuando hayas entrado.';
-  }
+  String get startupSnippetTelnet =>
+      'Por Telnet no se escribe: caería en el inicio de sesión del equipo y quedaría en sus registros. Ejecútalo desde Snippets cuando hayas entrado.';
 
   @override
   String get state => 'Estado';

@@ -179,6 +179,7 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
      - `echo $TERM` debe dar `xterm-256color`;
      - `exit` debe cerrar la sesión sin decir que se perdió la conexión;
    - un host Telnet detrás de un bastión SSH («Ruta» › a través de él) debe conectar por el bastión;
+   - un host Telnet en un grupo con «Snippet al conectar» no debe escribirlo al conectar, y su editor debe decirlo en «Avanzado»;
    - en la barra de conexión rápida, `telnet://host:puerto` debe conectar por Telnet, y volver a hacerlo desde «Recientes»;
    - **puerto serie** (un cable USB a la consola de un router o un switch, o dos adaptadores cruzados; en Linux sirve `socat -d -d pty,raw,echo=0 pty,raw,echo=0`):
      - en el inicio, «Puerto serie»: la lista del botón USB debe tener el cable, con su nombre;
@@ -195,7 +196,8 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - cambia de red sin cerrar nada (de la wifi al móvil, o duerme el portátil diez minutos): la sesión debe seguir donde estaba, sin «Reconectando»;
    - con el servidor detrás de un cortafuegos que no deja pasar UDP (o un host sin `mosh`), la sesión debe seguir por SSH, en tmux, con una línea que diga por qué;
    - sin `mosh-client` en el equipo, igual, y la línea debe decir cómo instalarlo;
-   - si `mosh-server` no está en el `PATH` del servidor (Homebrew en un Mac), pon su ruta en «Servidor de Mosh».
+   - si `mosh-server` no está en el `PATH` del servidor (Homebrew en un Mac), pon su ruta en «Servidor de Mosh»;
+   - con un host cuyo nombre tenga IPv6 e IPv4 (`dig +short AAAA` y `A`), y con otro al que llegues por un bastión o un proxy, la barra debe decir «Mosh», sin la línea de que no llega el UDP.
 27. **Llaves de seguridad y certificados** (P3 del [camino a la Community](community.md#p3--llaves-fido2-y-certificados)), con una YubiKey u otra llave FIDO2, en los tres sistemas:
    - **crear:** «Claves» › «Nueva clave» › «En una llave de seguridad», Ed25519, y toca la llave cuando parpadee. Debe quedar `~/.ssh/id_ed25519_sk` con «Llave de seguridad» en la lista. Con una llave sin Ed25519 (las anteriores a 2020), elige ECDSA;
    - **entrar:** pon la clave en un servidor («Poner en un servidor») y conecta. La tarjeta debe pedir el toque, y sin tocarla debe decir que no se tocó a tiempo;

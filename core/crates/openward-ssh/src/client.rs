@@ -6,7 +6,7 @@
 //! session), so jumps and proxies compose without special cases.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -31,7 +31,7 @@ use tokio::process::{Child, Command};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
-use crate::forward::{Incoming, RemoteForward};
+use crate::forward::{Forwards, Incoming, RemoteForward};
 pub use crate::keyfile::{KeyError, load_secret_key as load_key};
 use crate::known_hosts::{KnownHosts, Verdict};
 #[cfg(feature = "test-auth")]
@@ -159,9 +159,7 @@ struct Shared {
     /// the full value, not only its display fingerprint, to re-evaluate it
     /// against the trust sources in force when they ask for the session.
     server_key: Option<PublicKeyOrCertificate>,
-    /// Who takes what comes to each address and port that the server listens
-    /// on for us.
-    remote_forwards: HashMap<(String, u32), mpsc::UnboundedSender<Incoming>>,
+    remote_forwards: Forwards<Incoming>,
     started: Instant,
     /// The user is being asked about the host key: not the server's time.
     asking: bool,
@@ -403,12 +401,13 @@ impl client::Handler for Handler {
         reply: client::ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
-        let shared = self.shared.lock().unwrap();
-        if let Some(forward) = whose(&shared.remote_forwards, connected_address, connected_port) {
-            let _ = forward.send(Incoming { channel, reply });
-        }
         // Nobody's, or whoever asked for it is gone: dropping the reply
         // rejects the channel.
+        self.shared.lock().unwrap().remote_forwards.hand(
+            connected_address,
+            connected_port,
+            Incoming { channel, reply },
+        );
         Ok(())
     }
 
@@ -429,24 +428,6 @@ impl client::Handler for Handler {
             }
         });
         Ok(())
-    }
-}
-
-/// Which of `forwards` a connection to `address:port` on the server is for.
-/// A server may write the address in its own way: then it is for the only
-/// one with that port, if there is only one.
-fn whose<'a, T>(
-    forwards: &'a HashMap<(String, u32), T>,
-    address: &str,
-    port: u32,
-) -> Option<&'a T> {
-    if let Some(forward) = forwards.get(&(address.to_owned(), port)) {
-        return Some(forward);
-    }
-    let mut same_port = forwards.iter().filter(|((_, p), _)| *p == port);
-    match (same_port.next(), same_port.next()) {
-        (Some((_, forward)), None) => Some(forward),
-        _ => None,
     }
 }
 
@@ -692,7 +673,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
     let shared = Arc::new(Mutex::new(Shared {
         info: Info::default(),
         server_key: None,
-        remote_forwards: HashMap::new(),
+        remote_forwards: Forwards::default(),
         started,
         asking: false,
         asked: Duration::ZERO,
@@ -1788,24 +1769,45 @@ impl Session {
         address: &str,
         port: u32,
     ) -> anyhow::Result<RemoteForward> {
-        let got = self.handle.tcpip_forward(address, port).await?;
-        // With a fixed port the server answers 0: the port is the one asked.
-        let port = if port == 0 { got } else { port };
         let (forward, incoming) = mpsc::unbounded_channel();
-        self.shared
-            .lock()
-            .unwrap()
-            .remote_forwards
-            .insert((address.to_owned(), port), forward);
-        Ok(RemoteForward { port, incoming })
+        let asked = (address.to_owned(), port);
+        let new = port != 0
+            && self
+                .shared
+                .lock()
+                .unwrap()
+                .remote_forwards
+                .expect(asked.clone(), &forward);
+        match self.handle.tcpip_forward(address, port).await {
+            Ok(got) => {
+                // With a fixed port the server answers 0: the port is the one
+                // asked.
+                let port = if port == 0 { got } else { port };
+                self.shared
+                    .lock()
+                    .unwrap()
+                    .remote_forwards
+                    .set((asked.0, port), forward);
+                Ok(RemoteForward { port, incoming })
+            }
+            Err(e) => {
+                drop(incoming);
+                if new {
+                    self.shared.lock().unwrap().remote_forwards.forget(&asked);
+                }
+                Err(e.into())
+            }
+        }
     }
 
-    /// The server stops listening there for us. The connections that came
-    /// already are whoever took them's to end.
+    /// The server stops listening there for us, once its [`RemoteForward`] is
+    /// gone. The connections that came already are whoever took them's to end.
     pub async fn cancel_remote_forward(&self, address: &str, port: u32) {
-        let forward = (address.to_owned(), port);
-        self.shared.lock().unwrap().remote_forwards.remove(&forward);
-        let _ = self.handle.cancel_tcpip_forward(address, port).await;
+        let cancelled = self.handle.cancel_tcpip_forward(address, port).await;
+        if cancelled.is_ok() {
+            let at = (address.to_owned(), port);
+            self.shared.lock().unwrap().remote_forwards.forget(&at);
+        }
     }
 
     pub async fn disconnect(&self) {
@@ -2034,7 +2036,7 @@ mod tests {
             shared: Arc::new(Mutex::new(Shared {
                 info: Info::default(),
                 server_key: None,
-                remote_forwards: HashMap::new(),
+                remote_forwards: Forwards::default(),
                 started: Instant::now(),
                 asking: false,
                 asked: Duration::ZERO,
@@ -2055,22 +2057,6 @@ mod tests {
         assert_eq!(q.key, *old.public_key());
     }
 
-    /// Two forwards may have the same port at different addresses.
-    #[test]
-    fn whose_a_forwarded_connection_is() {
-        let forwards = HashMap::from([
-            (("10.0.0.1".to_owned(), 8080), "one"),
-            (("10.0.0.2".to_owned(), 8080), "two"),
-            (("localhost".to_owned(), 9090), "alone"),
-        ]);
-        assert_eq!(whose(&forwards, "10.0.0.2", 8080), Some(&"two"));
-        // The server says it in its own way.
-        assert_eq!(whose(&forwards, "127.0.0.1", 9090), Some(&"alone"));
-        // To either: to neither, not to the wrong one.
-        assert_eq!(whose(&forwards, "0.0.0.0", 8080), None);
-        assert_eq!(whose(&forwards, "localhost", 1), None);
-    }
-
     /// The limit is the server's time: what goes asking the user about the
     /// host key is added to it.
     #[tokio::test(start_paused = true)]
@@ -2078,7 +2064,7 @@ mod tests {
         let shared = Mutex::new(Shared {
             info: Info::default(),
             server_key: None,
-            remote_forwards: HashMap::new(),
+            remote_forwards: Forwards::default(),
             started: Instant::now(),
             asking: false,
             asked: Duration::from_secs(2),

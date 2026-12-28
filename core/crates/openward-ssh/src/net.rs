@@ -11,10 +11,16 @@ use std::time::Duration;
 
 use tokio::net::TcpStream;
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 
 /// How long an address has to itself before the next one is tried as well:
 /// what RFC 8305 recommends.
 const HEAD_START: Duration = Duration::from_millis(250);
+
+/// How long the tries still going have once an address has refused and there
+/// are no more to try: the server is there and says no, so what is silent
+/// most likely leads nowhere.
+const AFTER_REFUSAL: Duration = Duration::from_secs(2);
 
 /// A connection to `host:port`, over whichever of its addresses answers
 /// first. How long it may take is up to the caller.
@@ -52,6 +58,7 @@ where
     let mut addresses = addresses.into_iter();
     let mut tries = JoinSet::new();
     let mut failed: Option<Error> = None;
+    let mut give_up: Option<Instant> = None;
     loop {
         match addresses.next() {
             Some(address) => {
@@ -64,6 +71,11 @@ where
             }
             None => {}
         }
+        let more = addresses.len() > 0;
+        let refused = |e: &Error| e.kind() == ErrorKind::ConnectionRefused;
+        if !more && failed.as_ref().is_some_and(refused) {
+            give_up.get_or_insert_with(|| Instant::now() + AFTER_REFUSAL);
+        }
         // One that fails makes room for the next at once.
         tokio::select! {
             Some(done) = tries.join_next() => match done.unwrap_or_else(|e| Err(Error::other(e))) {
@@ -74,7 +86,10 @@ where
                     }
                 }
             },
-            () = tokio::time::sleep(HEAD_START), if addresses.len() > 0 => {}
+            () = tokio::time::sleep(HEAD_START), if more => {}
+            () = tokio::time::sleep_until(give_up.unwrap_or_else(Instant::now)), if give_up.is_some() => {
+                tries = JoinSet::new();
+            }
         }
     }
 }
@@ -187,6 +202,26 @@ mod tests {
         let silent = &[(V6, 0, Err(NetworkUnreachable)), (V4, 5, Err(TimedOut))];
         assert_eq!(dialed(silent).await.0, Err(TimedOut));
         assert_eq!(dialed(&[]).await.0, Err(ErrorKind::NotFound));
+    }
+
+    /// The server is there and nothing listens: it is said, without waiting
+    /// for the IPv6 that leads nowhere until the time there is runs out.
+    #[tokio::test(start_paused = true)]
+    async fn a_refusal_is_not_lost_behind_a_silent_address() {
+        let refused = Err(ErrorKind::ConnectionRefused);
+        let (got, took) = dialed(&[
+            (V6, SILENT, Ok(())),
+            (V4, 0, Err(ErrorKind::ConnectionRefused)),
+        ])
+        .await;
+        assert_eq!((got, took), (refused, HEAD_START + AFTER_REFUSAL));
+        // One that is only slow still has its chance.
+        let (got, took) = dialed(&[
+            (V6, 1500, Ok(())),
+            (V4, 0, Err(ErrorKind::ConnectionRefused)),
+        ])
+        .await;
+        assert_eq!((got, took), (Ok(at(V6)), Duration::from_millis(1500)));
     }
 
     #[tokio::test]

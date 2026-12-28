@@ -47,7 +47,7 @@ Para no esperar a la fase 4 en escritorio, OpenWard usa los programas del propio
 
 1. Por su conexión SSH de siempre (autenticación, saltos, known hosts), arranca `mosh-server new`, en UTF-8 y con un límite de una semana sin noticias del cliente.
 2. Lee `MOSH CONNECT <puerto> <clave>`.
-3. Lanza `mosh-client <ip> <puerto>` en el PTY de la terminal, con la clave en `MOSH_KEY`; desde ahí la conexión SSH sobra.
+3. Lanza `mosh-client <ip> <puerto>` en el PTY de la terminal, con la clave en `MOSH_KEY`; desde ahí la conexión SSH sobra. La `<ip>` es la dirección a la que llegó SSH; si fue por saltos, un proxy o un ProxyCommand, la que da el nombre aquí, antes IPv4 que IPv6.
 
 Es un ajuste por host o grupo (`mosh`, apagado por defecto), con `mosh_server` para cuando no está en el `PATH` del servidor. Si falta `mosh-client` aquí o `mosh-server` allí, o el UDP no llega en 20 s, la sesión sigue por esa misma conexión SSH, en tmux, y lo dice. Con saltos, el UDP va directo al destino: los saltos solo arrancan el servidor. El cliente clean-room sigue siendo el plan para el móvil y para Windows (fase 4).
 

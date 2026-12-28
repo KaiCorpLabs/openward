@@ -6235,9 +6235,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Typed in each new shell as soon as it is ready: on connecting and reconnecting, not when coming back to a persistent session as it was, nor on Telnet hosts, where it would land in the login. Only those that ask nothing.';
 
   @override
-  String startupSnippetTelnet(String snippet) {
-    return 'The snippet on connect (“$snippet”) is not typed over Telnet: it would land in the device\'s login and stay in its logs. Run it from Snippets once you are in.';
-  }
+  String get startupSnippetTelnet =>
+      'Not typed over Telnet: it would land in the device\'s login and stay in its logs. Run it from Snippets once you are in.';
 
   @override
   String get state => 'State';

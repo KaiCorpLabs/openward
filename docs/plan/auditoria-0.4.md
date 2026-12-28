@@ -548,6 +548,21 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Sin probar, autenticación:** nada a mano. Falta sobre todo una llave de seguridad de verdad ([#33](https://github.com/KaiCorpLabs/openward/issues/33)): que la acepte con credProtect, que rechace firmar sin PIN y qué dice una que no lo sabe hacer; en las pruebas es una por software. También los agentes que no son el de OpenSSH, y el de Windows con certificados.
 
+**Qué deja hecho, red y túneles** (CX-109, CX-111, CX-113 y CX-114):
+- **Un IPv6 que no lleva a ninguna parte ya no impide conectar** ([CX-114](auditoria-0.4-hallazgos.md#cx-114)). Las direcciones de un host se prueban por turnos, IPv6 e IPv4, con un cuarto de segundo entre una y otra, y se queda la primera que contesta. Medido en la CI de Linux: antes se agotaban los 15 segundos sin conectar; ahora conecta en 0,25. Vale para SSH, para Telnet, para el proxy y para el destino de un túnel remoto.
+- **Mosh va a la dirección a la que llegó SSH** ([CX-109](auditoria-0.4-hallazgos.md#cx-109)), no a la primera que tenga el nombre. Con saltos, proxy o ProxyCommand, el servidor escucha en todas y el nombre se busca aquí, antes por IPv4: es lo que hace el programa `mosh` por defecto, y en Linux `mosh-server` solo escucha ahí si no se le dice otra cosa (medido con la 1.4).
+- **Cerrar un túnel remoto corta lo que pasa por él** ([CX-113](auditoria-0.4-hallazgos.md#cx-113)), aunque un terminal o el SFTP mantengan la conexión. Sus conexiones se cuentan en cuanto llegan, y la página de túneles ya no pregunta cada segundo.
+- **Un túnel remoto que no lleva a nada lo dice.** Si aquí no contesta nadie, a quien se conectó en el servidor se le cierra la conexión. Antes se quedaba esperando.
+- **«Ejecutar en hosts» deja fuera los hosts por Telnet, y lo explica** ([CX-111](auditoria-0.4-hallazgos.md#cx-111)): el comando caía en su inicio de sesión y quedaba en los registros del equipo. Por lo mismo, el snippet al conectar no se escribe por Telnet. El editor lo dice en el host que tenga uno, suyo o de su grupo, y lo guarda por si vuelve a SSH.
+
+**Límites, red y túneles:**
+- Si una dirección rechaza la conexión y otra no contesta, se tarda dos segundos en decir que la ha rechazado.
+- Un servidor lejano, a más de un cuarto de segundo, puede recibir dos conexiones a la vez, y la que sobra se cierra sin identificarse.
+- Con saltos o proxy, Mosh depende de que el nombre del servidor lleve al mismo equipo visto desde aquí.
+- El snippet al conectar sigue escribiéndose en un puerto serie, donde la consola puede estar en su inicio de sesión: ahí la conexión no abre uno, y lo elige quien pone el snippet.
+
+**Sin probar, red y túneles:** nada a mano. Faltan una red de verdad con IPv6 anunciado y sin salida (en la CI es una interfaz que no envía nada), Mosh contra un nombre con varias direcciones, Mosh a través de un proxy y un equipo de red por Telnet.
+
 **Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Salvo donde se dice, está leído en el código, sin una prueba que lo reproduzca.
 
 | Área | Qué pasa | Dónde | Hito |
@@ -558,6 +573,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 | Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4 |
 | Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4 |
 | Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4 |
+| Conexión | En ese mismo caso, el comando de «Ejecutar en hosts» se escribe en la sesión de Mosh que no llegó a abrirse, y se pierde. | `app/lib/terminal/controller.dart` (`sendWhenUp`) | Q4 |
 | Conexión | Si Mosh entra después de haber seguido por SSH en tmux, la insignia de tmux se queda. | `openward-app/src/logs/sink.rs`, `app/lib/core/connection.dart` | Q4 |
 | Conexión | «tmux no está en este servidor» sale también cuando está y no contestó a tiempo o es demasiado antiguo. | `app/lib/tabs/connection_motion.dart` | Q4 |
 

@@ -1965,7 +1965,7 @@
   "startupSnippetGone": "A snippet no longer there, or that now asks something",
   "startupSnippetNone": "None",
   "startupSnippetNote": "Typed in each new shell as soon as it is ready: on connecting and reconnecting, not when coming back to a persistent session as it was, nor on Telnet hosts, where it would land in the login. Only those that ask nothing.",
-  "startupSnippetTelnet": "The snippet on connect (“{snippet}”) is not typed over Telnet: it would land in the device's login and stay in its logs. Run it from Snippets once you are in.",
+  "startupSnippetTelnet": "Not typed over Telnet: it would land in the device's login and stay in its logs. Run it from Snippets once you are in.",
   "state": "State",
   "statusConnected": "Connected",
   "statusConnecting": "Connecting",

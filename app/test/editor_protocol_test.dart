@@ -123,7 +123,7 @@ void main() {
   });
 
   /// CX-111: it would be typed at the login. It says so, and keeps it for
-  /// when the host is not over Telnet.
+  /// when the host is not over Telnet any more.
   testWidgets('over Telnet, its snippet on connect is not used', (
     tester,
   ) async {
@@ -136,8 +136,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Telnet').last);
     await tester.pumpAndSettle();
-    expect(field, findsNothing);
-    expect(tester.widget<Text>(note).data, es.startupSnippetTelnet('Versión'));
+    // Still there, to take it away.
+    expect(field, findsOneWidget);
+    expect(tester.widget<Text>(note).data, es.startupSnippetTelnet);
     await tester.tap(find.text(es.save));
     await tester.pumpAndSettle();
     expect(core.kept?.settings.startupSnippet, 's1');

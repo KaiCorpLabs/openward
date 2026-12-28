@@ -1424,9 +1424,8 @@ fn a_mosh_session_over_udp() {
 }
 
 /// CX-109: the packets go to the address that SSH got to, not to the first
-/// one its name has. Here `localhost`, which on many systems is `::1` before
-/// it is `127.0.0.1`, where the bastion is; where it has only that one, this
-/// says nothing new.
+/// one its name has. Here `localhost`, which in the CI and on many systems is
+/// `::1` before it is `127.0.0.1`, where the bastion is.
 #[test]
 fn mosh_goes_to_the_address_that_ssh_got_to() {
     let f = Fixture::new(servers!());

@@ -52,6 +52,9 @@ impl Changes {
 /// How often an open tunnel checks that its connection is still there.
 const WATCH: Duration = Duration::from_secs(1);
 
+/// How long the port of a tunnel that is let go of is waited for.
+const LET_GO: Duration = Duration::from_secs(2);
+
 /// How often a server is asked again for a port that it keeps for the
 /// connection that was lost, and how many times: a quarter of an hour.
 const HELD_WAIT: Duration = Duration::from_secs(10);
@@ -132,28 +135,35 @@ struct Running {
 }
 
 impl Running {
-    /// Lets go of it, and waits until its port is free to listen on again.
+    /// Lets go of it, and waits until its port is free to listen on again,
+    /// here or on the server; not for long, if the server says nothing.
     async fn let_go(mut self) {
+        let _ = tokio::time::timeout(LET_GO, self.stop()).await;
+    }
+
+    /// Stops it. What it gives back ends once its port is free.
+    fn stop(&mut self) -> JoinHandle<()> {
         let tasks = std::mem::take(&mut self.tasks);
-        drop(self);
         for t in &tasks {
             t.abort();
         }
-        for t in tasks {
-            let _ = t.await;
-        }
+        let (remote, live) = (self.remote.take(), Arc::clone(&self.live));
+        self.runtime.spawn(async move {
+            // What took a remote one's connections is gone first.
+            for t in tasks {
+                let _ = t.await;
+            }
+            if let Some((address, port)) = remote {
+                live.target().cancel_remote_forward(&address, port).await;
+            }
+        })
     }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
-        for t in &self.tasks {
-            t.abort();
-        }
-        if let Some((address, port)) = self.remote.take() {
-            let live = Arc::clone(&self.live);
-            self.runtime
-                .spawn(async move { live.target().cancel_remote_forward(&address, port).await });
+        if !self.tasks.is_empty() || self.remote.is_some() {
+            self.stop();
         }
     }
 }

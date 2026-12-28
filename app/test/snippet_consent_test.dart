@@ -68,9 +68,13 @@ void main() {
 
   Future<BuildContext> window(
     WidgetTester tester,
-    ProviderContainer container,
-  ) async {
-    tester.view.physicalSize = const Size(1280, 1000);
+    ProviderContainer container, {
+    Size size = const Size(1280, 1000),
+    double textScale = 1,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -232,6 +236,39 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     await again;
+  });
+
+  testWidgets('there is room for the hosts in a small window with large text', (
+    tester,
+  ) async {
+    final app = FakeOpenWard()
+      ..hostList = [_host('a'), _host('sw', protocol: ProtocolKind.telnet)];
+    final container = fakeContainer(app);
+    final context = await window(
+      tester,
+      container,
+      size: const Size(760, 480),
+      textScale: 2,
+    );
+    renderer.output = 'uptime';
+    final running = showRunOnHosts(context, container, _snippet());
+    await tester.pumpAndSettle();
+    final host = find.byKey(const ValueKey('runOnHosts.host.a'));
+    await tester.scrollUntilVisible(
+      host,
+      50,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(host);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.run')));
+    await tester.pumpAndSettle();
+    await running;
+    final tab = container.read(tabsProvider).current as SessionTab;
+    expect(tab.panes.controllers.single.sendWhenUp?.text, 'uptime');
   });
 
   test('a Telnet host starts without its snippet', () async {

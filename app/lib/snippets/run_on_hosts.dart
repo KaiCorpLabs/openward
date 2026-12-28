@@ -176,17 +176,6 @@ class _HostsDialogState extends ConsumerState<_HostsDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l.runOnHostsNote,
-              style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-            ),
-            if (library.hosts.any(startsAtLogin))
-              Text(
-                l.runOnHostsTelnet,
-                key: const ValueKey('runOnHosts.telnet'),
-                style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-              ),
-            const SizedBox(height: OwSpace.s5),
             for (final MapEntry(:key, :value) in _values.entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: OwSpace.s4),
@@ -233,6 +222,24 @@ class _HostsDialogState extends ConsumerState<_HostsDialog> {
             Expanded(
               child: ListView(
                 children: [
+                  // With the hosts, or in a small window with large text
+                  // there would be no room for them.
+                  Text(
+                    l.runOnHostsNote,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.textMuted,
+                    ),
+                  ),
+                  if (library.hosts.any(startsAtLogin))
+                    Text(
+                      l.runOnHostsTelnet,
+                      key: const ValueKey('runOnHosts.telnet'),
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: c.textMuted,
+                      ),
+                    ),
                   for (final h in shown)
                     CheckboxListTile(
                       key: ValueKey('runOnHosts.host.${h.label}'),
@@ -259,13 +266,13 @@ class _HostsDialogState extends ConsumerState<_HostsDialog> {
               ),
             ),
             if (chosen.isNotEmpty && !tooMany) ...[
-              Text(l.snippetReviewHelp),
               const SizedBox(height: OwSpace.s2),
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Text(l.snippetReviewHelp),
                       for (final command in _shownCommands)
                         snippetCommandPreview(
                           context,
