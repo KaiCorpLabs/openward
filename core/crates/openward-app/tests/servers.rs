@@ -3700,6 +3700,29 @@ fn closing_a_remote_tunnel_cuts_its_connections() {
     wait_for(&term, "still-42");
 }
 
+/// The server takes a moment to let go of the port: opening it again waits
+/// for that, also when it was closed while it opened.
+#[test]
+fn a_remote_tunnel_closed_and_opened_at_once_has_its_port() {
+    let f = Fixture::new(servers!());
+    let host = f.bastion();
+    let (_term, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    let server_port = 38000 + (std::process::id() % 2000) as u16;
+    let dest = Some(("127.0.0.1", free_port()));
+    let id = f.tunnel(host, ForwardKind::Remote, server_port, dest, false);
+    for i in 0..20 {
+        let given_up = f.open_tunnel(id, |_| Answer::Cancel);
+        // Each time it gets a little further.
+        std::thread::sleep(Duration::from_micros(250 * i));
+        f.app.close_tunnel(id);
+        drop(given_up);
+        let opened = outcome(&f.open_tunnel(id, |_| Answer::Cancel)).0;
+        assert!(opened.is_ok(), "{i}: {opened:?}");
+        f.app.close_tunnel(id);
+    }
+}
+
 /// Nothing answers where it leads: whoever connected on the server is let
 /// go of instead of left waiting, and the tunnel stays.
 #[test]

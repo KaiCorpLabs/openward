@@ -262,6 +262,8 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(host.hitTestable(), findsOneWidget);
     await tester.tap(host);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('runOnHosts.run')));
