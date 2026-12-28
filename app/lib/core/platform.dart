@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 
 /// What this device can do that another cannot. The phones (Android, iOS)
@@ -13,6 +14,13 @@ abstract final class Device {
   /// Tests on the desktop try the phone's layout and limits with this.
   @visibleForTesting
   static bool? debugMobile;
+
+  /// The code of this computer's system, as the hosts' (`systemName`).
+  static String get system => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS || TargetPlatform.iOS => 'mac',
+    TargetPlatform.windows => 'win',
+    _ => 'lnx',
+  };
 
   /// A shell of this device in a tab: no PTY on iOS, and Android's own
   /// shell is not what an SSH client is for.

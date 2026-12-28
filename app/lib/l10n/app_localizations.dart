@@ -308,6 +308,12 @@ abstract class AppLocalizations {
   /// **'{name}: conectado'**
   String announceConnected(String name);
 
+  /// No description provided for @announceLogStopped.
+  ///
+  /// In es, this message translates to:
+  /// **'{name}: {what}. Lo que sale ya no se guarda'**
+  String announceLogStopped(String name, String what);
+
   /// No description provided for @announceFailed.
   ///
   /// In es, this message translates to:
@@ -4418,6 +4424,12 @@ abstract class AppLocalizations {
   /// **'tu usuario local'**
   String get localUser;
 
+  /// No description provided for @logChipStopped.
+  ///
+  /// In es, this message translates to:
+  /// **'Registro detenido'**
+  String get logChipStopped;
+
   /// No description provided for @logCommands.
   ///
   /// In es, this message translates to:
@@ -4454,6 +4466,36 @@ abstract class AppLocalizations {
   /// **'Se borra lo que se vio en esta sesión y su entrada. No se puede deshacer.'**
   String get logDeleteBody;
 
+  /// No description provided for @logDeleteEntry.
+  ///
+  /// In es, this message translates to:
+  /// **'Borrar esta entrada…'**
+  String get logDeleteEntry;
+
+  /// No description provided for @logDeleteEntryBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borra cuándo fue esta sesión y cuánto duró. No se puede deshacer.'**
+  String get logDeleteEntryBody;
+
+  /// No description provided for @logDeleteEntryTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Borrar esta entrada?'**
+  String get logDeleteEntryTitle;
+
+  /// No description provided for @logDeleteOpenBody.
+  ///
+  /// In es, this message translates to:
+  /// **'La sesión sigue abierta: deja de grabarse, y se borran lo grabado hasta ahora y su entrada. No se puede deshacer.'**
+  String get logDeleteOpenBody;
+
+  /// No description provided for @logDeleteOpenEntryBody.
+  ///
+  /// In es, this message translates to:
+  /// **'La sesión sigue abierta, pero no quedará en Registros. No se puede deshacer.'**
+  String get logDeleteOpenEntryBody;
+
   /// No description provided for @logDeleteTitle.
   ///
   /// In es, this message translates to:
@@ -4484,6 +4526,12 @@ abstract class AppLocalizations {
   /// **'Con tiempos y colores; se reproduce con asciinema.'**
   String get logExportCastHelp;
 
+  /// No description provided for @logExportCastNamed.
+  ///
+  /// In es, this message translates to:
+  /// **'Exportar como asciicast (.cast)…'**
+  String get logExportCastNamed;
+
   /// No description provided for @logExportNoText.
   ///
   /// In es, this message translates to:
@@ -4502,17 +4550,17 @@ abstract class AppLocalizations {
   /// **'Lo que se vio, sin colores ni tiempos.'**
   String get logExportTextHelp;
 
+  /// No description provided for @logExportTextNamed.
+  ///
+  /// In es, this message translates to:
+  /// **'Exportar como texto (.txt)…'**
+  String get logExportTextNamed;
+
   /// No description provided for @logExported.
   ///
   /// In es, this message translates to:
   /// **'Guardado en {path}.'**
   String logExported(String path);
-
-  /// No description provided for @logFailed.
-  ///
-  /// In es, this message translates to:
-  /// **'El registro se detuvo: {reason}'**
-  String logFailed(String reason);
 
   /// No description provided for @logIncomplete.
   ///
@@ -4622,6 +4670,12 @@ abstract class AppLocalizations {
   /// **'Guardar este registro'**
   String get logNoteTitle;
 
+  /// No description provided for @logOmitted.
+  ///
+  /// In es, this message translates to:
+  /// **'Falta una parte: salió más deprisa de lo que se podía escribir.'**
+  String get logOmitted;
+
   /// No description provided for @logOpenThis.
   ///
   /// In es, this message translates to:
@@ -4700,6 +4754,12 @@ abstract class AppLocalizations {
   /// **'Guardado'**
   String get logSaved;
 
+  /// No description provided for @logSaveWithNote.
+  ///
+  /// In es, this message translates to:
+  /// **'Guardar con una nota…'**
+  String get logSaveWithNote;
+
   /// No description provided for @logSeeIt.
   ///
   /// In es, this message translates to:
@@ -4718,11 +4778,29 @@ abstract class AppLocalizations {
   /// **'Sigue grabando: lo de los últimos segundos aún no está aquí.'**
   String get logStillRecording;
 
+  /// No description provided for @logStopAndDelete.
+  ///
+  /// In es, this message translates to:
+  /// **'Detener y borrar'**
+  String get logStopAndDelete;
+
   /// No description provided for @logStopEverywhere.
   ///
   /// In es, this message translates to:
   /// **'Activado en todos los hosts; se cambia en Ajustes'**
   String get logStopEverywhere;
+
+  /// No description provided for @logStopFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'El registro se detuvo'**
+  String get logStopFailed;
+
+  /// No description provided for @logStopFailedText.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudo seguir escribiendo. Falta lo que salió después.'**
+  String get logStopFailedText;
 
   /// No description provided for @logStopFromGroup.
   ///
@@ -4730,11 +4808,35 @@ abstract class AppLocalizations {
   /// **'Lo hereda de {group}; se cambia en su editor'**
   String logStopFromGroup(String group);
 
+  /// No description provided for @logStopFull.
+  ///
+  /// In es, this message translates to:
+  /// **'El registro está lleno'**
+  String get logStopFull;
+
+  /// No description provided for @logStopFullText.
+  ///
+  /// In es, this message translates to:
+  /// **'Llegó al máximo de una sesión. Falta lo que salió después.'**
+  String get logStopFullText;
+
   /// No description provided for @logStopHost.
   ///
   /// In es, this message translates to:
   /// **'No guardar registros de {host}…'**
   String logStopHost(String host);
+
+  /// No description provided for @logStopNotStarted.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudo empezar el registro'**
+  String get logStopNotStarted;
+
+  /// No description provided for @logStopNotStartedText.
+  ///
+  /// In es, this message translates to:
+  /// **'No hay grabación de esta sesión.'**
+  String get logStopNotStartedText;
 
   /// No description provided for @logStopOwn.
   ///
@@ -4922,6 +5024,12 @@ abstract class AppLocalizations {
   /// **'host'**
   String get logsHost;
 
+  /// No description provided for @logsIncomplete.
+  ///
+  /// In es, this message translates to:
+  /// **'Incompleto'**
+  String get logsIncomplete;
+
   /// No description provided for @logsKeep.
   ///
   /// In es, this message translates to:
@@ -4951,6 +5059,24 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Últimos comandos'**
   String get logsLastCommands;
+
+  /// No description provided for @logsLimitAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Cambiar y borrar'**
+  String get logsLimitAction;
+
+  /// No description provided for @logsLimitBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Pasan del nuevo límite y se borran al cambiarlo: {size}. Los guardados se conservan. No se puede deshacer.'**
+  String logsLimitBody(String size);
+
+  /// No description provided for @logsLimitTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{¿Borrar 1 registro?} other{¿Borrar {count} registros?}}'**
+  String logsLimitTitle(int count);
 
   /// No description provided for @logsLive.
   ///
@@ -5017,6 +5143,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Sin registro'**
   String get logsNotRecorded;
+
+  /// No description provided for @logsNotStarted.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudo grabar'**
+  String get logsNotStarted;
 
   /// No description provided for @logsNothing.
   ///

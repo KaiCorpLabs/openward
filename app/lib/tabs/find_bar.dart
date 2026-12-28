@@ -61,8 +61,19 @@ class _FindBarState extends State<FindBar> {
     _c.findStep(older: older);
   }
 
+  /// Asked for from the terminal, which has the keyboard: autofocus
+  /// would leave it there.
+  void _takeFocus() {
+    if (!_c.findWantsFocus) return;
+    _c.findWantsFocus = false;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _takeFocus();
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;

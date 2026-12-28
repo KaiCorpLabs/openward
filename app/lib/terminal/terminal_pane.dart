@@ -452,8 +452,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   /// The screen as the command line tracker reads it.
   LineScreen get _screen => _SessionScreen(_session);
 
-  /// Follows the command line, and at Enter keeps what ran in the history
-  /// and marks it in the session's recording.
+  /// Follows the command line, and at Enter marks what ran in the
+  /// session's recording and, once for all the panes, keeps it in the
+  /// history.
   void _track(
     TerminalController target,
     int hid,
@@ -469,9 +470,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       return;
     }
     final command = line.enterCommand(screen, altScreen: target.altScreen);
-    if (command == null || !record) return;
+    if (command == null) return;
     target.session.logCommand(command: command.text);
-    if (ref.read(settingsProvider).commandHistory) {
+    if (record && ref.read(settingsProvider).commandHistory) {
       ref
           .read(historyProvider.notifier)
           .add(command.text, target, origin: command.origin);

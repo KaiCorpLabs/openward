@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -664,6 +665,31 @@ class _Logs extends ConsumerWidget {
   static const _gib = 1024 * 1024 * 1024;
   static const _spaces = [_gib ~/ 2, _gib, 2 * _gib, 5 * _gib, 10 * _gib, 0];
 
+  /// Sets a limit; one that deletes something as soon as it is set says
+  /// what, and asks.
+  Future<void> _limit(
+    BuildContext context,
+    WidgetRef ref, {
+    int? keepDays,
+    int? maxBytes,
+  }) async {
+    final l = context.l10n;
+    final config = ref.read(logsConfigProvider.notifier);
+    final doomed = config.wouldDelete(keepDays: keepDays, maxBytes: maxBytes);
+    if (doomed.entries > 0) {
+      final sure = await confirmDestructive(
+        context,
+        title: l.logsLimitTitle(doomed.entries),
+        body: l.logsLimitBody(formatSize(l, doomed.bytes.toInt())),
+        action: l.logsLimitAction,
+        actionKey: const ValueKey('settings.logLimit.confirm'),
+      );
+      if (!sure || !context.mounted) return;
+    }
+    config.set(keepDays: keepDays, maxBytes: maxBytes);
+    ref.read(logsProvider.notifier).refresh();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
@@ -726,7 +752,7 @@ class _Logs extends ConsumerWidget {
                   child: Text(d == 0 ? l.logsKeepAlways : l.logsKeepDays(d)),
                 ),
             ],
-            onChanged: (v) => logs.set(keepDays: v),
+            onChanged: (v) => unawaited(_limit(context, ref, keepDays: v)),
           ),
         ),
         SettingRow(
@@ -743,7 +769,7 @@ class _Logs extends ConsumerWidget {
                   child: Text(b == 0 ? l.logsNoLimit : formatSize(l, b)),
                 ),
             ],
-            onChanged: (v) => logs.set(maxBytes: v),
+            onChanged: (v) => unawaited(_limit(context, ref, maxBytes: v)),
           ),
         ),
         Row(

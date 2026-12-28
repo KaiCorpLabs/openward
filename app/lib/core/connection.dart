@@ -203,6 +203,8 @@ abstract class ConnectionController extends ChangeNotifier {
         route = e.route;
       // The terminal says it in a line of its own (TerminalController).
       case SessionEventKind.moshFallback:
+      // It reads its log again with each event.
+      case SessionEventKind.log:
         break;
       case SessionEventKind.stage:
         stage = e.stage;

@@ -308,6 +308,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LogStateView dco_decode_box_autoadd_log_state_view(dynamic raw);
 
   @protected
+  LogStop dco_decode_box_autoadd_log_stop(dynamic raw);
+
+  @protected
   LogsConfig dco_decode_box_autoadd_logs_config(dynamic raw);
 
   @protected
@@ -767,7 +770,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LogStateView dco_decode_log_state_view(dynamic raw);
 
   @protected
+  LogStop dco_decode_log_stop(dynamic raw);
+
+  @protected
   LogsConfig dco_decode_logs_config(dynamic raw);
+
+  @protected
+  LogsDoomed dco_decode_logs_doomed(dynamic raw);
 
   @protected
   LogsUsage dco_decode_logs_usage(dynamic raw);
@@ -873,6 +882,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LogStateView? dco_decode_opt_box_autoadd_log_state_view(dynamic raw);
+
+  @protected
+  LogStop? dco_decode_opt_box_autoadd_log_stop(dynamic raw);
 
   @protected
   MissingKind? dco_decode_opt_box_autoadd_missing_kind(dynamic raw);
@@ -1525,6 +1537,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LogStop sse_decode_box_autoadd_log_stop(SseDeserializer deserializer);
+
+  @protected
   LogsConfig sse_decode_box_autoadd_logs_config(SseDeserializer deserializer);
 
   @protected
@@ -2062,7 +2077,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LogStateView sse_decode_log_state_view(SseDeserializer deserializer);
 
   @protected
+  LogStop sse_decode_log_stop(SseDeserializer deserializer);
+
+  @protected
   LogsConfig sse_decode_logs_config(SseDeserializer deserializer);
+
+  @protected
+  LogsDoomed sse_decode_logs_doomed(SseDeserializer deserializer);
 
   @protected
   LogsUsage sse_decode_logs_usage(SseDeserializer deserializer);
@@ -2204,6 +2225,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LogStateView? sse_decode_opt_box_autoadd_log_state_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  LogStop? sse_decode_opt_box_autoadd_log_stop(SseDeserializer deserializer);
 
   @protected
   MissingKind? sse_decode_opt_box_autoadd_missing_kind(
@@ -3000,6 +3024,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_log_stop(LogStop self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_logs_config(
     LogsConfig self,
     SseSerializer serializer,
@@ -3690,7 +3717,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_log_state_view(LogStateView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_log_stop(LogStop self, SseSerializer serializer);
+
+  @protected
   void sse_encode_logs_config(LogsConfig self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_logs_doomed(LogsDoomed self, SseSerializer serializer);
 
   @protected
   void sse_encode_logs_usage(LogsUsage self, SseSerializer serializer);
@@ -3879,6 +3912,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_log_state_view(
     LogStateView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_log_stop(
+    LogStop? self,
     SseSerializer serializer,
   );
 

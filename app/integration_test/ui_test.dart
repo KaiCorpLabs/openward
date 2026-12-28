@@ -5061,5 +5061,31 @@ Host db
     await tester.tap(field('settings.logDeleteAll.confirm'));
     await _settle(tester);
     expect(container.read(logsProvider).single.id, a.logId);
+
+    // That one, from its row: it stops being recorded, and the shell goes
+    // on.
+    final id = a.logId!;
+    tabs.openPage(PageKind.logs);
+    await _settle(tester);
+    await tester.tap(field('logs.row.$id'), buttons: kSecondaryButton);
+    await _settle(tester);
+    await tester.tap(field('logs.menu.delete'));
+    await _settle(tester);
+    expect(find.text('Detener y borrar'), findsOneWidget);
+    await tester.tap(field('log.delete.confirm'));
+    await _until(
+      tester,
+      () => container.read(logsProvider).isEmpty,
+      'the log of a session that goes on deleted',
+    );
+    expect(
+      Directory('${dir.path}/data/logs')
+          .listSync()
+          .where((f) => f.path.contains(id)),
+      isEmpty,
+    );
+    await _until(tester, () => a.logId == null, 'the pane to know');
+    expect(a.phase, Phase.running);
+    expect(a.session.logState()?.recording ?? false, isFalse);
   });
 }

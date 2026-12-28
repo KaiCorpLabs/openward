@@ -1,10 +1,12 @@
 // The «Registros» page: every session by day, with when, how long and how
-// it ended; a search through what was seen in the recorded ones; filters;
-// and, beside the list, the last that was seen of the one chosen.
+// it ended, and what can be done with each; a search through what was seen
+// in the recorded ones; filters; and, beside the list, the last that was
+// seen of the one chosen.
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -19,6 +21,7 @@ import '../settings/settings_page.dart' show SettingsSection, openSettings;
 import '../sftp/format.dart' show formatSize;
 import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
+import '../terminal/keys.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -118,8 +121,8 @@ class _LogsPageState extends ConsumerState<LogsPage> {
       } &&
       (_env == null || e.marking?.name == _env);
 
-  /// Opens a recording: at its end, or a moment past a match, so that
-  /// the whole line it began is on screen.
+  /// Opens a recording: at what was last seen in it, or a moment past a
+  /// match, so that the whole line it began is on screen.
   void _open(LogEntry e, {double? at}) {
     if (!e.recorded) return;
     unawaited(
@@ -130,6 +133,71 @@ class _LogsPageState extends ConsumerState<LogsPage> {
             .open(e, at: at == null ? null : at + 0.5),
       ),
     );
+  }
+
+  void _select(LogEntry e, [LogHit? hit]) => setState(() {
+    _selected = e.id;
+    _hit = hit;
+  });
+
+  /// What can be done with a session, at `at` in global coordinates.
+  Future<void> _menu(LogEntry e, Offset at) async {
+    _select(e, e.id == _selected ? _hit : null);
+    final l = context.l10n;
+    PopupMenuItem<VoidCallback> item(
+      String key,
+      String text,
+      VoidCallback? action,
+    ) => PopupMenuItem(
+      key: ValueKey('logs.menu.$key'),
+      value: action,
+      enabled: action != null,
+      height: OwSize.control(36),
+      child: Text(text),
+    );
+    void export(LogFormat format) =>
+        unawaited(exportLog(context, ref, e, format));
+    final action = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: [
+        if (e.recorded) item('open', l.logsOpen, () => _open(e)),
+        if (e.place != LogPlace.local)
+          item('connect', l.logsConnectAgain, () => connectAgain(ref, e)),
+        const PopupMenuDivider(),
+        item(
+          'save',
+          e.saved ? l.logEditNote : l.logSaveWithNote,
+          () => unawaited(editNote(context, ref, e)),
+        ),
+        if (e.saved)
+          item(
+            'unsave',
+            l.logUnsave,
+            () => unawaited(unsaveLog(context, ref, e)),
+          ),
+        if (e.recorded) ...[
+          item(
+            'export.cast',
+            l.logExportCastNamed,
+            () => export(LogFormat.cast),
+          ),
+          item(
+            'export.text',
+            l.logExportTextNamed,
+            // In full screen, as in tmux, there is none.
+            e.fullScreen ?? false ? null : () => export(LogFormat.text),
+          ),
+        ],
+        const PopupMenuDivider(),
+        item(
+          'delete',
+          e.recorded ? l.logDelete : l.logDeleteEntry,
+          () => unawaited(deleteLog(context, ref, e)),
+        ),
+      ],
+    );
+    if (mounted) action?.call();
   }
 
   @override
@@ -463,20 +531,17 @@ class _LogsPageState extends ConsumerState<LogsPage> {
             selected: e.id == selected?.id,
             found: hits[e.id],
             chosenHit: e.id == selected?.id ? _hit : null,
-            // Narrow, without the preview, a row opens its log.
-            onTap: narrow && e.recorded
+            // Narrow, without the preview, a row opens its log, or says
+            // what there is to do with it.
+            onTap: !narrow
+                ? () => _select(e)
+                : e.recorded
                 ? () => _open(e)
-                : () => setState(() {
-                    _selected = e.id;
-                    _hit = null;
-                  }),
-            onHit: narrow
-                ? (h) => _open(e, at: h.at)
-                : (h) => setState(() {
-                    _selected = e.id;
-                    _hit = h;
-                  }),
+                : null,
+            onHit: narrow ? (h) => _open(e, at: h.at) : (h) => _select(e, h),
             onOpen: () => _open(e, at: e.id == selected?.id ? _hit?.at : null),
+            onMenu: (at) => unawaited(_menu(e, at)),
+            onDelete: () => unawaited(deleteLog(context, ref, e)),
           ),
         );
       }
@@ -498,7 +563,9 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   );
 }
 
-class _Row extends StatelessWidget {
+/// A session of the list. A right click, its button or a long press have
+/// what can be done with it, and Supr deletes it.
+class _Row extends StatefulWidget {
   const _Row({
     super.key,
     required this.entry,
@@ -506,6 +573,8 @@ class _Row extends StatelessWidget {
     required this.onTap,
     required this.onOpen,
     required this.onHit,
+    required this.onMenu,
+    required this.onDelete,
     this.found,
     this.chosenHit,
   });
@@ -514,21 +583,89 @@ class _Row extends StatelessWidget {
   final bool selected;
   final LogFound? found;
   final LogHit? chosenHit;
-  final VoidCallback onTap;
+
+  /// Null for its menu.
+  final VoidCallback? onTap;
   final VoidCallback onOpen;
   final ValueChanged<LogHit> onHit;
 
+  /// Its menu, at a point of the screen.
+  final ValueChanged<Offset> onMenu;
+  final VoidCallback onDelete;
+
   @override
-  Widget build(BuildContext context) {
+  State<_Row> createState() => _RowState();
+}
+
+class _RowState extends State<_Row> {
+  final _focus = FocusNode(debugLabel: 'log');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// A click leaves the keyboard on it, for Supr.
+  void _tap() {
+    if (!touchFirst) _focus.requestFocus();
+    final tap = widget.onTap;
+    tap == null ? _menuUnder(context) : tap();
+  }
+
+  /// The menu under `context`, when it was not asked for with a pointer.
+  void _menuUnder(BuildContext context) {
+    final box = context.findRenderObject()! as RenderBox;
+    widget.onMenu(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => GestureDetector(
+      excludeFromSemantics: true,
+      onSecondaryTapDown: (d) => widget.onMenu(d.globalPosition),
+      // A touch screen's right click.
+      onLongPressStart: touchFirst
+          ? (d) => widget.onMenu(d.globalPosition)
+          : null,
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.delete): widget.onDelete,
+          if (macShortcuts)
+            const SingleActivator(LogicalKeyboardKey.backspace, meta: true):
+                widget.onDelete,
+        },
+        child: _row(
+          context,
+          // On a phone, with no room for it, the long press has the menu.
+          more: box.maxWidth >= MediaQuery.textScalerOf(context).scale(420),
+        ),
+      ),
+    ),
+  );
+
+  Widget _row(BuildContext context, {required bool more}) {
     final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
-    final e = entry;
+    final e = widget.entry;
+    final selected = widget.selected;
     final env = logEnv(e);
     final open = e.end == LogEnd.open;
     // In full screen, as in tmux: no text, and no commands to count.
     final noText = e.fullScreen ?? false;
+    final stopText = switch (e.stopped) {
+      null => null,
+      LogStop.notStarted => l.logsNotStarted,
+      LogStop.failed || LogStop.full => l.logsIncomplete,
+    };
+    final live = open && e.recorded && stopText == null;
     final (stateText, stateColor, stateIcon) = switch (e.end) {
+      LogEnd.open || LogEnd.closed when stopText != null => (
+        stopText,
+        c.warn,
+        Icons.warning_amber_rounded,
+      ),
       LogEnd.open when e.recorded => (l.logsLive, c.accentText, null),
       LogEnd.open => (l.logsOpenEntry, c.textMuted, null),
       LogEnd.lost => (l.logsCut, c.warn, Icons.warning_amber_rounded),
@@ -538,16 +675,27 @@ class _Row extends StatelessWidget {
       LogEnd.closed => (l.logsCommands(e.commands), c.textMuted, null),
     };
     final second = e.saved && e.note.isNotEmpty ? '«${e.note}»' : e.address;
-    final hits = found;
+    // What the state of a sudden end leaves unsaid.
+    final also = [
+      if (e.end != LogEnd.closed && noText) l.logsNoText,
+      if (e.end == LogEnd.lost || e.end == LogEnd.appQuit) ?stopText,
+    ];
+    final hits = widget.found;
     return Semantics(
       selected: selected,
+      customSemanticsActions: {
+        if (!more)
+          CustomSemanticsAction(label: l.logMoreActions): () =>
+              _menuUnder(context),
+      },
       child: Material(
         color: selected ? c.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(ow.shape.radius),
         child: InkWell(
           borderRadius: BorderRadius.circular(ow.shape.radius),
-          onTap: onTap,
-          onDoubleTap: e.recorded ? onOpen : null,
+          focusNode: _focus,
+          onTap: _tap,
+          onDoubleTap: e.recorded ? widget.onOpen : null,
           child: Opacity(
             opacity: e.recorded || open ? 1 : 0.8,
             child: Container(
@@ -559,11 +707,7 @@ class _Row extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SystemBadge(
-                    code: e.place == LogPlace.local ? 'mac' : e.system,
-                    env: env,
-                    size: 22,
-                  ),
+                  SystemBadge(code: logSystem(e), env: env, size: 22),
                   const SizedBox(width: OwSpace.s6),
                   Expanded(
                     child: Column(
@@ -619,8 +763,8 @@ class _Row extends StatelessWidget {
                           for (final h in hits.hits.take(3))
                             _HitLine(
                               hit: h,
-                              chosen: chosenHit == h,
-                              onTap: () => onHit(h),
+                              chosen: widget.chosenHit == h,
+                              onTap: () => widget.onHit(h),
                             ),
                           if (hits.total > 3)
                             Text(
@@ -664,7 +808,7 @@ class _Row extends StatelessWidget {
                             Icon(stateIcon, size: 13, color: stateColor),
                             const SizedBox(width: OwSpace.s1),
                           ],
-                          if (open && e.recorded) ...[
+                          if (live) ...[
                             const StatusDot(Status.connected, size: 7),
                             const SizedBox(width: OwSpace.s2),
                           ],
@@ -677,9 +821,9 @@ class _Row extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (noText && e.end != LogEnd.closed)
+                      for (final text in also)
                         Text(
-                          l.logsNoText,
+                          text,
                           style: TextStyle(
                             fontSize: OwText.small,
                             color: c.textMuted,
@@ -687,6 +831,18 @@ class _Row extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (more) ...[
+                    const SizedBox(width: OwSpace.s2),
+                    Builder(
+                      builder: (context) => IconButton(
+                        key: ValueKey('logs.more.${e.id}'),
+                        tooltip: l.logMoreActions,
+                        iconSize: 16,
+                        icon: Icon(Icons.more_horiz, color: c.textMuted),
+                        onPressed: () => _menuUnder(context),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -816,11 +972,7 @@ class _PreviewState extends ConsumerState<_Preview> {
         children: [
           Row(
             children: [
-              SystemBadge(
-                code: e.place == LogPlace.local ? 'mac' : e.system,
-                env: env,
-                size: 24,
-              ),
+              SystemBadge(code: logSystem(e), env: env, size: 24),
               const SizedBox(width: OwSpace.s5),
               Expanded(
                 child: Column(
@@ -887,6 +1039,22 @@ class _PreviewState extends ConsumerState<_Preview> {
             ),
             const SizedBox(height: OwSpace.s5),
           ],
+          if (e.stopped case final stop?) ...[
+            Container(
+              key: const ValueKey('logs.preview.stopped'),
+              padding: const EdgeInsets.all(OwSpace.s5),
+              decoration: BoxDecoration(
+                color: c.warnSoft,
+                border: Border.all(color: c.warnLine),
+                borderRadius: BorderRadius.circular(ow.shape.radius),
+              ),
+              child: Text(
+                '${logStopTitle(l, stop)}. ${logStopText(l, stop)}',
+                style: TextStyle(fontSize: OwText.small, color: c.text),
+              ),
+            ),
+            const SizedBox(height: OwSpace.s5),
+          ],
           if (!e.recorded)
             Text(
               l.logsNoRecording,
@@ -896,19 +1064,18 @@ class _PreviewState extends ConsumerState<_Preview> {
             Expanded(child: _content(context, hit)),
           if (e.recorded || e.place != LogPlace.local) ...[
             const SizedBox(height: OwSpace.s6),
-            Row(
+            // With large text they do not fit side by side.
+            Wrap(
+              spacing: OwSpace.s4,
+              runSpacing: OwSpace.s4,
               children: [
                 if (e.recorded)
-                  Expanded(
-                    child: FilledButton.icon(
-                      key: const ValueKey('logs.open'),
-                      onPressed: () => widget.onOpen(hit?.at),
-                      icon: const Icon(Icons.subject, size: 16),
-                      label: Text(hit == null ? l.logsOpen : l.logsOpenHere),
-                    ),
+                  FilledButton.icon(
+                    key: const ValueKey('logs.open'),
+                    onPressed: () => widget.onOpen(hit?.at),
+                    icon: const Icon(Icons.subject, size: 16),
+                    label: Text(hit == null ? l.logsOpen : l.logsOpenHere),
                   ),
-                if (e.recorded && e.place != LogPlace.local)
-                  const SizedBox(width: OwSpace.s4),
                 if (e.place != LogPlace.local)
                   OutlinedButton.icon(
                     key: const ValueKey('logs.connect'),

@@ -560,7 +560,7 @@ class PaneContent extends ConsumerWidget {
             : lost
             ? ReconnectCard(
                 controller: c,
-                logId: (c.log?.recording ?? false) ? c.log!.id : null,
+                logId: c.logGoesOn ? c.logId : null,
                 onFold: () => c.foldCut(true),
               )
             : c.everConnected

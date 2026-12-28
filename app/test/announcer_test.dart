@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/l10n/app_localizations.dart';
+import 'package:openward/src/rust/api/logs.dart' show LogStop;
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/tabs/tabs.dart';
@@ -109,6 +110,34 @@ void main() {
       }
     }
     expect(said(tester), [es.stageTouchKey('llave'), es.stageTouchKey('otra')]);
+    await endPhone(tester);
+  });
+
+  testWidgets('a log that stops on its own, once', (tester) async {
+    ref.read(tabsProvider.notifier).openHost(core.hostList.first);
+    await show(tester);
+    final name = ref.read(tabsProvider).sessions.single.displayTitle;
+    Future<void> state({LogStop? stopped, bool omitted = false}) async {
+      (core.sessions.last as PhoneSession).log = LogStateView(
+        id: 'log',
+        recording: true,
+        paused: false,
+        stopped: stopped,
+        omitted: omitted,
+      );
+      core.lastEvents.add(event(SessionEventKind.log));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    said(tester);
+    await state();
+    await state(omitted: true);
+    expect(said(tester), isEmpty);
+    await state(stopped: LogStop.full);
+    expect(said(tester), [es.announceLogStopped(name, es.logStopFull)]);
+    await state(stopped: LogStop.full);
+    expect(said(tester), isEmpty);
     await endPhone(tester);
   });
 

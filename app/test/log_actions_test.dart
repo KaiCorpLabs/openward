@@ -1,0 +1,342 @@
+// What can be done with the logs: deleting one, also of a session that
+// goes on; the actions of each row; the limits; and the viewer's keyboard.
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/platform.dart';
+import 'package:openward/l10n/app_localizations_es.dart';
+import 'package:openward/logs/log_viewer.dart';
+import 'package:openward/logs/logs_page.dart';
+import 'package:openward/settings/settings_page.dart';
+import 'package:openward/src/rust/api/logs.dart';
+import 'package:openward/src/rust/frb_generated.dart';
+import 'package:openward/tabs/tabs.dart';
+import 'package:openward/ui/environment.dart';
+import 'package:openward/welcome/whats_new.dart';
+
+import 'lock_fakes.dart';
+import 'phone.dart';
+
+void main() {
+  setUpAll(() => RustLib.initMock(api: LockApi()));
+  final l = AppLocalizationsEs();
+  Finder key(String name) => find.byKey(ValueKey(name));
+
+  /// The app at [page], in a window that takes the preview.
+  Future<ProviderContainer> show(
+    WidgetTester tester,
+    LockCore core,
+    PageKind page, {
+    double text = 0.5,
+  }) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The test font is twice as wide as a real one.
+    tester.platformDispatcher.textScaleFactorTestValue = text;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final container = await pumpApp(tester, core, seenNews: newsVersion);
+    container.read(tabsProvider.notifier).openPage(page);
+    await tester.pumpAndSettle();
+    return container;
+  }
+
+  /// A log in its viewer. Its terminal blinks: nothing settles.
+  Future<LogViewer> watch(
+    WidgetTester tester,
+    ProviderContainer container,
+    LogEntry e,
+  ) async {
+    await container.read(logViewerProvider.notifier).open(e);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    return container.read(logViewerProvider)!;
+  }
+
+  Future<void> tap(WidgetTester tester, String name) async {
+    await tester.tap(key(name));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  bool viewerOpen(ProviderContainer container) => container
+      .read(tabsProvider)
+      .tabs
+      .any((t) => t is PageTab && t.page == PageKind.log);
+
+  testWidgets('RG-101: deleting the log of a session that goes on says that '
+      'it stops', (tester) async {
+    final core = LockCore()..logList = [logEntry('live', end: LogEnd.open)];
+    final container = await show(tester, core, PageKind.logs);
+    await watch(tester, container, core.logList.single);
+    await tap(tester, 'log.more');
+    await tap(tester, 'log.delete');
+    expect(find.text(l.logDeleteOpenBody), findsOneWidget);
+    expect(find.text(l.logStopAndDelete), findsOneWidget);
+    await tester.tap(find.text(l.cancel));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(core.deleted, isEmpty);
+    expect(viewerOpen(container), isTrue);
+
+    // It ended meanwhile: it is told as it is now.
+    core.logList = [logEntry('live')];
+    await tap(tester, 'log.more');
+    await tap(tester, 'log.delete');
+    expect(find.text(l.logDeleteBody), findsOneWidget);
+    await tap(tester, 'log.delete.confirm');
+    expect(core.deleted, ['live']);
+    expect(viewerOpen(container), isFalse);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('RG-110: a session without a recording is deleted from its '
+      'row', (tester) async {
+    final core = LockCore()
+      ..logList = [logEntry('bare', recorded: false), logEntry('a')];
+    await show(tester, core, PageKind.logs);
+    await tap(tester, 'logs.more.bare');
+    expect(key('logs.menu.open'), findsNothing);
+    expect(key('logs.menu.export.cast'), findsNothing);
+    expect(key('logs.menu.save'), findsOneWidget);
+    await tap(tester, 'logs.menu.delete');
+    expect(find.text(l.logDeleteEntryBody), findsOneWidget);
+    await tap(tester, 'log.delete.confirm');
+    await tester.pumpAndSettle();
+    expect(core.deleted, ['bare']);
+    expect(key('logs.row.bare'), findsNothing);
+    expect(key('logs.row.a'), findsOneWidget);
+  });
+
+  testWidgets('RG-110: with a right click, or with Supr on the one chosen', (
+    tester,
+  ) async {
+    final core = LockCore()
+      ..logList = [logEntry('a'), logEntry('b', fullScreen: true)];
+    await show(tester, core, PageKind.logs);
+    await tester.tapAt(
+      tester.getCenter(key('logs.row.b')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    expect(key('logs.menu.open'), findsOneWidget);
+    // In full screen there is no text to export.
+    bool enabled(String name) => tester
+        .widget<PopupMenuItem<VoidCallback>>(key('logs.menu.$name'))
+        .enabled;
+    expect(enabled('export.cast'), isTrue);
+    expect(enabled('export.text'), isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(key('logs.menu.open'), findsNothing);
+
+    // Not while it is typed in the search.
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    expect(find.text(l.logDeleteTitle), findsNothing);
+    await tester.tap(key('logs.row.b'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    expect(find.text(l.logDeleteTitle), findsOneWidget);
+    await tester.tap(key('log.delete.confirm'));
+    await tester.pumpAndSettle();
+    expect(core.deleted, ['b']);
+  });
+
+  testWidgets('RG-110: on a phone, one with nothing to open has its menu', (
+    tester,
+  ) async {
+    final core = LockCore()..logList = [logEntry('bare', recorded: false)];
+    await startPhone(
+      tester,
+      phoneContainer(core),
+      home: const Scaffold(body: LogsPage()),
+    );
+    await tester.tap(key('logs.row.bare'));
+    await tester.pumpAndSettle();
+    expect(key('logs.menu.delete'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await endPhone(tester);
+  });
+
+  testWidgets('RG-102: one that stopped short says it in its row, its '
+      'preview and its viewer', (tester) async {
+    final failed = logEntry(
+      'failed',
+      stopped: LogStop.failed,
+      stopReason: 'No space left on device',
+    );
+    final core = LockCore()
+      ..logList = [
+        failed,
+        logEntry('cut', stopped: LogStop.full, end: LogEnd.lost),
+        logEntry('never', recorded: false, stopped: LogStop.notStarted),
+        logEntry('live', stopped: LogStop.full, end: LogEnd.open),
+        logEntry('whole'),
+      ];
+    final container = await show(tester, core, PageKind.logs);
+    Finder inRow(String id, String text) =>
+        find.descendant(of: key('logs.row.$id'), matching: find.text(text));
+    expect(inRow('failed', l.logsIncomplete), findsOneWidget);
+    expect(inRow('cut', l.logsIncomplete), findsOneWidget);
+    expect(inRow('cut', l.logsCut), findsOneWidget);
+    expect(inRow('never', l.logsNotStarted), findsOneWidget);
+    expect(inRow('live', l.logsIncomplete), findsOneWidget);
+    expect(inRow('live', l.logsLive), findsNothing);
+    expect(inRow('whole', l.logsIncomplete), findsNothing);
+    expect(
+      find.descendant(
+        of: key('logs.preview.stopped'),
+        matching: find.textContaining(l.logStopFailedText),
+      ),
+      findsOneWidget,
+    );
+    await watch(tester, container, failed);
+    expect(key('log.stopped'), findsOneWidget);
+    expect(find.text(l.logIncomplete), findsNothing);
+    await tester.tap(find.text(l.details));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('No space left on device'), findsOneWidget);
+  });
+
+  testWidgets('RG-108: a limit that deletes something says what, and asks', (
+    tester,
+  ) async {
+    final core = LockCore()..logList = [logEntry('a')];
+    final container = await show(tester, core, PageKind.logs);
+    container.read(settingsSectionProvider.notifier).show(SettingsSection.logs);
+    container.read(tabsProvider.notifier).openPage(PageKind.settings);
+    await tester.pumpAndSettle();
+    Future<void> choose(String field, String text) async {
+      await tester.ensureVisible(key(field));
+      await tester.tap(key(field));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+
+    // Nothing goes: nothing is asked.
+    await choose('settings.logDays', l.logsKeepDays(90));
+    expect(core.limits.keepDays, 90);
+    core.doomed = LogsDoomed(entries: 12, bytes: BigInt.from(3 << 20));
+    await choose('settings.logDays', l.logsKeepDays(7));
+    expect(find.text(l.logsLimitTitle(12)), findsOneWidget);
+    await tester.tap(find.text(l.cancel));
+    await tester.pumpAndSettle();
+    expect(core.limits.keepDays, 90);
+    expect(
+      tester.widget<DropdownButton<int>>(key('settings.logDays')).value,
+      90,
+    );
+    await choose('settings.logDays', l.logsKeepDays(7));
+    await tester.tap(key('settings.logLimit.confirm'));
+    await tester.pumpAndSettle();
+    expect(core.limits.keepDays, 7);
+    await choose('settings.logSpace', l.logsNoLimit);
+    expect(find.text(l.logsLimitTitle(12)), findsOneWidget);
+    await tester.tap(find.text(l.cancel));
+    await tester.pumpAndSettle();
+    expect(core.limits.maxBytes, BigInt.from(1 << 30));
+  });
+
+  testWidgets('RG-109: the find bar has its keys, and playing its own', (
+    tester,
+  ) async {
+    final core = LockCore()
+      ..logList = [logEntry('a')]
+      ..marks = [
+        for (final at in [10.0, 20.0])
+          LogMarker(at: at, kind: LogMarkerKind.command, command: 'ls'),
+      ];
+    final container = await show(tester, core, PageKind.logs);
+    final v = await watch(tester, container, core.logList.single);
+    Future<void> press(LogicalKeyboardKey k) async {
+      await tester.sendKeyEvent(k);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(v.currentCommand, 1);
+    v.terminal.openFind();
+    await tester.pump();
+    await tester.pump();
+    // Asked for from the terminal, it takes the keyboard from it.
+    expect(FocusManager.instance.primaryFocus!.debugLabel, 'find');
+    await press(LogicalKeyboardKey.space);
+    await press(LogicalKeyboardKey.arrowUp);
+    expect((v.playing, v.currentCommand), (false, 1));
+
+    v.terminal.closeFind();
+    await tester.pump();
+    await tester.pump();
+    await press(LogicalKeyboardKey.arrowUp);
+    expect(v.currentCommand, 0);
+    await press(LogicalKeyboardKey.space);
+    expect(v.playing, isTrue);
+    await press(LogicalKeyboardKey.space);
+    expect(v.playing, isFalse);
+  });
+
+  testWidgets('a recording in full screen opens before its goodbye', (
+    tester,
+  ) async {
+    final core = LockCore()
+      ..full = true
+      ..logList = [logEntry('a', commands: 0, fullScreen: true)];
+    final container = await show(tester, core, PageKind.logs);
+    final v = await watch(tester, container, core.logList.single);
+    expect(v.position, 97);
+  });
+
+  testWidgets('with large text, the preview takes its buttons', (tester) async {
+    final core = LockCore()..logList = [logEntry('a')];
+    await show(tester, core, PageKind.logs, text: 1);
+    expect(key('logs.open'), findsOneWidget);
+    expect(key('logs.connect'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('RG-122: a local session has the mark of this computer', (
+    tester,
+  ) async {
+    final core = LockCore()..logList = [logEntry('a', place: LogPlace.local)];
+    await show(tester, core, PageKind.logs);
+    final badge = tester.widget<SystemBadge>(
+      find.descendant(
+        of: key('logs.row.a'),
+        matching: find.byType(SystemBadge),
+      ),
+    );
+    expect(badge.code, Device.system);
+  });
+
+  test('RG-122: the code of this computer', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final (platform, code) in [
+      (TargetPlatform.macOS, 'mac'),
+      (TargetPlatform.windows, 'win'),
+      (TargetPlatform.linux, 'lnx'),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(Device.system, code);
+    }
+  });
+
+  test('RG-123: the name of an exported file keeps its letters', () {
+    String name(String label) =>
+        exportName(l, logEntry('a', label: label), 'cast');
+    expect(name('Producción Málaga'), startsWith('Producción-Málaga 20'));
+    expect(name('Продакшн'), startsWith('Продакшн 20'));
+    expect(name('root@[::1]:22'), startsWith('root@[-1]-22 20'));
+    expect(name(r'a/b\c<d>|e'), startsWith('a-b-c-d-e 20'));
+    for (final empty in ['..', '/', '-']) {
+      expect(name(empty), startsWith('${l.logTab} 20'));
+    }
+    expect(name('x'), endsWith('.cast'));
+  });
+}

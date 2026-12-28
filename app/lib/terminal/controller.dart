@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import '../core/address.dart';
 import '../core/connection.dart';
 import '../history/line_tracker.dart';
+import '../src/rust/api/logs.dart' show LogStop;
 import '../src/rust/api/session.dart';
 import 'frame.dart';
 import 'highlight.dart';
@@ -129,6 +130,21 @@ class TerminalController extends ConnectionController {
   /// connection ended.
   String? logId;
 
+  /// Why what comes out is not recorded any more, or never was, when it
+  /// was to be; and what the system said. It stays once the connection
+  /// ended, until the next one's log.
+  LogStop? logStopped;
+  String? logStopReason;
+
+  /// Its recording has a gap: more came out than could be written.
+  bool logOmitted = false;
+
+  /// Has something to tell of its log.
+  bool get hasLog => logId != null || logStopped != null;
+
+  /// What comes out now is recorded, or will be after the pause.
+  bool get logGoesOn => log != null && log!.recording && log!.stopped == null;
+
   /// When the recording was paused here.
   DateTime? logPausedAt;
 
@@ -234,6 +250,9 @@ class TerminalController extends ConnectionController {
   void cancel() {
     _shellGeneration++;
     line.shellChanged();
+    // Its end is not heard: the log ends with it.
+    log = null;
+    logPausedAt = null;
     super.cancel();
   }
 
@@ -311,7 +330,7 @@ class TerminalController extends ConnectionController {
     }
     // The core begins and ends the log as the events go by, before
     // they come here.
-    _readLog();
+    readLog();
     // About to open a new shell after a cut: the old one is gone. Not in
     // tmux, which draws the session as it was (or a new one) itself.
     final inTmux = switch (persistent?.state) {
@@ -434,12 +453,29 @@ class TerminalController extends ConnectionController {
 
   // ------------------------------------------------------------------- log
 
-  void _readLog() {
+  /// Reads the state of its log: at each event, and when the vault opens,
+  /// that hid it.
+  void readLog() {
     if (isDisposed) return;
+    final was = log;
     final state = session.logState();
     log = state;
-    if (state != null && state.recording) logId = state.id;
-    if (state == null || !state.paused) logPausedAt = null;
+    if (state != null) {
+      logStopped = state.stopped;
+      logStopReason = state.stopReason;
+      logOmitted = state.omitted;
+      if (state.recording) {
+        logId = state.id;
+      } else if (state.id == logId || state.stopped != null) {
+        // Deleted while the session goes on, or there is none of this one.
+        logId = null;
+      }
+    }
+    // Locked, there is no state: the pause goes on.
+    if (phase == Phase.closed || state != null && !state.paused) {
+      logPausedAt = null;
+    }
+    if (state != was) _notify();
   }
 
   /// Stops keeping what comes out in the log, or starts again: the log
@@ -448,14 +484,17 @@ class TerminalController extends ConnectionController {
     if (session.pauseLog(paused: paused)) {
       logPausedAt = paused ? DateTime.now() : null;
     }
-    _readLog();
+    readLog();
     _notify();
   }
 
   // ------------------------------------------------------------------ find
 
+  /// The find bar was asked for and has not taken the keyboard yet.
+  bool findWantsFocus = false;
+
   void openFind() {
-    findOpen = true;
+    findOpen = findWantsFocus = true;
     _notify();
   }
 

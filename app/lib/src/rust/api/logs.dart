@@ -9,8 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These functions are ignored because they are not marked as `pub`: `entry_view`, `lines_view`, `marker_view`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `entry_view`, `lines_view`, `marker_view`, `stop_view`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LogPlayer>>
 abstract class LogPlayer implements RustOpaqueInterface {
@@ -23,6 +23,10 @@ abstract class LogPlayer implements RustOpaqueInterface {
   bool fullScreen();
 
   List<LogMarker> markers();
+
+  /// The moment to show it at first: its end, or what was on screen
+  /// before the goodbye of what took it whole (tmux, Mosh).
+  double opensAt();
 
   void pause();
 
@@ -86,6 +90,13 @@ class LogEntry {
   /// not known without reading it: its preview and its player tell.
   final bool? fullScreen;
 
+  /// It was to be recorded, and what came out from some moment on is
+  /// not in the recording.
+  final LogStop? stopped;
+
+  /// What the system said of that, if it was an error.
+  final String? stopReason;
+
   /// Kept until taken back, whatever the limits.
   final bool saved;
   final String note;
@@ -106,6 +117,8 @@ class LogEntry {
     required this.bytes,
     required this.commands,
     this.fullScreen,
+    this.stopped,
+    this.stopReason,
     required this.saved,
     required this.note,
   });
@@ -127,6 +140,8 @@ class LogEntry {
       bytes.hashCode ^
       commands.hashCode ^
       fullScreen.hashCode ^
+      stopped.hashCode ^
+      stopReason.hashCode ^
       saved.hashCode ^
       note.hashCode;
 
@@ -150,6 +165,8 @@ class LogEntry {
           bytes == other.bytes &&
           commands == other.commands &&
           fullScreen == other.fullScreen &&
+          stopped == other.stopped &&
+          stopReason == other.stopReason &&
           saved == other.saved &&
           note == other.note;
 }
@@ -354,6 +371,18 @@ class LogSetIn {
           enabled == other.enabled;
 }
 
+/// What kept a recording from holding all of its session.
+enum LogStop {
+  /// It could not begin: there is none.
+  notStarted,
+
+  /// It could not be written any more (a full disk).
+  failed,
+
+  /// It took all that a recording may.
+  full,
+}
+
 /// This device's choices for the logs, from Ajustes.
 class LogsConfig {
   /// Record local terminals too.
@@ -383,6 +412,28 @@ class LogsConfig {
           recordLocal == other.recordLocal &&
           keepDays == other.keepDays &&
           maxBytes == other.maxBytes;
+}
+
+/// What some limits would delete.
+class LogsDoomed {
+  final int entries;
+  final BigInt bytes;
+
+  const LogsDoomed({required this.entries, required this.bytes});
+
+  static Future<LogsDoomed> default_() =>
+      RustLib.instance.api.crateApiLogsLogsDoomedDefault();
+
+  @override
+  int get hashCode => entries.hashCode ^ bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LogsDoomed &&
+          runtimeType == other.runtimeType &&
+          entries == other.entries &&
+          bytes == other.bytes;
 }
 
 class LogsUsage {
