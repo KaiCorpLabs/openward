@@ -19,6 +19,7 @@ import '../../settings/appearance_page.dart' show themeName;
 import '../../snippets/snippets.dart' show asksNothing, snippetsProvider;
 import '../../src/rust/api/snippets.dart' show SnippetView;
 import '../../terminal/schemes.dart';
+import '../../terminal/visible_text.dart';
 import '../../ui/themes.dart';
 import '../../ui/tokens.dart';
 import '../../ui/widgets.dart';
@@ -148,6 +149,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
       // Programs of this device and its agent: not on a phone.
       if (Device.runsPrograms) ...['mosh', 'mosh_server'],
       ..._terminalFields,
+      'startup_snippet',
       'term',
       'env',
       'session_log',
@@ -163,16 +165,15 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
       'session_log',
       'connect_timeout_secs',
     ],
-    ProtocolKind.serial => [..._terminalFields, 'session_log'],
+    ProtocolKind.serial => [
+      ..._terminalFields,
+      'startup_snippet',
+      'session_log',
+    ],
   };
 
   /// How the terminal reads and shows the host, whatever reaches it.
-  static const _terminalFields = [
-    'encoding',
-    'backspace',
-    'terminal_scheme',
-    'startup_snippet',
-  ];
+  static const _terminalFields = ['encoding', 'backspace', 'terminal_scheme'];
 
   /// How the item is reached with what the form says now.
   ProtocolKind get _protocol {
@@ -210,6 +211,15 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
         (s.id, s.name),
     ];
   }
+
+  /// The startup snippet that a Telnet host has, here or from its groups, and
+  /// is not typed there; empty for none.
+  String get _unusedSnippet => _protocol != ProtocolKind.telnet
+      ? ''
+      : (f.setHere.contains('startup_snippet')
+                ? f.startupSnippet
+                : _from.startupSnippet) ??
+            '';
 
   /// The snippets a shell can start with: those that ask nothing.
   List<SnippetView> get _startupSnippets => [
@@ -1237,47 +1247,67 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
               ],
             ),
           ),
-          _row(
-            field: 'startup_snippet',
-            label: l.startupSnippet,
-            editor: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DropdownButtonFormField<String>(
-                  style: fieldTextStyle(context),
-                  key: const ValueKey('settings.startupSnippet'),
-                  autofocus: focusFor('startup_snippet'),
-                  initialValue: f.startupSnippet ?? '',
-                  isExpanded: true,
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      child: Text(l.startupSnippetNone),
-                    ),
-                    for (final s in _startupSnippets)
-                      DropdownMenuItem(value: s.id, child: Text(s.spec.label)),
-                    // One deleted since, or that asks for values now.
-                    if (f.startupSnippet case final id?
-                        when id.isNotEmpty &&
-                            !_startupSnippets.any((s) => s.id == id))
+          if (_protocol != ProtocolKind.telnet)
+            _row(
+              field: 'startup_snippet',
+              label: l.startupSnippet,
+              editor: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButtonFormField<String>(
+                    style: fieldTextStyle(context),
+                    key: const ValueKey('settings.startupSnippet'),
+                    autofocus: focusFor('startup_snippet'),
+                    initialValue: f.startupSnippet ?? '',
+                    isExpanded: true,
+                    items: [
                       DropdownMenuItem(
-                        value: id,
-                        child: Text(l.startupSnippetGone),
+                        value: '',
+                        child: Text(l.startupSnippetNone),
                       ),
-                  ],
-                  onChanged: (v) => f.update(() => f.startupSnippet = v),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l.startupSnippetNote,
-                  style: TextStyle(
-                    fontSize: OwText.small,
-                    color: ow.colors.textMuted,
+                      for (final s in _startupSnippets)
+                        DropdownMenuItem(
+                          value: s.id,
+                          child: Text(s.spec.label),
+                        ),
+                      // One deleted since, or that asks for values now.
+                      if (f.startupSnippet case final id?
+                          when id.isNotEmpty &&
+                              !_startupSnippets.any((s) => s.id == id))
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(l.startupSnippetGone),
+                        ),
+                    ],
+                    onChanged: (v) => f.update(() => f.startupSnippet = v),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text(
+                    l.startupSnippetNote,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: ow.colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          if (_unusedSnippet case final id when id.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(
+                left: editorLabelWidth,
+                right: editorResetWidth,
+                bottom: OwSpace.s5,
+              ),
+              child: Text(
+                l.startupSnippetTelnet(visibleName(_snippetName(l, id))),
+                key: const ValueKey('settings.startupSnippetTelnet'),
+                style: TextStyle(
+                  fontSize: OwText.small,
+                  color: ow.colors.textMuted,
+                ),
+              ),
+            ),
           if (_protocol != ProtocolKind.serial)
             _row(
               field: 'term',

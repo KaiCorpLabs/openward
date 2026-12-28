@@ -1326,9 +1326,13 @@ fn a_server_that_stops_answering_is_noticed_in_seconds() {
 
 /// A host with Mosh on.
 fn mosh_host(f: &Fixture, label: &str, port: u16) -> ItemId {
+    mosh_host_at(f, label, "127.0.0.1", port)
+}
+
+fn mosh_host_at(f: &Fixture, label: &str, address: &str, port: u16) -> ItemId {
     f.host(
         label,
-        "127.0.0.1",
+        address,
         port,
         Settings {
             user: Some("demo".into()),
@@ -1417,6 +1421,27 @@ fn a_mosh_session_over_udp() {
     let [entry] = logs.list().try_into().unwrap();
     assert!(recorded_output(logs, &entry.id).contains("\x1b[?1049h"));
     assert_eq!(entry.full_screen, Some(true));
+}
+
+/// CX-109: the packets go to the address that SSH got to, not to the first
+/// one its name has. Here `localhost`, which on many systems is `::1` before
+/// it is `127.0.0.1`, where the bastion is; where it has only that one, this
+/// says nothing new.
+#[test]
+fn mosh_goes_to_the_address_that_ssh_got_to() {
+    let f = Fixture::new(servers!());
+    if !has_mosh_client() {
+        return eprintln!("skipped: no mosh-client here");
+    }
+    let host = mosh_host_at(&f, "by name", "localhost", BASTION);
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (connected, fallbacks) = first_shell(&rx);
+    assert!(connected.mosh && fallbacks.is_empty(), "{fallbacks:?}");
+    term.text("echo named-$((6*7))\n");
+    wait_for(&term, "named-42");
+    // Its port on the bastion is let go of.
+    term.text("exit\n");
+    closed(&rx);
 }
 
 /// A server whose UDP does not get through (this one's is not published):
@@ -3620,6 +3645,86 @@ fn remote_tunnel() {
     ));
     wait_for(&term, "got-hola");
     f.app.close_tunnel(id);
+}
+
+/// CX-113: the same as a local one's. A terminal keeps the connection to the
+/// host, which is what used to keep them going; and each is told as it comes.
+#[test]
+fn closing_a_remote_tunnel_cuts_its_connections() {
+    let f = Fixture::new(servers!());
+    let host = f.bastion();
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    let here = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let dest = here.local_addr().unwrap().port();
+    let server_port = 34000 + (std::process::id() % 2000) as u16;
+    let id = f.tunnel(
+        host,
+        ForwardKind::Remote,
+        server_port,
+        Some(("127.0.0.1", dest)),
+        false,
+    );
+    outcome(&f.open_tunnel(id, |_| Answer::Cancel)).0.unwrap();
+    let told = Arc::new(AtomicU32::new(0));
+    let tell = Arc::clone(&told);
+    f.app.watch_tunnels(Arc::new(move || {
+        tell.fetch_add(1, Ordering::SeqCst);
+    }));
+
+    // On the server, one that stays for as long as it is let.
+    let (tx, came) = channel();
+    std::thread::spawn(move || tx.send(here.accept().unwrap().0));
+    term.text(&format!(
+        "nc -d 127.0.0.1 {server_port}; echo cut-$((6*7))\n"
+    ));
+    let mut s = came
+        .recv_timeout(Duration::from_secs(20))
+        .expect("nothing came through it");
+    s.write_all(b"from-here\n").unwrap();
+    wait_for(&term, "from-here");
+    f.wait_state(id, |s| {
+        matches!(s, TunnelState::Open { connections: 1, .. })
+    });
+    assert!(told.load(Ordering::SeqCst) > 0, "nobody was told");
+
+    f.app.close_tunnel(id);
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    match s.read(&mut [0u8; 64]) {
+        Ok(0) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+        other => panic!("still connected: {other:?}"),
+    }
+    // There too, and nothing else of that connection.
+    wait_for(&term, "cut-42");
+    term.text("echo still-$((6*7))\n");
+    wait_for(&term, "still-42");
+}
+
+/// Nothing answers where it leads: whoever connected on the server is let
+/// go of instead of left waiting, and the tunnel stays.
+#[test]
+fn a_remote_tunnel_that_leads_to_nothing_says_no() {
+    let f = Fixture::new(servers!());
+    let host = f.bastion();
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    outcome(&rx).0.unwrap();
+    let server_port = 36000 + (std::process::id() % 2000) as u16;
+    let id = f.tunnel(
+        host,
+        ForwardKind::Remote,
+        server_port,
+        Some(("127.0.0.1", free_port())),
+        false,
+    );
+    outcome(&f.open_tunnel(id, |_| Answer::Cancel)).0.unwrap();
+    term.text(&format!(
+        "nc -d 127.0.0.1 {server_port}; echo gone-$((6*7))\n"
+    ));
+    wait_for(&term, "gone-42");
+    f.wait_state(id, |s| {
+        matches!(s, TunnelState::Open { connections: 0, .. })
+    });
 }
 
 /// After a cut the server can keep the port for the connection that was

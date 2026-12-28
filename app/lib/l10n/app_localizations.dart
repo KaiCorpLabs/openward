@@ -185,7 +185,7 @@ abstract class AppLocalizations {
   /// No description provided for @advancedListTelnet.
   ///
   /// In es, this message translates to:
-  /// **'proxy, terminal, snippet al conectar, registro de sesión y tiempo para conectar'**
+  /// **'proxy, terminal, registro de sesión y tiempo para conectar'**
   String get advancedListTelnet;
 
   /// No description provided for @advancedSetHere.
@@ -8257,6 +8257,12 @@ abstract class AppLocalizations {
   /// **'Cada host en su panel de una pestaña nueva, donde se ve su resultado. Los que ya están conectados no vuelven a iniciar sesión.'**
   String get runOnHostsNote;
 
+  /// No description provided for @runOnHostsTelnet.
+  ///
+  /// In es, this message translates to:
+  /// **'No salen los hosts por Telnet: el comando caería en su inicio de sesión y quedaría en sus registros.'**
+  String get runOnHostsTelnet;
+
   /// No description provided for @runOnHostsTitle.
   ///
   /// In es, this message translates to:
@@ -9502,8 +9508,14 @@ abstract class AppLocalizations {
   /// No description provided for @startupSnippetNote.
   ///
   /// In es, this message translates to:
-  /// **'Se escribe en cada shell nuevo en cuanto está listo: al conectar y al reconectar, no al volver a una sesión persistente tal como estaba. Solo los que no preguntan nada.'**
+  /// **'Se escribe en cada shell nuevo en cuanto está listo: al conectar y al reconectar, no al volver a una sesión persistente tal como estaba, ni en los hosts por Telnet, donde caería en el inicio de sesión. Solo los que no preguntan nada.'**
   String get startupSnippetNote;
+
+  /// No description provided for @startupSnippetTelnet.
+  ///
+  /// In es, this message translates to:
+  /// **'El snippet al conectar («{snippet}») no se escribe por Telnet: caería en el inicio de sesión del equipo y quedaría en sus registros. Ejecútalo desde Snippets cuando hayas entrado.'**
+  String startupSnippetTelnet(String snippet);
 
   /// No description provided for @state.
   ///

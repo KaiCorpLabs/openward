@@ -747,9 +747,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   Stream<SecurityView> watchSecurity();
 
   /// Every saved tunnel with its state now, by name.
-  /// An event each time a tunnel opens, closes or fails, or a local
-  /// tunnel's connections change: ask [`OpenWard::tunnels`] then. A remote
-  /// tunnel's connections change without one.
+  /// An event each time a tunnel opens, closes or fails, or its
+  /// connections change: ask [`OpenWard::tunnels`] then.
   Stream<bool> watchTunnels();
 
   /// An event each time the vault changes, whoever changed it: read

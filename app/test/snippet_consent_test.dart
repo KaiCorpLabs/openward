@@ -44,17 +44,18 @@ SnippetView _snippet({
   requiresReview: imported,
 );
 
-HostView _host(String id) => HostView(
-  id: id,
-  label: id,
-  tags: const [],
-  address: '$id.example.com',
-  user: 'demo',
-  port: 22,
-  protocol: ProtocolKind.ssh,
-  terminalScheme: '',
-  startupSnippet: 's1',
-);
+HostView _host(String id, {ProtocolKind protocol = ProtocolKind.ssh}) =>
+    HostView(
+      id: id,
+      label: id,
+      tags: const [],
+      address: '$id.example.com',
+      user: 'demo',
+      port: 22,
+      protocol: protocol,
+      terminalScheme: '',
+      startupSnippet: 's1',
+    );
 
 String _shown(WidgetTester tester) => tester
     .widgetList<Text>(find.byType(Text))
@@ -197,6 +198,63 @@ void main() {
       ]);
     },
   );
+
+  // CX-111: over Telnet the server asks who it is in the terminal itself, and
+  // what is typed as it opens would be the answer.
+  testWidgets('a snippet on several hosts leaves out those over Telnet', (
+    tester,
+  ) async {
+    final app = FakeOpenWard()
+      ..hostList = [_host('a'), _host('sw', protocol: ProtocolKind.telnet)];
+    final container = fakeContainer(app);
+    final context = await window(tester, container);
+    renderer.output = 'uptime';
+    final running = showRunOnHosts(context, container, _snippet());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('runOnHosts.host.a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('runOnHosts.host.sw')), findsNothing);
+    expect(find.byKey(const ValueKey('runOnHosts.telnet')), findsOneWidget);
+    // «All shown» does not bring it either.
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('runOnHosts.run')));
+    await tester.pumpAndSettle();
+    await running;
+    final tab = container.read(tabsProvider).current as SessionTab;
+    expect(tab.panes.controllers.map((c) => c.hostId), ['a']);
+
+    // With none, there is nothing to explain.
+    app.hostList = [_host('a')];
+    container.read(libraryProvider.notifier).refresh();
+    final again = showRunOnHosts(context, container, _snippet());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('runOnHosts.telnet')), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await again;
+  });
+
+  test('a Telnet host starts without its snippet', () async {
+    final app = FakeOpenWard();
+    final c = TerminalController(app: app, label: 'sw', hostId: 'sw');
+    addTearDown(c.dispose);
+    renderer.output = 'show version';
+    Future<StartupCommand?> starts(ProtocolKind protocol) async =>
+        prepareStartupSnippet(
+          Library(
+            hosts: [_host('sw', protocol: protocol)],
+            groups: [],
+          ),
+          [_snippet()],
+          c,
+          review: (_, _) async => true,
+        );
+    expect(await starts(ProtocolKind.telnet), isNull);
+    expect(await starts(ProtocolKind.ssh), (
+      text: 'show version',
+      cancelled: false,
+    ));
+  });
 
   test(
     'startup needs review for imported commands and substituted metadata',

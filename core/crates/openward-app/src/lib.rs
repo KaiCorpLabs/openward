@@ -1334,9 +1334,12 @@ async fn mosh_session(
     let Some(client) = openward_ssh::client::find_program("mosh-client").await else {
         return over_ssh(visit, MoshFallback::NoClient).await;
     };
-    // Straight to the server: it listens where SSH came in. Through
-    // jumps, everywhere (the packets come from outside).
-    let command = mosh::server_command(server, plan.hops.len() == 1);
+    // When SSH went straight to the server, it listens where SSH came in and
+    // the packets go to that same address: its name may have others. Through
+    // jumps, a proxy or a command, it listens everywhere, as the packets come
+    // from outside.
+    let peer = visit.live().target().peer();
+    let command = mosh::server_command(server, peer.is_some());
     let started = tokio::time::timeout(
         mosh::SERVER_START,
         (visit.live().target()).exec_until(&command, |out| mosh::connect_line(out).is_some()),
@@ -1358,12 +1361,12 @@ async fn mosh_session(
             return over_ssh(visit, MoshFallback::Other(silent)).await;
         }
     };
-    let ip = match tokio::net::lookup_host((target_hop.address.as_str(), port)).await {
-        Ok(mut found) => match found.next() {
-            Some(addr) => addr.ip(),
-            None => return over_ssh(visit, MoshFallback::NoUdp).await,
-        },
-        Err(_) => return over_ssh(visit, MoshFallback::NoUdp).await,
+    let to = match peer {
+        Some(peer) => Some(peer),
+        None => mosh::look_up(&target_hop.address, port).await,
+    };
+    let Some(to) = to else {
+        return over_ssh(visit, MoshFallback::NoUdp).await;
     };
     let Some(t) = term.upgrade() else {
         return Ok((None, None, false));
@@ -1376,7 +1379,7 @@ async fn mosh_session(
     let run = t.run_program(
         Spawn {
             program: Some(client.display().to_string()),
-            args: vec![ip.to_string(), port.to_string()],
+            args: vec![mosh::client_address(to), port.to_string()],
             env: vec![("MOSH_KEY".into(), key)],
             cols: size.cols,
             rows: size.rows,

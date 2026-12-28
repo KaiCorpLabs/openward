@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
 import '../src/rust/api/snippets.dart';
-import '../src/rust/api/vault.dart' show HostView;
+import '../src/rust/api/vault.dart' show HostView, ProtocolKind;
 import '../terminal/visible_text.dart';
 import '../tabs/tabs.dart';
 import '../terminal/controller.dart';
@@ -104,8 +104,14 @@ String renderFor(
 /// and the menus that run at once need.
 bool asksNothing(SnippetView s) => s.variables.asked.isEmpty;
 
+/// Whether what is typed as the connection opens would land in the login: a
+/// Telnet server asks who it is in the terminal itself. What answers there
+/// stays in the device's logs as a user's name.
+bool startsAtLogin(HostView host) => host.protocol == ProtocolKind.telnet;
+
 /// The startup snippet of `c`'s host (its own or its groups'), filled in
-/// for it; null for none, one deleted since, or one that asks for values.
+/// for it; null for none, one deleted since, one that asks for values, or a
+/// host that opens at its login.
 FutureOr<StartupCommand?> prepareStartupSnippet(
   Library library,
   List<SnippetView> snippets,
@@ -114,7 +120,9 @@ FutureOr<StartupCommand?> prepareStartupSnippet(
 }) {
   final hostId = c.hostId;
   if (hostId == null) return null;
-  final id = library.host(hostId)?.startupSnippet ?? '';
+  final host = library.host(hostId);
+  if (host == null || startsAtLogin(host)) return null;
+  final id = host.startupSnippet;
   if (id.isEmpty) return null;
   final s = snippets.where((s) => s.id == id).firstOrNull;
   if (s == null || !asksNothing(s)) return null;

@@ -1,6 +1,7 @@
 //! Local (-L) and dynamic (-D, SOCKS5) forwarding over `direct-tcpip`.
-//! Remote forwarding (-R) lives in the client handler, which receives the
-//! server's `forwarded-tcpip` channels.
+//! Of remote forwarding (-R), what comes in: the client handler gets the
+//! server's `forwarded-tcpip` channels, and hands each to whoever asked for
+//! the forward.
 
 use std::future::Future;
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -8,8 +9,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::bail;
+use russh::client::{ChannelOpenHandle, Msg};
+use russh::{Channel, ChannelOpenFailure};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::client::Session;
@@ -104,6 +108,43 @@ pub async fn dynamic(session: Arc<Session>) -> anyhow::Result<Forward> {
         }
     });
     Ok(Forward { port, task })
+}
+
+/// What comes to a port the server listens on for us
+/// ([`Session::remote_forward_on`]). Dropped, what comes next is refused;
+/// the server stops listening with [`Session::cancel_remote_forward`].
+pub struct RemoteForward {
+    /// The port on the server.
+    pub port: u32,
+    pub(crate) incoming: mpsc::UnboundedReceiver<Incoming>,
+}
+
+impl RemoteForward {
+    /// The next connection; `None` once there will be no more.
+    pub async fn next(&mut self) -> Option<Incoming> {
+        self.incoming.recv().await
+    }
+}
+
+/// A connection that someone made to a remote forward, not taken yet.
+/// Dropped, it is refused.
+pub struct Incoming {
+    pub(crate) channel: Channel<Msg>,
+    pub(crate) reply: ChannelOpenHandle,
+}
+
+impl Incoming {
+    /// Carries it to `host:port`, seen from here, until it ends: dropping
+    /// this cuts it at both ends. It is only taken once something answers
+    /// there; if nothing does, whoever connected is told no.
+    pub async fn relay(self, host: &str, port: u16) {
+        let Ok(mut socket) = crate::net::connect(host, port).await else {
+            return self.reply.reject(ChannelOpenFailure::ConnectFailed).await;
+        };
+        self.reply.accept().await;
+        let mut stream = self.channel.into_stream();
+        let _ = tokio::io::copy_bidirectional(&mut stream, &mut socket).await;
+    }
 }
 
 /// How long a SOCKS5 client has to say where it is going.

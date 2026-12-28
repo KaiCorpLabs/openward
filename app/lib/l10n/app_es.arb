@@ -21,7 +21,7 @@
   "advanced": "Avanzado",
   "advancedList": "proxy, claves del host, sesión persistente, Mosh, terminal, variables, snippet al conectar, comprobación, agente y su reenvío",
   "advancedListSerial": "terminal, snippet al conectar y registro de sesión",
-  "advancedListTelnet": "proxy, terminal, snippet al conectar, registro de sesión y tiempo para conectar",
+  "advancedListTelnet": "proxy, terminal, registro de sesión y tiempo para conectar",
   "advancedSetHere": "{count, plural, =1{1 cambiado aquí} other{{count} cambiados aquí}}",
   "@advancedSetHere": {
     "placeholders": {
@@ -4183,6 +4183,7 @@
   "runOnHostsMenu": "En varios hosts…",
   "runOnHostsNone": "Ninguno",
   "runOnHostsNote": "Cada host en su panel de una pestaña nueva, donde se ve su resultado. Los que ya están conectados no vuelven a iniciar sesión.",
+  "runOnHostsTelnet": "No salen los hosts por Telnet: el comando caería en su inicio de sesión y quedaría en sus registros.",
   "runOnHostsTitle": "«{snippet}» en varios hosts",
   "@runOnHostsTitle": {
     "placeholders": {
@@ -4670,7 +4671,15 @@
   "startupSnippet": "Snippet al conectar",
   "startupSnippetGone": "Un snippet que ya no está, o que ahora pregunta algo",
   "startupSnippetNone": "Ninguno",
-  "startupSnippetNote": "Se escribe en cada shell nuevo en cuanto está listo: al conectar y al reconectar, no al volver a una sesión persistente tal como estaba. Solo los que no preguntan nada.",
+  "startupSnippetNote": "Se escribe en cada shell nuevo en cuanto está listo: al conectar y al reconectar, no al volver a una sesión persistente tal como estaba, ni en los hosts por Telnet, donde caería en el inicio de sesión. Solo los que no preguntan nada.",
+  "startupSnippetTelnet": "El snippet al conectar («{snippet}») no se escribe por Telnet: caería en el inicio de sesión del equipo y quedaría en sus registros. Ejecútalo desde Snippets cuando hayas entrado.",
+  "@startupSnippetTelnet": {
+    "placeholders": {
+      "snippet": {
+        "type": "String"
+      }
+    }
+  },
   "state": "Estado",
   "statusConnected": "Conectado",
   "statusConnecting": "Conectando",

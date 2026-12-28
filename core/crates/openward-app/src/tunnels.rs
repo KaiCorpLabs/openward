@@ -11,9 +11,7 @@
 //! on connect closes, and comes back with the next connection to its host.
 //!
 //! The UI asks for [`Tunnels::states`] when [`Tunnels::set_waker`] says
-//! something changed: a state, or a local tunnel's connections. A remote
-//! tunnel's connections are counted on the server's side of the session,
-//! with no word when they change; a page that shows them asks now and then.
+//! something changed: a state, or a tunnel's connections.
 
 use std::collections::HashMap;
 use std::future::{Future, pending};
@@ -24,6 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use openward_ssh::forward::RemoteForward;
 use openward_vault::Vault;
 use openward_vault::proto::{ForwardKind, ItemId, PortForward};
 use tokio::net::{TcpListener, TcpStream};
@@ -125,7 +124,8 @@ struct Running {
     ticket: u64,
     port: u16,
     active: Arc<AtomicU32>,
-    /// One per listener; each holds its connections, which go with it.
+    /// One per listener (a remote tunnel has one, for the server's); each
+    /// holds its connections, which go with it.
     tasks: Vec<JoinHandle<()>>,
     /// A remote tunnel's address and port on the server, to cancel it.
     remote: Option<(String, u32)>,
@@ -286,8 +286,8 @@ impl Tunnels {
         }
     }
 
-    /// Called (from any thread) when a tunnel's state or a local tunnel's
-    /// connections change.
+    /// Called (from any thread) when a tunnel's state or its connections
+    /// change.
     pub fn set_waker(&self, wake: Waker) {
         *lock(&self.changes.0) = Some(wake);
     }
@@ -530,12 +530,16 @@ impl Tunnels {
         live: &Arc<Live>,
     ) -> Result<Running, TunnelError> {
         let active = Arc::new(AtomicU32::new(0));
+        let counted = Counted {
+            active: Arc::clone(&active),
+            changes: self.changes.clone(),
+        };
         let mut running = Running {
             live: Arc::clone(live),
             runtime: self.runtime.clone(),
             ticket,
             port: spec.listen_port,
-            active: Arc::clone(&active),
+            active,
             tasks: Vec::new(),
             remote: None,
         };
@@ -546,14 +550,9 @@ impl Tunnels {
                 let dest_port = spec.dest_port.unwrap_or(0);
                 let asked = live
                     .target()
-                    .remote_forward_on(
-                        &address,
-                        u32::from(spec.listen_port),
-                        (&dest, dest_port),
-                        active,
-                    )
+                    .remote_forward_on(&address, u32::from(spec.listen_port))
                     .await;
-                if asked.is_err() {
+                let Ok(forward) = asked else {
                     // Cut as it was asked, the port has nothing to do with it.
                     return Err(if live.is_gone().await {
                         TunnelError::Lost
@@ -563,8 +562,12 @@ impl Tunnels {
                             remote: true,
                         }
                     });
-                }
-                running.remote = Some((address, u32::from(spec.listen_port)));
+                };
+                running.remote = Some((address, forward.port));
+                running.tasks.push(
+                    self.runtime
+                        .spawn(serve_remote(forward, counted, dest, dest_port)),
+                );
             }
             ForwardKind::Local | ForwardKind::Dynamic => {
                 let mut listeners = Vec::new();
@@ -595,10 +598,6 @@ impl Tunnels {
                         }
                     }
                 }
-                let counted = Counted {
-                    active,
-                    changes: self.changes.clone(),
-                };
                 for listener in listeners {
                     let (live, counted, stop) =
                         (Arc::clone(live), counted.clone(), self.on_stop(id, ticket));
@@ -963,7 +962,7 @@ impl Keeper {
     }
 }
 
-/// A local tunnel's connection count, and who to tell when it changes.
+/// A tunnel's connection count, and who to tell when it changes.
 #[derive(Clone)]
 struct Counted {
     active: Arc<AtomicU32>,
@@ -988,27 +987,56 @@ impl Drop for Count {
     }
 }
 
+/// The connections going through a tunnel, counted while they last. They go
+/// with this, when the tunnel closes, and the connection to the host with
+/// them.
+struct Connections {
+    set: JoinSet<()>,
+    counted: Counted,
+}
+
+impl Connections {
+    fn new(counted: Counted) -> Self {
+        Self {
+            set: JoinSet::new(),
+            counted,
+        }
+    }
+
+    fn add(&mut self, connection: impl Future<Output = ()> + Send + 'static) {
+        while self.set.try_join_next().is_some() {}
+        let count = Count::new(&self.counted);
+        self.set.spawn(async move {
+            let _count = count;
+            connection.await;
+        });
+    }
+}
+
 /// Serves `listener` with `handle` until it stops working, which it
-/// returns. The connections are its own: they go with it when the tunnel
-/// closes, and the connection to the host with them.
+/// returns.
 async fn serve<F, C>(listener: TcpListener, counted: Counted, handle: F) -> std::io::Error
 where
     F: Fn(TcpStream, SocketAddr) -> C,
     C: Future<Output = ()> + Send + 'static,
 {
-    let mut connections = JoinSet::new();
+    let mut connections = Connections::new(counted);
     loop {
-        let (socket, peer) = match openward_ssh::forward::accept(|| listener.accept()).await {
-            Ok(accepted) => accepted,
+        match openward_ssh::forward::accept(|| listener.accept()).await {
+            Ok((socket, peer)) => connections.add(handle(socket, peer)),
             Err(e) => return e,
-        };
-        while connections.try_join_next().is_some() {}
-        let count = Count::new(&counted);
-        let connection = handle(socket, peer);
-        connections.spawn(async move {
-            let _count = count;
-            connection.await;
-        });
+        }
+    }
+}
+
+/// Carries what comes to a remote tunnel, on the server, to `host:port`, seen
+/// from here, until the session ends.
+async fn serve_remote(mut forward: RemoteForward, counted: Counted, host: String, port: u16) {
+    let mut connections = Connections::new(counted);
+    let host: Arc<str> = host.into();
+    while let Some(incoming) = forward.next().await {
+        let host = Arc::clone(&host);
+        connections.add(async move { incoming.relay(&host, port).await });
     }
 }
 
