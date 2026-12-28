@@ -419,7 +419,7 @@ abstract class AppLocalizations {
   /// No description provided for @autocompleteHelp.
   ///
   /// In es, this message translates to:
-  /// **'En gris, lo que sigue: del historial de este host, de los snippets y de unos comandos comunes. → o Fin lo acepta. Todo en este equipo, sin red; nada en los editores ni cuando se pide una contraseña.'**
+  /// **'En gris, lo que sigue: del historial de este host, de los snippets y de unos comandos comunes. → o Fin lo acepta. Todo en este equipo, sin red; nada en los editores, en las sesiones persistentes, por Mosh ni cuando se pide una contraseña.'**
   String get autocompleteHelp;
 
   /// No description provided for @autocompleteNeedsHistory.
@@ -1103,7 +1103,7 @@ abstract class AppLocalizations {
   /// No description provided for @commandHistoryHelp.
   ///
   /// In es, this message translates to:
-  /// **'Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con {keys}. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio.'**
+  /// **'Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con {keys}. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio. Tampoco lo que escribes en una sesión persistente o por Mosh.'**
   String commandHistoryHelp(String keys);
 
   /// No description provided for @commandPalette.
@@ -3041,7 +3041,7 @@ abstract class AppLocalizations {
   /// No description provided for @highlightOnHelp.
   ///
   /// In es, this message translates to:
-  /// **'Solo al pintar, y solo en el texto que el programa deja sin color: no cambia lo que llega, lo que copias ni los registros. En los editores y en less, nada.'**
+  /// **'Solo al pintar, y solo en el texto que el programa deja sin color: no cambia lo que llega, lo que copias ni los registros. Nada en los editores, en less, en las sesiones persistentes ni por Mosh.'**
   String get highlightOnHelp;
 
   /// No description provided for @highlightPattern.
@@ -4391,7 +4391,7 @@ abstract class AppLocalizations {
   /// No description provided for @keepLocalTerminalsHelp.
   ///
   /// In es, this message translates to:
-  /// **'Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión.'**
+  /// **'Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión. Van en GNU Screen, que ocupa toda la pantalla: lo que escribes no se guarda en el historial de comandos, no hay sugerencias ni resaltado, y el registro no tiene texto que buscar o copiar.'**
   String get keepLocalTerminalsHelp;
 
   /// No description provided for @keepLocalTerminalsMissing.
@@ -4483,6 +4483,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Con tiempos y colores; se reproduce con asciinema.'**
   String get logExportCastHelp;
+
+  /// No description provided for @logExportNoText.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta sesión no tiene texto.'**
+  String get logExportNoText;
 
   /// No description provided for @logExportText.
   ///
@@ -4591,6 +4597,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'No caduca'**
   String get logNeverExpires;
+
+  /// No description provided for @logNoText.
+  ///
+  /// In es, this message translates to:
+  /// **'Toda esta sesión es a pantalla completa, como las de tmux, GNU Screen o Mosh. Se puede reproducir, pero no tiene texto que buscar o copiar, ni lista de comandos.'**
+  String get logNoText;
 
   /// No description provided for @logNoteHelp.
   ///
@@ -4994,6 +5006,12 @@ abstract class AppLocalizations {
   /// **'Ningún host ni grupo lo activa por su cuenta.'**
   String get logsNoneOn;
 
+  /// No description provided for @logsNoText.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin texto'**
+  String get logsNoText;
+
   /// No description provided for @logsNotRecorded.
   ///
   /// In es, this message translates to:
@@ -5075,7 +5093,7 @@ abstract class AppLocalizations {
   /// No description provided for @logsSearchNote.
   ///
   /// In es, this message translates to:
-  /// **'Se busca en lo que quedó grabado. Las sesiones sin registro solo guardan cuándo y cuánto duraron.'**
+  /// **'Se busca en el texto de lo grabado. Las sesiones en tmux, GNU Screen o Mosh se pueden reproducir, pero no tienen texto. Las que no tienen registro solo guardan cuándo y cuánto duraron.'**
   String get logsSearchNote;
 
   /// No description provided for @logsSearching.
@@ -5387,7 +5405,7 @@ abstract class AppLocalizations {
   /// No description provided for @moshFallbackNoUdp.
   ///
   /// In es, this message translates to:
-  /// **'sin Mosh: no llega el UDP del servidor (un cortafuegos, o una red que no lo deja pasar) · sigue por SSH, en tmux'**
+  /// **'sin Mosh: no llega el UDP del servidor (un cortafuegos, o una red que no lo deja pasar) · sigue por SSH'**
   String get moshFallbackNoUdp;
 
   /// No description provided for @moshFallbackOther.
@@ -5405,7 +5423,7 @@ abstract class AppLocalizations {
   /// No description provided for @moshNote.
   ///
   /// In es, this message translates to:
-  /// **'Hace falta mosh-server en el servidor y mosh-client en este equipo (macOS: brew install mosh; Linux: apt o dnf install mosh). El UDP va directo: los saltos solo sirven para arrancarlo. Si no llega, la sesión sigue por SSH, en tmux.'**
+  /// **'Hace falta mosh-server en el servidor y mosh-client en este equipo (macOS: brew install mosh; Linux: apt o dnf install mosh). El UDP va directo: los saltos solo sirven para arrancarlo. Si no llega, la sesión sigue por SSH, y en tmux si el servidor lo tiene. Mosh ocupa toda la pantalla: lo que escribes no se guarda en el historial de comandos, no hay sugerencias ni resaltado, y el registro no tiene texto que buscar o copiar.'**
   String get moshNote;
 
   /// No description provided for @moshOff.
@@ -5431,6 +5449,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Dónde está mosh-server en el servidor, si no está en su PATH: /opt/homebrew/bin/mosh-server'**
   String get moshServerHelp;
+
+  /// No description provided for @moshTip.
+  ///
+  /// In es, this message translates to:
+  /// **'La sesión va por Mosh: sigue aunque cambies de red. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.'**
+  String get moshTip;
 
   /// No description provided for @moveEarlier.
   ///
@@ -6925,6 +6949,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Permisos de {name}'**
   String permissionsOf(String name);
+
+  /// No description provided for @persistentNote.
+  ///
+  /// In es, this message translates to:
+  /// **'tmux ocupa toda la pantalla. Lo que escribes ahí no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Su registro se puede reproducir, pero no tiene texto que buscar o copiar.'**
+  String get persistentNote;
 
   /// No description provided for @persistentOff.
   ///
@@ -9797,7 +9827,7 @@ abstract class AppLocalizations {
   /// No description provided for @tmuxTip.
   ///
   /// In es, this message translates to:
-  /// **'El terminal está en tmux en el servidor: sigue tras un corte. La rueda recorre su historial; Mayús y arrastrar selecciona texto.'**
+  /// **'El terminal está en tmux en el servidor: sigue tras un corte. La rueda recorre su historial; Mayús y arrastrar selecciona texto. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.'**
   String get tmuxTip;
 
   /// No description provided for @toStart.

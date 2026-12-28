@@ -733,6 +733,21 @@ fn a_session_in_full_screen_says_that_it_left_no_text() {
     entry_only.finish(End::Closed);
     assert_eq!(logs.entry(&entry_only.id()).unwrap().full_screen, None);
 
+    // The server had no tmux until the connection came back: what was run
+    // before is text.
+    let late = logs.begin(begin(true)).unwrap();
+    late.output(b"$ ");
+    late.command("ls");
+    late.output(b"ls\r\nnotas\r\n");
+    late.set_tmux(true);
+    late.output(TMUX);
+    late.finish(End::Closed);
+    assert!(logs.entry(&late.id()).unwrap().tmux);
+    assert_eq!(
+        full_screen_of(&logs, &late.id()),
+        (Some(false), false, false)
+    );
+
     // It is kept. An entry from before it was noted is looked at when it is
     // read.
     let old = dir.path().join(format!("{mosh}.json"));

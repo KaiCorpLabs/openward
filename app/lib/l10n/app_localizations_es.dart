@@ -214,7 +214,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get autocompleteHelp =>
-      'En gris, lo que sigue: del historial de este host, de los snippets y de unos comandos comunes. → o Fin lo acepta. Todo en este equipo, sin red; nada en los editores ni cuando se pide una contraseña.';
+      'En gris, lo que sigue: del historial de este host, de los snippets y de unos comandos comunes. → o Fin lo acepta. Todo en este equipo, sin red; nada en los editores, en las sesiones persistentes, por Mosh ni cuando se pide una contraseña.';
 
   @override
   String get autocompleteNeedsHistory =>
@@ -680,7 +680,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String commandHistoryHelp(String keys) {
-    return 'Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con $keys. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio.';
+    return 'Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con $keys. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio. Tampoco lo que escribes en una sesión persistente o por Mosh.';
   }
 
   @override
@@ -1979,7 +1979,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get highlightOnHelp =>
-      'Solo al pintar, y solo en el texto que el programa deja sin color: no cambia lo que llega, lo que copias ni los registros. En los editores y en less, nada.';
+      'Solo al pintar, y solo en el texto que el programa deja sin color: no cambia lo que llega, lo que copias ni los registros. Nada en los editores, en less, en las sesiones persistentes ni por Mosh.';
 
   @override
   String get highlightPattern => 'Qué resaltar';
@@ -2933,7 +2933,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get keepLocalTerminalsHelp =>
-      'Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión.';
+      'Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión. Van en GNU Screen, que ocupa toda la pantalla: lo que escribes no se guarda en el historial de comandos, no hay sugerencias ni resaltado, y el registro no tiene texto que buscar o copiar.';
 
   @override
   String get keepLocalTerminalsMissing =>
@@ -2982,6 +2982,9 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get logExportCastHelp =>
       'Con tiempos y colores; se reproduce con asciinema.';
+
+  @override
+  String get logExportNoText => 'Esta sesión no tiene texto.';
 
   @override
   String get logExportText => 'Texto (.txt)';
@@ -3043,6 +3046,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logNeverExpires => 'No caduca';
+
+  @override
+  String get logNoText =>
+      'Toda esta sesión es a pantalla completa, como las de tmux, GNU Screen o Mosh. Se puede reproducir, pero no tiene texto que buscar o copiar, ni lista de comandos.';
 
   @override
   String get logNoteHelp => 'No caduca: se guarda hasta que lo quites.';
@@ -3320,6 +3327,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logsNoneOn => 'Ningún host ni grupo lo activa por su cuenta.';
 
   @override
+  String get logsNoText => 'Sin texto';
+
+  @override
   String get logsNotRecorded => 'Sin registro';
 
   @override
@@ -3368,7 +3378,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logsSearchNote =>
-      'Se busca en lo que quedó grabado. Las sesiones sin registro solo guardan cuándo y cuánto duraron.';
+      'Se busca en el texto de lo grabado. Las sesiones en tmux, GNU Screen o Mosh se pueden reproducir, pero no tienen texto. Las que no tienen registro solo guardan cuándo y cuánto duraron.';
 
   @override
   String get logsSearching => 'Buscando…';
@@ -3619,7 +3629,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get moshFallbackNoUdp =>
-      'sin Mosh: no llega el UDP del servidor (un cortafuegos, o una red que no lo deja pasar) · sigue por SSH, en tmux';
+      'sin Mosh: no llega el UDP del servidor (un cortafuegos, o una red que no lo deja pasar) · sigue por SSH';
 
   @override
   String moshFallbackOther(String said) {
@@ -3632,7 +3642,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get moshNote =>
-      'Hace falta mosh-server en el servidor y mosh-client en este equipo (macOS: brew install mosh; Linux: apt o dnf install mosh). El UDP va directo: los saltos solo sirven para arrancarlo. Si no llega, la sesión sigue por SSH, en tmux.';
+      'Hace falta mosh-server en el servidor y mosh-client en este equipo (macOS: brew install mosh; Linux: apt o dnf install mosh). El UDP va directo: los saltos solo sirven para arrancarlo. Si no llega, la sesión sigue por SSH, y en tmux si el servidor lo tiene. Mosh ocupa toda la pantalla: lo que escribes no se guarda en el historial de comandos, no hay sugerencias ni resaltado, y el registro no tiene texto que buscar o copiar.';
 
   @override
   String get moshOff => 'Apagado: SSH';
@@ -3646,6 +3656,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get moshServerHelp =>
       'Dónde está mosh-server en el servidor, si no está en su PATH: /opt/homebrew/bin/mosh-server';
+
+  @override
+  String get moshTip =>
+      'La sesión va por Mosh: sigue aunque cambies de red. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.';
 
   @override
   String get moveEarlier => 'Mover antes';
@@ -4539,6 +4553,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String permissionsOf(String name) {
     return 'Permisos de $name';
   }
+
+  @override
+  String get persistentNote =>
+      'tmux ocupa toda la pantalla. Lo que escribes ahí no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Su registro se puede reproducir, pero no tiene texto que buscar o copiar.';
 
   @override
   String get persistentOff => 'No';
@@ -6401,7 +6419,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tmuxTip =>
-      'El terminal está en tmux en el servidor: sigue tras un corte. La rueda recorre su historial; Mayús y arrastrar selecciona texto.';
+      'El terminal está en tmux en el servidor: sigue tras un corte. La rueda recorre su historial; Mayús y arrastrar selecciona texto. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.';
 
   @override
   String get toStart => 'Para empezar';

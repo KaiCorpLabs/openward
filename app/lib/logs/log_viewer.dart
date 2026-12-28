@@ -39,7 +39,8 @@ class LogViewer extends ChangeNotifier {
   LogViewer._(this.app, this.entry, this.player, this.terminal)
     : markers = player.markers(),
       duration = player.duration(),
-      complete = player.complete();
+      complete = player.complete(),
+      fullScreen = player.fullScreen();
 
   static Future<LogViewer> open(
     OpenWard app,
@@ -63,6 +64,9 @@ class LogViewer extends ChangeNotifier {
 
   /// False when it stops short (OpenWard closed suddenly).
   final bool complete;
+
+  /// All of it went by in full screen, as in tmux: it left no text.
+  final bool fullScreen;
 
   /// Its entry as last read (the note changes it).
   LogEntry entry;
@@ -408,21 +412,16 @@ class _LogView extends ConsumerWidget {
               if (viewer.entry.saved) _NoteStrip(viewer: viewer),
               // Cut short: a session still going on, or a sudden exit.
               if (!viewer.complete)
-                Container(
-                  color: live ? c.sunken : c.warnSoft,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: OwSpace.s8,
-                    vertical: OwSpace.s3,
-                  ),
-                  child: Text(
-                    live
-                        ? context.l10n.logStillRecording
-                        : context.l10n.logIncomplete,
-                    style: TextStyle(
-                      fontSize: OwText.small,
-                      color: live ? c.textMuted : c.text,
-                    ),
-                  ),
+                _Strip(
+                  live
+                      ? context.l10n.logStillRecording
+                      : context.l10n.logIncomplete,
+                  warn: !live,
+                ),
+              if (viewer.fullScreen)
+                _Strip(
+                  context.l10n.logNoText,
+                  key: const ValueKey('log.noText'),
                 ),
               Divider(height: 1, color: c.border),
               Expanded(
@@ -457,6 +456,33 @@ class _LogView extends ConsumerWidget {
               _Timeline(viewer: viewer),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Something to know of the recording, under its title.
+class _Strip extends StatelessWidget {
+  const _Strip(this.text, {super.key, this.warn = false});
+
+  final String text;
+  final bool warn;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ow.colors;
+    return Container(
+      color: warn ? c.warnSoft : c.sunken,
+      padding: const EdgeInsets.symmetric(
+        horizontal: OwSpace.s8,
+        vertical: OwSpace.s3,
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: OwText.small,
+          color: warn ? c.text : c.textMuted,
         ),
       ),
     );
@@ -658,6 +684,7 @@ class _ExportMenu extends ConsumerWidget {
     final app = ref.read(openWardProvider);
     final id = viewer.entry.id;
     final command = viewer.currentCommand;
+    final text = !viewer.fullScreen;
     PopupMenuItem<VoidCallback> item(
       String key,
       IconData icon,
@@ -708,16 +735,16 @@ class _ExportMenu extends ConsumerWidget {
           'log.export.text',
           Icons.notes,
           l.logExportText,
-          l.logExportTextHelp,
-          () => _export(context, ref, LogFormat.text),
+          text ? l.logExportTextHelp : l.logExportNoText,
+          text ? () => _export(context, ref, LogFormat.text) : null,
         ),
         const PopupMenuDivider(),
         item(
           'log.copy.text',
           Icons.copy,
           l.logCopyText,
-          null,
-          () => _copy(context, () => app.logText(id: id)),
+          text ? null : l.logExportNoText,
+          text ? () => _copy(context, () => app.logText(id: id)) : null,
         ),
         item(
           'log.copy.command',
@@ -1025,7 +1052,7 @@ class _Timeline extends StatelessWidget {
             const SizedBox(width: OwSpace.s6),
             Text(
               [
-                l.logsCommands(v.commands.length),
+                if (!v.fullScreen) l.logsCommands(v.commands.length),
                 if (paused >= 1)
                   l.logPausedTotal(
                     durationText(l, Duration(seconds: paused.round())),

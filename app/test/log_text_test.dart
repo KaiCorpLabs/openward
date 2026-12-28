@@ -1,0 +1,132 @@
+// RG-105: a session that went by in full screen, as in tmux, left no text:
+// its row, its preview and its viewer say so.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/l10n/app_localizations_es.dart';
+import 'package:openward/logs/log_viewer.dart';
+import 'package:openward/src/rust/api/logs.dart';
+import 'package:openward/src/rust/frb_generated.dart';
+import 'package:openward/tabs/tabs.dart';
+
+import 'lock_fakes.dart';
+
+/// Its searches find nothing.
+class _NothingFound extends LockCore {
+  @override
+  Stream<LogFound> searchLogs({required String query}) => const Stream.empty();
+}
+
+void main() {
+  setUpAll(() => RustLib.initMock(api: LockApi()));
+  final l = AppLocalizationsEs();
+
+  void window(WidgetTester tester) {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  Finder inRow(String id, String text) => find.descendant(
+    of: find.byKey(ValueKey('logs.row.$id')),
+    matching: find.textContaining(text),
+  );
+
+  testWidgets('its row says that there is no text, not «0 commands»', (
+    tester,
+  ) async {
+    window(tester);
+    final core = LockCore()
+      ..logList = [
+        logEntry('tmux', commands: 0, fullScreen: true),
+        logEntry('cut', commands: 0, fullScreen: true, end: LogEnd.lost),
+        logEntry('shell', commands: 0, fullScreen: false),
+        // From before it was noted.
+        logEntry('old', commands: 0),
+      ];
+    final container = await pumpApp(tester, core);
+    container.read(tabsProvider.notifier).openPage(PageKind.logs);
+    await tester.pumpAndSettle();
+    expect(inRow('tmux', l.logsNoText), findsOneWidget);
+    expect(inRow('tmux', l.logsCommands(0)), findsNothing);
+    expect(inRow('cut', l.logsCut), findsOneWidget);
+    expect(inRow('cut', l.logsNoText), findsOneWidget);
+    for (final id in ['shell', 'old']) {
+      expect(inRow(id, l.logsNoText), findsNothing);
+      expect(inRow(id, l.logsCommands(0)), findsOneWidget);
+    }
+  });
+
+  testWidgets('its preview says it, also of one from before it was noted', (
+    tester,
+  ) async {
+    window(tester);
+    final core = LockCore()
+      ..full = true
+      ..logList = [logEntry('old', commands: 0)];
+    final container = await pumpApp(tester, core);
+    container.read(tabsProvider.notifier).openPage(PageKind.logs);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('logs.row.old')));
+    await tester.pumpAndSettle();
+    expect(find.text(l.logNoText), findsOneWidget);
+  });
+
+  testWidgets('a search that finds nothing says where it does not look', (
+    tester,
+  ) async {
+    window(tester);
+    final core = _NothingFound()..logList = [logEntry('a')];
+    final container = await pumpApp(tester, core);
+    container.read(tabsProvider.notifier).openPage(PageKind.logs);
+    await tester.pumpAndSettle();
+    expect(find.text(l.logsSearchNote), findsNothing);
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('logs.search')),
+        matching: find.byType(EditableText),
+        matchRoot: true,
+      ),
+      'nginx',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text(l.logsSearchNone), findsOneWidget);
+    expect(find.text(l.logsSearchNote), findsOneWidget);
+  });
+
+  for (final full in [true, false]) {
+    testWidgets('the viewer of one ${full ? 'in full screen' : 'with text'}', (
+      tester,
+    ) async {
+      window(tester);
+      final core = LockCore()
+        ..full = full
+        ..logList = [logEntry('a', commands: 0, fullScreen: full)];
+      final container = await pumpApp(tester, core);
+      await container
+          .read(logViewerProvider.notifier)
+          .open(core.logList.single);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text(l.logNoText), full ? findsOneWidget : findsNothing);
+      expect(
+        find.text(l.logsCommands(0)),
+        full ? findsNothing : findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('log.export')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      bool enabled(String key) => tester
+          .widget<PopupMenuItem<VoidCallback>>(find.byKey(ValueKey(key)))
+          .enabled;
+      expect(enabled('log.export.cast'), isTrue);
+      expect(enabled('log.export.text'), !full);
+      expect(enabled('log.copy.text'), !full);
+      expect(
+        find.text(l.logExportNoText),
+        full ? findsNWidgets(2) : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

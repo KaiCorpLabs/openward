@@ -88,7 +88,10 @@ class StatusBar extends ConsumerWidget {
           // Over Mosh: the session roams, and SSH only started it.
           if (k.mosh) ...[
             const SizedBox(width: 8),
-            const Pill('Mosh', key: ValueKey('status.mosh')),
+            Tooltip(
+              message: l.moshTip,
+              child: const Pill('Mosh', key: ValueKey('status.mosh')),
+            ),
           ],
           // Telnet: what is typed goes as it is.
           if (k.protocol == ProtocolKind.telnet) ...[

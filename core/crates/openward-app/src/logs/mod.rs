@@ -119,6 +119,14 @@ pub struct Entry {
     pub saved: Option<Saved>,
 }
 
+impl Entry {
+    /// It was in tmux and nothing else. One that began in a plain shell,
+    /// because the server had no tmux yet, has commands of its own.
+    fn all_in_tmux(&self) -> bool {
+        self.tmux && self.commands == 0
+    }
+}
+
 /// What a session that begins is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Begin {
@@ -1000,7 +1008,7 @@ impl Logs {
             }
             true
         })?;
-        let look = entry.full_screen.is_none().then_some(entry.tmux);
+        let look = entry.full_screen.is_none().then(|| entry.all_in_tmux());
         let (markers, looked) = self.skim(id, look)?;
         Ok(Preview {
             lines: last.into(),
@@ -1099,7 +1107,7 @@ impl Logs {
         let rec = self.read(id)?;
         let full_screen = entry
             .full_screen
-            .unwrap_or_else(|| full_screen(&rec, entry.tmux));
+            .unwrap_or_else(|| full_screen(&rec, entry.all_in_tmux()));
         Ok(Player::new(rec, full_screen, scrollback))
     }
 
@@ -1289,7 +1297,7 @@ impl Session {
                 return;
             }
             if let Some(r) = &self.recorder {
-                entry.full_screen = r.finish().map(|seen| seen.full_screen(entry.tmux));
+                entry.full_screen = r.finish().map(|seen| seen.full_screen(entry.all_in_tmux()));
             }
             entry.end = end;
             entry.ended_ms = Some(now_ms().max(entry.started_ms));

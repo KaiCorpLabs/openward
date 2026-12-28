@@ -44,6 +44,11 @@ class FakePlayer extends Fake implements LogPlayer {
   double at = 0;
   bool disposed = false;
 
+  /// All of it in full screen, as in tmux.
+  bool full = false;
+
+  @override
+  bool fullScreen() => full;
   @override
   List<LogMarker> markers() => const [];
   @override
@@ -66,7 +71,13 @@ class FakePlayer extends Fake implements LogPlayer {
   bool get isDisposed => disposed;
 }
 
-LogEntry logEntry(String id, {String label = 'web-1'}) => LogEntry(
+LogEntry logEntry(
+  String id, {
+  String label = 'web-1',
+  int commands = 1,
+  LogEnd end = LogEnd.closed,
+  bool? fullScreen,
+}) => LogEntry(
   id: id,
   place: LogPlace.host,
   hostId: 'web',
@@ -74,11 +85,12 @@ LogEntry logEntry(String id, {String label = 'web-1'}) => LogEntry(
   address: '$label.example.com',
   startedMs: DateTime.now().millisecondsSinceEpoch - 60000,
   endedMs: DateTime.now().millisecondsSinceEpoch,
-  end: LogEnd.closed,
+  end: end,
   tmux: false,
   recorded: true,
   bytes: BigInt.from(2048),
-  commands: 1,
+  commands: commands,
+  fullScreen: fullScreen,
   saved: false,
   note: '',
 );
@@ -123,6 +135,9 @@ class LockCore extends FakeOpenWard {
   List<LogEntry> logList = [];
   List<SshKey> keyList = [];
   final players = <FakePlayer>[];
+
+  /// Its recordings are all in full screen, as in tmux.
+  bool full = false;
 
   /// What reading another program's file comes to.
   Completer<ProgramRead>? reading;
@@ -184,7 +199,7 @@ class LockCore extends FakeOpenWard {
     required int lines,
   }) async {
     _gate();
-    return const LogPreview(lines: [], markers: []);
+    return LogPreview(lines: const [], markers: const [], fullScreen: full);
   }
 
   @override
@@ -202,7 +217,7 @@ class LockCore extends FakeOpenWard {
     required int scrollback,
   }) async {
     _gate();
-    final p = FakePlayer();
+    final p = FakePlayer()..full = full;
     players.add(p);
     return p;
   }
