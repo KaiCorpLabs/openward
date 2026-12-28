@@ -8,15 +8,17 @@
 //!    then the identity files not offered through the agent. Each goes first
 //!    with its certificates, if it has any in force: those the agent holds,
 //!    `CertificateFile` and `<key>-cert.pub`. Only the certificates of the
-//!    agent's other keys wait: until a file has something to ask for, or the
-//!    end. A server takes few tries (`MaxAuthTries`), and those are for what
-//!    the host names;
+//!    agent's other keys wait: until a file whose passphrase or PIN has to be
+//!    asked for, or the end. A server gives few tries (`MaxAuthTries`, 6 by
+//!    default): those certificates only take the ones that the host's keys
+//!    and the password leave;
 //! 3. keyboard-interactive, with the questions shown to the user;
 //! 4. password.
 //!
 //! A method the server accepts only in part ("partial success") moves on to
 //! the next one, which is how publickey + 2FA works.
 
+use std::collections::VecDeque;
 use std::future::pending;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -1048,24 +1050,43 @@ struct Tried {
     denied: Vec<PublicKey>,
 }
 
+/// How many times a server lets one fail, unless told otherwise
+/// (`MaxAuthTries`): it hangs up on the last.
+const TRIES: u32 = 6;
+
 impl Tried {
     fn has(&self, key: &KeyData) -> bool {
         self.keys.iter().any(|k| k.key_data() == key)
     }
 
+    /// The server has answered to this one.
+    fn record(&mut self, offer: AgentIdentity) {
+        match offer {
+            AgentIdentity::PublicKey { key, .. } => self.keys.push(key),
+            AgentIdentity::Certificate { certificate, .. } => self.certificates.push(certificate),
+        }
+    }
+
     /// Offers these in turn: what the server said to one that it did not
-    /// reject, if there is one.
+    /// reject, if there is one. With something to `keep` tries for, those
+    /// that would use them up stay in `offers`.
     async fn offer(
         &mut self,
         s: &mut Session,
         hop: &Hop,
         ctx: &Ctx,
-        offers: Vec<Offer>,
+        offers: &mut VecDeque<Offer>,
+        keep: u32,
         last: &mut Outcome,
     ) -> Result<Option<Outcome>, Failure> {
-        for (offer, signer) in offers {
+        while keep == 0 || s.attempts() + 1 + keep <= TRIES {
+            let Some((offer, signer)) = offers.pop_front() else {
+                break;
+            };
             let key = offer.public_key().into_owned();
-            if self.denied.iter().any(|d| d.key_data() == key.key_data()) {
+            let known = matches!(&offer, AgentIdentity::Certificate { certificate, .. }
+                if self.certificates.contains(certificate));
+            if known || self.denied.iter().any(|d| d.key_data() == key.key_data()) {
                 continue;
             }
             let Some(agent) = self.agent.as_mut().filter(|_| !s.is_closed()) else {
@@ -1090,12 +1111,7 @@ impl Tried {
                     None => return Err(network(hop)(e)),
                 },
             };
-            match offer {
-                AgentIdentity::PublicKey { key, .. } => self.keys.push(key),
-                AgentIdentity::Certificate { certificate, .. } => {
-                    self.certificates.push(certificate);
-                }
-            }
+            self.record(offer);
             if !rejected(&outcome) {
                 return Ok(Some(outcome));
             }
@@ -1192,16 +1208,17 @@ async fn public_keys(
             others.push(held);
         }
     }
-    let (first, mut later) = agent_offers(named, others, why);
+    let (first, later) = agent_offers(named, others, why);
+    let (mut first, mut later) = (VecDeque::from(first), VecDeque::from(later));
     let mut tried = Tried {
         agent,
         ..Tried::default()
     };
-    if let Some(outcome) = tried.offer(s, hop, ctx, first, &mut last).await? {
+    if let Some(outcome) = tried.offer(s, hop, ctx, &mut first, 0, &mut last).await? {
         return Ok(outcome);
     }
 
-    for (path, public) in files {
+    for (i, &(path, ref public)) in files.iter().enumerate() {
         if s.is_closed() {
             break;
         }
@@ -1269,16 +1286,35 @@ async fn public_keys(
         if crate::vault_keys::reference(path).is_none() && !has_private(path) {
             continue;
         }
-        if !later.is_empty() && asks_first(path, hop, ctx) {
-            let offers = std::mem::take(&mut later);
-            if let Some(outcome) = tried.offer(s, hop, ctx, offers, &mut last).await? {
+        let read = load_alone(path, hop, ctx);
+        let asks = match &read {
+            Ok(key) => openward_fido::needs_pin(key),
+            Err(e) => matches!(e, NotLoaded::Encrypted),
+        };
+        if asks && !later.is_empty() {
+            // A try for each file that is left, with its certificates, and
+            // for the password.
+            let keys: usize = files[i..]
+                .iter()
+                .map(|&(path, ref public)| match public {
+                    Some(key) if tried.has(key.key_data()) => 0,
+                    Some(key) => 1 + in_files(key.key_data(), Some(path)).len(),
+                    None if has_private(path) => 2,
+                    None => 0,
+                })
+                .sum();
+            let keep = u32::try_from(keys).unwrap_or(TRIES) + password_may_do(&last);
+            if let Some(outcome) = tried
+                .offer(s, hop, ctx, &mut later, keep, &mut last)
+                .await?
+            {
                 return Ok(outcome);
             }
             if s.is_closed() {
                 break;
             }
         }
-        let key = match load_key(s, path, hop, ctx).await? {
+        let key = match load_key(s, path, hop, ctx, read).await? {
             Loaded::Key(key) => *key,
             Loaded::Skipped => continue,
             Loaded::Unread(unsupported, message) => {
@@ -1320,9 +1356,12 @@ async fn public_keys(
                 if s.is_closed() {
                     break;
                 }
-                match security_key(s, hop, ctx, path, &key, offer, &mut pin, at).await? {
+                match security_key(s, hop, ctx, path, &key, offer.clone(), &mut pin, at).await? {
                     Ok(outcome) if !rejected(&outcome) => return Ok(outcome),
-                    Ok(outcome) => last = outcome,
+                    Ok(outcome) => {
+                        tried.record(offer);
+                        last = outcome;
+                    }
                     Err(problem) => {
                         why.security_key = Some(problem);
                         break;
@@ -1334,12 +1373,13 @@ async fn public_keys(
         let key = Arc::new(key);
         for cert in certificates {
             let outcome = s
-                .auth_cert(user, Arc::clone(&key), cert)
+                .auth_cert(user, Arc::clone(&key), cert.clone())
                 .await
                 .map_err(network(hop))?;
             if !rejected(&outcome) {
                 return Ok(outcome);
             }
+            tried.record(cert.into());
             last = outcome;
             if s.is_closed() {
                 return Ok(last);
@@ -1355,20 +1395,20 @@ async fn public_keys(
         }
         last = outcome;
     }
-    let outcome = tried.offer(s, hop, ctx, later, &mut last).await?;
+    let keep = password_may_do(&last);
+    let outcome = tried
+        .offer(s, hop, ctx, &mut later, keep, &mut last)
+        .await?;
     Ok(outcome.unwrap_or(last))
 }
 
-/// Whether the person is asked for something before the key at `path` is
-/// offered: its passphrase, or its PIN.
-fn asks_first(path: &Path, hop: &Hop, ctx: &Ctx) -> bool {
-    match load_material(path, hop, ctx, None) {
-        Ok(key) => openward_fido::needs_pin(&key),
-        Err(NotLoaded::Encrypted) => phrase_binding(path, ctx)
-            .and_then(|binding| ctx.saved(openward_vault::SecretKind::Passphrase, &binding))
-            .is_none(),
-        Err(_) => false,
-    }
+/// The try that a password would take, if the server has a use for one.
+fn password_may_do(last: &Outcome) -> u32 {
+    let Outcome::Continue { methods, .. } = last else {
+        return 0;
+    };
+    let asked = [MethodKind::KeyboardInteractive, MethodKind::Password];
+    u32::from(asked.iter().any(|m| methods.contains(m)))
 }
 
 /// `<key>.pub`, to match identity files with agent keys without
@@ -1531,10 +1571,30 @@ enum Loaded {
     Unread(Option<String>, String),
 }
 
-/// Loads a key, asking for its passphrase up to three times.
-async fn load_key(s: &mut Session, path: &Path, hop: &Hop, ctx: &Ctx) -> Result<Loaded, Failure> {
+/// Loads a key that nobody has to be asked about: without a passphrase, or
+/// with one that is saved. If not, it is [`NotLoaded::Encrypted`].
+fn load_alone(path: &Path, hop: &Hop, ctx: &Ctx) -> Result<PrivateKey, NotLoaded> {
+    let read = load_material(path, hop, ctx, None);
+    if !matches!(read, Err(NotLoaded::Encrypted)) {
+        return read;
+    }
+    phrase_binding(path, ctx)
+        .and_then(|binding| ctx.saved(openward_vault::SecretKind::Passphrase, &binding))
+        .and_then(|secret| load_material(path, hop, ctx, Some(&secret)).ok())
+        .ok_or(NotLoaded::Encrypted)
+}
+
+/// The key at `path`, which was `read` with [`load_alone`]; if it could not
+/// be so, asking for its passphrase up to three times.
+async fn load_key(
+    s: &mut Session,
+    path: &Path,
+    hop: &Hop,
+    ctx: &Ctx,
+    read: Result<PrivateKey, NotLoaded>,
+) -> Result<Loaded, Failure> {
     let consent_epoch = ctx.security.gate().ticket().ok();
-    match load_material(path, hop, ctx, None) {
+    match read {
         Ok(key) => return Ok(Loaded::Key(Box::new(key))),
         Err(NotLoaded::Encrypted) => {}
         Err(NotLoaded::Stop(failure)) => return Err(failure),
@@ -1542,12 +1602,6 @@ async fn load_key(s: &mut Session, path: &Path, hop: &Hop, ctx: &Ctx) -> Result<
         Err(NotLoaded::WrongPassphrase | NotLoaded::Skip) => return Ok(Loaded::Skipped),
     }
     let binding = phrase_binding(path, ctx);
-    if let Some(binding) = &binding
-        && let Some(secret) = ctx.saved(openward_vault::SecretKind::Passphrase, binding)
-        && let Ok(key) = load_material(path, hop, ctx, Some(&secret))
-    {
-        return Ok(Loaded::Key(Box::new(key)));
-    }
     for attempt in 0..3 {
         let prompt = Prompt::Passphrase {
             key: path.display().to_string(),

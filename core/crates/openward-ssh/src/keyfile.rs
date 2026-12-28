@@ -52,9 +52,12 @@ const MIN_ECDSA_SCALAR_SIZE: usize = 24;
 pub fn from_openssh(text: impl AsRef<[u8]>) -> ssh_key::Result<PrivateKey> {
     let text = text.as_ref();
     let key = match PrivateKey::from_openssh(text) {
-        Err(e) if too_short(&e) => padded_pem(text, None).ok_or(e),
+        Err(e) if too_short(&e) => padded_pem(text).ok_or(e),
         other => other,
     }?;
+    if too_many_rounds(&key) {
+        return Err(encoding::Error::Overflow.into());
+    }
     validate_scalar(key)
 }
 
@@ -62,6 +65,9 @@ pub fn from_openssh(text: impl AsRef<[u8]>) -> ssh_key::Result<PrivateKey> {
 /// scalar.
 pub fn decrypt(key: &PrivateKey, passphrase: impl AsRef<[u8]>) -> ssh_key::Result<PrivateKey> {
     let passphrase = passphrase.as_ref();
+    if too_many_rounds(key) {
+        return Err(encoding::Error::Overflow.into());
+    }
     let key = match key.decrypt(passphrase) {
         Err(e) if too_short(&e) => key
             .to_bytes()
@@ -137,32 +143,41 @@ fn refused(e: russh::keys::Error) -> KeyError {
     }
 }
 
-/// OpenSSH's own format, padding a short scalar.
-fn openssh(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
-    let read = match russh::keys::decode_secret_key(text, passphrase) {
-        Err(russh::keys::Error::SshKey(e)) if too_short(&e) => {
-            padded_pem(text.as_bytes(), passphrase.map(str::as_bytes))
-                .ok_or(russh::keys::Error::SshKey(e))
-        }
+/// OpenSSH's own format, its armor removed, padding a short scalar.
+fn openssh(bytes: &[u8], passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
+    let refused = |e| refused(russh::keys::Error::SshKey(e));
+    let key = match PrivateKey::from_bytes(bytes) {
+        Err(e) if too_short(&e) => padded(bytes, None).ok_or(e),
         read => read,
-    };
-    read.map_err(|e| match e {
+    }
+    .map_err(refused)?;
+    if !key.is_encrypted() {
+        return Ok(key);
+    }
+    if too_many_rounds(&key) {
+        return Err(too_costly());
+    }
+    decrypt(&key, passphrase.ok_or(KeyError::Encrypted)?).map_err(|e| match e {
         // The two numbers a decrypted key starts with are not the same.
-        russh::keys::Error::SshKey(ssh_key::Error::Crypto) if passphrase.is_some() => {
-            KeyError::WrongPassphrase
-        }
+        ssh_key::Error::Crypto => KeyError::WrongPassphrase,
         e => refused(e),
     })
 }
 
 /// What it may take at most to open a protected key: the memory of its
-/// derivation, in bytes; PBKDF2's rounds; and Argon2's memory, in bytes,
-/// times its passes. The file says how much it takes, before anyone knows if
-/// it is a key, and one made for it would hang the app or use up its memory.
-/// Those that programs make are far below.
+/// derivation, in bytes; PBKDF2's rounds; Argon2's memory, in bytes, times
+/// its passes; and the rounds of OpenSSH's bcrypt, each of them slow. The
+/// file says how much it takes, before anyone knows if it is a key, and one
+/// made for it would hang the app or use up its memory. Those that programs
+/// make are far below.
 const MAX_MEMORY: u64 = 1 << 30;
 const MAX_ROUNDS: u32 = 10_000_000;
 const MAX_WORK: u64 = 1 << 34;
+const MAX_BCRYPT_ROUNDS: u32 = 10_000;
+
+fn too_many_rounds(key: &PrivateKey) -> bool {
+    matches!(key.kdf(), Kdf::Bcrypt { rounds, .. } if *rounds > MAX_BCRYPT_ROUNDS)
+}
 
 fn too_costly() -> KeyError {
     unreadable("opening it would take too much memory or time")
@@ -191,9 +206,9 @@ const PUTTY: &str = "PuTTY-User-Key-File-";
 /// encrypted and with what.
 fn putty(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
     let cipher = text.lines().find_map(|l| l.strip_prefix("Encryption: "));
-    let passphrase = match cipher.map(str::trim) {
-        None | Some("none") => None,
-        Some("aes256-cbc") => Some(passphrase.ok_or(KeyError::Encrypted)?),
+    let sealed = match cipher.map(str::trim) {
+        None | Some("none") => false,
+        Some("aes256-cbc") => true,
         Some(other) => return Err(KeyError::Unsupported(other.to_owned())),
     };
     // All of them, if one is there twice: `ssh-key` takes the last.
@@ -208,6 +223,11 @@ fn putty(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
     if memory > MAX_MEMORY || memory.saturating_mul(most("Argon2-Passes")) > MAX_WORK {
         return Err(too_costly());
     }
+    let passphrase = if sealed {
+        Some(passphrase.ok_or(KeyError::Encrypted)?)
+    } else {
+        None
+    };
     PrivateKey::from_ppk(text, passphrase.map(str::to_owned)).map_err(|e| {
         // The only thing the passphrase decides is whether its MAC is right.
         // `ssh-key` does not give the name of that error.
@@ -224,7 +244,9 @@ fn putty(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
 fn pem(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
     let block = Pem::find(text).ok_or_else(|| unreadable("not a private key"))?;
     let (label, der) = match (block.label, block.header("DEK-Info")) {
-        ("OPENSSH PRIVATE KEY", _) => return openssh(text, passphrase),
+        // The block that was found, and not the text again: `russh` could
+        // take it for another format, and derive a key without these limits.
+        ("OPENSSH PRIVATE KEY", _) => return openssh(&block.der()?, passphrase),
         ("DSA PRIVATE KEY", _) => return Err(KeyError::Unsupported("DSA".into())),
         ("ENCRYPTED PRIVATE KEY", _) => ("PRIVATE KEY", sealed_pkcs8(&block.der()?, passphrase)?),
         (label, Some(info)) => (label, old_pem(info, &block.der()?, passphrase)?),
@@ -474,8 +496,8 @@ impl Decode for Armored {
     }
 }
 
-fn padded_pem(text: &[u8], passphrase: Option<&[u8]>) -> Option<PrivateKey> {
-    padded(&Armored::decode_pem(text).ok()?.0, passphrase)
+fn padded_pem(text: &[u8]) -> Option<PrivateKey> {
+    padded(&Armored::decode_pem(text).ok()?.0, None)
 }
 
 /// The key in `bytes` (OpenSSH's format, armor removed), decrypted with
@@ -965,6 +987,45 @@ mod tests {
                 );
             }
         }
+        // OpenSSH's format, whose rounds come after `bcrypt` and its salt.
+        let text = fixture("ecdsa-p256-short-aes256-ctr");
+        let mut bytes = Pem::find(&text).unwrap().der().unwrap();
+        let at = bytes.windows(6).position(|w| w == b"bcrypt").unwrap() + 6;
+        // The options' size, the salt's, the salt and the rounds.
+        let at = at + 4 + 4 + 16;
+        assert_eq!(bytes[at - 20..at - 16], 16u32.to_be_bytes());
+        bytes[at..at + 4].copy_from_slice(&u32::MAX.to_be_bytes());
+        let body = BASE64.encode(&bytes);
+        let lines: Vec<&str> = (0..body.len())
+            .step_by(70)
+            .map(|at| &body[at..body.len().min(at + 70)])
+            .collect();
+        let bcrypt = format!(
+            "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
+            lines.join("\n")
+        );
+        for phrase in [None, Some(PASSPHRASE)] {
+            assert_eq!(decode_secret_key(&bcrypt, phrase), Err(too_costly()));
+        }
+        // Nor is it kept in the vault, where its passphrase would be asked
+        // for.
+        assert!(matches!(
+            from_openssh(&bcrypt),
+            Err(ssh_key::Error::Encoding(encoding::Error::Overflow))
+        ));
+
+        // One format inside another: the first one's rules are for both.
+        let inside = sealed_with(scrypt(1 << 47, 8, 1));
+        let inside = inside.lines().take(2).collect::<Vec<_>>().join("\n");
+        let nested = format!(
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n{inside}\n\
+             -----END OPENSSH PRIVATE KEY-----"
+        );
+        assert!(matches!(
+            decode_secret_key(&nested, Some(PASSPHRASE)),
+            Err(KeyError::Unreadable(_))
+        ));
+
         // What OpenSSL does unless told otherwise is not much.
         for kdf in [scrypt(1 << 14, 8, 1), pbkdf2(2048)] {
             assert_eq!(

@@ -4287,29 +4287,49 @@ fn with_other_certificates(dir: &Path, count: usize) -> (OpenSshAgent, Vec<PathB
 }
 
 /// A certificate that is in the agent and next to its key is one, and goes
-/// once: with two keys that the server refuses there is a try left for the
-/// password, of the six it takes (`MaxAuthTries`).
+/// once, also when nothing says whose key the file is: with two keys that
+/// the server refuses there are two tries left for the password, of the six
+/// it gives (`MaxAuthTries`).
 #[cfg(unix)]
 #[test]
 fn a_certificate_in_the_agent_and_in_a_file_goes_once() {
     let f = Fixture::new(servers!());
     let dir = tempfile::tempdir().unwrap();
     let (agent, keys) = with_other_certificates(dir.path(), 2);
-    let host = only_with(&f, "once", &[&keys[0], &keys[1]], &[]);
+    let paths = keys.iter().map(|k| k.display().to_string()).collect();
+    let host = f.host(
+        "once",
+        "127.0.0.1",
+        BASTION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(paths),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
     use_agent(&f, host, &agent.socket);
-    let password = f.password("demo");
-    let (_term, rx) = f.connect(host, move |p| match p {
-        Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => text(&password),
-        _ => Answer::Cancel,
-    });
-    let (result, prompts) = outcome(&rx);
-    assert!(result.is_ok(), "{result:?}");
-    assert_eq!(prompts.len(), 1, "{prompts:?}");
+    for with_public in [true, false] {
+        if !with_public {
+            for key in &keys {
+                std::fs::remove_file(with_suffix(key, ".pub")).unwrap();
+            }
+        }
+        let password = f.password("demo");
+        let (_term, rx) = f.connect(host, move |p| match p {
+            Prompt::KeyboardInteractive { retry: false, .. } => text("wrong"),
+            Prompt::KeyboardInteractive { .. } => text(&password),
+            _ => Answer::Cancel,
+        });
+        let (result, prompts) = outcome(&rx);
+        assert!(result.is_ok(), "{with_public}: {result:?}");
+        assert_eq!(prompts.len(), 2, "{with_public}: {prompts:?}");
+    }
 }
 
-/// The certificates of the agent's keys that the host does not name wait for
-/// the key that it does, which would have no try left; but not for one that
-/// has to ask for its passphrase.
+/// The certificates of the agent's keys that the host does not name leave a
+/// try for the key that it does, encrypted or not, and for the password. They
+/// do not wait for a passphrase to be asked for if there are tries for all.
 #[cfg(unix)]
 #[test]
 fn the_agent_s_other_certificates_leave_a_try_for_the_host_s_key() {
@@ -4322,12 +4342,36 @@ fn the_agent_s_other_certificates_leave_a_try_for_the_host_s_key() {
         host_key_policy: Some(HostKeyPolicy::AcceptNew),
         ..Settings::default()
     };
-    let host = f.host("named", "127.0.0.1", BASTION, settings(f.key("id_ed25519")));
-    use_agent(&f, host, &agent.socket);
-    let (_term, rx) = f.connect(host, |_| Answer::Cancel);
-    let (result, prompts) = outcome(&rx);
-    assert!(result.is_ok(), "{result:?}");
-    assert!(prompts.is_empty(), "{prompts:?}");
+    let lock = |key: &Path| {
+        let done = std::process::Command::new("ssh-keygen")
+            .args(["-q", "-p", "-P", "", "-N", "s2-passphrase", "-f"])
+            .arg(key)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(done.success());
+        Some(vec![key.display().to_string()])
+    };
+    let locked = dir.path().join("locked");
+    std::fs::copy(f.fx.join("id_ed25519"), &locked).unwrap();
+    let password = f.password("demo");
+    for (label, identity_files, asked) in [
+        ("open", f.key("id_ed25519"), 0),
+        ("locked", lock(&locked), 1),
+        ("password", Some(vec![]), 1),
+    ] {
+        let host = f.host(label, "127.0.0.1", BASTION, settings(identity_files));
+        use_agent(&f, host, &agent.socket);
+        let password = password.clone();
+        let (_term, rx) = f.connect(host, move |p| match p {
+            Prompt::Passphrase { .. } => text("s2-passphrase"),
+            Prompt::KeyboardInteractive { .. } if label == "password" => text(&password),
+            _ => Answer::Cancel,
+        });
+        let (result, prompts) = outcome(&rx);
+        assert!(result.is_ok(), "{label}: {result:?}");
+        assert_eq!(prompts.len(), asked, "{label}: {prompts:?}");
+    }
 
     let home = dir.path().join("trusted");
     std::fs::create_dir(&home).unwrap();
@@ -4335,16 +4379,8 @@ fn the_agent_s_other_certificates_leave_a_try_for_the_host_s_key() {
     certify(&f, &key, "s2-agent", "-5m:+1d");
     let agent = OpenSshAgent::start(&home);
     agent.add(&[], &key);
-    let locked = new_key(&home, "locked", &["ed25519"]);
-    let done = std::process::Command::new("ssh-keygen")
-        .args(["-q", "-p", "-P", "", "-N", "s2-passphrase", "-f"])
-        .arg(&locked)
-        .stdout(std::process::Stdio::null())
-        .status()
-        .unwrap();
-    assert!(done.success());
-    let locked = Some(vec![locked.display().to_string()]);
-    let host = f.host("locked", "127.0.0.1", BASTION, settings(locked));
+    let locked = lock(&new_key(&home, "locked", &["ed25519"]));
+    let host = f.host("not-asked", "127.0.0.1", BASTION, settings(locked));
     use_agent(&f, host, &agent.socket);
     let (_term, rx) = f.connect(host, |_| Answer::Cancel);
     let (result, prompts) = outcome(&rx);

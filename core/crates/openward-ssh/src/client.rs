@@ -1495,6 +1495,11 @@ impl Session {
         self.is_closed() && !self.shared.lock().unwrap().dismissed
     }
 
+    /// How many times something was tried, `none` aside.
+    pub fn attempts(&self) -> u32 {
+        self.attempts
+    }
+
     /// It hung up for another reason than what was tried.
     pub fn forget_attempts(&mut self) {
         self.attempts = 0;
