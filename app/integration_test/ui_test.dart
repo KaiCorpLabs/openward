@@ -5040,10 +5040,20 @@ Host db
       'the viewer',
     );
     final v = container.read(logViewerProvider)!;
-    final seen = v.terminal.session.screenText();
-    expect(seen, contains('before-42'));
-    expect(seen, contains('after-4'));
-    expect(seen, isNot(contains('hidden-9')));
+    final played = v.terminal.session;
+    final last = played.screenText();
+    expect(last, contains('after-4'));
+    // What there was before the pause went up, and it goes on from a blank
+    // screen.
+    expect(last, isNot(contains('before-42')));
+    played.scrollHistory(lines: 1000);
+    final first = played.screenText();
+    expect(first, contains('before-42'));
+    played.scrollHistory(lines: -1000);
+    for (final text in [last, first, written]) {
+      expect(text, isNot(contains('hidden')));
+    }
+    expect(written, contains('before-42'));
     expect(v.pauses, isNotEmpty);
     // Not cut short: going on, its entry with what it has so far.
     expect(find.textContaining('Sigue grabando'), findsOneWidget);
