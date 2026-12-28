@@ -45,6 +45,8 @@ class PhoneSession extends FakeSession {
 
   @override
   LogStateView? logState() => log;
+  @override
+  bool pauseLog({required bool paused}) => true;
 
   @override
   bool key({

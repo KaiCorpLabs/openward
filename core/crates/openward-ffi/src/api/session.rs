@@ -45,6 +45,9 @@ pub enum SessionEventKind {
     Persistent,
     /// Mosh was asked for and the session goes over SSH (`mosh_fallback`).
     MoshFallback,
+    /// The session's log stopped, left something out or was deleted: ask
+    /// for its state again.
+    Log,
     /// A local program is running (`program`).
     Started,
     Closed,
@@ -811,6 +814,7 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
             };
             v.mosh_fallback = Some(MoshFallbackView { kind, said });
         }
+        Event::LogChanged => v.kind = SessionEventKind::Log,
         Event::Started { program } => {
             v.kind = SessionEventKind::Started;
             v.program = Some(program);
@@ -1416,11 +1420,16 @@ impl TerminalSession {
     #[frb(sync)]
     pub fn log_state(&self) -> Option<LogStateView> {
         self.with_access(|| {
-            self.term.log_state().map(|s| LogStateView {
-                id: s.id,
-                recording: s.recording,
-                paused: s.paused,
-                failed: s.failed,
+            self.term.log_state().map(|s| {
+                let (stopped, stop_reason) = super::logs::stop_view(s.stopped);
+                LogStateView {
+                    id: s.id,
+                    recording: s.recording,
+                    paused: s.paused,
+                    stopped,
+                    stop_reason,
+                    omitted: s.omitted,
+                }
             })
         })
         .unwrap_or_default()
@@ -1430,12 +1439,19 @@ impl TerminalSession {
 /// A terminal's session log, as its pane shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogStateView {
-    pub id: String,
-    /// What comes out is recorded, not only the entry.
+    /// Null when not even the entry could be made.
+    pub id: Option<String>,
+    /// There is a recording, not only the entry, even if it stopped.
     pub recording: bool,
     pub paused: bool,
-    /// Writing failed (in English, for «Detalles»): nothing more is kept.
-    pub failed: Option<String>,
+    /// Nothing of what comes out is recorded any more, or ever was, and
+    /// it was to be.
+    pub stopped: Option<super::logs::LogStop>,
+    /// What the system said of that, if it was an error (in English, for
+    /// «Detalles»).
+    pub stop_reason: Option<String>,
+    /// Some output came faster than it could be written, and is missing.
+    pub omitted: bool,
 }
 
 /// `0xRRGGBB`.

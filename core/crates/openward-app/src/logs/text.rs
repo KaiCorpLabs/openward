@@ -74,6 +74,11 @@ impl TextFilter {
         self.shell_text = false;
     }
 
+    /// In the alternate screen, as far as it has seen.
+    pub(crate) fn alt(&self) -> bool {
+        self.alt
+    }
+
     /// It has text of its own.
     pub(crate) fn has_text(&self) -> bool {
         self.has_text

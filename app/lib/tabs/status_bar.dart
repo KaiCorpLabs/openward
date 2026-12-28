@@ -214,7 +214,7 @@ class StatusBar extends ConsumerWidget {
                   narrow: phone,
                 ),
               // Split, each pane says it in its header.
-              if (!(panes?.isSplit ?? false) && s.logId != null)
+              if (!(panes?.isSplit ?? false) && s.hasLog)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: OwSpace.s3),
                   child: LogChip(

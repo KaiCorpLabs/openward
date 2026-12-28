@@ -285,6 +285,7 @@ void main() {
         id: 'log',
         recording: true,
         paused: false,
+        omitted: false,
       );
       core.lastEvents.add(sftpConnected);
       for (final ms in [20, 1234]) {

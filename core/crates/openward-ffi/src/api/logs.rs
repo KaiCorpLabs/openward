@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use flutter_rust_bridge::frb;
-use openward_app::logs::{self, End, Entry, Place, Player, cast};
+use openward_app::logs::{self, End, Entry, Place, Player, Stop, Stopped, cast};
 
 use super::app::OpenWard;
 use super::session::TerminalSession;
@@ -28,6 +28,30 @@ pub enum LogEnd {
     Lost,
     /// OpenWard closed without ending it.
     AppQuit,
+}
+
+/// What kept a recording from holding all of its session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogStop {
+    /// It could not begin: there is none.
+    NotStarted,
+    /// It could not be written any more (a full disk).
+    Failed,
+    /// It took all that a recording may.
+    Full,
+}
+
+/// Which, and what the system said (in English, for «Detalles»).
+pub(crate) fn stop_view(s: Option<Stopped>) -> (Option<LogStop>, Option<String>) {
+    let Some(Stopped { stop, why }) = s else {
+        return (None, None);
+    };
+    let stop = match stop {
+        Stop::NotStarted => LogStop::NotStarted,
+        Stop::Failed => LogStop::Failed,
+        Stop::Full => LogStop::Full,
+    };
+    (Some(stop), why)
 }
 
 /// How the host was marked when the session began.
@@ -66,6 +90,11 @@ pub struct LogEntry {
     /// can be watched, but it left no text and no commands. Null when it is
     /// not known without reading it: its preview and its player tell.
     pub full_screen: Option<bool>,
+    /// It was to be recorded, and what came out from some moment on is
+    /// not in the recording.
+    pub stopped: Option<LogStop>,
+    /// What the system said of that, if it was an error.
+    pub stop_reason: Option<String>,
     /// Kept until taken back, whatever the limits.
     pub saved: bool,
     pub note: String,
@@ -77,6 +106,7 @@ fn entry_view(e: Entry) -> LogEntry {
         Place::Address(_) => (LogPlace::Address, None),
         Place::Local => (LogPlace::Local, None),
     };
+    let (stopped, stop_reason) = stop_view(e.stopped);
     LogEntry {
         id: e.id,
         place,
@@ -102,6 +132,8 @@ fn entry_view(e: Entry) -> LogEntry {
         bytes: e.bytes,
         commands: e.commands,
         full_screen: e.full_screen,
+        stopped,
+        stop_reason,
         saved: e.saved.is_some(),
         note: e.saved.map(|s| s.note).unwrap_or_default(),
     }
@@ -164,6 +196,23 @@ pub struct LogsConfig {
     pub keep_days: u32,
     /// The most the logs take; 0 for no limit.
     pub max_bytes: u64,
+}
+
+impl From<LogsConfig> for logs::Config {
+    fn from(c: LogsConfig) -> Self {
+        Self {
+            record_local: c.record_local,
+            keep_days: c.keep_days,
+            max_bytes: c.max_bytes,
+        }
+    }
+}
+
+/// What some limits would delete.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LogsDoomed {
+    pub entries: u32,
+    pub bytes: u64,
 }
 
 /// A group or a host that turns the session log on or off itself.
@@ -304,11 +353,19 @@ impl OpenWard {
     pub fn set_logs_config(&self, config: LogsConfig) {
         let gate = self.app.security().gate();
         super::security::access(&gate, true, || {
-            self.app.logs().set_config(logs::Config {
-                record_local: config.record_local,
-                keep_days: config.keep_days,
-                max_bytes: config.max_bytes,
-            });
+            self.app.logs().set_config(config.into());
+        })
+        .unwrap_or_default()
+    }
+
+    /// What going by the limits of `config` would delete, to ask first:
+    /// nothing if the ones of now would delete it anyway.
+    #[frb(sync)]
+    pub fn logs_would_delete(&self, config: LogsConfig) -> LogsDoomed {
+        let gate = self.app.security().gate();
+        super::security::access(&gate, true, || {
+            let (entries, bytes) = self.app.logs().would_delete(config.into());
+            LogsDoomed { entries, bytes }
         })
         .unwrap_or_default()
     }
@@ -392,10 +449,11 @@ impl OpenWard {
         super::security::access(&gate, false, || Ok(self.app.logs().unsave(&id)?))?
     }
 
-    /// False for a session still going on.
+    /// That of a session still going on too: it goes on, and nothing more
+    /// of it is recorded. False if it was not there.
     pub fn delete_log(&self, id: String) -> Result<bool, VaultError> {
         let gate = self.app.security().gate();
-        super::security::access(&gate, false, || Ok(self.app.logs().delete(&id)?))?
+        super::security::access(&gate, false, || Ok(self.app.logs().stop_and_delete(&id)?))?
     }
 
     /// Every session but those going on, saved ones too; how many went.
@@ -510,6 +568,14 @@ impl LogPlayer {
     pub fn complete(&self) -> bool {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::access(&gate, true, || self.player.complete()).unwrap_or_default()
+    }
+
+    /// The moment to show it at first: its end, or what was on screen
+    /// before the goodbye of what took it whole (tmux, Mosh).
+    #[frb(sync)]
+    pub fn opens_at(&self) -> f64 {
+        let gate = std::sync::Arc::clone(&self.access);
+        super::security::access(&gate, true, || self.player.opens_at()).unwrap_or_default()
     }
 
     /// All of it went by in full screen: it left no text and no commands.

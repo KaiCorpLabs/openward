@@ -142,6 +142,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String announceLogStopped(String name, String what) {
+    return '$name: $what. What appears is no longer kept';
+  }
+
+  @override
   String announceFailed(String name, String why) {
     return '$name: could not connect. $why';
   }
@@ -2945,6 +2950,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get localUser => 'your local user';
 
   @override
+  String get logChipStopped => 'Log stopped';
+
+  @override
   String get logCommands => 'Commands';
 
   @override
@@ -2964,6 +2972,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'What was seen in this session and its entry are deleted. This cannot be undone.';
 
   @override
+  String get logDeleteEntry => 'Delete this entry…';
+
+  @override
+  String get logDeleteEntryBody =>
+      'When this session was and how long it lasted are deleted. This cannot be undone.';
+
+  @override
+  String get logDeleteEntryTitle => 'Delete this entry?';
+
+  @override
+  String get logDeleteOpenBody =>
+      'The session is still open: it is no longer recorded, and what was recorded so far and its entry are deleted. This cannot be undone.';
+
+  @override
+  String get logDeleteOpenEntryBody =>
+      'The session stays open, but it will not be in Logs. This cannot be undone.';
+
+  @override
   String get logDeleteTitle => 'Delete this log?';
 
   @override
@@ -2979,6 +3005,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logExportCastHelp => 'With timing and colors; plays in asciinema.';
 
   @override
+  String get logExportCastNamed => 'Export as asciicast (.cast)…';
+
+  @override
   String get logExportNoText => 'This session has no text.';
 
   @override
@@ -2988,13 +3017,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logExportTextHelp => 'What was seen, without colors or timing.';
 
   @override
-  String logExported(String path) {
-    return 'Saved to $path.';
-  }
+  String get logExportTextNamed => 'Export as text (.txt)…';
 
   @override
-  String logFailed(String reason) {
-    return 'The log stopped: $reason';
+  String logExported(String path) {
+    return 'Saved to $path.';
   }
 
   @override
@@ -3056,6 +3083,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logNoteTitle => 'Keep this log';
 
   @override
+  String get logOmitted =>
+      'Some of it is missing: it came out faster than it could be written.';
+
+  @override
   String get logOpenThis => 'Open this session\'s log';
 
   @override
@@ -3099,6 +3130,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logSaved => 'Saved';
 
   @override
+  String get logSaveWithNote => 'Keep it with a note…';
+
+  @override
   String get logSeeIt => 'See the log';
 
   @override
@@ -3111,8 +3145,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Still recording: the last few seconds are not here yet.';
 
   @override
+  String get logStopAndDelete => 'Stop and delete';
+
+  @override
   String get logStopEverywhere =>
       'Turned on for every host; changed in Settings';
+
+  @override
+  String get logStopFailed => 'The log stopped';
+
+  @override
+  String get logStopFailedText =>
+      'It could not be written any more. What came out later is missing.';
 
   @override
   String logStopFromGroup(String group) {
@@ -3120,9 +3164,22 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get logStopFull => 'The log is full';
+
+  @override
+  String get logStopFullText =>
+      'It reached the most one session may take. What came out later is missing.';
+
+  @override
   String logStopHost(String host) {
     return 'Stop logging $host…';
   }
+
+  @override
+  String get logStopNotStarted => 'The log could not start';
+
+  @override
+  String get logStopNotStartedText => 'There is no recording of this session.';
 
   @override
   String get logStopOwn => 'Turned on for this host; changed in its editor';
@@ -3262,6 +3319,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logsHost => 'host';
 
   @override
+  String get logsIncomplete => 'Incomplete';
+
+  @override
   String get logsKeep => 'Delete past logs';
 
   @override
@@ -3283,6 +3343,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsLastCommands => 'Last commands';
+
+  @override
+  String get logsLimitAction => 'Change and delete';
+
+  @override
+  String logsLimitBody(String size) {
+    return 'Changing the limit deletes what is past it: $size. What is saved stays. This cannot be undone.';
+  }
+
+  @override
+  String logsLimitTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Delete $count logs?',
+      one: 'Delete 1 log?',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get logsLive => 'Recording';
@@ -3325,6 +3404,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsNotRecorded => 'Not recorded';
+
+  @override
+  String get logsNotStarted => 'Could not record';
 
   @override
   String get logsNothing => 'No session with these filters.';

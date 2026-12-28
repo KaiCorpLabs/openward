@@ -44,7 +44,9 @@ No es un control de cumplimiento: la grabación hecha en el cliente se puede evi
 - **Escritura:** en un hilo propio, con un canal acotado, fuera del lock del terminal:
   - la salida se agrupa y se comprime (`flate2`, que ya está en el árbol);
   - el gzip se cierra por bloques cada pocos segundos, así que un cierre brusco pierde como mucho el último bloque;
-  - si el disco falla, el registro se detiene y el panel lo dice. Nunca frena el terminal.
+  - si el disco falla, o si el registro llega al máximo de una sesión, se detiene, y lo dicen el panel, la fila y el visor. Lo grabado hasta ahí se puede abrir. Nunca frena el terminal;
+  - si la salida llega más deprisa de lo que se escribe, falta esa parte y el panel lo dice.
+- **Tras una pausa, o tras una parte que falta,** la grabación recibe el estado del terminal: pantalla alterna, modos, márgenes, colores y cursor. Lo que cambió en pantalla durante la pausa queda en blanco: no se quiso guardar ([RG-106](auditoria-0.4-hallazgos.md#rg-106)). En una shell, lo de antes de la pausa sube al historial del visor y se sigue en una pantalla limpia. Un comando que se empezó a escribir en la pausa tampoco se marca, aunque se ejecute después. La pantalla solo se dibuja otra vez cuando faltó una parte y nada de lo que hay salió en una pausa ni antes de empezar el registro.
 - **Metadatos de cada sesión, aunque no se grabe:**
   - dónde fue (`host:<id>`, `address:` o `local`) y su nombre;
   - el entorno y el sistema de ese momento;
@@ -57,7 +59,9 @@ No es un control de cumplimiento: la grabación hecha en el cliente se puede evi
 - **Retención:**
   - al arrancar, al acabar cada sesión y al cambiar los límites, se borra por edad (30 días por defecto) y por espacio (2 GB por defecto), primero los más antiguos sin guardar;
   - los guardados no caducan;
-  - un registro en curso no se toca.
+  - un registro en curso no se toca;
+  - un límite nuevo que borra algo dice cuántos registros y cuánto ocupan, y pregunta.
+- **Borrar uno en curso** deja de grabarlo y borra lo que había. La sesión sigue.
 - **FFI (`api/logs.rs`):**
   - listar con filtros y buscar, con los resultados según llegan;
   - abrir un reproductor, guardar con nota, borrar y exportar (`.cast`, `.txt` o solo un comando);

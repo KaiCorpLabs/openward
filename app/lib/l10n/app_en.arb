@@ -35,6 +35,17 @@
   "alsoOnThisComputer": "Also on this computer",
   "announceClosed": "{name}: disconnected",
   "announceConnected": "{name}: connected",
+  "announceLogStopped": "{name}: {what}. What appears is no longer kept",
+  "@announceLogStopped": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "what": {
+        "type": "String"
+      }
+    }
+  },
   "announceFailed": "{name}: could not connect. {why}",
   "announcePrompt": "{name} asks something before going on",
   "announceReconnecting": "{name}: dropped, reconnecting",
@@ -869,32 +880,32 @@
   "localShell": "Local",
   "localTerminal": "Local terminal",
   "localUser": "your local user",
+  "logChipStopped": "Log stopped",
   "logCommands": "Commands",
   "logCopied": "Copied.",
   "logCopyCommand": "Copy the chosen command and its output",
   "logCopyText": "Copy as text",
   "logDelete": "Delete the log…",
   "logDeleteBody": "What was seen in this session and its entry are deleted. This cannot be undone.",
+  "logDeleteEntry": "Delete this entry…",
+  "logDeleteEntryBody": "When this session was and how long it lasted are deleted. This cannot be undone.",
+  "logDeleteEntryTitle": "Delete this entry?",
+  "logDeleteOpenBody": "The session is still open: it is no longer recorded, and what was recorded so far and its entry are deleted. This cannot be undone.",
+  "logDeleteOpenEntryBody": "The session stays open, but it will not be in Logs. This cannot be undone.",
   "logDeleteTitle": "Delete this log?",
   "logEditNote": "Edit the note",
   "logEndedTooltip": "This connection's log",
   "logExportCast": "Asciicast (.cast)",
   "logExportCastHelp": "With timing and colors; plays in asciinema.",
+  "logExportCastNamed": "Export as asciicast (.cast)…",
   "logExportNoText": "This session has no text.",
   "logExportText": "Text (.txt)",
   "logExportTextHelp": "What was seen, without colors or timing.",
+  "logExportTextNamed": "Export as text (.txt)…",
   "logExported": "Saved to {path}.",
   "@logExported": {
     "placeholders": {
       "path": {
-        "type": "String"
-      }
-    }
-  },
-  "logFailed": "The log stopped: {reason}",
-  "@logFailed": {
-    "placeholders": {
-      "reason": {
         "type": "String"
       }
     }
@@ -924,6 +935,7 @@
   "logNoteHelp": "It never expires: it is kept until you remove it.",
   "logNoteHint": "Why you keep it (optional)",
   "logNoteTitle": "Keep this log",
+  "logOmitted": "Some of it is missing: it came out faster than it could be written.",
   "logOpenThis": "Open this session's log",
   "logPause": "Pause the log",
   "logPauseHelp": "What appears meanwhile is not kept",
@@ -951,6 +963,7 @@
   "logResume": "Resume the log",
   "logResumeHelp": "The log keeps a gap as long as the pause",
   "logSaved": "Saved",
+  "logSaveWithNote": "Keep it with a note…",
   "logSeeIt": "See the log",
   "logSpeed": "Speed: {speed}",
   "@logSpeed": {
@@ -961,7 +974,10 @@
     }
   },
   "logStillRecording": "Still recording: the last few seconds are not here yet.",
+  "logStopAndDelete": "Stop and delete",
   "logStopEverywhere": "Turned on for every host; changed in Settings",
+  "logStopFailed": "The log stopped",
+  "logStopFailedText": "It could not be written any more. What came out later is missing.",
   "logStopFromGroup": "Inherited from {group}; changed in its editor",
   "@logStopFromGroup": {
     "placeholders": {
@@ -970,6 +986,8 @@
       }
     }
   },
+  "logStopFull": "The log is full",
+  "logStopFullText": "It reached the most one session may take. What came out later is missing.",
   "logStopHost": "Stop logging {host}…",
   "@logStopHost": {
     "placeholders": {
@@ -978,6 +996,8 @@
       }
     }
   },
+  "logStopNotStarted": "The log could not start",
+  "logStopNotStartedText": "There is no recording of this session.",
   "logStopOwn": "Turned on for this host; changed in its editor",
   "logTab": "Log",
   "logTabTitle": "{label} · {when}",
@@ -1078,6 +1098,7 @@
     }
   },
   "logsHost": "host",
+  "logsIncomplete": "Incomplete",
   "logsKeep": "Delete past logs",
   "logsKeepAlways": "Never",
   "logsKeepDays": "{days, plural, =1{After a day} other{After {days} days}}",
@@ -1090,6 +1111,23 @@
   },
   "logsKeepHelp": "Saved ones never expire.",
   "logsLastCommands": "Last commands",
+  "logsLimitAction": "Change and delete",
+  "logsLimitBody": "Changing the limit deletes what is past it: {size}. What is saved stays. This cannot be undone.",
+  "@logsLimitBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "logsLimitTitle": "{count, plural, =1{Delete 1 log?} other{Delete {count} logs?}}",
+  "@logsLimitTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "logsLive": "Recording",
   "logsLocal": "Local",
   "logsLocalHelp": "Your own computer. Off by default.",
@@ -1108,6 +1146,7 @@
   "logsNoneOn": "No host or group turns it on by itself.",
   "logsNoText": "No text",
   "logsNotRecorded": "Not recorded",
+  "logsNotStarted": "Could not record",
   "logsNothing": "No session with these filters.",
   "logsNow": "now",
   "logsOnlyIn": "Turned on only in:",

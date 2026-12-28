@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
+import '../core/platform.dart';
 import '../core/providers.dart';
 import '../home/start_page.dart' show durationText;
 import '../l10n/app_localizations.dart';
@@ -52,12 +53,26 @@ class LogsConfigNotifier extends Notifier<LogsConfig> {
   @override
   LogsConfig build() => ref.read(openWardProvider).logsConfig();
 
+  LogsConfig _with({bool? recordLocal, int? keepDays, int? maxBytes}) =>
+      LogsConfig(
+        recordLocal: recordLocal ?? state.recordLocal,
+        keepDays: keepDays ?? state.keepDays,
+        maxBytes: maxBytes == null ? state.maxBytes : BigInt.from(maxBytes),
+      );
+
+  /// What these limits would delete as soon as they are [set].
+  LogsDoomed wouldDelete({int? keepDays, int? maxBytes}) => ref
+      .read(openWardProvider)
+      .logsWouldDelete(
+        config: _with(keepDays: keepDays, maxBytes: maxBytes),
+      );
+
   /// Changes what is given; the limits apply at once.
   void set({bool? recordLocal, int? keepDays, int? maxBytes}) {
-    final next = LogsConfig(
-      recordLocal: recordLocal ?? state.recordLocal,
-      keepDays: keepDays ?? state.keepDays,
-      maxBytes: maxBytes == null ? state.maxBytes : BigInt.from(maxBytes),
+    final next = _with(
+      recordLocal: recordLocal,
+      keepDays: keepDays,
+      maxBytes: maxBytes,
     );
     ref.read(openWardProvider).setLogsConfig(config: next);
     state = next;
@@ -101,6 +116,24 @@ EnvironmentView? logEnv(LogEntry e) => switch (e.marking) {
 /// The session's name: the host or address, or «Local».
 String logLabel(AppLocalizations l, LogEntry e) =>
     e.place == LogPlace.local && e.label.isEmpty ? l.localShell : e.label;
+
+/// The system of where it was: the host's, or this computer's.
+String? logSystem(LogEntry e) =>
+    e.place == LogPlace.local ? Device.system : e.system;
+
+/// What kept a recording from holding all of its session.
+String logStopTitle(AppLocalizations l, LogStop stop) => switch (stop) {
+  LogStop.notStarted => l.logStopNotStarted,
+  LogStop.failed => l.logStopFailed,
+  LogStop.full => l.logStopFull,
+};
+
+/// And what is missing, said of one that goes on and of one that is over.
+String logStopText(AppLocalizations l, LogStop stop) => switch (stop) {
+  LogStop.notStarted => l.logStopNotStartedText,
+  LogStop.failed => l.logStopFailedText,
+  LogStop.full => l.logStopFullText,
+};
 
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 

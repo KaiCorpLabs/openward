@@ -502,13 +502,41 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Sin probar, avisos de las sesiones persistentes:** nada a mano. Tampoco un registro de un terminal local en GNU Screen con la app en marcha: solo se ha medido lo que escribe Screen.
 
+**Qué deja hecho, registros** (RG-101, RG-102, RG-103, RG-106, RG-107, RG-108, RG-109, RG-110, RG-118, RG-122 y RG-123):
+- **Borrar un registro que sigue grabando lo borra de verdad** ([RG-101](auditoria-0.4-hallazgos.md#rg-101)). La pregunta lo dice y el botón es «Detener y borrar»: la sesión sigue abierta, sin registro. Si termina mientras se pregunta, se borra igual.
+- **Un registro no calla lo que le falta** ([RG-103](auditoria-0.4-hallazgos.md#rg-103)). Si no puede empezar, si no se puede seguir escribiendo o si llega al máximo de una sesión, el panel dice «Registro detenido», con el motivo, y lo dice también el lector de pantalla. La página pone «Incompleto» o «No se pudo grabar», y la vista previa y el visor explican qué falta. Si la salida llega más deprisa de lo que se puede escribir, lo dice el cartel de la insignia.
+- **Lo que se grabó antes de un disco lleno se puede abrir** ([RG-102](auditoria-0.4-hallazgos.md#rg-102)), también cifrado: reproducir, buscar y exportar llegan hasta donde se escribió. El motivo se apunta en cuanto se detiene, sin esperar a que termine la sesión.
+- **Pausar y seguir no descoloca la reproducción** ([RG-106](auditoria-0.4-hallazgos.md#rg-106)). Al seguir, la grabación recupera el estado de la pantalla: pantalla completa o no, colores, márgenes y cursor. Una pausa que empieza dentro de `vim` y acaba fuera ya no deja sin texto el resto de la sesión. Lo mismo cuando faltó una parte por ir demasiado deprisa.
+- **Con varios paneles a la vez, cada registro marca el comando** ([RG-107](auditoria-0.4-hallazgos.md#rg-107)). El historial lo apunta una sola vez, como antes.
+- **Un límite que borra algo lo dice y pregunta** ([RG-108](auditoria-0.4-hallazgos.md#rg-108)): cuántos registros y cuánto ocupan. Si no borra nada, no pregunta.
+- **Cada fila tiene sus acciones** ([RG-110](auditoria-0.4-hallazgos.md#rg-110)): abrir, conectar otra vez, guardar con una nota, exportar y borrar, también en las sesiones sin grabación. Salen con el botón derecho, con «Más acciones» o con una pulsación larga; Supr borra la elegida.
+- **En el visor, Espacio y las flechas se escriben en el buscador** ([RG-109](auditoria-0.4-hallazgos.md#rg-109)) y no mueven la reproducción.
+- **Exportar no vacía el archivo elegido** si el registro no se puede leer entero o si el disco se llena a mitad ([RG-118](auditoria-0.4-hallazgos.md#rg-118)). Conserva sus permisos, y uno de solo lectura no se toca. El nombre propuesto conserva acentos y otros alfabetos ([RG-123](auditoria-0.4-hallazgos.md#rg-123)).
+- **Un terminal local lleva la insignia de su sistema** ([RG-122](auditoria-0.4-hallazgos.md#rg-122)), no siempre la de macOS.
+- **Lo que salió al mirar los avisos,** que está en la tabla de abajo: la nota de una sesión en marcha se conserva al cerrarla, el visor de una sesión en tmux abre en lo último que se vio, y los botones de la vista previa caben con la letra al doble.
+- **Dos fallos encontrados por el camino:** ⌘F no llevaba el teclado al buscador si lo tenía el terminal, y una pestaña con la conexión cancelada seguía diciendo que grababa.
+
+**Diferencias con el plan, registros:**
+- **Lo que sale durante una pausa no se guarda, tampoco lo que sigue en pantalla al seguir.** El hallazgo pedía redibujar lo visible, pero puede ser justo lo que se quiso dejar fuera. Se recupera el estado y lo que cambió queda en blanco hasta que el programa lo pinta otra vez. En una shell, que no repinta, lo de antes de la pausa sube al historial del visor y se sigue en una pantalla limpia. Desde esa pausa, la pantalla tampoco se vuelve a dibujar si más tarde falta una parte por ir demasiado deprisa. Ni en una pestaña que ya tenía texto de otra conexión: no es de ese registro. Un comando que se empezó a escribir en la pausa tampoco se apunta en la grabación, aunque se ejecute al seguir; en el historial sí queda, como siempre.
+- **Una sesión sin grabación sigue dejando su entrada** aunque las conexiones recientes estén apagadas. Ahora se puede borrar una a una.
+
+**Límites, registros:**
+- Los registros incompletos de versiones anteriores no dicen que se cortaron. Los cifrados siguen sin abrirse. Los que están sin cifrar se pueden ver y buscar hasta el corte, pero no exportar ni copiar.
+- Al seguir tras una pausa, o tras una parte que falta, no se recuperan el cursor que el programa guardó, los tabuladores que cambió en ese rato ni la forma del cursor (bloque, barra o subrayado), que vuelve a la normal hasta que el programa la pide otra vez.
+- Si en la pausa se escribe algo y se borra con Ctrl+U o con las flechas, el siguiente comando tampoco se marca: no se sabe qué queda en la línea.
+- Con el disco lleno del todo, tampoco se puede apuntar que la sesión terminó o por qué se detuvo su registro. Se vuelve a intentar al borrar un registro, al terminar otra sesión y al bloquear o desbloquear. Si OpenWard se cierra antes, la entrada queda como estaba y sale «Se cerró la app».
+- Una versión anterior de la app no entiende ese dato nuevo: ve la entrada como una normal y no abre la grabación cortada.
+- En un teléfono, el menú de una fila sale con una pulsación larga; no hay botón.
+
+**Sin probar, registros:** nada a mano. Faltan un disco lleno de verdad (las pruebas hacen fallar al escritor), pausar dentro de `vim` y reproducirlo en la app, y un lector de pantalla.
+
 **Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Salvo donde se dice, está leído en el código, sin una prueba que lo reproduzca.
 
 | Área | Qué pasa | Dónde | Hito |
 |---|---|---|---|
-| Registros | La nota o la estrella que se pone a un registro que sigue grabando se pierde al cerrar la sesión. | `openward-app/src/logs/mod.rs` (`finished`) | Q4 |
-| Registros | El visor abre al final: en una sesión de tmux se ve solo la despedida, y hay que volver atrás para ver algo. | `app/lib/logs/log_viewer.dart` (`_show`) | Q4 |
-| Registros | Con la letra al doble, «Abrir el registro» no cabe en la vista previa junto a «Conectar otra vez». Salió en una prueba, con una letra el doble de ancha. | `app/lib/logs/logs_page.dart` (`_Preview`) | Q4 |
+| Registros | La nota o la estrella que se pone a un registro que sigue grabando se pierde al cerrar la sesión. | `openward-app/src/logs/mod.rs` (`finished`) | Q4, hecho |
+| Registros | El visor abre al final: en una sesión de tmux se ve solo la despedida, y hay que volver atrás para ver algo. | `app/lib/logs/log_viewer.dart` (`_show`) | Q4, hecho |
+| Registros | Con la letra al doble, «Abrir el registro» no cabe en la vista previa junto a «Conectar otra vez». Salió en una prueba, con una letra el doble de ancha. | `app/lib/logs/logs_page.dart` (`_Preview`) | Q4, hecho |
 | Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4 |
 | Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4 |
 | Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4 |

@@ -8,6 +8,7 @@ use std::ffi::c_void;
 use std::ptr;
 use std::time::Instant;
 
+use super::format::Formatter;
 use super::{GhosttyEngine, ok, sized};
 use crate::sys;
 
@@ -107,9 +108,20 @@ impl GhosttyEngine {
         )
     }
 
+    /// A cell of what is on view, which may be the history.
     pub(super) fn grid_ref(&self, col: u16, row: u16) -> Option<sys::GhosttyGridRef> {
+        self.grid_ref_in(sys::GHOSTTY_POINT_TAG_VIEWPORT, col, row)
+    }
+
+    /// A cell of `area`, counting from its first.
+    pub(super) fn grid_ref_in(
+        &self,
+        area: sys::GhosttyPointTag,
+        col: u16,
+        row: u16,
+    ) -> Option<sys::GhosttyGridRef> {
         let mut point = sys::GhosttyPoint {
-            tag: sys::GHOSTTY_POINT_TAG_VIEWPORT,
+            tag: area,
             ..Default::default()
         };
         point.value.coordinate = sys::GhosttyPointCoordinate {
@@ -309,82 +321,8 @@ impl GhosttyEngine {
         if found != sys::GHOSTTY_SUCCESS {
             return None;
         }
-        let mut formatter: sys::GhosttyFormatter = ptr::null_mut();
-        // SAFETY: valid terminal; out-pointer to receive the formatter handle.
-        if unsafe { sys::ghostty_formatter_terminal_new(ptr::null(), &mut formatter, self.term) }
-            != sys::GHOSTTY_SUCCESS
-        {
-            return None;
-        }
-        struct FormatterGuard(sys::GhosttyFormatter);
-        impl Drop for FormatterGuard {
-            fn drop(&mut self) {
-                // SAFETY: `self.0` was allocated by `ghostty_formatter_terminal_new`.
-                unsafe { sys::ghostty_formatter_free(self.0) };
-            }
-        }
-        let _guard = FormatterGuard(formatter);
-
-        let emit = sys::GHOSTTY_FORMATTER_FORMAT_PLAIN;
-        let unwrap = true;
-        let trim = true;
-        // SAFETY: `formatter` is valid and each value pointer matches the option's documented type.
-        unsafe {
-            ok(
-                sys::ghostty_formatter_set(
-                    formatter,
-                    sys::GHOSTTY_FORMATTER_OPT_EMIT,
-                    (&emit as *const sys::GhosttyFormatterFormat).cast::<c_void>(),
-                ),
-                "formatter emit",
-            );
-            ok(
-                sys::ghostty_formatter_set(
-                    formatter,
-                    sys::GHOSTTY_FORMATTER_OPT_UNWRAP,
-                    (&unwrap as *const bool).cast::<c_void>(),
-                ),
-                "formatter unwrap",
-            );
-            ok(
-                sys::ghostty_formatter_set(
-                    formatter,
-                    sys::GHOSTTY_FORMATTER_OPT_TRIM,
-                    (&trim as *const bool).cast::<c_void>(),
-                ),
-                "formatter trim",
-            );
-            ok(
-                sys::ghostty_formatter_set(
-                    formatter,
-                    sys::GHOSTTY_FORMATTER_OPT_SELECTION,
-                    (&selection as *const sys::GhosttySelection).cast::<c_void>(),
-                ),
-                "formatter selection",
-            );
-        }
-
-        let mut len = 0usize;
-        // SAFETY: valid formatter; a NULL buffer asks for the required length.
-        let first =
-            unsafe { sys::ghostty_formatter_format_buf(formatter, ptr::null_mut(), 0, &mut len) };
-        if first == sys::GHOSTTY_SUCCESS && len == 0 {
-            return Some(String::new());
-        }
-        if first != sys::GHOSTTY_OUT_OF_SPACE && first != sys::GHOSTTY_SUCCESS {
-            return None;
-        }
-        let mut buf = vec![0u8; len];
-        let mut written = 0usize;
-        // SAFETY: the buffer holds `len` bytes.
-        let second = unsafe {
-            sys::ghostty_formatter_format_buf(formatter, buf.as_mut_ptr(), buf.len(), &mut written)
-        };
-        if second != sys::GHOSTTY_SUCCESS {
-            return None;
-        }
-        buf.truncate(written);
-        Some(String::from_utf8_lossy(&buf).into_owned())
+        let text = Formatter::new(self.term)?.text(&selection, true)?;
+        Some(String::from_utf8_lossy(&text).into_owned())
     }
 
     /// The selected range of each visible row that has one.

@@ -142,6 +142,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String announceLogStopped(String name, String what) {
+    return '$name: $what. Lo que sale ya no se guarda';
+  }
+
+  @override
   String announceFailed(String name, String why) {
     return '$name: no se pudo conectar. $why';
   }
@@ -2949,6 +2954,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get localUser => 'tu usuario local';
 
   @override
+  String get logChipStopped => 'Registro detenido';
+
+  @override
   String get logCommands => 'Comandos';
 
   @override
@@ -2968,6 +2976,24 @@ class AppLocalizationsEs extends AppLocalizations {
       'Se borra lo que se vio en esta sesión y su entrada. No se puede deshacer.';
 
   @override
+  String get logDeleteEntry => 'Borrar esta entrada…';
+
+  @override
+  String get logDeleteEntryBody =>
+      'Se borra cuándo fue esta sesión y cuánto duró. No se puede deshacer.';
+
+  @override
+  String get logDeleteEntryTitle => '¿Borrar esta entrada?';
+
+  @override
+  String get logDeleteOpenBody =>
+      'La sesión sigue abierta: deja de grabarse, y se borran lo grabado hasta ahora y su entrada. No se puede deshacer.';
+
+  @override
+  String get logDeleteOpenEntryBody =>
+      'La sesión sigue abierta, pero no quedará en Registros. No se puede deshacer.';
+
+  @override
   String get logDeleteTitle => '¿Borrar este registro?';
 
   @override
@@ -2984,6 +3010,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Con tiempos y colores; se reproduce con asciinema.';
 
   @override
+  String get logExportCastNamed => 'Exportar como asciicast (.cast)…';
+
+  @override
   String get logExportNoText => 'Esta sesión no tiene texto.';
 
   @override
@@ -2993,13 +3022,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logExportTextHelp => 'Lo que se vio, sin colores ni tiempos.';
 
   @override
-  String logExported(String path) {
-    return 'Guardado en $path.';
-  }
+  String get logExportTextNamed => 'Exportar como texto (.txt)…';
 
   @override
-  String logFailed(String reason) {
-    return 'El registro se detuvo: $reason';
+  String logExported(String path) {
+    return 'Guardado en $path.';
   }
 
   @override
@@ -3061,6 +3088,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logNoteTitle => 'Guardar este registro';
 
   @override
+  String get logOmitted =>
+      'Falta una parte: salió más deprisa de lo que se podía escribir.';
+
+  @override
   String get logOpenThis => 'Abrir el registro de esta sesión';
 
   @override
@@ -3105,6 +3136,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logSaved => 'Guardado';
 
   @override
+  String get logSaveWithNote => 'Guardar con una nota…';
+
+  @override
   String get logSeeIt => 'Ver el registro';
 
   @override
@@ -3117,8 +3151,18 @@ class AppLocalizationsEs extends AppLocalizations {
       'Sigue grabando: lo de los últimos segundos aún no está aquí.';
 
   @override
+  String get logStopAndDelete => 'Detener y borrar';
+
+  @override
   String get logStopEverywhere =>
       'Activado en todos los hosts; se cambia en Ajustes';
+
+  @override
+  String get logStopFailed => 'El registro se detuvo';
+
+  @override
+  String get logStopFailedText =>
+      'No se pudo seguir escribiendo. Falta lo que salió después.';
 
   @override
   String logStopFromGroup(String group) {
@@ -3126,9 +3170,22 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get logStopFull => 'El registro está lleno';
+
+  @override
+  String get logStopFullText =>
+      'Llegó al máximo de una sesión. Falta lo que salió después.';
+
+  @override
   String logStopHost(String host) {
     return 'No guardar registros de $host…';
   }
+
+  @override
+  String get logStopNotStarted => 'No se pudo empezar el registro';
+
+  @override
+  String get logStopNotStartedText => 'No hay grabación de esta sesión.';
 
   @override
   String get logStopOwn => 'Activado en este host; se cambia en su editor';
@@ -3268,6 +3325,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logsHost => 'host';
 
   @override
+  String get logsIncomplete => 'Incompleto';
+
+  @override
   String get logsKeep => 'Borrar los registros pasados';
 
   @override
@@ -3289,6 +3349,25 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logsLastCommands => 'Últimos comandos';
+
+  @override
+  String get logsLimitAction => 'Cambiar y borrar';
+
+  @override
+  String logsLimitBody(String size) {
+    return 'Al cambiar el límite se borra lo que pasa de él: $size. Lo guardado se conserva. No se puede deshacer.';
+  }
+
+  @override
+  String logsLimitTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '¿Borrar $count registros?',
+      one: '¿Borrar 1 registro?',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get logsLive => 'Grabando';
@@ -3331,6 +3410,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logsNotRecorded => 'Sin registro';
+
+  @override
+  String get logsNotStarted => 'No se pudo grabar';
 
   @override
   String get logsNothing => 'Ninguna sesión con estos filtros.';

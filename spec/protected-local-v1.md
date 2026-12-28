@@ -153,8 +153,11 @@ frame's plaintext is `00 || data` (at most 64 KiB); an authenticated terminal
 frame is `01` with no payload. Filename, stream identity and ordering prevent
 cross-stream/frame substitution. Reader allocation is bounded per frame, not by
 the full recording size. Closed recordings require a terminal frame and reject
-trailing data. Only explicitly open/crash-ended recordings tolerate an
-incomplete final frame; a complete frame with a bad MAC is always rejected.
+trailing data. Only recordings whose authenticated entry says that they are
+open, that OpenWard stopped with them or that they could not be written any more
+(`stopped`) tolerate an incomplete final frame or none; a complete frame with a
+bad MAC is always rejected. A frame is written in one call, and none follows one
+that could not be written whole.
 The complete available stream is authenticated before gzip/JSON parsing, since
 those legacy parsers can tolerate parse errors. Migrated ciphertext is verified
 before replacing the original; later unlocks authenticate metadata and defer
@@ -164,16 +167,22 @@ An active recorder retains only its recording key, not the vault/local master
 key. Lock clears local-document keys and the visible log index. Existing
 recorders can write ciphertext and finish without repopulating that index;
 new recording, reading/search/export and deletion are gated while locked.
+Metadata of a recording that stops by itself is rewritten at once with that
+key, locked or not. If it cannot be written as the session ends (a full disk),
+its ciphertext waits in memory for the next change of the store; if OpenWard
+stops before that, the file stays as it was.
 Session close drops its key. Delete/prune removes metadata and streams first and
 the wrapper last, only if all of them went: a stream that could not be deleted
 keeps the key that opens it, and deleting it can be tried again.
-Deleting live recordings is rejected by the existing session rules.
+Deleting the recording of a session that goes on stops its recorder first, waits
+for its last write and then deletes it as any other; the session goes on without
+one. Pruning never touches it.
 
 ## Validation and limits
 
 Tests cover wrong vault/device/label, byte tampering, nonce uniqueness, truncated
 and reordered/named streams, locked access, continued recording after lock,
-missing wrappers, malformed JSON quarantine, symlink refusal, migration aliases,
+a writer that fails half way, missing wrappers, malformed JSON quarantine, symlink refusal, migration aliases,
 unlocking with damaged documents and recordings set aside, their unchanged bytes,
 retry, discard and a deletion that fails half way,
 transaction failure preserving a key source and references, phrase changes,

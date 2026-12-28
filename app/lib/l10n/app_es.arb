@@ -91,6 +91,17 @@
       }
     }
   },
+  "announceLogStopped": "{name}: {what}. Lo que sale ya no se guarda",
+  "@announceLogStopped": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "what": {
+        "type": "String"
+      }
+    }
+  },
   "announceFailed": "{name}: no se pudo conectar. {why}",
   "@announceFailed": {
     "placeholders": {
@@ -2476,32 +2487,32 @@
   "localShell": "Local",
   "localTerminal": "Terminal local",
   "localUser": "tu usuario local",
+  "logChipStopped": "Registro detenido",
   "logCommands": "Comandos",
   "logCopied": "Copiado.",
   "logCopyCommand": "Copiar el comando elegido y su salida",
   "logCopyText": "Copiar como texto",
   "logDelete": "Borrar el registro…",
   "logDeleteBody": "Se borra lo que se vio en esta sesión y su entrada. No se puede deshacer.",
+  "logDeleteEntry": "Borrar esta entrada…",
+  "logDeleteEntryBody": "Se borra cuándo fue esta sesión y cuánto duró. No se puede deshacer.",
+  "logDeleteEntryTitle": "¿Borrar esta entrada?",
+  "logDeleteOpenBody": "La sesión sigue abierta: deja de grabarse, y se borran lo grabado hasta ahora y su entrada. No se puede deshacer.",
+  "logDeleteOpenEntryBody": "La sesión sigue abierta, pero no quedará en Registros. No se puede deshacer.",
   "logDeleteTitle": "¿Borrar este registro?",
   "logEditNote": "Editar la nota",
   "logEndedTooltip": "El registro de esta conexión",
   "logExportCast": "Asciicast (.cast)",
   "logExportCastHelp": "Con tiempos y colores; se reproduce con asciinema.",
+  "logExportCastNamed": "Exportar como asciicast (.cast)…",
   "logExportNoText": "Esta sesión no tiene texto.",
   "logExportText": "Texto (.txt)",
   "logExportTextHelp": "Lo que se vio, sin colores ni tiempos.",
+  "logExportTextNamed": "Exportar como texto (.txt)…",
   "logExported": "Guardado en {path}.",
   "@logExported": {
     "placeholders": {
       "path": {
-        "type": "String"
-      }
-    }
-  },
-  "logFailed": "El registro se detuvo: {reason}",
-  "@logFailed": {
-    "placeholders": {
-      "reason": {
         "type": "String"
       }
     }
@@ -2531,6 +2542,7 @@
   "logNoteHelp": "No caduca: se guarda hasta que lo quites.",
   "logNoteHint": "Por qué lo guardas (opcional)",
   "logNoteTitle": "Guardar este registro",
+  "logOmitted": "Falta una parte: salió más deprisa de lo que se podía escribir.",
   "logOpenThis": "Abrir el registro de esta sesión",
   "logPause": "Pausar el registro",
   "logPauseHelp": "Lo que salga mientras, no se guarda",
@@ -2558,6 +2570,7 @@
   "logResume": "Seguir grabando",
   "logResumeHelp": "El registro guarda un hueco con lo que duró la pausa",
   "logSaved": "Guardado",
+  "logSaveWithNote": "Guardar con una nota…",
   "logSeeIt": "Ver el registro",
   "logSpeed": "Velocidad: {speed}",
   "@logSpeed": {
@@ -2568,7 +2581,10 @@
     }
   },
   "logStillRecording": "Sigue grabando: lo de los últimos segundos aún no está aquí.",
+  "logStopAndDelete": "Detener y borrar",
   "logStopEverywhere": "Activado en todos los hosts; se cambia en Ajustes",
+  "logStopFailed": "El registro se detuvo",
+  "logStopFailedText": "No se pudo seguir escribiendo. Falta lo que salió después.",
   "logStopFromGroup": "Lo hereda de {group}; se cambia en su editor",
   "@logStopFromGroup": {
     "placeholders": {
@@ -2577,6 +2593,8 @@
       }
     }
   },
+  "logStopFull": "El registro está lleno",
+  "logStopFullText": "Llegó al máximo de una sesión. Falta lo que salió después.",
   "logStopHost": "No guardar registros de {host}…",
   "@logStopHost": {
     "placeholders": {
@@ -2585,6 +2603,8 @@
       }
     }
   },
+  "logStopNotStarted": "No se pudo empezar el registro",
+  "logStopNotStartedText": "No hay grabación de esta sesión.",
   "logStopOwn": "Activado en este host; se cambia en su editor",
   "logTab": "Registro",
   "logTabTitle": "{label} · {when}",
@@ -2685,6 +2705,7 @@
     }
   },
   "logsHost": "host",
+  "logsIncomplete": "Incompleto",
   "logsKeep": "Borrar los registros pasados",
   "logsKeepAlways": "Nunca",
   "logsKeepDays": "{days, plural, =1{Al día} other{A los {days} días}}",
@@ -2697,6 +2718,23 @@
   },
   "logsKeepHelp": "Los guardados no caducan nunca.",
   "logsLastCommands": "Últimos comandos",
+  "logsLimitAction": "Cambiar y borrar",
+  "logsLimitBody": "Al cambiar el límite se borra lo que pasa de él: {size}. Lo guardado se conserva. No se puede deshacer.",
+  "@logsLimitBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "logsLimitTitle": "{count, plural, =1{¿Borrar 1 registro?} other{¿Borrar {count} registros?}}",
+  "@logsLimitTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "logsLive": "Grabando",
   "logsLocal": "Locales",
   "logsLocalHelp": "Tu propio equipo. Por defecto no.",
@@ -2715,6 +2753,7 @@
   "logsNoneOn": "Ningún host ni grupo lo activa por su cuenta.",
   "logsNoText": "Sin texto",
   "logsNotRecorded": "Sin registro",
+  "logsNotStarted": "No se pudo grabar",
   "logsNothing": "Ninguna sesión con estos filtros.",
   "logsNow": "ahora",
   "logsOnlyIn": "Activado solo en:",

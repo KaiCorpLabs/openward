@@ -1,6 +1,6 @@
-// «Registro» on a pane whose session keeps a log: recording, paused or
-// over; and from its menu, pausing, the log itself, and where it is
-// turned on (docs/plan/registros.md).
+// «Registro» on a pane whose session keeps a log: recording, paused,
+// stopped on its own or over; and from its menu, pausing, the log itself,
+// and where it is turned on (docs/plan/registros.md).
 
 import 'dart:async';
 
@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
+import '../core/errors.dart' show showErrorDetails;
 import '../core/providers.dart';
 import '../hosts/editors.dart' show showHostEditor;
 import '../l10n/l10n.dart';
@@ -20,9 +21,14 @@ import '../ui/widgets.dart';
 import 'log_viewer.dart';
 import 'logs.dart';
 
+/// What an item of its menu does: it ends when what it opens over the
+/// terminal closes.
+typedef _Action = FutureOr<void> Function();
+
 /// The pane's log: a dot that is green while it records, «En pausa ·
-/// m:ss» while paused, grey once the connection is over. Nothing if the
-/// tab kept no recording.
+/// m:ss» while paused, «Registro detenido» if it is not recorded any more
+/// and was to be, grey once the connection is over. Nothing if the tab
+/// kept no recording.
 class LogChip extends ConsumerStatefulWidget {
   const LogChip({
     super.key,
@@ -53,6 +59,21 @@ class _LogChipState extends ConsumerState<LogChip> {
     super.dispose();
   }
 
+  /// The keyboard goes back to the terminal, not to be taken from what the
+  /// action opened over it.
+  void _do(_Action action) {
+    final going = action();
+    if (going is Future<void>) {
+      unawaited(going.whenComplete(_done));
+    } else {
+      _done();
+    }
+  }
+
+  void _done() {
+    if (mounted) widget.onDone?.call();
+  }
+
   void _ticking(bool paused) {
     if (paused) {
       _tick ??= Timer.periodic(
@@ -68,12 +89,12 @@ class _LogChipState extends ConsumerState<LogChip> {
   @override
   Widget build(BuildContext context) {
     final s = widget.controller;
-    final id = s.logId;
-    final log = s.log;
-    final live = log != null && log.recording && log.failed == null;
-    final paused = live && log.paused;
+    final live = s.logGoesOn;
+    final paused = live && s.log!.paused;
+    final stopped = s.logStopped;
+    final warn = paused || stopped != null;
     _ticking(paused);
-    if (id == null) return const SizedBox.shrink();
+    if (!s.hasLog) return const SizedBox.shrink();
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
@@ -86,28 +107,30 @@ class _LogChipState extends ConsumerState<LogChip> {
                   : DateTime.now().difference(since).inSeconds.toDouble(),
             ),
           )
+        : stopped != null
+        ? l.logChipStopped
         : l.logTab;
-    return PopupMenuButton<VoidCallback>(
+    return PopupMenuButton<_Action>(
       key: const ValueKey('log.chip'),
-      tooltip: switch (log?.failed) {
-        final why? => l.logFailed(why),
-        _ => live ? l.logRecordingTooltip : l.logEndedTooltip,
-      },
+      tooltip: [
+        if (stopped != null)
+          '${logStopTitle(l, stopped)}. ${logStopText(l, stopped)}'
+        else
+          live ? l.logRecordingTooltip : l.logEndedTooltip,
+        if (s.logOmitted) l.logOmitted,
+      ].join('\n'),
       position: PopupMenuPosition.under,
-      onSelected: (f) {
-        f();
-        widget.onDone?.call();
-      },
+      onSelected: _do,
       onCanceled: widget.onDone,
-      itemBuilder: (context) => _items(context, id, live: live, paused: paused),
+      itemBuilder: (context) => _items(context, live: live, paused: paused),
       // 28: the least a control in a line of text takes.
       child: Container(
         height: OwSize.control(28),
         constraints: BoxConstraints(minWidth: OwSize.control(0)),
         padding: const EdgeInsets.symmetric(horizontal: OwSpace.s4),
         decoration: BoxDecoration(
-          color: paused ? c.warnSoft : c.surface,
-          border: Border.all(color: paused ? c.warnLine : c.control),
+          color: warn ? c.warnSoft : c.surface,
+          border: Border.all(color: warn ? c.warnLine : c.control),
           borderRadius: BorderRadius.circular(ow.shape.radius),
         ),
         child: Row(
@@ -115,9 +138,13 @@ class _LogChipState extends ConsumerState<LogChip> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              paused ? Icons.pause : Icons.subject,
+              paused
+                  ? Icons.pause
+                  : warn
+                  ? Icons.warning_amber_rounded
+                  : Icons.subject,
               size: 13,
-              color: paused ? c.warn : c.textMuted,
+              color: warn ? c.warn : c.textMuted,
             ),
             if (paused || !widget.narrow) ...[
               const SizedBox(width: OwSpace.s2),
@@ -125,16 +152,16 @@ class _LogChipState extends ConsumerState<LogChip> {
                 text,
                 style: TextStyle(
                   fontSize: OwText.small,
-                  color: paused ? c.warn : c.textMuted,
+                  color: warn ? c.warn : c.textMuted,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
-            if (!paused) ...[
+            if (!warn) ...[
               const SizedBox(width: OwSpace.s3),
               StatusDot(
-                log?.failed != null
-                    ? Status.failed
+                s.logOmitted
+                    ? Status.warning
                     : live
                     ? Status.connected
                     : Status.idle,
@@ -147,11 +174,11 @@ class _LogChipState extends ConsumerState<LogChip> {
     );
   }
 
-  PopupMenuItem<VoidCallback> _item(
+  PopupMenuItem<_Action> _item(
     String key,
     IconData icon,
     String title,
-    VoidCallback f, {
+    _Action f, {
     String? help,
     Color? iconColor,
   }) {
@@ -189,19 +216,22 @@ class _LogChipState extends ConsumerState<LogChip> {
     );
   }
 
-  List<PopupMenuEntry<VoidCallback>> _items(
-    BuildContext context,
-    String id, {
+  List<PopupMenuEntry<_Action>> _items(
+    BuildContext context, {
     required bool live,
     required bool paused,
   }) {
     final l = context.l10n;
     final c = context.ow.colors;
     final s = widget.controller;
-    final entry = ref.read(openWardProvider).log(id: id);
+    final id = s.logId;
+    final entry = id == null ? null : ref.read(openWardProvider).log(id: id);
     final String title;
     final String sub;
-    if (!live) {
+    if (s.logStopped case final stopped?) {
+      title = logStopTitle(l, stopped);
+      sub = logStopText(l, stopped);
+    } else if (!live) {
       title = l.logMenuEnded;
       sub = entry == null ? '' : timeRange(l, entry);
     } else if (paused) {
@@ -219,26 +249,7 @@ class _LogChipState extends ConsumerState<LogChip> {
     }
     final hostId = s.hostId;
     final stop = live && hostId != null ? _stopItem(hostId) : null;
-    return [
-      PopupMenuItem(
-        enabled: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: TextStyle(color: c.text, fontWeight: FontWeight.w600),
-            ),
-            if (sub.isNotEmpty)
-              Text(
-                sub,
-                style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-              ),
-          ],
-        ),
-      ),
-      const PopupMenuDivider(),
+    final items = [
       if (live)
         paused
             ? _item(
@@ -262,9 +273,38 @@ class _LogChipState extends ConsumerState<LogChip> {
           'log.openThis',
           Icons.subject,
           l.logOpenThis,
-          () => openLogById(context, ref, id),
+          () => unawaited(openLogById(context, ref, entry.id)),
         ),
+      if (s.logStopReason case final why?)
+        _item(
+          'log.stopReason',
+          Icons.info_outline,
+          l.details,
+          () => showErrorDetails(context, why),
+        ),
+    ];
+    return [
+      PopupMenuItem(
+        enabled: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(color: c.text, fontWeight: FontWeight.w600),
+            ),
+            for (final text in [sub, if (s.logOmitted) l.logOmitted])
+              if (text.isNotEmpty)
+                Text(
+                  text,
+                  style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+                ),
+          ],
+        ),
+      ),
       const PopupMenuDivider(),
+      if (items.isNotEmpty) ...[...items, const PopupMenuDivider()],
       ?stop,
       _item(
         'log.settings',
@@ -277,7 +317,7 @@ class _LogChipState extends ConsumerState<LogChip> {
 
   /// «No guardar registros de web-1…», with where it is turned on: the
   /// host's editor, or Ajustes when it is on every host.
-  PopupMenuItem<VoidCallback>? _stopItem(String hostId) {
+  PopupMenuItem<_Action>? _stopItem(String hostId) {
     final l = context.l10n;
     final library = ref.read(libraryProvider);
     final host = library.host(hostId);

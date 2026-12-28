@@ -145,7 +145,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// of the vault with what named it; None if it went.
   Future<SshKeyFailure?> deleteKey({required String path});
 
-  /// False for a session still going on.
+  /// That of a session still going on too: it goes on, and nothing more
+  /// of it is recorded. False if it was not there.
   Future<bool> deleteLog({required String id});
 
   /// Deletes one of them for good.
@@ -384,6 +385,10 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   /// What they take; nothing while the vault is locked.
   LogsUsage logsUsage();
+
+  /// What going by the limits of `config` would delete, to ask first:
+  /// nothing if the ones of now would delete it anyway.
+  LogsDoomed logsWouldDelete({required LogsConfig config});
 
   NativeProtection nativeProtection();
 

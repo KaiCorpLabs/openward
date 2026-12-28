@@ -48,22 +48,32 @@ class FakePlayer extends Fake implements LogPlayer {
   bool full = false;
   List<LogMarker> marks = const [];
 
+  /// It is playing.
+  bool going = false;
+
   @override
   bool fullScreen() => full;
+  @override
+  double opensAt() => full ? 97 : 100;
   @override
   List<LogMarker> markers() => marks;
   @override
   double duration() => 100;
+
+  /// It was closed as it should.
+  bool whole = true;
   @override
-  bool complete() => true;
+  bool complete() => whole;
   @override
   TerminalSession session() => terminal;
   @override
   double position() => at;
   @override
-  bool playing() => false;
+  bool playing() => going;
   @override
-  void pause() {}
+  void play({required double speed}) => going = true;
+  @override
+  void pause() => going = false;
   @override
   Future<void> seek({required double at}) async => this.at = at;
   @override
@@ -78,17 +88,23 @@ LogEntry logEntry(
   int commands = 1,
   LogEnd end = LogEnd.closed,
   bool? fullScreen,
+  bool recorded = true,
+  LogStop? stopped,
+  String? stopReason,
+  LogPlace place = LogPlace.host,
 }) => LogEntry(
   id: id,
-  place: LogPlace.host,
-  hostId: 'web',
+  place: place,
+  hostId: place == LogPlace.host ? 'web' : null,
   label: label,
   address: '$label.example.com',
   startedMs: DateTime.now().millisecondsSinceEpoch - 60000,
-  endedMs: DateTime.now().millisecondsSinceEpoch,
+  endedMs: end == LogEnd.open ? null : DateTime.now().millisecondsSinceEpoch,
   end: end,
   tmux: false,
-  recorded: true,
+  recorded: recorded,
+  stopped: stopped,
+  stopReason: stopReason,
   bytes: BigInt.from(2048),
   commands: commands,
   fullScreen: fullScreen,
@@ -139,6 +155,9 @@ class LockCore extends FakeOpenWard {
 
   /// Its recordings are all in full screen, as in tmux.
   bool full = false;
+
+  /// They were closed as they should.
+  bool whole = true;
 
   /// What they have marked.
   List<LogMarker> marks = const [];
@@ -207,6 +226,14 @@ class LockCore extends FakeOpenWard {
   }
 
   @override
+  Future<List<LogLine>> logLinesAround({
+    required String id,
+    required double at,
+    required int before,
+    required int after,
+  }) async => [LogLine(at: at, text: 'around $at in $id')];
+
+  @override
   Stream<LogFound> searchLogs({required String query}) => Stream.fromIterable([
     for (final e in logs())
       LogFound(
@@ -215,25 +242,82 @@ class LockCore extends FakeOpenWard {
         total: 1,
       ),
   ]);
+
+  /// What opening a recording waits for: a long one takes its time.
+  Completer<void>? opening;
   @override
   Future<LogPlayer> openLog({
     required String id,
     required int scrollback,
   }) async {
     _gate();
+    await opening?.future;
     final p = FakePlayer()
       ..full = full
+      ..whole = whole
       ..marks = marks;
     players.add(p);
     return p;
   }
 
+  LogEntry _noted(LogEntry e, String? note) => LogEntry(
+    id: e.id,
+    place: e.place,
+    hostId: e.hostId,
+    label: e.label,
+    address: e.address,
+    startedMs: e.startedMs,
+    endedMs: e.endedMs,
+    end: e.end,
+    tmux: e.tmux,
+    recorded: e.recorded,
+    stopped: e.stopped,
+    stopReason: e.stopReason,
+    bytes: e.bytes,
+    commands: e.commands,
+    fullScreen: e.fullScreen,
+    saved: note != null,
+    note: note ?? '',
+  );
+
   @override
-  LogsConfig logsConfig() => LogsConfig(
+  Future<void> saveLog({required String id, required String note}) async {
+    _gate();
+    logList = [for (final e in logList) e.id == id ? _noted(e, note) : e];
+  }
+
+  /// The sessions deleted, one by one.
+  final deleted = <String>[];
+
+  /// The disk does not let it.
+  bool deleteFails = false;
+  @override
+  Future<bool> deleteLog({required String id}) async {
+    _gate();
+    if (deleteFails) throw Exception('read-only');
+    deleted.add(id);
+    final before = logList.length;
+    logList = [
+      for (final e in logList)
+        if (e.id != id) e,
+    ];
+    return logList.length < before;
+  }
+
+  LogsConfig limits = LogsConfig(
     recordLocal: false,
     keepDays: 30,
     maxBytes: BigInt.from(1024 * 1024 * 1024),
   );
+  @override
+  LogsConfig logsConfig() => limits;
+  @override
+  void setLogsConfig({required LogsConfig config}) => limits = config;
+
+  /// What any other limits would delete.
+  LogsDoomed doomed = LogsDoomed(entries: 0, bytes: BigInt.zero);
+  @override
+  LogsDoomed logsWouldDelete({required LogsConfig config}) => doomed;
   @override
   LogsUsage logsUsage() => LogsUsage(
     entries: logs().length,

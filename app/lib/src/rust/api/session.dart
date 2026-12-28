@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'logs.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -526,25 +527,41 @@ class LinkView {
 
 /// A terminal's session log, as its pane shows it.
 class LogStateView {
-  final String id;
+  /// Null when not even the entry could be made.
+  final String? id;
 
-  /// What comes out is recorded, not only the entry.
+  /// There is a recording, not only the entry, even if it stopped.
   final bool recording;
   final bool paused;
 
-  /// Writing failed (in English, for «Detalles»): nothing more is kept.
-  final String? failed;
+  /// Nothing of what comes out is recorded any more, or ever was, and
+  /// it was to be.
+  final LogStop? stopped;
+
+  /// What the system said of that, if it was an error (in English, for
+  /// «Detalles»).
+  final String? stopReason;
+
+  /// Some output came faster than it could be written, and is missing.
+  final bool omitted;
 
   const LogStateView({
-    required this.id,
+    this.id,
     required this.recording,
     required this.paused,
-    this.failed,
+    this.stopped,
+    this.stopReason,
+    required this.omitted,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ recording.hashCode ^ paused.hashCode ^ failed.hashCode;
+      id.hashCode ^
+      recording.hashCode ^
+      paused.hashCode ^
+      stopped.hashCode ^
+      stopReason.hashCode ^
+      omitted.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -554,7 +571,9 @@ class LogStateView {
           id == other.id &&
           recording == other.recording &&
           paused == other.paused &&
-          failed == other.failed;
+          stopped == other.stopped &&
+          stopReason == other.stopReason &&
+          omitted == other.omitted;
 }
 
 /// Why a session asked to go over Mosh goes over SSH, in tmux.
@@ -1097,6 +1116,10 @@ enum SessionEventKind {
 
   /// Mosh was asked for and the session goes over SSH (`mosh_fallback`).
   moshFallback,
+
+  /// The session's log stopped, left something out or was deleted: ask
+  /// for its state again.
+  log,
 
   /// A local program is running (`program`).
   started,

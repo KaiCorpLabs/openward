@@ -586,7 +586,7 @@ impl GhosttyEngine {
         unsafe { encode_into(|buf, cap, len| sys::ghostty_focus_encode(event, buf, cap, len)) }
     }
 
-    fn mode(&self, mode: sys::GhosttyMode) -> bool {
+    pub(super) fn mode(&self, mode: sys::GhosttyMode) -> bool {
         let mut config = sys::GhosttyTerminalModeConfig { mode, value: false };
         // SAFETY: in/out struct with `mode` set, as GHOSTTY_TERMINAL_DATA_MODE expects.
         let result = unsafe { self.get_raw(sys::GHOSTTY_TERMINAL_DATA_MODE, &mut config) };
@@ -595,7 +595,7 @@ impl GhosttyEngine {
 
     /// # Safety
     /// `T` must be the output type libghostty-vt documents for `data`.
-    unsafe fn get<T>(&self, data: sys::GhosttyTerminalData, out: &mut T) {
+    pub(super) unsafe fn get<T>(&self, data: sys::GhosttyTerminalData, out: &mut T) {
         ok(unsafe { self.get_raw(data, out) }, "terminal_get");
     }
 

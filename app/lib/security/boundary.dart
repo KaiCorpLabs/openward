@@ -262,6 +262,7 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
     app.setSessionLogEverywhere(enabled: settings.sessionLog);
     for (final session in ref.read(tabsProvider).sessions) {
       session.session.redraw();
+      session.readLog();
     }
     _returnFocus();
   }

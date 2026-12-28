@@ -82,15 +82,33 @@ impl LogSink {
                 };
                 let size = term.size();
                 (begin.cols, begin.rows, begin.tmux) = (size.cols, size.rows, s.tmux);
-                // If the recording cannot start, the entry alone.
-                let session = self.logs.begin(begin.clone()).or_else(|_| {
-                    begin.record = false;
-                    self.logs.begin(begin)
+                // If the recording cannot start, the entry alone, and it
+                // says why.
+                let mut lost = None;
+                let session = self.logs.begin(begin.clone()).or_else(|e| {
+                    if !begin.record {
+                        return Err(e);
+                    }
+                    let why = e.to_string();
+                    lost = Some(why.clone());
+                    self.logs.begin_unrecorded(begin, why)
                 });
-                if let Ok(session) = session {
-                    session.set_plain(plain);
-                    term.attach_log(Arc::clone(&session));
-                    s.session = Some(session);
+                match session {
+                    Ok(session) => {
+                        session.set_plain(plain);
+                        let (ui, logs) = (Arc::clone(&self.inner), Arc::downgrade(&self.logs));
+                        let id = session.id();
+                        session.watch(Arc::new(move || {
+                            if let Some(logs) = logs.upgrade() {
+                                logs.note_stop(&id);
+                                logs.changed();
+                            }
+                            ui.send(Event::LogChanged);
+                        }));
+                        term.attach_log(Arc::clone(&session));
+                        s.session = Some(session);
+                    }
+                    Err(_) => term.lose_log(lost),
                 }
             }
             Event::Reconnecting { .. } | Event::AwaitingUnlock { .. } => {
@@ -113,6 +131,8 @@ impl LogSink {
                     } else {
                         End::Closed
                     });
+                } else if let Some(term) = self.term.upgrade() {
+                    term.lose_log(None);
                 }
             }
             _ => {}

@@ -376,9 +376,8 @@ class _PaletteState extends ConsumerState<_Palette> {
             tabs.openSftpHere,
             keys: macShortcuts ? '⌘⇧O' : '${key}O',
           ),
-        if (session.log case final log?
-            when log.recording && log.failed == null)
-          log.paused
+        if (session.logGoesOn)
+          session.log!.paused
               ? action(
                   'log.resume',
                   l.logResume,

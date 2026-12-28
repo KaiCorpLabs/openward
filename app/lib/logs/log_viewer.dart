@@ -62,7 +62,8 @@ class LogViewer extends ChangeNotifier {
   final List<LogMarker> markers;
   final double duration;
 
-  /// False when it stops short (OpenWard closed suddenly).
+  /// False when it stops short: OpenWard closed suddenly, it could not be
+  /// written any more, or its session goes on.
   final bool complete;
 
   /// All of it went by in full screen, as in tmux: it left no text.
@@ -205,7 +206,8 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
     return null;
   }
 
-  /// Opens a recording in its tab, at `at` seconds, or at its end.
+  /// Opens a recording in its tab, at `at` seconds, or at what was last
+  /// seen in it.
   Future<void> open(LogEntry entry, {double? at}) async {
     final tabs = ref.read(tabsProvider.notifier);
     if (await _show(entry, at: at)) tabs.openPage(PageKind.log);
@@ -251,7 +253,7 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
       if (command != null && command >= 0) {
         await viewer.jumpTo(command);
       } else {
-        await viewer.seek(at ?? viewer.duration);
+        await viewer.seek(at ?? viewer.player.opensAt());
       }
     } catch (_) {
       viewer.dispose();
@@ -261,8 +263,25 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
       viewer.dispose();
       return false;
     }
+    // It may have been deleted, or got a note, while it was read.
+    final now = app.log(id: entry.id);
+    if (now == null) {
+      viewer.dispose();
+      return false;
+    }
+    viewer.entry = now;
     _replace(viewer);
     return true;
+  }
+
+  /// It was deleted: its tab goes, if it was the one shown.
+  void gone(String id) {
+    if (_shown?.entry.id != id) return;
+    final at = ref
+        .read(tabsProvider)
+        .tabs
+        .indexWhere((t) => t is PageTab && t.page == PageKind.log);
+    if (at >= 0) ref.read(tabsProvider.notifier).close(at);
   }
 
   /// The entry changed (a note): the viewer shows it.
@@ -320,6 +339,10 @@ void connectAgain(WidgetRef ref, LogEntry e) {
 /// Saves a session with a note, or changes its note.
 Future<void> editNote(BuildContext context, WidgetRef ref, LogEntry e) async {
   final l = context.l10n;
+  final app = ref.read(openWardProvider);
+  final changed = _changed(ref, e.id);
+  // Whoever asks may be gone by the answer, as in [deleteLog].
+  final root = Navigator.of(context, rootNavigator: true).context;
   final note = await askText(
     context,
     title: e.saved ? l.logEditNote : l.logNoteTitle,
@@ -328,10 +351,8 @@ Future<void> editNote(BuildContext context, WidgetRef ref, LogEntry e) async {
     hint: l.logNoteHint,
     help: l.logNoteHelp,
   );
-  if (note == null || !context.mounted) return;
-  final app = ref.read(openWardProvider);
-  final changed = _changed(ref, e.id);
-  await runAction(context, () => app.saveLog(id: e.id, note: note));
+  if (note == null || !root.mounted) return;
+  await runAction(root, () => app.saveLog(id: e.id, note: note));
   changed();
 }
 
@@ -347,11 +368,101 @@ VoidCallback _changed(WidgetRef ref, String id) {
   };
 }
 
-/// A name for an exported file: the session's and when it began.
+/// Lets a session kept with a note expire as the rest do.
+Future<void> unsaveLog(BuildContext context, WidgetRef ref, LogEntry e) async {
+  final app = ref.read(openWardProvider);
+  final changed = _changed(ref, e.id);
+  await runAction(context, () => app.unsaveLog(id: e.id));
+  changed();
+}
+
+/// Deletes what is kept of a session, once it is sure. One that goes on
+/// stops being recorded.
+Future<void> deleteLog(
+  BuildContext context,
+  WidgetRef ref,
+  LogEntry shown,
+) async {
+  final l = context.l10n;
+  final app = ref.read(openWardProvider);
+  final logs = ref.read(logsProvider.notifier);
+  // As it is now: its session may have ended since it was read.
+  final e = app.log(id: shown.id);
+  if (e == null) return logs.refresh();
+  final viewer = ref.read(logViewerProvider.notifier);
+  // Whoever asks may be gone by the answer: the vault may lock, and open
+  // again, with the question on screen.
+  final root = Navigator.of(context, rootNavigator: true).context;
+  final open = e.end == LogEnd.open;
+  final sure = await confirmDestructive(
+    context,
+    title: e.recorded ? l.logDeleteTitle : l.logDeleteEntryTitle,
+    body: switch ((e.recorded, open)) {
+      (true, false) => l.logDeleteBody,
+      (true, true) => l.logDeleteOpenBody,
+      (false, false) => l.logDeleteEntryBody,
+      (false, true) => l.logDeleteOpenEntryBody,
+    },
+    action: e.recorded && open ? l.logStopAndDelete : l.delete,
+    actionKey: const ValueKey('log.delete.confirm'),
+  );
+  if (!sure || !root.mounted) return;
+  final done = await runAction(
+    root,
+    () => app.deleteLog(id: e.id),
+    failed: (l, err) => l.deleteFailed(errorReason(l, err)),
+  );
+  logs.refresh();
+  // Whoever deleted it, there is nothing left to watch.
+  if (done && app.log(id: e.id) == null) viewer.gone(e.id);
+}
+
+/// Saves a recording as a file of its own.
+Future<void> exportLog(
+  BuildContext context,
+  WidgetRef ref,
+  LogEntry e,
+  LogFormat format,
+) async {
+  final l = context.l10n;
+  final app = ref.read(openWardProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  // With its session going on, or cut short, its entry does not say it.
+  if (format == LogFormat.text && e.fullScreen == null) {
+    var none = false;
+    final read = await runAction(context, () async {
+      final seen = await app.logPreview(id: e.id, lines: 1);
+      none = seen.fullScreen || seen.lines.isEmpty;
+    });
+    if (!read) return;
+    if (none) {
+      messenger.showSnackBar(SnackBar(content: Text(l.logExportNoText)));
+      return;
+    }
+  }
+  final ext = format == LogFormat.cast ? 'cast' : 'txt';
+  final to = await chooseSave(exportName(l, e, ext));
+  if (to == null) return;
+  if (!context.mounted) return to.cancel();
+  final done = await runAction(
+    context,
+    () => app.exportLog(id: e.id, path: to.path, format: format),
+  );
+  if (!done) return to.cancel();
+  if (await to.finish()) {
+    messenger.showSnackBar(SnackBar(content: Text(l.logExported(to.shown))));
+  }
+}
+
+/// A name for an exported file: the session's, less what no system lets a
+/// file be called, and when it began.
 String exportName(AppLocalizations l, LogEntry e, String ext) {
-  final label = logLabel(l, e).replaceAll(RegExp(r'[^\w.@-]+'), '-');
+  final label = logLabel(l, e)
+      .replaceAll(RegExp(r'[\x00-\x1f\x7f/\\:*?"<>|\s]+'), '-')
+      // Hidden, or an option for who opens it from a shell.
+      .replaceFirst(RegExp(r'^[.-]+'), '');
   final at = DateFormat('yyyy-MM-dd HHmm').format(started(e));
-  return '$label $at.$ext';
+  return '${label.isEmpty ? l.logTab : label} $at.$ext';
 }
 
 class LogViewPage extends ConsumerWidget {
@@ -392,15 +503,14 @@ class _LogView extends ConsumerWidget {
             control: true,
             shift: true,
           );
+    final step = {
+      const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+          viewer.jumpTo((viewer.currentCommand ?? 1) - 1),
+      const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+          viewer.jumpTo((viewer.currentCommand ?? -1) + 1),
+    };
     return CallbackShortcuts(
-      bindings: {
-        find: viewer.terminal.openFind,
-        const SingleActivator(LogicalKeyboardKey.space): viewer.togglePlay,
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-            viewer.jumpTo((viewer.currentCommand ?? 1) - 1),
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-            viewer.jumpTo((viewer.currentCommand ?? -1) + 1),
-      },
+      bindings: {find: viewer.terminal.openFind},
       child: ColoredBox(
         color: c.surface,
         child: ListenableBuilder(
@@ -410,8 +520,16 @@ class _LogView extends ConsumerWidget {
             children: [
               _Bar(viewer: viewer),
               if (viewer.entry.saved) _NoteStrip(viewer: viewer),
+              if (viewer.entry.stopped case final stop?)
+                _Strip(
+                  '${logStopTitle(context.l10n, stop)}. '
+                  '${logStopText(context.l10n, stop)}',
+                  key: const ValueKey('log.stopped'),
+                  warn: true,
+                  why: viewer.entry.stopReason,
+                )
               // Cut short: a session still going on, or a sudden exit.
-              if (!viewer.complete)
+              else if (!viewer.complete)
                 _Strip(
                   live
                       ? context.l10n.logStillRecording
@@ -429,15 +547,30 @@ class _LogView extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (viewer.markers.isNotEmpty) ...[
-                      SizedBox(width: 248, child: _Commands(viewer: viewer)),
+                      SizedBox(
+                        width: 248,
+                        child: CallbackShortcuts(
+                          bindings: step,
+                          child: _Commands(viewer: viewer),
+                        ),
+                      ),
                       VerticalDivider(width: 1, color: c.border),
                     ],
                     Expanded(
                       child: Stack(
                         children: [
+                          // Not around the find bar, that types them, nor
+                          // the buttons, that a space presses.
                           Positioned.fill(
-                            child: _PlaybackTerminal(
-                              controller: viewer.terminal,
+                            child: CallbackShortcuts(
+                              bindings: {
+                                ...step,
+                                const SingleActivator(LogicalKeyboardKey.space):
+                                    viewer.togglePlay,
+                              },
+                              child: _PlaybackTerminal(
+                                controller: viewer.terminal,
+                              ),
                             ),
                           ),
                           if (viewer.terminal.findOpen)
@@ -464,14 +597,24 @@ class _LogView extends ConsumerWidget {
 
 /// Something to know of the recording, under its title.
 class _Strip extends StatelessWidget {
-  const _Strip(this.text, {super.key, this.warn = false});
+  const _Strip(this.text, {super.key, this.warn = false, this.why});
 
   final String text;
   final bool warn;
 
+  /// What the system said, for «Detalles».
+  final String? why;
+
   @override
   Widget build(BuildContext context) {
     final c = context.ow.colors;
+    final said = Text(
+      text,
+      style: TextStyle(
+        fontSize: OwText.small,
+        color: warn ? c.text : c.textMuted,
+      ),
+    );
     return Container(
       color: warn ? c.warnSoft : c.sunken,
       padding: const EdgeInsets.symmetric(
@@ -484,13 +627,15 @@ class _Strip extends StatelessWidget {
         maxHeight: MediaQuery.sizeOf(context).height / 4,
       ),
       child: SingleChildScrollView(
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: OwText.small,
-            color: warn ? c.text : c.textMuted,
+        child: switch (why) {
+          final why? => Row(
+            children: [
+              Expanded(child: said),
+              DetailsButton(why),
+            ],
           ),
-        ),
+          null => said,
+        },
       ),
     );
   }
@@ -531,11 +676,7 @@ class _Bar extends ConsumerWidget {
     ].join(' · ');
     return Row(
       children: [
-        SystemBadge(
-          code: e.place == LogPlace.local ? 'mac' : e.system,
-          env: env,
-          size: 26,
-        ),
+        SystemBadge(code: logSystem(e), env: env, size: 26),
         const SizedBox(width: OwSpace.s6),
         Expanded(
           child: Column(
@@ -647,29 +788,6 @@ class _ExportMenu extends ConsumerWidget {
   final LogViewer viewer;
   final bool narrow;
 
-  Future<void> _export(
-    BuildContext context,
-    WidgetRef ref,
-    LogFormat format,
-  ) async {
-    final l = context.l10n;
-    final e = viewer.entry;
-    final ext = format == LogFormat.cast ? 'cast' : 'txt';
-    final to = await chooseSave(exportName(l, e, ext));
-    if (to == null) return;
-    if (!context.mounted) return to.cancel();
-    final app = ref.read(openWardProvider);
-    final done = await runAction(
-      context,
-      () => app.exportLog(id: e.id, path: to.path, format: format),
-    );
-    if (!done) return to.cancel();
-    if (await to.finish() && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l.logExported(to.shown))));
-    }
-  }
-
   Future<void> _copy(
     BuildContext context,
     Future<String> Function() text,
@@ -736,14 +854,16 @@ class _ExportMenu extends ConsumerWidget {
           Icons.smart_display_outlined,
           l.logExportCast,
           l.logExportCastHelp,
-          () => _export(context, ref, LogFormat.cast),
+          () => exportLog(context, ref, viewer.entry, LogFormat.cast),
         ),
         item(
           'log.export.text',
           Icons.notes,
           l.logExportText,
           text ? l.logExportTextHelp : l.logExportNoText,
-          text ? () => _export(context, ref, LogFormat.text) : null,
+          text
+              ? () => exportLog(context, ref, viewer.entry, LogFormat.text)
+              : null,
         ),
         const PopupMenuDivider(),
         item(
@@ -792,35 +912,6 @@ class _MoreMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final e = viewer.entry;
-    Future<void> delete() async {
-      final sure = await confirmDestructive(
-        context,
-        title: l.logDeleteTitle,
-        body: l.logDeleteBody,
-        action: l.delete,
-        actionKey: const ValueKey('log.delete.confirm'),
-      );
-      if (!sure || !context.mounted) return;
-      final app = ref.read(openWardProvider);
-      final logs = ref.read(logsProvider.notifier);
-      final done = await runAction(context, () => app.deleteLog(id: e.id));
-      if (!done) return;
-      logs.refresh();
-      if (!context.mounted) return;
-      final tabs = ref.read(tabsProvider);
-      final at = tabs.tabs.indexWhere(
-        (t) => t is PageTab && t.page == PageKind.log,
-      );
-      if (at >= 0) ref.read(tabsProvider.notifier).close(at);
-    }
-
-    Future<void> unsave() async {
-      final app = ref.read(openWardProvider);
-      final changed = _changed(ref, e.id);
-      await runAction(context, () => app.unsaveLog(id: e.id));
-      changed();
-    }
-
     return PopupMenuButton<VoidCallback>(
       key: const ValueKey('log.more'),
       tooltip: l.logMoreActions,
@@ -830,12 +921,12 @@ class _MoreMenu extends ConsumerWidget {
         if (e.saved)
           PopupMenuItem(
             key: const ValueKey('log.unsave'),
-            value: unsave,
+            value: () => unsaveLog(context, ref, e),
             child: Text(l.logUnsave),
           ),
         PopupMenuItem(
           key: const ValueKey('log.delete'),
-          value: delete,
+          value: () => deleteLog(context, ref, e),
           child: Text(l.logDelete),
         ),
       ],
@@ -1322,6 +1413,8 @@ class _PlaybackTerminalState extends ConsumerState<_PlaybackTerminal> {
                 key: const ValueKey('log.terminal'),
                 controller: widget.controller,
                 readOnly: true,
+                // Back to it once the find bar closes.
+                autofocus: !widget.controller.findOpen,
               ),
             ),
           ),

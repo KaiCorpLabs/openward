@@ -5,6 +5,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
+import '../logs/logs.dart' show logStopTitle;
+import '../src/rust/api/logs.dart' show LogStop;
 import '../src/rust/api/session.dart';
 import '../src/rust/api/tunnels.dart';
 import '../tabs/messages.dart';
@@ -26,7 +28,8 @@ void announce(BuildContext context, String message) {
 }
 
 /// Tells screen readers what changes away from the focus: a session that
-/// connects, drops, asks something or waits for a key to be touched, and a tunnel that opens or fails.
+/// connects, drops, asks something, waits for a key to be touched or is no
+/// longer recorded, and a tunnel that opens or fails.
 /// The focus stays where it is.
 class Announcer extends ConsumerStatefulWidget {
   const Announcer({super.key, required this.child});
@@ -38,8 +41,10 @@ class Announcer extends ConsumerStatefulWidget {
 }
 
 class _AnnouncerState extends ConsumerState<Announcer> {
-  /// How each one was: its phase, its questions and what it waits for.
-  final Map<TerminalController, (Phase, int, StageView?)> _sessions = {};
+  /// How each one was: its phase, its questions, what it waits for and why
+  /// its log stopped.
+  final Map<TerminalController, (Phase, int, StageView?, LogStop?)> _sessions =
+      {};
 
   /// When each host's login last asked for something: with several sessions
   /// waiting for it, they all show it, and it is one thing to answer.
@@ -78,14 +83,14 @@ class _AnnouncerState extends ConsumerState<Announcer> {
     }
     for (final c in now) {
       if (_sessions.containsKey(c)) continue;
-      _sessions[c] = (c.phase, c.prompts.length, c.stage);
+      _sessions[c] = (c.phase, c.prompts.length, c.stage, c.logStopped);
       c.addListener(_onSessions);
     }
   }
 
   void _onSessions() {
     final l = context.l10n;
-    for (final MapEntry(key: c, value: (was, asked, before))
+    for (final MapEntry(key: c, value: (was, asked, before, unrecorded))
         in _sessions.entries.toList()) {
       if (c.isDisposed) continue;
       final name = c.displayTitle;
@@ -118,7 +123,11 @@ class _AnnouncerState extends ConsumerState<Announcer> {
           _isNews(c, stage)) {
         _say(stageText(l, stage));
       }
-      _sessions[c] = (c.phase, c.prompts.length, stage);
+      final stopped = c.logStopped;
+      if (stopped != null && stopped != unrecorded) {
+        _say(l.announceLogStopped(name, logStopTitle(l, stopped)));
+      }
+      _sessions[c] = (c.phase, c.prompts.length, stage, stopped);
     }
   }
 
