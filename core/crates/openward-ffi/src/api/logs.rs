@@ -449,19 +449,11 @@ impl OpenWard {
         super::security::access(&gate, false, || Ok(self.app.logs().unsave(&id)?))?
     }
 
-    /// With `stop`, a session still going on too: it goes on, and nothing
-    /// more of it is recorded. False if it was not deleted: it still goes
-    /// on, or it is not there.
-    pub fn delete_log(&self, id: String, stop: bool) -> Result<bool, VaultError> {
+    /// That of a session still going on too: it goes on, and nothing more
+    /// of it is recorded. False if it was not there.
+    pub fn delete_log(&self, id: String) -> Result<bool, VaultError> {
         let gate = self.app.security().gate();
-        super::security::access(&gate, false, || {
-            let logs = self.app.logs();
-            Ok(if stop {
-                logs.stop_and_delete(&id)?
-            } else {
-                logs.delete(&id)?
-            })
-        })?
+        super::security::access(&gate, false, || Ok(self.app.logs().stop_and_delete(&id)?))?
     }
 
     /// Every session but those going on, saved ones too; how many went.

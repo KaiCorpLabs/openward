@@ -61,7 +61,7 @@ impl GhosttyEngine {
                 self.term,
                 bytes.as_ptr(),
                 bytes.len(),
-                sys::GHOSTTY_TERMINAL_BOUNDARY_GROUND as u32,
+                sys::GHOSTTY_TERMINAL_BOUNDARY_GROUND,
                 &mut stop,
             )
         };
@@ -237,10 +237,10 @@ mod tests {
     #[test]
     fn a_line_about_to_wrap_wraps_without_telling_its_last_character() {
         let mut live = engine();
-        live.feed(b"\x1b[2;1H01234567890123456789");
+        live.feed(b"\x1b[2;1H0123456789012345678Z");
         let state = live.screen_state();
         let pen = String::from_utf8(state.pen).unwrap();
-        assert!(!pen.contains('9'), "{pen:?}");
+        assert!(!pen.contains('Z'), "{pen:?}");
         let mut copy = other(&live, false);
         for e in [&mut live, &mut copy] {
             e.feed(b"sigue");
