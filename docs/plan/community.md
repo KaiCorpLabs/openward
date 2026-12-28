@@ -188,7 +188,7 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
   - la tarjeta de conexión dice «toca la llave de seguridad…» en el paso de ese salto;
   - si la clave se hizo con `verify-required`, pide el PIN, con hasta tres intentos;
   - si falla, dice por qué en palabras: no hay llave, hay más de una, el PIN, bloqueada, no se tocó a tiempo, no es la llave de esta clave, o Windows no deja (ahí, el agente de OpenSSH de Windows).
-- **Generar:** «Nueva clave» › «En una llave de seguridad (FIDO2)», Ed25519 o ECDSA P-256, con el PIN si la llave lo tiene y «Pedir el PIN cada vez». Se guarda como `~/.ssh/id_ed25519_sk` y su `.pub`; el archivo no guarda ningún secreto. Las de `ssh-keygen -t ed25519-sk` se importan como cualquier clave.
+- **Generar:** «Nueva clave» › «En una llave de seguridad (FIDO2)», Ed25519 o ECDSA P-256, con el PIN si la llave lo tiene y «Pedir el PIN cada vez» (lo exige la propia llave desde el bloque de autenticación de [Q4](auditoria-0.4.md#q4--conexión-terminal-y-registros-43-jornadas); hasta la 0.4.0-beta.7 solo lo decía el archivo). Se guarda como `~/.ssh/id_ed25519_sk` y su `.pub`; el archivo no guarda ningún secreto. Las de `ssh-keygen -t ed25519-sk` se importan como cualquier clave.
 - **La página de claves:** «Llave de seguridad» en vez de la frase de paso.
 - **Certificados:**
   - uno caducado no se ofrece, y si el inicio de sesión falla, el error dice que fue eso;

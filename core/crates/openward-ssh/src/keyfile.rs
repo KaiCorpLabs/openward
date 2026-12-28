@@ -155,6 +155,35 @@ fn openssh(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError>
     })
 }
 
+/// What it may take at most to open a protected key: the memory of its
+/// derivation, in bytes; PBKDF2's rounds; and Argon2's memory, in bytes,
+/// times its passes. The file says how much it takes, before anyone knows if
+/// it is a key, and one made for it would hang the app or use up its memory.
+/// Those that programs make are far below.
+const MAX_MEMORY: u64 = 1 << 30;
+const MAX_ROUNDS: u32 = 10_000_000;
+const MAX_WORK: u64 = 1 << 34;
+
+fn too_costly() -> KeyError {
+    unreadable("opening it would take too much memory or time")
+}
+
+/// Whether `kdf` is within those, and `pkcs5` takes it: with a scrypt cost
+/// that is not a power of two it panics.
+fn affordable(kdf: &pbes2::Kdf) -> bool {
+    match kdf {
+        pbes2::Kdf::Pbkdf2(p) => p.iteration_count <= MAX_ROUNDS,
+        pbes2::Kdf::Scrypt(p) => {
+            let n = p.cost_parameter;
+            let lanes = 128 * u64::from(p.block_size) * u64::from(p.parallelization);
+            n > 1
+                && n.is_power_of_two()
+                && n.checked_mul(lanes).is_some_and(|all| all <= MAX_MEMORY)
+        }
+        _ => false,
+    }
+}
+
 /// The start of PuTTY's format, before its version.
 const PUTTY: &str = "PuTTY-User-Key-File-";
 
@@ -167,6 +196,18 @@ fn putty(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
         Some("aes256-cbc") => Some(passphrase.ok_or(KeyError::Encrypted)?),
         Some(other) => return Err(KeyError::Unsupported(other.to_owned())),
     };
+    // All of them, if one is there twice: `ssh-key` takes the last.
+    let most = |name: &str| {
+        text.lines()
+            .filter_map(|l| l.split_once(": ").filter(|(n, _)| *n == name))
+            .filter_map(|(_, value)| value.parse::<u64>().ok())
+            .max()
+            .unwrap_or_default()
+    };
+    let memory = most("Argon2-Memory").saturating_mul(1024);
+    if memory > MAX_MEMORY || memory.saturating_mul(most("Argon2-Passes")) > MAX_WORK {
+        return Err(too_costly());
+    }
     PrivateKey::from_ppk(text, passphrase.map(str::to_owned)).map_err(|e| {
         // The only thing the passphrase decides is whether its MAC is right.
         // `ssh-key` does not give the name of that error.
@@ -321,6 +362,11 @@ fn sealed_pkcs8(sealed: &[u8], passphrase: Option<&str>) -> Result<Zeroizing<Vec
             unreadable(e)
         }
     })?;
+    if let pkcs5::EncryptionScheme::Pbes2(scheme) = &info.encryption_algorithm
+        && !affordable(&scheme.kdf)
+    {
+        return Err(too_costly());
+    }
     let passphrase = passphrase.ok_or(KeyError::Encrypted)?;
     match info.decrypt(passphrase) {
         Ok(plain) => Ok(Zeroizing::new(plain.as_bytes().to_vec())),
@@ -851,6 +897,81 @@ mod tests {
             decode_secret_key(empty, Some(PASSPHRASE)),
             Err(KeyError::Unreadable(_))
         ));
+    }
+
+    /// A PKCS#8 key encrypted with nothing, as `kdf` says.
+    fn sealed_with(kdf: pbes2::Kdf) -> String {
+        use pkcs8::der::{Encode, asn1::OctetStringRef};
+        let info = EncryptedPrivateKeyInfoRef {
+            encryption_algorithm: pkcs5::EncryptionScheme::Pbes2(pbes2::Parameters {
+                kdf,
+                encryption: pbes2::EncryptionScheme::Aes256Cbc { iv: [7; 16] },
+            }),
+            encrypted_data: OctetStringRef::new(&[7; 48]).unwrap(),
+        };
+        let body = BASE64.encode(&info.to_der().unwrap());
+        format!(
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----\n{body}\n-----END ENCRYPTED PRIVATE KEY-----"
+        )
+    }
+
+    /// The file says what it takes to derive its key: one that asks for all
+    /// the memory, or for hours, is refused without a try.
+    #[test]
+    fn a_key_that_would_take_too_much_to_open_is_refused() {
+        let salt = pbes2::Salt::new([7; 16]).unwrap();
+        let scrypt = |cost_parameter, block_size, parallelization| {
+            pbes2::Kdf::Scrypt(pbes2::ScryptParams {
+                salt,
+                cost_parameter,
+                block_size,
+                parallelization,
+                key_length: None,
+            })
+        };
+        let pbkdf2 = |iteration_count| {
+            pbes2::Kdf::Pbkdf2(pbes2::Pbkdf2Params {
+                salt,
+                iteration_count,
+                key_length: None,
+                prf: pbes2::Pbkdf2Prf::HmacWithSha256,
+            })
+        };
+        let putty = |name: &str, value: &str| {
+            let text = format("putty-ed25519.ppk").replace("\r\n", "\n");
+            let line = text.lines().find(|l| l.starts_with(name)).unwrap();
+            let other = format!("{name}: {value}");
+            // In its place, and before it: the last one counts, but both do.
+            let twice = format!("{other}\n{line}");
+            [text.replace(line, &other), text.replace(line, &twice)]
+        };
+        let mut costly = vec![
+            sealed_with(scrypt(0, 8, 1)),
+            sealed_with(scrypt(1, 8, 1)),
+            sealed_with(scrypt((1 << 14) + 1, 8, 1)),
+            sealed_with(scrypt(1 << 47, 8, 1)),
+            sealed_with(scrypt(1 << 63, u16::MAX, u16::MAX)),
+            sealed_with(scrypt(1 << 14, 8, u16::MAX)),
+            sealed_with(pbkdf2(u32::MAX)),
+        ];
+        costly.extend(putty("Argon2-Memory", "4294967295"));
+        costly.extend(putty("Argon2-Passes", "4294967295"));
+        for text in costly {
+            for phrase in [None, Some(PASSPHRASE)] {
+                assert_eq!(
+                    decode_secret_key(&text, phrase),
+                    Err(too_costly()),
+                    "{text}"
+                );
+            }
+        }
+        // What OpenSSL does unless told otherwise is not much.
+        for kdf in [scrypt(1 << 14, 8, 1), pbkdf2(2048)] {
+            assert_eq!(
+                decode_secret_key(&sealed_with(kdf), Some(PASSPHRASE)),
+                Err(KeyError::WrongPassphrase)
+            );
+        }
     }
 
     #[test]

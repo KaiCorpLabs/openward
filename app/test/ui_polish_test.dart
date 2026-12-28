@@ -342,6 +342,11 @@ void main() {
       expect(find.text(l.securityKeyPinMissing), findsOneWidget);
       expect(core.made, isEmpty);
 
+      // Not said of a key that will not ask for it.
+      await tap('newKey.verify');
+      expect(find.text(l.securityKeyPinMissing), findsNothing);
+      await tap('newKey.verify');
+
       await tester.enterText(at('newKey.pin'), '1234');
       await tap('newKey.make');
       expect(core.made, [('1234', true)]);

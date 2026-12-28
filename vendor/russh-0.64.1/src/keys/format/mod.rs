@@ -2,6 +2,7 @@ use std::io::Write;
 
 use data_encoding::{BASE64_MIME, HEXLOWER_PERMISSIVE};
 use ssh_key::PrivateKey;
+use zeroize::Zeroizing;
 
 use super::is_base64_char;
 use crate::keys::Error;
@@ -46,9 +47,10 @@ pub fn decode_secret_key(secret: &str, password: Option<&str>) -> Result<Private
         return Ok(PrivateKey::from_ppk(secret, password.map(Into::into))?);
     }
     let mut format = None;
+    // OpenWard: both copies of the key are wiped; growing would leave more.
     let secret = {
         let mut started = false;
-        let mut sec = String::new();
+        let mut sec = Zeroizing::new(String::with_capacity(secret.len()));
         for l in secret.lines() {
             if started {
                 if l.starts_with("-----END ") {
@@ -94,7 +96,7 @@ pub fn decode_secret_key(secret: &str, password: Option<&str>) -> Result<Private
         sec
     };
 
-    let secret = BASE64_MIME.decode(secret.as_bytes())?;
+    let secret = Zeroizing::new(BASE64_MIME.decode(secret.as_bytes())?);
     match format {
         Some(Format::Openssh) => decode_openssh(&secret, password),
         #[cfg(feature = "rsa")]

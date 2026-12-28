@@ -4128,9 +4128,15 @@ fn an_expired_certificate_is_why_the_login_fails() {
 /// `<key>-cert.pub`.
 #[cfg(unix)]
 fn certify(f: &Fixture, key: &Path, name: &str, validity: &str) {
+    certify_by(&f.fx.join("user_ca"), key, name, validity);
+}
+
+/// The same with the authority at `ca`.
+#[cfg(unix)]
+fn certify_by(ca: &Path, key: &Path, name: &str, validity: &str) {
     let signed = std::process::Command::new("ssh-keygen")
         .args(["-q", "-s"])
-        .arg(f.fx.join("user_ca"))
+        .arg(ca)
         .args(["-I", name, "-n", "demo", "-V", validity])
         .arg(with_suffix(key, ".pub"))
         .status()
@@ -4212,8 +4218,8 @@ fn the_agent_signs_for_a_certificate_in_a_file() {
     }
 }
 
-/// A certificate that the agent itself holds goes first, with its key next
-/// to it or not, whether the host names the key or not.
+/// A certificate that the agent itself holds logs in, with its key next to
+/// it or not, whether the host names the key or not.
 #[cfg(unix)]
 #[test]
 fn a_certificate_held_by_the_agent_logs_in() {
@@ -4261,6 +4267,123 @@ fn a_certificate_held_by_the_agent_logs_in() {
         let (result, prompts) = outcome(&rx);
         assert!(result.is_ok(), "any, {name}: {result:?}");
         assert!(prompts.is_empty(), "{prompts:?}");
+    }
+}
+
+/// `count` keys of their own with a certificate that the server does not
+/// trust, in an agent that has both.
+#[cfg(unix)]
+fn with_other_certificates(dir: &Path, count: usize) -> (OpenSshAgent, Vec<PathBuf>) {
+    let ca = new_key(dir, "other_ca", &["ed25519"]);
+    let agent = OpenSshAgent::start(dir);
+    let keys = (0..count).map(|i| {
+        let key = new_key(dir, &format!("id{i}"), &["ed25519"]);
+        certify_by(&ca, &key, "s2-other", "-5m:+1d");
+        agent.add(&[], &key);
+        key
+    });
+    let keys = keys.collect();
+    (agent, keys)
+}
+
+/// A certificate that is in the agent and next to its key is one, and goes
+/// once: with two keys that the server refuses there is a try left for the
+/// password, of the six it takes (`MaxAuthTries`).
+#[cfg(unix)]
+#[test]
+fn a_certificate_in_the_agent_and_in_a_file_goes_once() {
+    let f = Fixture::new(servers!());
+    let dir = tempfile::tempdir().unwrap();
+    let (agent, keys) = with_other_certificates(dir.path(), 2);
+    let host = only_with(&f, "once", &[&keys[0], &keys[1]], &[]);
+    use_agent(&f, host, &agent.socket);
+    let password = f.password("demo");
+    let (_term, rx) = f.connect(host, move |p| match p {
+        Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => text(&password),
+        _ => Answer::Cancel,
+    });
+    let (result, prompts) = outcome(&rx);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(prompts.len(), 1, "{prompts:?}");
+}
+
+/// The certificates of the agent's keys that the host does not name wait for
+/// the key that it does, which would have no try left; but not for one that
+/// has to ask for its passphrase.
+#[cfg(unix)]
+#[test]
+fn the_agent_s_other_certificates_leave_a_try_for_the_host_s_key() {
+    let f = Fixture::new(servers!());
+    let dir = tempfile::tempdir().unwrap();
+    let (agent, _) = with_other_certificates(dir.path(), 3);
+    let settings = |identity_files| Settings {
+        user: Some("demo".into()),
+        identity_files,
+        host_key_policy: Some(HostKeyPolicy::AcceptNew),
+        ..Settings::default()
+    };
+    let host = f.host("named", "127.0.0.1", BASTION, settings(f.key("id_ed25519")));
+    use_agent(&f, host, &agent.socket);
+    let (_term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (result, prompts) = outcome(&rx);
+    assert!(result.is_ok(), "{result:?}");
+    assert!(prompts.is_empty(), "{prompts:?}");
+
+    let home = dir.path().join("trusted");
+    std::fs::create_dir(&home).unwrap();
+    let key = new_key(&home, "id", &["ed25519"]);
+    certify(&f, &key, "s2-agent", "-5m:+1d");
+    let agent = OpenSshAgent::start(&home);
+    agent.add(&[], &key);
+    let locked = new_key(&home, "locked", &["ed25519"]);
+    let done = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-p", "-P", "", "-N", "s2-passphrase", "-f"])
+        .arg(&locked)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(done.success());
+    let locked = Some(vec![locked.display().to_string()]);
+    let host = f.host("locked", "127.0.0.1", BASTION, settings(locked));
+    use_agent(&f, host, &agent.socket);
+    let (_term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (result, prompts) = outcome(&rx);
+    assert!(result.is_ok(), "{result:?}");
+    assert!(prompts.is_empty(), "{prompts:?}");
+}
+
+/// The certificate of a security key's key, which is not accepted without
+/// it, and its PIN, asked for once. (A key in software, as in the other.)
+#[cfg(unix)]
+#[test]
+fn a_security_key_logs_in_with_its_certificate_and_its_pin() {
+    use openward_fido::{Kind, soft::SoftKeys};
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new(servers!());
+    let dir = tempfile::tempdir().unwrap();
+    let soft = Arc::new(SoftKeys::with_pin("1234"));
+    f.app.set_security_keys(soft.clone());
+    for kind in [Kind::Ed25519, Kind::Ecdsa] {
+        let path = dir.path().join(format!("id_{kind:?}_sk"));
+        let key = openward_fido::new_key(&*soft, kind, "s2-sk", Some("1234"), true).unwrap();
+        let ending = openward_ssh::russh::keys::ssh_key::LineEnding::LF;
+        std::fs::write(&path, key.to_openssh(ending).unwrap().as_bytes()).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let public = key.public_key().to_openssh().unwrap();
+        std::fs::write(with_suffix(&path, ".pub"), public + "\n").unwrap();
+        certify(&f, &path, "s2-sk", "-5m:+1d");
+
+        let host = only_with(&f, &format!("sk-{kind:?}"), &[&path], &[]);
+        let (_term, rx) = f.connect(host, |p| match p {
+            Prompt::SecurityKeyPin { .. } => text("1234"),
+            _ => Answer::Cancel,
+        });
+        let (result, prompts) = outcome(&rx);
+        assert!(result.is_ok(), "{kind:?}: {result:?}");
+        assert!(
+            matches!(prompts[..], [Prompt::SecurityKeyPin { retry: false, .. }]),
+            "{prompts:?}"
+        );
     }
 }
 
@@ -4316,7 +4439,8 @@ fn an_encrypted_pkcs8_key_asks_for_its_passphrase() {
     let f = Fixture::new(servers!());
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("id_pkcs8");
-    let key = PrivateKey::read_openssh_file(f.fx.join("id_ecdsa")).unwrap();
+    // About one in 512 of those has a scalar that `ssh-key` alone refuses.
+    let key = openward_ssh::keyfile::from_openssh(f.read("id_ecdsa")).unwrap();
     let mut pem = Vec::new();
     encode_pkcs8_pem_encrypted(&key, b"s2-passphrase", 1000, &mut pem).unwrap();
     std::fs::write(&path, pem).unwrap();

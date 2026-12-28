@@ -91,11 +91,11 @@ impl Authenticator for SoftKeys {
         verify: bool,
     ) -> Result<Made, FidoError> {
         if verify {
-            if self.pin.is_none() {
-                return Err(FidoError::PinNotSet);
-            }
             if self.unprotected {
                 return Err(FidoError::CannotVerify);
+            }
+            if self.pin.is_none() {
+                return Err(FidoError::PinNotSet);
             }
         }
         self.check_pin(pin)?;

@@ -13547,6 +13547,8 @@ impl SseDecode for crate::api::session::FailureView {
         let mut var_expiredCertificate = <String>::sse_decode(deserializer);
         let mut var_securityKey =
             <Option<crate::api::session::SecurityKeyKind>>::sse_decode(deserializer);
+        let mut var_unreadKey =
+            <Option<crate::api::session::UnreadKeyView>>::sse_decode(deserializer);
         return crate::api::session::FailureView {
             kind: var_kind,
             message: var_message,
@@ -13566,6 +13568,7 @@ impl SseDecode for crate::api::session::FailureView {
             seconds: var_seconds,
             expired_certificate: var_expiredCertificate,
             security_key: var_securityKey,
+            unread_key: var_unreadKey,
         };
     }
 }
@@ -15860,6 +15863,19 @@ impl SseDecode for Option<u64> {
     }
 }
 
+impl SseDecode for Option<crate::api::session::UnreadKeyView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::session::UnreadKeyView>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::workspaces::WorkspaceSplit> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16556,12 +16572,14 @@ impl SseDecode for crate::api::session::SecurityKeyKind {
             0 => crate::api::session::SecurityKeyKind::NoKey,
             1 => crate::api::session::SecurityKeyKind::TooManyKeys,
             2 => crate::api::session::SecurityKeyKind::PinRequired,
-            3 => crate::api::session::SecurityKeyKind::WrongPin,
-            4 => crate::api::session::SecurityKeyKind::Locked,
-            5 => crate::api::session::SecurityKeyKind::NotTouched,
-            6 => crate::api::session::SecurityKeyKind::NotThisKey,
-            7 => crate::api::session::SecurityKeyKind::NoAccess,
-            8 => crate::api::session::SecurityKeyKind::Other,
+            3 => crate::api::session::SecurityKeyKind::PinNotSet,
+            4 => crate::api::session::SecurityKeyKind::WrongPin,
+            5 => crate::api::session::SecurityKeyKind::Locked,
+            6 => crate::api::session::SecurityKeyKind::NotTouched,
+            7 => crate::api::session::SecurityKeyKind::NotThisKey,
+            8 => crate::api::session::SecurityKeyKind::NoAccess,
+            9 => crate::api::session::SecurityKeyKind::CannotVerify,
+            10 => crate::api::session::SecurityKeyKind::Other,
             _ => unreachable!("Invalid variant for SecurityKeyKind: {}", inner),
         };
     }
@@ -16911,10 +16929,12 @@ impl SseDecode for crate::api::keychain::SshKeyFailure {
         let mut var_message = <String>::sse_decode(deserializer);
         let mut var_securityKey =
             <Option<crate::api::session::SecurityKeyKind>>::sse_decode(deserializer);
+        let mut var_unsupported = <Option<String>>::sse_decode(deserializer);
         return crate::api::keychain::SshKeyFailure {
             kind: var_kind,
             message: var_message,
             security_key: var_securityKey,
+            unsupported: var_unsupported,
         };
     }
 }
@@ -16927,11 +16947,12 @@ impl SseDecode for crate::api::keychain::SshKeyFailureKind {
             0 => crate::api::keychain::SshKeyFailureKind::Exists,
             1 => crate::api::keychain::SshKeyFailureKind::BadName,
             2 => crate::api::keychain::SshKeyFailureKind::NotAKey,
-            3 => crate::api::keychain::SshKeyFailureKind::Io,
-            4 => crate::api::keychain::SshKeyFailureKind::Make,
-            5 => crate::api::keychain::SshKeyFailureKind::WrongPassphrase,
-            6 => crate::api::keychain::SshKeyFailureKind::NotOpenSsh,
-            7 => crate::api::keychain::SshKeyFailureKind::SecurityKey,
+            3 => crate::api::keychain::SshKeyFailureKind::Unsupported,
+            4 => crate::api::keychain::SshKeyFailureKind::Io,
+            5 => crate::api::keychain::SshKeyFailureKind::Make,
+            6 => crate::api::keychain::SshKeyFailureKind::WrongPassphrase,
+            7 => crate::api::keychain::SshKeyFailureKind::NotOpenSsh,
+            8 => crate::api::keychain::SshKeyFailureKind::SecurityKey,
             _ => unreachable!("Invalid variant for SshKeyFailureKind: {}", inner),
         };
     }
@@ -17406,6 +17427,18 @@ impl SseDecode for u8 {
 impl SseDecode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
+}
+
+impl SseDecode for crate::api::session::UnreadKeyView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_unsupported = <Option<String>>::sse_decode(deserializer);
+        return crate::api::session::UnreadKeyView {
+            path: var_path,
+            unsupported: var_unsupported,
+        };
+    }
 }
 
 impl SseDecode for usize {
@@ -18771,6 +18804,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::FailureView {
             self.seconds.into_into_dart().into_dart(),
             self.expired_certificate.into_into_dart().into_dart(),
             self.security_key.into_into_dart().into_dart(),
+            self.unread_key.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -20969,12 +21003,14 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::SecurityKeyKind {
             Self::NoKey => 0.into_dart(),
             Self::TooManyKeys => 1.into_dart(),
             Self::PinRequired => 2.into_dart(),
-            Self::WrongPin => 3.into_dart(),
-            Self::Locked => 4.into_dart(),
-            Self::NotTouched => 5.into_dart(),
-            Self::NotThisKey => 6.into_dart(),
-            Self::NoAccess => 7.into_dart(),
-            Self::Other => 8.into_dart(),
+            Self::PinNotSet => 3.into_dart(),
+            Self::WrongPin => 4.into_dart(),
+            Self::Locked => 5.into_dart(),
+            Self::NotTouched => 6.into_dart(),
+            Self::NotThisKey => 7.into_dart(),
+            Self::NoAccess => 8.into_dart(),
+            Self::CannotVerify => 9.into_dart(),
+            Self::Other => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -21377,6 +21413,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::keychain::SshKeyFailure {
             self.kind.into_into_dart().into_dart(),
             self.message.into_into_dart().into_dart(),
             self.security_key.into_into_dart().into_dart(),
+            self.unsupported.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -21399,11 +21436,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::keychain::SshKeyFailureKind {
             Self::Exists => 0.into_dart(),
             Self::BadName => 1.into_dart(),
             Self::NotAKey => 2.into_dart(),
-            Self::Io => 3.into_dart(),
-            Self::Make => 4.into_dart(),
-            Self::WrongPassphrase => 5.into_dart(),
-            Self::NotOpenSsh => 6.into_dart(),
-            Self::SecurityKey => 7.into_dart(),
+            Self::Unsupported => 3.into_dart(),
+            Self::Io => 4.into_dart(),
+            Self::Make => 5.into_dart(),
+            Self::WrongPassphrase => 6.into_dart(),
+            Self::NotOpenSsh => 7.into_dart(),
+            Self::SecurityKey => 8.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -22008,6 +22046,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::TypedLine>
     for crate::api::session::TypedLine
 {
     fn into_into_dart(self) -> crate::api::session::TypedLine {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::UnreadKeyView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.unsupported.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::UnreadKeyView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::UnreadKeyView>
+    for crate::api::session::UnreadKeyView
+{
+    fn into_into_dart(self) -> crate::api::session::UnreadKeyView {
         self
     }
 }
@@ -22744,6 +22803,7 @@ impl SseEncode for crate::api::session::FailureView {
         <u32>::sse_encode(self.seconds, serializer);
         <String>::sse_encode(self.expired_certificate, serializer);
         <Option<crate::api::session::SecurityKeyKind>>::sse_encode(self.security_key, serializer);
+        <Option<crate::api::session::UnreadKeyView>>::sse_encode(self.unread_key, serializer);
     }
 }
 
@@ -24626,6 +24686,16 @@ impl SseEncode for Option<u64> {
     }
 }
 
+impl SseEncode for Option<crate::api::session::UnreadKeyView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::session::UnreadKeyView>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::workspaces::WorkspaceSplit> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -25203,12 +25273,14 @@ impl SseEncode for crate::api::session::SecurityKeyKind {
                 crate::api::session::SecurityKeyKind::NoKey => 0,
                 crate::api::session::SecurityKeyKind::TooManyKeys => 1,
                 crate::api::session::SecurityKeyKind::PinRequired => 2,
-                crate::api::session::SecurityKeyKind::WrongPin => 3,
-                crate::api::session::SecurityKeyKind::Locked => 4,
-                crate::api::session::SecurityKeyKind::NotTouched => 5,
-                crate::api::session::SecurityKeyKind::NotThisKey => 6,
-                crate::api::session::SecurityKeyKind::NoAccess => 7,
-                crate::api::session::SecurityKeyKind::Other => 8,
+                crate::api::session::SecurityKeyKind::PinNotSet => 3,
+                crate::api::session::SecurityKeyKind::WrongPin => 4,
+                crate::api::session::SecurityKeyKind::Locked => 5,
+                crate::api::session::SecurityKeyKind::NotTouched => 6,
+                crate::api::session::SecurityKeyKind::NotThisKey => 7,
+                crate::api::session::SecurityKeyKind::NoAccess => 8,
+                crate::api::session::SecurityKeyKind::CannotVerify => 9,
+                crate::api::session::SecurityKeyKind::Other => 10,
                 _ => {
                     unimplemented!("");
                 }
@@ -25449,6 +25521,7 @@ impl SseEncode for crate::api::keychain::SshKeyFailure {
         <crate::api::keychain::SshKeyFailureKind>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.message, serializer);
         <Option<crate::api::session::SecurityKeyKind>>::sse_encode(self.security_key, serializer);
+        <Option<String>>::sse_encode(self.unsupported, serializer);
     }
 }
 
@@ -25460,11 +25533,12 @@ impl SseEncode for crate::api::keychain::SshKeyFailureKind {
                 crate::api::keychain::SshKeyFailureKind::Exists => 0,
                 crate::api::keychain::SshKeyFailureKind::BadName => 1,
                 crate::api::keychain::SshKeyFailureKind::NotAKey => 2,
-                crate::api::keychain::SshKeyFailureKind::Io => 3,
-                crate::api::keychain::SshKeyFailureKind::Make => 4,
-                crate::api::keychain::SshKeyFailureKind::WrongPassphrase => 5,
-                crate::api::keychain::SshKeyFailureKind::NotOpenSsh => 6,
-                crate::api::keychain::SshKeyFailureKind::SecurityKey => 7,
+                crate::api::keychain::SshKeyFailureKind::Unsupported => 3,
+                crate::api::keychain::SshKeyFailureKind::Io => 4,
+                crate::api::keychain::SshKeyFailureKind::Make => 5,
+                crate::api::keychain::SshKeyFailureKind::WrongPassphrase => 6,
+                crate::api::keychain::SshKeyFailureKind::NotOpenSsh => 7,
+                crate::api::keychain::SshKeyFailureKind::SecurityKey => 8,
                 _ => {
                     unimplemented!("");
                 }
@@ -25880,6 +25954,14 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::session::UnreadKeyView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <Option<String>>::sse_encode(self.unsupported, serializer);
+    }
 }
 
 impl SseEncode for usize {

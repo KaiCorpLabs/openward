@@ -80,18 +80,21 @@ fn ctap_error(e: anyhow::Error) -> FidoError {
 }
 
 /// Whether the key can hold a credential that always asks for its PIN: it
-/// has one, and knows credProtect. Asked before anyone has to touch it.
+/// knows credProtect, and has a PIN. Asked before anyone has to touch it, and
+/// in that order: setting a PIN is of no use to one that does not.
 fn can_verify(device: &ctap_hid_fido2::FidoKeyHid) -> Result<(), FidoError> {
-    let pin = device
-        .enable_info_option(&InfoOption::ClientPin)
-        .map_err(ctap_error)?;
-    if pin != Some(true) {
-        return Err(FidoError::PinNotSet);
-    }
     let protects = device
         .enable_info_param(&InfoParam::ExtensionsCredProtect)
         .map_err(ctap_error)?;
-    protects.then_some(()).ok_or(FidoError::CannotVerify)
+    if !protects {
+        return Err(FidoError::CannotVerify);
+    }
+    let pin = device
+        .enable_info_option(&InfoOption::ClientPin)
+        .map_err(ctap_error)?;
+    (pin == Some(true))
+        .then_some(())
+        .ok_or(FidoError::PinNotSet)
 }
 
 impl Authenticator for HidKeys {

@@ -333,6 +333,9 @@ mod tests {
         assert_eq!(make(&with_pin, None), FidoError::PinRequired);
         let old = soft::SoftKeys::with_pin("1234").without_protection();
         assert_eq!(make(&old, Some("1234")), FidoError::CannotVerify);
+        // Without a PIN either: setting one would not do.
+        let old_no_pin = soft::SoftKeys::new().without_protection();
+        assert_eq!(make(&old_no_pin, None), FidoError::CannotVerify);
         // One that only asks for a touch is made as ever.
         assert!(new_key(&no_pin, Kind::Ed25519, "", None, false).is_ok());
         assert!(new_key(&old, Kind::Ed25519, "", Some("1234"), false).is_ok());

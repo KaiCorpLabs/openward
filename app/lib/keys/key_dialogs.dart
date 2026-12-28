@@ -262,6 +262,8 @@ class _NewKeyState extends ConsumerState<_NewKey> {
                     ? null
                     : (value) => setState(() {
                         _enclave = value;
+                        _error = null;
+                        _cause = null;
                         if (value) {
                           _type = SshKeyType.ecdsa;
                           _onKey = false;
@@ -283,6 +285,8 @@ class _NewKeyState extends ConsumerState<_NewKey> {
                     ? null
                     : (on) => setState(() {
                         _onKey = on;
+                        _error = null;
+                        _cause = null;
                         if (on) {
                           _inVault = false;
                           _enclave = false;
@@ -391,7 +395,12 @@ class _NewKeyState extends ConsumerState<_NewKey> {
                 value: _verify,
                 onChanged: _busy
                     ? null
-                    : (v) => setState(() => _verify = v ?? false),
+                    : (v) => setState(() {
+                        _verify = v ?? false;
+                        // What was wrong may have been this.
+                        _error = null;
+                        _cause = null;
+                      }),
               ),
               Text(
                 _busy ? l.touchKeyNow : l.onSecurityKeyNote,

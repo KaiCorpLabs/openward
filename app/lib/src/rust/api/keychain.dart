@@ -98,14 +98,22 @@ class SshKeyFailure {
   final String message;
   final SecurityKeyKind? securityKey;
 
+  /// With [`SshKeyFailureKind::Unsupported`]: the cipher or kind of key.
+  final String? unsupported;
+
   const SshKeyFailure({
     required this.kind,
     required this.message,
     this.securityKey,
+    this.unsupported,
   });
 
   @override
-  int get hashCode => kind.hashCode ^ message.hashCode ^ securityKey.hashCode;
+  int get hashCode =>
+      kind.hashCode ^
+      message.hashCode ^
+      securityKey.hashCode ^
+      unsupported.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -114,13 +122,17 @@ class SshKeyFailure {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           message == other.message &&
-          securityKey == other.securityKey;
+          securityKey == other.securityKey &&
+          unsupported == other.unsupported;
 }
 
 enum SshKeyFailureKind {
   exists,
   badName,
   notAKey,
+
+  /// It is one, protected or made with what `unsupported` says.
+  unsupported,
   io,
   make,
   wrongPassphrase,
