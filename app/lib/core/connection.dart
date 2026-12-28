@@ -125,6 +125,13 @@ abstract class ConnectionController extends ChangeNotifier {
   /// Questions from the session, oldest first.
   final Queue<PromptView> prompts = Queue();
 
+  /// How many sessions of the host wait for the login that goes on, this one
+  /// included: what is answered in one does for them all.
+  int together = 1;
+
+  /// Gives the keyboard to the question over its pane, while there is one.
+  VoidCallback? focusPrompt;
+
   StreamSubscription<SessionEvent>? _events;
   bool _disposed = false;
 
@@ -160,6 +167,7 @@ abstract class ConnectionController extends ChangeNotifier {
     errorCause = null;
     reconnectAt = null;
     cancelled = false;
+    together = 1;
     prompts.clear();
     unawaited(_events?.cancel());
     _events = open().listen(
@@ -204,8 +212,13 @@ abstract class ConnectionController extends ChangeNotifier {
             case VaultPhase.legacy || VaultPhase.unlocked) {
           prompts.add(e.prompt!);
         }
+      case SessionEventKind.promptGone:
+        prompts.removeWhere((p) => p.id == e.promptGone);
+      case SessionEventKind.together:
+        together = e.together ?? 1;
       case SessionEventKind.connected:
         phase = Phase.connected;
+        together = 1;
         connected = e.connected;
         stage = null;
         reconnecting = null;
@@ -248,6 +261,7 @@ abstract class ConnectionController extends ChangeNotifier {
         stalledSince = null;
         hopRttMs = const [];
         phase = Phase.reconnecting;
+        together = 1;
         reconnecting = r;
         stage = null;
         reconnectAt = r.awaitingUnlock
@@ -258,6 +272,7 @@ abstract class ConnectionController extends ChangeNotifier {
         everConnected = true;
       case SessionEventKind.closed:
         phase = Phase.closed;
+        together = 1;
         closed = e.closed;
         stalledSince = null;
         hopRttMs = const [];
@@ -285,6 +300,7 @@ abstract class ConnectionController extends ChangeNotifier {
     stop();
     phase = Phase.closed;
     cancelled = true;
+    together = 1;
     stalledSince = null;
     _downSince = null;
     stage = null;

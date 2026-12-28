@@ -10,7 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -23,9 +23,10 @@ use russh::keys::{
     Algorithm, Certificate, EcdsaCurve, PrivateKey, PrivateKeyWithHashAlg, PublicKey,
     PublicKeyOrCertificate,
 };
-use russh::{Channel, ChannelMsg, MethodKind, Pty};
+use russh::{Channel, ChannelId, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, MethodKind, Pty};
 use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, Command};
+use tokio::runtime::Handle;
 
 use crate::known_hosts::{KnownHosts, Verdict};
 #[cfg(feature = "test-auth")]
@@ -228,10 +229,60 @@ pub struct Handler {
     agent_forward: Option<PathBuf>,
     on_untrusted: Option<HostKeyHook>,
     shared: Arc<Mutex<Shared>>,
+    heard: Arc<Heard>,
+}
+
+/// When the server last sent something on any of its channels.
+struct Heard {
+    since: tokio::time::Instant,
+    /// Milliseconds after `since`, plus one; 0 is never.
+    at: AtomicU64,
+}
+
+impl Heard {
+    fn new() -> Self {
+        Self {
+            since: tokio::time::Instant::now(),
+            at: AtomicU64::new(0),
+        }
+    }
+
+    fn something(&self) {
+        let ms = self.since.elapsed().as_millis() as u64;
+        self.at.store(ms + 1, Ordering::Relaxed);
+    }
+
+    fn last(&self) -> Option<tokio::time::Instant> {
+        match self.at.load(Ordering::Relaxed) {
+            0 => None,
+            ms => Some(self.since + Duration::from_millis(ms - 1)),
+        }
+    }
 }
 
 impl client::Handler for Handler {
     type Error = anyhow::Error;
+
+    async fn data(
+        &mut self,
+        _channel: ChannelId,
+        _data: &[u8],
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        self.heard.something();
+        Ok(())
+    }
+
+    async fn extended_data(
+        &mut self,
+        _channel: ChannelId,
+        _ext: u32,
+        _data: &[u8],
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        self.heard.something();
+        Ok(())
+    }
 
     async fn disconnected(
         &mut self,
@@ -521,6 +572,9 @@ async fn last_lines(stderr: tokio::process::ChildStderr, said: Arc<Mutex<VecDequ
 pub struct Session {
     pub handle: client::Handle<Handler>,
     shared: Arc<Mutex<Shared>>,
+    heard: Arc<Heard>,
+    /// The server has let a session in.
+    let_in: AtomicBool,
     /// How long the server has for each step of authentication.
     limit: Option<Duration>,
     /// Methods tried, `none` aside.
@@ -605,6 +659,10 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         // reopened by halves, caps a download at ~1 MiB per round trip
         // (about 20 MiB/s at 50 ms); SFTP needs far more in flight.
         window_size: 16 << 20,
+        // Room for all of it: what one channel has not read yet does not hold
+        // up the others, nor the answer to whether the server is there. Small
+        // packets for one that is behind are put together.
+        channel_buffer_size: 32 << 10,
         ..Default::default()
     };
     if opts.host_certificates {
@@ -626,12 +684,14 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         asked: Duration::ZERO,
         dismissed: false,
     }));
+    let heard = Arc::new(Heard::new());
     let handler = Handler {
         target: target.clone(),
         known_hosts: Arc::clone(&opts.known_hosts),
         agent_forward: opts.agent_forward.clone(),
         on_untrusted: opts.on_untrusted.clone(),
         shared: Arc::clone(&shared),
+        heard: Arc::clone(&heard),
     };
 
     let mut proxy = None;
@@ -702,6 +762,8 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
     Ok(Session {
         handle,
         shared,
+        heard,
+        let_in: AtomicBool::new(false),
         limit: opts.connect_timeout,
         attempts: 0,
         _proxy: proxy,
@@ -1406,7 +1468,7 @@ impl Session {
         command: &str,
         done: impl Fn(&str) -> bool,
     ) -> anyhow::Result<Output> {
-        let mut channel = self.handle.channel_open_session().await?;
+        let mut channel = self.session_channel().await?;
         channel.exec(true, command).await?;
         let mut out = Output {
             stdout: Vec::new(),
@@ -1436,7 +1498,7 @@ impl Session {
         env: &[(&str, &str)],
         max: usize,
     ) -> anyhow::Result<Output> {
-        let mut channel = self.handle.channel_open_session().await?;
+        let mut channel = self.session_channel().await?;
         if agent_forward {
             channel.agent_forward(false).await?;
         }
@@ -1466,6 +1528,65 @@ impl Session {
         Ok(out)
     }
 
+    /// A new session channel, that closes when it is let go of. Fails with
+    /// [`NoMoreSessions`] if the server lets no more of them in: it says so,
+    /// or, having let others in, answers anything but that.
+    async fn session_channel(&self) -> anyhow::Result<Held> {
+        // A command that is about to end takes a place too: it is asked
+        // again, after each of these.
+        let mut again = [200, 400, 800].into_iter().map(Duration::from_millis);
+        loop {
+            let opened = tokio::select! {
+                opened = self.handle.channel_open_session() => opened,
+                () = self.is_passed_over(), if self.has_let_in() => {
+                    return Err(NoMoreSessions.into());
+                }
+            };
+            match opened {
+                Ok(channel) => {
+                    self.let_in.store(true, Ordering::Relaxed);
+                    return Ok(Held {
+                        channel: Some(channel),
+                        early: None,
+                        runtime: Handle::current(),
+                    });
+                }
+                Err(russh::Error::ChannelOpenFailure(_)) => match again.next() {
+                    Some(wait) if self.has_let_in() => tokio::time::sleep(wait).await,
+                    _ => return Err(NoMoreSessions.into()),
+                },
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    /// Until something asked for now should have had its answer: the server
+    /// has had [`LETS_IN`] for it, and answers to what came after.
+    async fn is_passed_over(&self) {
+        loop {
+            tokio::time::sleep(LETS_IN).await;
+            if self.ping().await {
+                return;
+            }
+        }
+    }
+
+    /// Whether the server has let a session in on this connection.
+    pub fn has_let_in(&self) -> bool {
+        self.let_in.load(Ordering::Relaxed)
+    }
+
+    /// Whether the server lets one more session in: an error if not
+    /// ([`NoMoreSessions`]).
+    pub async fn lets_in(&self) -> anyhow::Result<()> {
+        self.session_channel().await.map(drop)
+    }
+
+    /// When the server last sent something, on any channel.
+    pub fn last_heard(&self) -> Option<tokio::time::Instant> {
+        self.heard.last()
+    }
+
     /// An interactive shell on a PTY.
     pub async fn shell(
         &self,
@@ -1473,7 +1594,8 @@ impl Session {
         cols: u32,
         rows: u32,
     ) -> anyhow::Result<Channel<client::Msg>> {
-        self.shell_with(term, cols, rows, &[], false).await
+        let shell = self.shell_with(term, cols, rows, &[], false).await?;
+        Ok(shell.release())
     }
 
     /// A shell with environment variables (servers accept only those their
@@ -1486,8 +1608,8 @@ impl Session {
         rows: u32,
         env: &[(String, String)],
         agent_forward: bool,
-    ) -> anyhow::Result<Channel<client::Msg>> {
-        let channel = self.handle.channel_open_session().await?;
+    ) -> anyhow::Result<Held> {
+        let channel = self.session_channel().await?;
         if agent_forward {
             channel.agent_forward(false).await?;
         }
@@ -1511,8 +1633,8 @@ impl Session {
         rows: u32,
         env: &[(String, String)],
         agent_forward: bool,
-    ) -> anyhow::Result<Channel<client::Msg>> {
-        let channel = self.handle.channel_open_session().await?;
+    ) -> anyhow::Result<Held> {
+        let channel = self.session_channel().await?;
         if agent_forward {
             channel.agent_forward(false).await?;
         }
@@ -1536,11 +1658,11 @@ impl Session {
     /// an SFTP client. Fails with [`NoSftp`] when the server has none (a
     /// Dropbear without `sftp-server`, a router).
     pub async fn sftp(&self) -> anyhow::Result<russh::ChannelStream<client::Msg>> {
-        let mut channel = self.handle.channel_open_session().await?;
+        let mut channel = self.session_channel().await?;
         channel.request_subsystem(true, "sftp").await?;
         loop {
             match channel.wait().await {
-                Some(ChannelMsg::Success) => return Ok(channel.into_stream()),
+                Some(ChannelMsg::Success) => return Ok(channel.release().into_stream()),
                 Some(ChannelMsg::Failure) | Some(ChannelMsg::Close) | None => {
                     return Err(NoSftp.into());
                 }
@@ -1604,6 +1726,129 @@ fn copy_server_key(key: &PublicKeyOrCertificate) -> PublicKeyOrCertificate {
     }
 }
 
+/// A session channel that closes when it is let go of. russh forgets its own
+/// end and says nothing: on a connection that stays up for others, what runs
+/// at the other end would too.
+pub struct Held {
+    channel: Option<Channel<client::Msg>>,
+    /// What came while waiting for something else.
+    early: Option<ChannelMsg>,
+    runtime: Handle,
+}
+
+impl Held {
+    /// The channel itself, for something else to close.
+    fn release(mut self) -> Channel<client::Msg> {
+        self.channel.take().expect("held until it is let go of")
+    }
+
+    /// Waits for the server's answer to the `asked` requests made on it, that
+    /// it lets them do. Some take one more session in only to turn down its
+    /// shell: [`NoMoreSessions`], as well. One that does not say is taken to.
+    pub async fn is_let_in(&mut self, mut asked: usize) -> anyhow::Result<()> {
+        let until = tokio::time::Instant::now() + LETS_IN;
+        while asked > 0 {
+            let Ok(said) = tokio::time::timeout_at(until, self.wait()).await else {
+                return Ok(());
+            };
+            match said {
+                Some(ChannelMsg::Success) => asked -= 1,
+                Some(ChannelMsg::Failure | ChannelMsg::Eof | ChannelMsg::Close) => {
+                    return Err(NoMoreSessions.into());
+                }
+                Some(data @ (ChannelMsg::Data { .. } | ChannelMsg::ExtendedData { .. })) => {
+                    self.early = Some(data);
+                    return Ok(());
+                }
+                Some(_) => {}
+                None => return Err(russh::Error::Disconnect.into()),
+            }
+        }
+        Ok(())
+    }
+
+    /// Its two ends: it closes when the one that writes goes.
+    pub fn split(mut self) -> (HeldReader, HeldWriter) {
+        let runtime = self.runtime.clone();
+        let early = self.early.take();
+        let (half, write) = self.release().split();
+        let write = HeldWriter {
+            half: Some(write),
+            runtime,
+        };
+        (HeldReader { early, half }, write)
+    }
+}
+
+/// The end of a [`Held`] channel that reads.
+pub struct HeldReader {
+    early: Option<ChannelMsg>,
+    half: ChannelReadHalf,
+}
+
+impl HeldReader {
+    pub async fn wait(&mut self) -> Option<ChannelMsg> {
+        match self.early.take() {
+            Some(early) => Some(early),
+            None => self.half.wait().await,
+        }
+    }
+}
+
+impl std::ops::Deref for Held {
+    type Target = Channel<client::Msg>;
+
+    fn deref(&self) -> &Self::Target {
+        self.channel.as_ref().expect("held until it is let go of")
+    }
+}
+
+impl std::ops::DerefMut for Held {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.channel.as_mut().expect("held until it is let go of")
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if let Some(channel) = self.channel.take() {
+            // To one that closed already, it is nothing.
+            self.runtime.spawn(async move { channel.close().await });
+        }
+    }
+}
+
+/// The end of a [`Held`] channel that writes.
+pub struct HeldWriter {
+    half: Option<ChannelWriteHalf<client::Msg>>,
+    runtime: Handle,
+}
+
+impl std::ops::Deref for HeldWriter {
+    type Target = ChannelWriteHalf<client::Msg>;
+
+    fn deref(&self) -> &Self::Target {
+        self.half.as_ref().expect("held until it is let go of")
+    }
+}
+
+impl Drop for HeldWriter {
+    fn drop(&mut self) {
+        if let Some(half) = self.half.take() {
+            self.runtime.spawn(async move { half.close().await });
+        }
+    }
+}
+
+/// The server lets no more sessions in on the connection (`MaxSessions`),
+/// which goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the server lets no more sessions in on this connection")]
+pub struct NoMoreSessions;
+
+/// How long a server may take to let one more session in.
+const LETS_IN: Duration = Duration::from_secs(10);
+
 /// Writes all of `data` to a channel.
 pub async fn send(channel: &Channel<client::Msg>, data: &[u8]) -> anyhow::Result<()> {
     let mut writer = channel.make_writer();
@@ -1657,6 +1902,7 @@ mod tests {
                 KnownHosts::parse(&text, Unknown::Reject).with_local_pins(&pin),
             )),
             agent_forward: None,
+            heard: Arc::new(Heard::new()),
             on_untrusted: Some(Arc::new(move |q| {
                 *captured.lock().unwrap() = Some(q);
                 Box::pin(async { false })

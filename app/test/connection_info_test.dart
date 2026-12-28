@@ -1,5 +1,5 @@
 // What a live connection says of itself: also that its server can use the
-// user's keys (UI-108).
+// user's keys (UI-108), and that the host's sessions share it (CX-108).
 
 import 'dart:async';
 
@@ -14,7 +14,7 @@ import 'package:openward/ui/themes.dart';
 
 /// Connected, and nothing else.
 class _Live extends Fake implements ConnectionController {
-  _Live({required bool agentForward})
+  _Live({required bool agentForward, required bool shared})
     : connected = ConnectedView(
         protocol: ProtocolKind.ssh,
         mosh: false,
@@ -30,6 +30,7 @@ class _Live extends Fake implements ConnectionController {
         ca: '',
         hops: 1,
         connectMs: 42,
+        shared: shared,
       );
 
   @override
@@ -43,7 +44,7 @@ class _Live extends Fake implements ConnectionController {
 void main() {
   final es = lookupAppLocalizations(const Locale('es'));
 
-  testWidgets('it tells when the agent goes with it, and only then', (
+  testWidgets('it tells when the agent goes with it, or it is shared', (
     tester,
   ) async {
     late BuildContext root;
@@ -64,12 +65,17 @@ void main() {
       ),
     );
     for (final forwards in [true, false]) {
-      unawaited(showConnectionInfo(root, _Live(agentForward: forwards)));
+      final live = _Live(agentForward: forwards, shared: !forwards);
+      unawaited(showConnectionInfo(root, live));
       await tester.pumpAndSettle();
       expect(find.text(es.fingerprint), findsOneWidget);
       expect(
         find.text(es.agentForwardInfo),
         forwards ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text(es.sharedConnectionInfo),
+        forwards ? findsNothing : findsOneWidget,
       );
       await tester.tap(find.text(es.close));
       await tester.pumpAndSettle();

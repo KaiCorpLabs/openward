@@ -8,7 +8,7 @@ use std::future::Future;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,8 @@ use zeroize::Zeroizing;
 const BASTION: u16 = 22100;
 /// Its own server, for the test that freezes it.
 const FREEZE: u16 = 22101;
+/// It lets one session in on each connection.
+const ONE_SESSION: u16 = 22102;
 // These two tests temporarily replace the same remote file. Other tests only
 // read the baseline keys; concurrent installers must not restore over a peer's
 // new key (or rename the same .restore file).
@@ -222,6 +224,8 @@ fn outcome(rx: &Receiver<Event>) -> (Result<Connected, Option<Failure>>, Vec<Pro
             Event::Stage { .. }
             | Event::Started { .. }
             | Event::Route { .. }
+            | Event::PromptGone { .. }
+            | Event::Together { .. }
             | Event::Reconnecting { .. }
             | Event::AwaitingUnlock { .. }
             | Event::Health(_)
@@ -229,6 +233,19 @@ fn outcome(rx: &Receiver<Event>) -> (Result<Connected, Option<Failure>>, Vec<Pro
             | Event::HostsChanged { .. }
             | Event::MoshFallback { .. }
             | Event::Persistent { .. } => {}
+        }
+    }
+}
+
+/// Waits until the session `rx` hears of is over, and its connection with it:
+/// what comes next to a host that asks would go over that one.
+fn until_gone(rx: &Receiver<Event>) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(_) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => panic!("the session goes on"),
         }
     }
 }
@@ -350,19 +367,25 @@ fn cut_bastion(term: &Terminal) {
 
 /// The sshd of this connection to the bastion: the parent of its shell.
 fn bastion_pid(term: &Terminal) -> String {
-    term.text("echo ppid-$PPID-end\n");
+    echoed(term, "ppid", "$PPID")
+}
+
+/// What the shell of `term` makes of `what`. `tag` tells its line from any
+/// other on the screen.
+fn echoed(term: &Terminal, tag: &str, what: &str) -> String {
+    term.text(&format!("echo {tag}-{what}-end\n"));
     // The output line, not the echo of the command (which has `-end` too).
-    wait_for(term, "\nppid-");
+    wait_for(term, &format!("\n{tag}-"));
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let screen = term.screen_text();
-        if let Some(pid) = screen
+        if let Some(said) = screen
             .lines()
-            .find_map(|l| l.strip_prefix("ppid-")?.strip_suffix("-end"))
+            .find_map(|l| l.strip_prefix(tag)?.strip_prefix('-')?.strip_suffix("-end"))
         {
-            return pid.to_owned();
+            return said.to_owned();
         }
-        assert!(Instant::now() < deadline, "the pid line:\n{screen}");
+        assert!(Instant::now() < deadline, "the line of {tag}:\n{screen}");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -617,7 +640,7 @@ impl Relay {
 /// Records events, and cuts the connection as the shell is about to open,
 /// for as many times as it is told.
 struct CutsTheShell {
-    relay: Relay,
+    relay: Arc<Relay>,
     cuts: AtomicU32,
     tx: Mutex<Sender<Event>>,
 }
@@ -648,7 +671,7 @@ fn a_cut_as_the_shell_opens_is_tried_again() {
     let host = demo_host(&f, "bastion", relay.port, None);
     let (tx, rx) = channel();
     let ui = Arc::new(CutsTheShell {
-        relay,
+        relay: Arc::new(relay),
         cuts: AtomicU32::new(1),
         tx: Mutex::new(tx),
     });
@@ -778,6 +801,466 @@ fn a_second_shell_goes_over_the_connection_that_is_up() {
     wait_for(&second, "second-42");
     first.text("echo first-$((6*7))\n");
     wait_for(&first, "first-42");
+}
+
+/// A session whose questions wait for the test to answer them, and how it
+/// stands.
+struct Pane {
+    term: Arc<Terminal>,
+    rx: Receiver<Event>,
+    /// The one on screen.
+    question: Option<u64>,
+    /// How many there have been.
+    asked: usize,
+    /// How many wait for the same login.
+    together: usize,
+    persistent: Option<Persistence>,
+    up: Option<Connected>,
+    closed: Option<Option<Failure>>,
+}
+
+impl Pane {
+    /// Until `done`, which it may be already.
+    fn until(&mut self, done: impl Fn(&Self) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !done(self) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let Ok(event) = self.rx.recv_timeout(left) else {
+                panic!(
+                    "nothing more: asked {} times, {} together, up {:?}, closed {:?}",
+                    self.asked, self.together, self.up, self.closed
+                );
+            };
+            match event {
+                Event::Prompt { id, .. } => {
+                    self.question = Some(id);
+                    self.asked += 1;
+                }
+                Event::PromptGone { id } => assert_eq!(self.question.take(), Some(id)),
+                Event::Together { waiting } => self.together = waiting,
+                Event::Persistent { state, .. } => self.persistent = Some(state),
+                Event::Reconnecting { .. } => self.up = None,
+                Event::Connected(c) => self.up = Some(c),
+                Event::Closed { failure, .. } => self.closed = Some(failure),
+                _ => {}
+            }
+        }
+    }
+
+    /// Until it is connected.
+    fn is_up(&mut self) -> Connected {
+        self.until(|p| p.up.is_some() || p.closed.is_some());
+        let up = self.up.clone();
+        up.unwrap_or_else(|| panic!("closed: {:?}", self.closed))
+    }
+
+    /// Until it asks something, with `together` waiting for the answer.
+    fn asks(&mut self, together: usize) {
+        self.until(|p| (p.question.is_some() && p.together == together) || p.closed.is_some());
+        assert_eq!(self.closed, None);
+    }
+
+    fn answer(&mut self, f: &Fixture, answer: Answer) {
+        let id = self.question.take().expect("it asks");
+        assert!(f.app.answer(id, answer), "nobody waits for it");
+    }
+
+    /// The shell answers.
+    fn says(&self, tag: &str) {
+        assert_eq!(echoed(&self.term, tag, "$((6*7))"), "42");
+    }
+}
+
+impl Fixture {
+    fn pane(&self, host: ItemId) -> Pane {
+        let (tx, rx) = channel();
+        self.pane_to(host, Arc::new(Listens(Mutex::new(tx))), rx)
+    }
+
+    /// One that tells `sink`, which passes it on to `rx`.
+    fn pane_to(&self, host: ItemId, sink: Arc<dyn EventSink>, rx: Receiver<Event>) -> Pane {
+        let term = self.app.terminal(80, 24, 1000);
+        self.app.connect(&term, host, sink).unwrap();
+        Pane {
+            term,
+            rx,
+            question: None,
+            asked: 0,
+            together: 1,
+            persistent: None,
+            up: None,
+            closed: None,
+        }
+    }
+
+    /// A pane on a host that asks for the password of `demo`, connected.
+    fn logged_in(&self, host: ItemId) -> Pane {
+        let mut pane = self.pane(host);
+        pane.asks(1);
+        pane.answer(self, text(&self.password("demo")));
+        pane.is_up();
+        pane
+    }
+}
+
+/// CX-108: opened at once on a host that asks, the panes wait for one login.
+/// They all show its question, and what one answers does for them all.
+#[test]
+fn panes_of_a_host_that_asks_share_one_login() {
+    let f = Fixture::new(servers!());
+    let host = password_host(&f, &Relay::to(BASTION));
+    let mut panes: Vec<Pane> = (0..4).map(|_| f.pane(host)).collect();
+    for (who, password) in [(0, "nope".to_owned()), (2, f.password("demo"))] {
+        for pane in &mut panes {
+            pane.asks(4);
+        }
+        panes[who].answer(&f, text(&password));
+        for (i, pane) in panes.iter_mut().enumerate() {
+            if i != who {
+                pane.until(|p| p.question.is_none());
+            }
+        }
+    }
+    let mut over = Vec::new();
+    for pane in &mut panes {
+        assert!(pane.is_up().shared);
+        pane.until(|p| p.together == 1);
+        assert_eq!(pane.asked, 2);
+        over.push(bastion_pid(&pane.term));
+    }
+    assert!(over.iter().all(|pid| *pid == over[0]), "{over:?}");
+}
+
+/// A cut takes them all, and they come back with one answer too.
+#[test]
+fn panes_that_share_a_connection_come_back_with_one_answer() {
+    let f = Fixture::new(servers!());
+    let relay = Relay::to(BASTION);
+    let host = password_host(&f, &relay);
+    let mut a = f.logged_in(host);
+    let mut b = f.pane(host);
+    b.is_up();
+    assert_eq!(b.asked, 0, "one more pane does not ask again");
+    assert_eq!(bastion_pid(&a.term), bastion_pid(&b.term));
+
+    relay.cut();
+    for pane in [&mut a, &mut b] {
+        pane.until(|p| p.up.is_none());
+        pane.asks(2);
+    }
+    b.answer(&f, text(&f.password("demo")));
+    for pane in [&mut a, &mut b] {
+        pane.is_up();
+        pane.says("back");
+    }
+    assert_eq!((a.asked, b.asked), (2, 1));
+    assert_eq!(
+        echoed(&a.term, "again", "$PPID"),
+        echoed(&b.term, "again", "$PPID")
+    );
+}
+
+/// Cancelling in one, or closing the one that started the login, leaves the
+/// question to the others.
+#[test]
+fn a_pane_that_leaves_does_not_take_the_login_with_it() {
+    let f = Fixture::new(servers!());
+    let host = password_host(&f, &Relay::to(BASTION));
+    let mut a = f.pane(host);
+    a.asks(1);
+    let (mut b, mut c) = (f.pane(host), f.pane(host));
+    for pane in [&mut a, &mut b, &mut c] {
+        pane.asks(3);
+    }
+    c.answer(&f, Answer::Cancel);
+    c.until(|p| p.closed.is_some());
+    assert_eq!(c.closed, Some(Some(Failure::Cancelled)));
+    a.asks(2);
+    a.term.close();
+    b.asks(1);
+    b.answer(&f, text(&f.password("demo")));
+    b.is_up();
+    assert_eq!(b.asked, 1);
+    b.says("here");
+}
+
+/// A pane and a file browser opened later go over the connection too, and
+/// closing one ends its shell and nothing else.
+#[test]
+fn closing_a_pane_that_shares_a_connection_ends_its_shell_only() {
+    let f = Fixture::new(servers!());
+    let host = password_host(&f, &Relay::to(BASTION));
+    let a = f.logged_in(host);
+    let mut b = f.pane(host);
+    b.is_up();
+    let (sftp, events) = f.sftp(host, |p| panic!("asked again: {p:?}"));
+    outcome(&events).0.unwrap();
+    let shell = echoed(&b.term, "shell", "$$");
+    b.term.close();
+    a.term.text(&format!(
+        "while kill -0 {shell} 2>/dev/null; do sleep 0.1; done; echo gone-$((6*7))\n"
+    ));
+    wait_for(&a.term, "gone-42");
+    assert_eq!(block_on(sftp.site().home()).unwrap(), "/home/demo");
+}
+
+/// With nothing to ask, each pane has a connection of its own: a cut in one
+/// is not one in the others.
+#[test]
+fn panes_of_a_host_that_does_not_ask_have_a_connection_each() {
+    let f = Fixture::new(servers!());
+    let host = demo_host(&f, "bastion", BASTION, None);
+    let mut panes = [f.pane(host), f.pane(host)];
+    let mut over = Vec::new();
+    for pane in &mut panes {
+        assert!(!pane.is_up().shared);
+        over.push(bastion_pid(&pane.term));
+    }
+    assert_ne!(over[0], over[1]);
+}
+
+/// The key of a new host is asked about once for them all. If that is all
+/// there is to ask, each goes on to a connection of its own.
+#[test]
+fn a_new_host_is_trusted_once_for_the_panes_that_wait() {
+    let f = Fixture::new(servers!());
+    let host = f.host(
+        "new",
+        "127.0.0.1",
+        BASTION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: f.key("id_ed25519"),
+            host_key_policy: Some(HostKeyPolicy::Ask),
+            ..Settings::default()
+        },
+    );
+    let mut panes = [f.pane(host), f.pane(host)];
+    for pane in &mut panes {
+        pane.asks(2);
+    }
+    panes[1].answer(&f, Answer::Accept);
+    let mut over = Vec::new();
+    for pane in &mut panes {
+        assert!(!pane.is_up().shared);
+        assert_eq!((pane.asked, pane.question), (1, None));
+        over.push(bastion_pid(&pane.term));
+    }
+    assert_ne!(over[0], over[1]);
+}
+
+/// OpenSSH lets ten sessions in on a connection (`MaxSessions`). The next one
+/// makes another, that those after it share.
+#[test]
+fn a_full_connection_is_followed_by_another() {
+    let f = Fixture::new(servers!());
+    let host = password_host(&f, &Relay::to(BASTION));
+    let mut panes = vec![f.logged_in(host)];
+    for _ in 1..10 {
+        let mut pane = f.pane(host);
+        pane.is_up();
+        assert_eq!(pane.asked, 0);
+        panes.push(pane);
+    }
+    let one_more = f.logged_in(host);
+    let mut last = f.pane(host);
+    last.is_up();
+    assert_eq!(last.asked, 0);
+    let first = bastion_pid(&panes[0].term);
+    assert_eq!(bastion_pid(&panes[9].term), first);
+    assert_ne!(bastion_pid(&one_more.term), first);
+    assert_eq!(bastion_pid(&last.term), bastion_pid(&one_more.term));
+}
+
+/// A server that lets one session in has a connection for each, that asks:
+/// as they all were before.
+#[test]
+fn a_server_of_one_session_is_asked_for_each_pane() {
+    let f = Fixture::new(servers!());
+    let host = f.host(
+        "one session",
+        "127.0.0.1",
+        ONE_SESSION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    let a = f.logged_in(host);
+    // It finds out, and the next one knows.
+    let b = f.logged_in(host);
+    let asked = Instant::now();
+    let mut c = f.pane(host);
+    c.asks(1);
+    c.answer(&f, text(&f.password("demo")));
+    assert!(!c.is_up().shared);
+    let password = f.password("demo");
+    let (_sftp, events) = f.sftp(host, move |_| text(&password));
+    outcome(&events).0.unwrap();
+    for pane in [&a, &b, &c] {
+        assert_eq!(pane.asked, 1);
+        pane.says("here");
+    }
+    assert!(asked.elapsed() < Duration::from_secs(30));
+}
+
+/// Some servers hang up as one more session opens. The pane that was opening
+/// logs in again, instead of giving up as one that never got there.
+#[test]
+fn a_pane_that_is_hung_up_on_as_it_joins_logs_in_again() {
+    let f = Fixture::new(servers!());
+    let relay = Arc::new(Relay::to(BASTION));
+    let host = password_host(&f, &relay);
+    let mut a = f.logged_in(host);
+    let (tx, rx) = channel();
+    let cuts = CutsTheShell {
+        relay,
+        cuts: AtomicU32::new(1),
+        tx: Mutex::new(tx),
+    };
+    let mut b = f.pane_to(host, Arc::new(cuts), rx);
+    // The other one lost its connection too.
+    b.asks(2);
+    a.asks(2);
+    b.answer(&f, text(&f.password("demo")));
+    for pane in [&mut a, &mut b] {
+        assert!(pane.is_up().shared);
+        pane.says("here");
+    }
+    assert_eq!((a.asked, b.asked), (2, 1));
+}
+
+/// Persistent sessions share a connection too, and each comes back to its own
+/// after a cut.
+#[test]
+fn persistent_panes_that_share_a_connection_come_back_to_their_sessions() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let relay = Relay::to(BASTION);
+    let host = persistent_password_host(&f, relay.port);
+    let mut a = f.logged_in(host);
+    let mut b = f.pane(host);
+    b.is_up();
+    for (pane, mine) in [(&a, "one"), (&b, "two")] {
+        assert_eq!(pane.persistent, Some(Persistence::New));
+        pane.term.text(&format!("mine={mine}\n"));
+        assert_eq!(echoed(&pane.term, "set", "$mine"), mine);
+    }
+    relay.cut();
+    for pane in [&mut a, &mut b] {
+        pane.until(|p| p.up.is_none());
+        pane.asks(2);
+    }
+    a.answer(&f, text(&f.password("demo")));
+    for (pane, mine) in [(&mut a, "one"), (&mut b, "two")] {
+        assert!(pane.is_up().shared);
+        assert_eq!(pane.persistent, Some(Persistence::Resumed));
+        assert_eq!(echoed(&pane.term, "kept", "$mine"), mine);
+    }
+    for pane in [&a, &b] {
+        assert!(block_on(pane.term.end_persistent_ssh()));
+    }
+}
+
+/// Where the server lets one session in, looking for tmux is what it turns
+/// down: the pane logs in by itself, and has its tmux.
+#[test]
+fn a_persistent_pane_that_is_not_let_in_is_persistent_over_another_connection() {
+    let f = Fixture::new(servers!());
+    let host = persistent_password_host(&f, ONE_SESSION);
+    let a = f.logged_in(host);
+    let b = f.logged_in(host);
+    for pane in [&a, &b] {
+        assert_eq!(pane.persistent, Some(Persistence::New));
+        assert_eq!(pane.asked, 1);
+        pane.says("here");
+        pane.term.close();
+    }
+}
+
+fn persistent_password_host(f: &Fixture, port: u16) -> ItemId {
+    f.host(
+        "persistent",
+        "127.0.0.1",
+        port,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(vec![]),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            persistent_session: Some(true),
+            ..Settings::default()
+        },
+    )
+}
+
+/// A program that reads nothing of a lot that is pasted holds back its own
+/// pane, not the others of its connection.
+#[test]
+fn a_stuck_pane_does_not_stop_the_others_of_its_connection() {
+    let f = Fixture::new(servers!());
+    let host = password_host(&f, &Relay::to(BASTION));
+    let a = f.logged_in(host);
+    let mut b = f.pane(host);
+    b.is_up();
+    a.term
+        .text("stty raw -echo; echo still-$((6*7)); sleep 300\n");
+    wait_for(&a.term, "still-42");
+    let lot = "x".repeat(64 << 10);
+    for _ in 0..100 {
+        a.term.text(&lot);
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    b.says("free");
+    let mut c = f.pane(host);
+    c.is_up();
+    c.says("too");
+    assert_eq!((b.asked, c.asked), (0, 0));
+}
+
+/// Nor does a program here that does not read what a tunnel brings; and once
+/// it does, it gets it all.
+#[test]
+fn a_stuck_tunnel_does_not_stop_the_panes_of_its_connection() {
+    let f = Fixture::new(servers!());
+    let host = password_host(&f, &Relay::to(BASTION));
+    let a = f.logged_in(host);
+    let (port, far) = (free_port(), 45671);
+    let tunnel = f.tunnel(
+        host,
+        ForwardKind::Local,
+        port,
+        Some(("127.0.0.1", far)),
+        false,
+    );
+    outcome(&f.open_tunnel(tunnel, |p| panic!("asked again: {p:?}")))
+        .0
+        .unwrap();
+    a.term.text(&format!(
+        "(yes | nc -l 127.0.0.1 {far}) >/dev/null 2>&1 &\n"
+    ));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut stream = loop {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let wait = Some(Duration::from_secs(20));
+        stream.set_read_timeout(wait).unwrap();
+        // Nobody listens there yet: it is closed.
+        if stream.read_exact(&mut [0; 2]).is_ok() {
+            break stream;
+        }
+        assert!(Instant::now() < deadline, "nothing listens there");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    std::thread::sleep(Duration::from_secs(2));
+    a.says("free");
+    let mut lot = vec![0; 32 << 20];
+    stream.read_exact(&mut lot).unwrap();
+    assert!(lot.chunks(2).all(|two| two == b"y\n"));
+    a.says("still");
 }
 
 /// A server that stops answering without closing (frozen, as when it
@@ -1388,7 +1871,7 @@ fn passphrase_and_password_are_asked_for() {
     );
     // With PAM the password comes as keyboard-interactive, which OpenSSH
     // (and OpenWard) try before the password method.
-    let (_t, rx) = f.connect(with_password, move |p| match p {
+    let (term, rx) = f.connect(with_password, move |p| match p {
         Prompt::Password { retry, .. } => text(if *retry { &password } else { "nope" }),
         Prompt::KeyboardInteractive {
             retry, questions, ..
@@ -1407,6 +1890,8 @@ fn passphrase_and_password_are_asked_for() {
     assert_eq!(retries, [false, true]);
 
     // Cancelling gives up.
+    drop(term);
+    until_gone(&rx);
     let (_t, rx) = f.connect(with_password, |_| Answer::Cancel);
     assert_eq!(outcome(&rx).0.unwrap_err(), Some(Failure::Cancelled));
 }
@@ -1945,7 +2430,7 @@ fn sftp_goes_over_the_terminal_connection() {
             _ => {}
         }
     };
-    assert_eq!(stages, [openward_app::events::Stage::OpeningSftp]);
+    assert!(!stages.contains(&Stage::Authenticating), "{stages:?}");
     assert_eq!(connected.fingerprint, terminal.fingerprint);
     let home = block_on(sftp.site().home()).unwrap();
     assert_eq!(home, "/home/demo");
@@ -3293,7 +3778,7 @@ fn through_a_proxy_that_asks_for_a_password() {
             ..Settings::default()
         },
     );
-    let (_term, rx) = f.connect(host, |p| match p {
+    let (term, rx) = f.connect(host, |p| match p {
         Prompt::ProxyLogin { retry: false, .. } => text("mal"),
         Prompt::ProxyLogin { retry: true, .. } => text("secreto"),
         _ => Answer::Cancel,
@@ -3316,13 +3801,45 @@ fn through_a_proxy_that_asks_for_a_password() {
         ]
     );
     // Cancelling gives up.
+    drop(term);
+    until_gone(&rx);
     let (_term, rx) = f.connect(host, |_| Answer::Cancel);
     assert_eq!(outcome(&rx).0.unwrap_err(), Some(Failure::Cancelled));
 }
 
+/// No security key is plugged in.
+struct Unplugged;
+
+impl openward_fido::Authenticator for Unplugged {
+    fn ready(&self) -> Result<(), openward_fido::FidoError> {
+        Err(openward_fido::FidoError::NoKey)
+    }
+
+    fn assert(
+        &self,
+        _: &str,
+        _: &[u8],
+        _: &[u8],
+        _: Option<&str>,
+    ) -> Result<openward_fido::Assertion, openward_fido::FidoError> {
+        unreachable!("there is none to touch")
+    }
+
+    fn make(
+        &self,
+        _: openward_fido::Kind,
+        _: &str,
+        _: Option<&str>,
+        _: bool,
+    ) -> Result<openward_fido::Made, openward_fido::FidoError> {
+        unreachable!("there is none to touch")
+    }
+}
+
 /// A security key's sk-ssh-ed25519 key on the server: it logs in, asking
 /// for the touch; with another key plugged in, the failure says it was not
-/// this one. (A key in software, which signs as a real one does.)
+/// this one. With none, the next key of the host logs in, and nobody was
+/// asked anything. (A key in software, which signs as a real one does.)
 #[test]
 fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
     use openward_fido::soft::SoftKeys;
@@ -3386,7 +3903,7 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
             ..Settings::default()
         },
     );
-    let (_term, rx) = f.connect(with_key, |p| panic!("asked: {p:?}"));
+    let (term, rx) = f.connect(with_key, |p| panic!("asked: {p:?}"));
     let mut touched = false;
     let logged_in = loop {
         match rx
@@ -3404,12 +3921,33 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
     };
 
     // Another key plugged in: not this one.
+    drop(term);
+    until_gone(&rx);
     f.app.set_security_keys(Arc::new(SoftKeys::new()));
     let (_term, rx) = f.connect(with_key, |p| match p {
         Prompt::Password { .. } | Prompt::KeyboardInteractive { .. } => text("not-this-one"),
         _ => Answer::Cancel,
     });
     let other = outcome(&rx).0;
+
+    f.app.set_security_keys(Arc::new(Unplugged));
+    let mut either = vec![path.display().to_string()];
+    either.extend(f.key("id_ed25519").unwrap());
+    let with_either = f.host(
+        "with-either-key",
+        "127.0.0.1",
+        BASTION,
+        Settings {
+            user: Some("demo".into()),
+            identity_files: Some(either),
+            identities_only: Some(true),
+            agent: Some(openward_app::vault::proto::Agent::Off),
+            host_key_policy: Some(HostKeyPolicy::AcceptNew),
+            ..Settings::default()
+        },
+    );
+    let mut unplugged = f.pane(with_either);
+    unplugged.until(|p| p.up.is_some() || p.closed.is_some());
 
     if let Some(bytes) = &original {
         let next = format!("{file}.restore");
@@ -3419,6 +3957,7 @@ fn a_security_key_logs_in_and_says_when_it_is_not_this_one() {
     assert!(added.unwrap(), "the key went in");
     logged_in.unwrap();
     assert!(touched, "the touch was asked for");
+    assert!(!unplugged.is_up().shared);
     assert!(
         matches!(
             other,
@@ -4049,6 +4588,7 @@ fn vault_passwords_require_consent_and_success_then_reuse_without_a_prompt() {
         });
         outcome(&rx).0.unwrap();
         term.close();
+        until_gone(&rx);
         assert!(
             f.app.vault().secret_infos().unwrap().is_empty(),
             "neither failed consent nor successful unconsented answers may persist"
@@ -4060,6 +4600,7 @@ fn vault_passwords_require_consent_and_success_then_reuse_without_a_prompt() {
         });
         outcome(&rx).0.unwrap();
         term.close();
+        until_gone(&rx);
         let secrets = f.app.vault().secret_infos().unwrap();
         assert_eq!(secrets.len(), 1);
         let (term, rx) = f.connect(host, |_| Answer::Cancel);
@@ -4067,10 +4608,12 @@ fn vault_passwords_require_consent_and_success_then_reuse_without_a_prompt() {
         result.unwrap();
         assert!(prompts.is_empty());
         term.close();
+        until_gone(&rx);
         f.app.vault().delete_secret(&secrets[0].id).unwrap();
         let (term, rx) = f.connect(host, |_| Answer::Cancel);
         assert!(outcome(&rx).0.is_err());
         term.close();
+        until_gone(&rx);
     }
 }
 #[test]
@@ -4100,6 +4643,7 @@ fn encrypted_vault_key_references_authenticate_and_only_valid_passphrases_are_sa
     result.unwrap();
     assert_eq!(prompts.len(), 2);
     term.close();
+    until_gone(&rx);
     let infos = f.app.vault().secret_infos().unwrap();
     assert_eq!(
         infos
@@ -4212,6 +4756,7 @@ fn enclave_identity_authenticates_and_cancellation_or_missing_key_never_falls_ba
     }
     assert!(touched);
     term.close();
+    until_gone(&events);
     for error in [Error::Cancelled, Error::Missing, Error::Unavailable] {
         *device.fail.lock().unwrap() = Some(error.clone());
         let (_term, events) = f.connect(host, |p| panic!("unexpected hardware fallback {p:?}"));

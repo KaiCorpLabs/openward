@@ -123,10 +123,12 @@ async fn sleep_or_activity(at: Instant, activity: Option<&Activity>) {
 /// Watches a connection with `ping` (true when the server answered, false
 /// when the connection is gone) until it stops answering for good: returns
 /// for how long it went unanswered. Output in `activity` counts as an
-/// answer; input that none follows asks at once. `report` hears each
-/// answer and the moment it stops answering.
+/// answer, and so does what comes for others over the same connection, last
+/// `heard` then; input that no output follows asks at once. `report` hears
+/// each answer and the moment it stops answering.
 pub(crate) async fn watch<P, F>(
     ping: P,
+    heard: impl Fn() -> Option<Instant>,
     activity: Option<&Activity>,
     timing: Timing,
     mut report: impl FnMut(Health),
@@ -167,12 +169,11 @@ where
         let mut stalled = false;
         loop {
             let now = Instant::now();
-            // Output after the question shows the server is there.
-            let heard = activity
-                .and_then(Activity::last_output)
-                .filter(|o| *o > sent)
-                .map_or(sent, |o| o.max(sent));
-            let silent = now.saturating_duration_since(heard);
+            // Output after the question shows the server is there: the answer
+            // may be behind a lot of it.
+            let output = activity.and_then(Activity::last_output);
+            let last = output.max(heard()).map_or(sent, |o| o.max(sent));
+            let silent = now.saturating_duration_since(last);
             if silent >= timing.lost_after {
                 return silent;
             }
@@ -186,13 +187,13 @@ where
                 report(Health::Answered { rtt_ms: None });
             }
             // Until the next threshold from what it last heard; while it does
-            // not respond, any output wakes it to say it is back.
-            let until = heard
-                + if stalled {
-                    timing.lost_after
-                } else {
-                    timing.stalled_after
-                };
+            // not respond, any output wakes it to say it is back, and it looks
+            // whether there was some for others.
+            let until = if stalled {
+                (last + timing.lost_after).min(now + Duration::from_secs(1))
+            } else {
+                last + timing.stalled_after
+            };
             if stalled && let Some(a) = activity {
                 a.wants_output.store(true, Ordering::Relaxed);
             }
@@ -289,6 +290,7 @@ mod tests {
         let start = Instant::now();
         let silent = watch(
             || server.ping(),
+            || None,
             None,
             timing(),
             |h| {
@@ -324,6 +326,7 @@ mod tests {
         let reports = Mutex::new(Vec::new());
         let watching = watch(
             || server.ping(),
+            || None,
             None,
             timing(),
             |h| reports.lock().unwrap().push(h),
@@ -342,7 +345,7 @@ mod tests {
     async fn typing_that_brings_nothing_back_asks_at_once() {
         let server = Server::new(Duration::from_millis(10), None);
         let activity = Activity::default();
-        let watching = watch(|| server.ping(), Some(&activity), timing(), |_| {});
+        let watching = watch(|| server.ping(), || None, Some(&activity), timing(), |_| {});
         let typing = async {
             tokio::time::sleep(Duration::from_secs(3)).await;
             activity.sent();
@@ -377,6 +380,7 @@ mod tests {
         let reports = Mutex::new(Vec::new());
         let watching = watch(
             || server.ping(),
+            || None,
             Some(&activity),
             timing(),
             |h| reports.lock().unwrap().push(h),
@@ -400,6 +404,48 @@ mod tests {
         );
     }
 
+    /// Another pane gets a lot of output over the same connection, and the
+    /// answer to this one is stuck behind it.
+    #[tokio::test(start_paused = true)]
+    async fn what_comes_for_others_counts_as_an_answer() {
+        let server = Server::new(Duration::from_secs(600), None);
+        let start = Instant::now();
+        let reports = Mutex::new(Vec::new());
+        // Nothing from 20 to 28 s, and nothing more after 60 s.
+        let heard = || {
+            let at = (Instant::now() - start).as_secs();
+            let last = if (20..28).contains(&at) {
+                20
+            } else {
+                at.min(60)
+            };
+            Some(start + Duration::from_secs(last))
+        };
+        let silent = watch(
+            || server.ping(),
+            heard,
+            None,
+            timing(),
+            |h| {
+                reports
+                    .lock()
+                    .unwrap()
+                    .push((secs(Instant::now() - start), h))
+            },
+        )
+        .await;
+        assert_eq!(secs(silent), 20);
+        assert_eq!(secs(Instant::now() - start), 80);
+        assert_eq!(
+            reports.into_inner().unwrap(),
+            [
+                (25, Health::Stalled { silent_ms: 5000 }),
+                (28, Health::Answered { rtt_ms: None }),
+                (65, Health::Stalled { silent_ms: 5000 }),
+            ]
+        );
+    }
+
     /// Output from a server that did not respond says at once that it is
     /// back, without waiting for the answer to the question.
     #[tokio::test(start_paused = true)]
@@ -410,6 +456,7 @@ mod tests {
         let start = Instant::now();
         let watching = watch(
             || server.ping(),
+            || None,
             Some(&activity),
             timing(),
             |h| {
@@ -440,7 +487,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_closed_connection_returns_at_once() {
         let start = Instant::now();
-        watch(|| async { false }, None, timing(), |_| {}).await;
+        watch(|| async { false }, || None, None, timing(), |_| {}).await;
         assert_eq!(secs(Instant::now() - start), 10);
     }
 }

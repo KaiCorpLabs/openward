@@ -302,6 +302,15 @@ impl Encrypted {
         }
     }
 
+    /// OpenWard: only takes `data` off the window, for one whose reader is
+    /// behind. [`Self::adjust_window_size`] with nothing asks for more later.
+    pub(crate) fn use_window(&mut self, channel: ChannelId, data: &[u8]) {
+        if let Some(channel) = self.channels.get_mut(&channel) {
+            let used = u32::try_from(data.len()).unwrap_or(u32::MAX);
+            channel.sender_window_size = channel.sender_window_size.saturating_sub(used);
+        }
+    }
+
     pub fn adjust_window_size(
         &mut self,
         channel: ChannelId,

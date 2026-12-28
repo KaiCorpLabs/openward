@@ -40,6 +40,10 @@ class Announcer extends ConsumerStatefulWidget {
 class _AnnouncerState extends ConsumerState<Announcer> {
   /// How each one was: its phase, its questions and what it waits for.
   final Map<TerminalController, (Phase, int, StageView?)> _sessions = {};
+
+  /// When each host's login last asked for something: with several sessions
+  /// waiting for it, they all show it, and it is one thing to answer.
+  final Map<(Object, StageView?), DateTime> _asked = {};
   final Map<String, TunnelStateKind> _tunnels = {};
   late final TunnelBoard _board = ref.read(tunnelBoardProvider);
 
@@ -100,13 +104,34 @@ class _AnnouncerState extends ConsumerState<Announcer> {
           _ => '',
         });
       }
-      if (c.prompts.length > asked) _say(l.announcePrompt(name));
+      if (c.prompts.length > asked && _isNews(c)) {
+        _say(
+          c.together > 1
+              ? l.announcePromptTogether(name, c.together)
+              : l.announcePrompt(name),
+        );
+      }
       final stage = c.stage;
-      if (stage != null && takesTouch(stage) && stage.stage != before?.stage) {
+      if (stage != null &&
+          takesTouch(stage) &&
+          stage.stage != before?.stage &&
+          _isNews(c, stage)) {
         _say(stageText(l, stage));
       }
       _sessions[c] = (c.phase, c.prompts.length, stage);
     }
+  }
+
+  /// Whether what `c` asks for (an answer, or the `touch` of a key) has not
+  /// been told of another session that waits for the same login.
+  bool _isNews(TerminalController c, [StageView? touch]) {
+    final what = (c.hostId ?? c.target?.label ?? c, touch);
+    final now = DateTime.now();
+    final last = _asked[what];
+    _asked[what] = now;
+    return c.together < 2 ||
+        last == null ||
+        now.difference(last) >= const Duration(seconds: 1);
   }
 
   void _onTunnels() {

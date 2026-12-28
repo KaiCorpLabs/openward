@@ -2515,5 +2515,34 @@
   "keysIntroVault": "The keys in ~/.ssh, which stay there, and the ones you keep encrypted in the vault. Here you can make keys, bring in the ones you have and put the public half on a server.",
   "logsGoToSecurity": "Go to Security",
   "vaultSection": "Vault",
-  "vaultNativeUnsupported": "This device offers no protection that OpenWard can use."
+  "vaultNativeUnsupported": "This device offers no protection that OpenWard can use.",
+  "togetherAnswer": "{count} connections are waiting for this server: what you type is used for all of them. Cancel closes only this one.",
+  "@togetherAnswer": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "togetherTrust": "{count} connections are waiting for this server: your answer is used for all of them.",
+  "@togetherTrust": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "announcePromptTogether": "{name} asks something before going on; the answer is used for {count} connections",
+  "@announcePromptTogether": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sharedConnection": "Shared",
+  "sharedConnectionInfo": "The sessions of this server go over this one connection, without asking again in each"
 }

@@ -20,8 +20,8 @@ use openward_ghostty::{
     SearchState, SelectedRow,
 };
 use openward_pty::{Pty, Spawn};
+use openward_ssh::client::{Held, HeldReader, HeldWriter};
 use openward_ssh::russh::ChannelMsg;
-use openward_ssh::russh::client::Msg;
 use openward_telnet::Telnet;
 pub use openward_term::CursorShape;
 use openward_term::{FrameEncoder, Size, TermEngine};
@@ -1193,7 +1193,7 @@ impl Pipe {
     /// connection broke. Input sent after this call reaches the shell.
     pub(crate) fn pump_ssh(
         &self,
-        channel: openward_ssh::russh::Channel<Msg>,
+        channel: Held,
         opened_at: Size,
         label: &str,
     ) -> impl Future<Output = (Option<u32>, Option<Failure>)> + Send + 'static {
@@ -1204,11 +1204,13 @@ impl Pipe {
             Arc::clone(&self.activity),
             label.to_owned(),
         );
-        async move { Self::pump(channel, tx, rx, state, io, activity, label).await }
+        // Split here: let go of before it starts, it closes too.
+        let ends = channel.split();
+        async move { Self::pump(ends, tx, rx, state, io, activity, label).await }
     }
 
     async fn pump(
-        channel: openward_ssh::russh::Channel<Msg>,
+        (mut read, write): (HeldReader, HeldWriter),
         tx: mpsc::Sender<RemoteCmd>,
         mut rx: RemoteInput,
         state: Arc<Mutex<State>>,
@@ -1216,7 +1218,6 @@ impl Pipe {
         activity: Arc<Activity>,
         label: String,
     ) -> (Option<u32>, Option<Failure>) {
-        let (mut read, write) = channel.split();
         let typed = Arc::clone(&activity);
         let writer = async move {
             let mut w = write.make_writer();

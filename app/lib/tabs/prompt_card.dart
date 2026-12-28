@@ -6,14 +6,24 @@ import '../src/rust/api/session.dart';
 import '../terminal/controller.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'session_view.dart' show PaneContent;
 
 /// A question from the session (host key, passphrase, password, 2FA), over
 /// its own tab: other tabs stay usable while it waits.
 class PromptCard extends StatefulWidget {
-  const PromptCard({super.key, required this.controller, required this.prompt});
+  const PromptCard({
+    super.key,
+    required this.controller,
+    required this.prompt,
+    this.active,
+  });
 
   final ConnectionController controller;
   final PromptView prompt;
+
+  /// Over a pane: whether it is the one with the keyboard, which goes from
+  /// its terminal to the card. The same question can be over several.
+  final bool? active;
 
   @override
   State<PromptCard> createState() => _PromptCardState();
@@ -25,7 +35,50 @@ class _PromptCardState extends State<PromptCard> {
     for (var i = 0; i < _fieldCount; i++) TextEditingController(),
   ];
 
+  final _card = FocusNode(skipTraversal: true);
+  final _first = FocusNode();
+
   PromptView get _p => widget.prompt;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active != null) widget.controller.focusPrompt = _focus;
+    if (widget.active ?? false) _takeKeyboard();
+  }
+
+  void _focus() => (_fields.isEmpty ? _card : _first).requestFocus();
+
+  @override
+  void didUpdateWidget(PromptCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((widget.active ?? false) && !(oldWidget.active ?? false)) {
+      _takeKeyboard();
+    }
+  }
+
+  /// Takes the keyboard after this frame, if a terminal has it, or another of
+  /// these cards, or nothing: what is typed goes to the one in sight. What is
+  /// open over it (a drawer, a dialog) keeps it until it closes.
+  void _takeKeyboard() {
+    FocusManager.instance.removeListener(_takeKeyboard);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !(widget.active ?? false) || _card.hasFocus) return;
+        final at = FocusManager.instance.primaryFocus;
+        final scope = at is FocusScopeNode ? at : at?.enclosingScope;
+        final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
+        final inPane =
+            at?.context?.findAncestorWidgetOfExactType<PaneContent>() != null;
+        final outside = scope != null && !_card.ancestors.contains(scope);
+        if (covered || (outside && !inPane)) {
+          FocusManager.instance.addListener(_takeKeyboard);
+        } else if (inPane || at == null || at is FocusScopeNode) {
+          _focus();
+        }
+      })
+      ..ensureVisualUpdate();
+  }
 
   int get _fieldCount => switch (_p.kind) {
     PromptKind.passphrase ||
@@ -39,11 +92,17 @@ class _PromptCardState extends State<PromptCard> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_takeKeyboard);
     // Dart cannot wipe strings; at least the fields let go of them now.
     for (final f in _fields) {
       f.clear();
       f.dispose();
     }
+    if (widget.controller.focusPrompt == _focus) {
+      widget.controller.focusPrompt = null;
+    }
+    _first.dispose();
+    _card.dispose();
     super.dispose();
   }
 
@@ -213,7 +272,8 @@ class _PromptCardState extends State<PromptCard> {
 
   Widget _field(int i, String label, {required bool obscure}) => TextField(
     controller: _fields[i],
-    autofocus: i == 0,
+    focusNode: i == 0 ? _first : null,
+    autofocus: i == 0 && (widget.active ?? true),
     obscureText: obscure,
     enableSuggestions: !obscure,
     autocorrect: false,
@@ -229,13 +289,15 @@ class _PromptCardState extends State<PromptCard> {
     final ow = context.ow;
     final l = context.l10n;
     final hostKey = _p.kind == PromptKind.hostKey;
+    final together = widget.controller.together;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             _answer(AnswerKind.cancel),
       },
       child: Focus(
-        autofocus: hostKey,
+        focusNode: _card,
+        autofocus: hostKey && (widget.active ?? true),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 460),
           padding: const EdgeInsets.fromLTRB(
@@ -267,6 +329,21 @@ class _PromptCardState extends State<PromptCard> {
               Text(_title(l), style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
               ..._body(context, l),
+              if (together > 1) ...[
+                const SizedBox(height: 12),
+                Text(
+                  // Cancelling a passphrase goes on without that key.
+                  hostKey || _p.kind == PromptKind.passphrase
+                      ? l.togetherTrust(together)
+                      : l.togetherAnswer(together),
+                  key: const ValueKey('prompt.together'),
+                  style: TextStyle(
+                    fontSize: OwText.small,
+                    height: 1.45,
+                    color: ow.colors.textMuted,
+                  ),
+                ),
+              ],
               if (widget.controller.canRememberSecrets && _rememberable)
                 Material(
                   color: Colors.transparent,

@@ -11,7 +11,7 @@ use ctap_hid_fido2::fidokey::make_credential::make_credential_params::{
     CredentialSupportedKeyType, MakeCredentialArgsBuilder,
 };
 use ctap_hid_fido2::public_key::PublicKeyType;
-use ctap_hid_fido2::{FidoKeyHidFactory, LibCfg};
+use ctap_hid_fido2::{FidoKeyHidFactory, LibCfg, get_fidokey_devices};
 
 use crate::{Assertion, Authenticator, FidoError, Kind, Made, ecdsa_der_to_ssh};
 
@@ -72,6 +72,16 @@ fn ctap_error(e: anyhow::Error) -> FidoError {
 }
 
 impl Authenticator for HidKeys {
+    fn ready(&self) -> Result<(), FidoError> {
+        // Without opening it: that is for one at a time on macOS, and another
+        // login may have it blinking.
+        match get_fidokey_devices().len() {
+            0 => Err(FidoError::NoKey),
+            1 => Ok(()),
+            _ => Err(FidoError::TooManyKeys),
+        }
+    }
+
     fn assert(
         &self,
         application: &str,

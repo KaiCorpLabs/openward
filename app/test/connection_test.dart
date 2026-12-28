@@ -118,6 +118,21 @@ void main() {
     expect(told, greaterThanOrEqualTo(6));
   });
 
+  test('a question that another session of the host answered goes', () async {
+    c.start();
+    expect(c.together, 1);
+    await send(event(SessionEventKind.together, together: 3));
+    expect(c.together, 3);
+    await send(event(SessionEventKind.prompt, prompt: _prompt(7)));
+    await send(event(SessionEventKind.promptGone, promptGone: BigInt.from(6)));
+    expect(c.prompts, hasLength(1), reason: 'that was another');
+    await send(event(SessionEventKind.promptGone, promptGone: BigInt.from(7)));
+    expect(c.prompts, isEmpty);
+    expect(app.calls, isNot(contains('answer 7')));
+    await send(event(SessionEventKind.connected, connected: _connected));
+    expect(c.together, 1);
+  });
+
   test(
     'round trips: the last thirty kept, and one well above the usual',
     () async {
@@ -169,18 +184,22 @@ void main() {
     expect(c.reconnectingSince, stalled);
     expect(c.reconnectAt, isNotNull);
 
-    // A new shell after the cut: a line on the screen says so.
-    await send(
-      event(
-        SessionEventKind.stage,
-        stage: const StageView(
-          hop: 0,
-          hops: 1,
-          label: 'web-1',
-          stage: StageKind.openingShell,
+    // A new shell after the cut: a line on the screen says so. Only one,
+    // though the first connection lets no more shells in.
+    await send(event(SessionEventKind.route, route: ['web-1']));
+    for (var i = 0; i < 2; i++) {
+      await send(
+        event(
+          SessionEventKind.stage,
+          stage: const StageView(
+            hop: 0,
+            hops: 1,
+            label: 'web-1',
+            stage: StageKind.openingShell,
+          ),
         ),
-      ),
-    );
+      );
+    }
     expect(app.sessions.single.notes.single, contains('back after 5 s'));
 
     await send(event(SessionEventKind.connected, connected: _connected));

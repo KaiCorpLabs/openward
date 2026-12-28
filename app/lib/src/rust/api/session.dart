@@ -251,6 +251,10 @@ class ConnectedView {
   final int hops;
   final double connectMs;
 
+  /// The sessions of the host go over this one connection, for its login
+  /// asks the person something.
+  final bool shared;
+
   const ConnectedView({
     this.user,
     required this.protocol,
@@ -267,6 +271,7 @@ class ConnectedView {
     required this.ca,
     required this.hops,
     required this.connectMs,
+    this.shared = false,
   });
 
   @override
@@ -285,7 +290,8 @@ class ConnectedView {
       trust.hashCode ^
       ca.hashCode ^
       hops.hashCode ^
-      connectMs.hashCode;
+      connectMs.hashCode ^
+      shared.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -306,7 +312,8 @@ class ConnectedView {
           trust == other.trust &&
           ca == other.ca &&
           hops == other.hops &&
-          connectMs == other.connectMs;
+          connectMs == other.connectMs &&
+          shared == other.shared;
 }
 
 /// The cursor's shape, when the program does not choose one.
@@ -975,6 +982,13 @@ class SessionEvent {
   final List<String> route;
   final StageView? stage;
   final PromptView? prompt;
+
+  /// The id of the question, with `PromptGone`.
+  final BigInt? promptGone;
+
+  /// How many sessions of the host wait for the same login, this one
+  /// included: what is answered in one does for them all.
+  final int? together;
   final ConnectedView? connected;
   final ReconnectingView? reconnecting;
   final HealthView? health;
@@ -996,6 +1010,8 @@ class SessionEvent {
     required this.route,
     this.stage,
     this.prompt,
+    this.promptGone,
+    this.together,
     this.connected,
     this.reconnecting,
     this.health,
@@ -1013,6 +1029,8 @@ class SessionEvent {
       route.hashCode ^
       stage.hashCode ^
       prompt.hashCode ^
+      promptGone.hashCode ^
+      together.hashCode ^
       connected.hashCode ^
       reconnecting.hashCode ^
       health.hashCode ^
@@ -1032,6 +1050,8 @@ class SessionEvent {
           route == other.route &&
           stage == other.stage &&
           prompt == other.prompt &&
+          promptGone == other.promptGone &&
+          together == other.together &&
           connected == other.connected &&
           reconnecting == other.reconnecting &&
           health == other.health &&
@@ -1048,6 +1068,13 @@ enum SessionEventKind {
   route,
   stage,
   prompt,
+
+  /// A question waits for no answer any more (`prompt_gone`): another
+  /// session of the host that waits for the same login gave it.
+  promptGone,
+
+  /// How many sessions wait for the login that goes on (`together`).
+  together,
   connected,
 
   /// The connection was lost and is tried again (`reconnecting`).

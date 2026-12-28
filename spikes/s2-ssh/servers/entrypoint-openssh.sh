@@ -35,4 +35,7 @@ extra=(-o MaxStartups=100)
 if /usr/sbin/sshd -t -o PerSourcePenalties=no 2>/dev/null; then
   extra+=(-o PerSourcePenalties=no)
 fi
+if [[ -n "${S2_MAX_SESSIONS:-}" ]]; then
+  extra+=(-o "MaxSessions=$S2_MAX_SESSIONS")
+fi
 exec /usr/sbin/sshd -D -e "${extra[@]}"

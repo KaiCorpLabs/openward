@@ -480,14 +480,30 @@ impl Session {
                 };
 
                 if let Some(channel) = self.channels.get(&local_id) {
+                    // OpenWard: here and not in the task that opened it, which
+                    // could do so after an adjustment that comes next.
                     channel
+                        .window_size()
+                        .update(msg.initial_window_size)
+                        .await;
+                    let waited_for = channel
                         .send(ChannelMsg::Open {
                             id: local_id,
                             max_packet_size: msg.maximum_packet_size,
                             window_size: msg.initial_window_size,
                         })
                         .await
-                        .unwrap_or(());
+                        .is_ok();
+                    // OpenWard: whoever opened it gave up meanwhile. Left
+                    // open, it would take the place of another for as long
+                    // as the connection lasts (`MaxSessions`).
+                    if !waited_for {
+                        if let Some(ref mut enc) = self.common.encrypted {
+                            enc.close(local_id)?;
+                        }
+                        self.channels.remove(&local_id);
+                        return Ok(());
+                    }
                 } else {
                     error!("no channel for id {local_id:?}");
                 }
@@ -509,6 +525,11 @@ impl Session {
                     return Ok(());
                 }
                 if let Some(ref mut enc) = self.common.encrypted {
+                    // OpenWard: what was still to be sent has nobody to read
+                    // it, and no window will come for it.
+                    if let Some(channel) = enc.channels.get_mut(&channel_num) {
+                        channel.pending_data.clear();
+                    }
                     // The CHANNEL_CLOSE message must be sent to the server at this point or the session
                     // will not be released.
                     enc.close(channel_num)?;
@@ -574,20 +595,15 @@ impl Session {
                 if !self.common.is_established_channel(channel_num) {
                     return Ok(());
                 }
-                let target = self.common.config.window_size;
-                #[allow(clippy::collapsible_if)]
-                if let Some(ref mut enc) = self.common.encrypted {
-                    if enc.adjust_window_size(channel_num, &data, target)? {
-                        let next_window =
-                            client.adjust_window(channel_num, self.target_window_size);
-                        if next_window > 0 {
-                            self.target_window_size = next_window
-                        }
+                if self.take_in(channel_num, &data)? {
+                    let next_window = client.adjust_window(channel_num, self.target_window_size);
+                    if next_window > 0 {
+                        self.target_window_size = next_window
                     }
                 }
 
                 if let Some(chan) = self.channels.get(&channel_num) {
-                    let _ = chan.send(ChannelMsg::Data { data: data.clone() }).await;
+                    chan.send_data(None, data.clone()).await;
                 }
 
                 client.data(channel_num, &data, self).await
@@ -601,25 +617,15 @@ impl Session {
                 if !self.common.is_established_channel(channel_num) {
                     return Ok(());
                 }
-                let target = self.common.config.window_size;
-                #[allow(clippy::collapsible_if)]
-                if let Some(ref mut enc) = self.common.encrypted {
-                    if enc.adjust_window_size(channel_num, &data, target)? {
-                        let next_window =
-                            client.adjust_window(channel_num, self.target_window_size);
-                        if next_window > 0 {
-                            self.target_window_size = next_window
-                        }
+                if self.take_in(channel_num, &data)? {
+                    let next_window = client.adjust_window(channel_num, self.target_window_size);
+                    if next_window > 0 {
+                        self.target_window_size = next_window
                     }
                 }
 
                 if let Some(chan) = self.channels.get(&channel_num) {
-                    let _ = chan
-                        .send(ChannelMsg::ExtendedData {
-                            ext: extended_code,
-                            data: data.clone(),
-                        })
-                        .await;
+                    chan.send_data(Some(extended_code), data.clone()).await;
                 }
 
                 client
@@ -746,7 +752,11 @@ impl Session {
                     )? as u32;
                 }
                 if let Some(chan) = self.channels.get(&channel_num) {
-                    chan.window_size().update(new_size).await;
+                    // OpenWard: added to what the writers have left, that
+                    // is less than `new_size` by what they have queued. Put
+                    // in its place, they could send more than the server
+                    // takes: the rest stops everything else that goes out.
+                    chan.window_size().grow(amount).await;
                     // Use try_send to avoid blocking the session loop when channel buffer is full.
                     // WindowAdjusted is informational - the critical side effect (updating
                     // WindowSizeRef and notifying ChannelTx) already happens in update().

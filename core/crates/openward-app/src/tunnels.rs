@@ -16,7 +16,7 @@
 //! with no word when they change; a page that shows them asks now and then.
 
 use std::collections::HashMap;
-use std::future::Future;
+use std::future::{Future, pending};
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::pin;
@@ -31,7 +31,7 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
-use crate::connect::{self, Ctx, lock};
+use crate::connect::{self, Ctx, For, lock};
 use crate::events::{Event, EventSink, Failure};
 use crate::live::Live;
 use crate::plan::Plan;
@@ -751,23 +751,27 @@ async fn connection(ctx: &Ctx, host: ItemId, plan: &Plan) -> Result<Arc<Live>, F
     if let Some(live) = ctx.reusable(plan) {
         return Ok(live);
     }
-    // By hand it does not wait for the others, nor they for its questions.
-    let _turn = match ctx.unattended {
-        Some(_) => Some(ctx.tunnels.turn(host).lock_owned().await),
-        None => None,
+    let (live, new) = if ctx.unattended.is_some() {
+        let _turn = ctx.tunnels.turn(host).lock_owned().await;
+        if let Some(live) = ctx.reusable(plan) {
+            return Ok(live);
+        }
+        // Nobody is there for what the logins of the terminals ask.
+        let sessions = connect::run(plan, ctx).await?;
+        let live = Live::new(plan, sessions, ctx.runtime.clone(), false);
+        ctx.live.add(&live);
+        (live, true)
+    } else {
+        ctx.sink.send(Event::Route {
+            hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
+        });
+        connect::over(plan, ctx, For::Tunnel).await?
     };
-    if let Some(live) = ctx.reusable(plan) {
-        return Ok(live);
+    if new {
+        ctx.learn_systems(plan, &live);
+        // The host's other tunnels need no login of their own.
+        ctx.tunnels.wake(host);
     }
-    ctx.sink.send(Event::Route {
-        hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
-    });
-    let sessions = connect::run(plan, ctx).await?;
-    let live = Live::new(plan, sessions, ctx.runtime.clone());
-    ctx.live.add(&live);
-    ctx.learn_systems(plan, &live);
-    // The host's other tunnels need no login of their own.
-    ctx.tunnels.wake(host);
     Ok(live)
 }
 
@@ -910,7 +914,7 @@ impl Keeper {
                     let plan = |vault: &Vault| self.plan(&ctx, vault);
                     let again = tokio::select! {
                         () = woken => None,
-                        again = reconnect.next(&ctx, ended, || true, plan) => Some(again),
+                        again = reconnect.next(&ctx, ended, || true, plan, pending()) => Some(again),
                     };
                     match again {
                         Some(Ok(next)) => next,
