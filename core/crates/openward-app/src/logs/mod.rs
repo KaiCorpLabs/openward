@@ -1418,30 +1418,37 @@ fn nothing_written() -> std::io::Error {
 /// Writes a file the user chose, whole: what was there is not lost to a
 /// recording that cannot be read, nor to a disk without room for it.
 fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let new = fs::symlink_metadata(to).is_err();
-    // Where a link leads: it stays.
-    let target = fs::canonicalize(to).ok();
-    // One that cannot be written is not to be replaced either.
-    let old = match &target {
-        Some(there) => {
-            let file = fs::OpenOptions::new().write(true).open(there)?;
-            Some(file.metadata()?)
-        }
-        None => None,
+    let link = fs::symlink_metadata(to).is_ok_and(|m| m.is_symlink());
+    // Where a link leads: it stays. None if that cannot be told, as when
+    // nothing is there yet: it is followed by writing on it.
+    let place = || {
+        fs::canonicalize(to)
+            .ok()
+            .or_else(|| (!link).then(|| to.to_owned()))
     };
-    let to = target.as_deref().unwrap_or(to);
-    // A link to a file that is not there yet is followed by writing on it,
-    // and what is not a file (a pipe) stays what it is.
-    let beside = new || old.as_ref().is_some_and(fs::Metadata::is_file);
-    if beside && replace(to, old.as_ref(), bytes)? {
-        return Ok(());
+    let old = fs::metadata(to);
+    let new = old
+        .as_ref()
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    let old = old.ok();
+    // What is not a file (a pipe) stays what it is.
+    if old.as_ref().is_none_or(fs::Metadata::is_file)
+        && let Some(place) = place()
+    {
+        if old.is_some() {
+            // One that cannot be written is not to be replaced either.
+            fs::OpenOptions::new().write(true).open(&place)?;
+        }
+        if replace(&place, old.as_ref(), bytes)? {
+            return Ok(());
+        }
     }
     let mut file = create(to)?;
     file.write_all(bytes)
         .and_then(|()| file.flush())
         .inspect_err(|_| {
-            if new {
-                let _ = fs::remove_file(to);
+            if new && let Some(place) = place() {
+                let _ = fs::remove_file(place);
             }
         })
 }

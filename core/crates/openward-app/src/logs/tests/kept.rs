@@ -130,7 +130,6 @@ fn an_export_takes_the_place_of_the_file_chosen() {
     logs.export_text(&s.id(), &to).unwrap();
     assert_eq!(fs::read(&to).unwrap(), b"uno\n");
     assert_eq!(fs::read(&was).unwrap(), b"lo de antes, que era mas largo");
-    let mut files = 2;
     #[cfg(unix)]
     {
         use std::os::unix::fs::{PermissionsExt, symlink};
@@ -160,9 +159,9 @@ fn an_export_takes_the_place_of_the_file_chosen() {
             assert!(logs.export_cast(&s.id(), &new).is_err());
             assert_eq!(fs::read(&new).unwrap(), b"uno\n");
         }
-        files += 3;
     }
     // Nothing else is left beside it.
+    let files = if cfg!(unix) { 5 } else { 2 };
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), files);
     assert!(logs.export_text(&s.id(), dir.path()).is_err(), "a folder");
     assert!(dir.path().is_dir());

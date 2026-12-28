@@ -263,11 +263,13 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
       viewer.dispose();
       return false;
     }
-    // Deleted while it was read.
-    if (app.log(id: entry.id) == null) {
+    // It may have been deleted, or got a note, while it was read.
+    final now = app.log(id: entry.id);
+    if (now == null) {
       viewer.dispose();
       return false;
     }
+    viewer.entry = now;
     _replace(viewer);
     return true;
   }

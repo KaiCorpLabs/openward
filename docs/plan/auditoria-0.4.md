@@ -523,6 +523,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 **Límites, registros:**
 - Los registros incompletos de versiones anteriores no dicen que se cortaron. Los cifrados siguen sin abrirse. Los que están sin cifrar se pueden ver y buscar hasta el corte, pero no exportar ni copiar.
 - Al seguir tras una pausa, o tras una parte que falta, no se recuperan el cursor que el programa guardó, los tabuladores que cambió en ese rato ni la forma del cursor (bloque, barra o subrayado), que vuelve a la normal hasta que el programa la pide otra vez.
+- Si en la pausa se escribe algo y se borra con Ctrl+U o con las flechas, el siguiente comando tampoco se marca: no se sabe qué queda en la línea.
 - Con el disco lleno del todo, tampoco se puede apuntar que la sesión terminó o por qué se detuvo su registro. Se vuelve a intentar al borrar un registro, al terminar otra sesión y al bloquear o desbloquear. Si OpenWard se cierra antes, la entrada queda como estaba y sale «Se cerró la app».
 - Una versión anterior de la app no entiende ese dato nuevo: ve la entrada como una normal y no abre la grabación cortada.
 - En un teléfono, el menú de una fila sale con una pulsación larga; no hay botón.

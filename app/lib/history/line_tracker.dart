@@ -41,9 +41,11 @@ class LineTracker {
   bool _unlogged = false;
   bool get unlogged => _unlogged;
 
-  /// The log goes on after a pause.
+  /// The log goes on after a pause. Of what was typed and erased again
+  /// with Backspace nothing is left; after other keys (Ctrl+U) that is not
+  /// known.
   void logResumed() {
-    if (_active) _unlogged = true;
+    if (_active && (_edited || _typed.isNotEmpty)) _unlogged = true;
   }
 
   /// Externally replayed text is not evidence of a new own command, even

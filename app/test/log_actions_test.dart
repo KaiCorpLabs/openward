@@ -214,20 +214,30 @@ void main() {
       expect(container.read(logViewerProvider), isNull);
     });
 
-    testWidgets('a note is kept', (tester) async {
-      final (core, container) = await ask(tester, ['log.save']);
-      await tester.enterText(find.byType(TextField).last, 'el arreglo');
-      await lockAndBack(tester, core);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text(l.save),
-        ),
+    for (final slow in [false, true]) {
+      testWidgets(
+        'a note is kept${slow ? ', also while it opens again' : ''}',
+        (tester) async {
+          final (core, container) = await ask(tester, ['log.save']);
+          await tester.enterText(find.byType(TextField).last, 'el arreglo');
+          final opening = Completer<void>();
+          if (slow) core.opening = opening;
+          await lockAndBack(tester, core);
+          await tester.tap(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text(l.save),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(core.logList.first.note, 'el arreglo');
+          opening.complete();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(container.read(logViewerProvider)!.entry.note, 'el arreglo');
+        },
       );
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(core.logList.first.note, 'el arreglo');
-      expect(container.read(logViewerProvider)!.entry.note, 'el arreglo');
-    });
+    }
   });
 
   testWidgets('one in full screen has no text to export, though its entry '

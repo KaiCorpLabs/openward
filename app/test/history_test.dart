@@ -77,6 +77,12 @@ void main() {
       expect(t.unlogged, isTrue);
       expect(t.enter(s, altScreen: false), 'cat .env');
       expect(t.unlogged, isFalse);
+      // Typed and erased again.
+      _type(t, s, 'ls', echo: false);
+      t.key(Hid.backspace, 0, '', s);
+      t.key(Hid.backspace, 0, '', s);
+      t.logResumed();
+      expect(t.unlogged, isFalse);
     });
     test('plain input is own; reconstructed output is screen provenance', () {
       final s = _Screen('\$ ');
