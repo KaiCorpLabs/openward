@@ -1074,7 +1074,7 @@ async fn public_keys(
                     ran_out.get_or_insert_with(|| certificate_name(cert));
                 }
             }
-            let signer = held
+            let signer: AgentIdentity = held
                 .certificates
                 .first()
                 .filter(|_| !held.plain)

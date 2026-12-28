@@ -19,7 +19,7 @@ async fn an_identity_that_cannot_be_read_does_not_hide_the_others() {
         .map(|_| PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap())
         .collect();
     let blob = |key: &PrivateKey| key.public_key().to_bytes().unwrap();
-    let unknown = [string(b"ssh-made-up@example.com"), string(b"?")].concat();
+    let unknown = [string(b"ssh-ed448"), string(b"?")].concat();
     let broken = [string(b"ssh-ed25519-cert-v01@openssh.com"), string(b"?")].concat();
     let held: [(Vec<u8>, &[u8]); 4] = [
         (unknown, b"unknown"),
