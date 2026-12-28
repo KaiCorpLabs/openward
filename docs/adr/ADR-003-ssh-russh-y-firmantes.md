@@ -74,7 +74,19 @@ Con P3 del [camino a la Community](../plan/community.md#p3--llaves-fido2-y-certi
 - **`russh`** recibe la firma por una función (`auth_signed`, sobre su `Signer`), que corre fuera del runtime porque espera el toque.
 - **Linux:** compilar pide `libudev-dev` (`hidapi`), y la app usa `libudev.so.1`, que traen todas las distribuciones con systemd. La licencia de HIDAPI (la opción BSD) va en las licencias de la app.
 - **Windows** no deja hablar con una llave FIDO a un programa sin permisos de administrador. Ahí la llave va por el agente de OpenSSH de Windows, que usa WebAuthn, y la app lo dice.
+- **`verify-required` es de la credencial** (2026-12-28, [CX-106](../plan/auditoria-0.4-hallazgos.md#cx-106)). Se crea con la extensión credProtect en su nivel más alto (`userVerificationRequired`), y se comprueba en la respuesta de la llave. Antes solo se marcaba en los flags del archivo, que cualquiera puede cambiar. Una llave sin PIN o sin credProtect no hace esas claves.
 - Continuación D4 (2026-11-13): [firma SSH Secure Enclave v1](../../spec/secure-enclave-ssh-v1.md) implementada en macOS con P-256/Touch ID, sin exportar la clave privada; la validación física con el bundle real sigue en #33. Keystore/Android y la validación completa de S3 siguen pendientes.
+
+## Revisión del 2026-12-28: agente, certificados y claves cifradas
+
+Con el bloque de autenticación de Q4 de la [auditoría de la 0.4](../plan/auditoria-0.4.md#q4--conexión-terminal-y-registros-43-jornadas):
+
+- **El agente ofrece identidades, no solo claves.** Un certificado se puede ofrecer con una identidad y firmar con otra: el que está en un archivo lo firma la clave que tiene el agente. Las identidades se agrupan por clave, y cada una va primero con sus certificados. Los certificados de las claves que el host no nombra esperan al final, o al primer archivo que tenga que pedir su frase de paso o su PIN: así no gastan los intentos (`MaxAuthTries`, 6 por defecto) de las claves que sí nombra ni dos para la contraseña: la guardada puede haber caducado. Los que no caben no se ofrecen. `ssh` los ofrece en el orden del agente, y con muchos se queda sin intentos.
+- **El parche de `russh`** ([`OPENWARD_PATCH.md`](../../vendor/russh-0.64.1/OPENWARD_PATCH.md)) deja fuera una identidad del agente que no se sabe leer, en vez de quedarse sin ninguna. También borra de la memoria sus copias de cada clave OpenSSH, PEM o PKCS#8 que lee; las de PuTTY las lee `ssh-key`, que no borra las suyas.
+- **Los certificados RSA** se firman aquí con el algoritmo con el que se ofrecen (`rsa-sha2-512` o `rsa-sha2-256`, según lo que admita el servidor). `russh` ofrecía `ssh-rsa-cert-v01` y firmaba con SHA-512.
+- **Las claves cifradas en PEM antiguo y PKCS#8 se descifran en `openward-ssh::keyfile`,** y `russh` lee el resultado como una clave sin frase de paso. De las primeras solo sabía AES-128 con RSA, y no distinguía entre «falta la frase», «no es esa» y «no se admite». Se añaden como dependencias directas `pkcs8`, `md5` y `signature`, que ya estaban en el árbol, con 3DES y SHA-1 solo para leer claves antiguas.
+- **Lo que cuesta abrir una clave lo dice su archivo,** y tiene un tope: 1 GiB de memoria, 10 millones de rondas de PBKDF2, 10 000 de bcrypt en las de OpenSSH (`ssh-keygen -a`) y, en las de PuTTY, 16 GiB entre memoria y pasadas de Argon2. Por encima no se intenta.
+- **DES, PBES1 y los cifrados de PKCS#12** quedan fuera, y se dice por su nombre. DES también lo dejó fuera OpenSSL 3, salvo con su proveedor `legacy`.
 
 ## Validación y revisión
 

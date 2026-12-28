@@ -16,11 +16,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use russh::client::{self, AuthResult, KeyboardInteractiveAuthResponse};
-use russh::keys::agent::AgentIdentity;
 use russh::keys::agent::client::AgentClient;
 use russh::keys::agent::client::AgentStream;
+use russh::keys::ssh_key::encoding::Encode;
+use russh::keys::ssh_key::private::KeypairData;
 use russh::keys::{
-    Algorithm, Certificate, EcdsaCurve, PrivateKey, PrivateKeyWithHashAlg, PublicKey,
+    Algorithm, Certificate, EcdsaCurve, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey,
     PublicKeyOrCertificate,
 };
 use russh::{Channel, ChannelId, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, MethodKind, Pty};
@@ -28,9 +29,11 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, Command};
 use tokio::runtime::Handle;
 
+pub use crate::keyfile::{KeyError, load_secret_key as load_key};
 use crate::known_hosts::{KnownHosts, Verdict};
 #[cfg(feature = "test-auth")]
 use crate::totp;
+pub use russh::keys::agent::AgentIdentity;
 
 #[derive(Clone, Debug)]
 pub struct Target {
@@ -579,6 +582,8 @@ pub struct Session {
     limit: Option<Duration>,
     /// Methods tried, `none` aside.
     attempts: u32,
+    /// Those of them that the server turned down.
+    failures: u32,
     /// The ProxyCommand process, killed with the session.
     _proxy: Option<Child>,
 }
@@ -766,6 +771,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         let_in: AtomicBool::new(false),
         limit: opts.connect_timeout,
         attempts: 0,
+        failures: 0,
         _proxy: proxy,
     })
 }
@@ -939,8 +945,10 @@ async fn authenticate(session: &mut Session, user: &str, auth: &Auth) -> anyhow:
         Auth::Agent { socket } => {
             let mut agent = Agent::connect(socket).await?;
             let mut ok = false;
-            for key in agent.keys().await? {
-                if session.auth_agent(user, &mut agent, key).await?.success() {
+            for held in agent.identities().await? {
+                let offered = held.clone();
+                let outcome = session.auth_agent(user, &mut agent, offered, &held).await?;
+                if outcome.success() {
                     ok = true;
                     break;
                 }
@@ -988,32 +996,6 @@ async fn authenticate(session: &mut Session, user: &str, auth: &Auth) -> anyhow:
         anyhow::bail!("authentication failed ({})", auth_name(auth));
     }
     Ok(())
-}
-
-/// Why a private key could not be loaded.
-#[derive(Debug, thiserror::Error)]
-pub enum KeyError {
-    #[error("the key is protected by a passphrase")]
-    Encrypted,
-    #[error("wrong passphrase")]
-    WrongPassphrase,
-    #[error("{0}")]
-    Unreadable(String),
-}
-
-/// Loads a private key, decrypting it with `passphrase` if it is protected.
-pub fn load_key(path: &Path, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
-    match crate::keyfile::load_secret_key(path, passphrase) {
-        Ok(key) => Ok(key),
-        Err(russh::keys::Error::KeyIsEncrypted) => Err(KeyError::Encrypted),
-        // Without a passphrase an encrypted key says so; with one, a
-        // failure to decode means it was wrong.
-        Err(russh::keys::Error::IO(e)) => {
-            Err(KeyError::Unreadable(format!("{}: {e}", path.display())))
-        }
-        Err(_) if passphrase.is_some() => Err(KeyError::WrongPassphrase),
-        Err(e) => Err(KeyError::Unreadable(format!("{}: {e}", path.display()))),
-    }
 }
 
 /// What the server said to an authentication attempt.
@@ -1112,6 +1094,10 @@ impl std::error::Error for AgentRefused {}
 /// and `refused` says why, so that the session takes the next one.
 struct Signing<'a> {
     client: &'a mut AgentClient<Box<dyn AgentStream + Send + Unpin>>,
+    /// What the agent is asked to sign with: it only knows what it holds,
+    /// which is not what is offered when the certificate is a file's.
+    held: &'a AgentIdentity,
+    hash: Option<HashAlg>,
     limit: Option<Duration>,
     refused: Option<tokio::sync::oneshot::Sender<AgentRefused>>,
 }
@@ -1121,11 +1107,13 @@ impl russh::Signer for Signing<'_> {
 
     async fn auth_sign(
         &mut self,
-        key: &AgentIdentity,
-        hash_alg: Option<russh::keys::HashAlg>,
+        _offered: &AgentIdentity,
+        _hash_alg: Option<HashAlg>,
         to_sign: Vec<u8>,
     ) -> Result<Vec<u8>, Self::Error> {
-        let sign = self.client.sign_request(key, hash_alg, to_sign.clone());
+        let sign = self
+            .client
+            .sign_request(self.held, self.hash, to_sign.clone());
         let refused = |e: russh::keys::Error| AgentRefused::Refused(e.to_string());
         let signed = match self.limit {
             Some(limit) => match tokio::time::timeout(limit, sign).await {
@@ -1163,8 +1151,8 @@ impl russh::Signer for ExternalSigning {
 
     async fn auth_sign(
         &mut self,
-        _key: &AgentIdentity,
-        _hash_alg: Option<russh::keys::HashAlg>,
+        _offered: &AgentIdentity,
+        _hash_alg: Option<HashAlg>,
         mut to_sign: Vec<u8>,
     ) -> Result<Vec<u8>, Self::Error> {
         let sign = Arc::clone(&self.sign);
@@ -1190,6 +1178,37 @@ impl russh::Signer for ExternalSigning {
     }
 }
 
+/// SSH's signature of `data`; `hash` is an RSA key's.
+fn ssh_signature(key: &PrivateKey, hash: Option<HashAlg>, data: &[u8]) -> anyhow::Result<Vec<u8>> {
+    use signature::Signer;
+    let signature = match key.key_data() {
+        KeypairData::Rsa(rsa) => (rsa, hash).try_sign(data)?,
+        _ => key.try_sign(data)?,
+    };
+    Ok(signature.encode_vec()?)
+}
+
+/// OpenSSH up to 7.7 says it takes SHA-2 signatures of RSA keys, and has no
+/// name for their certificates with them (`rsa-sha2-512-cert-v01@…`): they
+/// go by their old one, whatever the signature is.
+fn names_rsa_certificates_as_before(server_id: &str) -> bool {
+    let version = server_id.split_once("OpenSSH_").and_then(|(_, version)| {
+        // `for_Windows_` may come first.
+        let version = version.trim_start_matches(|c: char| !c.is_ascii_digit());
+        let mut numbers = version.split(|c: char| !c.is_ascii_digit());
+        let mut next = || numbers.next()?.parse::<u32>().ok();
+        Some((next()?, next()?))
+    });
+    version.is_some_and(|v| v < (7, 8))
+}
+
+/// How what is offered with an RSA key is named, and what it signs with.
+#[derive(Clone, Copy, Default)]
+struct RsaHash {
+    named: Option<HashAlg>,
+    signs: Option<HashAlg>,
+}
+
 /// A local ssh-agent.
 pub struct Agent {
     client: AgentClient<Box<dyn AgentStream + Send + Unpin>>,
@@ -1205,18 +1224,11 @@ impl Agent {
         })
     }
 
-    /// The agent's plain keys (its certificates are not offered yet).
-    pub async fn keys(&mut self) -> anyhow::Result<Vec<PublicKey>> {
-        Ok(self
-            .client
-            .request_identities()
-            .await?
-            .into_iter()
-            .filter_map(|identity| match identity {
-                AgentIdentity::PublicKey { key, .. } => Some(key),
-                _ => None,
-            })
-            .collect())
+    /// What the agent holds, in its order: keys, and keys with a
+    /// certificate. One added with its certificate (`ssh-add`) is there
+    /// both ways.
+    pub async fn identities(&mut self) -> anyhow::Result<Vec<AgentIdentity>> {
+        Ok(self.client.request_identities().await?)
     }
 }
 
@@ -1258,7 +1270,10 @@ impl Session {
             .map(copy_server_key)
     }
 
-    fn done(&self, outcome: Outcome) -> Outcome {
+    fn done(&mut self, outcome: Outcome) -> Outcome {
+        if self.attempts > 0 && matches!(outcome, Outcome::Continue { partial: false, .. }) {
+            self.failures += 1;
+        }
         if outcome.success() {
             let mut shared = self.shared.lock().unwrap();
             shared.info.connect_ms = shared.started.elapsed().as_secs_f64() * 1e3;
@@ -1314,6 +1329,44 @@ impl Session {
         Ok(self.done(r.into()))
     }
 
+    /// The strongest of rsa-sha2-512/256 the server announced, for an RSA
+    /// key.
+    async fn rsa_hash(&mut self, offered: &AgentIdentity) -> anyhow::Result<RsaHash> {
+        if !offered.public_key().algorithm().is_rsa() {
+            return Ok(RsaHash::default());
+        }
+        let signs = self.handle.best_supported_rsa_hash().await?.flatten();
+        let as_before = matches!(offered, AgentIdentity::Certificate { .. })
+            && names_rsa_certificates_as_before(&self.info().server_id);
+        Ok(RsaHash {
+            named: signs.filter(|_| !as_before),
+            signs,
+        })
+    }
+
+    /// Offers a key or a certificate, which `signer` signs with if the
+    /// server would take it.
+    async fn offer<S: russh::Signer>(
+        &mut self,
+        user: &str,
+        offered: AgentIdentity,
+        named: Option<HashAlg>,
+        signer: &mut S,
+    ) -> Result<AuthResult, S::Error> {
+        match offered {
+            AgentIdentity::PublicKey { key, .. } => {
+                self.handle
+                    .authenticate_publickey_with(user, key, named, signer)
+                    .await
+            }
+            AgentIdentity::Certificate { certificate, .. } => {
+                self.handle
+                    .authenticate_certificate_with(user, certificate, named, signer)
+                    .await
+            }
+        }
+    }
+
     /// An OpenSSH user certificate and its private key.
     pub async fn auth_cert(
         &mut self,
@@ -1322,56 +1375,71 @@ impl Session {
         cert: Certificate,
     ) -> anyhow::Result<Outcome> {
         self.attempts += 1;
-        let r = Self::answer(
-            self.limit,
-            self.handle.authenticate_openssh_cert(user, key, cert),
-        )
-        .await?;
-        Ok(self.done(r.into()))
+        let offered = AgentIdentity::from(cert);
+        let hash = self.rsa_hash(&offered).await?;
+        let sign: SignFn = Arc::new(move |data: &[u8]| ssh_signature(&key, hash.signs, data));
+        self.offer_signed(user, offered, hash.named, sign, self.limit)
+            .await
     }
 
-    /// One of the agent's keys; the agent signs.
+    /// Something offered that the agent signs with `held`, one of its
+    /// [identities](Agent::identities): that same one, or a certificate it
+    /// does not hold, for a key it does.
     pub async fn auth_agent(
         &mut self,
         user: &str,
         agent: &mut Agent,
-        key: PublicKey,
+        offered: AgentIdentity,
+        held: &AgentIdentity,
     ) -> anyhow::Result<Outcome> {
         self.attempts += 1;
-        let hash = if key.algorithm().is_rsa() {
-            self.handle.best_supported_rsa_hash().await?.flatten()
-        } else {
-            None
-        };
+        let hash = self.rsa_hash(&offered).await?;
+        let limit = self.limit;
         let (refused, refusal) = tokio::sync::oneshot::channel();
         let mut signing = Signing {
             client: &mut agent.client,
-            limit: self.limit.map(|_| AGENT_TIMEOUT),
+            held,
+            hash: hash.signs,
+            limit: limit.map(|_| AGENT_TIMEOUT),
             refused: Some(refused),
         };
         let step = async {
             tokio::select! {
-                r = self.handle.authenticate_publickey_with(user, key, hash, &mut signing) => {
+                r = self.offer(user, offered, hash.named, &mut signing) => {
                     r.map_err(anyhow::Error::from)
                 }
                 Ok(reason) = refusal => Err(reason.into()),
             }
         };
         // The agent's time, then the server's.
-        let r = Self::answer(self.limit.map(|l| AGENT_TIMEOUT + l), step).await?;
+        let r = Self::answer(limit.map(|l| AGENT_TIMEOUT + l), step).await?;
         Ok(self.done(r.into()))
     }
 
-    /// A key whose secret is elsewhere (a security key): `sign` signs, and
-    /// may take a while (it waits for a touch). Why it could not sign is
-    /// this call's error.
+    /// A key whose secret is elsewhere (a security key), alone or with its
+    /// certificate: `sign` signs, and may take a while (it waits for a
+    /// touch). Why it could not sign is this call's error.
     pub async fn auth_signed(
         &mut self,
         user: &str,
-        key: PublicKey,
+        offered: impl Into<AgentIdentity>,
         sign: SignFn,
     ) -> anyhow::Result<Outcome> {
         self.attempts += 1;
+        // The touch's time, then the server's.
+        let limit = self.limit.map(|l| AGENT_TIMEOUT + l);
+        self.offer_signed(user, offered.into(), None, sign, limit)
+            .await
+    }
+
+    async fn offer_signed(
+        &mut self,
+        user: &str,
+        offered: AgentIdentity,
+        named: Option<HashAlg>,
+        sign: SignFn,
+        limit: Option<Duration>,
+    ) -> anyhow::Result<Outcome> {
         let (failed, failure) = tokio::sync::oneshot::channel();
         let mut signing = ExternalSigning {
             sign,
@@ -1379,14 +1447,13 @@ impl Session {
         };
         let step = async {
             tokio::select! {
-                r = self.handle.authenticate_publickey_with(user, key, None, &mut signing) => {
+                r = self.offer(user, offered, named, &mut signing) => {
                     r.map_err(anyhow::Error::from)
                 }
                 Ok(reason) = failure => Err(reason),
             }
         };
-        // The touch's time, then the server's.
-        let r = Self::answer(self.limit.map(|l| AGENT_TIMEOUT + l), step).await?;
+        let r = Self::answer(limit, step).await?;
         Ok(self.done(r.into()))
     }
 
@@ -1411,7 +1478,7 @@ impl Session {
         Ok(self.kbd_done(r.into()))
     }
 
-    fn kbd_done(&self, step: Kbd) -> Kbd {
+    fn kbd_done(&mut self, step: Kbd) -> Kbd {
         match step {
             Kbd::Done(outcome) => Kbd::Done(self.done(outcome)),
             questions => questions,
@@ -1432,6 +1499,12 @@ impl Session {
     /// server that gives up on us says so.
     pub fn went_silently(&self) -> bool {
         self.is_closed() && !self.shared.lock().unwrap().dismissed
+    }
+
+    /// How many times the server turned something down, `none` aside: what it
+    /// counts for its `MaxAuthTries`.
+    pub fn failures(&self) -> u32 {
+        self.failures
     }
 
     /// It hung up for another reason than what was tried.
@@ -1860,6 +1933,28 @@ pub async fn send(channel: &Channel<client::Msg>, data: &[u8]) -> anyhow::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rsa_certificates_go_by_their_old_name_up_to_openssh_7_7() {
+        for (server_id, before) in [
+            ("SSH-2.0-OpenSSH_7.4", true),
+            ("SSH-2.0-OpenSSH_7.7p1 Ubuntu-4ubuntu0.3", true),
+            ("SSH-2.0-OpenSSH_6.6.1p1", true),
+            ("SSH-2.0-OpenSSH_for_Windows_7.7", true),
+            ("SSH-2.0-OpenSSH_7.8", false),
+            ("SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3", false),
+            ("SSH-2.0-OpenSSH_10.0", false),
+            ("SSH-2.0-OpenSSH_for_Windows_9.5", false),
+            ("SSH-2.0-dropbear_2025.88", false),
+            ("", false),
+        ] {
+            assert_eq!(
+                names_rsa_certificates_as_before(server_id),
+                before,
+                "{server_id}"
+            );
+        }
+    }
 
     #[tokio::test]
     async fn a_changed_certified_subject_reaches_the_rotation_callback() {

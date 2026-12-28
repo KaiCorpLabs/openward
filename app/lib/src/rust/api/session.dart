@@ -12,7 +12,7 @@ import 'vault.dart';
 
 // These functions are ignored because they are not marked as `pub`: `event_view`, `failure_view`, `into_answer`, `of`, `packed`, `prompt_view`, `with_access`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DartSink`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `send`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `send`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TerminalSession>>
 abstract class TerminalSession implements RustOpaqueInterface {
@@ -376,6 +376,10 @@ class FailureView {
   /// With [`FailureKind::AuthFailed`]: a security key that did not sign.
   final SecurityKeyKind? securityKey;
 
+  /// With [`FailureKind::AuthFailed`]: a key that could not be read, and
+  /// was not offered.
+  final UnreadKeyView? unreadKey;
+
   const FailureView({
     this.kind,
     required this.message,
@@ -395,6 +399,7 @@ class FailureView {
     required this.seconds,
     required this.expiredCertificate,
     this.securityKey,
+    this.unreadKey,
   });
 
   static Future<FailureView> default_() =>
@@ -419,7 +424,8 @@ class FailureView {
       serial.hashCode ^
       seconds.hashCode ^
       expiredCertificate.hashCode ^
-      securityKey.hashCode;
+      securityKey.hashCode ^
+      unreadKey.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -443,7 +449,8 @@ class FailureView {
           serial == other.serial &&
           seconds == other.seconds &&
           expiredCertificate == other.expiredCertificate &&
-          securityKey == other.securityKey;
+          securityKey == other.securityKey &&
+          unreadKey == other.unreadKey;
 }
 
 /// An answer from the server (after `rtt_ms`, when it was a question's),
@@ -940,6 +947,9 @@ enum SecurityKeyKind {
   noKey,
   tooManyKeys,
   pinRequired,
+
+  /// It has none, and the key to make asks for it.
+  pinNotSet,
   wrongPin,
   locked,
   notTouched,
@@ -947,6 +957,9 @@ enum SecurityKeyKind {
 
   /// Windows, without administrator rights: the agent of its OpenSSH.
   noAccess,
+
+  /// It cannot make a key that always asks for its PIN.
+  cannotVerify,
   other,
 }
 
@@ -1306,4 +1319,26 @@ class TypedLine {
           runtimeType == other.runtimeType &&
           text == other.text &&
           after == other.after;
+}
+
+/// A key file that OpenWard could not read.
+class UnreadKeyView {
+  final String path;
+
+  /// It is a key, protected or made with this, which is not supported;
+  /// if not, [`FailureView::message`] says why.
+  final String? unsupported;
+
+  const UnreadKeyView({required this.path, this.unsupported});
+
+  @override
+  int get hashCode => path.hashCode ^ unsupported.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UnreadKeyView &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          unsupported == other.unsupported;
 }

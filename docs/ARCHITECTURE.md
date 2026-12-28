@@ -127,7 +127,7 @@ flowchart TB
 | `openward-pty` | Terminal local en escritorio | `portable-pty` 0.9.0 fijado (probado en S1.5; sin versión desde febrero de 2025, fork si hace falta) | Hecho |
 | `openward-telnet` | Telnet para un terminal, sin E/S: negociación de opciones (RFC 1143), tamaño de ventana (NAWS), tipo de terminal (TTYPE), eco y binario. El transporte es el de SSH (TCP, proxy, ProxyCommand o un salto) | — | Hecho |
 | `openward-serial` | Puertos serie en escritorio (Android con USB en una fase posterior; iOS no tiene): la lista de los del equipo y uno abierto en exclusiva, con su lector y su escritor | `serialport` 4.10.1 fijado, sin libudev (MPL-2.0; busca mantenedores) | Hecho |
-| `openward-fido` | Llaves de seguridad FIDO2 para SSH (`sk-ssh-ed25519`, `sk-ecdsa-sha2-nistp256`): crearlas y firmar con ellas, con su PIN y el toque. Detrás de un trait `Authenticator`: USB HID en escritorio y uno por software para las pruebas | `ctap-hid-fido2` 3.6.1 fijado, con `aws-lc-rs` (MIT/Apache; HIDAPI, BSD) | Hecho |
+| `openward-fido` | Llaves de seguridad FIDO2 para SSH (`sk-ssh-ed25519`, `sk-ecdsa-sha2-nistp256`): crearlas y firmar con ellas, con su PIN (que con `verify-required` exige la propia llave) y el toque. Detrás de un trait `Authenticator`: USB HID en escritorio y uno por software para las pruebas | `ctap-hid-fido2` 3.6.1 fijado, con `aws-lc-rs` (MIT/Apache; HIDAPI, BSD) | Hecho |
 | `openward-mosh` | Cliente Mosh clean-room (fase 4) | — | Fase 4 |
 | `openward-import` | Importar ssh_config, Termius (sus datos del equipo: IndexedDB de Chromium sobre LevelDB, campos cifrados con secretbox y la clave del llavero), PuTTY y KiTTY (.reg y carpetas de sesiones), MobaXterm (.mxtsessions), Tabby (config.yaml), SecureCRT (XML y .ini) y CSV (la plantilla de Termius o columnas reconocidas por la cabecera) | — | Hecho |
 | `openward-integrations` | Tailscale, Vault/OpenBao, step-ca, Teleport, Cloudflare, inventario cloud | `reqwest` | Pendiente |
@@ -174,7 +174,7 @@ El terminal es la pieza que más se nota. Los clientes de escritorio basados en 
   | Firmante | Plataforma | Algoritmo | Fase |
   |---|---|---|---|
   | Software (descifrado del vault) | todas | Ed25519/ECDSA/RSA | 1 |
-  | Agente externo | escritorio | lo que ofrezca el agente | 1 |
+  | Agente externo | escritorio | lo que ofrezca el agente, con sus certificados y los de archivo | 1 |
   | Secure Enclave | macOS implementado; iOS con el mismo código, sin validar en un iPhone ([plan móvil](plan/movil.md)) | `ecdsa-sha2-nistp256` | D4: [contrato y límites](../spec/secure-enclave-ssh-v1.md); validación física en #33 |
   | Android Keystore / StrongBox | Android (el desbloqueo del vault ya lo usa por JNI; el firmante SSH, pendiente) | `ecdsa-sha2-nistp256` | 2 |
   | TPM (CNG / tpm2) | Windows / Linux | `ecdsa-sha2-nistp256` | 4 |

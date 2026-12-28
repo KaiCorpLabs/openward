@@ -67,6 +67,9 @@ pub enum KeyError {
     BadName(String),
     #[error("that is not a private key OpenWard can read")]
     NotAKey,
+    /// It is one, protected or made with this: no passphrase will do.
+    #[error("{0} is not supported")]
+    Unsupported(String),
     #[error("{0}")]
     Io(String),
     #[error("could not make the key: {0}")]
@@ -275,8 +278,13 @@ pub(crate) fn whole_key(text: &str) -> Option<Zeroizing<String>> {
             && (label == "ENCRYPTED PRIVATE KEY" || body.contains("Proc-Type: 4,ENCRYPTED"));
         (key, sealed)
     };
-    let whole =
-        encrypted || keyfile::from_openssh(key).is_ok() || decode_secret_key(key, None).is_ok();
+    // One of a kind that is not supported is a key too: who asks says so.
+    let whole = encrypted
+        || keyfile::from_openssh(key).is_ok()
+        || matches!(
+            decode_secret_key(key, None),
+            Ok(_) | Err(keyfile::KeyError::Unsupported(_))
+        );
     whole.then(|| Zeroizing::new(format!("{key}\n")))
 }
 
@@ -572,10 +580,14 @@ pub fn import(
 ) -> Result<KeyFile, KeyError> {
     let path = new_path(local, name)?;
     let text = whole_key(text).ok_or(KeyError::NotAKey)?;
-    let public = keyfile::from_openssh(&text)
-        .or_else(|_| decode_secret_key(&text, None))
-        .ok()
-        .and_then(|k| k.public_key().to_openssh().ok());
+    let key = keyfile::from_openssh(&text)
+        .map_err(|e| keyfile::KeyError::Unreadable(e.to_string()))
+        .or_else(|_| decode_secret_key(&text, None));
+    // It would be of no use here, with or without its passphrase.
+    if let Err(keyfile::KeyError::Unsupported(what)) = key {
+        return Err(KeyError::Unsupported(what));
+    }
+    let public = key.ok().and_then(|k| k.public_key().to_openssh().ok());
     write_pair(&path, text.as_bytes(), public.as_deref())?;
     Ok(describe(local, &path, &users()))
 }
@@ -898,6 +910,26 @@ mod tests {
                 listed.iter().any(|k| k.name == name),
                 "{name} is not listed"
             );
+        }
+    }
+
+    /// CX-112: it would never open here.
+    #[test]
+    fn a_key_protected_by_something_not_supported_is_not_brought_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = local(dir.path());
+        let formats =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../openward-ssh/tests/fixtures/formats");
+        for (name, what) in [
+            ("rsa-des.openssl", "DES-CBC"),
+            ("ec-pbes1-des-md5.pk8", "pbeWithMD5AndDES-CBC"),
+        ] {
+            let text = fs::read_to_string(formats.join(name)).unwrap();
+            assert_eq!(
+                import(&local, "id_new", &text, Vec::new),
+                Err(KeyError::Unsupported(what.into()))
+            );
+            assert!(!local.ssh_dir.join("id_new").exists(), "{name}");
         }
     }
 

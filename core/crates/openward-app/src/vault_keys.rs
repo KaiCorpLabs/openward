@@ -123,13 +123,23 @@ pub fn list(vault: &Vault) -> Vec<KeyFile> {
         })
         .collect()
 }
+/// Why `keyfile` did not read a key, for who gave it with or without a
+/// passphrase.
+fn unread(e: keyfile::KeyError) -> KeyError {
+    match e {
+        keyfile::KeyError::Encrypted | keyfile::KeyError::WrongPassphrase => {
+            KeyError::WrongPassphrase
+        }
+        keyfile::KeyError::Unsupported(what) => KeyError::Unsupported(what),
+        keyfile::KeyError::Unreadable(_) => KeyError::NotAKey,
+    }
+}
 fn canonical(text: &str, phrase: Option<&str>) -> Result<Zeroizing<String>, KeyError> {
     let text = crate::keychain::whole_key(text).ok_or(KeyError::NotAKey)?;
     if keyfile::from_openssh(&text).is_ok() {
         return Ok(text);
     }
-    // It has the shape of a key: what it lacks is its passphrase.
-    let key = keyfile::decode_secret_key(&text, phrase).map_err(|_| KeyError::WrongPassphrase)?;
+    let key = keyfile::decode_secret_key(&text, phrase).map_err(unread)?;
     let key = if let Some(p) = phrase.filter(|s| !s.is_empty()) {
         key.encrypt(&mut rand::rng(), p)
             .map_err(|_| KeyError::WrongPassphrase)?
@@ -368,8 +378,7 @@ pub fn change_phrase(
 ) -> Result<(), KeyError> {
     let id = reference(path).ok_or(KeyError::NotAKey)?;
     let saved = stored(vault, SecretKind::PrivateKey, &id)?;
-    let key =
-        keyfile::decode_secret_key(&saved.value, old).map_err(|_| KeyError::WrongPassphrase)?;
+    let key = keyfile::decode_secret_key(&saved.value, old).map_err(unread)?;
     let key = if let Some(phrase) = new.filter(|s| !s.is_empty()) {
         key.encrypt(&mut rand::rng(), phrase)
             .map_err(|_| KeyError::WrongPassphrase)?
@@ -496,13 +505,52 @@ mod tests {
     fn an_encrypted_key_without_its_passphrase_is_not_called_something_else() {
         let d = tempfile::tempdir().unwrap();
         let mut v = encrypted(&d.path().join("vault.db"));
-        let pkcs8 = "-----BEGIN ENCRYPTED PRIVATE KEY-----\n\
-                     MIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAk\n\
-                     -----END ENCRYPTED PRIVATE KEY-----\n";
+        // It says that it is one, and most of it is missing.
+        let cut = "-----BEGIN ENCRYPTED PRIVATE KEY-----\n\
+                   MIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAk\n\
+                   -----END ENCRYPTED PRIVATE KEY-----\n";
+        let formats = [
+            "ec-aes256-sha512.pk8",
+            "rsa-aes256.openssl",
+            "ec-des3.openssl",
+        ];
         for phrase in [None, Some("wrong")] {
-            let mut why = |text| import(&mut v, "x", text, phrase).unwrap_err();
-            assert_eq!(why(pkcs8), KeyError::WrongPassphrase);
+            let mut why = |text: &str| import(&mut v, "x", text, phrase).unwrap_err();
+            for name in formats {
+                assert_eq!(why(&format(name)), KeyError::WrongPassphrase, "{name}");
+            }
+            assert_eq!(why(cut), KeyError::NotAKey);
             assert_eq!(why("ENCRYPTED PRIVATE KEY"), KeyError::NotAKey);
+        }
+        assert!(list(&v).is_empty());
+
+        // With it, it is kept behind the same one.
+        for name in formats {
+            let kept = import(&mut v, name, &format(name), Some("openward-test")).unwrap();
+            assert!(kept.encrypted, "{name}");
+            let path = Path::new(&kept.path);
+            assert_eq!(decode(&v, path, None), Err(DecodeError::Encrypted));
+            assert!(decode(&v, path, Some("openward-test")).is_ok(), "{name}");
+        }
+    }
+
+    /// Keys of `openward-ssh`'s own tests.
+    fn format(name: &str) -> String {
+        let dir =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../openward-ssh/tests/fixtures/formats");
+        fs::read_to_string(dir.join(name)).unwrap()
+    }
+
+    /// CX-112: a passphrase would not do: it says with what it is protected.
+    #[test]
+    fn a_key_protected_by_something_else_is_not_asked_for_its_passphrase() {
+        let d = tempfile::tempdir().unwrap();
+        let mut v = encrypted(&d.path().join("vault.db"));
+        for phrase in [None, Some("openward-test")] {
+            assert_eq!(
+                import(&mut v, "x", &format("rsa-des.openssl"), phrase),
+                Err(KeyError::Unsupported("DES-CBC".into()))
+            );
         }
         assert!(list(&v).is_empty());
     }

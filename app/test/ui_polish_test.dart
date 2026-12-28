@@ -14,6 +14,7 @@ import 'package:openward/src/rust/api/identities.dart';
 import 'package:openward/src/rust/api/keychain.dart';
 import 'package:openward/src/rust/api/logs.dart';
 import 'package:openward/src/rust/api/security.dart';
+import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/src/rust/frb_generated.dart';
@@ -49,6 +50,27 @@ class _UiPolishCore extends FakeOpenWard {
 
   @override
   Future<List<SshKey>> keys() async => const [];
+
+  /// The PIN and `verify` of each key asked for on a security key.
+  final List<(String?, bool)> made = [];
+
+  @override
+  Future<SshKeyResult> generateSecurityKey({
+    required String name,
+    required SecurityKeyType kind,
+    required String comment,
+    String? pin,
+    required bool verify,
+  }) async {
+    made.add((pin, verify));
+    return const SshKeyResult(
+      failure: SshKeyFailure(
+        kind: SshKeyFailureKind.securityKey,
+        message: 'the security key has no PIN set',
+        securityKey: SecurityKeyKind.pinNotSet,
+      ),
+    );
+  }
 
   @override
   String keyComment() => 'test@openward';
@@ -277,6 +299,60 @@ void main() {
         expect(find.byKey(const ValueKey('newKey.make')), findsOneWidget);
       },
     );
+
+    testWidgets('a key that always asks for its PIN needs it to be made', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Device.debugMobile = false;
+      final core = _UiPolishCore();
+      await tester.pumpWidget(
+        _app(
+          container: fakeContainer(core),
+          platform: TargetPlatform.macOS,
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showNewKeyDialog(context),
+              child: const Text('open-dialog'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open-dialog'));
+      await tester.pumpAndSettle();
+      final l = tester.element(find.byType(AlertDialog)).l10n;
+      Finder at(String key) => find.byKey(ValueKey(key));
+      Future<void> tap(String key) async {
+        await tester.ensureVisible(at(key));
+        await tester.tap(at(key));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('newKey.onKey');
+      expect(find.text(l.securityKeyPinOptional), findsOneWidget);
+      expect(at('newKey.verify.note'), findsNothing);
+      await tap('newKey.verify');
+      expect(find.text(l.securityKeyPinOptional), findsNothing);
+      expect(at('newKey.verify.note'), findsOneWidget);
+
+      // Nobody touches anything for a key that would not be made.
+      await tap('newKey.make');
+      expect(find.text(l.securityKeyPinMissing), findsOneWidget);
+      expect(core.made, isEmpty);
+
+      // Not said of a key that will not ask for it.
+      await tap('newKey.verify');
+      expect(find.text(l.securityKeyPinMissing), findsNothing);
+      await tap('newKey.verify');
+
+      await tester.enterText(at('newKey.pin'), '1234');
+      await tap('newKey.make');
+      expect(core.made, [('1234', true)]);
+      expect(find.text(l.securityKeyPinMissing), findsNothing);
+      expect(find.textContaining('no tiene PIN'), findsOneWidget);
+    });
   });
 
   group('Settings polish', () {

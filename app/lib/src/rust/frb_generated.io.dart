@@ -405,6 +405,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  UnreadKeyView dco_decode_box_autoadd_unread_key_view(dynamic raw);
+
+  @protected
   WorkspaceSpec dco_decode_box_autoadd_workspace_spec(dynamic raw);
 
   @protected
@@ -966,6 +969,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  UnreadKeyView? dco_decode_opt_box_autoadd_unread_key_view(dynamic raw);
+
+  @protected
   WorkspaceSplit? dco_decode_opt_box_autoadd_workspace_split(dynamic raw);
 
   @protected
@@ -1228,6 +1234,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UnreadKeyView dco_decode_unread_key_view(dynamic raw);
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
@@ -1654,6 +1663,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UnreadKeyView sse_decode_box_autoadd_unread_key_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WorkspaceSpec sse_decode_box_autoadd_workspace_spec(
@@ -2353,6 +2367,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  UnreadKeyView? sse_decode_opt_box_autoadd_unread_key_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WorkspaceSplit? sse_decode_opt_box_autoadd_workspace_split(
     SseDeserializer deserializer,
   );
@@ -2629,6 +2648,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UnreadKeyView sse_decode_unread_key_view(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
@@ -3200,6 +3222,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_unread_key_view(
+    UnreadKeyView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_workspace_spec(
@@ -4073,6 +4101,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_unread_key_view(
+    UnreadKeyView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_workspace_split(
     WorkspaceSplit? self,
     SseSerializer serializer,
@@ -4431,6 +4465,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_unread_key_view(UnreadKeyView self, SseSerializer serializer);
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);

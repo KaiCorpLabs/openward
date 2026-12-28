@@ -2270,6 +2270,23 @@ abstract class AppLocalizations {
   /// **'No se pudo entrar como {user} en {host}: el certificado {path} ha caducado; pide uno nuevo.'**
   String failureAuthCertExpired(String user, String host, String path);
 
+  /// No description provided for @failureAuthKeyUnread.
+  ///
+  /// In es, this message translates to:
+  /// **'{user}@{host} no ha podido autenticarse, y la clave {path} no se ha usado: OpenWard no ha podido leerla.'**
+  String failureAuthKeyUnread(String user, String host, String path);
+
+  /// No description provided for @failureAuthKeyUnsupported.
+  ///
+  /// In es, this message translates to:
+  /// **'{user}@{host} no ha podido autenticarse, y la clave {path} no se ha usado: está hecha o protegida con {what}, que OpenWard no admite.'**
+  String failureAuthKeyUnsupported(
+    String user,
+    String host,
+    String path,
+    String what,
+  );
+
   /// No description provided for @failureAuthMethods.
   ///
   /// In es, this message translates to:
@@ -4123,6 +4140,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Ed25519 en la llave: la mejor opción si tu llave la tiene (casi todas desde 2020).'**
   String get keyTypeSecurityEd25519;
+
+  /// No description provided for @keyUnsupported.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta clave está hecha o protegida con {what}, que OpenWard no admite. Si es su cifrado, guárdala en el formato de OpenSSH con el programa que la hizo.'**
+  String keyUnsupported(String what);
 
   /// No description provided for @keys.
   ///
@@ -8468,6 +8491,12 @@ abstract class AppLocalizations {
   /// **'La clave {key} pide el PIN de su llave.'**
   String securityKeyPinBody(String key);
 
+  /// No description provided for @securityKeyPinMissing.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe el PIN de la llave: hace falta para una clave que lo pedirá cada vez.'**
+  String get securityKeyPinMissing;
+
   /// No description provided for @securityKeyPinOptional.
   ///
   /// In es, this message translates to:
@@ -9122,6 +9151,12 @@ abstract class AppLocalizations {
   /// **'desde hace {seconds} s'**
   String sinceSeconds(int seconds);
 
+  /// No description provided for @skCannotVerify.
+  ///
+  /// In es, this message translates to:
+  /// **'la llave no sabe hacer claves que pidan siempre su PIN (le falta credProtect)'**
+  String get skCannotVerify;
+
   /// No description provided for @skLocked.
   ///
   /// In es, this message translates to:
@@ -9163,6 +9198,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'la llave de seguridad ha fallado (más en «Detalles»)'**
   String get skOther;
+
+  /// No description provided for @skPinNotSet.
+  ///
+  /// In es, this message translates to:
+  /// **'la llave no tiene PIN: ponle uno con su programa y vuelve a probar'**
+  String get skPinNotSet;
 
   /// No description provided for @skPinRequired.
   ///
@@ -10447,6 +10488,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Pedir el PIN cada vez que se use'**
   String get verifyRequired;
+
+  /// No description provided for @verifyRequiredNote.
+  ///
+  /// In es, this message translates to:
+  /// **'Lo exigirá la propia llave. Las claves que hiciste así con OpenWard 0.4.0-beta.7 o anterior solo lo llevan escrito en su archivo: hazlas de nuevo.'**
+  String get verifyRequiredNote;
 
   /// No description provided for @via.
   ///

@@ -46,7 +46,7 @@ String failureText(AppLocalizations l, FailureView f) {
       },
     ),
     // What it likely failed for first: a security key that did not sign,
-    // a certificate that ran out.
+    // a certificate that ran out, a key that was not read.
     FailureKind.authFailed when f.securityKey != null =>
       l.failureAuthSecurityKey(
         f.user,
@@ -55,6 +55,16 @@ String failureText(AppLocalizations l, FailureView f) {
       ),
     FailureKind.authFailed when f.expiredCertificate.isNotEmpty =>
       l.failureAuthCertExpired(f.user, f.label, f.expiredCertificate),
+    FailureKind.authFailed when f.unreadKey != null => switch (f.unreadKey!) {
+      UnreadKeyView(:final path, :final unsupported?) =>
+        l.failureAuthKeyUnsupported(f.user, f.label, path, unsupported),
+      // Why, in «Detalles».
+      UnreadKeyView(:final path) => l.failureAuthKeyUnread(
+        f.user,
+        f.label,
+        path,
+      ),
+    },
     FailureKind.authFailed =>
       f.methods.isEmpty
           ? l.failureAuth(f.user, f.label)
@@ -89,6 +99,7 @@ String securityKeyReason(AppLocalizations l, SecurityKeyKind k) => switch (k) {
   SecurityKeyKind.noKey => l.skNoKey,
   SecurityKeyKind.tooManyKeys => l.skTooManyKeys,
   SecurityKeyKind.pinRequired => l.skPinRequired,
+  SecurityKeyKind.pinNotSet => l.skPinNotSet,
   SecurityKeyKind.wrongPin => l.skWrongPin,
   SecurityKeyKind.locked => l.skLocked,
   SecurityKeyKind.notTouched => l.skNotTouched,
@@ -96,6 +107,7 @@ String securityKeyReason(AppLocalizations l, SecurityKeyKind k) => switch (k) {
   // Linux without the udev rule; Windows without administrator rights.
   SecurityKeyKind.noAccess =>
     Platform.isLinux ? l.skNoAccessLinux : l.skNoAccess,
+  SecurityKeyKind.cannotVerify => l.skCannotVerify,
   SecurityKeyKind.other => l.skOther,
 };
 

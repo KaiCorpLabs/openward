@@ -283,25 +283,28 @@ impl<S: AgentStream + Unpin> AgentClient<S> {
             let n = u32::decode(&mut r)?;
             for _ in 0..n {
                 let key_blob = Bytes::decode(&mut r)?;
-                let comment = String::decode(&mut r)?;
+                // OpenWard: whatever its encoding, for the same reason as below.
+                let comment = Bytes::decode(&mut r)?;
+                let comment = String::from_utf8_lossy(&comment).into_owned();
 
                 // Check if blob starts with a certificate algorithm by reading the algorithm string.
                 // Certificate algorithms end with "-cert-v01@openssh.com".
                 // This avoids parsing the blob twice for regular keys.
+                //
+                // OpenWard: one that cannot be read (a kind of key that is not known
+                // here) is left out. It does not take the others with it.
                 let identity = if Self::is_certificate_blob(&key_blob) {
-                    match Certificate::decode(&mut key_blob.as_ref()) {
-                        Ok(cert) => AgentIdentity::Certificate { certificate: cert, comment },
-                        Err(_) => {
-                            // Fallback to public key if certificate parsing fails
-                            let key = key::parse_public_key(&key_blob)?;
-                            AgentIdentity::PublicKey { key, comment }
-                        }
-                    }
+                    Certificate::decode(&mut key_blob.as_ref())
+                        .map(|certificate| AgentIdentity::Certificate { certificate, comment })
+                        .map_err(Error::from)
                 } else {
-                    let key = key::parse_public_key(&key_blob)?;
-                    AgentIdentity::PublicKey { key, comment }
+                    key::parse_public_key(&key_blob)
+                        .map(|key| AgentIdentity::PublicKey { key, comment })
                 };
-                identities.push(identity);
+                match identity {
+                    Ok(identity) => identities.push(identity),
+                    Err(e) => debug!("an identity that cannot be read: {e}"),
+                }
             }
         }
 

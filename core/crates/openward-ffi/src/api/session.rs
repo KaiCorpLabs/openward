@@ -166,12 +166,16 @@ pub enum SecurityKeyKind {
     NoKey,
     TooManyKeys,
     PinRequired,
+    /// It has none, and the key to make asks for it.
+    PinNotSet,
     WrongPin,
     Locked,
     NotTouched,
     NotThisKey,
     /// Windows, without administrator rights: the agent of its OpenSSH.
     NoAccess,
+    /// It cannot make a key that always asks for its PIN.
+    CannotVerify,
     Other,
 }
 
@@ -182,11 +186,13 @@ impl SecurityKeyKind {
             P::NoKey => Self::NoKey,
             P::TooManyKeys => Self::TooManyKeys,
             P::PinRequired => Self::PinRequired,
+            P::PinNotSet => Self::PinNotSet,
             P::WrongPin => Self::WrongPin,
             P::Locked => Self::Locked,
             P::NotTouched => Self::NotTouched,
             P::NotThisKey => Self::NotThisKey,
             P::NoAccess => Self::NoAccess,
+            P::CannotVerify => Self::CannotVerify,
             P::Other => Self::Other,
         }
     }
@@ -385,6 +391,18 @@ pub struct FailureView {
     pub expired_certificate: String,
     /// With [`FailureKind::AuthFailed`]: a security key that did not sign.
     pub security_key: Option<SecurityKeyKind>,
+    /// With [`FailureKind::AuthFailed`]: a key that could not be read, and
+    /// was not offered.
+    pub unread_key: Option<UnreadKeyView>,
+}
+
+/// A key file that OpenWard could not read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadKeyView {
+    pub path: String,
+    /// It is a key, protected or made with this, which is not supported;
+    /// if not, [`FailureView::message`] says why.
+    pub unsupported: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -492,6 +510,7 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
             methods,
             expired_certificate,
             security_key,
+            unread_key,
         } => FailureView {
             kind: Some(FailureKind::AuthFailed),
             label,
@@ -499,6 +518,10 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
             methods,
             expired_certificate: expired_certificate.unwrap_or_default(),
             security_key: security_key.map(SecurityKeyKind::of),
+            unread_key: unread_key.map(|key| UnreadKeyView {
+                path: key.path,
+                unsupported: key.unsupported,
+            }),
             ..v
         },
         Failure::Cancelled => FailureView {

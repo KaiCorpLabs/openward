@@ -42,6 +42,14 @@ OpenWard changes these upstream source files:
     bytes and the queue messages, so a program that writes a byte at a time
     filled the second long before the first.
 
+- `src/keys/agent/client.rs` (`request_identities`): an identity of the agent that
+  cannot be read is left out (CX-105). Upstream gives an error for the whole list,
+  so one key of a kind `ssh-key` does not know hid all the others. A comment that is
+  not UTF-8 does not make it unreadable either.
+- `src/keys/format/mod.rs` (`decode_secret_key`): its copies of the text and the bytes
+  of an OpenSSH, PEM or PKCS#8 key, which upstream leaves in memory, are wiped once it
+  is read. PuTTY's go to `ssh-key`, which does not wipe its own.
+
 D6 does not introduce the password Method drop/Debug protections: those already
 exist upstream. Keeping strings zeroizing at this boundary does not promise to
 wipe all packet buffers or library allocations.

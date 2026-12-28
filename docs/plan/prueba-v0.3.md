@@ -199,7 +199,7 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
 27. **Llaves de seguridad y certificados** (P3 del [camino a la Community](community.md#p3--llaves-fido2-y-certificados)), con una YubiKey u otra llave FIDO2, en los tres sistemas:
    - **crear:** «Claves» › «Nueva clave» › «En una llave de seguridad», Ed25519, y toca la llave cuando parpadee. Debe quedar `~/.ssh/id_ed25519_sk` con «Llave de seguridad» en la lista. Con una llave sin Ed25519 (las anteriores a 2020), elige ECDSA;
    - **entrar:** pon la clave en un servidor («Poner en un servidor») y conecta. La tarjeta debe pedir el toque, y sin tocarla debe decir que no se tocó a tiempo;
-   - **el PIN:** crea otra con «Pedir el PIN cada vez». Al conectar, debe pedir el PIN, y con uno mal, decirlo y volver a pedirlo;
+   - **el PIN:** crea otra con «Pedir el PIN cada vez». Al conectar, debe pedir el PIN, y con uno mal, decirlo y volver a pedirlo. Con una llave sin PIN puesto no debe crearla, y debe decir por qué;
    - **otra llave:** con una segunda llave conectada en lugar de la primera, el error debe decir que no es la de esta clave; con las dos a la vez, que hay más de una;
    - **importar** una hecha con `ssh-keygen -t ed25519-sk`: debe entrar igual;
    - **en Linux**, sin la regla de udev de `/dev/hidraw*`, el error debe decir que falta y qué paquete la trae; **en Windows**, sin ser administrador, que se use el agente de OpenSSH de Windows;

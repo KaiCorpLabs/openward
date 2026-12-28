@@ -325,6 +325,8 @@ pub enum Failure {
         /// A security key's file was among the keys and its key did not
         /// sign: why (not plugged in, not touched…).
         security_key: Option<SecurityKeyProblem>,
+        /// One of the keys could not be read, and was not offered.
+        unread_key: Option<Box<UnreadKey>>,
     },
     Cancelled,
     /// The server has no SFTP (a Dropbear without `sftp-server`, a router).
@@ -356,6 +358,16 @@ pub enum Failure {
     Other(String),
 }
 
+/// A key file that OpenWard could not read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadKey {
+    pub path: String,
+    /// It is a key, protected or made with this, which is not supported.
+    pub unsupported: Option<String>,
+    /// In English, for logs and «Detalles».
+    pub message: String,
+}
+
 /// Why a security key did not sign or make a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecurityKeyProblem {
@@ -365,6 +377,8 @@ pub enum SecurityKeyProblem {
     TooManyKeys,
     /// Its PIN is needed (and was not given).
     PinRequired,
+    /// It has none, and the key to make asks for it.
+    PinNotSet,
     WrongPin,
     /// Too many wrong PINs.
     Locked,
@@ -374,6 +388,8 @@ pub enum SecurityKeyProblem {
     /// The system does not let OpenWard talk to it (Windows, without
     /// administrator rights: use the agent of Windows' OpenSSH).
     NoAccess,
+    /// It cannot make a key that always asks for its PIN.
+    CannotVerify,
     Other,
 }
 
@@ -384,11 +400,13 @@ impl SecurityKeyProblem {
             F::NoKey => Self::NoKey,
             F::TooManyKeys => Self::TooManyKeys,
             F::PinRequired => Self::PinRequired,
+            F::PinNotSet => Self::PinNotSet,
             F::WrongPin => Self::WrongPin,
             F::Locked => Self::Locked,
             F::NotTouched => Self::NotTouched,
             F::NotThisKey => Self::NotThisKey,
             F::NoAccess => Self::NoAccess,
+            F::CannotVerify => Self::CannotVerify,
             F::Other(_) => Self::Other,
         }
     }
@@ -594,12 +612,19 @@ impl std::fmt::Display for Failure {
                 label,
                 user,
                 methods,
+                unread_key,
                 ..
-            } => write!(
-                f,
-                "{label}: authentication failed for {user} (server accepts {})",
-                methods.join(", ")
-            ),
+            } => {
+                write!(
+                    f,
+                    "{label}: authentication failed for {user} (server accepts {})",
+                    methods.join(", ")
+                )?;
+                match unread_key {
+                    Some(key) => write!(f, "; {} was not read: {}", key.path, key.message),
+                    None => Ok(()),
+                }
+            }
             Self::Cancelled => write!(f, "cancelled"),
             Self::NoSftp { label } => write!(f, "{label}: the server has no SFTP"),
             Self::HostDeleted { label } => write!(f, "{label}: the host is not saved any more"),

@@ -1474,6 +1474,21 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String failureAuthKeyUnread(String user, String host, String path) {
+    return '$user@$host no ha podido autenticarse, y la clave $path no se ha usado: OpenWard no ha podido leerla.';
+  }
+
+  @override
+  String failureAuthKeyUnsupported(
+    String user,
+    String host,
+    String path,
+    String what,
+  ) {
+    return '$user@$host no ha podido autenticarse, y la clave $path no se ha usado: está hecha o protegida con $what, que OpenWard no admite.';
+  }
+
+  @override
   String failureAuthMethods(String user, String label, String methods) {
     return '$user@$label no ha podido autenticarse (el servidor acepta: $methods).';
   }
@@ -2758,6 +2773,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get keyTypeSecurityEd25519 =>
       'Ed25519 en la llave: la mejor opción si tu llave la tiene (casi todas desde 2020).';
+
+  @override
+  String keyUnsupported(String what) {
+    return 'Esta clave está hecha o protegida con $what, que OpenWard no admite. Si es su cifrado, guárdala en el formato de OpenSSH con el programa que la hizo.';
+  }
 
   @override
   String get keys => 'Claves';
@@ -5622,6 +5642,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get securityKeyPinMissing =>
+      'Escribe el PIN de la llave: hace falta para una clave que lo pedirá cada vez.';
+
+  @override
   String get securityKeyPinOptional => 'PIN de la llave (si tiene)';
 
   @override
@@ -6005,6 +6029,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get skCannotVerify =>
+      'la llave no sabe hacer claves que pidan siempre su PIN (le falta credProtect)';
+
+  @override
   String get skLocked =>
       'la llave está bloqueada por demasiados PIN incorrectos: desconéctala y vuelve a conectarla';
 
@@ -6027,6 +6055,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get skOther => 'la llave de seguridad ha fallado (más en «Detalles»)';
+
+  @override
+  String get skPinNotSet =>
+      'la llave no tiene PIN: ponle uno con su programa y vuelve a probar';
 
   @override
   String get skPinRequired => 'la llave pide su PIN';
@@ -6857,6 +6889,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get verifyRequired => 'Pedir el PIN cada vez que se use';
+
+  @override
+  String get verifyRequiredNote =>
+      'Lo exigirá la propia llave. Las claves que hiciste así con OpenWard 0.4.0-beta.7 o anterior solo lo llevan escrito en su archivo: hazlas de nuevo.';
 
   @override
   String via(String hops) {

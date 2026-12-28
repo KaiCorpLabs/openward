@@ -65,6 +65,7 @@ String keyFailureText(
   SshKeyFailureKind.badName =>
     stored ? l.storedKeyNameInvalid : l.keyNameInvalid,
   SshKeyFailureKind.notAKey => l.keyNotReadable,
+  SshKeyFailureKind.unsupported => l.keyUnsupported(f.unsupported ?? '?'),
   // The core's words are in «Detalles».
   SshKeyFailureKind.io || SshKeyFailureKind.make => l.keyFailed,
   SshKeyFailureKind.wrongPassphrase => l.wrongPassphrase,

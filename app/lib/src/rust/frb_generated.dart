@@ -11160,6 +11160,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UnreadKeyView dco_decode_box_autoadd_unread_key_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_unread_key_view(raw);
+  }
+
+  @protected
   WorkspaceSpec dco_decode_box_autoadd_workspace_spec(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_workspace_spec(raw);
@@ -11335,8 +11341,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FailureView dco_decode_failure_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return FailureView(
       kind: dco_decode_opt_box_autoadd_failure_kind(arr[0]),
       message: dco_decode_String(arr[1]),
@@ -11356,6 +11362,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       seconds: dco_decode_u_32(arr[15]),
       expiredCertificate: dco_decode_String(arr[16]),
       securityKey: dco_decode_opt_box_autoadd_security_key_kind(arr[17]),
+      unreadKey: dco_decode_opt_box_autoadd_unread_key_view(arr[18]),
     );
   }
 
@@ -12707,6 +12714,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UnreadKeyView? dco_decode_opt_box_autoadd_unread_key_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_unread_key_view(raw);
+  }
+
+  @protected
   WorkspaceSplit? dco_decode_opt_box_autoadd_workspace_split(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_workspace_split(raw);
@@ -13392,12 +13405,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SshKeyFailure dco_decode_ssh_key_failure(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return SshKeyFailure(
       kind: dco_decode_ssh_key_failure_kind(arr[0]),
       message: dco_decode_String(arr[1]),
       securityKey: dco_decode_opt_box_autoadd_security_key_kind(arr[2]),
+      unsupported: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -13719,6 +13733,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void dco_decode_unit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return;
+  }
+
+  @protected
+  UnreadKeyView dco_decode_unread_key_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return UnreadKeyView(
+      path: dco_decode_String(arr[0]),
+      unsupported: dco_decode_opt_String(arr[1]),
+    );
   }
 
   @protected
@@ -14605,6 +14631,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UnreadKeyView sse_decode_box_autoadd_unread_key_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_unread_key_view(deserializer));
+  }
+
+  @protected
   WorkspaceSpec sse_decode_box_autoadd_workspace_spec(
     SseDeserializer deserializer,
   ) {
@@ -14810,6 +14844,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_securityKey = sse_decode_opt_box_autoadd_security_key_kind(
       deserializer,
     );
+    var var_unreadKey = sse_decode_opt_box_autoadd_unread_key_view(
+      deserializer,
+    );
     return FailureView(
       kind: var_kind,
       message: var_message,
@@ -14829,6 +14866,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       seconds: var_seconds,
       expiredCertificate: var_expiredCertificate,
       securityKey: var_securityKey,
+      unreadKey: var_unreadKey,
     );
   }
 
@@ -16936,6 +16974,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UnreadKeyView? sse_decode_opt_box_autoadd_unread_key_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_unread_key_view(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   WorkspaceSplit? sse_decode_opt_box_autoadd_workspace_split(
     SseDeserializer deserializer,
   ) {
@@ -17770,10 +17821,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_securityKey = sse_decode_opt_box_autoadd_security_key_kind(
       deserializer,
     );
+    var var_unsupported = sse_decode_opt_String(deserializer);
     return SshKeyFailure(
       kind: var_kind,
       message: var_message,
       securityKey: var_securityKey,
+      unsupported: var_unsupported,
     );
   }
 
@@ -18137,6 +18190,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_decode_unit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  UnreadKeyView sse_decode_unread_key_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_unsupported = sse_decode_opt_String(deserializer);
+    return UnreadKeyView(path: var_path, unsupported: var_unsupported);
   }
 
   @protected
@@ -19167,6 +19228,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_unread_key_view(
+    UnreadKeyView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_unread_key_view(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_workspace_spec(
     WorkspaceSpec self,
     SseSerializer serializer,
@@ -19348,6 +19418,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.seconds, serializer);
     sse_encode_String(self.expiredCertificate, serializer);
     sse_encode_opt_box_autoadd_security_key_kind(self.securityKey, serializer);
+    sse_encode_opt_box_autoadd_unread_key_view(self.unreadKey, serializer);
   }
 
   @protected
@@ -21195,6 +21266,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_unread_key_view(
+    UnreadKeyView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_unread_key_view(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_workspace_split(
     WorkspaceSplit? self,
     SseSerializer serializer,
@@ -21824,6 +21908,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_ssh_key_failure_kind(self.kind, serializer);
     sse_encode_String(self.message, serializer);
     sse_encode_opt_box_autoadd_security_key_kind(self.securityKey, serializer);
+    sse_encode_opt_String(self.unsupported, serializer);
   }
 
   @protected
@@ -22099,6 +22184,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  void sse_encode_unread_key_view(
+    UnreadKeyView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_opt_String(self.unsupported, serializer);
   }
 
   @protected

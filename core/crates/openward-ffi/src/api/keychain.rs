@@ -65,6 +65,8 @@ pub enum SshKeyFailureKind {
     Exists,
     BadName,
     NotAKey,
+    /// It is one, protected or made with what `unsupported` says.
+    Unsupported,
     Io,
     Make,
     WrongPassphrase,
@@ -87,6 +89,8 @@ pub struct SshKeyFailure {
     pub kind: SshKeyFailureKind,
     pub message: String,
     pub security_key: Option<super::session::SecurityKeyKind>,
+    /// With [`SshKeyFailureKind::Unsupported`]: the cipher or kind of key.
+    pub unsupported: Option<String>,
 }
 
 /// A key made or brought in, or why not.
@@ -104,10 +108,15 @@ fn failure(e: keychain::KeyError) -> SshKeyFailure {
             )),
             _ => None,
         },
+        unsupported: match &e {
+            keychain::KeyError::Unsupported(what) => Some(what.clone()),
+            _ => None,
+        },
         kind: match e {
             keychain::KeyError::Exists(_) => SshKeyFailureKind::Exists,
             keychain::KeyError::BadName(_) => SshKeyFailureKind::BadName,
             keychain::KeyError::NotAKey => SshKeyFailureKind::NotAKey,
+            keychain::KeyError::Unsupported(_) => SshKeyFailureKind::Unsupported,
             keychain::KeyError::Io(_) => SshKeyFailureKind::Io,
             keychain::KeyError::Make(_) => SshKeyFailureKind::Make,
             keychain::KeyError::WrongPassphrase => SshKeyFailureKind::WrongPassphrase,
