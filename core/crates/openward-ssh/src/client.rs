@@ -582,6 +582,8 @@ pub struct Session {
     limit: Option<Duration>,
     /// Methods tried, `none` aside.
     attempts: u32,
+    /// Those of them that the server turned down.
+    failures: u32,
     /// The ProxyCommand process, killed with the session.
     _proxy: Option<Child>,
 }
@@ -769,6 +771,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         let_in: AtomicBool::new(false),
         limit: opts.connect_timeout,
         attempts: 0,
+        failures: 0,
         _proxy: proxy,
     })
 }
@@ -1267,7 +1270,10 @@ impl Session {
             .map(copy_server_key)
     }
 
-    fn done(&self, outcome: Outcome) -> Outcome {
+    fn done(&mut self, outcome: Outcome) -> Outcome {
+        if self.attempts > 0 && matches!(outcome, Outcome::Continue { partial: false, .. }) {
+            self.failures += 1;
+        }
         if outcome.success() {
             let mut shared = self.shared.lock().unwrap();
             shared.info.connect_ms = shared.started.elapsed().as_secs_f64() * 1e3;
@@ -1472,7 +1478,7 @@ impl Session {
         Ok(self.kbd_done(r.into()))
     }
 
-    fn kbd_done(&self, step: Kbd) -> Kbd {
+    fn kbd_done(&mut self, step: Kbd) -> Kbd {
         match step {
             Kbd::Done(outcome) => Kbd::Done(self.done(outcome)),
             questions => questions,
@@ -1495,9 +1501,10 @@ impl Session {
         self.is_closed() && !self.shared.lock().unwrap().dismissed
     }
 
-    /// How many times something was tried, `none` aside.
-    pub fn attempts(&self) -> u32 {
-        self.attempts
+    /// How many times the server turned something down, `none` aside: what it
+    /// counts for its `MaxAuthTries`.
+    pub fn failures(&self) -> u32 {
+        self.failures
     }
 
     /// It hung up for another reason than what was tried.

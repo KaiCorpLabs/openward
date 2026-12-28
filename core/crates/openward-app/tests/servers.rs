@@ -4316,7 +4316,7 @@ fn a_certificate_in_the_agent_and_in_a_file_goes_once() {
             }
         }
         let password = f.password("demo");
-        let (_term, rx) = f.connect(host, move |p| match p {
+        let (term, rx) = f.connect(host, move |p| match p {
             Prompt::KeyboardInteractive { retry: false, .. } => text("wrong"),
             Prompt::KeyboardInteractive { .. } => text(&password),
             _ => Answer::Cancel,
@@ -4324,6 +4324,9 @@ fn a_certificate_in_the_agent_and_in_a_file_goes_once() {
         let (result, prompts) = outcome(&rx);
         assert!(result.is_ok(), "{with_public}: {result:?}");
         assert_eq!(prompts.len(), 2, "{with_public}: {prompts:?}");
+        // The next one would go over this one.
+        drop(term);
+        until_gone(&rx);
     }
 }
 
@@ -4358,13 +4361,17 @@ fn the_agent_s_other_certificates_leave_a_try_for_the_host_s_key() {
     for (label, identity_files, asked) in [
         ("open", f.key("id_ed25519"), 0),
         ("locked", lock(&locked), 1),
-        ("password", Some(vec![]), 1),
+        // Also after a wrong one.
+        ("password", Some(vec![]), 2),
     ] {
         let host = f.host(label, "127.0.0.1", BASTION, settings(identity_files));
         use_agent(&f, host, &agent.socket);
         let password = password.clone();
         let (_term, rx) = f.connect(host, move |p| match p {
             Prompt::Passphrase { .. } => text("s2-passphrase"),
+            Prompt::KeyboardInteractive { retry: false, .. } if label == "password" => {
+                text("wrong")
+            }
             Prompt::KeyboardInteractive { .. } if label == "password" => text(&password),
             _ => Answer::Cancel,
         });

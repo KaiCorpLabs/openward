@@ -294,7 +294,8 @@ impl<'a> Pem<'a> {
                 None => found.body.push_str(line),
             }
         }
-        None
+        // Without its last line: what it holds says whether it is whole.
+        (!found.body.is_empty()).then_some(found)
     }
 
     fn header(&self, name: &str) -> Option<&'a str> {
@@ -896,11 +897,16 @@ mod tests {
     fn a_protected_key_cut_short_is_refused() {
         for name in ["ec-aes256.openssl", "ec-des3-sha1.pk8", "putty-ed25519.ppk"] {
             let text = format(name);
-            // Its last line only has to start: nothing is missing by then.
-            let whole = text
-                .find("-----END ")
-                .unwrap_or_else(|| text.trim_end().len() - 1);
-            for len in 0..whole {
+            // Of a PEM key, the last line may be missing, and nothing else.
+            let whole = match text.find("-----END ") {
+                Some(end) => {
+                    let whole = text[..end].trim_end();
+                    assert!(decode_secret_key(whole, Some(PASSPHRASE)).is_ok(), "{name}");
+                    whole.len()
+                }
+                None => text.trim_end().len(),
+            };
+            for len in 0..whole - 1 {
                 assert!(
                     decode_secret_key(&text[..len], Some(PASSPHRASE)).is_err(),
                     "{name}: {len}"

@@ -1079,7 +1079,7 @@ impl Tried {
         keep: u32,
         last: &mut Outcome,
     ) -> Result<Option<Outcome>, Failure> {
-        while keep == 0 || s.attempts() + 1 + keep <= TRIES {
+        while keep == 0 || s.failures() + 1 + keep <= TRIES {
             let Some((offer, signer)) = offers.pop_front() else {
                 break;
             };
@@ -1303,7 +1303,7 @@ async fn public_keys(
                     None => 0,
                 })
                 .sum();
-            let keep = u32::try_from(keys).unwrap_or(TRIES) + password_may_do(&last);
+            let keep = u32::try_from(keys).unwrap_or(TRIES) + password_tries(&last);
             if let Some(outcome) = tried
                 .offer(s, hop, ctx, &mut later, keep, &mut last)
                 .await?
@@ -1395,20 +1395,25 @@ async fn public_keys(
         }
         last = outcome;
     }
-    let keep = password_may_do(&last);
+    let keep = password_tries(&last);
     let outcome = tried
         .offer(s, hop, ctx, &mut later, keep, &mut last)
         .await?;
     Ok(outcome.unwrap_or(last))
 }
 
-/// The try that a password would take, if the server has a use for one.
-fn password_may_do(last: &Outcome) -> u32 {
+/// The tries to keep for a password, if the server takes one: a saved one
+/// may be out of date, and the first that is typed, wrong.
+fn password_tries(last: &Outcome) -> u32 {
     let Outcome::Continue { methods, .. } = last else {
         return 0;
     };
     let asked = [MethodKind::KeyboardInteractive, MethodKind::Password];
-    u32::from(asked.iter().any(|m| methods.contains(m)))
+    if asked.iter().any(|m| methods.contains(m)) {
+        2
+    } else {
+        0
+    }
 }
 
 /// `<key>.pub`, to match identity files with agent keys without
@@ -1793,8 +1798,11 @@ async fn keyboard_interactive(
             }
             return Ok(outcome);
         }
-        let again = matches!(&outcome, Outcome::Continue { methods, .. }
-            if methods.contains(&MethodKind::KeyboardInteractive));
+        // One that asked nothing will not the next time: sshd without PAM
+        // lists the method all the same, and counts each try.
+        let again = rounds > 0
+            && matches!(&outcome, Outcome::Continue { methods, .. }
+                if methods.contains(&MethodKind::KeyboardInteractive));
         last = outcome;
         if !again {
             break;
