@@ -489,15 +489,16 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Qué deja hecho, avisos de las sesiones persistentes** ([RG-105](auditoria-0.4-hallazgos.md#rg-105)):
 - **Medido en Linux** con tmux 3.2a y 3.6, GNU Screen 4.9 y Mosh 1.3 y 1.4: los tres ocupan la pantalla completa desde el primer byte hasta el último. De toda la sesión solo queda como texto la despedida (`[exited]` o parecida).
-- **Antes de elegirlo:** el editor de hosts y grupos, bajo «Sesión persistente» y bajo Mosh, y el ajuste de los terminales locales dicen que ahí no se guarda en el historial lo que escribes, no hay sugerencias ni resaltado y el registro no tiene texto. También lo dicen las ayudas del historial, de las sugerencias y del resaltado.
+- **Antes de elegirlo:** el editor de hosts y grupos, bajo «Sesión persistente» y bajo Mosh, y el ajuste de los terminales locales dicen que ahí no se guarda en el historial lo que escribes, no hay sugerencias ni resaltado y el registro no tiene texto. También lo dicen las ayudas del historial, de las sugerencias, del resaltado y del propio registro.
 - **Con la sesión abierta** lo dice el cartel de la insignia de tmux, y la de Mosh estrena el suyo.
-- **En Registros:** la fila pone «Sin texto» en vez de «0 comandos», y la vista previa y el visor explican que se puede reproducir pero no buscar ni copiar. Exportar y copiar como texto se desactivan. Una búsqueda sin resultados dice dónde no se busca.
-- **Se decide por lo que se grabó,** no por el nombre del programa: quien configura tmux o Screen para no usar la pantalla alterna conserva el texto, y no ve el aviso.
+- **En Registros:** la fila pone «Sin texto» en vez de «0 comandos», y la vista previa y el visor explican que se puede reproducir, pero que no sale en las búsquedas ni se exporta como texto. Exportar y copiar como texto se desactivan. Una búsqueda sin resultados dice dónde no se busca.
+- **Se decide por lo que se grabó,** no por la opción del host: quien configura tmux o Screen para no usar la pantalla alterna conserva el texto, y no ve el aviso. Tampoco lo ve una sesión que en algún momento fue una terminal normal.
+- **El registro de una sesión por Mosh empieza en su primer byte.** Antes podía perder el principio, y entonces guardaba como texto cada redibujado.
 - La ayuda de Mosh ya no promete que, sin UDP, la sesión sigue en tmux: solo si el servidor lo tiene.
 
 **Límites, avisos de las sesiones persistentes:**
-- Los registros de versiones anteriores, los que siguen abiertos y los que cortó un cierre brusco no lo dicen en la fila; sí en la vista previa y en el visor.
-- Un tmux abierto a mano en una terminal normal no cuenta: lo que se escribió antes de entrar es texto. Con Mosh, tampoco si antes hubo un intento por SSH que dejó texto.
+- Los registros de versiones anteriores, los que siguen abiertos y los que cortó un cierre brusco no lo dicen en la fila; sí en la vista previa y en el visor, salvo que el servidor escribiera algo antes de entrar en tmux.
+- Un tmux abierto a mano en una terminal normal no cuenta: lo que se escribió antes de entrar es texto.
 
 **Sin probar, avisos de las sesiones persistentes:** nada a mano, ni el GNU Screen que trae macOS.
 

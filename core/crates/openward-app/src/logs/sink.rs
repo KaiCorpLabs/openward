@@ -22,6 +22,7 @@ struct State {
     session: Option<Arc<Session>>,
     /// The connection went away and is being tried again.
     lost: bool,
+    /// The shell coming up is in tmux.
     tmux: bool,
 }
 
@@ -59,7 +60,12 @@ impl LogSink {
                 }
             }
             Event::Connected(_) | Event::Started { .. } => {
+                let mosh = matches!(event, Event::Connected(c) if c.mosh);
+                let plain = !s.tmux && !mosh;
                 if let Some(session) = &s.session {
+                    if plain {
+                        session.set_plain(true);
+                    }
                     if s.lost {
                         session.mark(Mark::Back);
                         s.lost = false;
@@ -77,11 +83,14 @@ impl LogSink {
                     self.logs.begin(begin)
                 });
                 if let Ok(session) = session {
+                    session.set_plain(plain);
                     term.attach_log(Arc::clone(&session));
                     s.session = Some(session);
                 }
             }
             Event::Reconnecting { .. } | Event::AwaitingUnlock { .. } => {
+                // The next shell says again whether it is in tmux.
+                s.tmux = false;
                 if let Some(session) = &s.session
                     && !s.lost
                 {

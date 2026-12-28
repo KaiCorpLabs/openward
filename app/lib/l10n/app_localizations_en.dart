@@ -213,7 +213,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autocompleteHelp =>
-      'In gray, what comes next: from this host\'s history, the snippets and some common commands. → or End takes it. All on this device, without the network; nothing in editors, in persistent sessions, over Mosh or when a password is asked.';
+      'In gray, what comes next: from this host\'s history, the snippets and some common commands. → or End takes it. All on this device, without the network. Nothing in editors, inside tmux, GNU Screen or Mosh, or when a password is asked.';
 
   @override
   String get autocompleteNeedsHistory =>
@@ -679,7 +679,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandHistoryHelp(String keys) {
-    return 'What you run in terminals is kept on this computer (never in the vault), to find and run again with $keys. What the screen does not show, like a password, is never kept, nor what starts with a space. Nor is what you type in a persistent session or over Mosh.';
+    return 'What you run in terminals is kept on this computer (never in the vault), to find and run again with $keys. What the screen does not show, like a password, is never kept, nor what starts with a space. Inside tmux, GNU Screen or Mosh there is no history: OpenWard cannot follow what you type there.';
   }
 
   @override
@@ -1979,7 +1979,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get highlightOnHelp =>
-      'Only when painting, and only on text the program leaves uncolored: what comes in, what you copy and the logs stay as they are. Nothing in editors, in less, in persistent sessions or over Mosh.';
+      'Only when painting, and only on text the program leaves uncolored: what comes in, what you copy and the logs stay as they are. Nothing in editors, in less, or inside tmux, GNU Screen or Mosh.';
 
   @override
   String get highlightPattern => 'What to highlight';
@@ -2929,7 +2929,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keepLocalTerminalsHelp =>
-      'New local terminals keep running when you quit Openward and reopen when you return. Closing their tab or pane ends the session. They run in GNU Screen, which takes the whole screen: what you type is not kept in the command history, there are no suggestions or highlighting, and the log has no text to search or copy.';
+      'New local terminals keep running when you quit Openward and reopen when you return. Closing their tab or pane ends the session. They run in GNU Screen, which takes over the whole terminal: what you type is not kept in the command history, and there are no suggestions or highlighting. If you keep the log, it can be played back, but not searched or exported as text.';
 
   @override
   String get keepLocalTerminalsMissing =>
@@ -3044,7 +3044,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logNoText =>
-      'All of this session is in full screen, like those in tmux, GNU Screen or Mosh. It can be played back, but it has no text to search or copy, and no list of commands.';
+      'All of this session is inside a program that takes over the whole terminal, such as tmux, GNU Screen or Mosh. It can be played back, but it leaves no text: searches in Session logs do not find it, it cannot be exported as text, and it has no list of commands.';
 
   @override
   String get logNoteHelp => 'It never expires: it is kept until you remove it.';
@@ -3220,7 +3220,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsEverywhereHelp =>
-      'What appears on screen, with its timing, to watch again, search and export. Never what you type: a password that is not shown is not kept; a cat .env is. On this device only.';
+      'What appears on screen, with its timing, to watch again, search and export. What happens in tmux, GNU Screen or Mosh can be played back, but not searched or exported as text. Never what you type: a password that is not shown is not kept; a cat .env is. On this device only.';
 
   @override
   String get logsExceptIn => 'Turned off in:';
@@ -3372,7 +3372,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsSearchNote =>
-      'Only the text of what was recorded is searched. Sessions in tmux, GNU Screen or Mosh can be played back, but have no text. Those without a log keep only when they were and how long they lasted.';
+      'Only the text of what was recorded is searched. Sessions in tmux, GNU Screen or Mosh can be played back, but have no text. Sessions without a log keep only when they were and how long they lasted.';
 
   @override
   String get logsSearching => 'Searching…';
@@ -3634,7 +3634,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get moshNote =>
-      'It needs mosh-server on the server and mosh-client on this computer (macOS: brew install mosh; Linux: apt or dnf install mosh). UDP goes straight there: jumps only start it. If it does not get through, the session goes on over SSH, and in tmux if the server has it. Mosh takes the whole screen: what you type is not kept in the command history, there are no suggestions or highlighting, and the log has no text to search or copy.';
+      'It needs mosh-server on the server and mosh-client on this computer (macOS: brew install mosh; Linux: apt or dnf install mosh). UDP goes straight there: jumps only start it. If it does not get through, the session goes on over SSH, and in tmux if the server has it. Mosh takes over the whole terminal: what you type is not kept in the command history, and there are no suggestions or highlighting. If you keep the log, it can be played back, but not searched or exported as text.';
 
   @override
   String get moshOff => 'Off: SSH';
@@ -4540,7 +4540,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get persistentNote =>
-      'tmux takes the whole screen. What you type there is not kept in the command history, and there are no suggestions or highlighting. Its log can be played back, but it has no text to search or copy.';
+      'tmux takes over the whole terminal. What you type there is not kept in the command history, and there are no suggestions or highlighting. If you keep the log, it can be played back, but not searched or exported as text.';
 
   @override
   String get persistentOff => 'No';
@@ -5652,7 +5652,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sessionLogNote =>
-      'Never what you type. Watched and searched in Session logs.';
+      'Never what you type. Watched and searched in Session logs. What happens in tmux, GNU Screen or Mosh can be played back, but not searched or exported as text.';
 
   @override
   String get sessionLogOff => 'No';

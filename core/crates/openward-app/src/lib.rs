@@ -1383,19 +1383,21 @@ async fn mosh_session(
             ..Spawn::default()
         },
         mosh::CONNECTION_FAILED,
+        || {
+            let mut connected = visit.connected();
+            connected.mosh = true;
+            connected.agent_forward = false;
+            // The connection goes, and the next session logs in.
+            connected.shared = false;
+            ctx.progress.connected(target_hop.keepalive);
+            sink.send(Event::Connected(connected));
+        },
     );
     drop(t);
     let mut program = match run {
         Ok(program) => program,
         Err(e) => return over_ssh(visit, MoshFallback::Other(format!("{e:#}"))).await,
     };
-    let mut connected = visit.connected();
-    connected.mosh = true;
-    connected.agent_forward = false;
-    // The connection goes, and the next session logs in.
-    connected.shared = false;
-    ctx.progress.connected(target_hop.keepalive);
-    sink.send(Event::Connected(connected));
     // The connection stays while the first packets may still not come:
     // without them, the session goes on over it.
     match mosh::client_start(&mut program).await {

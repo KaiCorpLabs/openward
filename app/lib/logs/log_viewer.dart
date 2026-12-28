@@ -982,15 +982,19 @@ class _Commands extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(OwSpace.s4),
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OwSpace.s5,
-              OwSpace.s1,
-              OwSpace.s5,
-              OwSpace.s3,
+          // In full screen there are none: only its cuts and its pauses.
+          if (!viewer.fullScreen)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OwSpace.s5,
+                OwSpace.s1,
+                OwSpace.s5,
+                OwSpace.s3,
+              ),
+              child: SectionLabel(
+                '${l.logCommands} · ${viewer.commands.length}',
+              ),
             ),
-            child: SectionLabel('${l.logCommands} · ${viewer.commands.length}'),
-          ),
           ...rows,
         ],
       ),

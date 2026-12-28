@@ -675,16 +675,16 @@ class _Row extends StatelessWidget {
                               color: stateColor,
                             ),
                           ),
-                          if (noText && e.end != LogEnd.closed)
-                            Text(
-                              ' · ${l.logsNoText}',
-                              style: TextStyle(
-                                fontSize: OwText.small,
-                                color: c.textMuted,
-                              ),
-                            ),
                         ],
                       ),
+                      if (noText && e.end != LogEnd.closed)
+                        Text(
+                          l.logsNoText,
+                          style: TextStyle(
+                            fontSize: OwText.small,
+                            color: c.textMuted,
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -862,7 +862,8 @@ class _PreviewState extends ConsumerState<_Preview> {
             [
               '${whenText(l, e)} – ${end == null ? l.logsNow : hm.format(end)}',
               lengthText(l, e),
-              if (e.recorded && !(e.fullScreen ?? false))
+              // None, when it is not known whether it could have any.
+              if (e.recorded && !(e.fullScreen ?? e.commands == 0))
                 l.logsCommands(e.commands),
               if (e.recorded && end != null) formatSize(l, e.bytes.toInt()),
             ].join(' · '),

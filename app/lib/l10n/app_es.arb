@@ -177,7 +177,7 @@
     }
   },
   "autocomplete": "Sugerir mientras escribes",
-  "autocompleteHelp": "En gris, lo que sigue: del historial de este host, de los snippets y de unos comandos comunes. → o Fin lo acepta. Todo en este equipo, sin red; nada en los editores, en las sesiones persistentes, por Mosh ni cuando se pide una contraseña.",
+  "autocompleteHelp": "En gris, lo que sigue: del historial de este host, de los snippets y de unos comandos comunes. → o Fin lo acepta. Todo en este equipo, sin red. Nada en los editores, dentro de tmux, GNU Screen o Mosh, ni cuando se pide una contraseña.",
   "autocompleteNeedsHistory": "Necesita el historial de comandos (Ajustes › Registros).",
   "awayFor": "{time} fuera",
   "@awayFor": {
@@ -505,7 +505,7 @@
     }
   },
   "commandHistory": "Historial de comandos",
-  "commandHistoryHelp": "Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con {keys}. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio. Tampoco lo que escribes en una sesión persistente o por Mosh.",
+  "commandHistoryHelp": "Lo que ejecutas en los terminales se guarda en este equipo (nunca en el vault) para buscarlo y repetirlo con {keys}. Nunca se guarda lo que la pantalla no muestra, como una contraseña, ni lo que empieza por un espacio. Dentro de tmux, GNU Screen o Mosh no hay historial: OpenWard no puede seguir ahí lo que escribes.",
   "@commandHistoryHelp": {
     "placeholders": {
       "keys": {
@@ -1648,7 +1648,7 @@
   "highlightNewTitle": "Nueva regla de resaltado",
   "highlightOk": "Bien (ok, success, done…)",
   "highlightOn": "Resaltar palabras y direcciones",
-  "highlightOnHelp": "Solo al pintar, y solo en el texto que el programa deja sin color: no cambia lo que llega, lo que copias ni los registros. Nada en los editores, en less, en las sesiones persistentes ni por Mosh.",
+  "highlightOnHelp": "Solo al pintar, y solo en el texto que el programa deja sin color: no cambia lo que llega, lo que copias ni los registros. Nada en los editores, en less ni dentro de tmux, GNU Screen o Mosh.",
   "highlightPattern": "Qué resaltar",
   "highlightPatternBad": "No se lee como expresión regular, o no resaltaría nada.",
   "highlightPatternHelp": "Una palabra o una expresión regular. \\b marca el borde de una palabra.",
@@ -2471,7 +2471,7 @@
     }
   },
   "keepLocalTerminals": "Conservar terminales locales al salir",
-  "keepLocalTerminalsHelp": "Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión. Van en GNU Screen, que ocupa toda la pantalla: lo que escribes no se guarda en el historial de comandos, no hay sugerencias ni resaltado, y el registro no tiene texto que buscar o copiar.",
+  "keepLocalTerminalsHelp": "Los terminales locales nuevos siguen en ejecución al salir de Openward y se recuperan al volver. Cerrar su pestaña o panel termina la sesión. Van en GNU Screen, que ocupa todo el terminal: lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Si guardas el registro, se puede reproducir, pero no buscar en él ni exportarlo como texto.",
   "keepLocalTerminalsMissing": "Instala GNU Screen en este equipo para conservar los terminales locales.",
   "localShell": "Local",
   "localTerminal": "Terminal local",
@@ -2527,7 +2527,7 @@
   "logMenuTitle": "Se guarda lo que sale en pantalla",
   "logMoreActions": "Más acciones",
   "logNeverExpires": "No caduca",
-  "logNoText": "Toda esta sesión es a pantalla completa, como las de tmux, GNU Screen o Mosh. Se puede reproducir, pero no tiene texto que buscar o copiar, ni lista de comandos.",
+  "logNoText": "Toda esta sesión va dentro de un programa que ocupa todo el terminal, como tmux, GNU Screen o Mosh. Se puede reproducir, pero no deja texto: no sale en las búsquedas de Registros, no se exporta como texto y no tiene lista de comandos.",
   "logNoteHelp": "No caduca: se guarda hasta que lo quites.",
   "logNoteHint": "Por qué lo guardas (opcional)",
   "logNoteTitle": "Guardar este registro",
@@ -2656,7 +2656,7 @@
   "logsEmptyBody": "Cada conexión deja aquí cuándo fue y cuánto duró. Para guardar también lo que se vio, activa el registro de sesión en un host, en un grupo o en Ajustes.",
   "logsEmptyTitle": "Aún no hay sesiones",
   "logsEverywhere": "Guardar el registro en todos los hosts",
-  "logsEverywhereHelp": "Lo que sale en pantalla, con sus tiempos, para volver a verlo, buscar en él y exportarlo. Nunca lo que escribes: una contraseña que no se ve no queda; un cat .env, sí. Solo en este equipo.",
+  "logsEverywhereHelp": "Lo que sale en pantalla, con sus tiempos, para volver a verlo, buscar en él y exportarlo. Lo que pasa en tmux, GNU Screen o Mosh se puede reproducir, pero no buscar ni exportar como texto. Nunca lo que escribes: una contraseña que no se ve no queda; un cat .env, sí. Solo en este equipo.",
   "logsExceptIn": "Desactivado en:",
   "logsFolder": "Carpeta",
   "logsGroup": "grupo",
@@ -2734,7 +2734,7 @@
   },
   "logsSearchHint": "Busca en lo que se vio: comandos y salida",
   "logsSearchNone": "Nada en lo grabado.",
-  "logsSearchNote": "Se busca en el texto de lo grabado. Las sesiones en tmux, GNU Screen o Mosh se pueden reproducir, pero no tienen texto. Las que no tienen registro solo guardan cuándo y cuánto duraron.",
+  "logsSearchNote": "Se busca en el texto de lo grabado. Las sesiones en tmux, GNU Screen o Mosh se pueden reproducir, pero no tienen texto. Las sesiones sin registro solo guardan cuándo y cuánto duraron.",
   "logsSearching": "Buscando…",
   "logsSessionTitle": "Registros de sesión",
   "logsSettings": "Ajustes de registros",
@@ -2910,7 +2910,7 @@
     }
   },
   "moshFallbackWindows": "sin Mosh: en Windows todavía no · sigue por SSH",
-  "moshNote": "Hace falta mosh-server en el servidor y mosh-client en este equipo (macOS: brew install mosh; Linux: apt o dnf install mosh). El UDP va directo: los saltos solo sirven para arrancarlo. Si no llega, la sesión sigue por SSH, y en tmux si el servidor lo tiene. Mosh ocupa toda la pantalla: lo que escribes no se guarda en el historial de comandos, no hay sugerencias ni resaltado, y el registro no tiene texto que buscar o copiar.",
+  "moshNote": "Hace falta mosh-server en el servidor y mosh-client en este equipo (macOS: brew install mosh; Linux: apt o dnf install mosh). El UDP va directo: los saltos solo sirven para arrancarlo. Si no llega, la sesión sigue por SSH, y en tmux si el servidor lo tiene. Mosh ocupa todo el terminal: lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Si guardas el registro, se puede reproducir, pero no buscar en él ni exportarlo como texto.",
   "moshOff": "Apagado: SSH",
   "moshOn": "Encendido: por Mosh cuando se pueda",
   "moshServer": "Servidor de Mosh",
@@ -3469,7 +3469,7 @@
       }
     }
   },
-  "persistentNote": "tmux ocupa toda la pantalla. Lo que escribes ahí no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Su registro se puede reproducir, pero no tiene texto que buscar o copiar.",
+  "persistentNote": "tmux ocupa todo el terminal. Lo que escribes ahí no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Si guardas el registro, se puede reproducir, pero no buscar en él ni exportarlo como texto.",
   "persistentOff": "No",
   "persistentOn": "Sí, recuperar con tmux al volver a abrir Openward",
   "persistentSession": "Sesión persistente",
@@ -4302,7 +4302,7 @@
     }
   },
   "sessionLog": "Registro de sesión",
-  "sessionLogNote": "Nunca lo que escribes. Se ve y se busca en Registros.",
+  "sessionLogNote": "Nunca lo que escribes. Se ve y se busca en Registros. Lo que pasa en tmux, GNU Screen o Mosh se puede reproducir, pero no buscar ni exportar como texto.",
   "sessionLogOff": "No",
   "sessionLogOn": "Sí, lo que sale en pantalla",
   "sessionResumed": "sesión de tmux recuperada",

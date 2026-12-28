@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -117,14 +118,6 @@ pub struct Entry {
     pub full_screen: Option<bool>,
     #[serde(default)]
     pub saved: Option<Saved>,
-}
-
-impl Entry {
-    /// It was in tmux and nothing else. One that began in a plain shell,
-    /// because the server had no tmux yet, has commands of its own.
-    fn all_in_tmux(&self) -> bool {
-        self.tmux && self.commands == 0
-    }
 }
 
 /// What a session that begins is.
@@ -695,6 +688,7 @@ impl Logs {
             logs: Arc::clone(self),
             recorder,
             key: Mutex::new(key),
+            plain: AtomicBool::new(!entry.tmux),
             entry: Mutex::new(entry),
         }))
     }
@@ -1008,7 +1002,7 @@ impl Logs {
             }
             true
         })?;
-        let look = entry.full_screen.is_none().then(|| entry.all_in_tmux());
+        let look = entry.full_screen.is_none() && entry.commands == 0;
         let (markers, looked) = self.skim(id, look)?;
         Ok(Preview {
             lines: last.into(),
@@ -1020,12 +1014,12 @@ impl Logs {
     /// A recording's markers, `(seconds, label)`, reading only those.
     pub fn markers(&self, id: &str) -> std::io::Result<Vec<(f64, String)>> {
         self.recorded(id)?;
-        Ok(self.skim(id, None)?.0)
+        Ok(self.skim(id, false)?.0)
     }
 
-    /// A recording's markers and, with `look` (whether it was in tmux),
-    /// whether all of it went by in full screen.
-    fn skim(&self, id: &str, look: Option<bool>) -> std::io::Result<(Vec<(f64, String)>, bool)> {
+    /// A recording's markers and, with `look`, whether all of it went by in
+    /// full screen.
+    fn skim(&self, id: &str, look: bool) -> std::io::Result<(Vec<(f64, String)>, bool)> {
         let file = self.reader(id, true)?;
         let mut input = BufReader::new(MultiGzDecoder::new(file));
         let mut line = String::new();
@@ -1041,7 +1035,7 @@ impl Logs {
                 Ok(_) => {}
             }
             // Output is most of it: only what is needed is parsed.
-            let looking = look.is_some_and(|in_tmux| !filter.settled(in_tmux));
+            let looking = look && !filter.has_text();
             if !looking && !line.contains(", \"m\", ") {
                 continue;
             }
@@ -1055,8 +1049,7 @@ impl Logs {
             }
         }
         filter.finish(&mut |_, _| {});
-        let full_screen = look.is_some_and(|in_tmux| filter.full_screen(in_tmux));
-        Ok((markers, full_screen))
+        Ok((markers, look && filter.full_screen(false)))
     }
 
     /// The `index`th command (from 0), its line and what came out after
@@ -1107,7 +1100,7 @@ impl Logs {
         let rec = self.read(id)?;
         let full_screen = entry
             .full_screen
-            .unwrap_or_else(|| full_screen(&rec, entry.all_in_tmux()));
+            .unwrap_or_else(|| entry.commands == 0 && full_screen(&rec));
         Ok(Player::new(rec, full_screen, scrollback))
     }
 
@@ -1138,18 +1131,18 @@ impl Logs {
 }
 
 /// Whether all of a recording went by in full screen.
-fn full_screen(rec: &Recording, in_tmux: bool) -> bool {
+fn full_screen(rec: &Recording) -> bool {
     let mut filter = text::TextFilter::default();
     for (t, event) in &rec.events {
         if let cast::Event::Output(s) = event {
             filter.feed(*t, s, &mut |_, _| {});
-            if filter.settled(in_tmux) {
+            if filter.has_text() {
                 break;
             }
         }
     }
     filter.finish(&mut |_, _| {});
-    filter.full_screen(in_tmux)
+    filter.full_screen(false)
 }
 
 /// Deletes a file; one that is not there is deleted already.
@@ -1222,6 +1215,9 @@ pub struct Session {
     recorder: Option<Recorder>,
     key: Mutex<Option<Arc<LocalKey>>>,
     entry: Mutex<Entry>,
+    /// A shell of it was neither in tmux nor over Mosh: what is printed
+    /// outside full screen is its own.
+    plain: AtomicBool,
 }
 
 impl Session {
@@ -1273,6 +1269,10 @@ impl Session {
         lock(&self.entry).tmux = tmux;
     }
 
+    pub(crate) fn set_plain(&self, plain: bool) {
+        self.plain.store(plain, Ordering::Relaxed);
+    }
+
     /// Stops recording what comes out, or starts again. False when there
     /// is no recording, or it already was so.
     pub(crate) fn pause(&self, paused: bool) -> bool {
@@ -1297,7 +1297,9 @@ impl Session {
                 return;
             }
             if let Some(r) = &self.recorder {
-                entry.full_screen = r.finish().map(|seen| seen.full_screen(entry.all_in_tmux()));
+                let inside = !self.plain.load(Ordering::Relaxed);
+                let full = r.finish().map(|seen| seen.full_screen(inside));
+                entry.full_screen = full.map(|full| full && entry.commands == 0);
             }
             entry.end = end;
             entry.ended_ms = Some(now_ms().max(entry.started_ms));

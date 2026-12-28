@@ -70,6 +70,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('logs.row.old')));
     await tester.pumpAndSettle();
     expect(find.text(l.logNoText), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('logs.preview')),
+        matching: find.textContaining(l.logsCommands(0)),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('a search that finds nothing says where it does not look', (
@@ -91,7 +98,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    expect(find.text(l.logsSearchNone), findsOneWidget);
+    // In the list, and beside the field.
+    expect(find.text(l.logsSearchNone), findsNWidgets(2));
     expect(find.text(l.logsSearchNote), findsOneWidget);
   });
 
@@ -102,6 +110,13 @@ void main() {
       window(tester);
       final core = LockCore()
         ..full = full
+        ..marks = [
+          for (final (at, kind) in [
+            (10.0, LogMarkerKind.lost),
+            (20.0, LogMarkerKind.back),
+          ])
+            LogMarker(at: at, kind: kind, command: ''),
+        ]
         ..logList = [logEntry('a', commands: 0, fullScreen: full)];
       final container = await pumpApp(tester, core);
       await container
@@ -111,6 +126,14 @@ void main() {
       expect(find.text(l.logNoText), full ? findsOneWidget : findsNothing);
       expect(
         find.text(l.logsCommands(0)),
+        full ? findsNothing : findsOneWidget,
+      );
+      // Its cuts are listed, under no count of commands.
+      expect(find.textContaining(l.logMarkLost), findsOneWidget);
+      expect(
+        find.textContaining(
+          RegExp('${l.logCommands} · ', caseSensitive: false),
+        ),
         full ? findsNothing : findsOneWidget,
       );
       await tester.tap(find.byKey(const ValueKey('log.export')));

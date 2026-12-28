@@ -46,11 +46,12 @@ class FakePlayer extends Fake implements LogPlayer {
 
   /// All of it in full screen, as in tmux.
   bool full = false;
+  List<LogMarker> marks = const [];
 
   @override
   bool fullScreen() => full;
   @override
-  List<LogMarker> markers() => const [];
+  List<LogMarker> markers() => marks;
   @override
   double duration() => 100;
   @override
@@ -139,6 +140,9 @@ class LockCore extends FakeOpenWard {
   /// Its recordings are all in full screen, as in tmux.
   bool full = false;
 
+  /// What they have marked.
+  List<LogMarker> marks = const [];
+
   /// What reading another program's file comes to.
   Completer<ProgramRead>? reading;
 
@@ -217,7 +221,9 @@ class LockCore extends FakeOpenWard {
     required int scrollback,
   }) async {
     _gate();
-    final p = FakePlayer()..full = full;
+    final p = FakePlayer()
+      ..full = full
+      ..marks = marks;
     players.add(p);
     return p;
   }

@@ -726,27 +726,22 @@ fn a_session_in_full_screen_says_that_it_left_no_text() {
         assert_eq!(full_screen_of(&logs, id), (Some(full), full, full));
     }
     assert!(logs.text(&tmux).unwrap().is_empty());
+    // A command that ran is text, even if all it left is one line.
+    let last = logs.begin(begin(true)).unwrap();
+    last.output(b"\x1b[?1049hmenu\x1b[?1049l$ ");
+    last.command("sudo poweroff");
+    last.output(b"sudo poweroff\r\n");
+    last.finish(End::Closed);
+    assert_eq!(
+        full_screen_of(&logs, &last.id()),
+        (Some(false), false, false)
+    );
     // It is all there to watch.
     assert_eq!(outputs(&logs.read(&tmux).unwrap()).as_bytes(), TMUX);
 
     let entry_only = logs.begin(begin(false)).unwrap();
     entry_only.finish(End::Closed);
     assert_eq!(logs.entry(&entry_only.id()).unwrap().full_screen, None);
-
-    // The server had no tmux until the connection came back: what was run
-    // before is text.
-    let late = logs.begin(begin(true)).unwrap();
-    late.output(b"$ ");
-    late.command("ls");
-    late.output(b"ls\r\nnotas\r\n");
-    late.set_tmux(true);
-    late.output(TMUX);
-    late.finish(End::Closed);
-    assert!(logs.entry(&late.id()).unwrap().tmux);
-    assert_eq!(
-        full_screen_of(&logs, &late.id()),
-        (Some(false), false, false)
-    );
 
     // It is kept. An entry from before it was noted is looked at when it is
     // read.
@@ -850,6 +845,116 @@ fn a_connection_s_events_begin_mark_and_end_its_log() {
         },
     );
     assert_eq!(logs.list().len(), 1);
+}
+
+/// Only a session that was never a plain shell has none of its own text
+/// around its full screen: a wrong «no text» would hide what is there.
+#[test]
+fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
+    use crate::events::{Connected, Persistence, Protocol, Trust};
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    enum Step {
+        Tmux(Persistence),
+        Up { mosh: bool },
+        Says(&'static [u8]),
+        Cut,
+    }
+    use Step::{Cut, Says, Tmux, Up};
+    const SSH: Step = Up { mosh: false };
+    const MOSH: Step = Up { mosh: true };
+    const NEW: Step = Tmux(Persistence::New);
+    const RESUMED: Step = Tmux(Persistence::Resumed);
+    const NO_TMUX: Step = Tmux(Persistence::NoTmux);
+    const LOGIN: Step = Says(b"Mantenimiento el lunes\r\nHasta las 9\r\n");
+    const WORK: Step = Says(b"$ ls\r\nnotas\r\n$ df\r\n");
+    let full_screen = |steps: Vec<Step>| {
+        let term = crate::Terminal::new(80, 24, 100);
+        let ui = Arc::new(Collect(Mutex::new(Vec::new())));
+        let sink = LogSink::new(ui, &logs, &term, begin(true));
+        let send = |e: crate::Event| crate::EventSink::send(&*sink, e);
+        let mut id = None;
+        for step in steps {
+            match step {
+                Tmux(state) => send(crate::Event::Persistent {
+                    session: "ow-1".into(),
+                    state,
+                }),
+                Up { mosh } => {
+                    send(crate::Event::Connected(Connected {
+                        user: None,
+                        protocol: Protocol::Ssh,
+                        mosh,
+                        agent_forward: false,
+                        host: "10.0.4.11".into(),
+                        port: 22,
+                        kex: String::new(),
+                        post_quantum: false,
+                        cipher: String::new(),
+                        host_key_algorithm: String::new(),
+                        fingerprint: String::new(),
+                        trust: Trust::Known,
+                        hops: 1,
+                        connect_ms: 1.0,
+                        shared: false,
+                    }));
+                    id = term.log_state().map(|s| s.id);
+                }
+                Says(bytes) => term.feed(bytes),
+                Cut => {
+                    send(crate::Event::Reconnecting {
+                        attempt: 1,
+                        delay_ms: 1000,
+                        reason: Failure::lost("web-1".into()),
+                    });
+                    term.new_shell();
+                }
+            }
+        }
+        send(crate::Event::Closed {
+            exit_code: Some(0),
+            failure: None,
+        });
+        logs.entry(&id.unwrap()).unwrap().full_screen
+    };
+    // In tmux all along, whatever the login prints each time.
+    assert_eq!(
+        full_screen(vec![
+            NEW,
+            SSH,
+            LOGIN,
+            Says(TMUX),
+            Cut,
+            RESUMED,
+            SSH,
+            LOGIN,
+            Says(TMUX)
+        ]),
+        Some(true)
+    );
+    // Over Mosh, left while its server did not answer.
+    let offline = b"\x1b[?1049h$ ls\r\n\x1b[?1049l\r\nmosh did not shut down cleanly. Please note that the\r\nmosh-server process may still be running on the server.\r\n[mosh is exiting.]\r\n";
+    assert_eq!(full_screen(vec![MOSH, Says(offline)]), Some(true));
+    // Mosh without UDP goes on over SSH: in tmux, or in a plain shell.
+    let no_udp = b"\x1b[?1049h\x1b[?1049lNothing received from server on UDP port 60001.\r\n[mosh is exiting.]\r\n";
+    assert_eq!(
+        full_screen(vec![MOSH, Says(no_udp), NEW, SSH, Says(TMUX)]),
+        Some(true)
+    );
+    assert_eq!(
+        full_screen(vec![MOSH, Says(no_udp), NO_TMUX, SSH, WORK]),
+        Some(false)
+    );
+    // A plain shell first, and tmux once the connection was back.
+    assert_eq!(
+        full_screen(vec![NO_TMUX, SSH, WORK, Cut, NEW, SSH, Says(TMUX)]),
+        Some(false)
+    );
+    // The other way: its persistent session was turned off meanwhile.
+    assert_eq!(
+        full_screen(vec![NEW, SSH, Says(TMUX), Cut, SSH, WORK]),
+        Some(false)
+    );
 }
 
 /// What recording costs a terminal flooded with output (a `cat` of a big

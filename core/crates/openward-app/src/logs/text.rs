@@ -48,16 +48,16 @@ enum State {
 
 impl TextFilter {
     /// Whether all of it went by in full screen, as in tmux, GNU Screen or
-    /// Mosh: there is no text of what was done. A session that OpenWard
-    /// opened in tmux (`in_tmux`) has none however much its login prints
-    /// around it, now or when it comes back.
-    pub(crate) fn full_screen(&self, in_tmux: bool) -> bool {
-        self.full && (in_tmux || !self.has_text)
+    /// Mosh: there is no text of what was done. A session that never left
+    /// them (`inside`) has none, however much is printed around it: by its
+    /// login, or by a Mosh that could not say goodbye to its server.
+    pub(crate) fn full_screen(&self, inside: bool) -> bool {
+        self.full && (inside || !self.has_text)
     }
 
-    /// Nothing that comes later can change [`Self::full_screen`].
-    pub(crate) fn settled(&self, in_tmux: bool) -> bool {
-        if in_tmux { self.full } else { self.has_text }
+    /// It has text of its own.
+    pub(crate) fn has_text(&self) -> bool {
+        self.has_text
     }
 
     /// Takes output that arrived at `t`; each line it completes goes to
@@ -350,11 +350,11 @@ mod tests {
 
     #[test]
     fn a_session_all_in_full_screen_is_told_apart() {
-        let full = |in_tmux: bool, text: &str| {
+        let full = |inside: bool, text: &str| {
             let mut f = TextFilter::default();
             f.feed(0.0, text, &mut |_, _| {});
             f.finish(&mut |_, _| {});
-            f.full_screen(in_tmux)
+            f.full_screen(inside)
         };
         // As each begins and ends.
         let tmux = "\x1b[?1049h\x1b[22;0;0t\x1b[H\x1b[2J$ ls\r\nnotas\r\n\x1b[?1049l\x1b[23;0;0t[exited]\r\n";
