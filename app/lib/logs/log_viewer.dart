@@ -263,6 +263,11 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
       viewer.dispose();
       return false;
     }
+    // Deleted while it was read.
+    if (app.log(id: entry.id) == null) {
+      viewer.dispose();
+      return false;
+    }
     _replace(viewer);
     return true;
   }
@@ -332,6 +337,10 @@ void connectAgain(WidgetRef ref, LogEntry e) {
 /// Saves a session with a note, or changes its note.
 Future<void> editNote(BuildContext context, WidgetRef ref, LogEntry e) async {
   final l = context.l10n;
+  final app = ref.read(openWardProvider);
+  final changed = _changed(ref, e.id);
+  // Whoever asks may be gone by the answer, as in [deleteLog].
+  final root = Navigator.of(context, rootNavigator: true).context;
   final note = await askText(
     context,
     title: e.saved ? l.logEditNote : l.logNoteTitle,
@@ -340,10 +349,8 @@ Future<void> editNote(BuildContext context, WidgetRef ref, LogEntry e) async {
     hint: l.logNoteHint,
     help: l.logNoteHelp,
   );
-  if (note == null || !context.mounted) return;
-  final app = ref.read(openWardProvider);
-  final changed = _changed(ref, e.id);
-  await runAction(context, () => app.saveLog(id: e.id, note: note));
+  if (note == null || !root.mounted) return;
+  await runAction(root, () => app.saveLog(id: e.id, note: note));
   changed();
 }
 
@@ -418,6 +425,19 @@ Future<void> exportLog(
   final l = context.l10n;
   final app = ref.read(openWardProvider);
   final messenger = ScaffoldMessenger.of(context);
+  // With its session going on, or cut short, its entry does not say it.
+  if (format == LogFormat.text && e.fullScreen == null) {
+    var none = false;
+    final read = await runAction(context, () async {
+      final seen = await app.logPreview(id: e.id, lines: 1);
+      none = seen.fullScreen || seen.lines.isEmpty;
+    });
+    if (!read) return;
+    if (none) {
+      messenger.showSnackBar(SnackBar(content: Text(l.logExportNoText)));
+      return;
+    }
+  }
   final ext = format == LogFormat.cast ? 'cast' : 'txt';
   final to = await chooseSave(exportName(l, e, ext));
   if (to == null) return;

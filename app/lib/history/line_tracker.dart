@@ -36,6 +36,16 @@ class LineTracker {
   bool _private = false;
   bool get privateLine => _private;
 
+  /// Typed, at least in part, while the log of its terminal was paused:
+  /// the log must not tell it.
+  bool _unlogged = false;
+  bool get unlogged => _unlogged;
+
+  /// The log goes on after a pause.
+  void logResumed() {
+    if (_active) _unlogged = true;
+  }
+
   /// Externally replayed text is not evidence of a new own command, even
   /// when later edited. Keep any existing private-line intent until Enter.
   void untrackedInput() => _lost = true;
@@ -107,6 +117,7 @@ class LineTracker {
     _lost = false;
     _atStart = true;
     _private = false;
+    _unlogged = false;
     _typed = '';
     _prompt = '';
     _after = '';

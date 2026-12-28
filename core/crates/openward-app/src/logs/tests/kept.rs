@@ -124,19 +124,46 @@ fn an_export_takes_the_place_of_the_file_chosen() {
     s.finish(End::Closed);
     let to = dir.path().join("mi-informe");
     fs::write(&to, b"lo de antes, que era mas largo").unwrap();
+    // The one that was there is not touched: this name for it shows it.
+    let was = dir.path().join("logs").join("el-de-antes");
+    fs::hard_link(&to, &was).unwrap();
     logs.export_text(&s.id(), &to).unwrap();
     assert_eq!(fs::read(&to).unwrap(), b"uno\n");
+    assert_eq!(fs::read(&was).unwrap(), b"lo de antes, que era mas largo");
+    let mut files = 2;
     #[cfg(unix)]
     {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let set_mode = |path: &Path, mode| {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        // For whom it was, it still is.
+        set_mode(&to, 0o644);
         let link = dir.path().join("enlace");
-        std::os::unix::fs::symlink(&to, &link).unwrap();
+        symlink(&to, &link).unwrap();
         logs.export_cast(&s.id(), &link).unwrap();
         assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
         assert!(fs::read(&to).unwrap().starts_with(b"{\"version\""));
+        assert_eq!(mode(&to), 0o644);
+        // A link to one that is not there yet.
+        let new = dir.path().join("nuevo");
+        let link = dir.path().join("enlace-a-nuevo");
+        symlink(&new, &link).unwrap();
+        logs.export_text(&s.id(), &link).unwrap();
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(fs::read(&new).unwrap(), b"uno\n");
+        assert_eq!(mode(&new), 0o600);
+        // One that is only to be read, unless whoever runs this can do all.
+        set_mode(&new, 0o400);
+        if fs::OpenOptions::new().write(true).open(&new).is_err() {
+            assert!(logs.export_cast(&s.id(), &new).is_err());
+            assert_eq!(fs::read(&new).unwrap(), b"uno\n");
+        }
+        files += 3;
     }
     // Nothing else is left beside it.
-    let files = fs::read_dir(dir.path()).unwrap().count();
-    assert_eq!(files, if cfg!(unix) { 3 } else { 2 });
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), files);
     assert!(logs.export_text(&s.id(), dir.path()).is_err(), "a folder");
     assert!(dir.path().is_dir());
 }
@@ -165,6 +192,32 @@ fn an_entry_there_was_no_room_for_is_written_later() {
     fs::write(&path, &was).unwrap();
     logs.prune();
     assert_eq!(open(dir.path()).entry(&id).unwrap(), ended);
+}
+
+/// Nor for why the recording of a session going on stopped: it is written
+/// once there is, before OpenWard may be gone.
+#[test]
+fn a_stop_there_was_no_room_to_note_is_noted_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let s = logs.begin(begin(true)).unwrap();
+    let id = s.id();
+    let path = dir.path().join(format!("{id}.json"));
+    let was = fs::read(&path).unwrap();
+    // Nothing can be written over a folder.
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    s.break_writing();
+    s.output(b"uno\r\n");
+    until("the stop", || s.stopped().is_some());
+    logs.note_stop(&id);
+    assert!(path.is_dir());
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, &was).unwrap();
+    logs.prune();
+    let entry = open(dir.path()).entry(&id).unwrap();
+    assert_eq!(entry.end, End::AppQuit);
+    assert_eq!(entry.stopped.unwrap().stop, Stop::Failed);
 }
 
 #[test]

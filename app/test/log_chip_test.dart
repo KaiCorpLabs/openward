@@ -12,6 +12,7 @@ import 'package:openward/src/rust/api/logs.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/terminal/controller.dart';
+import 'package:openward/terminal/keys.dart';
 import 'package:openward/terminal/terminal_pane.dart';
 
 import 'fakes.dart';
@@ -32,7 +33,13 @@ class _Shell extends QuietSession {
     required int mods,
     required String text,
     required int unshifted,
-  }) => true;
+  }) {
+    if (hidUsage == Hid.enter && kind == KeyKind.down) line = '';
+    return true;
+  }
+
+  @override
+  bool pauseLog({required bool paused}) => true;
   @override
   CellPos cursorCell() => CellPos(row: 0, col: 2 + line.length);
   @override
@@ -205,6 +212,55 @@ void main() {
     await state(tester, recording());
     expect(c.logPausedAt, isNull);
     await endPhone(tester);
+  });
+
+  testWidgets('a command typed with its log paused is not in it, though '
+      'it goes on before Enter', (tester) async {
+    final core = _Shells();
+    final ref = fakeContainer(core);
+    final c = TerminalController(app: core, label: 'web-1');
+    await startPhone(
+      tester,
+      ref,
+      size: tablet,
+      home: Scaffold(body: TerminalPane(controller: c)),
+    );
+    final pane = tester.state<TerminalPaneState>(find.byType(TerminalPane));
+    Future<void> type(String text) async {
+      final all = '${pane.currentTextEditingValue!.text}$text';
+      pane.updateEditingValue(
+        TextEditingValue(
+          text: all,
+          selection: TextSelection.collapsed(offset: all.length),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> enter() async {
+      pane.performAction(TextInputAction.newline);
+      await tester.pump();
+    }
+
+    final commands = (c.session as _Shell).commands;
+    c.pauseLog(true);
+    await type('cat .env');
+    c.pauseLog(false);
+    await enter();
+    expect(commands, isEmpty);
+    // The history has nothing to do with the log.
+    expect(ref.read(historyProvider).single.command, 'cat .env');
+    await type('uptime');
+    await enter();
+    expect(commands, ['uptime']);
+    // Begun after the pause.
+    c.pauseLog(true);
+    c.pauseLog(false);
+    await type('ls');
+    await enter();
+    expect(commands, ['uptime', 'ls']);
+    await endPhone(tester);
+    c.dispose();
   });
 
   testWidgets('RG-107: a command typed in several panes is in the log of '

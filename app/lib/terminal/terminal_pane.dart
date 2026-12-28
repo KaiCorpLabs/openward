@@ -469,9 +469,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       line.key(hid, mods, text, screen);
       return;
     }
+    final unlogged = line.unlogged;
     final command = line.enterCommand(screen, altScreen: target.altScreen);
     if (command == null) return;
-    target.session.logCommand(command: command.text);
+    if (!unlogged) target.session.logCommand(command: command.text);
     if (record && ref.read(settingsProvider).commandHistory) {
       ref
           .read(historyProvider.notifier)

@@ -65,6 +65,19 @@ void main() {
       _type(tracker, screen, 'echo public');
       expect(tracker.enter(screen, altScreen: false), 'echo public');
     });
+    test('a line typed in part with the log paused is not for the log', () {
+      final s = _Screen('\$ ');
+      final t = LineTracker();
+      // Nothing was being typed.
+      t.logResumed();
+      expect(t.unlogged, isFalse);
+      _type(t, s, 'cat .env');
+      expect(t.unlogged, isFalse);
+      t.logResumed();
+      expect(t.unlogged, isTrue);
+      expect(t.enter(s, altScreen: false), 'cat .env');
+      expect(t.unlogged, isFalse);
+    });
     test('plain input is own; reconstructed output is screen provenance', () {
       final s = _Screen('\$ ');
       final t = LineTracker();

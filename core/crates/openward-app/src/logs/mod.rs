@@ -299,6 +299,15 @@ struct Live {
     /// Of its recording, for its entry: the store's is out of reach with
     /// the vault locked.
     key: Option<Arc<LocalKey>>,
+    /// Its entry says already why its recording stopped.
+    noted: bool,
+}
+
+impl Live {
+    /// Why its recording stopped, if it did by itself.
+    fn stopped(&self) -> Option<Stopped> {
+        self.recording.as_ref()?.stopped()
+    }
 }
 
 impl Logs {
@@ -609,14 +618,24 @@ impl Logs {
             write_whole(&self.dir, &name, bytes)
         }
     }
-    /// Writes the entries that there was no room for. The caller holds
-    /// `files`.
-    fn write_late(&self, _files: &MutexGuard<'_, ()>) {
+    /// Writes what there was no room for: the entries of sessions that
+    /// ended, and why the recording of one going on stopped. The caller
+    /// holds `files`.
+    fn write_late(&self, files: &MutexGuard<'_, ()>) {
         let late = lock(&self.inner).unwritten.clone();
         for (id, bytes) in late {
             if self.put_entry(&id, &bytes).is_ok() {
                 lock(&self.inner).unwritten.remove(&id);
             }
+        }
+        let stopped: Vec<String> = lock(&self.inner)
+            .open
+            .iter()
+            .filter(|(_, live)| !live.noted && live.stopped().is_some())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in stopped {
+            self.write_stop(&id, files);
         }
     }
     /// The recording of a session going on stopped by itself: its entry
@@ -624,40 +643,47 @@ impl Logs {
     /// From the writer's thread: it must not wait for the session, that
     /// waits for it to end.
     pub(crate) fn note_stop(&self, id: &str) {
-        let stopped = |inner: &Inner| {
-            // What is set aside is not written over.
-            let live = inner
-                .open
-                .get(id)
-                .filter(|_| !inner.aside.contains_key(id))?;
-            Some((live.recording.as_ref()?.stopped()?, live.key.clone()))
-        };
-        if stopped(&lock(&self.inner)).is_none() {
-            return;
+        let stopped = |live: &Live| live.stopped().is_some();
+        if lock(&self.inner).open.get(id).is_some_and(stopped) {
+            self.write_stop(id, &lock(&self.files));
         }
-        let _files = lock(&self.files);
+    }
+    fn write_stop(&self, id: &str, _files: &MutexGuard<'_, ()>) {
         let (entry, key) = {
             let mut inner = lock(&self.inner);
-            // It may have ended while the files were waited for.
-            let Some((stopped, key)) = stopped(&inner) else {
+            let inner = &mut *inner;
+            // It may have ended while the files were waited for, and what
+            // is set aside is not written over.
+            let Some(live) = inner.open.get(id) else {
                 return;
             };
-            let entry = inner.entries.get_mut(id).map(|entry| {
-                entry.stopped = Some(stopped.clone());
-                entry.clone()
-            });
-            // Locked, only its file has it.
-            let entry = entry.or_else(|| {
-                let mut entry = self.stored(id, key.as_deref()?)?;
-                entry.stopped = Some(stopped);
-                Some(entry)
-            });
-            (entry, key)
+            let Some(stopped) = live.stopped().filter(|_| !inner.aside.contains_key(id)) else {
+                return;
+            };
+            let entry = match inner.entries.get_mut(id) {
+                Some(entry) => {
+                    entry.stopped = Some(stopped);
+                    Some(entry.clone())
+                }
+                // Locked, only its file has it.
+                None => live
+                    .key
+                    .as_deref()
+                    .and_then(|key| self.stored(id, key))
+                    .map(|entry| Entry {
+                        stopped: Some(stopped),
+                        ..entry
+                    }),
+            };
+            (entry, live.key.clone())
         };
-        if let Some(mut entry) = entry {
-            entry.bytes = files_size(&self.dir, id);
-            // With no room for it, its end has another try.
-            let _ = self.write_entry(&entry, key.as_deref());
+        let Some(mut entry) = entry else { return };
+        entry.bytes = files_size(&self.dir, id);
+        // With no room for it either, the next time there may be.
+        if self.write_entry(&entry, key.as_deref()).is_ok()
+            && let Some(live) = lock(&self.inner).open.get_mut(id)
+        {
+            live.noted = true;
         }
     }
     /// An entry as its file has it, opened with its recording's own key.
@@ -866,6 +892,7 @@ impl Logs {
                 recording: session.recorder.as_ref().map(Recorder::shared),
                 saved: None,
                 key,
+                noted: false,
             };
             let mut inner = lock(&self.inner);
             inner.open.insert(id.clone(), live);
@@ -1159,7 +1186,11 @@ impl Logs {
     pub fn export_text(&self, id: &str, to: &Path) -> std::io::Result<()> {
         let text = self.plain_text(id)?;
         if text.is_empty() && self.recorded(id)?.cut_short() {
-            return Err(nothing_written());
+            // Nothing was written, or all of it went by in full screen.
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "this recording has no text",
+            ));
         }
         export(to, text.as_bytes())
     }
@@ -1387,28 +1418,83 @@ fn nothing_written() -> std::io::Error {
 /// Writes a file the user chose, whole: what was there is not lost to a
 /// recording that cannot be read, nor to a disk without room for it.
 fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let new = fs::symlink_metadata(to).is_err();
     // Where a link leads: it stays.
-    let to = fs::canonicalize(to).unwrap_or_else(|_| to.to_owned());
-    let beside = to
-        .parent()
-        .and_then(|folder| tempfile::NamedTempFile::new_in(folder).ok());
-    if let Some(mut file) = beside {
-        file.write_all(bytes)?;
-        file.flush()?;
-        if file.persist(&to).is_ok() {
-            return Ok(());
+    let target = fs::canonicalize(to).ok();
+    // One that cannot be written is not to be replaced either.
+    let old = match &target {
+        Some(there) => {
+            let file = fs::OpenOptions::new().write(true).open(there)?;
+            Some(file.metadata()?)
         }
+        None => None,
+    };
+    let to = target.as_deref().unwrap_or(to);
+    // A link to a file that is not there yet is followed by writing on it,
+    // and what is not a file (a pipe) stays what it is.
+    let beside = new || old.as_ref().is_some_and(fs::Metadata::is_file);
+    if beside && replace(to, old.as_ref(), bytes)? {
+        return Ok(());
     }
-    // Only that file can be written there, not another beside it.
-    let new = !to.exists();
-    let mut file = create(&to)?;
+    let mut file = create(to)?;
     file.write_all(bytes)
         .and_then(|()| file.flush())
         .inspect_err(|_| {
             if new {
-                let _ = fs::remove_file(&to);
+                let _ = fs::remove_file(to);
             }
         })
+}
+
+/// Writes `bytes` beside `to` and then puts them in its place. Whoever
+/// could read the one there was (`old`) still can; a new one is only the
+/// user's. False if that place takes no other file, only that one.
+fn replace(to: &Path, old: Option<&fs::Metadata>, bytes: &[u8]) -> std::io::Result<bool> {
+    use std::io::ErrorKind;
+    let folder = to.parent().ok_or(ErrorKind::InvalidInput)?;
+    let mut file = match tempfile::NamedTempFile::new_in(folder) {
+        Err(e)
+            if matches!(
+                e.kind(),
+                ErrorKind::PermissionDenied
+                    | ErrorKind::ReadOnlyFilesystem
+                    | ErrorKind::Unsupported
+            ) =>
+        {
+            return Ok(false);
+        }
+        file => file?,
+    };
+    file.write_all(bytes)?;
+    file.flush()?;
+    #[cfg(unix)]
+    if let Some(old) = old {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
+        let mut mode = old.mode() & 0o777;
+        if fchown(file.as_file(), None, Some(old.gid())).is_err() {
+            // What its group could do is not for another one.
+            mode &= !0o070;
+        }
+        // Where there are none, there is nothing to keep.
+        let _ = file
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(mode));
+    }
+    #[cfg(not(unix))]
+    let _ = old;
+    match file.persist(to) {
+        Ok(_) => Ok(true),
+        Err(e)
+            if matches!(
+                e.error.kind(),
+                ErrorKind::StorageFull | ErrorKind::QuotaExceeded
+            ) =>
+        {
+            Err(e.error)
+        }
+        // Another program may have it open.
+        Err(_) => Ok(false),
+    }
 }
 
 /// Whether all of a recording went by in full screen.

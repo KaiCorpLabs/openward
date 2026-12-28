@@ -483,6 +483,7 @@ class TerminalController extends ConnectionController {
   void pauseLog(bool paused) {
     if (session.pauseLog(paused: paused)) {
       logPausedAt = paused ? DateTime.now() : null;
+      if (!paused) line.logResumed();
     }
     readLog();
     _notify();

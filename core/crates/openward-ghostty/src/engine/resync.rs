@@ -32,7 +32,7 @@ pub struct ScreenState {
     pub alt: bool,
     /// The text of each row, trailing blanks trimmed.
     pub rows: Vec<String>,
-    /// What gives its palette, modes, margins, cursor and pen to a terminal
+    /// What gives its colors, modes, margins, cursor and pen to a terminal
     /// of this size, on the same screen, after a soft reset. It tells
     /// nothing of what is written on it.
     pub pen: Vec<u8>,
@@ -137,13 +137,22 @@ impl GhosttyEngine {
         })
     }
 
-    /// Its palette, modes, margins, cursor and pen. A cursor about to wrap
+    /// Its colors, modes, margins, cursor and pen. A cursor about to wrap
     /// needs a character under it: with `text`, the one that is there.
     fn pen(&self, text: bool) -> Vec<u8> {
         let mut out = Vec::new();
+        let set = self.colors_set();
         // What the login set, that a soft reset takes away.
-        for (i, [r, g, b]) in self.colors_set().palette {
+        for (i, [r, g, b]) in set.palette {
             let color = format!("\x1b]4;{i};rgb:{r:02x}/{g:02x}/{b:02x}\x1b\\");
+            out.extend_from_slice(color.as_bytes());
+        }
+        // The text's, the background's and the cursor's, that it leaves.
+        for (n, color) in [(10, set.foreground), (11, set.background), (12, set.cursor)] {
+            let color = match color {
+                Some([r, g, b]) => format!("\x1b]{n};rgb:{r:02x}/{g:02x}/{b:02x}\x1b\\"),
+                None => format!("\x1b]1{n}\x1b\\"),
+            };
             out.extend_from_slice(color.as_bytes());
         }
         for (mode, name) in DRAWING_MODES {
@@ -272,7 +281,7 @@ mod tests {
     }
 
     #[test]
-    fn the_palette_a_program_set_goes_with_the_pen() {
+    fn the_colors_a_program_set_go_with_the_pen() {
         let mut live = engine();
         live.feed(b"\x1b]4;1;rgb:12/34/56\x1b\\\x1b]4;200;#abcdef\x07");
         let set = live.colors_set();
@@ -280,6 +289,18 @@ mod tests {
         let copy = other(&live, false);
         assert_eq!(copy.colors_set(), set);
         assert!(engine().colors_set().palette.is_empty());
+        // Those a soft reset leaves, and one that is not set any more.
+        live.feed(b"\x1b]10;#112233\x07\x1b]11;#445566\x07\x1b]12;#778899\x07");
+        let set = live.colors_set();
+        assert_eq!(set.background, Some([0x44, 0x55, 0x66]));
+        let mut copy = other(&live, false);
+        assert_eq!(copy.colors_set(), set);
+        live.feed(b"\x1b]111\x07\x1b]104\x07");
+        copy.feed(b"\x1b[!p");
+        copy.feed(&live.screen_state().pen);
+        let set = live.colors_set();
+        assert!(set.background.is_none() && set.palette.is_empty());
+        assert_eq!(copy.colors_set(), set);
     }
 
     #[test]

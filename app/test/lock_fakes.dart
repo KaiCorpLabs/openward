@@ -226,6 +226,14 @@ class LockCore extends FakeOpenWard {
   }
 
   @override
+  Future<List<LogLine>> logLinesAround({
+    required String id,
+    required double at,
+    required int before,
+    required int after,
+  }) async => [LogLine(at: at, text: 'around $at in $id')];
+
+  @override
   Stream<LogFound> searchLogs({required String query}) => Stream.fromIterable([
     for (final e in logs())
       LogFound(
@@ -234,12 +242,16 @@ class LockCore extends FakeOpenWard {
         total: 1,
       ),
   ]);
+
+  /// What opening a recording waits for: a long one takes its time.
+  Completer<void>? opening;
   @override
   Future<LogPlayer> openLog({
     required String id,
     required int scrollback,
   }) async {
     _gate();
+    await opening?.future;
     final p = FakePlayer()
       ..full = full
       ..whole = whole

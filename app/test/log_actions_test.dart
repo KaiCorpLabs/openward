@@ -1,6 +1,8 @@
 // What can be done with the logs: deleting one, also of a session that
 // goes on; the actions of each row; the limits; and the viewer's keyboard.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -165,6 +167,105 @@ void main() {
     expect(core.deleted, ['a']);
     expect(key('logs.row.a'), findsNothing);
     expect(key('logs.row.b'), findsOneWidget);
+  });
+
+  group('asked from the viewer, that a lock takes away', () {
+    Future<(LockCore, ProviderContainer)> ask(
+      WidgetTester tester,
+      List<String> taps,
+    ) async {
+      final core = LockCore()..logList = [logEntry('a'), logEntry('b')];
+      final container = await show(tester, core, PageKind.logs);
+      await watch(tester, container, core.logList.first);
+      for (final name in taps) {
+        await tap(tester, name);
+      }
+      return (core, container);
+    }
+
+    Future<void> lockAndBack(WidgetTester tester, LockCore core) async {
+      for (final phase in [VaultPhase.locked, VaultPhase.unlocked]) {
+        core.phase(phase);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    }
+
+    testWidgets('a log is deleted, and its tab goes', (tester) async {
+      final (core, container) = await ask(tester, ['log.more', 'log.delete']);
+      await lockAndBack(tester, core);
+      expect(container.read(logViewerProvider)?.entry.id, 'a');
+      await tap(tester, 'log.delete.confirm');
+      expect(core.deleted, ['a']);
+      expect(viewerOpen(container), isFalse);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('one deleted while it opens again is not shown', (
+      tester,
+    ) async {
+      final (core, container) = await ask(tester, ['log.more', 'log.delete']);
+      final opening = core.opening = Completer();
+      await lockAndBack(tester, core);
+      await tap(tester, 'log.delete.confirm');
+      expect(core.deleted, ['a']);
+      opening.complete();
+      await tester.pumpAndSettle();
+      expect(container.read(logViewerProvider), isNull);
+    });
+
+    testWidgets('a note is kept', (tester) async {
+      final (core, container) = await ask(tester, ['log.save']);
+      await tester.enterText(find.byType(TextField).last, 'el arreglo');
+      await lockAndBack(tester, core);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(l.save),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(core.logList.first.note, 'el arreglo');
+      expect(container.read(logViewerProvider)!.entry.note, 'el arreglo');
+    });
+  });
+
+  testWidgets('one in full screen has no text to export, though its entry '
+      'does not know', (tester) async {
+    final core = LockCore()
+      ..full = true
+      ..logList = [logEntry('a', end: LogEnd.appQuit)];
+    await show(tester, core, PageKind.logs);
+    await tap(tester, 'logs.more.a');
+    await tap(tester, 'logs.menu.export.text');
+    await tester.pumpAndSettle();
+    expect(find.text(l.logExportNoText), findsOneWidget);
+  });
+
+  testWidgets('a match goes with its log', (tester) async {
+    final core = LockCore()..logList = [logEntry('a'), logEntry('b')];
+    await show(tester, core, PageKind.logs);
+    await tester.enterText(key('logs.search'), 'uptime');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: key('logs.row.a'),
+        matching: find.textContaining('found', findRichText: true),
+      ),
+    );
+    // It may be the first click of two.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    Finder open(String text) =>
+        find.descendant(of: key('logs.open'), matching: find.text(text));
+    expect(open(l.logsOpenHere), findsOneWidget);
+    await tap(tester, 'logs.more.a');
+    await tap(tester, 'logs.menu.delete');
+    await tester.tap(key('log.delete.confirm'));
+    await tester.pumpAndSettle();
+    expect(core.deleted, ['a']);
+    expect(open(l.logsOpen), findsOneWidget);
   });
 
   testWidgets('RG-110: one that cannot be deleted says so', (tester) async {

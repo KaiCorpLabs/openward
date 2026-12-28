@@ -221,6 +221,8 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     final hits = {for (final f in found) f.entry.id: f};
     final selected =
         shown.where((e) => e.id == _selected).firstOrNull ?? shown.firstOrNull;
+    // The one chosen may not be there any more: its match goes with it.
+    final hit = selected?.id == _selected ? _hit : null;
     final top = [
       _header(context, entries),
       const SizedBox(height: OwSpace.s7),
@@ -263,6 +265,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
                       shown,
                       hits,
                       selected,
+                      hit,
                       narrow: narrow,
                       top: short ? top : const [],
                     );
@@ -277,9 +280,9 @@ class _LogsPageState extends ConsumerState<LogsPage> {
                           child: selected == null
                               ? const SizedBox()
                               : _Preview(
-                                  key: ValueKey((selected.id, _hit?.at)),
+                                  key: ValueKey((selected.id, hit?.at)),
                                   entry: selected,
-                                  hit: _hit,
+                                  hit: hit,
                                   onOpen: (at) => _open(selected, at: at),
                                 ),
                         ),
@@ -489,7 +492,8 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     BuildContext context,
     List<LogEntry> shown,
     Map<String, LogFound> hits,
-    LogEntry? selected, {
+    LogEntry? selected,
+    LogHit? hit, {
     required bool narrow,
     required List<Widget> top,
   }) {
@@ -534,7 +538,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
             entry: e,
             selected: e.id == selected?.id,
             found: hits[e.id],
-            chosenHit: e.id == selected?.id ? _hit : null,
+            chosenHit: e.id == selected?.id ? hit : null,
             // Narrow, without the preview, a row opens its log, or says
             // what there is to do with it.
             onTap: !narrow
@@ -543,7 +547,7 @@ class _LogsPageState extends ConsumerState<LogsPage> {
                 ? () => _open(e)
                 : null,
             onHit: narrow ? (h) => _open(e, at: h.at) : (h) => _select(e, h),
-            onOpen: () => _open(e, at: e.id == selected?.id ? _hit?.at : null),
+            onOpen: () => _open(e, at: e.id == selected?.id ? hit?.at : null),
             onMenu: (at) => unawaited(_menu(e, at)),
             onDelete: () {
               // The keyboard may be on another than the one chosen.
@@ -645,8 +649,10 @@ class _RowState extends State<_Row> {
         },
         child: _row(
           context,
-          // On a phone, with no room for it, the long press has the menu.
-          more: box.maxWidth >= MediaQuery.textScalerOf(context).scale(420),
+          // On a phone, or with no room for it, the long press has the menu.
+          more:
+              !compactLayout(context) &&
+              box.maxWidth >= MediaQuery.textScalerOf(context).scale(420),
         ),
       ),
     ),
@@ -699,19 +705,19 @@ class _RowState extends State<_Row> {
       child: Material(
         color: selected ? c.selected : Colors.transparent,
         borderRadius: BorderRadius.circular(ow.shape.radius),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(ow.shape.radius),
-          focusNode: _focus,
-          onTap: _tap,
-          onDoubleTap: e.recorded ? widget.onOpen : null,
-          child: Opacity(
-            opacity: e.recorded || open ? 1 : 0.8,
-            // The button beside what the row says, not in its padding: it
-            // would make each one taller.
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
+        // The button beside what opens it, not in it: a click on it would
+        // wait to be a double one.
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(ow.shape.radius),
+                focusNode: _focus,
+                onTap: _tap,
+                onDoubleTap: e.recorded ? widget.onOpen : null,
+                child: Opacity(
+                  opacity: e.recorded || open ? 1 : 0.8,
                   child: Container(
                     constraints: BoxConstraints(minHeight: OwSize.control(0)),
                     padding: EdgeInsets.fromLTRB(
@@ -851,19 +857,19 @@ class _RowState extends State<_Row> {
                     ),
                   ),
                 ),
-                if (more)
-                  Builder(
-                    builder: (context) => IconButton(
-                      key: ValueKey('logs.more.${e.id}'),
-                      tooltip: l.logMoreActions,
-                      iconSize: 16,
-                      icon: Icon(Icons.more_horiz, color: c.textMuted),
-                      onPressed: () => _menuUnder(context),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
+            if (more)
+              Builder(
+                builder: (context) => IconButton(
+                  key: ValueKey('logs.more.${e.id}'),
+                  tooltip: l.logMoreActions,
+                  iconSize: 16,
+                  icon: Icon(Icons.more_horiz, color: c.textMuted),
+                  onPressed: () => _menuUnder(context),
+                ),
+              ),
+          ],
         ),
       ),
     );
