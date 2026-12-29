@@ -2776,6 +2776,7 @@ dependencies = [
  "anyhow",
  "nix 0.32.0",
  "portable-pty",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -18,8 +18,13 @@ anyhow = "1"
 # is gone.
 nix = { version = "0.32", features = ["fs", "signal", "poll"] }
 
+[target.'cfg(windows)'.dependencies]
+# Waiting for the program itself to end.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [lints.rust]
-# One `unsafe` block: borrowing the PTY's descriptor, to duplicate it.
+# Three `unsafe` blocks: borrowing the PTY's descriptor and, on Windows, the
+# program's handle, to duplicate them; and waiting on that handle.
 unsafe_code = "deny"
 
 [lints.clippy]

@@ -409,21 +409,45 @@ mod unix {
 #[cfg(windows)]
 mod windows {
     use std::io;
+    use std::os::windows::io::{AsRawHandle, BorrowedHandle, OwnedHandle};
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
 
     use portable_pty::Child;
+    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+    use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
     use super::{Master, lock};
 
-    /// How often to look whether the program is still there.
-    const CHECK: Duration = Duration::from_millis(250);
+    /// A handle of our own for the program.
+    fn duplicate(child: &Mutex<Box<dyn Child + Send + Sync>>) -> io::Result<OwnedHandle> {
+        let child = lock(child);
+        let handle = child
+            .as_raw_handle()
+            .ok_or_else(|| io::Error::other("no handle for the program"))?;
+        // SAFETY: `child` owns `handle` and stays locked for this borrow,
+        // which only lasts for the call that gives us one of our own.
+        #[allow(unsafe_code)]
+        let borrowed = unsafe { BorrowedHandle::borrow_raw(handle) };
+        borrowed.try_clone_to_owned()
+    }
+
+    /// Waits for the program to end; false if that cannot be told.
+    fn wait(program: &OwnedHandle) -> bool {
+        // SAFETY: `program` is an open handle for as long as this waits.
+        #[allow(unsafe_code)]
+        let waited = unsafe { WaitForSingleObject(program.as_raw_handle(), INFINITE) };
+        waited == WAIT_OBJECT_0
+    }
 
     /// Closes the console once the program has gone, and the output ends
     /// with it: ConPTY keeps it open for as long as somebody holds the
     /// console, whether or not there is a program in it (measured on
     /// Windows Server 2022 and 2025). What the program wrote before it left
     /// still comes out.
+    ///
+    /// It waits for the process itself: its exit code can be read before it
+    /// ends (up to 72 ms before, with PowerShell), and closing the console
+    /// in between kills it and changes the code, to `0xC000013A`.
     ///
     /// A thread of its own: up to Windows 11 23H2 closing waits for the
     /// output to be read, which is the reader's work, and must not hold the
@@ -432,12 +456,12 @@ mod windows {
         child: &Arc<Mutex<Box<dyn Child + Send + Sync>>>,
         master: &Master,
     ) -> io::Result<()> {
-        let (child, master) = (Arc::clone(child), Arc::clone(master));
+        let (program, master) = (duplicate(child)?, Arc::clone(master));
         std::thread::Builder::new()
             .name("openward-pty-end".into())
             .spawn(move || {
-                while matches!(lock(&child).try_wait(), Ok(None)) {
-                    std::thread::sleep(CHECK);
+                if !wait(&program) {
+                    return;
                 }
                 let console = lock(&master).take();
                 drop(console);
@@ -455,7 +479,7 @@ mod windows_tests {
     /// How long to wait for what has to come. Only a hang spends it.
     const PATIENCE: Duration = Duration::from_secs(30);
 
-    /// `cmd.exe` on a terminal, read as the app does: by a thread that
+    /// A program on a terminal, read as the app does: by a thread that
     /// holds the terminal too.
     struct Console {
         pty: Arc<Pty>,
@@ -464,9 +488,9 @@ mod windows_tests {
     }
 
     impl Console {
-        fn start(args: &[&str]) -> Self {
+        fn start(program: &str, args: &[&str]) -> Self {
             let (pty, mut reader) = Pty::spawn(&Spawn {
-                program: Some("cmd.exe".into()),
+                program: Some(program.into()),
                 args: args.iter().map(|a| (*a).to_owned()).collect(),
                 cols: 80,
                 rows: 24,
@@ -511,7 +535,7 @@ mod windows_tests {
     /// not when the console is let go of, which its own reader holds.
     #[test]
     fn the_output_ends_with_the_program() {
-        let console = Console::start(&["/c", "echo T=%TERM% P=%TERM_PROGRAM%& exit 3"]);
+        let console = Console::start("cmd.exe", &["/c", "echo T=%TERM% P=%TERM_PROGRAM%& exit 3"]);
         let out = console.to_the_end();
         assert!(out.contains("T=xterm-256color P=OpenWard"), "{out:?}");
         assert_eq!(console.pty.exit_code(), Some(3));
@@ -523,14 +547,35 @@ mod windows_tests {
     /// keep it open.
     #[test]
     fn the_output_ends_with_the_shell_not_with_its_jobs() {
-        let console = Console::start(&["/c", "start /b ping -n 60 127.0.0.1 >nul& exit 4"]);
+        let console = Console::start(
+            "cmd.exe",
+            &["/c", "start /b ping -n 60 127.0.0.1 >nul& exit 4"],
+        );
         console.to_the_end();
         assert_eq!(console.pty.exit_code(), Some(4));
     }
 
+    /// Closed too soon, the console changes the code of a program that has
+    /// one and has not quite ended: now and then, so this asks many times.
+    #[test]
+    fn the_exit_code_is_the_program_s_own() {
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    for _ in 0..8 {
+                        let args = ["-NoProfile", "-Command", "exit 3"];
+                        let console = Console::start("powershell.exe", &args);
+                        console.to_the_end();
+                        assert_eq!(console.pty.exit_code(), Some(3));
+                    }
+                });
+            }
+        });
+    }
+
     #[test]
     fn closing_ends_the_program_and_its_output() {
-        let console = Console::start(&["/k", "echo ready"]);
+        let console = Console::start("cmd.exe", &["/k", "echo ready"]);
         let deadline = Instant::now() + PATIENCE;
         while !console.said().contains("ready") {
             assert!(Instant::now() < deadline, "{:?}", console.said());
