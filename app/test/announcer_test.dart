@@ -6,12 +6,14 @@ import 'package:openward/l10n/app_localizations.dart';
 import 'package:openward/src/rust/api/logs.dart' show LogStop;
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
+import 'package:openward/tabs/messages.dart';
 import 'package:openward/tabs/tabs.dart';
 import 'package:openward/tunnels/tunnels.dart';
 import 'package:openward/ui/announcer.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
+import 'sftp_fakes.dart' show sftpCut;
 import 'tunnels_test.dart' show tunnel;
 
 final _password = PromptView(
@@ -110,6 +112,54 @@ void main() {
       }
     }
     expect(said(tester), [es.stageTouchKey('llave'), es.stageTouchKey('otra')]);
+    await endPhone(tester);
+  });
+
+  testWidgets('what a server says before it lets anyone in', (tester) async {
+    ref.read(tabsProvider.notifier).openHost(core.hostList.first);
+    await show(tester);
+    final name = ref.read(tabsProvider).sessions.single.displayTitle;
+    Future<void> send(SessionEvent e) async {
+      core.lastEvents.add(e);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    final closed = event(
+      SessionEventKind.banner,
+      banner: const BannerView(
+        label: 'web-1',
+        text: 'Closed until Monday.\n\nAsk at support.example.',
+      ),
+    );
+    final aloud = [
+      es.serverSays('web-1'),
+      'Closed until Monday.',
+      'Ask at support.example.',
+    ].join('\n');
+    said(tester);
+    await send(closed);
+    expect(said(tester), [aloud]);
+    await send(closed);
+    expect(said(tester), isEmpty);
+    // All of it is on the card.
+    await send(longBanner);
+    expect(said(tester).single.split('\n'), hasLength(7));
+
+    // Coming back by itself, only if that fails.
+    await send(event(SessionEventKind.connected));
+    await send(sftpCut);
+    said(tester);
+    await send(closed);
+    expect(said(tester), isEmpty);
+    final failure = sftpCut.reconnecting!.reason;
+    await send(
+      event(SessionEventKind.closed, closed: ClosedView(failure: failure)),
+    );
+    expect(said(tester), [
+      es.announceFailed(name, failureText(es, failure)),
+      aloud,
+    ]);
     await endPhone(tester);
   });
 

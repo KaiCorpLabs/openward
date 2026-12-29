@@ -65,7 +65,9 @@ pub(crate) async fn client_start(
             // The reader sends the final diagnostic before the exit notification.
             // Even when both are ready, a failed handshake must still use SSH.
             biased;
-            () = &mut failed => return ClientStart::NoUdp,
+            // Once it is up, that text is something its shell shows: another
+            // Mosh that failed there, a log.
+            () = &mut failed, if up.is_some() => return ClientStart::NoUdp,
             ended = &mut program.exited => return ClientStart::Exited(ended.ok().flatten()),
             () = &mut heard, if up.is_some() => {
                 if let Some(up) = up.take() {
@@ -335,6 +337,23 @@ mod tests {
         assert_eq!(ended, ClientStart::KeepMosh);
         assert_eq!(ups, [Duration::ZERO]);
         assert_eq!(started.elapsed(), UDP_WAIT);
+    }
+
+    /// The words of a failure are only its client's until it is up: then they
+    /// may be those of a Mosh run in its shell.
+    #[tokio::test(start_paused = true)]
+    async fn a_mosh_that_is_up_does_not_give_way_to_what_its_shell_shows() {
+        let (warn, _end, mut program) = notifications();
+        let (show, up) = tokio::sync::oneshot::channel();
+        program.up = up;
+        show.send(()).unwrap();
+        let mut ups = 0;
+        let ended = client_start(&mut program, || {
+            ups += 1;
+            warn.send(()).unwrap();
+        })
+        .await;
+        assert_eq!((ended, ups), (ClientStart::KeepMosh, 1));
     }
 
     #[tokio::test]

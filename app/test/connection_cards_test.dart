@@ -567,6 +567,21 @@ void main() {
       expect(c.banner?.text, said);
       await send(tester, _stage);
       expect(c.banner, isNull, reason: 'it is at the next server');
+      // Moved to another pane's login, which got further.
+      await send(tester, banner);
+      await send(
+        tester,
+        event(
+          SessionEventKind.stage,
+          stage: const StageView(
+            hop: 1,
+            hops: 2,
+            label: 'db-1',
+            stage: StageKind.authenticating,
+          ),
+        ),
+      );
+      expect(c.banner, isNull);
       await send(tester, banner);
       await send(tester, sftpConnected);
       expect(c.banner, isNull);
@@ -575,13 +590,7 @@ void main() {
 
     testWidgets('one that is long scrolls in its place', (tester) async {
       await show(tester);
-      await send(
-        tester,
-        event(
-          SessionEventKind.banner,
-          banner: BannerView(label: 'web-1', text: 'line\n' * 60),
-        ),
-      );
+      await send(tester, longBanner);
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
       expect(tester.getSize(says).height, lessThan(240));

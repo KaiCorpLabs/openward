@@ -48,6 +48,17 @@ impl server::Handler for Server {
         Ok(())
     }
 
+    /// The client is waiting by now: its time goes by at once.
+    async fn subsystem_request(
+        &mut self,
+        _: ChannelId,
+        _: &str,
+        _: &mut server::Session,
+    ) -> Result<(), Self::Error> {
+        tokio::time::pause();
+        Ok(())
+    }
+
     async fn agent_request(
         &mut self,
         _: ChannelId,
@@ -286,6 +297,16 @@ async fn what_a_server_says_before_login_is_heard() {
     assert_eq!(*heard.lock().unwrap(), [said]);
 }
 
+/// SSH does not say what an answer is to, so a server that skips a question
+/// shifts all that come after it. Any of them shows that it is there.
+#[tokio::test]
+async fn what_it_answers_is_heard() {
+    let (session, _) = logged_in(Server::default(), &options()).await;
+    assert!(session.last_heard().is_none());
+    assert!(timeout(PATIENCE, session.ping()).await.expect("an answer"));
+    assert!(session.last_heard().is_some());
+}
+
 fn no_answer(e: &anyhow::Error) -> bool {
     e.is::<NoAnswer>()
 }
@@ -298,6 +319,7 @@ async fn a_server_that_never_opens_a_session_is_given_up_on() {
         ..Default::default()
     };
     let (session, _) = logged_in(server, &options()).await;
+    tokio::time::pause();
     let shell = timeout(PATIENCE, session.shell_with("xterm", 80, 24, &[], false))
         .await
         .expect("it gives up");
@@ -311,6 +333,7 @@ async fn a_server_that_does_not_say_whether_it_has_sftp_is_given_up_on() {
         .await
         .expect("it gives up");
     assert!(no_answer(&sftp.err().expect("no SFTP")));
+    tokio::time::resume();
     // The connection is good for something else.
     assert_eq!(session.exec("anything").await.unwrap().text(), "here");
 }

@@ -293,7 +293,8 @@ pub struct Handler {
     forward_channels: Arc<Semaphore>,
 }
 
-/// When the server last sent something on any of its channels.
+/// When the server last sent something on any of its channels, or answered
+/// something that was asked of it.
 struct Heard {
     since: tokio::time::Instant,
     /// Milliseconds after `since`, plus one; 0 is never.
@@ -363,6 +364,10 @@ impl client::Handler for Handler {
     ) -> Result<(), Self::Error> {
         self.heard.something();
         Ok(())
+    }
+
+    fn global_request_answered(&mut self) {
+        self.heard.something();
     }
 
     async fn disconnected(
@@ -688,19 +693,33 @@ impl LoginPath {
 }
 
 async fn ask_path(shell: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    use std::process::Stdio;
+    use tokio::io::AsyncReadExt;
     const MARK: &str = "__openward_path__";
     // Between marks: a profile may print things of its own.
-    let out = Command::new(shell)
+    let mut asked = Command::new(shell)
         .args(["-l", "-c", &format!("printf '{MARK}%s{MARK}' \"$PATH\"")])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
         .kill_on_drop(true)
-        .output()
-        .await
+        .spawn()
         .ok()?;
-    let text = String::from_utf8(out.stdout).ok()?;
-    let path = text.split(MARK).nth(1)?;
-    (!path.is_empty()).then(|| path.into())
+    let mut out = asked.stdout.take()?;
+    let mut said = Vec::new();
+    // Up to the second mark and not to the end, which does not come while
+    // something that the profile left running has the output too.
+    loop {
+        let read = out.read_buf(&mut said).await.ok()?;
+        let text = String::from_utf8_lossy(&said);
+        let mut parts = text.split(MARK).skip(1);
+        if let (Some(path), Some(_)) = (parts.next(), parts.next()) {
+            return (!path.is_empty()).then(|| path.into());
+        }
+        if read == 0 {
+            return None;
+        }
+    }
 }
 
 /// Where a program on this computer is (`mosh-client`): in the login
@@ -1910,7 +1929,8 @@ impl Session {
         self.session_channel().await.map(drop)
     }
 
-    /// When the server last sent something, on any channel.
+    /// When the server last sent something, on any channel, or answered
+    /// something.
     pub fn last_heard(&self) -> Option<tokio::time::Instant> {
         self.heard.last()
     }
@@ -2469,6 +2489,19 @@ mod tests {
             assert_eq!(path.get(&mute, long, long).await, None);
         }
         assert_eq!(std::fs::read_to_string(&asked).unwrap(), "x\n");
+
+        // What its profile leaves running has the output for as long as it
+        // goes on: here, until this directory goes.
+        let busy = shell(
+            "busy",
+            &format!(
+                "(while [ -e '{}' ]; do sleep 0.05; done) &\nPATH=/of/the/profile; eval \"$3\"",
+                asked.display()
+            ),
+        );
+        let path: &'static LoginPath = Box::leak(Box::new(LoginPath::new()));
+        let said = path.get(&busy, long, long).await;
+        assert_eq!(said, Some(std::ffi::OsStr::new("/of/the/profile")));
     }
 
     /// The limit is the server's time: what goes asking the user about the

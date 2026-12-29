@@ -10,7 +10,6 @@ import '../src/rust/api/session.dart';
 import '../src/rust/api/tunnels.dart';
 import '../tabs/connection_panels.dart';
 import '../tabs/prompt_card.dart';
-import '../ui/tokens.dart';
 
 /// The saved tunnels and how they stand: asked again when the core says a
 /// tunnel changed.
@@ -159,7 +158,6 @@ class _AskDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ow = context.ow;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -173,18 +171,17 @@ class _AskDialog extends StatelessWidget {
         return Dialog(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          child: prompt != null
-              ? PromptCard(
-                  key: ObjectKey(prompt),
-                  controller: c,
-                  prompt: prompt,
-                )
-              : DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(ow.shape.radiusLarge),
-                  ),
-                  child: ConnectingCard(controller: c),
-                ),
+          child: SingleChildScrollView(
+            // The card's shadow.
+            clipBehavior: Clip.none,
+            child: prompt != null
+                ? PromptCard(
+                    key: ObjectKey(prompt),
+                    controller: c,
+                    prompt: prompt,
+                  )
+                : ConnectingCard(controller: c),
+          ),
         );
       },
     );

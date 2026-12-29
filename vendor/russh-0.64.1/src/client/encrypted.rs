@@ -959,6 +959,7 @@ impl Session {
             }
             Some((&msg::REQUEST_SUCCESS, mut r)) => {
                 trace!("Global Request Success");
+                client.global_request_answered();
                 match self.open_global_requests.pop_front() {
                     Some(GlobalRequestResponse::Keepalive) => {
                         map_err!(ensure_end(&r))?;
@@ -1032,6 +1033,7 @@ impl Session {
             }
             Some((&msg::REQUEST_FAILURE, r)) => {
                 trace!("global request failure");
+                client.global_request_answered();
                 map_err!(ensure_end(&r))?;
                 match self.open_global_requests.pop_front() {
                     Some(GlobalRequestResponse::Keepalive) => {

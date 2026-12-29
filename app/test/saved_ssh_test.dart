@@ -304,6 +304,30 @@ void main() {
     }
   });
 
+  testWidgets('nor is it lost by connecting again, which may not get in', (
+    tester,
+  ) async {
+    // In tmux for want of Mosh: nothing of it is saved.
+    core.keeps = false;
+    tabs.openHost(core.hostList.first);
+    await core.comesUp(tester, 'ow-1');
+    core.lastEvents.add(
+      event(SessionEventKind.closed, closed: const ClosedView(signal: 'KILL')),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(core.saved, isNull);
+    container.read(tabsProvider).sessions.single.start();
+    await tester.pump();
+    core.sessions.last.endsPersistent = false;
+    tabs.close(0);
+    expect(core.saved, {
+      'ow-1': {'end': 'web'},
+    });
+    await tabs.finishTerminalClosures();
+    await tester.pump();
+  });
+
   testWidgets('with the setting turned off, one that may go on there is '
       'neither ended nor forgotten', (tester) async {
     tabs.openHost(core.hostList.first);

@@ -222,9 +222,13 @@ abstract class ConnectionController extends ChangeNotifier {
       case SessionEventKind.log:
         break;
       case SessionEventKind.stage:
+        // One that joins another's login may find it further on.
+        if (e.stage?.stage == StageKind.connecting ||
+            e.stage?.hop != stage?.hop) {
+          banner = null;
+        }
         stage = e.stage;
         reconnectAt = null;
-        if (stage?.stage == StageKind.connecting) banner = null;
       case SessionEventKind.banner:
         banner = e.banner;
       case SessionEventKind.prompt:

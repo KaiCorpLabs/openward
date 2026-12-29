@@ -327,7 +327,7 @@ void main() {
   });
 
   group('install (UI-140)', () {
-    Future<Core> writing(WidgetTester t) async {
+    Future<Core> connecting(WidgetTester t) async {
       final core = Core();
       await pump(
         t,
@@ -344,6 +344,11 @@ void main() {
       await t.pump();
       await t.testTextInput.receiveAction(TextInputAction.done);
       await t.pump();
+      return core;
+    }
+
+    Future<Core> writing(WidgetTester t) async {
+      final core = await connecting(t);
       core.connection.add(event(SessionEventKind.connected));
       await t.pump();
       await t.pump();
@@ -351,6 +356,25 @@ void main() {
       expect(keyed('installKey.cancel'), findsOneWidget);
       return core;
     }
+
+    // CX-130: on a phone on its side, with its keyboard up.
+    testWidgets('what the server says leaves room for its password', (t) async {
+      final core = await connecting(t);
+      core.connection
+        ..add(longBanner)
+        ..add(event(SessionEventKind.prompt, prompt: passwordPrompt));
+      await t.pump();
+      t.view.physicalSize = const Size(800, 360);
+      t.view.viewInsets = const FakeViewPadding(bottom: 200);
+      await t.pump(const Duration(seconds: 1));
+      expect(t.takeException(), isNull);
+      final go = find.text('Continue');
+      await t.ensureVisible(go);
+      await t.pump();
+      expect(go.hitTestable(), findsOneWidget);
+      expect(t.getRect(go).bottom, lessThan(160));
+      await t.pumpWidget(const SizedBox());
+    });
 
     for (final how in ['Cancel', 'Esc']) {
       testWidgets('$how leaves a server that does not answer', (t) async {

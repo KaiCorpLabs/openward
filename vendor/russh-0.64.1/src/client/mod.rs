@@ -3222,6 +3222,10 @@ pub trait Handler: Sized + Send {
         }
     }
 
+    /// Called when the server answers a global request, before it is told apart
+    /// by the order they were made in (OPENWARD_PATCH.md).
+    fn global_request_answered(&mut self) {}
+
     /// Called when the server sent a disconnect message
     ///
     /// If reason is an Error, this function should re-return the error so the join can also evaluate it

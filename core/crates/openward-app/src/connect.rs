@@ -714,8 +714,9 @@ fn banner_hook(hop: &Hop, ctx: &Ctx) -> BannerHook {
 /// asking, and the question says so (spec/vault-sqlite-v2.md, «Host keys in
 /// doubt»).
 ///
-/// It runs in the connection's own task, which does not end with the one that
-/// connects: when that is gone (`here` closes), so is the question.
+/// It runs in the connection's own task, which ends with the one that connects
+/// (OPENWARD_PATCH.md). `here` closes then too, and takes the question back by
+/// itself.
 fn host_key_hook(
     hop: &Hop,
     ctx: &Ctx,

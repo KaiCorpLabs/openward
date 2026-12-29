@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:openward/l10n/app_localizations.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
+import 'package:openward/tabs/prompt_card.dart';
 import 'package:openward/tunnels/tunnel_editor.dart';
 import 'package:openward/tunnels/tunnels.dart';
 import 'package:openward/tunnels/tunnels_page.dart';
@@ -12,6 +15,16 @@ import 'package:openward/ui/widgets.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
+
+/// Opens a tunnel over a connection that goes as the test says.
+class _Opens extends PhoneCore {
+  // Ends with the test.
+  // ignore: close_sinks
+  final login = StreamController<SessionEvent>();
+
+  @override
+  Stream<SessionEvent> openTunnel({required String id}) => login.stream;
+}
 
 TunnelView tunnel(
   TunnelKind kind, {
@@ -87,8 +100,46 @@ class _Core extends PhoneCore {
 
 void main() {
   setUpAll(initPhone);
+  setUpAll(() => initializeDateFormatting('es'));
 
   final es = lookupAppLocalizations(const Locale('es'));
+
+  // CX-130: on a phone on its side, with its keyboard up.
+  testWidgets('what the server says leaves room for the password it asks for', (
+    tester,
+  ) async {
+    final core = _Opens();
+    await startPhone(
+      tester,
+      phoneContainer(core),
+      size: landscape,
+      home: Consumer(
+        builder: (context, ref, _) => TextButton(
+          onPressed: () =>
+              unawaited(openTunnel(context, ref, tunnel(TunnelKind.local))),
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    core.login
+      ..add(longBanner)
+      ..add(event(SessionEventKind.prompt, prompt: passwordPrompt));
+    await tester.pump();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PromptCard), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final go = find.text(es.continueLabel);
+    await tester.ensureVisible(go);
+    await tester.pump();
+    expect(go.hitTestable(), findsOneWidget);
+    core.login.add(event(SessionEventKind.closed));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PromptCard), findsNothing);
+    await endPhone(tester);
+  });
 
   /// CX-104: coming back, a tunnel can be closed; waiting for its host, also
   /// opened, which is what asks.

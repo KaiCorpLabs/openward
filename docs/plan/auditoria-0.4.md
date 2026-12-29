@@ -598,6 +598,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 **Límites, Conexión:**
 - El agente queda disponible hasta que se cierra la conexión, también si se cierra la sesión que lo pidió: el servidor da a las siguientes (otro panel, tmux) el canal de la primera.
 - Las conexiones que salen por un túnel local o dinámico no tienen límite de tiempo: lo pone el programa que las usa.
+- Un servidor que se salta la petición de un túnel remoto y contesta a lo que viene detrás parece uno que no deja abrir el puerto: SSH no dice a qué responde cada respuesta.
 - Un inicio de sesión que espera a que hagas lo que dice el aviso del servidor sigue teniendo los 15 segundos del host.
 - El aviso no sale tras un corte, ni queda en el registro de la sesión.
 - Un trabajo del SFTP en pausa o fallido que se quita con la pestaña cerrada deja en el servidor su archivo a medias (`.part`): ya no hay conexión con la que borrarlo.

@@ -47,7 +47,8 @@ class TerminalController extends ConnectionController {
   String? savedTmux;
 
   /// The tmux session of an earlier shell, still on the server while the one
-  /// on view is in none (Mosh got in after a cut): it ends with the tab.
+  /// on view is in none (Mosh got in after a cut) or there is none yet (a
+  /// signal ended it): it ends with the tab.
   String? leftTmux;
   VoidCallback? onRemoteShellChanged;
 
@@ -256,6 +257,11 @@ class TerminalController extends ConnectionController {
     _shellGeneration++;
     _dropMosh();
     line.shellChanged();
+    // What a signal ended may be only what showed the tmux session.
+    final before = persistent;
+    if (closed?.signal != null && before != null && before.inTmux) {
+      leftTmux = before.session;
+    }
     super.start();
   }
 

@@ -48,6 +48,10 @@ OpenWard changes these upstream source files:
   and nothing else, each attempt left a task and a socket open.
 - `src/client/encrypted.rs` (`USERAUTH_BANNER`): a banner that is not UTF-8 is read as
   far as it can be (CX-130). Upstream ends the connection.
+- `src/client/mod.rs`, `src/client/encrypted.rs` (`global_request_answered`): the
+  handler hears of each answer to a global request (CX-117). They say nothing of what
+  they are to, and russh gives them out in order: a server that skips one, a
+  `tcpip-forward` say, leaves the last ping without its own, and looked gone.
 - `src/keys/agent/client.rs` (`request_identities`): an identity of the agent that
   cannot be read is left out (CX-105). Upstream gives an error for the whole list,
   so one key of a kind `ssh-key` does not know hid all the others. A comment that is
