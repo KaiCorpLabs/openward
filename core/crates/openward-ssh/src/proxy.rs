@@ -64,10 +64,9 @@ impl std::error::Error for ProxyAuthRequired {}
 
 /// A stream to `host:port` through `proxy`.
 pub async fn connect(proxy: &Proxy, host: &str, port: u16) -> anyhow::Result<TcpStream> {
-    let mut stream = TcpStream::connect((proxy.host.as_str(), proxy.port))
+    let mut stream = crate::net::connect(&proxy.host, proxy.port)
         .await
         .with_context(|| format!("proxy {}", proxy.address()))?;
-    stream.set_nodelay(true)?;
     match proxy.kind {
         ProxyKind::Http => http_connect(&mut stream, proxy, host, port).await?,
         ProxyKind::Socks5 => socks5_connect(&mut stream, proxy, host, port).await?,

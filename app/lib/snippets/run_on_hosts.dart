@@ -103,14 +103,15 @@ class _HostsDialogState extends ConsumerState<_HostsDialog> {
     super.dispose();
   }
 
-  /// The hosts a snippet can go to: those reached over a network.
+  /// The hosts a snippet can go to: those reached over a network, where the
+  /// shell is ready as soon as they are connected.
   List<HostView> get _hosts {
     final library = ref.watch(libraryProvider);
     String group(HostView h) =>
         h.groupId == null ? '' : library.group(h.groupId!)?.name ?? '';
     return [
       for (final h in library.hosts)
-        if (h.protocol != ProtocolKind.serial) h,
+        if (h.protocol != ProtocolKind.serial && !startsAtLogin(h)) h,
     ]..sort((a, b) {
       final g = group(a).toLowerCase().compareTo(group(b).toLowerCase());
       return g != 0
@@ -175,11 +176,6 @@ class _HostsDialogState extends ConsumerState<_HostsDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l.runOnHostsNote,
-              style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-            ),
-            const SizedBox(height: OwSpace.s5),
             for (final MapEntry(:key, :value) in _values.entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: OwSpace.s4),
@@ -226,6 +222,24 @@ class _HostsDialogState extends ConsumerState<_HostsDialog> {
             Expanded(
               child: ListView(
                 children: [
+                  // With the hosts, or in a small window with large text
+                  // there would be no room for them.
+                  Text(
+                    l.runOnHostsNote,
+                    style: TextStyle(
+                      fontSize: OwText.small,
+                      color: c.textMuted,
+                    ),
+                  ),
+                  if (library.hosts.any(startsAtLogin))
+                    Text(
+                      l.runOnHostsTelnet,
+                      key: const ValueKey('runOnHosts.telnet'),
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: c.textMuted,
+                      ),
+                    ),
                   for (final h in shown)
                     CheckboxListTile(
                       key: ValueKey('runOnHosts.host.${h.label}'),
@@ -252,13 +266,13 @@ class _HostsDialogState extends ConsumerState<_HostsDialog> {
               ),
             ),
             if (chosen.isNotEmpty && !tooMany) ...[
-              Text(l.snippetReviewHelp),
               const SizedBox(height: OwSpace.s2),
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Text(l.snippetReviewHelp),
                       for (final command in _shownCommands)
                         snippetCommandPreview(
                           context,

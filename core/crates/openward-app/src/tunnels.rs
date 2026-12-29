@@ -11,9 +11,7 @@
 //! on connect closes, and comes back with the next connection to its host.
 //!
 //! The UI asks for [`Tunnels::states`] when [`Tunnels::set_waker`] says
-//! something changed: a state, or a local tunnel's connections. A remote
-//! tunnel's connections are counted on the server's side of the session,
-//! with no word when they change; a page that shows them asks now and then.
+//! something changed: a state, or a tunnel's connections.
 
 use std::collections::HashMap;
 use std::future::{Future, pending};
@@ -24,11 +22,12 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use openward_ssh::forward::RemoteForward;
 use openward_vault::Vault;
 use openward_vault::proto::{ForwardKind, ItemId, PortForward};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, OwnedMutexGuard};
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
 use crate::connect::{self, Ctx, For, lock};
@@ -52,6 +51,10 @@ impl Changes {
 
 /// How often an open tunnel checks that its connection is still there.
 const WATCH: Duration = Duration::from_secs(1);
+
+/// How long an opening waits for the port that the one before had: a server
+/// may say nothing.
+const LET_GO: Duration = Duration::from_secs(2);
 
 /// How often a server is asked again for a port that it keeps for the
 /// connection that was lost, and how many times: a quarter of an hour.
@@ -125,36 +128,39 @@ struct Running {
     ticket: u64,
     port: u16,
     active: Arc<AtomicU32>,
-    /// One per listener; each holds its connections, which go with it.
+    /// One per listener (a remote tunnel has one, for the server's); each
+    /// holds its connections, which go with it.
     tasks: Vec<JoinHandle<()>>,
     /// A remote tunnel's address and port on the server, to cancel it.
     remote: Option<(String, u32)>,
-}
-
-impl Running {
-    /// Lets go of it, and waits until its port is free to listen on again.
-    async fn let_go(mut self) {
-        let tasks = std::mem::take(&mut self.tasks);
-        drop(self);
-        for t in &tasks {
-            t.abort();
-        }
-        for t in tasks {
-            let _ = t.await;
-        }
-    }
+    /// Its place in [`State::ports`].
+    held: Option<OwnedMutexGuard<()>>,
 }
 
 impl Drop for Running {
+    /// Stops it. The next opening of the tunnel waits until its port is free
+    /// to listen on again, here or on the server.
     fn drop(&mut self) {
-        for t in &self.tasks {
+        let tasks = std::mem::take(&mut self.tasks);
+        for t in &tasks {
             t.abort();
         }
-        if let Some((address, port)) = self.remote.take() {
-            let live = Arc::clone(&self.live);
-            self.runtime
-                .spawn(async move { live.target().cancel_remote_forward(&address, port).await });
+        let live = &self.live;
+        let remote = self.remote.take().map(|at| (at, Arc::clone(live)));
+        if tasks.is_empty() && remote.is_none() {
+            return;
         }
+        let held = self.held.take();
+        self.runtime.spawn(async move {
+            // What took a remote one's connections is gone first.
+            for t in tasks {
+                let _ = t.await;
+            }
+            if let Some(((address, port), live)) = remote {
+                live.target().cancel_remote_forward(&address, port).await;
+            }
+            drop(held);
+        });
     }
 }
 
@@ -173,8 +179,6 @@ pub(crate) struct Opening {
     ticket: u64,
     /// It was coming back by itself.
     again: bool,
-    /// What was left of it on a connection that is gone.
-    stale: Option<Running>,
     wake: Arc<Notify>,
 }
 
@@ -197,6 +201,8 @@ struct State {
     next: u64,
     /// Whose turn it is to log in to each host.
     turns: HashMap<ItemId, Arc<tokio::sync::Mutex<()>>>,
+    /// Held by what each tunnel has open, until its port is free again.
+    ports: HashMap<ItemId, Arc<tokio::sync::Mutex<()>>>,
 }
 
 impl State {
@@ -286,8 +292,8 @@ impl Tunnels {
         }
     }
 
-    /// Called (from any thread) when a tunnel's state or a local tunnel's
-    /// connections change.
+    /// Called (from any thread) when a tunnel's state or its connections
+    /// change.
     pub fn set_waker(&self, wake: Waker) {
         *lock(&self.changes.0) = Some(wake);
     }
@@ -321,6 +327,7 @@ impl Tunnels {
         {
             return None;
         }
+        // What was left of it on a connection that is gone.
         let stale = s.running.remove(&id);
         s.unwant(id);
         let ticket = s.ticket(id);
@@ -340,7 +347,6 @@ impl Tunnels {
         Some(Opening {
             ticket,
             again: stale.is_some() || matches!(before, Some(TunnelState::Reconnecting { .. })),
-            stale,
             wake,
         })
     }
@@ -380,6 +386,7 @@ impl Tunnels {
         s.unwant(id);
         s.other.remove(&id);
         s.tickets.remove(&id);
+        s.ports.remove(&id);
         drop(s);
         drop(running);
         self.changes.tell();
@@ -408,12 +415,15 @@ impl Tunnels {
         spec: &PortForward,
         live: &Arc<Live>,
     ) -> Result<(), Option<TunnelError>> {
+        // Closed and opened again at once, the port may not be free yet.
+        let port = Arc::clone(lock(&self.state).ports.entry(id).or_default());
+        let held = tokio::time::timeout(LET_GO, port.lock_owned()).await.ok();
         // Closed while it connected: it does not take the port, not even
         // for the moment that letting it go would last.
         if !lock(&self.state).current(id, ticket) {
             return Err(None);
         }
-        let running = self.listen(id, ticket, spec, live).await;
+        let running = self.listen(id, ticket, spec, live, held).await;
         let mut s = lock(&self.state);
         if !s.current(id, ticket) {
             // Not to be left open.
@@ -435,12 +445,9 @@ impl Tunnels {
             if !spec.autostarts() {
                 continue;
             }
-            let Some(Opening { ticket, stale, .. }) = self.begin(id, None) else {
+            let Some(Opening { ticket, .. }) = self.begin(id, None) else {
                 continue;
             };
-            if let Some(stale) = stale {
-                stale.let_go().await;
-            }
             match self.open_on(id, ticket, &spec, live).await {
                 Ok(()) => self.watch(id, ticket),
                 Err(Some(error)) => self.fail(id, ticket, error, true),
@@ -494,19 +501,16 @@ impl Tunnels {
 
     /// The tunnel is coming back; what it had open goes. False if it was
     /// closed, or opened again, meanwhile.
-    async fn reconnecting(&self, id: ItemId, ticket: u64, waiting: bool) -> bool {
-        let running = {
-            let mut s = lock(&self.state);
-            if !s.current(id, ticket) {
-                return false;
-            }
-            s.other.insert(id, TunnelState::Reconnecting { waiting });
-            s.running.remove(&id)
-        };
-        self.changes.tell();
-        if let Some(running) = running {
-            running.let_go().await;
+    fn reconnecting(&self, id: ItemId, ticket: u64, waiting: bool) -> bool {
+        let mut s = lock(&self.state);
+        if !s.current(id, ticket) {
+            return false;
         }
+        s.other.insert(id, TunnelState::Reconnecting { waiting });
+        let running = s.running.remove(&id);
+        drop(s);
+        drop(running);
+        self.changes.tell();
         true
     }
 
@@ -528,16 +532,22 @@ impl Tunnels {
         ticket: u64,
         spec: &PortForward,
         live: &Arc<Live>,
+        held: Option<OwnedMutexGuard<()>>,
     ) -> Result<Running, TunnelError> {
         let active = Arc::new(AtomicU32::new(0));
+        let counted = Counted {
+            active: Arc::clone(&active),
+            changes: self.changes.clone(),
+        };
         let mut running = Running {
             live: Arc::clone(live),
             runtime: self.runtime.clone(),
             ticket,
             port: spec.listen_port,
-            active: Arc::clone(&active),
+            active,
             tasks: Vec::new(),
             remote: None,
+            held,
         };
         match spec.kind {
             ForwardKind::Remote => {
@@ -546,14 +556,9 @@ impl Tunnels {
                 let dest_port = spec.dest_port.unwrap_or(0);
                 let asked = live
                     .target()
-                    .remote_forward_on(
-                        &address,
-                        u32::from(spec.listen_port),
-                        (&dest, dest_port),
-                        active,
-                    )
+                    .remote_forward_on(&address, u32::from(spec.listen_port))
                     .await;
-                if asked.is_err() {
+                let Ok(forward) = asked else {
                     // Cut as it was asked, the port has nothing to do with it.
                     return Err(if live.is_gone().await {
                         TunnelError::Lost
@@ -563,8 +568,12 @@ impl Tunnels {
                             remote: true,
                         }
                     });
-                }
-                running.remote = Some((address, u32::from(spec.listen_port)));
+                };
+                running.remote = Some((address, forward.port));
+                running.tasks.push(
+                    self.runtime
+                        .spawn(serve_remote(forward, counted, dest, dest_port)),
+                );
             }
             ForwardKind::Local | ForwardKind::Dynamic => {
                 let mut listeners = Vec::new();
@@ -595,10 +604,6 @@ impl Tunnels {
                         }
                     }
                 }
-                let counted = Counted {
-                    active,
-                    changes: self.changes.clone(),
-                };
                 for listener in listeners {
                     let (live, counted, stop) =
                         (Arc::clone(live), counted.clone(), self.on_stop(id, ticket));
@@ -690,12 +695,8 @@ pub(crate) async fn open(
     let Opening {
         ticket,
         again,
-        stale,
         wake,
     } = opening;
-    if let Some(stale) = stale {
-        stale.let_go().await;
-    }
     let mut keeper = Keeper {
         id,
         ticket,
@@ -721,7 +722,7 @@ pub(crate) async fn open(
             let down = keeper.network(&error).filter(|_| again);
             if down.is_none() {
                 ctx.tunnels.fail(id, ticket, error, false);
-            } else if !ctx.tunnels.reconnecting(id, ticket, false).await {
+            } else if !ctx.tunnels.reconnecting(id, ticket, false) {
                 return;
             }
             outcome.tell(ended);
@@ -806,7 +807,7 @@ async fn attempt(
                     return Err(Some(error));
                 };
                 // Its host is there: it is only a matter of time.
-                if held == 0 && !ctx.tunnels.reconnecting(id, ticket, false).await {
+                if held == 0 && !ctx.tunnels.reconnecting(id, ticket, false) {
                     return Err(None);
                 }
                 outcome.tell(not_open(&error));
@@ -886,7 +887,7 @@ impl Keeper {
                     Failure::lost(self.label.clone())
                 }
             };
-            if !ctx.tunnels.reconnecting(id, ticket, waiting).await {
+            if !ctx.tunnels.reconnecting(id, ticket, waiting) {
                 return;
             }
             // Listening before looking: a connection made in between is not
@@ -963,7 +964,7 @@ impl Keeper {
     }
 }
 
-/// A local tunnel's connection count, and who to tell when it changes.
+/// A tunnel's connection count, and who to tell when it changes.
 #[derive(Clone)]
 struct Counted {
     active: Arc<AtomicU32>,
@@ -988,27 +989,56 @@ impl Drop for Count {
     }
 }
 
+/// The connections going through a tunnel, counted while they last. They go
+/// with this, when the tunnel closes, and the connection to the host with
+/// them.
+struct Connections {
+    set: JoinSet<()>,
+    counted: Counted,
+}
+
+impl Connections {
+    fn new(counted: Counted) -> Self {
+        Self {
+            set: JoinSet::new(),
+            counted,
+        }
+    }
+
+    fn add(&mut self, connection: impl Future<Output = ()> + Send + 'static) {
+        while self.set.try_join_next().is_some() {}
+        let count = Count::new(&self.counted);
+        self.set.spawn(async move {
+            let _count = count;
+            connection.await;
+        });
+    }
+}
+
 /// Serves `listener` with `handle` until it stops working, which it
-/// returns. The connections are its own: they go with it when the tunnel
-/// closes, and the connection to the host with them.
+/// returns.
 async fn serve<F, C>(listener: TcpListener, counted: Counted, handle: F) -> std::io::Error
 where
     F: Fn(TcpStream, SocketAddr) -> C,
     C: Future<Output = ()> + Send + 'static,
 {
-    let mut connections = JoinSet::new();
+    let mut connections = Connections::new(counted);
     loop {
-        let (socket, peer) = match openward_ssh::forward::accept(|| listener.accept()).await {
-            Ok(accepted) => accepted,
+        match openward_ssh::forward::accept(|| listener.accept()).await {
+            Ok((socket, peer)) => connections.add(handle(socket, peer)),
             Err(e) => return e,
-        };
-        while connections.try_join_next().is_some() {}
-        let count = Count::new(&counted);
-        let connection = handle(socket, peer);
-        connections.spawn(async move {
-            let _count = count;
-            connection.await;
-        });
+        }
+    }
+}
+
+/// Carries what comes to a remote tunnel, on the server, to `host:port`, seen
+/// from here, until the session ends.
+async fn serve_remote(mut forward: RemoteForward, counted: Counted, host: String, port: u16) {
+    let mut connections = Connections::new(counted);
+    let host: Arc<str> = host.into();
+    while let Some(incoming) = forward.next().await {
+        let host = Arc::clone(&host);
+        connections.add(async move { incoming.relay(&host, port).await });
     }
 }
 
@@ -1166,7 +1196,7 @@ mod tests {
         }
         let (ticket, task) = begin();
         tunnels.set_task(id, ticket, task.abort_handle());
-        assert!(tunnels.reconnecting(id, ticket, true).await);
+        assert!(tunnels.reconnecting(id, ticket, true));
         assert!(tunnels.begin(id, None).is_none(), "it comes back by itself");
         let (_, next) = begin();
         assert!(task.await.unwrap_err().is_cancelled());

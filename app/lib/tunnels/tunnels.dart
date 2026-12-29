@@ -13,8 +13,7 @@ import '../tabs/prompt_card.dart';
 import '../ui/tokens.dart';
 
 /// The saved tunnels and how they stand: asked again when the core says a
-/// tunnel changed, and every second while a page shows the connections of
-/// remote tunnels (the core has no word for those).
+/// tunnel changed.
 class TunnelBoard extends ChangeNotifier {
   TunnelBoard(this.app) {
     _changes = app.watchTunnels().listen((_) => _soon());
@@ -24,11 +23,9 @@ class TunnelBoard extends ChangeNotifier {
   final OpenWard app;
   List<TunnelView> tunnels = const [];
   StreamSubscription<bool>? _changes;
-  Timer? _timer;
 
   /// A burst of changes (connections coming and going) asks once.
   Timer? _pending;
-  int _watchers = 0;
   bool _disposed = false;
 
   void _soon() {
@@ -46,7 +43,6 @@ class TunnelBoard extends ChangeNotifier {
       tunnels = next;
       notifyListeners();
     }
-    _schedule();
   }
 
   static bool _same(List<TunnelView> a, List<TunnelView> b) {
@@ -55,29 +51,6 @@ class TunnelBoard extends ChangeNotifier {
       if (a[i] != b[i]) return false;
     }
     return true;
-  }
-
-  /// Asks every second while `true`, for the connections of remote
-  /// tunnels, which come and go without a word (the tunnels page).
-  void watch(bool on) {
-    _watchers += on ? 1 : -1;
-    _schedule();
-  }
-
-  void _schedule() {
-    final busy =
-        _watchers > 0 &&
-        tunnels.any(
-          (t) =>
-              t.state == TunnelStateKind.open &&
-              t.spec.kind == TunnelKind.remote,
-        );
-    if (busy && _timer == null) {
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) => refresh());
-    } else if (!busy) {
-      _timer?.cancel();
-      _timer = null;
-    }
   }
 
   int get open => tunnels.where((t) => t.state == TunnelStateKind.open).length;
@@ -99,7 +72,6 @@ class TunnelBoard extends ChangeNotifier {
     _disposed = true;
     unawaited(_changes?.cancel());
     _pending?.cancel();
-    _timer?.cancel();
     super.dispose();
   }
 }

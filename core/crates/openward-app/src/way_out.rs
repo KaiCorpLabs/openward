@@ -30,8 +30,8 @@ impl WayOut {
         let v4 = Ipv4Addr::new(192, 0, 2, 1);
         let v6 = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
         Self {
-            v4: source(Ipv4Addr::UNSPECIFIED.into(), v4.into()),
-            v6: source(Ipv6Addr::UNSPECIFIED.into(), v6.into()),
+            v4: source(SocketAddr::new(v4.into(), 9)),
+            v6: source(SocketAddr::new(v6.into(), 9)),
         }
     }
 
@@ -42,11 +42,21 @@ impl WayOut {
 
 /// Where a packet for `to` would leave from. Connecting a UDP socket only
 /// makes the system choose a route.
-fn source(any: IpAddr, to: IpAddr) -> Option<IpAddr> {
+fn source(to: SocketAddr) -> Option<IpAddr> {
+    let any: IpAddr = if to.is_ipv4() {
+        Ipv4Addr::UNSPECIFIED.into()
+    } else {
+        Ipv6Addr::UNSPECIFIED.into()
+    };
     let socket = UdpSocket::bind(SocketAddr::new(any, 0)).ok()?;
-    socket.connect(SocketAddr::new(to, 9)).ok()?;
+    socket.connect(to).ok()?;
     let from = socket.local_addr().ok()?.ip();
     (!from.is_unspecified()).then_some(from)
+}
+
+/// Whether there is a way from this computer to `to`.
+pub(crate) fn leads_to(to: SocketAddr) -> bool {
+    source(to).is_some()
 }
 
 /// Waits until there is a way out that is not the `last` one seen, which it
@@ -77,7 +87,7 @@ mod tests {
     #[test]
     fn the_address_it_goes_out_from() {
         let here = IpAddr::from(Ipv4Addr::LOCALHOST);
-        assert_eq!(source(Ipv4Addr::UNSPECIFIED.into(), here), Some(here));
+        assert_eq!(source(SocketAddr::new(here, 9)), Some(here));
     }
 
     /// `None` when it had heard nothing after `within`.

@@ -143,14 +143,7 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
   final _filter = TextEditingController();
 
   @override
-  void initState() {
-    super.initState();
-    _board.watch(true);
-  }
-
-  @override
   void dispose() {
-    _board.watch(false);
     _filter.dispose();
     super.dispose();
   }

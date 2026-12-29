@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/l10n/app_localizations.dart';
@@ -48,7 +50,14 @@ TunnelErrorView error(
 
 /// The core with these tunnels, that says which were closed or opened.
 class _Core extends PhoneCore {
+  _Core({this.changes = const Stream.empty()});
+
+  /// When a tunnel changed.
+  final Stream<bool> changes;
   final asked = <String>[];
+
+  @override
+  Stream<bool> watchTunnels() => changes;
 
   @override
   void closeTunnel({required String id}) => asked.add('close $id');
@@ -115,6 +124,36 @@ void main() {
     expect(find.text(es.tunnelOpening), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tunnel.close.Postgres')));
     expect(core.asked, ['close 1']);
+    await endPhone(tester);
+  });
+
+  /// CX-113: nobody asks now and then, whoever's side it listens on.
+  testWidgets('a remote tunnel shows its connections when the core says so', (
+    tester,
+  ) async {
+    TunnelView open(int connections) => tunnel(
+      TunnelKind.remote,
+      state: TunnelStateKind.open,
+      connections: connections,
+    );
+    final changes = StreamController<bool>();
+    addTearDown(changes.close);
+    final core = _Core(changes: changes.stream)..tunnelList = [open(0)];
+    final ref = phoneContainer(core);
+    await startPhone(
+      tester,
+      ref,
+      size: tablet,
+      home: const Scaffold(body: TunnelsPage()),
+    );
+    expect(find.text(es.tunnelOpen), findsOneWidget);
+    core.tunnelList = [open(2)];
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text(es.tunnelOpen), findsOneWidget);
+    changes.add(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text(es.tunnelOpenWith(2)), findsOneWidget);
     await endPhone(tester);
   });
 

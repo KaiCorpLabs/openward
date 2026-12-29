@@ -7,6 +7,7 @@
 //! When it cannot (no `mosh-client` here, no `mosh-server` there, no UDP
 //! getting through), the session goes on over SSH, in tmux.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 /// How long the server has to start and say where to connect.
@@ -46,8 +47,8 @@ const NETWORK_TIMEOUT_SECS: u32 = 7 * 24 * 3600;
 /// The command that starts the server: `program` (`mosh-server` unless
 /// the host says where it is), in UTF-8, which it needs, whichever of the
 /// two usual locales the server has. `bind_ssh`: listen only on the
-/// address the SSH connection came to (no jumps: that is where the client
-/// will send its packets).
+/// address the SSH connection came to (it goes straight there: that is
+/// where the client will send its packets).
 pub(crate) fn server_command(program: &str, bind_ssh: bool) -> String {
     let program = shell_word(program);
     let bind = if bind_ssh { " -s" } else { "" };
@@ -57,6 +58,32 @@ pub(crate) fn server_command(program: &str, bind_ssh: bool) -> String {
         )
     };
     format!("{} 2>&1 || {} 2>&1", start("C.UTF-8"), start("en_US.UTF-8"))
+}
+
+/// Where the packets go when SSH did not go straight to `host`, which has to
+/// be looked up here.
+pub(crate) async fn look_up(host: &str, port: u16) -> Option<SocketAddr> {
+    let found: Vec<_> = tokio::net::lookup_host((host, port)).await.ok()?.collect();
+    choose(&found, crate::way_out::leads_to)
+}
+
+/// The one of `found` that there is a way to, IPv4 first, as Mosh's own
+/// script does unless told otherwise (`--family=prefer-inet`): a server that
+/// is not told where to listen may do so over IPv4 only.
+fn choose(found: &[SocketAddr], leads_to: impl Fn(SocketAddr) -> bool) -> Option<SocketAddr> {
+    let (v4, v6): (Vec<_>, Vec<_>) = found.iter().copied().partition(SocketAddr::is_ipv4);
+    let mut all = v4.into_iter().chain(v6);
+    let first = all.clone().next();
+    all.find(|a| leads_to(*a)).or(first)
+}
+
+/// `to` as `mosh-client` takes it: a number, with the interface it is on
+/// where that is part of it (`fe80::1%4`).
+pub(crate) fn client_address(to: SocketAddr) -> String {
+    match to {
+        SocketAddr::V6(v6) if v6.scope_id() != 0 => format!("{}%{}", v6.ip(), v6.scope_id()),
+        _ => to.ip().to_string(),
+    }
 }
 
 /// A word the shell takes as it is: quoted unless it is plain.
@@ -142,6 +169,30 @@ mod tests {
             ClientStart::Exited(Some(0))
         );
         assert!(term.screen_text().contains("connected"));
+    }
+
+    #[test]
+    fn where_the_packets_go() {
+        let at = |a: &str| SocketAddr::new(a.parse().unwrap(), 60001);
+        let (v6, v4, v4_b) = (at("2001:db8::1"), at("192.0.2.1"), at("192.0.2.2"));
+        let all = [v6, v4, v4_b];
+        assert_eq!(choose(&all, |_| true), Some(v4));
+        assert_eq!(choose(&all, |a| a != v4), Some(v4_b));
+        assert_eq!(choose(&all, |a| a.is_ipv6()), Some(v6));
+        // No way to any: mosh-client will say so.
+        assert_eq!(choose(&all, |_| false), Some(v4));
+        assert_eq!(choose(&[], |_| true), None);
+    }
+
+    #[test]
+    fn an_address_as_the_client_takes_it() {
+        use std::net::SocketAddrV6;
+        let at = |a: &str| SocketAddr::new(a.parse().unwrap(), 22);
+        assert_eq!(client_address(at("192.0.2.1")), "192.0.2.1");
+        assert_eq!(client_address(at("2001:db8::1")), "2001:db8::1");
+        // One of this network only: without its interface it is nowhere.
+        let near = SocketAddrV6::new("fe80::1".parse().unwrap(), 22, 0, 4);
+        assert_eq!(client_address(near.into()), "fe80::1%4");
     }
 
     fn notifications() -> (

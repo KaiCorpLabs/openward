@@ -6,11 +6,12 @@
 //! session), so jumps and proxies compose without special cases.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::future::Future;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -28,7 +29,9 @@ use russh::{Channel, ChannelId, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, M
 use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, Command};
 use tokio::runtime::Handle;
+use tokio::sync::mpsc;
 
+use crate::forward::{Forwards, Incoming, RemoteForward};
 pub use crate::keyfile::{KeyError, load_secret_key as load_key};
 use crate::known_hosts::{KnownHosts, Verdict};
 #[cfg(feature = "test-auth")]
@@ -156,9 +159,7 @@ struct Shared {
     /// the full value, not only its display fingerprint, to re-evaluate it
     /// against the trust sources in force when they ask for the session.
     server_key: Option<PublicKeyOrCertificate>,
-    /// Remote forward port on the server → local address it leads to, and
-    /// how many connections are going through it.
-    remote_forwards: HashMap<u32, (String, u16, Arc<AtomicU32>)>,
+    remote_forwards: Forwards<Incoming>,
     started: Instant,
     /// The user is being asked about the host key: not the server's time.
     asking: bool,
@@ -393,33 +394,20 @@ impl client::Handler for Handler {
     async fn server_channel_open_forwarded_tcpip(
         &mut self,
         channel: Channel<client::Msg>,
-        _connected_address: &str,
+        connected_address: &str,
         connected_port: u32,
         _originator_address: &str,
         _originator_port: u32,
         reply: client::ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
-        let local = self
-            .shared
-            .lock()
-            .unwrap()
-            .remote_forwards
-            .get(&connected_port)
-            .cloned();
-        let Some((host, port, active)) = local else {
-            // Not ours: dropping the reply rejects the channel.
-            return Ok(());
-        };
-        reply.accept().await;
-        tokio::spawn(async move {
-            if let Ok(mut socket) = tokio::net::TcpStream::connect((host.as_str(), port)).await {
-                active.fetch_add(1, Ordering::Relaxed);
-                let mut stream = channel.into_stream();
-                let _ = tokio::io::copy_bidirectional(&mut stream, &mut socket).await;
-                active.fetch_sub(1, Ordering::Relaxed);
-            }
-        });
+        // Nobody's, or whoever asked for it is gone: dropping the reply
+        // rejects the channel.
+        self.shared.lock().unwrap().remote_forwards.hand(
+            connected_address,
+            connected_port,
+            Incoming { channel, reply },
+        );
         Ok(())
     }
 
@@ -576,6 +564,8 @@ pub struct Session {
     pub handle: client::Handle<Handler>,
     shared: Arc<Mutex<Shared>>,
     heard: Arc<Heard>,
+    /// The server's address, when the connection goes straight to it.
+    peer: Option<SocketAddr>,
     /// The server has let a session in.
     let_in: AtomicBool,
     /// How long the server has for each step of authentication.
@@ -683,7 +673,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
     let shared = Arc::new(Mutex::new(Shared {
         info: Info::default(),
         server_key: None,
-        remote_forwards: HashMap::new(),
+        remote_forwards: Forwards::default(),
         started,
         asking: false,
         asked: Duration::ZERO,
@@ -700,11 +690,16 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
     };
 
     let mut proxy = None;
+    let mut peer = None;
     let said = Arc::new(Mutex::new(VecDeque::new()));
     let mut reading = None;
     let opening = async {
         match hop {
-            Hop::Tcp => client::connect(config, (target.host.as_str(), target.port), handler).await,
+            Hop::Tcp => {
+                let stream = crate::net::connect(&target.host, target.port).await?;
+                peer = stream.peer_addr().ok();
+                client::connect_stream(config, stream, handler).await
+            }
             Hop::ProxyCommand(command) => {
                 let mut child = shell_command(&command)
                     .await
@@ -768,6 +763,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         handle,
         shared,
         heard,
+        peer,
         let_in: AtomicBool::new(false),
         limit: opts.connect_timeout,
         attempts: 0,
@@ -832,10 +828,9 @@ pub async fn open_stream(
     let opening = async {
         Ok(match hop {
             Hop::Tcp => {
-                let tcp = tokio::net::TcpStream::connect((target.host.as_str(), target.port))
+                let tcp = crate::net::connect(&target.host, target.port)
                     .await
                     .with_context(|| format!("connecting to {}:{}", target.host, target.port))?;
-                let _ = tcp.set_nodelay(true);
                 Stream {
                     io: Box::new(tcp),
                     _proxy: None,
@@ -1258,6 +1253,12 @@ impl Output {
 impl Session {
     pub fn info(&self) -> Info {
         self.shared.lock().unwrap().info.clone()
+    }
+
+    /// The address of the server that this connection got to; `None` when it
+    /// goes through a jump host, a proxy or a ProxyCommand.
+    pub fn peer(&self) -> Option<SocketAddr> {
+        self.peer
     }
 
     /// The host key or certificate accepted when this transport opened.
@@ -1744,39 +1745,69 @@ impl Session {
         }
     }
 
-    /// Asks the server to listen on `127.0.0.1:0` and relay connections to
-    /// `local`. Returns the port the server picked.
+    /// Asks the server to listen on `127.0.0.1:0` and carries what comes to
+    /// `local`, for as long as the session lasts. Returns the port the server
+    /// picked.
+    #[cfg(feature = "test-auth")]
     pub async fn remote_forward(&self, local: (&str, u16)) -> anyhow::Result<u32> {
-        self.remote_forward_on("127.0.0.1", 0, local, Arc::default())
-            .await
+        let mut forward = self.remote_forward_on("127.0.0.1", 0).await?;
+        let (port, host, local_port) = (forward.port, local.0.to_owned(), local.1);
+        tokio::spawn(async move {
+            while let Some(incoming) = forward.next().await {
+                let host = host.clone();
+                tokio::spawn(async move { incoming.relay(&host, local_port).await });
+            }
+        });
+        Ok(port)
     }
 
-    /// Asks the server to listen on `address:port` (0: it picks) and relay
-    /// connections to `local`, counting them in `active`. Returns the port.
-    /// Fails if the server will not: the port is taken, or it does not
-    /// allow forwarding.
+    /// Asks the server to listen on `address:port` (0: it picks); what comes
+    /// there is the returned forward's to take. Fails if the server will not:
+    /// the port is taken, or it does not allow forwarding.
     pub async fn remote_forward_on(
         &self,
         address: &str,
         port: u32,
-        local: (&str, u16),
-        active: Arc<AtomicU32>,
-    ) -> anyhow::Result<u32> {
-        let got = self.handle.tcpip_forward(address, port).await?;
-        // With a fixed port the server answers 0: the port is the one asked.
-        let got = if port == 0 { got } else { port };
-        self.shared
-            .lock()
-            .unwrap()
-            .remote_forwards
-            .insert(got, (local.0.to_owned(), local.1, active));
-        Ok(got)
+    ) -> anyhow::Result<RemoteForward> {
+        let (forward, incoming) = mpsc::unbounded_channel();
+        let asked = (address.to_owned(), port);
+        let new = port != 0
+            && self
+                .shared
+                .lock()
+                .unwrap()
+                .remote_forwards
+                .expect(asked.clone(), &forward);
+        match self.handle.tcpip_forward(address, port).await {
+            Ok(got) => {
+                // With a fixed port the server answers 0: the port is the one
+                // asked.
+                let port = if port == 0 { got } else { port };
+                self.shared
+                    .lock()
+                    .unwrap()
+                    .remote_forwards
+                    .set((asked.0, port), forward);
+                Ok(RemoteForward { port, incoming })
+            }
+            Err(e) => {
+                drop(incoming);
+                if new {
+                    self.shared.lock().unwrap().remote_forwards.forget(&asked);
+                }
+                Err(e.into())
+            }
+        }
     }
 
-    /// Stops a remote forward.
+    /// The server stops listening there for us, once its [`RemoteForward`] is
+    /// gone. The connections that came already are whoever took them's to end.
     pub async fn cancel_remote_forward(&self, address: &str, port: u32) {
-        self.shared.lock().unwrap().remote_forwards.remove(&port);
-        let _ = self.handle.cancel_tcpip_forward(address, port).await;
+        let cancelled = self.handle.cancel_tcpip_forward(address, port).await;
+        if cancelled.is_ok() {
+            let at = (address.to_owned(), port);
+            self.shared.lock().unwrap().remote_forwards.forget(&at);
+        }
     }
 
     pub async fn disconnect(&self) {
@@ -2005,7 +2036,7 @@ mod tests {
             shared: Arc::new(Mutex::new(Shared {
                 info: Info::default(),
                 server_key: None,
-                remote_forwards: HashMap::new(),
+                remote_forwards: Forwards::default(),
                 started: Instant::now(),
                 asking: false,
                 asked: Duration::ZERO,
@@ -2033,7 +2064,7 @@ mod tests {
         let shared = Mutex::new(Shared {
             info: Info::default(),
             server_key: None,
-            remote_forwards: HashMap::new(),
+            remote_forwards: Forwards::default(),
             started: Instant::now(),
             asking: false,
             asked: Duration::from_secs(2),

@@ -57,7 +57,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get advancedListTelnet =>
-      'proxy, terminal, snippet on connect, session log and time to connect';
+      'proxy, terminal, session log and time to connect';
 
   @override
   String advancedSetHere(int count) {
@@ -5487,6 +5487,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Each host in its pane of a new tab, where its result shows. Those connected already do not log in again.';
 
   @override
+  String get runOnHostsTelnet =>
+      'Telnet hosts are not listed: the command would land in their login and stay in their logs.';
+
+  @override
   String runOnHostsTitle(String snippet) {
     return '“$snippet” on several hosts';
   }
@@ -6228,7 +6232,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get startupSnippetNote =>
-      'Typed in each new shell as soon as it is ready: on connecting and reconnecting, not when coming back to a persistent session as it was. Only those that ask nothing.';
+      'Typed in each new shell as soon as it is ready: on connecting and reconnecting, not when coming back to a persistent session as it was, nor on Telnet hosts, where it would land in the login. Only those that ask nothing.';
+
+  @override
+  String get startupSnippetTelnet =>
+      'Not typed over Telnet: it would land in the device\'s login and stay in its logs. Run it from Snippets once you are in.';
 
   @override
   String get state => 'State';

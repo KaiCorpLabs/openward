@@ -71,8 +71,11 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   /// Whether the agent was forwarded when it was last looked at.
   late bool _forwarded;
 
+  /// Whether it had a snippet that is not typed when it was last looked at.
+  late bool _unused;
+
   /// Open too when a group has the agent forwarded: what lets a server use
-  /// the user's keys is not left folded.
+  /// the user's keys is not left folded. Nor is why a snippet is not typed.
   late bool _more;
 
   /// The row of [SettingsFields.show], to bring it into view.
@@ -82,10 +85,12 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   void initState() {
     super.initState();
     _forwarded = _rowForwardsAgent;
+    _unused = _snippetUnused;
     _more =
         _advanced.any(widget.form.setHere.contains) ||
         _advanced.contains(widget.show) ||
-        _forwarded;
+        _forwarded ||
+        _unused;
     widget.form.problem.addListener(_onProblem);
     widget.form.addListener(_onForm);
     if (widget.show != null) {
@@ -106,10 +111,12 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
 
   /// Moved to a group that has the agent forwarded, or reached by SSH from
   /// now on, it says so at once; and only then, or it could not be folded.
+  /// The same with a snippet that is not typed any more.
   void _unfold() {
-    final now = _rowForwardsAgent;
-    if (now && !_forwarded) _more = true;
-    _forwarded = now;
+    final (forwards, unused) = (_rowForwardsAgent, _snippetUnused);
+    if ((forwards && !_forwarded) || (unused && !_unused)) _more = true;
+    _forwarded = forwards;
+    _unused = unused;
   }
 
   @override
@@ -210,6 +217,24 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
         (s.id, s.name),
     ];
   }
+
+  /// A host reached by Telnet, where the snippet on connect is not typed. A
+  /// group may have hosts of either kind.
+  bool get _telnetHost =>
+      widget.system != null && _protocol == ProtocolKind.telnet;
+
+  /// It has a snippet on connect, here or from its groups, that is not typed.
+  bool get _snippetUnused =>
+      _telnetHost &&
+      ((f.setHere.contains('startup_snippet')
+                  ? f.startupSnippet
+                  : _from.startupSnippet) ??
+              '')
+          .isNotEmpty;
+
+  /// Over Telnet, only to see the one there is, and to take it away.
+  bool get _startupRow =>
+      !_telnetHost || _snippetUnused || f.setHere.contains('startup_snippet');
 
   /// The snippets a shell can start with: those that ask nothing.
   List<SnippetView> get _startupSnippets => [
@@ -1237,47 +1262,69 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
               ],
             ),
           ),
-          _row(
-            field: 'startup_snippet',
-            label: l.startupSnippet,
-            editor: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DropdownButtonFormField<String>(
-                  style: fieldTextStyle(context),
-                  key: const ValueKey('settings.startupSnippet'),
-                  autofocus: focusFor('startup_snippet'),
-                  initialValue: f.startupSnippet ?? '',
-                  isExpanded: true,
-                  items: [
-                    DropdownMenuItem(
-                      value: '',
-                      child: Text(l.startupSnippetNone),
-                    ),
-                    for (final s in _startupSnippets)
-                      DropdownMenuItem(value: s.id, child: Text(s.spec.label)),
-                    // One deleted since, or that asks for values now.
-                    if (f.startupSnippet case final id?
-                        when id.isNotEmpty &&
-                            !_startupSnippets.any((s) => s.id == id))
+          if (_startupRow)
+            _row(
+              field: 'startup_snippet',
+              label: l.startupSnippet,
+              editor: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButtonFormField<String>(
+                    style: fieldTextStyle(context),
+                    key: const ValueKey('settings.startupSnippet'),
+                    autofocus: focusFor('startup_snippet'),
+                    initialValue: f.startupSnippet ?? '',
+                    isExpanded: true,
+                    items: [
                       DropdownMenuItem(
-                        value: id,
-                        child: Text(l.startupSnippetGone),
+                        value: '',
+                        child: Text(l.startupSnippetNone),
                       ),
-                  ],
-                  onChanged: (v) => f.update(() => f.startupSnippet = v),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l.startupSnippetNote,
-                  style: TextStyle(
-                    fontSize: OwText.small,
-                    color: ow.colors.textMuted,
+                      for (final s in _startupSnippets)
+                        DropdownMenuItem(
+                          value: s.id,
+                          child: Text(s.spec.label),
+                        ),
+                      // One deleted since, or that asks for values now.
+                      if (f.startupSnippet case final id?
+                          when id.isNotEmpty &&
+                              !_startupSnippets.any((s) => s.id == id))
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(l.startupSnippetGone),
+                        ),
+                    ],
+                    onChanged: (v) => f.update(() => f.startupSnippet = v),
                   ),
-                ),
-              ],
+                  if (!_telnetHost) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      l.startupSnippetNote,
+                      style: TextStyle(
+                        fontSize: OwText.small,
+                        color: ow.colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
+          if (_snippetUnused)
+            Padding(
+              padding: const EdgeInsets.only(
+                left: editorLabelWidth,
+                right: editorResetWidth,
+                bottom: OwSpace.s5,
+              ),
+              child: Text(
+                l.startupSnippetTelnet,
+                key: const ValueKey('settings.startupSnippetTelnet'),
+                style: TextStyle(
+                  fontSize: OwText.small,
+                  color: ow.colors.textMuted,
+                ),
+              ),
+            ),
           if (_protocol != ProtocolKind.serial)
             _row(
               field: 'term',

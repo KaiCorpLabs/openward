@@ -51,6 +51,7 @@ void main() {
     SettingsSpec group = const SettingsSpec(),
     List<String> groupSets = const [],
     ValueNotifier<String?>? groupId,
+    bool isGroup = false,
   }) async {
     // Tall enough for all of them.
     tester.view.physicalSize = const Size(1280, 4000);
@@ -77,7 +78,7 @@ void main() {
                   hosts: const [],
                   groupId: group,
                   connectionTitle: 'Conexión',
-                  system: const SizedBox(),
+                  system: isGroup ? null : const SizedBox(),
                 ),
               ),
             ),
@@ -263,6 +264,45 @@ void main() {
       expect(editor(name), findsNothing, reason: name);
     }
     untouched(form.toSpec());
+  });
+
+  /// CX-111: it is not typed over Telnet, and that is not left folded.
+  testWidgets('a Telnet host with a snippet on connect says it is not typed', (
+    tester,
+  ) async {
+    const telnet = SettingsSpec(protocol: ProtocolKind.telnet);
+    final form = await show(
+      tester,
+      const SettingsSpec(protocol: ProtocolKind.telnet, startupSnippet: 's1'),
+    );
+    expect(editor('startupSnippet'), findsOneWidget);
+    expect(find.text(es.startupSnippetTelnet), findsOneWidget);
+    expect(find.text(es.startupSnippetNote), findsNothing);
+    // Taken away, there is nothing to say, nor to set.
+    await tester.tap(reset('startup_snippet'));
+    await tester.pumpAndSettle();
+    expect(form.toSpec().startupSnippet, isNull);
+    expect(inherited('startup_snippet'), findsNothing);
+    expect(find.text(es.startupSnippetTelnet), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    // Its group's, the same.
+    await show(
+      tester,
+      telnet,
+      group: const SettingsSpec(startupSnippet: 's1'),
+      groupSets: ['startup_snippet'],
+    );
+    expect(inherited('startup_snippet'), findsOneWidget);
+    expect(find.text(es.startupSnippetTelnet), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    // A group's own is for those of its hosts that go by SSH.
+    await show(tester, telnet, isGroup: true);
+    await tester.tap(editor('advanced'));
+    await tester.pumpAndSettle();
+    expect(inherited('startup_snippet'), findsOneWidget);
+    expect(find.text(es.startupSnippetTelnet), findsNothing);
   });
 
   testWidgets('a phone has no agent to forward', (tester) async {

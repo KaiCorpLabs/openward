@@ -8,6 +8,7 @@ pub mod client;
 pub mod forward;
 pub mod keyfile;
 pub mod known_hosts;
+mod net;
 pub mod proxy;
 #[cfg(feature = "test-auth")]
 pub mod totp;
