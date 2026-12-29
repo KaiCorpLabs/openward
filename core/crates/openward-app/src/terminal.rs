@@ -12,7 +12,7 @@
 pub use openward_ghostty::OptionAsAlt;
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread;
 
 use openward_ghostty::{
@@ -34,7 +34,7 @@ use crate::charset::{Coding, Decoder};
 use crate::events::{Connected, Event, EventSink, Failure, SerialProblem};
 use crate::local_sessions::LocalServer;
 use crate::logs::{self, End, Gap};
-use crate::screen_history::{self, ScreenHistory};
+use crate::screen_history::{self, Client, ScreenHistory};
 
 /// Turns off what a program that was cut may have left on (see
 /// [`Terminal::new_shell`]): half an escape sequence, a link, the kitty
@@ -127,6 +127,9 @@ struct State {
     engine: GhosttyEngine,
     enc: FrameEncoder,
     dirty: bool,
+    /// What comes is not to be drawn yet: GNU Screen is being asked where it
+    /// is, and says so over the screen.
+    hold: bool,
     /// The waker was called and the UI has not polled since: one call per
     /// look, however much output comes in between.
     notified: bool,
@@ -167,6 +170,53 @@ impl State {
                 wake();
             }
         }
+    }
+}
+
+/// GNU Screen's client in a terminal, until that goes.
+struct ScreenClient {
+    server: Arc<LocalServer>,
+    state: Weak<Mutex<State>>,
+    io: Weak<Mutex<Io>>,
+}
+
+impl Client for ScreenClient {
+    fn with(&self, act: &mut dyn FnMut(&mut ScreenHistory) -> Vec<u8>) -> Option<()> {
+        let io = self.io.upgrade()?;
+        let mut io = lock(&io);
+        let Io::Pty {
+            input,
+            between: Between::Screen(history),
+            ..
+        } = &mut *io
+        else {
+            return None;
+        };
+        let keys = act(history);
+        if !keys.is_empty() {
+            input.send(keys);
+        }
+        Some(())
+    }
+
+    fn text(&self) -> Option<String> {
+        let state = self.state.upgrade()?;
+        let text = lock(&state).engine.screen_text();
+        Some(text)
+    }
+
+    fn hold(&self, on: bool) {
+        if let Some(state) = self.state.upgrade() {
+            let mut s = lock(&state);
+            s.hold = on;
+            if !on {
+                s.touch();
+            }
+        }
+    }
+
+    fn programs(&self) -> Vec<String> {
+        self.server.foreground()
     }
 }
 
@@ -393,6 +443,7 @@ impl Terminal {
                 engine: GhosttyEngine::new(Size::new(cols, rows), scrollback),
                 enc: FrameEncoder::new(),
                 dirty: true,
+                hold: false,
                 notified: false,
                 waker: None,
                 log: None,
@@ -589,12 +640,14 @@ impl Terminal {
     ) -> anyhow::Result<()> {
         let pty = Arc::new(pty);
         let between = match screen {
-            Some((server, history)) => {
-                let state = Arc::downgrade(&self.state);
-                let screen = move || Some(lock(&*state.upgrade()?).engine.screen_text());
-                let io = Arc::downgrade(&self.io);
-                Between::Screen(ScreenHistory::start(server, history, io, screen)?)
-            }
+            Some((server, history)) => Between::Screen(ScreenHistory::start(
+                history,
+                ScreenClient {
+                    server,
+                    state: Arc::downgrade(&self.state),
+                    io: Arc::downgrade(&self.io),
+                },
+            )?),
             None => Between::Nothing,
         };
         let input = self.install_pty(&pty, &spawn, between)?;
@@ -992,7 +1045,7 @@ impl Terminal {
     pub fn poll(&self) -> Option<Frame> {
         let mut s = lock(&self.state);
         s.notified = false;
-        if !s.dirty {
+        if !s.dirty || s.hold {
             return None;
         }
         let State { engine, enc, .. } = &mut *s;
@@ -1071,7 +1124,7 @@ impl Terminal {
         };
         if let Some(lines) = history_lines(&key, rows)
             && !bytes.is_empty()
-            && self.scroll_screen(lines, Some(bytes.clone()))
+            && self.scroll_screen(lines, bytes.clone())
         {
             return true;
         }
@@ -1137,7 +1190,7 @@ impl Terminal {
         // Mosh or GNU Screen, the one inside may be a shell, where they go
         // through the commands of before.
         if !modes.mouse_tracking {
-            if self.scroll_screen(lines, Some(bytes.clone())) {
+            if self.scroll_screen(lines, bytes.clone()) {
                 return;
             }
             // Shells ask for marked pastes and turn it off for what they run.
@@ -1159,7 +1212,7 @@ impl Terminal {
 
     /// Moves the history that GNU Screen keeps, or gives `keys` to a program
     /// of the whole screen in it; false where there is no Screen.
-    fn scroll_screen(&self, lines: i32, keys: Option<Vec<u8>>) -> bool {
+    fn scroll_screen(&self, lines: i32, keys: Vec<u8>) -> bool {
         let screen = |io: &Io| {
             matches!(
                 io,
@@ -2055,6 +2108,17 @@ mod tests {
     /// A program that starts a frame to be shown whole and says nothing more
     /// (it died, or it waits): the UI goes on looking until it shows, and
     /// stops then.
+    #[test]
+    fn nothing_is_drawn_while_screen_is_asked() {
+        let term = Terminal::new(10, 2, 0);
+        assert!(term.poll().is_some());
+        lock(&term.state).hold = true;
+        lock(&term.state).touch();
+        assert!(term.poll().is_none());
+        lock(&term.state).hold = false;
+        assert!(term.poll().is_some(), "it was lost");
+    }
+
     #[test]
     fn a_frame_never_ended_shows_without_more_output() {
         let term = Terminal::new(40, 4, 100);

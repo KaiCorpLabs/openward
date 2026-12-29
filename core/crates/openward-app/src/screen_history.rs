@@ -2,30 +2,39 @@
 //! not the terminal, and shows it in its copy mode.
 //!
 //! All goes in with what is typed, after Screen's command key: in the
-//! configuration of [`LocalServer`] that is a byte no UTF-8 text has, so it
+//! configuration of `LocalServer` that is a byte no UTF-8 text has, so it
 //! works whatever runs inside and nobody types it. Nothing is installed in
 //! the session, which may come from an earlier OpenWard.
 
 use std::sync::mpsc::{Receiver, RecvError, Sender, channel};
-use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::local_sessions::LocalServer;
-use crate::lock;
-use crate::terminal::{Between, Io};
-
-/// Enters the copy mode. In it, [`UP`] and [`DOWN`] go a line each way,
-/// [`TOP`] as far as Screen has room for and [`WORD`] to the next one.
+/// Enters the copy mode, and says so over the last line.
 const COPY: &[u8] = b"\xff[";
+
+/// A line up or down, in the copy mode.
 const UP: u8 = 0x19;
 const DOWN: u8 = 0x05;
+
+/// To the first line there is; in Screen 4.0, to the first there is room for,
+/// which is blank until all of it was written.
 const TOP: u8 = b'g';
+/// To the next word.
 const WORD: u8 = b'w';
+/// To the live screen.
+const END: u8 = b'G';
+
+/// Says where it is, over the last line. It goes last, as [`COPY`] does: what
+/// comes after a notice may not be drawn until something else is typed.
+const PLACE: u8 = 0x07;
 
 /// Leaves the copy mode, and draws the screen again: a notice of it stays
 /// over the last line otherwise.
 const LEAVE: &[u8] = b"\x1b\xffl";
+
+/// Apple's Screen stops for a second after each notice.
+const NO_WAIT: &[u8] = b"\xff:msgminwait 0\r";
 
 /// As many lines as this, or more, are all there is.
 pub(crate) const ALL: i32 = 1 << 20;
@@ -34,15 +43,9 @@ pub(crate) const ALL: i32 = 1 << 20;
 /// is typed.
 const SAME: Duration = Duration::from_secs(2);
 
-/// Screen has this long to draw what it was asked for; it takes a few
-/// milliseconds. After it, there was nothing to draw.
-const ANSWER: Duration = Duration::from_millis(400);
-
-/// Between two looks at the screen: as it was in the last one, it is done.
-const LOOK: Duration = Duration::from_millis(8);
-
-/// Without a letter for this long, it is not that it is being drawn.
-const BLANK: Duration = Duration::from_millis(80);
+/// Screen has this long to answer; it takes a few milliseconds.
+const ANSWER: Duration = Duration::from_millis(500);
+const LOOK: Duration = Duration::from_millis(4);
 
 /// Programs of the whole screen that move with the arrow keys and may not
 /// use the mouse: the wheel is those keys for them, as without Screen. Any
@@ -94,46 +97,52 @@ const RUN_AS: &[&str] = &["sudo", "doas", "su"];
 /// Lines to go, up if positive.
 struct Ask {
     lines: i32,
-    /// The keys they are for a program of the whole screen; none when it is
-    /// the history that is wanted, whatever runs.
-    keys: Option<Vec<u8>>,
+    /// The keys they are for a program of the whole screen.
+    keys: Vec<u8>,
 }
 
 impl Ask {
     fn join(&mut self, next: Self) {
-        self.lines = self.lines.saturating_add(next.lines);
-        self.keys = match (self.keys.take(), next.keys) {
-            (Some(mut keys), Some(next)) => {
-                keys.extend(next);
-                Some(keys)
-            }
-            _ => None,
+        // One end after the other, or after a few lines: that is the one.
+        self.lines = if next.lines.unsigned_abs() >= ALL.unsigned_abs() {
+            next.lines
+        } else {
+            self.lines.saturating_add(next.lines)
         };
+        self.keys.extend(next.keys);
     }
 }
 
-/// What Screen was told to do in its copy mode, to look at once it is drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Moved {
-    Up {
-        lines: usize,
-        /// From the live screen.
-        entered: bool,
-    },
-    Top,
-    Down,
+/// The terminal that shows Screen's client, and the way in to it. None once
+/// it is gone.
+pub(crate) trait Client {
+    /// Sends the keys that come back.
+    fn with(&self, act: &mut dyn FnMut(&mut ScreenHistory) -> Vec<u8>) -> Option<()>;
+    /// The screen, a line for each row.
+    fn text(&self) -> Option<String>;
+    /// Keeps what comes from being drawn, until it is let go.
+    fn hold(&self, on: bool);
+    /// What is in the foreground of the shell inside.
+    fn programs(&self) -> Vec<String>;
 }
 
 pub(crate) struct ScreenHistory {
     asks: Sender<Ask>,
-    /// Lines back from the live screen, which is not on view past 0: Screen
-    /// is in its copy mode, takes for itself all that is typed and holds
-    /// what the programs write. Never less than there are.
-    back: u32,
-    /// The live screen, as it was left: it stays so meanwhile.
-    live: String,
+    /// Lines back from the live screen. Not None, Screen is in its copy mode:
+    /// it takes for itself all that is typed and holds what the programs
+    /// write.
+    back: Option<u32>,
+    /// How far back the first line is, and the keys that put it at the top
+    /// from the live screen: found on entering the copy mode, and nothing
+    /// changes in it.
+    most: u32,
+    way: Vec<u8>,
+    /// Goes up each time the copy mode is left.
+    visit: u32,
     /// What Screen keeps, at most.
     size: usize,
+    /// It has been told [`NO_WAIT`].
+    told: bool,
     /// Whether a program of the whole screen was in the foreground, and when.
     program: Option<(Instant, bool)>,
     /// When it was seen that nothing had scrolled away yet.
@@ -141,13 +150,9 @@ pub(crate) struct ScreenHistory {
 }
 
 impl ScreenHistory {
-    /// `io` is where it will be, the way in to Screen's client, and `screen`
-    /// the text that client shows, until its terminal goes.
     pub(crate) fn start(
-        server: Arc<LocalServer>,
         size: usize,
-        io: Weak<Mutex<Io>>,
-        screen: impl Fn() -> Option<String> + Send + 'static,
+        client: impl Client + Send + 'static,
     ) -> std::io::Result<Self> {
         let (asks, asked) = channel();
         // Looking at what runs and waiting for Screen take their time: not
@@ -156,23 +161,29 @@ impl ScreenHistory {
             .name("openward-screen-wheel".into())
             .spawn(move || {
                 while let Ok(ask) = next(&asked) {
-                    let programs = || server.foreground();
-                    if go(ask, &programs, &|act| with(&io, act), &screen).is_none() {
+                    if go(ask, &client).is_none() {
                         break;
                     }
                 }
             })?;
-        Ok(Self {
-            asks,
-            back: 0,
-            live: String::new(),
-            size,
-            program: None,
-            empty: None,
-        })
+        Ok(Self::new(asks, size))
     }
 
-    pub(crate) fn scroll(&self, lines: i32, keys: Option<Vec<u8>>) {
+    fn new(asks: Sender<Ask>, size: usize) -> Self {
+        Self {
+            asks,
+            back: None,
+            most: 0,
+            way: Vec::new(),
+            visit: 0,
+            size,
+            told: false,
+            program: None,
+            empty: None,
+        }
+    }
+
+    pub(crate) fn scroll(&self, lines: i32, keys: Vec<u8>) {
         let _ = self.asks.send(Ask { lines, keys });
     }
 
@@ -187,7 +198,8 @@ impl ScreenHistory {
     /// The keys that forget all of it.
     pub(crate) fn forget(&mut self) -> Vec<u8> {
         let size = self.size.to_string();
-        let keys: [&[u8]; 3] = [
+        let keys: [&[u8]; 4] = [
+            self.no_wait(),
             b"\xff:scrollback 0\r\xff:scrollback ",
             size.as_bytes(),
             b"\r\xffl",
@@ -195,72 +207,59 @@ impl ScreenHistory {
         self.typed(keys.concat())
     }
 
-    fn leave(&mut self) -> Vec<u8> {
-        if std::mem::take(&mut self.back) > 0 {
-            LEAVE.to_vec()
+    fn no_wait(&mut self) -> &'static [u8] {
+        if std::mem::replace(&mut self.told, true) {
+            b""
         } else {
-            Vec::new()
+            NO_WAIT
         }
     }
 
-    /// There was nothing above the live screen: what the programs write would
-    /// be held for no reason.
+    fn enter(&mut self) -> Vec<u8> {
+        self.back = Some(0);
+        [self.no_wait(), COPY].concat()
+    }
+
+    fn leave(&mut self) -> Vec<u8> {
+        if self.back.take().is_none() {
+            return Vec::new();
+        }
+        self.visit = self.visit.wrapping_add(1);
+        LEAVE.to_vec()
+    }
+
+    /// Nothing is above the live screen: what the programs write would be
+    /// held for no reason.
     fn nothing(&mut self) -> Vec<u8> {
         self.empty = Some(Instant::now());
         self.leave()
     }
 
-    /// The keys for `ask`, with `now` on the screen.
-    fn goes(&mut self, ask: Ask, now: &str) -> (Vec<u8>, Option<Moved>) {
-        if let (0, Some((_, true)), Some(keys)) = (self.back, self.program, ask.keys) {
-            return (keys, None);
-        }
-        let lines = ask.lines.unsigned_abs();
-        let all = lines >= ALL.unsigned_abs();
-        let from = self.back;
-        if ask.lines > 0 {
-            let entered = from == 0;
-            if entered {
-                if self.empty.is_some_and(|at| at.elapsed() < SAME) {
-                    return (Vec::new(), None);
-                }
-                now.clone_into(&mut self.live);
+    /// In the copy mode that was entered as `visit`: nothing typed left it.
+    fn is_in(&self, visit: u32) -> bool {
+        self.back.is_some() && self.visit == visit
+    }
+
+    /// The keys to go so many lines, in the copy mode.
+    fn goes(&mut self, lines: i32) -> Vec<u8> {
+        let Some(back) = self.back else {
+            return Vec::new();
+        };
+        let lines_away = lines.unsigned_abs();
+        if lines > 0 {
+            let up = lines_away.min(self.most - back);
+            self.back = Some(back + up);
+            if up > 0 && lines_away >= ALL.unsigned_abs() {
+                return [&[END][..], &self.way].concat();
             }
-            let enter = if entered { COPY } else { b"" };
-            let (up, moved) = if all {
-                self.back = u32::MAX;
-                (vec![TOP], Moved::Top)
-            } else {
-                self.back = from.saturating_add(lines);
-                let lines = lines as usize;
-                (vec![UP; lines], Moved::Up { lines, entered })
-            };
-            ([enter, &up].concat(), Some(moved))
-        } else if !all && lines < from {
-            self.back = from - lines;
-            (vec![DOWN; lines as usize], Some(Moved::Down))
+            vec![UP; up as usize]
+        } else if lines_away >= back {
+            self.leave()
         } else {
-            (self.leave(), None)
+            self.back = Some(back - lines_away);
+            vec![DOWN; lines_away as usize]
         }
     }
-}
-
-/// How the history is reached from its thread: does what it is given with it
-/// and sends the keys that come back. None once it is not there.
-type Act<'a> = &'a dyn Fn(&mut dyn FnMut(&mut ScreenHistory) -> Vec<u8>) -> Option<()>;
-
-fn with(io: &Weak<Mutex<Io>>, act: &mut dyn FnMut(&mut ScreenHistory) -> Vec<u8>) -> Option<()> {
-    let io = io.upgrade()?;
-    let Io::Pty {
-        input,
-        between: Between::Screen(history),
-        ..
-    } = &mut *lock(&io)
-    else {
-        return None;
-    };
-    input.send(act(history));
-    Some(())
 }
 
 /// All that was asked for since the last one.
@@ -272,125 +271,165 @@ fn next(asked: &Receiver<Ask>) -> Result<Ask, RecvError> {
     Ok(ask)
 }
 
-/// Does what was asked for, and puts it right with what Screen makes of it:
-/// it does not say how far it got. What it has room for and was never written
-/// is blank, above the first line. None when there is no terminal any more.
-fn go(
-    ask: Ask,
-    programs: &dyn Fn() -> Vec<String>,
-    act: Act<'_>,
-    screen: &dyn Fn() -> Option<String>,
-) -> Option<()> {
+/// Does what was asked for. None when there is no terminal any more.
+fn go(ask: Ask, client: &impl Client) -> Option<()> {
     let mut look = false;
-    act(&mut |h| {
+    client.with(&mut |h| {
         let known = h.program.is_some_and(|(at, _)| at.elapsed() < SAME);
-        look = h.back == 0 && ask.keys.is_some() && !known;
+        look = h.back.is_none() && !known;
         Vec::new()
     })?;
-    let found = look.then(|| programs().iter().any(|p| whole_screen(p)));
+    let found = look.then(|| client.programs().iter().any(|p| whole_screen(p)));
 
-    let before = screen()?;
-    let (mut ask, mut moved, mut back) = (Some(ask), None, 0);
-    act(&mut |h| {
+    let Ask { lines, mut keys } = ask;
+    let mut held = Held { client, on: false };
+    let mut entered = None;
+    client.with(&mut |h| {
         if let Some(found) = found {
             h.program = Some((Instant::now(), found));
         }
-        let Some(ask) = ask.take() else {
-            return Vec::new();
-        };
-        let (keys, went) = h.goes(ask, &before);
-        (moved, back) = (went, h.back);
-        keys
+        if h.back.is_some() {
+            return h.goes(lines);
+        }
+        match h.program {
+            Some((_, true)) => std::mem::take(&mut keys),
+            Some((_, false)) if lines > 0 && !h.empty.is_some_and(|at| at.elapsed() < SAME) => {
+                held.start();
+                entered = Some(h.visit);
+                h.enter()
+            }
+            _ => Vec::new(),
+        }
     })?;
-    let Some(moved) = moved else { return Some(()) };
-
-    // Whatever is typed meanwhile leaves the copy mode, and there is nothing
-    // to put right.
-    let then = |keys: &dyn Fn(&mut ScreenHistory) -> Vec<u8>| {
-        act(&mut |h| if h.back == back { keys(h) } else { Vec::new() })
+    let Some(visit) = entered else {
+        return Some(());
     };
-    let now = settled(screen, &before)?;
-    match moved {
-        // The live screen, maybe before it was expected.
-        Moved::Down => then(&|h| {
-            if now == h.live || now == before {
-                h.leave()
+
+    // How much there is room for, and then where the first line is.
+    let room = said(client, Some(visit), |rows| {
+        let notice = rows.last()?.strip_prefix("Copy mode")?;
+        // Cut short in a narrow terminal.
+        Some(notice.strip_prefix(" - ").and_then(place))
+    })?;
+    // Where `key` goes, from `from`, and the blank rows there above the first
+    // that is not.
+    let goes_to = |key: u8, from: Option<Place>| {
+        client.with(&mut |h| {
+            if h.is_in(visit) {
+                vec![key, PLACE]
             } else {
                 Vec::new()
             }
-        }),
-        Moved::Up { entered: true, .. } if now == before => then(&ScreenHistory::nothing),
-        Moved::Up { .. } if is_blank(&now) => {
-            then(&|_| vec![TOP, WORD])?;
-            first_line(settled(screen, &now)?, &then, screen)
+        })?;
+        said(client, Some(visit), |rows| {
+            let at = place(rows.last()?).filter(|at| Some(*at) != from)?;
+            let blank = rows.iter().take_while(|r| r.trim().is_empty()).count();
+            Some((at, blank))
+        })
+    };
+    let mut way = vec![TOP];
+    let mut first = match room {
+        Some(_) => goes_to(TOP, None)?,
+        None => None,
+    };
+    if let Some((at, blank)) = first
+        && blank >= at.line
+    {
+        way.push(WORD);
+        first = goes_to(WORD, Some(at))?;
+    }
+    client.with(&mut |h| {
+        if !h.is_in(visit) {
+            return Vec::new();
         }
-        Moved::Top if is_blank(&now) => {
-            then(&|_| vec![WORD])?;
-            first_line(settled(screen, &now)?, &then, screen)
+        let Some((at, blank)) = first else {
+            return h.nothing();
+        };
+        let room = room.flatten().map_or(h.size, |at| at.above);
+        h.most = u32::try_from(room.saturating_sub(at.above + blank)).unwrap_or(u32::MAX);
+        if h.most == 0 {
+            return h.nothing();
         }
-        Moved::Top => first_line(now, &then, screen),
-        // Blank lines of a program's, or what was never written? A screen
-        // farther tells.
-        Moved::Up {
-            lines,
-            entered: true,
-        } if now.lines().take(lines).all(is_blank) => {
-            let rows = now.lines().count();
-            then(&|_| vec![UP; rows])?;
-            let above = settled(screen, &now)?;
-            then(&|h| {
-                if is_blank(&above) || above == now {
-                    h.nothing()
-                } else {
-                    vec![DOWN; rows]
-                }
-            })
+        h.way = std::mem::take(&mut way);
+        h.way.resize(h.way.len() + blank, DOWN);
+        [vec![END], h.goes(lines)].concat()
+    })?;
+    // Not a glimpse of its notices.
+    said(client, None, |rows| {
+        let last = rows.last()?;
+        let notice = last.starts_with("Copy mode") || place(last).is_some();
+        (!notice).then_some(())
+    })?;
+    Some(())
+}
+
+/// What `find` finds in the rows of the screen, once it is there. The inner
+/// one is None when it takes too long, or something was typed meanwhile and
+/// it is not in that `visit` to the copy mode any more.
+fn said<T>(
+    client: &impl Client,
+    visit: Option<u32>,
+    find: impl Fn(&[&str]) -> Option<T>,
+) -> Option<Option<T>> {
+    let start = Instant::now();
+    loop {
+        let text = client.text()?;
+        if let Some(found) = find(&text.split('\n').collect::<Vec<_>>()) {
+            return Some(Some(found));
         }
-        Moved::Up { .. } => Some(()),
+        let mut there = true;
+        client.with(&mut |h| {
+            there = visit.is_none_or(|v| h.is_in(v));
+            Vec::new()
+        })?;
+        if !there || start.elapsed() > ANSWER {
+            return Some(None);
+        }
+        thread::sleep(LOOK);
     }
 }
 
-/// The first line there is, somewhere in `now`, goes to the top. If all fits
-/// in the live screen, that is the one to be at.
-fn first_line(
-    now: String,
-    then: &dyn Fn(&dyn Fn(&mut ScreenHistory) -> Vec<u8>) -> Option<()>,
-    screen: &dyn Fn() -> Option<String>,
-) -> Option<()> {
-    let above = now.lines().take_while(|l| is_blank(l)).count();
-    let top = if above == 0 || is_blank(&now) {
-        now
-    } else {
-        then(&|_| vec![DOWN; above])?;
-        settled(screen, &now)?
-    };
-    then(&|h| {
-        if is_blank(&top) || top == h.live {
-            h.nothing()
-        } else {
-            Vec::new()
-        }
+/// The cursor's place in the copy mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Place {
+    column: usize,
+    /// Of the screen, from 1.
+    line: usize,
+    /// The lines above the screen, of all Screen has room for.
+    above: usize,
+}
+
+/// `Column 1 Line 24(+797)`. What was under the notice may go on after it.
+fn place(notice: &str) -> Option<Place> {
+    let (column, rest) = notice.strip_prefix("Column ")?.split_once(" Line ")?;
+    let (line, rest) = rest.split_once("(+")?;
+    let (above, _) = rest.split_once(')')?;
+    Some(Place {
+        column: column.parse().ok()?,
+        line: line.parse().ok()?,
+        above: above.parse().ok()?,
     })
 }
 
-/// The screen once it is another than `before` and stays so; the same, if it
-/// does not change.
-fn settled(screen: &dyn Fn() -> Option<String>, before: &str) -> Option<String> {
-    let start = Instant::now();
-    let mut last = screen()?;
-    loop {
-        thread::sleep(LOOK);
-        let now = screen()?;
-        let done = now != before && now == last && (!is_blank(&now) || start.elapsed() > BLANK);
-        if done || start.elapsed() > ANSWER {
-            return Some(now);
-        }
-        last = now;
+/// Holds what is drawn, for as long as it lives.
+struct Held<'a, C: Client> {
+    client: &'a C,
+    on: bool,
+}
+
+impl<C: Client> Held<'_, C> {
+    fn start(&mut self) {
+        self.on = true;
+        self.client.hold(true);
     }
 }
 
-fn is_blank(text: &str) -> bool {
-    text.trim().is_empty()
+impl<C: Client> Drop for Held<'_, C> {
+    fn drop(&mut self) {
+        if self.on {
+            self.client.hold(false);
+        }
+    }
 }
 
 fn name(program: &str) -> &str {
@@ -462,227 +501,423 @@ mod tests {
     use std::cell::RefCell;
 
     fn history() -> ScreenHistory {
-        ScreenHistory {
-            asks: channel().0,
-            back: 0,
-            live: String::new(),
-            size: 100,
-            program: None,
-            empty: None,
-        }
-    }
-
-    fn ask(lines: i32) -> Ask {
-        Ask {
-            lines,
-            keys: Some(b"keys".to_vec()),
-        }
+        ScreenHistory::new(channel().0, ROOM)
     }
 
     /// Screen, as it was measured: a memory of [`ROOM`] lines over a window
     /// of [`ROWS`], blank where nothing was written.
-    struct Fake {
+    struct Screen {
         history: ScreenHistory,
+        /// 4.09, and not the 4.0 of Apple's.
+        new: bool,
         memory: Vec<String>,
         /// The first line on view in the copy mode, and the cursor's.
         copy: Option<(usize, usize)>,
+        /// What the programs wrote meanwhile.
+        kept: Vec<String>,
+        notice: Option<String>,
+        /// The notice stays over what was drawn after it in the same go.
+        stuck: bool,
+        width: usize,
         /// What reaches the program.
         typed: Vec<u8>,
         /// What runs in front, and how many times that was asked.
         front: &'static str,
         looks: usize,
+        /// Typed as soon as there is a notice.
+        meanwhile: Option<&'static [u8]>,
     }
 
     const ROOM: usize = 50;
     const ROWS: usize = 4;
 
-    impl Fake {
-        fn new(written: &[&str]) -> RefCell<Self> {
-            let mut memory = vec![String::new(); ROOM + ROWS - written.len()];
-            memory.extend(written.iter().map(|l| (*l).to_owned()));
-            RefCell::new(Self {
-                history: history(),
-                memory,
-                copy: None,
-                typed: Vec::new(),
-                front: "bash",
-                looks: 0,
-            })
+    impl Screen {
+        fn top(&self) -> usize {
+            self.copy.map_or(ROOM, |(top, _)| top)
         }
 
-        fn screen(&self) -> String {
-            let top = self.copy.map_or(ROOM, |(top, _)| top);
-            self.memory[top..top + ROWS].join("\n")
+        /// The first line that is not blank.
+        fn first(&self) -> usize {
+            self.memory.iter().position(|l| !l.is_empty()).unwrap()
+        }
+
+        fn view(&self) -> String {
+            self.memory[self.top()..self.top() + ROWS].join("|")
+        }
+
+        fn writes(&mut self, line: &str) {
+            if self.copy.is_some() {
+                self.kept.push(line.to_owned());
+            } else {
+                self.memory.remove(0);
+                self.memory.push(line.to_owned());
+            }
+        }
+
+        /// To a line of its memory, which goes to the middle in the new one
+        /// if it was not on view.
+        fn to(&mut self, line: usize) {
+            let (mut top, _) = self.copy.unwrap();
+            if !(top..top + ROWS).contains(&line) {
+                top = match self.new {
+                    true => line.saturating_sub(ROWS / 2 - 1),
+                    false if line < top => line,
+                    false => line + 1 - ROWS,
+                };
+            }
+            self.copy = Some((top.min(ROOM), line));
         }
 
         fn takes(&mut self, keys: &[u8]) {
+            if keys.is_empty() {
+                return;
+            }
+            if std::mem::take(&mut self.stuck) {
+                self.notice = None;
+            }
+            let mut said = false;
             let mut keys = keys.iter().copied();
             while let Some(key) = keys.next() {
-                match (key, &mut self.copy) {
+                let mut notice = None;
+                match (key, self.copy) {
                     (0xff, copy) => match keys.next() {
-                        Some(b'[') if copy.is_none() => *copy = Some((ROOM, ROOM + ROWS - 1)),
+                        Some(b'[') if copy.is_none() => {
+                            self.copy = Some((ROOM, ROOM + ROWS - 1));
+                            let at = format!("Column 3 Line {ROWS}(+{ROOM})");
+                            notice = Some(format!("Copy mode - {at} (80,{ROWS})"));
+                        }
+                        Some(b':') => {
+                            let command: Vec<_> =
+                                keys.by_ref().take_while(|k| *k != b'\r').collect();
+                            let command = String::from_utf8(command).unwrap();
+                            if command == "scrollback 0" {
+                                self.memory[..ROOM].fill(String::new());
+                            }
+                            notice = Some(command);
+                        }
                         Some(b'l') => {}
                         other => panic!("{other:?}"),
                     },
-                    (key, None) => self.typed.push(key),
-                    (0x1b, copy) => *copy = None,
+                    (key, None) => {
+                        self.typed.push(key);
+                        continue;
+                    }
+                    (0x1b, Some(_)) => {
+                        self.copy = None;
+                        for line in std::mem::take(&mut self.kept) {
+                            self.writes(&line);
+                        }
+                        notice = Some("Copy mode aborted.".into());
+                    }
+                    (0x07, Some((top, at))) => {
+                        let line = at - top + 1;
+                        notice = Some(format!("Column 1 Line {line}(+{top})"));
+                    }
                     (UP, Some((top, at))) => {
-                        *top = top.saturating_sub(1);
-                        *at = (*at).min(*top + ROWS - 1);
+                        let least = if self.new {
+                            (self.first() + 1).saturating_sub(ROWS)
+                        } else {
+                            0
+                        };
+                        let top = top.saturating_sub(1).max(least);
+                        self.copy = Some((top, at.min(top + ROWS - 1)));
                     }
                     (DOWN, Some((top, at))) => {
-                        *top = (*top + 1).min(ROOM);
-                        *at = (*at).max(*top);
+                        let top = (top + 1).min(ROOM);
+                        self.copy = Some((top, at.max(top)));
                     }
-                    (TOP, Some(place)) => *place = (0, 0),
-                    (WORD, Some((top, at))) => {
-                        let found = (*at..ROOM + ROWS).find(|l| !self.memory[*l].is_empty());
-                        *at = found.unwrap_or(*at);
-                        *top = (*top).max((*at + 1).saturating_sub(ROWS));
+                    (b'g', Some(_)) => self.to(if self.new { self.first() } else { 0 }),
+                    // Each line of these tests is a word.
+                    (b'w', Some((_, at))) => {
+                        let mut after = at + 1..ROOM + ROWS;
+                        if let Some(found) = after.find(|l| !self.memory[*l].is_empty()) {
+                            self.to(found);
+                        }
                     }
-                    (key, _) => panic!("{key:?} in the copy mode"),
+                    (b'G', Some(_)) => {
+                        self.to(ROOM + ROWS - 1);
+                        self.copy = Some((ROOM, ROOM + ROWS - 1));
+                    }
+                    (key, Some(_)) => panic!("{key:?} in the copy mode"),
+                }
+                if notice.is_some() {
+                    self.notice = notice;
+                    said = true;
+                } else if key != 0xff && said && self.new {
+                    self.stuck = true;
+                } else {
+                    self.notice = None;
                 }
             }
         }
     }
 
-    fn wheel(fake: &RefCell<Fake>, lines: i32) -> String {
-        let programs = || {
-            fake.borrow_mut().looks += 1;
-            vec![fake.borrow().front.to_owned()]
-        };
-        let act = |act: &mut dyn FnMut(&mut ScreenHistory) -> Vec<u8>| {
-            let mut fake = fake.borrow_mut();
-            let keys = act(&mut fake.history);
-            fake.takes(&keys);
+    struct Fake(RefCell<Screen>);
+
+    impl Client for Fake {
+        fn with(&self, act: &mut dyn FnMut(&mut ScreenHistory) -> Vec<u8>) -> Option<()> {
+            let mut s = self.0.borrow_mut();
+            let keys = act(&mut s.history);
+            s.takes(&keys);
             Some(())
-        };
-        let screen = || Some(fake.borrow().screen());
-        go(ask(lines), &programs, &act, &screen).unwrap();
-        fake.borrow().screen()
+        }
+
+        fn text(&self) -> Option<String> {
+            let mut s = self.0.borrow_mut();
+            let mut rows: Vec<_> = s.memory[s.top()..s.top() + ROWS].to_vec();
+            if let Some(notice) = s.notice.clone() {
+                rows[ROWS - 1] = notice.chars().take(s.width).collect();
+                if let Some(typed) = s.meanwhile.take() {
+                    let keys = s.history.typed(typed.to_vec());
+                    s.takes(&keys);
+                }
+            }
+            Some(rows.join("\n"))
+        }
+
+        fn hold(&self, on: bool) {
+            // Called with the history taken, as in a terminal.
+            HELD.with_borrow_mut(|h| h.push(on));
+        }
+
+        fn programs(&self) -> Vec<String> {
+            let mut s = self.0.borrow_mut();
+            s.looks += 1;
+            vec![s.front.to_owned()]
+        }
+    }
+
+    impl Fake {
+        fn new(new: bool, written: &[&str]) -> Self {
+            let mut memory = vec![String::new(); ROOM + ROWS - written.len()];
+            memory.extend(written.iter().map(|l| (*l).to_owned()));
+            HELD.take();
+            Self(RefCell::new(Screen {
+                history: history(),
+                new,
+                memory,
+                copy: None,
+                kept: Vec::new(),
+                notice: None,
+                stuck: false,
+                width: 80,
+                typed: Vec::new(),
+                front: "bash",
+                looks: 0,
+                meanwhile: None,
+            }))
+        }
+
+        /// Turns the wheel; what is on view then.
+        fn wheel(&self, lines: i32) -> String {
+            let keys = b"keys".to_vec();
+            go(Ask { lines, keys }, self).unwrap();
+            let s = self.0.borrow();
+            assert_eq!(s.notice, None, "a notice stays");
+            assert_eq!(s.history.back.is_some(), s.copy.is_some());
+            let held = HELD.take();
+            assert!(held.is_empty() || held == [true, false], "{held:?}");
+            s.view()
+        }
+
+        fn is_live(&self) -> bool {
+            self.0.borrow().copy.is_none()
+        }
+    }
+
+    thread_local! {
+        /// Each time that drawing was held (true) and let go.
+        static HELD: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
     }
 
     const NINE: &[&str] = &["1", "2", "3", "4", "5", "6", "7", "8", "$"];
 
     #[test]
     fn the_wheel_goes_through_the_history_and_comes_back() {
-        let fake = Fake::new(NINE);
-        let live = "6\n7\n8\n$";
-        // Nothing below the live screen.
-        assert_eq!(wheel(&fake, -3), live);
-        assert_eq!(wheel(&fake, 2), "4\n5\n6\n7");
-        assert_eq!(wheel(&fake, 1), "3\n4\n5\n6");
-        assert_eq!(wheel(&fake, -2), "5\n6\n7\n8");
-        assert!(fake.borrow().copy.is_some());
-        assert_eq!(wheel(&fake, -1), live);
-        assert!(fake.borrow().copy.is_none());
-        // From one end to the other.
-        for all in [ALL, i32::MAX] {
-            assert_eq!(wheel(&fake, all), "1\n2\n3\n4");
-            assert_eq!(wheel(&fake, -1), "2\n3\n4\n5");
-            assert_eq!(wheel(&fake, -all), live);
-            assert!(fake.borrow().copy.is_none());
+        for new in [false, true] {
+            let fake = Fake::new(new, NINE);
+            let live = "6|7|8|$";
+            // Nothing below the live screen.
+            assert_eq!(fake.wheel(-3), live);
+            assert_eq!(fake.wheel(2), "4|5|6|7");
+            assert_eq!(fake.wheel(1), "3|4|5|6");
+            assert_eq!(fake.wheel(0), "3|4|5|6");
+            assert_eq!(fake.wheel(-2), "5|6|7|8");
+            assert!(!fake.is_live());
+            // What was written meanwhile is there then.
+            fake.0.borrow_mut().writes("late");
+            assert_eq!(fake.wheel(-1), "7|8|$|late");
+            assert!(fake.is_live());
+            assert!(fake.0.borrow().typed.is_empty());
+            assert_eq!(fake.0.borrow().looks, 1);
         }
-        wheel(&fake, 1);
-        assert_eq!(wheel(&fake, i32::MIN), live);
-        assert!(fake.borrow().typed.is_empty());
-        assert_eq!(fake.borrow().looks, 1);
     }
 
-    /// Screen goes on past the first line, as far as it has room, and does
-    /// not say so. As many lines down as there are, and it is left: until
-    /// then, what the programs write is held.
+    /// Screen goes on past the first line and does not say so; there, as many
+    /// lines down as there are would not be enough to leave it.
     #[test]
     fn it_stops_where_there_is_nothing_more() {
-        for past in [9, 30, 200] {
-            let fake = Fake::new(NINE);
-            assert_eq!(wheel(&fake, past), "1\n2\n3\n4", "{past}");
-            assert_eq!(wheel(&fake, -4), "5\n6\n7\n8");
-            assert_eq!(wheel(&fake, -1), "6\n7\n8\n$");
-            assert!(fake.borrow().copy.is_none(), "{past}");
-        }
-        // Its memory full, there is nothing blank to tell.
         let full: Vec<_> = (0..ROOM + ROWS).map(|n| n.to_string()).collect();
-        let fake = Fake::new(&full.iter().map(String::as_str).collect::<Vec<_>>());
-        assert_eq!(wheel(&fake, 200), "0\n1\n2\n3");
-        assert_eq!(wheel(&fake, -(ROOM as i32)), "50\n51\n52\n53");
-        assert!(fake.borrow().copy.is_none());
+        let full: Vec<_> = full.iter().map(String::as_str).collect();
+        for new in [false, true] {
+            for (lines, top, live) in [
+                (NINE, "1|2|3|4", "6|7|8|$"),
+                (&full[..], "0|1|2|3", "50|51|52|53"),
+            ] {
+                let all = i32::try_from(lines.len() - ROWS).unwrap();
+                for up in [
+                    &[all][..],
+                    &[all + 3],
+                    &[200],
+                    &[2, 30, 30],
+                    &[ALL],
+                    &[1, i32::MAX],
+                ] {
+                    let fake = Fake::new(new, lines);
+                    let mut view = String::new();
+                    for lines in up {
+                        view = fake.wheel(*lines);
+                    }
+                    assert_eq!(view, top, "{up:?} {new}");
+                    fake.wheel(1 - all);
+                    assert!(!fake.is_live());
+                    assert_eq!(fake.wheel(-1), live);
+                    assert!(fake.is_live(), "{up:?} {new}");
+                    // The end, from anywhere.
+                    fake.wheel(3);
+                    assert_eq!(fake.wheel(-ALL), live);
+                    assert!(fake.is_live());
+                }
+            }
+        }
     }
 
     #[test]
     fn with_nothing_above_it_stays_live() {
-        for lines in [1, 3, 30, ALL] {
-            for screen in [
-                &["$"][..],
-                &["1", "2", "$"],
-                &["1", "2", "3", "$"],
-                &["", "$"],
-            ] {
-                let fake = Fake::new(screen);
-                let live = fake.borrow().screen();
-                assert_eq!(wheel(&fake, lines), live);
-                assert!(fake.borrow().copy.is_none(), "{screen:?} {lines}");
-                // It is not tried at every turn of the wheel.
-                let mut fake = fake.borrow_mut();
-                assert_eq!(fake.history.goes(ask(lines), &live), (vec![], None));
-                fake.history.typed(b"ls\r".to_vec());
-                assert!(fake.history.goes(ask(lines), &live).1.is_some());
+        for new in [false, true] {
+            for lines in [1, 3, 30, ALL] {
+                for screen in [&["$"][..], &["1", "2", "$"], &["1", "2", "3", "$"]] {
+                    let fake = Fake::new(new, screen);
+                    let live = fake.0.borrow().view();
+                    assert_eq!(fake.wheel(lines), live);
+                    assert!(fake.is_live(), "{screen:?} {lines}");
+                    // It is not tried at every turn of the wheel.
+                    let told = fake.0.borrow().history.visit;
+                    fake.wheel(lines);
+                    assert_eq!(fake.0.borrow().history.visit, told);
+                    fake.0.borrow_mut().history.typed(b"ls\r".to_vec());
+                    fake.wheel(lines);
+                    assert_eq!(fake.0.borrow().history.visit, told + 1);
+                }
             }
         }
-        // Blank lines that a program wrote are not that.
-        let fake = Fake::new(&["1", "2", "", "", "5", "6", "7", "$"]);
-        assert_eq!(wheel(&fake, 1), "\n5\n6\n7");
-        assert_eq!(wheel(&fake, 1), "\n\n5\n6");
-        assert_eq!(wheel(&fake, 1), "2\n\n\n5");
+    }
+
+    /// Neither tells where it is.
+    #[test]
+    fn blank_and_equal_lines_count() {
+        for new in [false, true] {
+            let mut lines = vec!["1"];
+            lines.extend([""; 9]);
+            lines.extend(["y"; 9]);
+            lines.push("$");
+            let fake = Fake::new(new, &lines);
+            assert_eq!(fake.wheel(2), "y|y|y|y");
+            assert_eq!(fake.wheel(2), "y|y|y|y");
+            assert_eq!(fake.wheel(-1), "y|y|y|y");
+            assert!(!fake.is_live());
+            assert_eq!(fake.wheel(5), "||y|y");
+            assert_eq!(fake.wheel(3), "|||");
+            assert_eq!(fake.wheel(5), "1|||");
+            assert_eq!(fake.wheel(-15), "y|y|y|y");
+            assert!(!fake.is_live());
+            assert_eq!(fake.wheel(-1), "y|y|y|$");
+            assert!(fake.is_live());
+        }
+    }
+
+    /// Its notice does not fit, or what is typed comes first.
+    #[test]
+    fn without_an_answer_it_stays_live() {
+        for new in [false, true] {
+            let fake = Fake::new(new, NINE);
+            fake.0.borrow_mut().width = 30;
+            assert_eq!(fake.wheel(2), "4|5|6|7", "only how much there is room for");
+            fake.wheel(-2);
+            fake.0.borrow_mut().width = 12;
+            assert_eq!(fake.wheel(2), "6|7|8|$");
+            assert!(fake.is_live());
+
+            let fake = Fake::new(new, NINE);
+            fake.0.borrow_mut().meanwhile = Some(b"ls");
+            assert_eq!(fake.wheel(2), "6|7|8|$");
+            assert!(fake.is_live());
+            assert_eq!(fake.0.borrow().typed, b"ls");
+        }
+        let at = place("Column 1 Line 24(+797)  # what was there").unwrap();
+        assert_eq!((at.column, at.line, at.above), (1, 24, 797));
+        for other in ["Column 1 Line 24(+79", "Column A Line 2(+3)", "$ ls", ""] {
+            assert_eq!(place(other), None, "{other}");
+        }
     }
 
     #[test]
     fn what_is_typed_goes_to_the_program() {
-        let mut h = history();
-        assert_eq!(h.typed(b"ls".to_vec()), b"ls");
-        h.goes(ask(5), "$");
-        assert_eq!(h.typed(b"ls".to_vec()), b"\x1b\xfflls");
-        assert_eq!(h.typed(b"ls".to_vec()), b"ls");
+        let fake = Fake::new(true, NINE);
+        let typed = || fake.0.borrow_mut().history.typed(b"ls".to_vec());
+        assert_eq!(typed(), b"ls");
+        fake.wheel(5);
+        assert_eq!(typed(), [LEAVE, b"ls"].concat());
+        assert_eq!(typed(), b"ls");
     }
 
     #[test]
     fn a_program_of_the_whole_screen_gets_its_keys() {
-        let fake = Fake::new(NINE);
-        fake.borrow_mut().front = "less";
-        wheel(&fake, 5);
-        wheel(&fake, -5);
-        assert_eq!(fake.borrow().typed, b"keyskeys");
-        assert_eq!(fake.borrow().looks, 1);
+        let fake = Fake::new(true, NINE);
+        fake.0.borrow_mut().front = "less";
+        fake.wheel(5);
+        fake.wheel(-5);
+        assert_eq!(fake.0.borrow().typed, b"keyskeys");
+        assert_eq!(fake.0.borrow().looks, 1);
         // Typing makes it worth another look.
-        fake.borrow_mut().history.typed(b"q".to_vec());
-        fake.borrow_mut().front = "bash";
-        assert_eq!(wheel(&fake, 2), "4\n5\n6\n7");
-        assert_eq!(fake.borrow().looks, 2);
+        fake.0.borrow_mut().history.typed(b"q".to_vec());
+        fake.0.borrow_mut().front = "bash";
+        assert_eq!(fake.wheel(2), "4|5|6|7");
+        assert_eq!(fake.0.borrow().looks, 2);
     }
 
     #[test]
     fn asks_that_wait_are_one() {
+        let ask = |lines| Ask {
+            lines,
+            keys: b"key".to_vec(),
+        };
         let mut one = ask(3);
         one.join(ask(-1));
-        assert_eq!(
-            (one.lines, one.keys.as_deref()),
-            (2, Some(&b"keyskeys"[..]))
-        );
-        one.join(Ask {
-            lines: i32::MAX,
-            keys: None,
-        });
-        assert_eq!((one.lines, one.keys), (i32::MAX, None));
+        assert_eq!((one.lines, &one.keys[..]), (2, &b"keykey"[..]));
+        // The last of the ends, whatever came before.
+        for end in [ALL, -ALL, i32::MAX, i32::MIN] {
+            one.join(ask(end));
+            assert_eq!(one.lines, end);
+        }
+        one.join(ask(-1));
+        assert_eq!(one.lines, i32::MIN);
     }
 
     #[test]
     fn forgetting_leaves_it_first() {
-        let mut h = history();
-        let forget = b"\xff:scrollback 0\r\xff:scrollback 100\r\xffl";
-        assert_eq!(h.forget(), forget);
-        h.goes(ask(5), "$");
-        assert_eq!(h.forget(), [LEAVE, forget].concat());
-        assert_eq!(h.back, 0);
+        let fake = Fake::new(true, NINE);
+        let forget = || fake.0.borrow_mut().history.forget();
+        let keys = format!("scrollback 0\r\u{1}:scrollback {ROOM}\r\u{1}l");
+        let keys: Vec<u8> = format!("\u{1}:{keys}")
+            .bytes()
+            .map(|b| if b == 1 { 0xff } else { b })
+            .collect();
+        assert_eq!(forget(), [NO_WAIT, &keys].concat());
+        assert_eq!(forget(), keys);
+        fake.wheel(5);
+        assert_eq!(forget(), [LEAVE, &keys].concat());
+        assert_eq!(fake.0.borrow().history.back, None);
     }
 
     #[test]

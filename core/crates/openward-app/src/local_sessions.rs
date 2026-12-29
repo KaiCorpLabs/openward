@@ -616,8 +616,11 @@ mod tests {
         let wheel = |lines| term.wheel(lines, 1.0, 1.0, 0);
         let first = |line: &str| wait(&term, line, |lines| lines.first() == Some(&line));
 
-        // What `clear` takes away is kept too: from an empty one.
-        term.text("PS1='$ '; clear\n");
+        // What `clear` takes away is kept too: from an empty one, once the
+        // shell is there.
+        term.text("PS1='$ '; echo; echo ready-$((6*7))\n");
+        wait_for_line(&term, "ready-42");
+        term.text("clear\n");
         first("$");
         term.clear_history();
 
@@ -633,6 +636,8 @@ mod tests {
         // Nothing below, and no command of before at the prompt. What was
         // selected is not there any more.
         wheel(-2);
+        std::thread::sleep(Duration::from_millis(500));
+        shows(&term, "178", "$");
         term.select_all();
         assert!(term.selection_text().is_some());
         wheel(5);

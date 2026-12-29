@@ -156,7 +156,15 @@ void main() {
     await tester.pump();
     expect(target, findsNothing);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(target, findsNothing);
     await tester.sendKeyUpEvent(modifier);
+    // Back, with the mouse where it was.
+    await tester.sendKeyDownEvent(modifier);
+    await tester.pump();
+    expect(target, findsOneWidget);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pump();
 
     // A selection that ends out of it leaves nothing under the mouse.
     await mouse.moveTo(at + const Offset(0, 1));

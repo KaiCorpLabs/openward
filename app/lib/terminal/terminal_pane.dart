@@ -147,8 +147,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   /// also comes and goes with the key, and with what the screen shows.
   Offset? _mouseAt;
 
-  /// The key let go in another app (⌘ and Tab) is not told to this one.
+  /// The key let go in another app (⌘ and Tab) is not told to this one:
+  /// until something else is, the link does not count on it.
   late final AppLifecycleListener _away;
+  bool _keyUnknown = false;
 
   /// The link under the pointer while ⌘ (Ctrl elsewhere) is held.
   LinkView? _link;
@@ -159,7 +161,12 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     super.initState();
     focusNode.addListener(_onFocusChange);
     HardwareKeyboard.instance.addHandler(_onAnyKey);
-    _away = AppLifecycleListener(onInactive: _mouseGone);
+    _away = AppLifecycleListener(
+      onInactive: () {
+        _keyUnknown = true;
+        if (mounted) _updateLink();
+      },
+    );
     _attachPane();
     // Its language for the line that marks a new shell after a cut.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1333,13 +1340,14 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   /// ⌘ or Ctrl pressed or let go with the mouse still.
   bool _onAnyKey(KeyEvent _) {
+    _keyUnknown = false;
     if (_mouseAt != null && !_selecting) _updateLink();
     return false;
   }
 
   void _updateLink() {
     final at = _mouseAt;
-    final link = at != null && _linkModifier
+    final link = at != null && _linkModifier && !_keyUnknown
         ? _session.linkAt(x: at.dx, y: at.dy)
         : null;
     _renderer?.setLink(
@@ -1357,6 +1365,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     focusNode.requestFocus();
     final pressed = e.buttons & ~_buttons;
     _buttons = e.buttons;
+    if (_keyUnknown) {
+      _keyUnknown = false;
+      _updateLink();
+    }
     final link = _linkUrl;
     if (link != null && pressed & kPrimaryMouseButton != 0 && _linkModifier) {
       unawaited(openTerminalLink(context, link));
@@ -1451,6 +1463,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   }
 
   void _onHover(PointerHoverEvent e) {
+    _keyUnknown = false;
     _mouseAt = e.localPosition;
     _updateLink();
     if (_programMouse) {
@@ -1465,7 +1478,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (mounted && !_selecting) _updateLink();
   }
 
-  void _mouseGone() {
+  void _onMouseExit(PointerExitEvent _) {
     _mouseAt = null;
     if (mounted) _updateLink();
   }
@@ -1542,7 +1555,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
               onKeyEvent: _onKey,
               child: MouseRegion(
                 onEnter: _onMouseEnter,
-                onExit: (_) => _mouseGone(),
+                onExit: _onMouseExit,
                 cursor: _linkUrl != null
                     ? SystemMouseCursors.click
                     : _programMouse
