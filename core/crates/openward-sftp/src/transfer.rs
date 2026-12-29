@@ -21,13 +21,15 @@
 //! (paused, or the connection dropped) keeps that `.part` and the files it
 //! finished; resuming, or copying the same file again later, goes on from
 //! where it was. One that lost its connection does so by itself when it is
-//! back ([`Transfers::link_is_back`]). The part's name says which file it is a
-//! copy of, as it was then (its path, size and date): a part of anything else
-//! (a browser's `name.part`, an older version of the file) is never resumed
-//! nor deleted. An upload goes on from what the server had answered for: a
-//! part can be longer, and have holes there. Of a part that another job left
-//! that is not known, and the last [`RESUME_OVERLAP`] bytes are written again.
-//! Copies keep the date the file had.
+//! back ([`Transfers::link_is_back`]). It keeps no connection meanwhile: with
+//! its browser closed, it goes on once another is open to that host. The
+//! part's name says which file it is a copy of, as it was then (its path, size
+//! and date): a part of anything else (a browser's `name.part`, an older
+//! version of the file) is never resumed nor deleted. An upload goes on from
+//! what the server had answered for: a part can be longer, and have holes
+//! there. Of a part that another job left that is not known, and the last
+//! [`RESUME_OVERLAP`] bytes are written again. Copies keep the date the file
+//! had.
 //!
 //! A job copies [`FILES_AT_ONCE`] of its files at once: with many small
 //! ones, what each costs is mostly waiting for the server's answers. A
@@ -105,6 +107,7 @@ mod turns;
 pub use check::{Conflict, conflicts};
 use expand::{Expanded, expand};
 use folders::{Directories, DirectoryDest, Folder};
+use link::Hold;
 pub use link::{Link, Opener, Watch};
 pub use names::{PART, part_path};
 use names::{local_join, numbered, parent_rel, part_name, rel_join};
@@ -396,6 +399,9 @@ struct Job {
     view: JobView,
     request: Arc<Request>,
     link: Arc<Link>,
+    /// While it runs or is about to: its connection stays with its browser
+    /// closed.
+    hold: Option<Hold>,
     /// What it holds of this machine while it runs or is paused: the folder
     /// it downloads to, or the source being handed out of those it uploads,
     /// and which. Held, each takes a descriptor, and there may be hundreds of
@@ -594,6 +600,7 @@ impl Transfers {
                 t.abort();
             }
             j.view.state = JobState::Paused;
+            j.hold = None;
             j.view.error = None;
             j.view.ended_at = None;
             let link = Arc::clone(&j.link);
@@ -645,6 +652,9 @@ impl Transfers {
             let parts = j.take_parts();
             j.view.ended_at = Some(now_secs());
             let link = Arc::clone(&j.link);
+            // Until what it leaves on the server is as it has to be.
+            let hold = link.hold();
+            j.hold = None;
             let parts = doom(&self.inner, &mut jobs, id, parts);
             give_back(&self.inner, &jobs, &link);
             if !parts.is_empty() || !directories.is_empty() {
@@ -662,6 +672,7 @@ impl Transfers {
                     }
                     let remote = link.get();
                     (directories.open_up(remote.as_deref(), local.as_deref())).await;
+                    drop(hold);
                 });
             }
         }
@@ -756,6 +767,7 @@ impl Job {
             .collect();
         Self {
             view,
+            hold: Some(link.hold()),
             link,
             local: None,
             local_ids: vec![None; request.sources.len()],
@@ -790,6 +802,7 @@ impl Job {
 
     fn go_on(&mut self) {
         self.view.state = JobState::Queued;
+        self.hold = Some(self.link.hold());
         self.view.error = None;
         self.view.ended_at = None;
     }
@@ -1021,6 +1034,7 @@ fn doom(
         .map(|part| {
             let doomed = Doomed {
                 part,
+                _hold: link.hold(),
                 link: Arc::clone(&link),
                 dest_dir: request.dest_dir.clone(),
             };
@@ -1038,6 +1052,7 @@ fn doom(
 struct Doomed {
     part: Part,
     link: Arc<Link>,
+    _hold: Hold,
     dest_dir: String,
 }
 
@@ -1265,7 +1280,7 @@ fn pump(inner: &Arc<Inner>) {
 fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
     {
         let mut jobs = lock(&inner.jobs);
-        let (mut unused, mut link) = ((Vec::new(), None), None);
+        let (mut unused, mut link, mut hold) = ((Vec::new(), None), None, None);
         if let Some(j) = jobs.iter_mut().find(|j| j.view.id == id)
             && j.view.state == JobState::Running
         {
@@ -1292,10 +1307,15 @@ fn finish(inner: &Arc<Inner>, id: u64, result: Result<()>) {
                     }
                 }
             }
+            if j.view.state != JobState::Queued {
+                hold = j.hold.take();
+            }
         }
         let (parts, local) = unused;
         let parts = doom(inner, &mut jobs, id, parts);
         delete_all(inner, parts, local);
+        // Not before those to delete hold it too.
+        drop(hold);
         if let Some(link) = link {
             give_back(inner, &jobs, &link);
         }
@@ -3728,6 +3748,7 @@ mod tests {
             }
             let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
             let (browser, (open, _)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+            let _watch = link.watch();
             link.set_kept(browser, Arc::new(()), open);
             let to = dir.path().join("to");
             let add = |n: usize| {
@@ -3954,6 +3975,7 @@ mod tests {
             }
             let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
             let (browser, (open, _)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+            let _watch = link.watch();
             link.set_kept(browser, Arc::new(()), open);
             let here = |path: &str| dir.path().join(path).display().to_string();
             let (from, to) = if up {
@@ -4018,6 +4040,7 @@ mod tests {
             }
             let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
             let (browser, (open, _)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+            let _watch = link.watch();
             link.set_kept(browser, Arc::new(()), open);
             let add = |n: usize| {
                 let mut request = upload(&[&paths[n]], OnConflict::Replace);
@@ -4355,6 +4378,69 @@ mod tests {
         (open, opened)
     }
 
+    /// CX-115: with its browser closed, a copy keeps the connection only while
+    /// it is under way, or while what it leaves is being deleted. What stopped
+    /// goes on once the host is open again.
+    #[tokio::test]
+    async fn what_ended_or_stopped_keeps_no_connection() {
+        use JobState::{Cancelled, Done, Failed, Paused};
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, data) = files(dir.path(), &["file"]);
+        for end in [Done, Failed, Paused, Cancelled] {
+            let fake = Fake::default();
+            let answer = Arc::new(tokio::sync::Semaphore::new(0));
+            fake.state().hold_open = Some(Arc::clone(&answer));
+            let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
+            // Opens a browser; what it returns says whether its connection is
+            // still there.
+            let open = async || {
+                let watch = link.watch();
+                let (keep, browser) = (Arc::new(()), fake.remote(Duration::from_secs(5)).await);
+                let there = Arc::downgrade(&keep);
+                link.set_kept(browser, keep, another(&fake).0);
+                (watch, there)
+            };
+            let (watch, there) = open().await;
+            let id = t.add(Arc::clone(&link), upload(&[&paths[0]], OnConflict::Replace));
+            drop(watch);
+            assert!(soon(|| fake.state().opens == 1).await);
+            assert!(link.get().is_some(), "{end:?}: it is being copied");
+            match end {
+                Failed => fake.state().refuse_open = true,
+                Paused => t.pause(id),
+                Cancelled => {
+                    t.cancel(id);
+                    assert!(link.get().is_some(), "its part is not deleted yet");
+                }
+                _ => {}
+            }
+            answer.add_permits(100);
+            let ended = t.wait(id).await.unwrap();
+            assert_eq!(ended.state, end, "{:?}", ended.error);
+            assert!(soon(|| there.strong_count() == 0).await, "{end:?}");
+            assert!(link.get().is_none(), "{end:?}");
+            if end == Cancelled {
+                assert!(fake.state().files.is_empty(), "its part is left");
+            }
+            if !matches!(end, Failed | Paused) {
+                continue;
+            }
+            fake.state().refuse_open = false;
+            t.resume(id);
+            let waits = t.wait(id).await.unwrap();
+            let lost = (Failed, Some(Error::Lost), Some(Wait::Browser));
+            assert_eq!((waits.state, waits.error, waits.waits), lost, "{end:?}");
+            let (watch, there) = open().await;
+            t.link_is_back(&link);
+            drop(watch);
+            let done = t.wait(id).await.unwrap();
+            assert_eq!(done.state, Done, "{end:?}: {:?}", done.error);
+            assert!(fake.state().files["/there/file"] == data);
+            assert_eq!(fake.state().files.len(), 1, "no parts left");
+            assert!(soon(|| there.strong_count() == 0).await, "{end:?}");
+        }
+    }
+
     /// What deletes a part goes after what makes it, on the same channel: on
     /// another one it might come first, and nobody would know of the part.
     #[tokio::test]
@@ -4395,6 +4481,7 @@ mod tests {
         let t = Transfers::with_idle(Handle::current(), Duration::from_millis(50));
         let link = Link::new("fake");
         let (browser, (open, opened)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+        let _watch = link.watch();
         link.set_kept(Arc::clone(&browser), Arc::new(()), open);
         let add = |n: usize| t.add(Arc::clone(&link), upload(&[&paths[n]], OnConflict::Unasked));
         let count = || lock(&opened).len();
@@ -4450,6 +4537,7 @@ mod tests {
         fake.state().write_takes = Duration::from_millis(10);
         let (t, link) = (Transfers::new(Handle::current()), Link::new("fake"));
         let (browser, (open, opened)) = (fake.remote(Duration::from_secs(5)).await, another(&fake));
+        let _watch = link.watch();
         link.set_kept(browser, Arc::new(()), open);
         let id = t.add(link, upload(&[&paths[0]], OnConflict::Replace));
         writing(&fake).await;

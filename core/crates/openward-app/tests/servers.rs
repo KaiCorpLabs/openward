@@ -2699,16 +2699,19 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     assert_eq!(job.state, JobState::Done, "{:?}", job.error);
     assert_eq!(job.host, "bastion");
 
-    let remote = link.get().unwrap();
-    let got = block_on(remote.stat(&format!("{dir}/data.bin")))
-        .unwrap()
-        .unwrap();
-    assert_eq!(got.size, 5 << 20);
+    // And then nobody does, though the job is still in the queue (CX-115).
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while link.get().is_some() {
+        assert!(Instant::now() < deadline, "the connection is still there");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 
     // A browser opened again takes up the same link.
     let (again, events) = f.sftp(host, |_| Answer::Cancel);
     outcome(&events).0.unwrap();
     assert!(Arc::ptr_eq(&again.link(), &link));
+    let got = block_on(again.site().stat(format!("{dir}/data.bin")));
+    assert_eq!(got.unwrap().unwrap().size, 5 << 20);
     let conflicts = block_on(again.site().conflicts(
         Direction::Upload,
         vec![file.display().to_string()],

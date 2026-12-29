@@ -13,6 +13,11 @@
 //! what there was in that one, and goes on by itself when it has a connection
 //! again. Whoever connects sees that it is to the same one, and takes another
 //! link if it is not ([`Link::is_of`]).
+//!
+//! A link outlives its connection: the queue keeps what ended or stopped, and
+//! where it was going. The connection stays only while a browser is on the
+//! link or a copy of it is under way ([`Link::hold`]). Otherwise a row nobody
+//! took off the queue would keep a session open that nobody watches.
 
 use std::any::Any;
 use std::pin::Pin;
@@ -38,7 +43,7 @@ pub type Opener =
 /// is replaced when the connection comes back.
 pub struct Link {
     label: String,
-    connection: Mutex<Option<Connection>>,
+    state: Mutex<State>,
     /// Its server, and as whom, once it has reached it.
     server: OnceLock<String>,
     /// How many it has had.
@@ -47,6 +52,15 @@ pub struct Link {
     watchers: AtomicUsize,
     /// When the last of its queued jobs started, by the queue's own count.
     pub(super) turn: AtomicU64,
+}
+
+/// Together, for whoever leaves last not to close what another has just come
+/// to use.
+#[derive(Default)]
+struct State {
+    connection: Option<Connection>,
+    /// How many use it, or would if there was one ([`Link::hold`]).
+    holders: usize,
 }
 
 struct Connection {
@@ -70,7 +84,7 @@ impl Link {
     pub fn new(label: impl Into<String>) -> Arc<Self> {
         Arc::new(Self {
             label: label.into(),
-            connection: Mutex::new(None),
+            state: Mutex::default(),
             server: OnceLock::new(),
             had: AtomicU64::new(0),
             watchers: AtomicUsize::new(0),
@@ -96,12 +110,12 @@ impl Link {
 
     /// The browser's session.
     pub fn get(&self) -> Option<Arc<Remote>> {
-        (lock(&self.connection).as_ref()).map(|c| Arc::clone(&c.remote))
+        (lock(&self.state).connection.as_ref()).map(|c| Arc::clone(&c.remote))
     }
 
     /// Sets the session, for everything there is to do.
     pub fn set(&self, remote: Option<Arc<Remote>>) {
-        *lock(&self.connection) = remote.map(|remote| Connection {
+        lock(&self.state).connection = remote.map(|remote| Connection {
             nth: self.next(),
             remote,
             keep: None,
@@ -111,15 +125,17 @@ impl Link {
     }
 
     /// Sets the browser's session and keeps `keep` (its connection) alive
-    /// with it. `open` makes another on that connection, for the copies.
+    /// with it, until nobody holds the link. `open` makes another on that
+    /// connection, for the copies.
     pub fn set_kept(&self, remote: Arc<Remote>, keep: Arc<dyn Any + Send + Sync>, open: Opener) {
-        let mut connection = lock(&self.connection);
+        remote.keep(Arc::clone(&keep));
+        let mut state = lock(&self.state);
         // Of two browsers on one connection, the copies need one channel.
-        let copies = (connection.as_ref())
+        let copies = (state.connection.as_ref())
             .filter(|c| c.runs_on(&keep))
             .map(|c| Arc::clone(&c.copies))
             .unwrap_or_default();
-        *connection = Some(Connection {
+        state.connection = Some(Connection {
             nth: self.next(),
             remote,
             keep: Some(keep),
@@ -135,23 +151,31 @@ impl Link {
     /// Takes the session away if it is of the connection `keep`, which is
     /// gone. Another browser may have made a new one by now.
     pub fn unset(&self, keep: &Arc<dyn Any + Send + Sync>) {
-        let mut connection = lock(&self.connection);
-        if connection.as_ref().is_some_and(|c| c.runs_on(keep)) {
-            *connection = None;
+        let mut state = lock(&self.state);
+        if (state.connection.as_ref()).is_some_and(|c| c.runs_on(keep)) {
+            state.connection = None;
         }
     }
 
     /// The value keeping the current session alive, when it has this type.
     pub fn kept<T: Any + Send + Sync>(&self) -> Option<Arc<T>> {
-        let keep = lock(&self.connection).as_ref()?.keep.clone()?;
+        let keep = lock(&self.state).connection.as_ref()?.keep.clone()?;
         keep.downcast().ok()
     }
 
+    /// Keeps the connection it has, or is given meanwhile, for as long as what
+    /// it returns lives. With the last of them goes the one that
+    /// [`set_kept`](Self::set_kept) gave it.
+    pub(super) fn hold(self: &Arc<Self>) -> Hold {
+        lock(&self.state).holders += 1;
+        Hold(Arc::clone(self))
+    }
+
     /// Says, for as long as what it returns lives, that someone makes the
-    /// connection again whenever it drops.
+    /// connection again whenever it drops; and keeps the one there is.
     pub fn watch(self: &Arc<Self>) -> Watch {
         self.watchers.fetch_add(1, Ordering::Relaxed);
-        Watch(Arc::clone(self))
+        Watch(self.hold())
     }
 
     pub(super) fn is_watched(&self) -> bool {
@@ -160,21 +184,21 @@ impl Link {
 
     /// Which connection it has now.
     pub(super) fn nth(&self) -> Option<u64> {
-        lock(&self.connection).as_ref().map(|c| c.nth)
+        lock(&self.state).connection.as_ref().map(|c| c.nth)
     }
 
     /// The browser's session, for a copy that someone waits for: on the other
     /// one it would be behind all that the queue has on its way.
     pub(super) fn for_now(&self) -> Option<Session> {
-        (lock(&self.connection).as_ref()).map(|c| (c.nth, Arc::clone(&c.remote)))
+        (lock(&self.state).connection.as_ref()).map(|c| (c.nth, Arc::clone(&c.remote)))
     }
 
     /// Whether someone browses at `now` while a copy goes on `on`: how long a
     /// round trip takes then. On the browser's own, what the copy asks would
     /// count too.
     pub(super) fn browsed(&self, on: &Arc<Remote>, now: Instant) -> Option<Duration> {
-        let connection = lock(&self.connection);
-        let browser = &connection.as_ref()?.remote;
+        let state = lock(&self.state);
+        let browser = &state.connection.as_ref()?.remote;
         if Arc::ptr_eq(browser, on) {
             return None;
         }
@@ -186,18 +210,23 @@ impl Link {
     /// has all the channels it may), it is the browser's until the next
     /// connection.
     pub(super) async fn for_copies(&self) -> Option<Session> {
-        let (nth, remote, open, copies) = {
-            let connection = lock(&self.connection);
-            let c = connection.as_ref()?;
-            let remote = Arc::clone(&c.remote);
-            (c.nth, remote, c.open.clone(), Arc::clone(&c.copies))
+        let (nth, remote, keep, open, copies) = {
+            let state = lock(&self.state);
+            let c = state.connection.as_ref()?;
+            let (remote, copies) = (Arc::clone(&c.remote), Arc::clone(&c.copies));
+            (c.nth, remote, c.keep.clone(), c.open.clone(), copies)
         };
         let Some(open) = open else {
             return Some((nth, remote));
         };
         let own = copies.get_or_init(|| async move {
             match tokio::time::timeout(OPENING, open()).await {
-                Ok(Ok(own)) => own,
+                Ok(Ok(own)) => {
+                    if let Some(keep) = keep {
+                        own.keep(keep);
+                    }
+                    own
+                }
                 Ok(Err(_)) | Err(_) => remote,
             }
         });
@@ -207,7 +236,7 @@ impl Link {
     /// `remote` answers no more: if it is the one of the copies, the next of
     /// them opens another. Only that channel may have closed.
     pub(super) fn forget_copies(&self, remote: &Arc<Remote>) {
-        if let Some(c) = &mut *lock(&self.connection)
+        if let Some(c) = &mut lock(&self.state).connection
             && c.copies.get().is_some_and(|own| Arc::ptr_eq(own, remote))
         {
             c.copies = Arc::default();
@@ -218,7 +247,7 @@ impl Link {
     /// holds it, and the next of them opens another. If there was none but the
     /// browser's, it is not asked for again.
     pub(super) fn copies_ended(&self) {
-        if let Some(c) = &mut *lock(&self.connection)
+        if let Some(c) = &mut lock(&self.state).connection
             && (c.copies.get()).is_some_and(|own| !Arc::ptr_eq(own, &c.remote))
         {
             c.copies = Arc::default();
@@ -232,12 +261,26 @@ impl Connection {
     }
 }
 
+/// What [`Link::hold`] returns.
+pub(super) struct Hold(Arc<Link>);
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let mut state = lock(&self.0.state);
+        state.holders -= 1;
+        if state.holders == 0 {
+            drop(state.connection.take_if(|c| c.keep.is_some()));
+        }
+    }
+}
+
 /// What [`Link::watch`] returns.
-pub struct Watch(Arc<Link>);
+pub struct Watch(Hold);
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        self.0.watchers.fetch_sub(1, Ordering::Relaxed);
+        let Hold(link) = &self.0;
+        link.watchers.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -338,6 +381,34 @@ mod tests {
         let keep = link.kept::<u8>().unwrap() as Arc<dyn Any + Send + Sync>;
         link.unset(&keep);
         assert!(link.get().is_none() && link.nth().is_none());
+    }
+
+    /// CX-115: the connection goes with the last that uses the link, once what
+    /// was asked of the server on it is over.
+    #[tokio::test]
+    async fn a_link_that_nobody_holds_lets_its_connection_go() {
+        let link = Link::new("a");
+        let opened = Arc::new(AtomicUsize::new(0));
+        let keep = Arc::new(());
+        let there = Arc::downgrade(&keep);
+        let (watch, hold) = (link.watch(), link.hold());
+        link.set_kept(remote().await, keep, opener(&opened, true));
+        drop(watch);
+        assert!(!link.is_watched() && link.get().is_some());
+        let asking = [link.get().unwrap(), link.for_copies().await.unwrap().1];
+        assert!(!Arc::ptr_eq(&asking[0], &asking[1]));
+        drop(hold);
+        assert!(link.get().is_none() && link.nth().is_none());
+        for remote in asking {
+            assert!(there.upgrade().is_some(), "something is being asked on it");
+            drop(remote);
+        }
+        assert!(there.upgrade().is_none());
+        // Whoever comes next finds a link as good as new.
+        let _hold = link.hold();
+        link.set_kept(remote().await, Arc::new(()), opener(&opened, true));
+        drop(link.watch());
+        assert!(link.get().is_some());
     }
 
     #[test]

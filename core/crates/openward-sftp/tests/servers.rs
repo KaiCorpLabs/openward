@@ -4776,7 +4776,7 @@ async fn a_lost_copy_goes_on_when_the_link_is_back() {
             .unwrap();
     }
     let (t, l) = (transfers(), Link::new("test"));
-    let watch = l.watch();
+    let _watch = l.watch();
     let connect = async || {
         let (ssh, remote) = far.remote(&fx, &Sent::default()).await;
         l.set_kept(remote, Arc::new(()), opener(ssh));
@@ -4826,7 +4826,6 @@ async fn a_lost_copy_goes_on_when_the_link_is_back() {
     assert_eq!(done.done, done.total);
     assert_eq!(view(&t, paused).state, JobState::Paused);
     t.cancel(paused);
-    drop(watch);
     assert!(s.parts_below("tree").await.is_empty());
     assert_eq!(s.files_below("tree").await, 300);
     let back = tempfile::tempdir().unwrap();
