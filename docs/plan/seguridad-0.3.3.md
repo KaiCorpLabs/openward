@@ -162,6 +162,8 @@ solicitados. S3 y D3–D8 se siguen en el [estado del proyecto](estado.md).
 | Punto | Resultado |
 |---|---|
 | **IM-7** | Corregido en la tanda Q3 de la [auditoría de la 0.4](auditoria-0.4.md). El núcleo no lee los datos de Termius ni pide su clave al llavero sin un sí explícito, llegue la carpeta por el botón, arrastrada o elegida como archivo. El aviso dice lo que hará cada sistema con la clave. La interacción con cada llavero real se comprueba a mano. |
+| **CO-7** | Decidido y corregido en la tanda Q4. El permiso del host cubre la conexión en la que una sesión pide el agente, desde que lo pide y hasta que se cierra: el servidor da a las sesiones siguientes el canal de la primera. Una conexión que solo lleva SFTP o túneles no lo ofrece. Como mucho hay 64 canales a la vez. |
+| **CO-9** | En la tanda Q4 se rechazan los canales que nadie pidió, un certificado de host con opciones críticas no vale, y una dirección con espacios, saltos de línea u otros controles no llega al proxy. Lo demás sigue como límite documentado: strict KEX, los túneles en 127.0.0.1 con varios usuarios, la contraseña en claro hasta el proxy y la oferta de identidades. |
 
 ## Fichas contrastadas
 

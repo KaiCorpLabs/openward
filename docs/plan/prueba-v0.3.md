@@ -197,7 +197,8 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - con el servidor detrás de un cortafuegos que no deja pasar UDP (o un host sin `mosh`), la sesión debe seguir por SSH, en tmux, con una línea que diga por qué;
    - sin `mosh-client` en el equipo, igual, y la línea debe decir cómo instalarlo;
    - si `mosh-server` no está en el `PATH` del servidor (Homebrew en un Mac), pon su ruta en «Servidor de Mosh»;
-   - con un host cuyo nombre tenga IPv6 e IPv4 (`dig +short AAAA` y `A`), y con otro al que llegues por un bastión o un proxy, la barra debe decir «Mosh», sin la línea de que no llega el UDP.
+   - con un host cuyo nombre tenga IPv6 e IPv4 (`dig +short AAAA` y `A`), y con otro al que llegues por un bastión o un proxy, la barra debe decir «Mosh», sin la línea de que no llega el UDP;
+   - pon al host un «Snippet al conectar» (`date`): debe escribirse una sola vez, con Mosh y con el UDP cortado.
 27. **Llaves de seguridad y certificados** (P3 del [camino a la Community](community.md#p3--llaves-fido2-y-certificados)), con una YubiKey u otra llave FIDO2, en los tres sistemas:
    - **crear:** «Claves» › «Nueva clave» › «En una llave de seguridad», Ed25519, y toca la llave cuando parpadee. Debe quedar `~/.ssh/id_ed25519_sk` con «Llave de seguridad» en la lista. Con una llave sin Ed25519 (las anteriores a 2020), elige ECDSA;
    - **entrar:** pon la clave en un servidor («Poner en un servidor») y conecta. La tarjeta debe pedir el toque, y sin tocarla debe decir que no se tocó a tiempo;
@@ -239,6 +240,14 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - importa de PuTTY (un `.reg`) o de Tabby un host que reenvíe el agente y tenga un túnel abierto a la red (`LocalPortAcceptAll` en PuTTY, `host: 0.0.0.0` en Tabby). La vista previa debe avisar de los dos. Después, conectado a ese host, `ssh-add -l` en el servidor debe decir que no hay agente, y el túnel debe salir en «Solo este equipo»;
    - un túnel dinámico con «Toda la red local»: el aviso debe hablar de un proxy SOCKS sin contraseña;
    - en Linux, `stat -c %a ~/.local/share/dev.openward.OpenWard` debe dar `700`, también si antes daba `755`.
+33. **Conexión** (Q4 de la [auditoría de la 0.4](auditoria-0.4.md#q4--conexión-terminal-y-registros-43-jornadas)):
+   - **aviso del servidor:** en uno tuyo, `Banner /etc/issue.net` en `sshd_config`. Debe leerse mientras conecta, junto a la contraseña si la pide y, con una clave que no vale, en la tarjeta del fallo;
+   - **agente:** con «Reenvío del agente» en un host, abre solo su SFTP: en el servidor no debe haber ningún agente. Con un terminal, `ssh-add -l` debe listar tus claves;
+   - **un agente que no contesta:** 1Password bloqueado, o `kill -STOP` a tu `ssh-agent`. La conexión debe seguir con los archivos de claves a los 30 segundos como mucho (y `kill -CONT` después);
+   - **señales:** en un host sin tmux, `kill -9 $$`: la pestaña debe quedarse y decir la señal;
+   - **túneles:** uno local a un puerto donde no escuche nadie: al conectarte a él, su página debe decir que el servidor no pudo llegar al destino, y dejar de decirlo cuando lo consiga;
+   - **SFTP:** copia algo grande, pausa la copia y cierra la pestaña: `who` o `ss -tnp` en el servidor ya no debe mostrar la conexión. Al abrir ese host en SFTP, la copia debe poder seguir;
+   - **en Windows,** un ProxyCommand con comillas y espacios (`"C:\Program Files\Git\usr\bin\ssh.exe" -W %h:%p bastion`): debe conectar, sin que aparezca una ventana de consola.
 
 ## Cómo informar
 
