@@ -91,20 +91,21 @@ final class GlyphAtlas {
         canvas.restore();
         continue;
       }
-      final p = metrics.paragraph(
-        text,
-        color: const ui.Color(0xFFFFFFFF),
-        bold: style & bold != 0,
-        italic: style & italic != 0,
-      );
       canvas
         ..save()
         ..clipRect(rect)
         ..translate(rect.left, rect.top)
-        ..scale(devicePixelRatio)
-        ..drawParagraph(p, ui.Offset.zero)
-        ..restore();
-      p.dispose();
+        ..scale(devicePixelRatio);
+      metrics.draw(
+        canvas,
+        text,
+        ui.Offset.zero,
+        color: const ui.Color(0xFFFFFFFF),
+        bold: style & bold != 0,
+        italic: style & italic != 0,
+        room: rect.width / devicePixelRatio,
+      );
+      canvas.restore();
     }
     _pending.clear();
     final picture = recorder.endRecording();

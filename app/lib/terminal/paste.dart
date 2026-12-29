@@ -65,7 +65,8 @@ Future<bool> confirmPaste(
 
 /// With broadcast, a paste always asks first: where it goes, and what.
 /// Null to paste nothing, false only `here`, true in every pane of
-/// `names`. Enter pastes only here, the safe one of the two.
+/// `names`. Enter pastes only here, the safe one of the two; nowhere if it
+/// hides characters, as in [confirmPaste].
 Future<bool?> confirmBroadcastPaste(
   BuildContext context,
   String text, {
@@ -76,6 +77,7 @@ Future<bool?> confirmBroadcastPaste(
   final l = context.l10n;
   final c = context.ow.colors;
   final lines = text.split('\n').where((x) => x.isNotEmpty).length;
+  final hides = hasHidden(text);
   return showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -103,7 +105,7 @@ Future<bool?> confirmBroadcastPaste(
                 ),
               ),
             ),
-            if (hasHidden(text)) _HiddenNote(color: c.warn),
+            if (hides) _HiddenNote(color: c.warn),
             const SizedBox(height: 10),
             Text(
               l.broadcastPasteAlways,
@@ -114,11 +116,12 @@ Future<bool?> confirmBroadcastPaste(
       ),
       actions: [
         OutlinedButton(
+          autofocus: hides,
           onPressed: () => Navigator.pop(context),
           child: Text(l.cancel),
         ),
         OutlinedButton(
-          autofocus: true,
+          autofocus: !hides,
           onPressed: () => Navigator.pop(context, false),
           child: Text(l.pasteOnlyHere(here)),
         ),

@@ -148,4 +148,29 @@ void main() {
       expect(answer, all);
     }
   });
+
+  testWidgets('broadcast: Enter pastes nowhere what hides characters', (
+    tester,
+  ) async {
+    bool? answer = true;
+    await tester.pumpWidget(
+      _app(
+        (context) => TextButton(
+          onPressed: () async => answer = await confirmBroadcastPaste(
+            context,
+            'echo one\u00adtwo',
+            here: 'local',
+            names: ['local', 'server'],
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(answer, isNull);
+  });
 }

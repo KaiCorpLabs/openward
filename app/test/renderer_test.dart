@@ -131,7 +131,7 @@ void main() {
         RowUpdate(0, [_span(0, 'a'), _span(1, '漢', width: 2)]),
       ], col: 1),
     );
-    expect(r.cellAt(0, 1), (text: '漢', col: 1, cells: 2, attrs: 0));
+    expect(r.cellAt(0, 1), (text: '漢', col: 1, cells: 2, room: 2, attrs: 0));
     expect(r.cellAt(0, 2)?.col, 1, reason: 'its second half too');
     expect(r.cellAt(0, 0)?.cells, 1);
     expect(r.cellAt(0, 5), isNull, reason: 'an empty cell');
@@ -167,8 +167,18 @@ void main() {
     // takes it whole.
     for (final one in ['🇪🇸', '👍🏽', '👩‍💻']) {
       expect(drawn([_span(0, one, width: 2)]), 1, reason: one);
-      expect(r.cellAt(0, 1), (text: one, col: 0, cells: 2, attrs: 0));
+      expect(r.cellAt(0, 1), (text: one, col: 0, cells: 2, room: 3, attrs: 0));
     }
+    // The cursor draws it as large as its row does: over the next cell too
+    // while it is free.
+    for (final (text, room) in [('⚠ a', 2), ('⚠a', 1), ('⚠', 2), ('a b', 1)]) {
+      drawn([_span(0, text)]);
+      expect(r.cellAt(0, 0)?.room, room, reason: text);
+    }
+    drawn([_span(19, '⚠')]);
+    expect(r.cellAt(0, 19)?.room, 1, reason: 'the last column');
+    drawn([_span(0, '⚠'), _span(1, 'a')]);
+    expect(r.cellAt(0, 0)?.room, 1, reason: 'taken by another color');
     // Marks go with their letter, of any alphabet, and none with boxes.
     for (final text in ['ที่นี่', 'שָׁלוֹם', '┌─┐█', 'e\u0301a']) {
       final cells = text.characters.length;
@@ -236,10 +246,11 @@ void main() {
           for (var y = 0; y < h * 2; y++)
             [for (var x = 0; x < w * 2; x++) at(x, y)].join(),
         ];
-        // Between two colors, a pixel's exact one is the engine's affair.
-        List<String> drawn(int from) => [
+        // The edges of a wave are the engine's affair, and another's in two
+        // drawings: only how high it goes.
+        List<Object> drawn(int from) => [
           for (final row in all.sublist(from, from + h))
-            attrs == Attr.undercurl ? row.replaceAll('#', '~') : row,
+            attrs == Attr.undercurl ? row.contains(RegExp('[#~]')) : row,
         ];
         expect(drawn(h), drawn(0), reason: 'split in two');
         return all.sublist(0, h);

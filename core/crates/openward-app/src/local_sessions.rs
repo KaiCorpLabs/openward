@@ -561,6 +561,7 @@ mod tests {
         // In a process of its own, for a login shell that reads nothing.
         const CHILD: &str = "OPENWARD_TEST_SCREEN_HISTORY";
         if std::env::var_os(CHILD).is_none() {
+            let home = tempfile::tempdir().unwrap();
             let status = Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -568,6 +569,7 @@ mod tests {
                     "--nocapture",
                 ])
                 .env(CHILD, "1")
+                .env("HOME", home.path())
                 .env("SHELL", "/bin/sh")
                 .status()
                 .unwrap();
@@ -575,26 +577,36 @@ mod tests {
             return;
         }
 
-        /// Waits for the screen to be `first` … `last`, without the blank
-        /// rows below.
-        #[track_caller]
-        fn shows(term: &Terminal, first: &str, last: &str) {
+        fn wait(term: &Terminal, what: &str, done: impl Fn(&[&str]) -> bool) {
             let deadline = Instant::now() + TIMEOUT;
             loop {
                 let display = term.screen_text();
-                let mut lines = display.lines().map(str::trim).filter(|l| !l.is_empty());
-                let ends = (lines.next(), lines.next_back());
-                if ends == (Some(first), Some(last)) {
+                let lines: Vec<_> = display.lines().map(str::trim).collect();
+                if done(&lines) {
                     return;
                 }
-                assert!(
-                    Instant::now() < deadline,
-                    "waiting for {first} … {last}:\n{display}"
-                );
+                assert!(Instant::now() < deadline, "waiting for {what}:\n{display}");
                 std::thread::sleep(Duration::from_millis(25));
             }
         }
-        const ALL: i32 = 1 << 30;
+        /// Waits for the screen to be `first` … `last`, without the blank
+        /// rows around.
+        fn shows(term: &Terminal, first: &str, last: &str) {
+            wait(term, &format!("{first} … {last}"), |lines| {
+                let mut lines = lines.iter().filter(|l| !l.is_empty());
+                (lines.next(), lines.next_back()) == (Some(&first), Some(&last))
+            });
+        }
+        /// Shift with a movement key.
+        fn shift(term: &Terminal, key: u32) {
+            let shift = openward_ghostty::mods::SHIFT;
+            let down = crate::terminal::KeyKind::Down;
+            assert!(term.key(0x0007_0000 | key, down, shift, String::new(), 0));
+        }
+        const HOME: u32 = 0x4a;
+        const PAGE_UP: u32 = 0x4b;
+        const END: u32 = 0x4d;
+        const PAGE_DOWN: u32 = 0x4e;
 
         let dir = tempfile::tempdir().unwrap();
         let app = App::open(dir.path()).unwrap();
@@ -602,13 +614,30 @@ mod tests {
         app.open_persistent_local(&term, None, 1000, Arc::new(Sink))
             .unwrap();
         let wheel = |lines| term.wheel(lines, 1.0, 1.0, 0);
-        term.text("PS1='$ '; clear; echo top; seq 1 200\n");
-        shows(&term, "178", "$");
+        let first = |line: &str| wait(&term, line, |lines| lines.first() == Some(&line));
 
-        // Nothing below, and no command of before at the prompt.
+        // What `clear` takes away is kept too: from an empty one.
+        term.text("PS1='$ '; clear\n");
+        first("$");
+        term.clear_history();
+
+        // Nothing went by yet: the wheel holds nothing of what comes.
+        const FIRST: &str = "$ ( (sleep 2; echo; echo late) & )";
+        term.text(&format!("{}\n", &FIRST[2..]));
+        shows(&term, FIRST, "$");
+        wheel(3);
+        wait_for_line(&term, "late");
+
+        term.text("seq 1 200\n");
+        shows(&term, "178", "$");
+        // Nothing below, and no command of before at the prompt. What was
+        // selected is not there any more.
         wheel(-2);
+        term.select_all();
+        assert!(term.selection_text().is_some());
         wheel(5);
         shows(&term, "173", "196");
+        assert_eq!(term.selection_text(), None);
         wheel(2);
         shows(&term, "171", "194");
         wheel(-3);
@@ -624,45 +653,67 @@ mod tests {
         shows(&term, "180", "$");
         wait_for_line(&term, "typed-42");
 
-        // All of it, and the end.
-        term.scroll_history(ALL);
-        wait_for_line(&term, "1");
-        term.scroll_history(-ALL);
+        // As far as there is, and no farther: as many lines down are enough
+        // to be back, and what comes shows.
+        for _ in 0..12 {
+            wheel(50);
+        }
+        first(FIRST);
+        std::thread::sleep(Duration::from_secs(1));
+        for _ in 0..5 {
+            wheel(-50);
+        }
         shows(&term, "180", "$");
+        term.text("echo more-$((6*7))\n");
+        wait_for_line(&term, "more-42");
+
+        // With the keys: a page, and each end.
+        shift(&term, PAGE_UP);
+        shows(&term, "159", "182");
+        shift(&term, PAGE_DOWN);
+        shows(&term, "182", "$");
+        shift(&term, HOME);
+        first(FIRST);
+        wheel(-1);
+        first("$");
+        shift(&term, END);
+        shows(&term, "182", "$");
 
         // Another size, looking at it.
         wheel(5);
-        shows(&term, "175", "198");
+        shows(&term, "177", "200");
         term.resize(80, 20);
         term.text("echo sized-$((6*7))\n");
         wait_for_line(&term, "sized-42");
         term.resize(80, 24);
 
-        // A program of the whole screen gets arrows; its history is asked
-        // for by name.
-        term.text("clear; seq 1 300 > page; less page; rm page\n");
+        // A program of the whole screen gets arrows, and those keys.
+        term.text("clear; seq 1 300 > page; less page\n");
         shows(&term, "1", "page");
         wheel(-3);
         wait_for_line(&term, "26");
         wheel(1);
-        shows(&term, "3", ":");
+        first("3");
         term.text("q");
+        wait(&term, "the prompt", |lines| {
+            lines.iter().rfind(|l| !l.is_empty()) == Some(&"$")
+        });
         term.text("clear; seq 1 200\n");
         shows(&term, "178", "$");
         wheel(1);
         shows(&term, "177", "200");
 
-        // Forgotten, on view as it is; what comes later is kept again.
+        // Forgotten, with the live screen as it is; what comes later is kept
+        // again.
         term.clear_history();
         shows(&term, "178", "$");
-        term.scroll_history(ALL);
-        std::thread::sleep(Duration::from_millis(500));
-        let left = term.screen_text();
-        assert!(left.contains("178") && !left.contains("170"), "{left}");
+        shift(&term, HOME);
+        std::thread::sleep(Duration::from_secs(2));
+        shows(&term, "178", "$");
         term.text("seq 1001 1100\n");
         shows(&term, "1078", "$");
-        term.scroll_history(ALL);
-        wait_for_line(&term, "1001");
+        shift(&term, HOME);
+        first("178");
 
         // Left there, the next one finds its prompt.
         let id = lock(&term.local_attachment)

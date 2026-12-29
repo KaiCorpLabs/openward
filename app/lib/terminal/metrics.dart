@@ -111,4 +111,32 @@ final class CellMetrics {
     return builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
   }
+
+  /// Draws `text` at `at`, smaller if it does not fit in `room`: those of a
+  /// font that stands in for this one may be wider than a cell.
+  void draw(
+    ui.Canvas canvas,
+    String text,
+    ui.Offset at, {
+    required ui.Color color,
+    bool bold = false,
+    bool italic = false,
+    double room = double.infinity,
+  }) {
+    final p = paragraph(text, color: color, bold: bold, italic: italic);
+    final width = p.maxIntrinsicWidth;
+    // Half a pixel over is the font's rounding, not a wider glyph.
+    if (width <= room + 0.5) {
+      canvas.drawParagraph(p, at);
+    } else {
+      final fit = room / width;
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy + height * (1 - fit) / 2)
+        ..scale(fit)
+        ..drawParagraph(p, ui.Offset.zero)
+        ..restore();
+    }
+    p.dispose();
+  }
 }

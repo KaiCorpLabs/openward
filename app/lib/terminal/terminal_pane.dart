@@ -147,6 +147,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   /// also comes and goes with the key, and with what the screen shows.
   Offset? _mouseAt;
 
+  /// The key let go in another app (⌘ and Tab) is not told to this one.
+  late final AppLifecycleListener _away;
+
   /// The link under the pointer while ⌘ (Ctrl elsewhere) is held.
   LinkView? _link;
   String? get _linkUrl => _link?.url;
@@ -156,6 +159,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     super.initState();
     focusNode.addListener(_onFocusChange);
     HardwareKeyboard.instance.addHandler(_onAnyKey);
+    _away = AppLifecycleListener(onInactive: _mouseGone);
     _attachPane();
     // Its language for the line that marks a new shell after a cut.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -282,6 +286,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    _away.dispose();
     _ticker.dispose();
     _flingTicker?.dispose();
     _detachPane(_c);
@@ -1378,7 +1383,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   void _onPointerMove(PointerMoveEvent e) {
     if (_isTouch(e)) return _touchMove(e);
-    _mouseAt = e.localPosition;
+    // A drag goes on past the edges, and may end there.
+    if (_mouseAt != null) _mouseAt = e.localPosition;
     if (_selecting) {
       _session.selectDrag(
         x: e.localPosition.dx,
@@ -1452,7 +1458,14 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     }
   }
 
-  void _onMouseExit(PointerExitEvent _) {
+  /// Also when it is the terminal that comes under a still mouse: a menu
+  /// that closes, another tab.
+  void _onMouseEnter(PointerEnterEvent e) {
+    _mouseAt = e.localPosition;
+    if (mounted && !_selecting) _updateLink();
+  }
+
+  void _mouseGone() {
     _mouseAt = null;
     if (mounted) _updateLink();
   }
@@ -1528,7 +1541,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
               focusNode: focusNode,
               onKeyEvent: _onKey,
               child: MouseRegion(
-                onExit: _onMouseExit,
+                onEnter: _onMouseEnter,
+                onExit: (_) => _mouseGone(),
                 cursor: _linkUrl != null
                     ? SystemMouseCursors.click
                     : _programMouse

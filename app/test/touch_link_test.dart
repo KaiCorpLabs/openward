@@ -1,5 +1,7 @@
 // A finger on a link (MV-104): it says where it leads before going there,
 // as holding ⌘ or Ctrl does on the desktop.
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -131,6 +133,37 @@ void main() {
     await tester.pump();
     expect(target, findsOneWidget);
     await mouse.moveTo(const Offset(-10, -10));
+    await tester.pump();
+    expect(target, findsNothing);
+
+    // Something over the terminal, and gone, with the mouse still.
+    await mouse.moveTo(at);
+    await tester.pump();
+    expect(target, findsOneWidget);
+    final pane = tester.element(find.byType(TerminalPane));
+    unawaited(
+      showDialog<void>(context: pane, builder: (_) => const SizedBox()),
+    );
+    await tester.pumpAndSettle();
+    expect(target, findsNothing);
+    Navigator.of(pane, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+    expect(target, findsOneWidget);
+
+    // Another app comes in front: it is the one that sees the key let go.
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(target, findsNothing);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.sendKeyUpEvent(modifier);
+
+    // A selection that ends out of it leaves nothing under the mouse.
+    await mouse.moveTo(at + const Offset(0, 1));
+    await mouse.down(at);
+    await mouse.moveTo(const Offset(-10, -10));
+    await mouse.up();
+    await tester.sendKeyDownEvent(modifier);
     await tester.pump();
     expect(target, findsNothing);
     session.link = null;

@@ -1645,14 +1645,16 @@ fn clearing_the_history_of_a_persistent_session_reaches_tmux() {
             .unwrap();
         String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
     };
-    for scrolled in [false, true] {
-        term.text("seq 1 200; echo done-$((6*7))\n");
-        wait_for(&term, "done-42");
+    // A mark for each round: the last one's may still be on view.
+    for (scrolled, done) in [(false, "one-42"), (true, "two-42")] {
+        let mark = done.replace("42", "$((6*7))");
+        term.text(&format!("seq 1 200; echo {mark}\n"));
+        wait_for(&term, done);
         assert!(kept() > 100);
         if scrolled {
             term.wheel(5, 1.0, 1.0, 0);
             let deadline = Instant::now() + Duration::from_secs(10);
-            while term.screen_text().contains("done-42") {
+            while term.screen_text().contains(done) {
                 assert!(Instant::now() < deadline, "tmux did not scroll");
                 std::thread::sleep(Duration::from_millis(20));
             }
@@ -1663,8 +1665,7 @@ fn clearing_the_history_of_a_persistent_session_reaches_tmux() {
             assert!(Instant::now() < deadline, "tmux keeps {}", kept());
             std::thread::sleep(Duration::from_millis(50));
         }
-        wait_for(&term, "done-42");
-        term.text("clear\n");
+        wait_for(&term, done);
     }
     assert!(block_on(term.end_persistent_ssh()));
 }

@@ -655,7 +655,7 @@ class _Layers extends ConsumerWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: () => _import(context, ref),
+            onPressed: () => _import(context),
             icon: const Icon(Icons.file_open_outlined, size: 16),
             label: Text(l.importScheme),
           ),
@@ -679,11 +679,12 @@ class _Layers extends ConsumerWidget {
   }
 
   /// A scheme from iTerm2 or Ghostty, kept and put on the theme on screen.
-  Future<void> _import(BuildContext context, WidgetRef ref) async {
+  Future<void> _import(BuildContext context) async {
     final l = context.l10n;
     final id = context.ow.id;
     final messenger = ScaffoldMessenger.of(context);
-    final settings = ref.read(settingsProvider.notifier);
+    // This page may be gone by the time a file is chosen.
+    final container = ProviderScope.containerOf(context, listen: false);
     final file = await openFile();
     if (file == null) return;
     TerminalScheme? scheme;
@@ -694,7 +695,7 @@ class _Layers extends ConsumerWidget {
           file.name,
           await f.readAsString(),
           unnamed: l.importSchemeUnnamed,
-          others: ref.read(settingsProvider).schemes,
+          others: container.read(settingsProvider).schemes,
         );
       }
     } catch (_) {
@@ -705,23 +706,25 @@ class _Layers extends ConsumerWidget {
       return;
     }
     final imported = scheme;
-    settings.update(
-      (s) => s
-          .copyWith(
-            schemes: [
-              for (final x in s.schemes)
-                if (x.id != imported.id) x,
-              imported,
-            ],
-          )
-          .withOverrides(
-            id,
-            (o) => o.copyWith(
-              terminal: TerminalColors.scheme,
-              scheme: () => imported.id,
-            ),
-          ),
-    );
+    container
+        .read(settingsProvider.notifier)
+        .update(
+          (s) => s
+              .copyWith(
+                schemes: [
+                  for (final x in s.schemes)
+                    if (x.id != imported.id) x,
+                  imported,
+                ],
+              )
+              .withOverrides(
+                id,
+                (o) => o.copyWith(
+                  terminal: TerminalColors.scheme,
+                  scheme: () => imported.id,
+                ),
+              ),
+        );
     messenger.showSnackBar(
       SnackBar(content: Text(l.importSchemeDone(imported.name))),
     );

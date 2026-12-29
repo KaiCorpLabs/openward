@@ -247,7 +247,7 @@ class TerminalRenderer extends ChangeNotifier {
       if (cells == null) {
         // Its text does not say what goes in each cell: all of it, from the
         // first one.
-        _drawParagraph(canvas, s.text, s.attrs, fg, s.col * cw);
+        _drawAlone(canvas, s.text, s.attrs, fg, Offset(s.col * cw, 0));
       } else {
         final style = _atlasStyle(s);
         final argb = fg.toARGB32();
@@ -259,19 +259,14 @@ class TerminalRenderer extends ChangeNotifier {
               : atlas!.slot(text, style, cells.each);
           if (slot == null) {
             // On its own, so that a glyph of another font, wider than its
-            // cell, moves nothing after it. It may lean over the next one
-            // while there is nothing there.
-            final free = i + 1 < cells.clusters.length
-                ? cells.clusters[i + 1] == ' '
-                : s.col + s.width < cols &&
-                      (at + 1 == spans.length ||
-                          spans[at + 1].col > s.col + s.width);
-            _drawParagraph(
+            // cell, moves nothing after it.
+            final free = _nextIsFree(spans, at, cells.clusters, i);
+            _drawAlone(
               canvas,
               text,
               s.attrs,
               fg,
-              x,
+              Offset(x, 0),
               room: (cells.each + (free ? 1 : 0)) * cw,
             );
           } else {
@@ -298,36 +293,32 @@ class TerminalRenderer extends ChangeNotifier {
     return recorder.endRecording();
   }
 
-  /// Shapes `text` at `x`, smaller if it does not fit in `room`.
-  void _drawParagraph(
+  void _drawAlone(
     Canvas canvas,
     String text,
     int attrs,
     Color fg,
-    double x, {
-    double? room,
+    Offset at, {
+    double room = double.infinity,
   }) {
     paragraphFallbacks++;
-    final p = metrics.paragraph(
+    metrics.draw(
+      canvas,
       text,
+      at,
       color: fg,
       bold: attrs & Attr.bold != 0,
       italic: attrs & Attr.italic != 0,
+      room: room,
     );
-    final width = p.maxIntrinsicWidth;
-    // Half a pixel over is the font's rounding, not a wider glyph.
-    if (room == null || width <= room + 0.5) {
-      canvas.drawParagraph(p, Offset(x, 0));
-    } else {
-      final fit = room / width;
-      canvas
-        ..save()
-        ..translate(x, metrics.height * (1 - fit) / 2)
-        ..scale(fit)
-        ..drawParagraph(p, Offset.zero)
-        ..restore();
-    }
-    p.dispose();
+  }
+
+  /// Whether nothing is after the character `i` of the span `at`: one drawn
+  /// on its own may lean over there.
+  bool _nextIsFree(List<Span> spans, int at, List<String> clusters, int i) {
+    if (i + 1 < clusters.length) return clusters[i + 1] == ' ';
+    final end = spans[at].col + spans[at].width;
+    return end < cols && (at + 1 == spans.length || spans[at + 1].col > end);
   }
 
   /// The lines under and through a span's text, as thick as whole device
@@ -556,14 +547,15 @@ class TerminalRenderer extends ChangeNotifier {
         case CursorShape.block when focused:
           canvas.drawRect(rect, paint);
           if (cell != null) {
-            final p = metrics.paragraph(
+            metrics.draw(
+              canvas,
               cell.text,
+              rect.topLeft,
               color: palette.background,
               bold: cell.attrs & Attr.bold != 0,
               italic: cell.attrs & Attr.italic != 0,
+              room: cell.room * cw,
             );
-            canvas.drawParagraph(p, rect.topLeft);
-            p.dispose();
           }
         case CursorShape.block || CursorShape.hollowBlock:
           canvas.drawRect(
@@ -606,9 +598,14 @@ class TerminalRenderer extends ChangeNotifier {
   /// The character under (`row`, `col`): where its cell starts, how many
   /// it takes and how it is drawn; null on an empty cell.
   @visibleForTesting
-  ({String text, int col, int cells, int attrs})? cellAt(int row, int col) {
+  /// `room` is how many cells its row lets it be drawn over.
+  ({String text, int col, int cells, int room, int attrs})? cellAt(
+    int row,
+    int col,
+  ) {
     if (row >= _spans.length) return null;
-    for (final s in _spans[row] ?? const <Span>[]) {
+    final spans = _spans[row] ?? const <Span>[];
+    for (final (at, s) in spans.indexed) {
       if (col < s.col || col >= s.col + s.width) continue;
       if (s.attrs & Attr.hidden != 0) return null;
       final cells = _cells(s);
@@ -616,10 +613,14 @@ class TerminalRenderer extends ChangeNotifier {
       final i = (col - s.col) ~/ cells.each;
       final text = cells.clusters[i];
       if (text.trim().isEmpty) return null;
+      final leans =
+          _atlas?.slot(text, _atlasStyle(s), cells.each) == null &&
+          _nextIsFree(spans, at, cells.clusters, i);
       return (
         text: text,
         col: s.col + i * cells.each,
         cells: cells.each,
+        room: cells.each + (leans ? 1 : 0),
         attrs: s.attrs,
       );
     }

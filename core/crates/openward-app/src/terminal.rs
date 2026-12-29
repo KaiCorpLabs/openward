@@ -17,7 +17,7 @@ use std::thread;
 
 use openward_ghostty::{
     GhosttyEngine, KeyAction, KeyInput, Link, MouseAction, MouseButton, MouseInput, Paste,
-    SearchState, SelectedRow,
+    SearchState, SelectedRow, mods,
 };
 use openward_pty::{Pty, Spawn};
 use openward_ssh::client::{Held, HeldReader, HeldWriter};
@@ -34,7 +34,7 @@ use crate::charset::{Coding, Decoder};
 use crate::events::{Connected, Event, EventSink, Failure, SerialProblem};
 use crate::local_sessions::LocalServer;
 use crate::logs::{self, End, Gap};
-use crate::screen_history::ScreenHistory;
+use crate::screen_history::{self, ScreenHistory};
 
 /// Turns off what a program that was cut may have left on (see
 /// [`Terminal::new_shell`]): half an escape sequence, a link, the kitty
@@ -352,6 +352,24 @@ pub struct Terminal {
 /// Backspace's USB HID usage (keyboard page 7), as the UI gives it.
 const BACKSPACE: u32 = 0x0007_002a;
 
+/// How far Shift with a movement key goes in the history, up if positive:
+/// a page (a line stays, to see where it was) or all of it. The UI does the
+/// same where the history is the terminal's own.
+fn history_lines(key: &KeyInput, rows: u16) -> Option<i32> {
+    const HELD: u16 = mods::SHIFT | mods::CTRL | mods::ALT | mods::SUPER;
+    if key.mods & HELD != mods::SHIFT {
+        return None;
+    }
+    let page = i32::from(rows.max(2)) - 1;
+    match key.hid_usage {
+        0x0007_004b => Some(page),
+        0x0007_004e => Some(-page),
+        0x0007_004a => Some(screen_history::ALL),
+        0x0007_004d => Some(-screen_history::ALL),
+        _ => None,
+    }
+}
+
 /// A host that wants `^H` for Backspace: DEL and `^H` change places,
 /// alone or after Alt's ESC (Ctrl+Backspace gives the other). What the
 /// keyboard protocols of today encode is left as it is.
@@ -571,11 +589,12 @@ impl Terminal {
     ) -> anyhow::Result<()> {
         let pty = Arc::new(pty);
         let between = match screen {
-            Some((server, history)) => Between::Screen(ScreenHistory::start(
-                server,
-                history,
-                Arc::downgrade(&self.io),
-            )?),
+            Some((server, history)) => {
+                let state = Arc::downgrade(&self.state);
+                let screen = move || Some(lock(&*state.upgrade()?).engine.screen_text());
+                let io = Arc::downgrade(&self.io);
+                Between::Screen(ScreenHistory::start(server, history, io, screen)?)
+            }
             None => Between::Nothing,
         };
         let input = self.install_pty(&pty, &spawn, between)?;
@@ -1046,7 +1065,16 @@ impl Terminal {
             text,
             unshifted,
         };
-        let mut bytes = lock(&self.state).engine.encode_key(&key);
+        let (mut bytes, rows) = {
+            let mut s = lock(&self.state);
+            (s.engine.encode_key(&key), s.engine.size().rows)
+        };
+        if let Some(lines) = history_lines(&key, rows)
+            && !bytes.is_empty()
+            && self.scroll_screen(lines, Some(bytes.clone()))
+        {
+            return true;
+        }
         if hid_usage == BACKSPACE && lock(&self.coding).backspace_h {
             swap_backspace(&mut bytes);
         }
@@ -1105,46 +1133,60 @@ impl Terminal {
             return;
         };
         drop(s);
+        // Arrow keys, for a program that has the whole screen. When that is
+        // Mosh or GNU Screen, the one inside may be a shell, where they go
+        // through the commands of before.
         if !modes.mouse_tracking {
-            // Arrow keys, for a program that has the whole screen. When that
-            // is Mosh or GNU Screen, the one inside may be a shell, where
-            // they go through the commands of before.
-            match &*lock(&self.io) {
-                Io::Pty {
-                    between: Between::Screen(history),
-                    ..
-                } => {
-                    history.scroll(lines, Some(bytes));
-                    return;
-                }
-                // Shells ask for marked pastes and turn it off for what they
-                // run. The programs that ask too (Vim) want to know of the
-                // focus as well.
+            if self.scroll_screen(lines, Some(bytes.clone())) {
+                return;
+            }
+            // Shells ask for marked pastes and turn it off for what they run.
+            // Of the programs that ask too, Vim wants to know of the focus as
+            // well; nano does not, and goes without the wheel.
+            let mosh = matches!(
+                &*lock(&self.io),
                 Io::Pty {
                     between: Between::Mosh,
                     ..
-                } if modes.bracketed_paste && !modes.focus_events => return,
-                _ => {}
+                }
+            );
+            if mosh && modes.bracketed_paste && !modes.focus_events {
+                return;
             }
         }
         self.send(bytes);
     }
 
+    /// Moves the history that GNU Screen keeps, or gives `keys` to a program
+    /// of the whole screen in it; false where there is no Screen.
+    fn scroll_screen(&self, lines: i32, keys: Option<Vec<u8>>) -> bool {
+        let screen = |io: &Io| {
+            matches!(
+                io,
+                Io::Pty {
+                    between: Between::Screen(_),
+                    ..
+                }
+            )
+        };
+        if !screen(&lock(&self.io)) {
+            return false;
+        }
+        // Another text comes where the selected one is.
+        self.to_live();
+        if let Io::Pty {
+            between: Between::Screen(history),
+            ..
+        } = &*lock(&self.io)
+        {
+            history.scroll(lines, keys);
+        }
+        true
+    }
+
     /// Scrolls the history, whatever the program wants of the wheel: for
     /// a selection dragged past an edge, which is not the program's.
     pub fn scroll_history(&self, lines: i32) {
-        // What is selected is on this screen: Screen's history would go from
-        // under it.
-        let selecting = lock(&self.state).engine.has_selection();
-        if !selecting
-            && let Io::Pty {
-                between: Between::Screen(history),
-                ..
-            } = &*lock(&self.io)
-        {
-            history.scroll(lines, None);
-            return;
-        }
         let mut s = lock(&self.state);
         s.engine.scroll_display(lines);
         s.touch();
