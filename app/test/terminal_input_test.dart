@@ -252,6 +252,13 @@ void main() {
   group('a finger', () {
     const at = Offset(100, 300);
 
+    // Each measures how fast it goes, and slows it down, in its own way.
+    const slowing = TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    });
+
     /// Draws what is left of a throw.
     Future<void> settle(WidgetTester tester) async {
       for (var i = 0; i < 400; i++) {
@@ -259,72 +266,67 @@ void main() {
       }
     }
 
-    testWidgets(
-      'moves the lines it drags, and no more if it stops first',
-      (tester) async {
-        final (c, session) = await open(tester);
-        final height = c.currentRenderer!.metrics.height;
-        final finger = await tester.startGesture(at, pointer: 7);
-        for (var i = 0; i < 10; i++) {
-          await finger.moveBy(
-            Offset(0, height),
-            timeStamp: Duration(milliseconds: 16 * i),
-          );
-          await tester.pump(const Duration(milliseconds: 16));
-        }
-        final dragged = session.offset;
-        expect(dragged, inInclusiveRange(8, 10));
-        await tester.pump(const Duration(milliseconds: 300));
-        // It leaves from a point next to the last one, which the engine tells
-        // with a move of its own.
-        const left = Duration(milliseconds: 460);
-        await finger.updateWithCustomEvent(
-          PointerMoveEvent(
-            pointer: 7,
-            timeStamp: left,
-            position: at + Offset(0, height * 10 - 0.4),
-            delta: const Offset(0, -0.4),
-            synthesized: true,
-          ),
-        );
-        await finger.up(timeStamp: left);
-        await settle(tester);
-        expect(session.offset, dragged);
-        expect(session.moves, isEmpty);
-        await endPhone(tester);
-        // Each measures how fast it goes in its own way.
-      },
-      variant: const TargetPlatformVariant({
-        TargetPlatform.iOS,
-        TargetPlatform.android,
-        TargetPlatform.macOS,
-      }),
-    );
-
-    testWidgets('throws the history, which slows down to a stop', (
+    testWidgets('moves the lines it drags, and no more if it stops first', (
       tester,
     ) async {
-      final (_, session) = await open(tester);
-      await tester.flingFrom(at, const Offset(0, 200), 2000);
-      final thrown = session.offset;
-      expect(thrown, greaterThan(0));
+      final (c, session) = await open(tester);
+      final height = c.currentRenderer!.metrics.height;
+      final finger = await tester.startGesture(at, pointer: 7);
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(
+          Offset(0, height),
+          timeStamp: Duration(milliseconds: 16 * i),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final dragged = session.offset;
+      expect(dragged, inInclusiveRange(8, 10));
+      await tester.pump(const Duration(milliseconds: 300));
+      // It leaves from a point next to the last one, which the engine tells
+      // with a move of its own.
+      const left = Duration(milliseconds: 460);
+      await finger.updateWithCustomEvent(
+        PointerMoveEvent(
+          pointer: 7,
+          timeStamp: left,
+          position: at + Offset(0, height * 10 - 0.4),
+          delta: const Offset(0, -0.4),
+          synthesized: true,
+        ),
+      );
+      await finger.up(timeStamp: left);
       await settle(tester);
-      final stopped = session.offset;
-      expect(stopped, greaterThan(thrown + 10));
-      await settle(tester);
-      expect(session.offset, stopped);
-      // And back, to the live screen at most.
-      for (var i = 0; i < 20 && session.offset > 0; i++) {
+      expect(session.offset, dragged);
+      expect(session.moves, isEmpty);
+      await endPhone(tester);
+    }, variant: slowing);
+
+    testWidgets(
+      'throws the history, which slows down to a stop',
+      variant: slowing,
+      (tester) async {
+        final (_, session) = await open(tester);
+        await tester.flingFrom(at, const Offset(0, 200), 2000);
+        final thrown = session.offset;
+        expect(thrown, greaterThan(0));
+        await settle(tester);
+        final stopped = session.offset;
+        expect(stopped, greaterThan(thrown + 10));
+        await settle(tester);
+        expect(session.offset, stopped);
+        // And back, to the live screen at most.
+        for (var i = 0; i < 20 && session.offset > 0; i++) {
+          await tester.flingFrom(at, const Offset(0, -200), 4000);
+          await settle(tester);
+        }
+        expect(session.offset, 0);
+        session.moves.clear();
         await tester.flingFrom(at, const Offset(0, -200), 4000);
         await settle(tester);
-      }
-      expect(session.offset, 0);
-      session.moves.clear();
-      await tester.flingFrom(at, const Offset(0, -200), 4000);
-      await settle(tester);
-      expect(session.moves, isEmpty, reason: 'there already');
-      await endPhone(tester);
-    });
+        expect(session.moves, isEmpty, reason: 'there already');
+        await endPhone(tester);
+      },
+    );
 
     testWidgets('stops it on touch, and that is not a tap', (tester) async {
       final (_, session) = await open(tester);
@@ -375,46 +377,51 @@ void main() {
       await endPhone(tester);
     });
 
-    testWidgets('taps as soon as nothing is seen to move', (tester) async {
-      const frame = Duration(milliseconds: 16);
-      Future<void> fling() => tester.flingFrom(at, const Offset(0, 200), 2000);
-      final (_, session) = await open(tester);
-      // How far it goes, and for how many frames.
-      await fling();
-      var last = 0;
-      for (var i = 1; i <= 400; i++) {
-        final before = session.offset;
-        await tester.pump(frame);
-        if (session.offset != before) last = i;
-      }
-      // The same throw, with the oldest line a little before that: it goes on
-      // for a while, asking for lines that are not there.
-      session
-        ..above = session.offset - 6
-        .._goTo(0)
-        ..link = const LinkView(
-          url: 'https://openward.test',
-          text: 'openward.test',
-          row: 0,
-          start: 0,
-          end: 10,
-        );
-      await fling();
-      var frames = 0;
-      while (session.offset < session.above) {
-        expect(++frames, lessThan(400));
-        await tester.pump(frame);
-      }
-      for (var i = 0; i < 22; i++, frames++) {
-        await tester.pump(frame);
-      }
-      // A Mac's stops sooner.
-      if (!isApple) expect(frames, lessThan(last), reason: 'it goes on');
-      await tester.tapAt(at);
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.byKey(const ValueKey('link.sheet')), findsOneWidget);
-      await endPhone(tester);
-    });
+    // An iPhone's is the longest in stopping.
+    testWidgets(
+      'taps as soon as nothing is seen to move',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      (tester) async {
+        const frame = Duration(milliseconds: 16);
+        Future<void> fling() =>
+            tester.flingFrom(at, const Offset(0, 200), 2000);
+        final (_, session) = await open(tester);
+        // How far it goes, and for how many frames.
+        await fling();
+        var last = 0;
+        for (var i = 1; i <= 400; i++) {
+          final before = session.offset;
+          await tester.pump(frame);
+          if (session.offset != before) last = i;
+        }
+        // The same throw, with the oldest line a little before that: it goes on
+        // for a while, asking for lines that are not there.
+        session
+          ..above = session.offset - 6
+          .._goTo(0)
+          ..link = const LinkView(
+            url: 'https://openward.test',
+            text: 'openward.test',
+            row: 0,
+            start: 0,
+            end: 10,
+          );
+        await fling();
+        var frames = 0;
+        while (session.offset < session.above) {
+          expect(++frames, lessThan(400));
+          await tester.pump(frame);
+        }
+        for (var i = 0; i < 22; i++, frames++) {
+          await tester.pump(frame);
+        }
+        expect(frames, lessThan(last), reason: 'it goes on');
+        await tester.tapAt(at);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byKey(const ValueKey('link.sheet')), findsOneWidget);
+        await endPhone(tester);
+      },
+    );
 
     testWidgets('throws nothing at a program that takes the wheel', (
       tester,

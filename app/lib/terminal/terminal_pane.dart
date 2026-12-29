@@ -1249,7 +1249,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (!mounted || speed == 0 || !_wheelIsHistory) return;
     _fling = Fling(
       speed,
-      os: Platform.operatingSystem,
+      // The one whose way of measuring it was used.
+      platform: ScrollConfiguration.of(context).getPlatform(context),
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
     );
     (_flingTicker ??= createTicker(_onFling))

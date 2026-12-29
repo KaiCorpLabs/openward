@@ -2,6 +2,7 @@
 // app moves it: Flutter's engine leaves out the one that the system gives
 // (macOS) or gives none (Windows, Linux), and a finger never had any.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart' show ClampingScrollSimulation;
@@ -17,23 +18,29 @@ double flingSpeed(VelocityEstimate? estimate) {
 }
 
 /// How it slows down, as the lists of each system do.
-Simulation _slowing(double speed, String os, double devicePixelRatio) =>
-    switch (os) {
-      'ios' || 'macos' => FrictionSimulation(
-        // What `BouncingScrollPhysics` uses, and sooner on the desktop.
-        0.135,
-        0,
-        speed,
-        constantDeceleration: os == 'macos' ? 1400 : 0,
-        tolerance: Tolerance(velocity: 1 / (0.050 * devicePixelRatio)),
-      ),
-      _ => ClampingScrollSimulation(position: 0, velocity: speed),
-    };
+Simulation _slowing(
+  double speed,
+  TargetPlatform platform,
+  double devicePixelRatio,
+) => switch (platform) {
+  TargetPlatform.iOS || TargetPlatform.macOS => FrictionSimulation(
+    // What `BouncingScrollPhysics` uses, and sooner on the desktop.
+    0.135,
+    0,
+    speed,
+    constantDeceleration: platform == TargetPlatform.macOS ? 1400 : 0,
+    tolerance: Tolerance(velocity: 1 / (0.050 * devicePixelRatio)),
+  ),
+  _ => ClampingScrollSimulation(position: 0, velocity: speed),
+};
 
 /// A throw of the history, from when it is let go to when it stops.
 class Fling {
-  Fling(this.speed, {required String os, required double devicePixelRatio})
-    : _simulation = _slowing(speed, os, devicePixelRatio);
+  Fling(
+    this.speed, {
+    required TargetPlatform platform,
+    required double devicePixelRatio,
+  }) : _simulation = _slowing(speed, platform, devicePixelRatio);
 
   final double speed;
   final Simulation _simulation;

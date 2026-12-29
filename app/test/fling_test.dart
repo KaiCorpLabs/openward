@@ -1,4 +1,5 @@
 // The scroll that goes on after letting go: how far, and what ends it.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/terminal/fling.dart';
@@ -26,10 +27,10 @@ void main() {
     expect(flingSpeed(_going(0, -90000)), -kMaxFlingVelocity);
   });
 
-  for (final os in ['ios', 'macos', 'android', 'linux', 'windows']) {
-    test('it slows down to a stop: $os', () {
+  for (final platform in TargetPlatform.values) {
+    test('it slows down to a stop: ${platform.name}', () {
       double travel(double speed) {
-        final fling = Fling(speed, os: os, devicePixelRatio: 2);
+        final fling = Fling(speed, platform: platform, devicePixelRatio: 2);
         var t = Duration.zero, total = 0.0;
         var last = double.infinity;
         while (!fling.isDone(t)) {
@@ -52,7 +53,8 @@ void main() {
   }
 
   group('it ends', () {
-    Fling fling(double speed) => Fling(speed, os: 'linux', devicePixelRatio: 1);
+    Fling fling(double speed) =>
+        Fling(speed, platform: TargetPlatform.linux, devicePixelRatio: 1);
     const t = Duration.zero;
 
     test('on the live screen', () {
