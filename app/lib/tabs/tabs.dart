@@ -597,7 +597,17 @@ class TabsNotifier extends Notifier<TabsState> {
 
   final Set<Future<void>> _closingTerminals = {};
 
-  Future<void> finishTerminalClosures() => Future.wait(_closingTerminals);
+  Future<void> finishTerminalClosures() async {
+    await Future.wait(_closingTerminals);
+    // GNU Screen goes on with these, and holds what they write for as long as
+    // it shows their history: it leaves that first. Their client is gone then,
+    // which must not close them: that ends what goes on.
+    final locals = _live.whereType<TerminalController>();
+    for (final c in locals.where((c) => c.keepLocal).toList()) {
+      _live.remove(c);
+      c.session.detachOnExit();
+    }
+  }
 
   void _dispose(ConnectionController c) {
     Future<void>? ending;

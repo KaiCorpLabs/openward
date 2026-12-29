@@ -32,7 +32,7 @@ use tokio::task::JoinHandle;
 use crate::alive::Activity;
 use crate::charset::{Coding, Decoder};
 use crate::events::{Connected, Event, EventSink, Failure, SerialProblem};
-use crate::local_sessions::LocalServer;
+use crate::local_sessions::{Kept, LocalServer};
 use crate::logs::{self, End, Gap};
 use crate::screen_history::{self, Client, ScreenHistory};
 
@@ -636,14 +636,15 @@ impl Terminal {
         pty: Pty,
         mut reader: Box<dyn Read + Send>,
         sink: Arc<dyn EventSink>,
-        screen: Option<(Arc<LocalServer>, usize)>,
+        kept: Option<Kept>,
     ) -> anyhow::Result<()> {
         let pty = Arc::new(pty);
-        let between = match screen {
-            Some((server, history)) => Between::Screen(ScreenHistory::start(
-                history,
+        let between = match kept {
+            Some(kept) => Between::Screen(ScreenHistory::start(
+                kept.history,
+                kept.resumed,
                 ScreenClient {
-                    server,
+                    server: kept.server,
                     state: Arc::downgrade(&self.state),
                     io: Arc::downgrade(&self.io),
                 },
@@ -765,10 +766,13 @@ impl Terminal {
         &self,
         pty: &Arc<Pty>,
         spawn: &Spawn,
-        between: Between,
+        mut between: Between,
     ) -> std::io::Result<PtyInput> {
         let input = PtyInput::start(Arc::clone(pty))?;
         let mut io = lock(&self.io);
+        if let Between::Screen(history) = &mut between {
+            input.send(history.joined());
+        }
         let size = self.size();
         if size != Size::new(spawn.cols, spawn.rows) {
             let _ = pty.resize(size.cols, size.rows);
@@ -977,8 +981,23 @@ impl Terminal {
         if let Some(task) = lock(&self.task).take() {
             task.abort();
         }
-        match std::mem::replace(&mut *lock(&self.io), Io::None) {
-            Io::Pty { pty, .. } => pty.kill(),
+        let io = std::mem::replace(&mut *lock(&self.io), Io::None);
+        match io {
+            Io::Pty {
+                pty,
+                input,
+                mut between,
+            } => {
+                if let Between::Screen(history) = &mut between {
+                    let keys = history.left();
+                    if !keys.is_empty() {
+                        input.send(keys);
+                        // Its client goes next: Screen has them by then.
+                        thread::sleep(std::time::Duration::from_millis(30));
+                    }
+                }
+                pty.kill();
+            }
             Io::Serial { stop, .. } => stop.store(true, Ordering::Relaxed),
             Io::None | Io::Remote { .. } => {}
         }

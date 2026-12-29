@@ -832,7 +832,7 @@ impl App {
         terminal: &Arc<Terminal>,
         spawn: Spawn,
         sink: Arc<dyn EventSink>,
-        screen: Option<(&Arc<local_sessions::LocalServer>, usize)>,
+        kept: Option<local_sessions::Kept>,
     ) -> anyhow::Result<()> {
         let size = terminal.size();
         let spawn = Spawn {
@@ -841,8 +841,8 @@ impl App {
             cwd: Some(self.local.home.clone()),
             ..spawn
         };
-        let (pty, reader) = match screen {
-            Some((server, _)) => server.attach(&spawn)?,
+        let (pty, reader) = match &kept {
+            Some(kept) => kept.server.attach(&spawn)?,
             None => Pty::spawn(&spawn)?,
         };
         let begin = logs::Begin {
@@ -859,8 +859,7 @@ impl App {
         };
         let sink = logs::LogSink::new(sink, &self.logs, terminal, begin);
         terminal.new_shell();
-        let screen = screen.map(|(server, history)| (Arc::clone(server), history));
-        terminal.attach_pty(spawn, pty, reader, sink, screen)
+        terminal.attach_pty(spawn, pty, reader, sink, kept)
     }
 
     /// Answers a [`Prompt`]; false if nothing waits for it any more.

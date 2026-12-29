@@ -61,8 +61,15 @@ class FakeSession extends Fake implements TerminalSession {
   @override
   void redraw() {}
 
+  /// Its client was let go, and what it showed goes on.
+  bool detached = false;
   @override
-  void detachOnExit() {}
+  void detachOnExit() => detached = true;
+
+  /// The local session it showed was ended.
+  bool endedLocal = false;
+  @override
+  Future<void> endPersistentLocal() async => endedLocal = true;
 
   /// Whether the server says that the tmux session ended: not without a
   /// connection.
@@ -251,6 +258,13 @@ class FakeOpenWard extends Fake implements OpenWard {
   @override
   Stream<SessionEvent> openLocal({required TerminalSession session}) =>
       _events(session, 'local');
+
+  @override
+  Stream<SessionEvent> openPersistentLocal({
+    required TerminalSession session,
+    String? resume,
+    required int scrollback,
+  }) => _events(session, 'persistent local');
 
   @override
   Stream<SessionEvent> connect({

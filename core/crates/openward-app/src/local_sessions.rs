@@ -268,6 +268,15 @@ fn valid_id(id: &str) -> bool {
         .is_ok_and(|uuid| uuid.to_string() == id)
 }
 
+/// A shell that GNU Screen keeps, for a terminal to join it.
+pub(crate) struct Kept {
+    pub(crate) server: Arc<LocalServer>,
+    /// The lines of history that it was asked to keep.
+    pub(crate) history: usize,
+    /// It was there before the terminal.
+    pub(crate) resumed: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct LocalAttachment {
     server: Option<Arc<LocalServer>>,
@@ -377,8 +386,12 @@ impl App {
             );
         }
         let attached = gate.check(ticket).map_err(Into::into).and_then(|()| {
-            let screen = Some((&server, scrollback.max(1)));
-            self.attach_local(term, server.client(), sink, screen)
+            let kept = Kept {
+                server: Arc::clone(&server),
+                history: scrollback.max(1),
+                resumed: !create,
+            };
+            self.attach_local(term, server.client(), sink, Some(kept))
         });
         if let Err(e) = attached {
             if create {

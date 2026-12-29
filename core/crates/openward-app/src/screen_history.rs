@@ -31,7 +31,11 @@ const PLACE: u8 = 0x07;
 
 /// Leaves the copy mode, and draws the screen again: a notice of it stays
 /// over the last line otherwise.
-const LEAVE: &[u8] = b"\x1b\xffl";
+///
+/// Screen may have left it by itself, as it does when its window changes
+/// size, and then the escape would be for the program: it enters first, which
+/// does nothing where it already is.
+const LEAVE: &[u8] = b"\xff[\x1b\xffl";
 
 /// Apple's Screen stops for a second after each notice.
 const NO_WAIT: &[u8] = b"\xff:msgminwait 0\r";
@@ -99,10 +103,17 @@ struct Ask {
     lines: i32,
     /// The keys they are for a program of the whole screen.
     keys: Vec<u8>,
+    /// How many times something had been typed then: what is typed later
+    /// goes to the live screen, and has the last word.
+    after: u32,
 }
 
 impl Ask {
     fn join(&mut self, next: Self) {
+        if next.after != self.after {
+            *self = next;
+            return;
+        }
         // One end after the other, or after a few lines: that is the one.
         self.lines = if next.lines.unsigned_abs() >= ALL.unsigned_abs() {
             next.lines
@@ -139,8 +150,12 @@ pub(crate) struct ScreenHistory {
     way: Vec<u8>,
     /// Goes up each time the copy mode is left.
     visit: u32,
+    /// And each time something is typed.
+    typings: u32,
     /// What Screen keeps, at most.
     size: usize,
+    /// The session was there before this terminal.
+    resumed: bool,
     /// It has been told [`NO_WAIT`].
     told: bool,
     /// Whether a program of the whole screen was in the foreground, and when.
@@ -152,6 +167,7 @@ pub(crate) struct ScreenHistory {
 impl ScreenHistory {
     pub(crate) fn start(
         size: usize,
+        resumed: bool,
         client: impl Client + Send + 'static,
     ) -> std::io::Result<Self> {
         let (asks, asked) = channel();
@@ -166,17 +182,19 @@ impl ScreenHistory {
                     }
                 }
             })?;
-        Ok(Self::new(asks, size))
+        Ok(Self::new(asks, size, resumed))
     }
 
-    fn new(asks: Sender<Ask>, size: usize) -> Self {
+    fn new(asks: Sender<Ask>, size: usize, resumed: bool) -> Self {
         Self {
             asks,
             back: None,
             most: 0,
             way: Vec::new(),
             visit: 0,
+            typings: 0,
             size,
+            resumed,
             told: false,
             program: None,
             empty: None,
@@ -184,11 +202,13 @@ impl ScreenHistory {
     }
 
     pub(crate) fn scroll(&self, lines: i32, keys: Vec<u8>) {
-        let _ = self.asks.send(Ask { lines, keys });
+        let after = self.typings;
+        let _ = self.asks.send(Ask { lines, keys, after });
     }
 
     /// What goes to the program: back to the live screen first.
     pub(crate) fn typed(&mut self, mut bytes: Vec<u8>) -> Vec<u8> {
+        self.typings = self.typings.wrapping_add(1);
         self.program = None;
         self.empty = None;
         bytes.splice(0..0, self.leave());
@@ -205,6 +225,21 @@ impl ScreenHistory {
             b"\r\xffl",
         ];
         self.typed(keys.concat())
+    }
+
+    /// The first keys of all. Whoever had the session before may have gone
+    /// from it in the copy mode.
+    pub(crate) fn joined(&mut self) -> Vec<u8> {
+        if self.resumed {
+            [self.no_wait(), LEAVE].concat()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The last ones: what runs there goes on alone, and is not held.
+    pub(crate) fn left(&mut self) -> Vec<u8> {
+        self.leave()
     }
 
     fn no_wait(&mut self) -> &'static [u8] {
@@ -281,10 +316,17 @@ fn go(ask: Ask, client: &impl Client) -> Option<()> {
     })?;
     let found = look.then(|| client.programs().iter().any(|p| whole_screen(p)));
 
-    let Ask { lines, mut keys } = ask;
+    let Ask {
+        lines,
+        mut keys,
+        after,
+    } = ask;
     let mut held = Held { client, on: false };
     let mut entered = None;
     client.with(&mut |h| {
+        if h.typings != after {
+            return Vec::new();
+        }
         if let Some(found) = found {
             h.program = Some((Instant::now(), found));
         }
@@ -327,9 +369,15 @@ fn go(ask: Ask, client: &impl Client) -> Option<()> {
             Some((at, blank))
         })
     };
+    // Of the notice cut short, the live screen's place says it, and is shorter.
+    let room = match room {
+        Some(Some(at)) => Some((at.above, None)),
+        Some(None) => goes_to(END, None)?.map(|(at, _)| (at.above, Some(at))),
+        None => None,
+    };
     let mut way = vec![TOP];
     let mut first = match room {
-        Some(_) => goes_to(TOP, None)?,
+        Some((_, from)) => goes_to(TOP, from)?,
         None => None,
     };
     if let Some((at, blank)) = first
@@ -342,10 +390,11 @@ fn go(ask: Ask, client: &impl Client) -> Option<()> {
         if !h.is_in(visit) {
             return Vec::new();
         }
-        let Some((at, blank)) = first else {
+        let (Some((room, _)), Some((at, blank))) = (room, first) else {
+            // Of a very narrow terminal it does not take that either.
+            h.told = false;
             return h.nothing();
         };
-        let room = room.flatten().map_or(h.size, |at| at.above);
         h.most = u32::try_from(room.saturating_sub(at.above + blank)).unwrap_or(u32::MAX);
         if h.most == 0 {
             return h.nothing();
@@ -357,7 +406,8 @@ fn go(ask: Ask, client: &impl Client) -> Option<()> {
     // Not a glimpse of its notices.
     said(client, None, |rows| {
         let last = rows.last()?;
-        let notice = last.starts_with("Copy mode") || place(last).is_some();
+        let notices = ["Copy mode", "Must be on a window layer"];
+        let notice = notices.iter().any(|n| last.starts_with(n)) || place(last).is_some();
         (!notice).then_some(())
     })?;
     Some(())
@@ -501,7 +551,7 @@ mod tests {
     use std::cell::RefCell;
 
     fn history() -> ScreenHistory {
-        ScreenHistory::new(channel().0, ROOM)
+        ScreenHistory::new(channel().0, ROOM, true)
     }
 
     /// Screen, as it was measured: a memory of [`ROOM`] lines over a window
@@ -524,8 +574,9 @@ mod tests {
         /// What runs in front, and how many times that was asked.
         front: &'static str,
         looks: usize,
-        /// Typed as soon as there is a notice.
+        /// Typed as soon as there is a notice, or as what runs is looked at.
         meanwhile: Option<&'static [u8]>,
+        before: Option<&'static [u8]>,
     }
 
     const ROOM: usize = 50;
@@ -581,7 +632,10 @@ mod tests {
                 let mut notice = None;
                 match (key, self.copy) {
                     (0xff, copy) => match keys.next() {
-                        Some(b'[') if copy.is_none() => {
+                        Some(b'[') if copy.is_some() => {
+                            notice = Some("Must be on a window layer".into());
+                        }
+                        Some(b'[') => {
                             self.copy = Some((ROOM, ROOM + ROWS - 1));
                             let at = format!("Column 3 Line {ROWS}(+{ROOM})");
                             notice = Some(format!("Copy mode - {at} (80,{ROWS})"));
@@ -683,6 +737,10 @@ mod tests {
         fn programs(&self) -> Vec<String> {
             let mut s = self.0.borrow_mut();
             s.looks += 1;
+            if let Some(typed) = s.before.take() {
+                let keys = s.history.typed(typed.to_vec());
+                s.takes(&keys);
+            }
             vec![s.front.to_owned()]
         }
     }
@@ -705,13 +763,20 @@ mod tests {
                 front: "bash",
                 looks: 0,
                 meanwhile: None,
+                before: None,
             }))
         }
 
         /// Turns the wheel; what is on view then.
         fn wheel(&self, lines: i32) -> String {
+            let after = self.0.borrow().history.typings;
+            self.wheel_after(lines, after)
+        }
+
+        /// Turned when so many things had been typed.
+        fn wheel_after(&self, lines: i32, after: u32) -> String {
             let keys = b"keys".to_vec();
-            go(Ask { lines, keys }, self).unwrap();
+            go(Ask { lines, keys, after }, self).unwrap();
             let s = self.0.borrow();
             assert_eq!(s.notice, None, "a notice stays");
             assert_eq!(s.history.back.is_some(), s.copy.is_some());
@@ -842,11 +907,17 @@ mod tests {
         for new in [false, true] {
             let fake = Fake::new(new, NINE);
             fake.0.borrow_mut().width = 30;
-            assert_eq!(fake.wheel(2), "4|5|6|7", "only how much there is room for");
+            // It was started by an app set to keep more, or fewer.
+            fake.0.borrow_mut().history.size = if new { 7 } else { 700 };
+            assert_eq!(fake.wheel(2), "4|5|6|7");
+            assert_eq!(fake.wheel(20), "1|2|3|4");
+            fake.wheel(-3);
             fake.wheel(-2);
             fake.0.borrow_mut().width = 12;
             assert_eq!(fake.wheel(2), "6|7|8|$");
             assert!(fake.is_live());
+            // It may not have taken that either.
+            assert!(!fake.0.borrow().history.told);
 
             let fake = Fake::new(new, NINE);
             fake.0.borrow_mut().meanwhile = Some(b"ls");
@@ -861,6 +932,31 @@ mod tests {
         }
     }
 
+    /// What the command writes would be held, out of sight.
+    #[test]
+    fn a_wheel_turned_before_typing_does_not_enter_after_it() {
+        for new in [false, true] {
+            let fake = Fake::new(new, NINE);
+            fake.0.borrow_mut().before = Some(b"less\r");
+            assert_eq!(fake.wheel(2), "6|7|8|$");
+            assert!(fake.is_live());
+            assert_eq!(fake.0.borrow().typed, b"less\r");
+            // What was seen was from before.
+            fake.0.borrow_mut().front = "less";
+            fake.wheel(2);
+            assert_eq!(fake.0.borrow().typed, b"less\rkeys");
+            assert_eq!(fake.0.borrow().looks, 2);
+
+            let fake = Fake::new(new, NINE);
+            fake.wheel(1);
+            let keys = fake.0.borrow_mut().history.typed(b"ls".to_vec());
+            fake.0.borrow_mut().takes(&keys);
+            assert_eq!(fake.wheel_after(2, 0), "6|7|8|$");
+            assert!(fake.is_live());
+            assert_eq!(fake.0.borrow().typed, b"ls");
+        }
+    }
+
     #[test]
     fn what_is_typed_goes_to_the_program() {
         let fake = Fake::new(true, NINE);
@@ -869,6 +965,38 @@ mod tests {
         fake.wheel(5);
         assert_eq!(typed(), [LEAVE, b"ls"].concat());
         assert_eq!(typed(), b"ls");
+    }
+
+    /// Whether Screen left the copy mode by itself, or was in it from before.
+    #[test]
+    fn leaving_it_gives_the_program_nothing() {
+        for new in [false, true] {
+            for in_it in [false, true] {
+                let fake = Fake::new(new, NINE);
+                fake.wheel(2);
+                let mut s = fake.0.borrow_mut();
+                if !in_it {
+                    s.copy = None;
+                }
+                let keys = s.history.typed(b"ls".to_vec());
+                s.takes(&keys);
+                assert_eq!((s.copy, &s.typed[..]), (None, &b"ls"[..]));
+
+                let mut s = Fake::new(new, NINE).0.into_inner();
+                if in_it {
+                    s.takes(COPY);
+                }
+                let keys = s.history.joined();
+                s.takes(&keys);
+                assert_eq!((s.copy, &s.typed[..]), (None, &b""[..]));
+            }
+        }
+        // One of its own has nothing to leave.
+        assert!(
+            ScreenHistory::new(channel().0, ROOM, false)
+                .joined()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -891,6 +1019,7 @@ mod tests {
         let ask = |lines| Ask {
             lines,
             keys: b"key".to_vec(),
+            after: 0,
         };
         let mut one = ask(3);
         one.join(ask(-1));
@@ -902,6 +1031,9 @@ mod tests {
         }
         one.join(ask(-1));
         assert_eq!(one.lines, i32::MIN);
+        // Something was typed since: only what came later.
+        one.join(Ask { after: 1, ..ask(2) });
+        assert_eq!((one.lines, &one.keys[..]), (2, &b"key"[..]));
     }
 
     #[test]

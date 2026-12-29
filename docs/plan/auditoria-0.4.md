@@ -626,7 +626,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Límites, terminal y pegado:**
 - La rueda de una shell local persistente reconoce los programas de pantalla completa por su nombre. Uno que no esté en la lista, o que corra al otro lado de un `ssh` abierto desde ahí, recibe el historial en vez de flechas.
-- Mientras se mira ese historial, Screen retiene lo que sigue saliendo: aparece al volver.
+- Mientras se mira ese historial, Screen retiene lo que sigue saliendo: aparece al volver. Al cerrar la app se sale antes de él, para que lo que sigue en marcha no se quede esperando, y al volver a una sesión que se quedó en él también.
 - En Mosh, lo que dice si hay una shell delante es que pida el pegado entre corchetes. Con una que no lo pide (bash anterior a la 5.1) la rueda sigue recorriendo comandos. `nano`, que también lo pide, no recibe la rueda.
 - Un GNU Screen abierto por uno mismo en un servidor sigue como estaba: OpenWard no sabe que está ahí.
 - «Limpiar el búfer» en tmux olvida el panel activo, no los demás.
