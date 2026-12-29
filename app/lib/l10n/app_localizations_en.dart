@@ -6656,6 +6656,37 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String tunnelRefusedHere(String destination) {
+    return 'This computer could not connect to $destination.';
+  }
+
+  @override
+  String tunnelRefusedNotAllowed(String host, String destination) {
+    return '$host refused the connection to $destination (it may not allow it).';
+  }
+
+  @override
+  String tunnelRefusedOther(String host, String destination) {
+    return '$host did not open the connection to $destination.';
+  }
+
+  @override
+  String tunnelRefusedTimes(int count, String when) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count connections failed; the last one, $when.',
+      one: '1 connection failed, $when.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String tunnelRefusedUnreachable(String host, String destination) {
+    return '$host could not connect to $destination.';
+  }
+
+  @override
   String tunnelRemotePortBusy(int port, String host) {
     return '$host did not open port $port (in use or not allowed).';
   }

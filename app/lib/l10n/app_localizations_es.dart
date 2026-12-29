@@ -6676,6 +6676,37 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String tunnelRefusedHere(String destination) {
+    return 'Este equipo no pudo conectar con $destination.';
+  }
+
+  @override
+  String tunnelRefusedNotAllowed(String host, String destination) {
+    return '$host no dejó conectar con $destination (puede que no lo permita).';
+  }
+
+  @override
+  String tunnelRefusedOther(String host, String destination) {
+    return '$host no abrió la conexión con $destination.';
+  }
+
+  @override
+  String tunnelRefusedTimes(int count, String when) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Fallaron $count conexiones; la última, $when.',
+      one: 'Falló 1 conexión, $when.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String tunnelRefusedUnreachable(String host, String destination) {
+    return '$host no pudo conectar con $destination.';
+  }
+
+  @override
   String tunnelRemotePortBusy(int port, String host) {
     return '$host no abrió el puerto $port (en uso o no permitido).';
   }

@@ -4933,6 +4933,58 @@
       }
     }
   },
+  "tunnelRefusedHere": "Este equipo no pudo conectar con {destination}.",
+  "@tunnelRefusedHere": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "tunnelRefusedNotAllowed": "{host} no dejó conectar con {destination} (puede que no lo permita).",
+  "@tunnelRefusedNotAllowed": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "tunnelRefusedOther": "{host} no abrió la conexión con {destination}.",
+  "@tunnelRefusedOther": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "tunnelRefusedTimes": "{count, plural, =1{Falló 1 conexión, {when}.} other{Fallaron {count} conexiones; la última, {when}.}}",
+  "@tunnelRefusedTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "tunnelRefusedUnreachable": "{host} no pudo conectar con {destination}.",
+  "@tunnelRefusedUnreachable": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
   "tunnelRemotePortBusy": "{host} no abrió el puerto {port} (en uso o no permitido).",
   "@tunnelRemotePortBusy": {
     "placeholders": {

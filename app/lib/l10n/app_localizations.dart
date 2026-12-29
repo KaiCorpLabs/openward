@@ -10225,6 +10225,36 @@ abstract class AppLocalizations {
   /// **'el puerto {port} de este equipo está ocupado.'**
   String tunnelPortBusy(int port);
 
+  /// No description provided for @tunnelRefusedHere.
+  ///
+  /// In es, this message translates to:
+  /// **'Este equipo no pudo conectar con {destination}.'**
+  String tunnelRefusedHere(String destination);
+
+  /// No description provided for @tunnelRefusedNotAllowed.
+  ///
+  /// In es, this message translates to:
+  /// **'{host} no dejó conectar con {destination} (puede que no lo permita).'**
+  String tunnelRefusedNotAllowed(String host, String destination);
+
+  /// No description provided for @tunnelRefusedOther.
+  ///
+  /// In es, this message translates to:
+  /// **'{host} no abrió la conexión con {destination}.'**
+  String tunnelRefusedOther(String host, String destination);
+
+  /// No description provided for @tunnelRefusedTimes.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =1{Falló 1 conexión, {when}.} other{Fallaron {count} conexiones; la última, {when}.}}'**
+  String tunnelRefusedTimes(int count, String when);
+
+  /// No description provided for @tunnelRefusedUnreachable.
+  ///
+  /// In es, this message translates to:
+  /// **'{host} no pudo conectar con {destination}.'**
+  String tunnelRefusedUnreachable(String host, String destination);
+
   /// No description provided for @tunnelRemotePortBusy.
   ///
   /// In es, this message translates to:

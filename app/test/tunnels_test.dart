@@ -8,6 +8,7 @@ import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/tunnels/tunnel_editor.dart';
 import 'package:openward/tunnels/tunnels.dart';
 import 'package:openward/tunnels/tunnels_page.dart';
+import 'package:openward/ui/widgets.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
@@ -18,6 +19,7 @@ TunnelView tunnel(
   TunnelScope scope = TunnelScope.loopback,
   TunnelStateKind state = TunnelStateKind.closed,
   int connections = 0,
+  TunnelRefusalView? refused,
   TunnelErrorView? error,
 }) => TunnelView(
   id: '1',
@@ -38,8 +40,20 @@ TunnelView tunnel(
   state: state,
   port: 0,
   connections: connections,
+  refused: refused,
   error: error,
   onConnect: false,
+);
+
+TunnelRefusalView refusal({
+  TunnelRefusalKind kind = TunnelRefusalKind.unreachable,
+  DateTime? at,
+  int count = 1,
+}) => TunnelRefusalView(
+  kind: kind,
+  destination: '10.0.4.21:5432',
+  atMs: (at ?? DateTime.now()).millisecondsSinceEpoch,
+  count: count,
 );
 
 TunnelErrorView error(
@@ -155,6 +169,82 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text(es.tunnelOpenWith(2)), findsOneWidget);
     await endPhone(tester);
+  });
+
+  /// CX-119: open, and leading nowhere: it says so until something gets
+  /// through. A SOCKS one, where some always fail, does not raise its voice.
+  testWidgets('an open tunnel says what did not get through', (tester) async {
+    TunnelView open(TunnelKind kind, TunnelRefusalView? refused) =>
+        tunnel(kind, state: TunnelStateKind.open, refused: refused);
+    final core = _Core()..tunnelList = [open(TunnelKind.local, null)];
+    final ref = phoneContainer(core);
+    await startPhone(
+      tester,
+      ref,
+      size: tablet,
+      home: const Scaffold(body: TunnelsPage()),
+    );
+    final said = find.byKey(const ValueKey('tunnel.refused.Postgres'));
+    final warning = find.ancestor(of: said, matching: find.byType(Callout));
+    Future<void> now(TunnelKind kind, TunnelRefusalView? refused) async {
+      core.tunnelList = [open(kind, refused)];
+      ref.read(tunnelBoardProvider).refresh();
+      await tester.pump();
+    }
+
+    expect(said, findsNothing);
+    for (final kind in [TunnelKind.local, TunnelKind.remote]) {
+      await now(kind, refusal());
+      expect(warning, findsOneWidget);
+      expect(find.text(es.tunnelOpen), findsOneWidget);
+    }
+    // One more of the same shows too.
+    await now(TunnelKind.local, refusal(count: 2));
+    expect(find.textContaining('Fallaron 2 conexiones'), findsOneWidget);
+    await now(TunnelKind.dynamic_, refusal());
+    expect(said, findsOneWidget);
+    expect(warning, findsNothing);
+    await now(TunnelKind.local, null);
+    expect(said, findsNothing);
+    await endPhone(tester);
+  });
+
+  test('why a connection did not get through', () {
+    final now = DateTime(2026, 11, 20, 12);
+    String text(TunnelKind kind, TunnelRefusalKind why, {int count = 1}) =>
+        refusedText(
+          es,
+          tunnel(
+            kind,
+            state: TunnelStateKind.open,
+            refused: refusal(
+              kind: why,
+              at: DateTime(2026, 11, 20, 10, 2),
+              count: count,
+            ),
+          ),
+          now: now,
+        );
+    expect(
+      text(TunnelKind.local, TunnelRefusalKind.unreachable, count: 3),
+      'db-primary no pudo conectar con 10.0.4.21:5432. '
+      'Fallaron 3 conexiones; la última, hoy 10:02.',
+    );
+    expect(
+      text(TunnelKind.dynamic_, TunnelRefusalKind.notAllowed),
+      'db-primary no dejó conectar con 10.0.4.21:5432 '
+      '(puede que no lo permita). Falló 1 conexión, hoy 10:02.',
+    );
+    expect(
+      text(TunnelKind.local, TunnelRefusalKind.other),
+      startsWith('db-primary no abrió la conexión con 10.0.4.21:5432.'),
+    );
+    // What it leads to is here: the host has nothing to do with it.
+    expect(
+      text(TunnelKind.remote, TunnelRefusalKind.unreachable),
+      startsWith('Este equipo no pudo conectar con 10.0.4.21:5432.'),
+    );
+    expect(refusedText(es, tunnel(TunnelKind.local)), '');
   });
 
   test('what a tunnel forwards, in a line', () {
