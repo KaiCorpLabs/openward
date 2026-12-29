@@ -23,8 +23,8 @@ nix = { version = "0.32", features = ["fs", "signal", "poll"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [lints.rust]
-# Three `unsafe` blocks: borrowing the PTY's descriptor and, on Windows, the
-# program's handle, to duplicate them; and waiting on that handle.
+# Three `unsafe` blocks: borrowing the PTY's descriptor, to duplicate it, and,
+# on Windows, borrowing the program's handle and waiting on it.
 unsafe_code = "deny"
 
 [lints.clippy]

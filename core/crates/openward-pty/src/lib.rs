@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+#[cfg(not(windows))]
+use portable_pty::ExitStatus;
 use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 /// How long a program that ignores the hang-up has before it is killed.
@@ -45,11 +47,13 @@ pub fn default_shell() -> String {
 /// (see `windows::end_with_the_program`); elsewhere it stays.
 type Master = Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>;
 
+type Program = Mutex<Box<dyn Child + Send + Sync>>;
+
 pub struct Pty {
     // Mutexes: callers share a Pty across threads; these are only Send.
     master: Master,
     writer: Mutex<Box<dyn Write + Send>>,
-    child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
+    child: Arc<Program>,
     /// Signals the program without waiting, as the child's own kill does
     /// (on Unix, its process groups are signalled instead).
     #[cfg_attr(unix, allow(dead_code))]
@@ -59,6 +63,14 @@ pub struct Pty {
 fn lock<T: ?Sized>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
+
+/// How the program ended; `None` while it has not.
+#[cfg(not(windows))]
+fn ended(child: &Program) -> std::io::Result<Option<ExitStatus>> {
+    lock(child).try_wait()
+}
+#[cfg(windows)]
+use windows::ended;
 
 fn size(cols: u16, rows: u16) -> PtySize {
     PtySize {
@@ -144,11 +156,7 @@ impl Pty {
 
     /// The exit code once the program has finished.
     pub fn exit_code(&self) -> Option<u32> {
-        lock(&self.child)
-            .try_wait()
-            .ok()
-            .flatten()
-            .map(|s| s.exit_code())
+        ended(&self.child).ok().flatten().map(|s| s.exit_code())
     }
 
     /// A full-screen client has taken over input on this PTY.
@@ -169,7 +177,7 @@ impl Pty {
     /// Windows the console closes behind it, with whatever else it held.
     pub fn kill(&self) {
         // Already gone and reaped: its pid may be someone else's now.
-        if !matches!(lock(&self.child).try_wait(), Ok(None)) {
+        if !matches!(ended(&self.child), Ok(None)) {
             return;
         }
         #[cfg(unix)]
@@ -189,7 +197,7 @@ impl Pty {
             .name("openward-pty-kill".into())
             .spawn(move || {
                 std::thread::sleep(GRACE);
-                let running = || matches!(lock(&child).try_wait(), Ok(None));
+                let running = || matches!(ended(&child), Ok(None));
                 if !running() {
                     return;
                 }
@@ -409,34 +417,50 @@ mod unix {
 #[cfg(windows)]
 mod windows {
     use std::io;
-    use std::os::windows::io::{AsRawHandle, BorrowedHandle, OwnedHandle};
-    use std::sync::{Arc, Mutex};
+    use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle};
+    use std::sync::Arc;
 
-    use portable_pty::Child;
-    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+    use portable_pty::{Child, ExitStatus};
+    use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
     use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
-    use super::{Master, lock};
+    use super::{Master, Program, lock};
 
-    /// A handle of our own for the program.
-    fn duplicate(child: &Mutex<Box<dyn Child + Send + Sync>>) -> io::Result<OwnedHandle> {
-        let child = lock(child);
+    /// The program's own handle.
+    fn handle(child: &(dyn Child + Send + Sync)) -> io::Result<BorrowedHandle<'_>> {
         let handle = child
             .as_raw_handle()
             .ok_or_else(|| io::Error::other("no handle for the program"))?;
-        // SAFETY: `child` owns `handle` and stays locked for this borrow,
-        // which only lasts for the call that gives us one of our own.
+        // SAFETY: `child` owns `handle`, and keeps it open for as long as it
+        // is borrowed here.
         #[allow(unsafe_code)]
         let borrowed = unsafe { BorrowedHandle::borrow_raw(handle) };
-        borrowed.try_clone_to_owned()
+        Ok(borrowed)
     }
 
-    /// Waits for the program to end; false if that cannot be told.
-    fn wait(program: &OwnedHandle) -> bool {
+    /// Waits up to `millis` for the program to end; whether it did.
+    fn wait(program: BorrowedHandle<'_>, millis: u32) -> io::Result<bool> {
         // SAFETY: `program` is an open handle for as long as this waits.
         #[allow(unsafe_code)]
-        let waited = unsafe { WaitForSingleObject(program.as_raw_handle(), INFINITE) };
-        waited == WAIT_OBJECT_0
+        let waited = unsafe { WaitForSingleObject(program.as_raw_handle(), millis) };
+        match waited {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+
+    /// How the program ended; `None` while it has not, or when that cannot
+    /// be told. Its exit code alone does not tell: it can be read before the
+    /// program ends (up to 72 ms before, with PowerShell), and 259 is also
+    /// what a program that goes on has.
+    pub(super) fn ended(child: &Program) -> io::Result<Option<ExitStatus>> {
+        let mut child = lock(child);
+        if !matches!(handle(child.as_ref()).and_then(|h| wait(h, 0)), Ok(true)) {
+            return Ok(None);
+        }
+        // It has: this does not wait.
+        child.wait().map(Some)
     }
 
     /// Closes the console once the program has gone, and the output ends
@@ -445,22 +469,20 @@ mod windows {
     /// Windows Server 2022 and 2025). What the program wrote before it left
     /// still comes out.
     ///
-    /// It waits for the process itself: its exit code can be read before it
-    /// ends (up to 72 ms before, with PowerShell), and closing the console
-    /// in between kills it and changes the code, to `0xC000013A`.
+    /// It waits for the process itself, not for its exit code (see
+    /// [`ended`]): closing the console in between kills the program and
+    /// changes the code, to `0xC000013A`.
     ///
     /// A thread of its own: up to Windows 11 23H2 closing waits for the
     /// output to be read, which is the reader's work, and must not hold the
     /// lock that a new size waits for.
-    pub(super) fn end_with_the_program(
-        child: &Arc<Mutex<Box<dyn Child + Send + Sync>>>,
-        master: &Master,
-    ) -> io::Result<()> {
-        let (program, master) = (duplicate(child)?, Arc::clone(master));
+    pub(super) fn end_with_the_program(child: &Program, master: &Master) -> io::Result<()> {
+        let program = handle(lock(child).as_ref())?.try_clone_to_owned()?;
+        let master = Arc::clone(master);
         std::thread::Builder::new()
             .name("openward-pty-end".into())
             .spawn(move || {
-                if !wait(&program) {
+                if !matches!(wait(program.as_handle(), INFINITE), Ok(true)) {
                     return;
                 }
                 let console = lock(&master).take();
@@ -571,6 +593,14 @@ mod windows_tests {
                 });
             }
         });
+    }
+
+    /// Windows says 259 of a program that goes on, too.
+    #[test]
+    fn a_program_may_end_with_259() {
+        let console = Console::start("cmd.exe", &["/c", "exit 259"]);
+        console.to_the_end();
+        assert_eq!(console.pty.exit_code(), Some(259));
     }
 
     #[test]
