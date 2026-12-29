@@ -8713,6 +8713,12 @@ abstract class AppLocalizations {
   /// **'Sesión cerrada (código {code}).'**
   String sessionClosedCode(int code);
 
+  /// No description provided for @sessionClosedSignal.
+  ///
+  /// In es, this message translates to:
+  /// **'Sesión terminada por la señal {signal}.'**
+  String sessionClosedSignal(String signal);
+
   /// No description provided for @sessionLog.
   ///
   /// In es, this message translates to:
@@ -10038,6 +10044,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'El terminal está en tmux en el servidor: sigue tras un corte. La rueda recorre su historial; Mayús y arrastrar selecciona texto. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.'**
   String get tmuxTip;
+
+  /// No description provided for @tmuxUnknownTip.
+  ///
+  /// In es, this message translates to:
+  /// **'No se ha podido saber si tmux está en este servidor: el terminal no sobrevive a un corte. Al volver a conectar se pregunta otra vez.'**
+  String get tmuxUnknownTip;
 
   /// No description provided for @toStart.
   ///

@@ -21,6 +21,14 @@ final systemsNotTold = ValueNotifier<List<String>>(const []);
 /// Where a connection stands.
 enum Phase { connecting, connected, reconnecting, running, closed }
 
+extension TmuxState on PersistentView {
+  /// The shell is in tmux, and not an ordinary one for want of it.
+  bool get inTmux => switch (state) {
+    PersistenceKind.new_ || PersistenceKind.resumed => true,
+    PersistenceKind.noTmux || PersistenceKind.unknown => false,
+  };
+}
+
 /// What a connection to a host reports: its route, progress, questions,
 /// how it went and whether it is coming back. Terminals and SFTP browsers
 /// both have one, and the cards that show it take either.
@@ -206,7 +214,9 @@ abstract class ConnectionController extends ChangeNotifier {
     switch (e.kind) {
       case SessionEventKind.route:
         route = e.route;
-      // The terminal says it in a line of its own (TerminalController).
+      // The terminal types what was waiting for it, and says the other in a
+      // line of its own (TerminalController).
+      case SessionEventKind.moshUp:
       case SessionEventKind.moshFallback:
       // It reads its log again with each event.
       case SessionEventKind.log:
@@ -230,6 +240,8 @@ abstract class ConnectionController extends ChangeNotifier {
         phase = Phase.connected;
         together = 1;
         connected = e.connected;
+        // Mosh's shell is in no tmux, whatever the one before the cut was in.
+        if (e.connected?.mosh ?? false) persistent = null;
         stage = null;
         banner = null;
         reconnecting = null;

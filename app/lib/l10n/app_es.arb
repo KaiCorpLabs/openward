@@ -4390,6 +4390,14 @@
       }
     }
   },
+  "sessionClosedSignal": "Sesión terminada por la señal {signal}.",
+  "@sessionClosedSignal": {
+    "placeholders": {
+      "signal": {
+        "type": "String"
+      }
+    }
+  },
   "sessionLog": "Registro de sesión",
   "sessionLogNote": "Nunca lo que escribes. Se ve y se busca en Registros. Lo que pasa en tmux, GNU Screen o Mosh se puede reproducir, pero no buscar ni exportar como texto.",
   "sessionLogOff": "No",
@@ -4836,6 +4844,7 @@
   "tmuxMissing": "sin tmux",
   "tmuxMissingTip": "tmux no está en este servidor: el terminal no sobrevive a un corte. Instálalo para tener la sesión persistente.",
   "tmuxTip": "El terminal está en tmux en el servidor: sigue tras un corte. La rueda recorre su historial; Mayús y arrastrar selecciona texto. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.",
+  "tmuxUnknownTip": "No se ha podido saber si tmux está en este servidor: el terminal no sobrevive a un corte. Al volver a conectar se pregunta otra vez.",
   "toStart": "Para empezar",
   "todayAt": "hoy {time}",
   "@todayAt": {

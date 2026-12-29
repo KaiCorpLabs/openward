@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/address.dart';
+import 'package:openward/core/settings.dart';
+import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/tabs/tabs.dart';
 
 import 'fakes.dart';
@@ -9,12 +11,14 @@ void main() {
   late FakeOpenWard app;
   late TabsNotifier tabs;
   late TabsState Function() state;
+  late SettingsNotifier settings;
 
   setUp(() {
     app = FakeOpenWard();
     final container = fakeContainer(app);
     tabs = container.read(tabsProvider.notifier);
     state = () => container.read(tabsProvider);
+    settings = container.read(settingsProvider.notifier);
   });
 
   List<String> kinds() => [
@@ -104,6 +108,34 @@ void main() {
     expect(state().active, -1);
     tabs.close(0);
     expect(state().active, -1);
+  });
+
+  /// CX-116.
+  testWidgets('a tab closes with its shell as the setting says: one that a '
+      'signal ended did not end well', (tester) async {
+    Future<bool> closes(OnExit onExit, ClosedView closed) async {
+      settings.update((s) => s.copyWith(onExit: onExit));
+      tabs.openAddress(QuickTarget.parse('deploy@db.example.com')!);
+      app.lastEvents.add(event(SessionEventKind.closed, closed: closed));
+      await tester.pump();
+      // It closes after a frame, which here no widget asks for.
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+      final gone = state().tabs.isEmpty;
+      if (!gone) tabs.close(0);
+      await tester.pump();
+      return gone;
+    }
+
+    const killed = ClosedView(signal: 'KILL');
+    expect(await closes(OnExit.clean, killed), isFalse);
+    expect(await closes(OnExit.always, killed), isTrue);
+    expect(await closes(OnExit.never, killed), isFalse);
+    // Network devices that say nothing of how it ended.
+    expect(await closes(OnExit.clean, const ClosedView()), isTrue);
+    expect(await closes(OnExit.clean, const ClosedView(exitCode: 0)), isTrue);
+    expect(await closes(OnExit.clean, const ClosedView(exitCode: 1)), isFalse);
   });
 
   testWidgets('a split tab closes a pane at a time', (tester) async {

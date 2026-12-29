@@ -5767,6 +5767,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String sessionClosedSignal(String signal) {
+    return 'Session ended by signal $signal.';
+  }
+
+  @override
   String get sessionLog => 'Session log';
 
   @override
@@ -6535,6 +6540,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tmuxTip =>
       'The terminal runs in tmux on the server: it goes on after a cut. The wheel scrolls its history; Shift and drag selects text. What you type is not kept in the command history, and there are no suggestions or highlighting.';
+
+  @override
+  String get tmuxUnknownTip =>
+      'Could not tell whether tmux is on this server: the terminal does not survive a cut. It is asked again when you reconnect.';
 
   @override
   String get toStart => 'To start';

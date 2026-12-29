@@ -163,6 +163,9 @@ String statusText(AppLocalizations l, ConnectionController c) {
       final closed = c.closed;
       final failure = closed?.failure;
       if (failure != null) return failureText(l, failure);
+      if (closed?.signal case final signal?) {
+        return l.sessionClosedSignal(signal);
+      }
       final code = closed?.exitCode;
       return code == null ? l.sessionClosed : l.sessionClosedCode(code);
   }

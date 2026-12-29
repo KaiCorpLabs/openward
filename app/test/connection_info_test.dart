@@ -9,6 +9,7 @@ import 'package:openward/core/connection.dart';
 import 'package:openward/l10n/l10n.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/vault.dart' show ProtocolKind;
+import 'package:openward/tabs/connection_motion.dart';
 import 'package:openward/tabs/connection_panels.dart';
 import 'package:openward/ui/themes.dart';
 
@@ -41,28 +42,45 @@ class _Live extends Fake implements ConnectionController {
   List<String> get route => const ['web-1'];
 }
 
+Widget _app(WidgetBuilder builder) => MaterialApp(
+  theme: materialTheme(OwThemes.grafito),
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('es'),
+  home: Scaffold(body: Builder(builder: builder)),
+);
+
 void main() {
   final es = lookupAppLocalizations(const Locale('es'));
+
+  /// ROW-4: only a server that says that it has none is told to get it.
+  testWidgets('the tmux pill says what is known of it', (tester) async {
+    for (final (state, text, tip) in [
+      (PersistenceKind.new_, 'tmux', es.tmuxTip),
+      (PersistenceKind.resumed, 'tmux', es.tmuxTip),
+      (PersistenceKind.noTmux, es.tmuxMissing, es.tmuxMissingTip),
+      (PersistenceKind.unknown, es.tmuxMissing, es.tmuxUnknownTip),
+    ]) {
+      await tester.pumpWidget(
+        _app(
+          (context) =>
+              tmuxPill(context, PersistentView(session: 'ow-1', state: state)),
+        ),
+      );
+      expect(find.text(text), findsOneWidget, reason: '$state');
+      expect(find.byTooltip(tip), findsOneWidget, reason: '$state');
+    }
+  });
 
   testWidgets('it tells when the agent goes with it, or it is shared', (
     tester,
   ) async {
     late BuildContext root;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: materialTheme(OwThemes.grafito),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('es'),
-        home: Scaffold(
-          body: Builder(
-            builder: (context) {
-              root = context;
-              return const SizedBox();
-            },
-          ),
-        ),
-      ),
+      _app((context) {
+        root = context;
+        return const SizedBox();
+      }),
     );
     for (final forwards in [true, false]) {
       final live = _Live(agentForward: forwards, shared: !forwards);
