@@ -25,11 +25,14 @@ use russh::keys::{
     Algorithm, Certificate, EcdsaCurve, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey,
     PublicKeyOrCertificate,
 };
-use russh::{Channel, ChannelId, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, MethodKind, Pty};
+use russh::{
+    Channel, ChannelId, ChannelMsg, ChannelOpenFailure, ChannelReadHalf, ChannelWriteHalf,
+    MethodKind, Pty,
+};
 use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, Command};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
+use tokio::sync::{OnceCell, Semaphore, mpsc};
 
 use crate::forward::{Forwards, Incoming, RemoteForward};
 pub use crate::keyfile::{KeyError, load_secret_key as load_key};
@@ -103,10 +106,15 @@ pub struct HostKeyQuery {
     pub known_types: Vec<String>,
 }
 
-/// Decides on a [`HostKeyQuery`]: true to go on. It may take its time, to
-/// ask the user.
+/// Decides on a [`HostKeyQuery`]: true to go on, which only counts where the
+/// verdict [may be accepted](Verdict::may_be_accepted); it hears of the
+/// others too. It may take its time, to ask the user.
 pub type HostKeyHook =
     Arc<dyn Fn(HostKeyQuery) -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>;
+
+/// Hears what the server says before it lets anyone in (a legal notice, why
+/// it will not): all of it so far, each time there is more.
+pub type BannerHook = Arc<dyn Fn(String) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Options {
@@ -128,6 +136,8 @@ pub struct Options {
     /// Asked about plain host keys that are not trusted. Without it they
     /// are refused (or learned, if `known_hosts` learns).
     pub on_untrusted: Option<HostKeyHook>,
+    /// Told what the server says before login.
+    pub on_banner: Option<BannerHook>,
 }
 
 /// What was negotiated and how the host was trusted.
@@ -167,6 +177,39 @@ struct Shared {
     asked: Duration,
     /// The server said that it was hanging up, and why.
     dismissed: bool,
+    /// What it said before login ([`banner_text`]).
+    banner: String,
+    /// A session has asked for the agent to go with it: only then may the
+    /// server open a way to it. For as long as the connection lasts, as a
+    /// server gives the later ones (another pane, tmux) the first one's.
+    agent_asked: bool,
+}
+
+/// The most that is kept of what a server says before login.
+const BANNER_CHARS: usize = 4096;
+const BANNER_LINES: usize = 60;
+
+/// What a server says before login, to show to a person: its lines, without
+/// what could make them read as something else (control characters, those
+/// that turn the direction of the text or are not seen).
+fn banner_text(said: &str) -> String {
+    let unseen = |c: char| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{061c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{feff}'
+            )
+            || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}')
+    };
+    let text: String = said
+        .lines()
+        .take(BANNER_LINES)
+        .flat_map(|line| line.chars().chain(['\n']))
+        .map(|c| if c == '\t' { ' ' } else { c })
+        .filter(|c| *c == '\n' || !unseen(*c))
+        .take(BANNER_CHARS)
+        .collect();
+    text.trim_start_matches('\n').trim_end().to_owned()
 }
 
 /// The server did not answer in time.
@@ -195,6 +238,17 @@ impl std::fmt::Display for ProxyCommandSaid {
 /// An agent may wait for its user (a touch, an approval): longer than a
 /// server's answer.
 const AGENT_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The least a server has to open what is asked of it once logged in: more
+/// than the connection's own limit may be, as it may have to get a session
+/// ready first.
+const OPENS: Duration = Duration::from_secs(15);
+
+/// How many ways to the agent, and how many connections to remote forwards,
+/// a server may have open at once: far more than anyone uses, and an end to
+/// what a hostile one can take up.
+const AGENT_CHANNELS: usize = 64;
+const FORWARD_CHANNELS: usize = 1024;
 
 /// Opens a connection within `limit`, not counting the time spent asking
 /// the user about the host key.
@@ -232,8 +286,11 @@ pub struct Handler {
     known_hosts: Arc<Mutex<KnownHosts>>,
     agent_forward: Option<PathBuf>,
     on_untrusted: Option<HostKeyHook>,
+    on_banner: Option<BannerHook>,
     shared: Arc<Mutex<Shared>>,
     heard: Arc<Heard>,
+    agent_channels: Arc<Semaphore>,
+    forward_channels: Arc<Semaphore>,
 }
 
 /// When the server last sent something on any of its channels.
@@ -266,6 +323,26 @@ impl Heard {
 
 impl client::Handler for Handler {
     type Error = anyhow::Error;
+
+    async fn auth_banner(
+        &mut self,
+        said: &str,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let all = {
+            let mut shared = self.shared.lock().unwrap();
+            let all = banner_text(&format!("{}\n{said}", shared.banner));
+            if all == shared.banner {
+                return Ok(());
+            }
+            shared.banner.clone_from(&all);
+            all
+        };
+        if let Some(tell) = &self.on_banner {
+            tell(all);
+        }
+        Ok(())
+    }
 
     async fn data(
         &mut self,
@@ -362,7 +439,7 @@ impl client::Handler for Handler {
             shared.asking = false;
             shared.asked += asked.elapsed();
             drop(shared);
-            if accepted {
+            if accepted && own.may_be_accepted() {
                 verdict = Verdict::Learned;
             } else if own == Verdict::Changed {
                 // A changed key outweighs the certificate's fault.
@@ -401,13 +478,76 @@ impl client::Handler for Handler {
         reply: client::ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
-        // Nobody's, or whoever asked for it is gone: dropping the reply
-        // rejects the channel.
+        // Too many, nobody's, or whoever asked for it is gone: dropping the
+        // reply rejects the channel.
+        let Ok(place) = Arc::clone(&self.forward_channels).try_acquire_owned() else {
+            return Ok(());
+        };
         self.shared.lock().unwrap().remote_forwards.hand(
             connected_address,
             connected_port,
-            Incoming { channel, reply },
+            Incoming {
+                channel,
+                reply,
+                _place: place,
+            },
         );
+        Ok(())
+    }
+
+    // Nothing here asks a server for any of these, and russh takes them
+    // unless told otherwise: dropping the reply rejects the channel.
+
+    async fn server_channel_open_session(
+        &mut self,
+        _channel: Channel<client::Msg>,
+        _reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    async fn server_channel_open_direct_tcpip(
+        &mut self,
+        _channel: Channel<client::Msg>,
+        _host_to_connect: &str,
+        _port_to_connect: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        _reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    async fn server_channel_open_direct_streamlocal(
+        &mut self,
+        _channel: Channel<client::Msg>,
+        _socket_path: &str,
+        _reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    async fn server_channel_open_forwarded_streamlocal(
+        &mut self,
+        _channel: Channel<client::Msg>,
+        _socket_path: &str,
+        _reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    async fn server_channel_open_x11(
+        &mut self,
+        _channel: Channel<client::Msg>,
+        _originator_address: &str,
+        _originator_port: u32,
+        _reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
         Ok(())
     }
 
@@ -417,15 +557,27 @@ impl client::Handler for Handler {
         reply: client::ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
+        // Not offered, not asked for by any session, or too many: dropping
+        // the reply rejects the channel.
         let Some(socket) = self.agent_forward.clone() else {
-            return Ok(()); // agent forwarding not offered: reject
+            return Ok(());
         };
-        reply.accept().await;
+        if !self.shared.lock().unwrap().agent_asked {
+            return Ok(());
+        }
+        let Ok(place) = Arc::clone(&self.agent_channels).try_acquire_owned() else {
+            return Ok(());
+        };
         tokio::spawn(async move {
-            if let Ok(mut agent) = connect_agent(&socket).await {
-                let mut stream = channel.into_stream();
-                let _ = tokio::io::copy_bidirectional(&mut stream, &mut agent).await;
-            }
+            let _place = place;
+            // Taken once there is an agent behind it: whoever asks at the
+            // other end is told, instead of left waiting.
+            let Ok(mut agent) = connect_agent(&socket).await else {
+                return reply.reject(ChannelOpenFailure::ConnectFailed).await;
+            };
+            reply.accept().await;
+            let mut stream = channel.into_stream();
+            let _ = tokio::io::copy_bidirectional(&mut stream, &mut agent).await;
         });
         Ok(())
     }
@@ -445,19 +597,30 @@ async fn connect_agent(
     tokio::net::windows::named_pipe::ClientOptions::new().open(path)
 }
 
+#[cfg(not(windows))]
+fn platform_shell(command: &str) -> Command {
+    let mut c = Command::new("sh");
+    c.arg("-c").arg(command);
+    c
+}
+
+/// The command as it is written: `cmd` does not read the quotes that would be
+/// put around it as an argument, nor those inside once they are escaped. With
+/// `/S` it takes off the first and the last ones, and runs the rest.
+#[cfg(windows)]
+fn platform_shell(command: &str) -> Command {
+    /// A program with windows opens one more for each console program.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut c = Command::new("cmd");
+    c.raw_arg(format!("/S /C \"{command}\""))
+        .creation_flags(CREATE_NO_WINDOW);
+    c
+}
+
 /// ProxyCommand runs through the platform shell, as OpenSSH does, with
 /// the `PATH` of a terminal.
 async fn shell_command(command: &str) -> Command {
-    let mut c = if cfg!(windows) {
-        let mut c = Command::new("cmd");
-        c.arg("/C");
-        c
-    } else {
-        let mut c = Command::new("sh");
-        c.arg("-c");
-        c
-    };
-    c.arg(command);
+    let mut c = platform_shell(command);
     if let Some(login) = login_path().await {
         let own = std::env::var_os("PATH").unwrap_or_default();
         if let Some(path) = merge_paths(login, &own) {
@@ -467,35 +630,77 @@ async fn shell_command(command: &str) -> Command {
     c
 }
 
-/// The `PATH` of the user's login shell, asked once. An app opened from
-/// the Finder gets launchd's (`/usr/bin:/bin:…`), without Homebrew's or
-/// the user's own folders, where `cloudflared` or `aws` live.
+/// How long a connection waits for the login shell to say its `PATH`, and how
+/// long that shell has: a slow profile (a computer that has just started)
+/// answers for the next connection, if not for this one.
+const PATH_WAIT: Duration = Duration::from_secs(3);
+const PATH_LIMIT: Duration = Duration::from_secs(30);
+
+/// The `PATH` of the user's login shell. An app opened from the Finder gets
+/// launchd's (`/usr/bin:/bin:…`), without Homebrew's or the user's own
+/// folders, where `cloudflared` or `aws` live.
 async fn login_path() -> Option<&'static std::ffi::OsStr> {
-    static PATH: tokio::sync::OnceCell<Option<std::ffi::OsString>> =
-        tokio::sync::OnceCell::const_new();
+    static PATH: LoginPath = LoginPath::new();
     if cfg!(windows) {
         return None;
     }
-    PATH.get_or_init(|| async {
-        const MARK: &str = "__openward_path__";
-        let shell = std::env::var_os("SHELL")?;
-        // Between marks: a profile may print things of its own.
-        let ask = Command::new(shell)
-            .args(["-l", "-c", &format!("printf '{MARK}%s{MARK}' \"$PATH\"")])
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .output();
-        let out = tokio::time::timeout(Duration::from_secs(3), ask)
-            .await
-            .ok()?
-            .ok()?;
-        let text = String::from_utf8(out.stdout).ok()?;
-        let path = text.split(MARK).nth(1)?;
-        (!path.is_empty()).then(|| path.into())
-    })
-    .await
-    .as_deref()
+    PATH.get(&std::env::var_os("SHELL")?, PATH_WAIT, PATH_LIMIT)
+        .await
+}
+
+/// What a login shell says of its `PATH`, asked until it answers.
+struct LoginPath {
+    /// `None` inside is an answer too: this shell does not say it.
+    said: OnceCell<Option<std::ffi::OsString>>,
+    /// Held while it is being asked: one at a time.
+    asking: tokio::sync::Mutex<()>,
+}
+
+impl LoginPath {
+    const fn new() -> Self {
+        Self {
+            said: OnceCell::const_new(),
+            asking: tokio::sync::Mutex::const_new(()),
+        }
+    }
+
+    async fn get(
+        &'static self,
+        shell: &std::ffi::OsStr,
+        wait: Duration,
+        limit: Duration,
+    ) -> Option<&'static std::ffi::OsStr> {
+        if self.said.get().is_none() {
+            if let Ok(asking) = self.asking.try_lock() {
+                let shell = shell.to_owned();
+                // On its own: it goes on when nobody waits for it any more.
+                tokio::spawn(async move {
+                    if let Ok(said) = tokio::time::timeout(limit, ask_path(&shell)).await {
+                        let _ = self.said.set(said);
+                    }
+                    drop(asking);
+                });
+            }
+            let _ = tokio::time::timeout(wait, self.asking.lock()).await;
+        }
+        self.said.get()?.as_deref()
+    }
+}
+
+async fn ask_path(shell: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    const MARK: &str = "__openward_path__";
+    // Between marks: a profile may print things of its own.
+    let out = Command::new(shell)
+        .args(["-l", "-c", &format!("printf '{MARK}%s{MARK}' \"$PATH\"")])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    let path = text.split(MARK).nth(1)?;
+    (!path.is_empty()).then(|| path.into())
 }
 
 /// Where a program on this computer is (`mosh-client`): in the login
@@ -574,6 +779,8 @@ pub struct Session {
     attempts: u32,
     /// Those of them that the server turned down.
     failures: u32,
+    /// What the server said it takes of RSA keys, once asked.
+    rsa: Option<Option<Option<HashAlg>>>,
     /// The ProxyCommand process, killed with the session.
     _proxy: Option<Child>,
 }
@@ -678,6 +885,8 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         asking: false,
         asked: Duration::ZERO,
         dismissed: false,
+        banner: String::new(),
+        agent_asked: false,
     }));
     let heard = Arc::new(Heard::new());
     let handler = Handler {
@@ -685,8 +894,11 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         known_hosts: Arc::clone(&opts.known_hosts),
         agent_forward: opts.agent_forward.clone(),
         on_untrusted: opts.on_untrusted.clone(),
+        on_banner: opts.on_banner.clone(),
         shared: Arc::clone(&shared),
         heard: Arc::clone(&heard),
+        agent_channels: Arc::new(Semaphore::new(AGENT_CHANNELS)),
+        forward_channels: Arc::new(Semaphore::new(FORWARD_CHANNELS)),
     };
 
     let mut proxy = None;
@@ -768,6 +980,7 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         limit: opts.connect_timeout,
         attempts: 0,
         failures: 0,
+        rsa: None,
         _proxy: proxy,
     })
 }
@@ -1261,6 +1474,12 @@ impl Session {
         self.peer
     }
 
+    /// What the server has said before login, to show as its words.
+    pub fn banner(&self) -> Option<String> {
+        let shared = self.shared.lock().unwrap();
+        (!shared.banner.is_empty()).then(|| shared.banner.clone())
+    }
+
     /// The host key or certificate accepted when this transport opened.
     pub fn server_key(&self) -> Option<PublicKeyOrCertificate> {
         self.shared
@@ -1282,7 +1501,12 @@ impl Session {
         outcome
     }
 
-    /// The server's answer to a step of authentication, within the limit.
+    /// How long the server has to open what is asked of it once logged in.
+    fn opening_limit(&self) -> Option<Duration> {
+        self.limit.map(|limit| limit.max(OPENS))
+    }
+
+    /// The server's answer to a step, within the limit.
     async fn answer<T, E: Into<anyhow::Error>>(
         limit: Option<Duration>,
         step: impl Future<Output = Result<T, E>>,
@@ -1317,7 +1541,7 @@ impl Session {
         self.attempts += 1;
         // RSA: the strongest of rsa-sha2-512/256 the server announced.
         let hash = if key.algorithm().is_rsa() {
-            self.handle.best_supported_rsa_hash().await?.flatten()
+            self.announced_rsa().await?.flatten()
         } else {
             None
         };
@@ -1330,13 +1554,24 @@ impl Session {
         Ok(self.done(r.into()))
     }
 
+    /// What the server says it takes of RSA keys: nothing if it does not say.
+    /// Asked once: russh waits a second for one that does not.
+    async fn announced_rsa(&mut self) -> anyhow::Result<Option<Option<HashAlg>>> {
+        if let Some(said) = self.rsa {
+            return Ok(said);
+        }
+        let said = self.handle.best_supported_rsa_hash().await?;
+        self.rsa = Some(said);
+        Ok(said)
+    }
+
     /// The strongest of rsa-sha2-512/256 the server announced, for an RSA
     /// key.
     async fn rsa_hash(&mut self, offered: &AgentIdentity) -> anyhow::Result<RsaHash> {
         if !offered.public_key().algorithm().is_rsa() {
             return Ok(RsaHash::default());
         }
-        let signs = self.handle.best_supported_rsa_hash().await?.flatten();
+        let signs = self.announced_rsa().await?.flatten();
         let as_before = matches!(offered, AgentIdentity::Certificate { .. })
             && names_rsa_certificates_as_before(&self.info().server_id);
         Ok(RsaHash {
@@ -1574,7 +1809,7 @@ impl Session {
     ) -> anyhow::Result<Output> {
         let mut channel = self.session_channel().await?;
         if agent_forward {
-            channel.agent_forward(false).await?;
+            self.forward_agent(&channel).await?;
         }
         for (k, v) in env {
             channel.set_env(true, *k, *v).await?;
@@ -1602,9 +1837,18 @@ impl Session {
         Ok(out)
     }
 
+    /// Asks for the agent to go with a session. Noted before it is asked: the
+    /// server may use it at once.
+    async fn forward_agent(&self, channel: &Held) -> anyhow::Result<()> {
+        self.shared.lock().unwrap().agent_asked = true;
+        channel.agent_forward(false).await?;
+        Ok(())
+    }
+
     /// A new session channel, that closes when it is let go of. Fails with
     /// [`NoMoreSessions`] if the server lets no more of them in: it says so,
-    /// or, having let others in, answers anything but that.
+    /// or, having let others in, answers anything but that. With none let in
+    /// yet, one that does not answer in time is [`NoAnswer`].
     async fn session_channel(&self) -> anyhow::Result<Held> {
         // A command that is about to end takes a place too: it is asked
         // again, after each of these.
@@ -1615,6 +1859,7 @@ impl Session {
                 () = self.is_passed_over(), if self.has_let_in() => {
                     return Err(NoMoreSessions.into());
                 }
+                late = self.is_late(), if !self.has_let_in() => return Err(late.into()),
             };
             match opened {
                 Ok(channel) => {
@@ -1643,6 +1888,15 @@ impl Session {
                 return;
             }
         }
+    }
+
+    /// Until the server has had its time to open something.
+    async fn is_late(&self) -> NoAnswer {
+        let Some(limit) = self.opening_limit() else {
+            return std::future::pending().await;
+        };
+        tokio::time::sleep(limit).await;
+        NoAnswer(limit)
     }
 
     /// Whether the server has let a session in on this connection.
@@ -1685,7 +1939,7 @@ impl Session {
     ) -> anyhow::Result<Held> {
         let channel = self.session_channel().await?;
         if agent_forward {
-            channel.agent_forward(false).await?;
+            self.forward_agent(&channel).await?;
         }
         for (k, v) in env {
             channel.set_env(false, k.as_str(), v.as_str()).await?;
@@ -1710,7 +1964,7 @@ impl Session {
     ) -> anyhow::Result<Held> {
         let channel = self.session_channel().await?;
         if agent_forward {
-            channel.agent_forward(false).await?;
+            self.forward_agent(&channel).await?;
         }
         for (k, v) in env {
             channel.set_env(false, k.as_str(), v.as_str()).await?;
@@ -1730,19 +1984,24 @@ impl Session {
 
     /// A channel running the server's SFTP subsystem, as a byte stream for
     /// an SFTP client. Fails with [`NoSftp`] when the server has none (a
-    /// Dropbear without `sftp-server`, a router).
+    /// Dropbear without `sftp-server`, a router), and with [`NoAnswer`] when it
+    /// does not say.
     pub async fn sftp(&self) -> anyhow::Result<russh::ChannelStream<client::Msg>> {
         let mut channel = self.session_channel().await?;
-        channel.request_subsystem(true, "sftp").await?;
-        loop {
-            match channel.wait().await {
-                Some(ChannelMsg::Success) => return Ok(channel.release().into_stream()),
-                Some(ChannelMsg::Failure) | Some(ChannelMsg::Close) | None => {
-                    return Err(NoSftp.into());
+        let asked = async {
+            channel.request_subsystem(true, "sftp").await?;
+            loop {
+                match channel.wait().await {
+                    Some(ChannelMsg::Success) => return anyhow::Ok(()),
+                    Some(ChannelMsg::Failure) | Some(ChannelMsg::Close) | None => {
+                        return Err(NoSftp.into());
+                    }
+                    Some(_) => {}
                 }
-                Some(_) => {}
             }
-        }
+        };
+        Self::answer(self.opening_limit(), asked).await?;
+        Ok(channel.release().into_stream())
     }
 
     /// Asks the server to listen on `127.0.0.1:0` and carries what comes to
@@ -1763,7 +2022,8 @@ impl Session {
 
     /// Asks the server to listen on `address:port` (0: it picks); what comes
     /// there is the returned forward's to take. Fails if the server will not:
-    /// the port is taken, or it does not allow forwarding.
+    /// the port is taken, or it does not allow forwarding; with [`NoAnswer`],
+    /// if it does not say.
     pub async fn remote_forward_on(
         &self,
         address: &str,
@@ -1778,7 +2038,8 @@ impl Session {
                 .unwrap()
                 .remote_forwards
                 .expect(asked.clone(), &forward);
-        match self.handle.tcpip_forward(address, port).await {
+        let asking = self.handle.tcpip_forward(address, port);
+        match Self::answer(self.opening_limit(), asking).await {
             Ok(got) => {
                 // With a fixed port the server answers 0: the port is the one
                 // asked.
@@ -1790,12 +2051,20 @@ impl Session {
                     .set((asked.0, port), forward);
                 Ok(RemoteForward { port, incoming })
             }
+            Err(e) if e.is::<NoAnswer>() => {
+                drop(incoming);
+                // It may still say yes: what comes then is refused, and it is
+                // told to stop. Only as long as it takes to be sent.
+                let cancel = self.handle.cancel_tcpip_forward(address, port);
+                let _ = tokio::time::timeout(Duration::from_secs(1), cancel).await;
+                Err(e)
+            }
             Err(e) => {
                 drop(incoming);
                 if new {
                     self.shared.lock().unwrap().remote_forwards.forget(&asked);
                 }
-                Err(e.into())
+                Err(e)
             }
         }
     }
@@ -1803,8 +2072,8 @@ impl Session {
     /// The server stops listening there for us, once its [`RemoteForward`] is
     /// gone. The connections that came already are whoever took them's to end.
     pub async fn cancel_remote_forward(&self, address: &str, port: u32) {
-        let cancelled = self.handle.cancel_tcpip_forward(address, port).await;
-        if cancelled.is_ok() {
+        let cancel = self.handle.cancel_tcpip_forward(address, port);
+        if Self::answer(self.opening_limit(), cancel).await.is_ok() {
             let at = (address.to_owned(), port);
             self.shared.lock().unwrap().remote_forwards.forget(&at);
         }
@@ -2033,6 +2302,9 @@ mod tests {
                 *captured.lock().unwrap() = Some(q);
                 Box::pin(async { false })
             })),
+            on_banner: None,
+            agent_channels: Arc::new(Semaphore::new(1)),
+            forward_channels: Arc::new(Semaphore::new(1)),
             shared: Arc::new(Mutex::new(Shared {
                 info: Info::default(),
                 server_key: None,
@@ -2041,6 +2313,8 @@ mod tests {
                 asking: false,
                 asked: Duration::ZERO,
                 dismissed: false,
+                banner: String::new(),
+                agent_asked: false,
             })),
         };
         assert!(
@@ -2057,6 +2331,146 @@ mod tests {
         assert_eq!(q.key, *old.public_key());
     }
 
+    /// CX-125: a hook that says yes to everything does not turn a key that was
+    /// revoked, or that took the place of another, into a trusted one.
+    #[tokio::test]
+    async fn a_yes_counts_only_where_it_may() {
+        use crate::known_hosts::Unknown;
+        let key = |seed| {
+            PrivateKey::from(russh::keys::ssh_key::private::Ed25519Keypair::from_seed(
+                &[seed; 32],
+            ))
+        };
+        let (known, offered) = (key(1), key(2));
+        let line = |key: &PrivateKey| key.public_key().to_openssh().unwrap();
+        let ecdsa = PrivateKey::random(
+            &mut rand::rng(),
+            Algorithm::Ecdsa {
+                curve: EcdsaCurve::NistP256,
+            },
+        )
+        .unwrap();
+        for (text, doubt, expected) in [
+            (String::new(), false, Verdict::Learned),
+            (format!("h {}", line(&ecdsa)), false, Verdict::Learned),
+            (format!("h {}", line(&offered)), true, Verdict::Learned),
+            (format!("h {}", line(&known)), false, Verdict::Changed),
+            (
+                format!("@revoked * {}", line(&offered)),
+                false,
+                Verdict::Revoked,
+            ),
+        ] {
+            let asked = Arc::new(AtomicBool::new(false));
+            let hears = Arc::clone(&asked);
+            let known_hosts = KnownHosts::parse(&text, Unknown::Reject).in_doubt(doubt);
+            let mut handler = Handler {
+                target: Target::new("h", 22),
+                known_hosts: Arc::new(Mutex::new(known_hosts)),
+                agent_forward: None,
+                on_untrusted: Some(Arc::new(move |_| {
+                    hears.store(true, Ordering::Relaxed);
+                    Box::pin(async { true })
+                })),
+                on_banner: None,
+                shared: Arc::new(Mutex::new(Shared {
+                    info: Info::default(),
+                    server_key: None,
+                    remote_forwards: Forwards::default(),
+                    started: Instant::now(),
+                    asking: false,
+                    asked: Duration::ZERO,
+                    dismissed: false,
+                    banner: String::new(),
+                    agent_asked: false,
+                })),
+                heard: Arc::new(Heard::new()),
+                agent_channels: Arc::new(Semaphore::new(1)),
+                forward_channels: Arc::new(Semaphore::new(1)),
+            };
+            let presented = PublicKeyOrCertificate::PublicKey {
+                key: offered.public_key().clone(),
+                hash_alg: None,
+            };
+            let taken = client::Handler::check_server_key(&mut handler, &presented)
+                .await
+                .unwrap();
+            assert_eq!(taken, expected == Verdict::Learned, "{text}");
+            // The app hears of those too: it is how it says what happened.
+            assert!(asked.load(Ordering::Relaxed), "{text}");
+            let verdict = handler.shared.lock().unwrap().info.verdict.clone();
+            assert_eq!(verdict, Some(expected), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_banner_is_text_and_no_more_than_so_much() {
+        assert_eq!(
+            banner_text("\n\nHello\tthere \r\n  bye\r\n\n"),
+            "Hello there \n  bye"
+        );
+        // As it goes on, what was there stays.
+        let first = banner_text("one\n");
+        assert_eq!(banner_text(&format!("{first}\ntwo\n")), "one\ntwo");
+        assert_eq!(
+            banner_text("\u{202e}\u{2066}a\u{200b}\x1b[1mb\u{7}"),
+            "a[1mb"
+        );
+        assert_eq!(banner_text(&"ñ".repeat(9000)).chars().count(), BANNER_CHARS);
+        assert_eq!(
+            banner_text(&"x\n".repeat(900)).lines().count(),
+            BANNER_LINES
+        );
+        assert_eq!(banner_text(" \r\n\t"), "");
+    }
+
+    /// CX-128: a login shell that takes its time answers for the next
+    /// connection; one that does not say it is not asked again.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_slow_login_shell_is_heard_later() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let shell = |name: &str, does: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{does}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path.into_os_string()
+        };
+        let (soon, long) = (Duration::from_millis(1), Duration::from_secs(60));
+
+        // It waits for `go`, and then runs what it was told, as a shell does.
+        let go = dir.path().join("go");
+        let slow = shell(
+            "slow",
+            &format!(
+                "while [ ! -e '{}' ]; do sleep 0.05; done\nPATH=/of/the/profile; eval \"$3\"",
+                go.display()
+            ),
+        );
+        let path: &'static LoginPath = Box::leak(Box::new(LoginPath::new()));
+        assert_eq!(path.get(&slow, soon, long).await, None);
+        std::fs::write(&go, "").unwrap();
+        let said = path.get(&slow, long, long).await;
+        assert_eq!(said, Some(std::ffi::OsStr::new("/of/the/profile")));
+
+        // Asked again after running out of time.
+        let path: &'static LoginPath = Box::leak(Box::new(LoginPath::new()));
+        std::fs::remove_file(&go).unwrap();
+        assert_eq!(path.get(&slow, long, soon).await, None);
+        std::fs::write(&go, "").unwrap();
+        let said = path.get(&slow, long, long).await;
+        assert_eq!(said, Some(std::ffi::OsStr::new("/of/the/profile")));
+
+        let asked = dir.path().join("asked");
+        let mute = shell("mute", &format!("echo x >> '{}'", asked.display()));
+        let path: &'static LoginPath = Box::leak(Box::new(LoginPath::new()));
+        for _ in 0..2 {
+            assert_eq!(path.get(&mute, long, long).await, None);
+        }
+        assert_eq!(std::fs::read_to_string(&asked).unwrap(), "x\n");
+    }
+
     /// The limit is the server's time: what goes asking the user about the
     /// host key is added to it.
     #[tokio::test(start_paused = true)]
@@ -2069,6 +2483,8 @@ mod tests {
             asking: false,
             asked: Duration::from_secs(2),
             dismissed: false,
+            banner: String::new(),
+            agent_asked: false,
         });
         let limit = Some(Duration::from_secs(2));
         let answer_at = |secs| async move {
@@ -2105,6 +2521,7 @@ mod tests {
             keepalive: None,
             agent_forward: None,
             on_untrusted: None,
+            on_banner: None,
         };
         let command = "echo 'starting' >&2; echo 'cloudflared: command not found' >&2; exit 127";
         let err = open(
@@ -2124,6 +2541,56 @@ mod tests {
             err.downcast_ref::<ProxyCommandSaid>().map(|s| s.0.len()),
             Some(2)
         );
+    }
+
+    /// CX-129: with quotes, as a path in «Program Files» needs, and without.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_proxy_command_keeps_its_quotes() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Program Files");
+        std::fs::create_dir(&folder).unwrap();
+        for at in [folder.as_path(), dir.path()] {
+            std::fs::write(at.join("say.cmd"), "@echo %~1>&2\r\n@exit /b 1\r\n").unwrap();
+        }
+        let opts = Options {
+            user: "demo".into(),
+            known_hosts: Arc::new(Mutex::new(KnownHosts::parse(
+                "",
+                crate::known_hosts::Unknown::Reject,
+            ))),
+            host_certificates: false,
+            legacy_host_keys: false,
+            connect_timeout: Some(Duration::from_secs(30)),
+            keepalive: None,
+            agent_forward: None,
+            on_untrusted: None,
+            on_banner: None,
+        };
+        for (command, said) in [
+            (
+                format!("\"{}\" \"two words\"", folder.join("say.cmd").display()),
+                "two words",
+            ),
+            (
+                format!("{} one", dir.path().join("say.cmd").display()),
+                "one",
+            ),
+        ] {
+            let err = open(
+                &Target::new("db.internal", 22),
+                Hop::ProxyCommand(command.clone()),
+                &opts,
+            )
+            .await
+            .err()
+            .expect("no server behind it");
+            assert_eq!(
+                err.downcast_ref::<ProxyCommandSaid>(),
+                Some(&ProxyCommandSaid(vec![said.to_owned()])),
+                "{command}: {err:#}"
+            );
+        }
     }
 
     // On Unix only: Windows asks no login shell, and its PATH uses `;`.

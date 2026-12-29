@@ -39,8 +39,8 @@ pub enum Kind {
 }
 
 /// What a key answered: its flags, its counter, and its signature over
-/// `SHA-256("ssh:") ‖ flags ‖ counter ‖ SHA-256(data)`, as SSH writes it
-/// (Ed25519's 64 bytes; ECDSA's `r` and `s` as two mpints).
+/// `SHA-256("ssh:") ‖ flags ‖ counter ‖ SHA-256(data)`, as the key gives it
+/// (Ed25519's 64 bytes; ECDSA's `r` and `s` in DER).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Assertion {
     pub flags: u8,
@@ -178,7 +178,12 @@ pub fn sign(
         None
     };
     let a = auth.assert(application, handle, data, pin)?;
-    let mut raw = a.signature;
+    // By the key's kind, not by how it starts: one in 256 of Ed25519's starts
+    // as DER does.
+    let mut raw = match algorithm {
+        Algorithm::SkEcdsaSha2NistP256 => ecdsa_der_to_ssh(&a.signature)?,
+        _ => a.signature,
+    };
     raw.push(a.flags);
     raw.extend(a.counter.to_be_bytes());
     let signature = Signature::new(algorithm, raw).map_err(|e| FidoError::Other(e.to_string()))?;
@@ -221,7 +226,7 @@ pub fn new_key(
 
 /// `SEQUENCE { INTEGER r, INTEGER s }` (an authenticator's ECDSA
 /// signature) as SSH writes ECDSA: two mpints.
-pub fn ecdsa_der_to_ssh(der: &[u8]) -> Result<Vec<u8>, FidoError> {
+fn ecdsa_der_to_ssh(der: &[u8]) -> Result<Vec<u8>, FidoError> {
     let bad = || FidoError::Other("an ECDSA signature that does not read".into());
     let mut at = 0usize;
     let mut take = |want: u8| -> Result<Vec<u8>, FidoError> {
@@ -288,6 +293,35 @@ mod tests {
             assert_eq!(again.public_key(), key.public_key());
             assert!(sign(&soft, &again, data, None).is_ok());
         }
+    }
+
+    /// CX-118: one in 256 starts with what DER starts with.
+    #[test]
+    fn an_ed25519_signature_is_never_taken_for_der() {
+        struct Fixed;
+        impl Authenticator for Fixed {
+            fn assert(
+                &self,
+                _: &str,
+                _: &[u8],
+                _: &[u8],
+                _: Option<&str>,
+            ) -> Result<Assertion, FidoError> {
+                Ok(Assertion {
+                    flags: USER_PRESENCE,
+                    counter: 7,
+                    signature: vec![0x30; 64],
+                })
+            }
+
+            fn make(&self, _: Kind, _: &str, _: Option<&str>, _: bool) -> Result<Made, FidoError> {
+                Err(FidoError::NoKey)
+            }
+        }
+        let key = new_key(&soft::SoftKeys::new(), Kind::Ed25519, "", None, false).unwrap();
+        let blob = sign(&Fixed, &key, b"x", None).unwrap();
+        let signature: Signature = ssh_key::encoding::Decode::decode(&mut blob.as_slice()).unwrap();
+        assert!(signature.as_bytes().starts_with(&[0x30; 64]));
     }
 
     #[test]

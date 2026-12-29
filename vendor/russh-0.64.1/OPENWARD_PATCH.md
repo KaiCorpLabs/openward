@@ -42,6 +42,12 @@ OpenWard changes these upstream source files:
     bytes and the queue messages, so a program that writes a byte at a time
     filled the second long before the first.
 
+- `src/client/mod.rs` (`connect_stream`): the session's task ends if whoever waits for
+  the first key exchange goes (CX-131). Upstream leaves it running, and until that
+  exchange is done it does not look at its handle: with a server that says who it is
+  and nothing else, each attempt left a task and a socket open.
+- `src/client/encrypted.rs` (`USERAUTH_BANNER`): a banner that is not UTF-8 is read as
+  far as it can be (CX-130). Upstream ends the connection.
 - `src/keys/agent/client.rs` (`request_identities`): an identity of the agent that
   cannot be read is left out (CX-105). Upstream gives an error for the whole list,
   so one key of a kind `ssh-key` does not know hid all the others. A comment that is

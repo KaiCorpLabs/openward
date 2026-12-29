@@ -92,6 +92,7 @@ async fn connect(fx: &Path, port: u16) -> Session {
         keepalive: None,
         agent_forward: None,
         on_untrusted: None,
+        on_banner: None,
     };
     let auth = Auth::Key {
         path: fx.join("id_ed25519"),

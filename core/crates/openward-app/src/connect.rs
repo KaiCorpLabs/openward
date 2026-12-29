@@ -27,8 +27,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use openward_ssh::client::{
-    self as ssh, Agent, AgentIdentity, AgentRefused, Hop as Transport, HostKeyHook, HostKeyQuery,
-    Kbd, KeyError, Options, Outcome, Session, SignFn, Target, UntrustedHost,
+    self as ssh, Agent, AgentIdentity, AgentRefused, BannerHook, Hop as Transport, HostKeyHook,
+    HostKeyQuery, Kbd, KeyError, Options, Outcome, Session, SignFn, Target, UntrustedHost,
 };
 use openward_ssh::known_hosts::{KnownHosts, Unknown, Verdict};
 use openward_ssh::proxy::ProxyAuthRequired;
@@ -664,6 +664,7 @@ async fn ssh_hops(plan: &Plan, ctx: &Ctx, count: usize) -> Result<Vec<Session>, 
                 None
             },
             on_untrusted: Some(host_key_hook(hop, ctx, Arc::clone(&refused), here)),
+            on_banner: Some(banner_hook(hop, ctx)),
         };
         let target = Target::new(&hop.address, hop.port);
         let mut proxy = hop.proxy.clone();
@@ -692,6 +693,17 @@ async fn ssh_hops(plan: &Plan, ctx: &Ctx, count: usize) -> Result<Vec<Session>, 
         sessions.push(session);
     }
     Ok(sessions)
+}
+
+/// Passes on what the hop's server says before it lets anyone in.
+fn banner_hook(hop: &Hop, ctx: &Ctx) -> BannerHook {
+    let (sink, label) = (Arc::clone(&ctx.sink), hop.label.clone());
+    Arc::new(move |text| {
+        sink.send(Event::Banner {
+            label: label.clone(),
+            text,
+        });
+    })
 }
 
 /// Decides on keys `known_hosts` does not vouch for, by the hop's policy.
@@ -942,6 +954,25 @@ struct Held {
     certificates: Vec<Certificate>,
 }
 
+/// How long the agent has to say which keys it holds. Some ask the person to
+/// open them first; one that is stuck does not stop the login, which goes on
+/// with the files.
+const AGENT_LISTS: Duration = Duration::from_secs(30);
+
+/// The agent at `socket` and what it holds: neither, if it does not say
+/// within `limit`.
+async fn agent_and_keys(socket: &Path, limit: Duration) -> (Option<Agent>, Vec<Held>) {
+    let asked = async {
+        let mut agent = Agent::connect(socket).await?;
+        let identities = agent.identities().await?;
+        anyhow::Ok((Some(agent), held_keys(identities)))
+    };
+    match tokio::time::timeout(limit, asked).await {
+        Ok(Ok(found)) => found,
+        _ => (None, Vec::new()),
+    }
+}
+
 /// The agent's identities by key, in the order it has them.
 fn held_keys(identities: Vec<AgentIdentity>) -> Vec<Held> {
     let mut held: Vec<Held> = Vec::new();
@@ -1166,13 +1197,9 @@ async fn public_keys(
             .filter(|(c, _)| c.public_key() == key)
             .collect()
     };
-    let mut agent = match &hop.agent {
-        Some(socket) => Agent::connect(socket).await.ok(),
-        None => None,
-    };
-    let held = match &mut agent {
-        Some(agent) => held_keys(agent.identities().await.unwrap_or_default()),
-        None => Vec::new(),
+    let (agent, held) = match &hop.agent {
+        Some(socket) => agent_and_keys(socket, AGENT_LISTS).await,
+        None => (None, Vec::new()),
     };
     // One that is closed or locked has none until someone opens it. Nobody
     // was asked anything, though: where someone is there, it does not count.
@@ -2428,6 +2455,88 @@ mod trust_tests {
                 let _ = task.await;
             });
         }
+    }
+
+    /// CX-127: an agent that is there and says nothing is done without.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_agent_that_does_not_answer_is_given_up_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("agent.sock");
+        let _mute = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let given_up = agent_and_keys(&socket, Duration::from_millis(50));
+        let (agent, held) = tokio::time::timeout(Duration::from_secs(60), given_up)
+            .await
+            .expect("it does not wait for ever");
+        assert!(agent.is_none() && held.is_empty());
+    }
+
+    /// CX-130: a server that says why and then lets nobody in: what it said
+    /// comes with its host's name, before the failure.
+    #[test]
+    fn what_a_server_says_before_refusing_is_told() {
+        use openward_ssh::russh::{self, server};
+        struct Server;
+        impl server::Handler for Server {
+            type Error = russh::Error;
+            async fn authentication_banner(&mut self) -> Result<Option<String>, Self::Error> {
+                Ok(Some("Closed until Monday.\r\n".into()))
+            }
+        }
+        #[derive(Default)]
+        struct Said(Mutex<Vec<(String, String)>>);
+        impl EventSink for Said {
+            fn send(&self, event: Event) {
+                if let Event::Banner { label, text } = event {
+                    lock(&self.0).push((label, text));
+                }
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let app = App::open_as(temp.path(), Local::from_env()).unwrap();
+        let said = Arc::new(Said::default());
+        let sink: Arc<dyn EventSink> = Arc::clone(&said) as _;
+        let ctx = app.ctx(&sink);
+        let failure = app.runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut plan = Plan::for_address(
+                "127.0.0.1",
+                Some("demo".into()),
+                Some(listener.local_addr().unwrap().port()),
+                openward_vault::proto::Protocol::Ssh,
+                app.local(),
+            );
+            let hop = &mut plan.hops[0];
+            hop.label = "bastion".into();
+            hop.host_key_policy = HostKeyPolicy::AcceptNew;
+            hop.known_hosts.clear();
+            hop.agent = None;
+            hop.identity_files.clear();
+            let config = server::Config {
+                auth_rejection_time: Duration::ZERO,
+                methods: (&[MethodKind::PublicKey][..]).into(),
+                keys: vec![PrivateKey::from(Ed25519Keypair::from_seed(&[55; 32]))],
+                ..server::Config::default()
+            };
+            tokio::spawn(async move {
+                let (socket, _) = listener.accept().await.unwrap();
+                if let Ok(session) = server::run_stream(Arc::new(config), socket, Server).await {
+                    let _ = session.await;
+                }
+            });
+            tokio::time::timeout(Duration::from_secs(60), ssh_hops(&plan, &ctx, 1))
+                .await
+                .unwrap()
+                .err()
+        });
+        assert!(
+            matches!(&failure, Some(Failure::AuthFailed { .. })),
+            "{failure:?}"
+        );
+        assert_eq!(
+            *lock(&said.0),
+            [("bastion".to_owned(), "Closed until Monday.".to_owned())]
+        );
     }
 
     /// A server that takes `good` and nothing else, and what logging in to

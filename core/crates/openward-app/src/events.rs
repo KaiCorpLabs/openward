@@ -34,6 +34,14 @@ pub enum Event {
         label: String,
         stage: Stage,
     },
+    /// What the server of hop `label` says before it lets anyone in (a legal
+    /// notice, why it will not): all of it so far, as text. The server's
+    /// words, whoever it is: to show as such. It goes with the next
+    /// [`Stage::Connecting`].
+    Banner {
+        label: String,
+        text: String,
+    },
     Prompt {
         id: u64,
         prompt: Prompt,

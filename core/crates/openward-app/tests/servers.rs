@@ -220,6 +220,7 @@ fn outcome(rx: &Receiver<Event>) -> (Result<Connected, Option<Failure>>, Vec<Pro
             Event::Closed { failure, .. } => return (Err(failure), prompts),
             Event::Prompt { prompt, .. } => prompts.push(prompt),
             Event::Stage { .. }
+            | Event::Banner { .. }
             | Event::Started { .. }
             | Event::Route { .. }
             | Event::PromptGone { .. }

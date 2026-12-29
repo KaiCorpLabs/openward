@@ -23,6 +23,9 @@ pub enum SessionEventKind {
     /// The hops of the connection (`route`), before the first stage.
     Route,
     Stage,
+    /// What a server says before it lets anyone in (`banner`). It goes with
+    /// the next [`StageKind::Connecting`].
+    Banner,
     Prompt,
     /// A question waits for no answer any more (`prompt_gone`): another
     /// session of the host that waits for the same login gave it.
@@ -79,6 +82,7 @@ pub struct SessionEvent {
     pub kind: SessionEventKind,
     pub route: Vec<String>,
     pub stage: Option<StageView>,
+    pub banner: Option<BannerView>,
     pub prompt: Option<PromptView>,
     /// The id of the question, with `PromptGone`.
     pub prompt_gone: Option<u64>,
@@ -144,6 +148,13 @@ pub struct StageView {
     pub hops: u32,
     pub label: String,
     pub stage: StageKind,
+}
+
+/// The words of the server of hop `label`, whoever it is: to show as its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BannerView {
+    pub label: String,
+    pub text: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -348,6 +359,8 @@ pub enum CertKind {
     Untrusted,
     OutOfDate,
     NotForHost,
+    /// It has conditions that nobody here knows.
+    CriticalOptions,
 }
 
 /// With [`FailureKind::Network`]: what kind of trouble.
@@ -501,6 +514,7 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
                 CertProblem::Untrusted => CertKind::Untrusted,
                 CertProblem::OutOfDate => CertKind::OutOfDate,
                 CertProblem::NotForHost => CertKind::NotForHost,
+                CertProblem::CriticalOptions => CertKind::CriticalOptions,
             }),
             ..v
         },
@@ -678,6 +692,7 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
         kind: SessionEventKind::Stage,
         route: Vec::new(),
         stage: None,
+        banner: None,
         prompt: None,
         prompt_gone: None,
         together: None,
@@ -737,6 +752,10 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
                     Stage::TouchId => StageKind::TouchId,
                 },
             });
+        }
+        Event::Banner { label, text } => {
+            v.kind = SessionEventKind::Banner;
+            v.banner = Some(BannerView { label, text });
         }
         Event::Prompt { id, prompt } => {
             v.kind = SessionEventKind::Prompt;

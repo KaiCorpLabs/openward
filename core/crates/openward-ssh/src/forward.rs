@@ -14,7 +14,7 @@ use russh::client::{ChannelOpenHandle, Msg};
 use russh::{Channel, ChannelOpenFailure};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, mpsc};
 use tokio::task::JoinHandle;
 
 use crate::client::Session;
@@ -192,6 +192,8 @@ impl RemoteForward {
 pub struct Incoming {
     pub(crate) channel: Channel<Msg>,
     pub(crate) reply: ChannelOpenHandle,
+    /// Its place among those the server may have open at once.
+    pub(crate) _place: OwnedSemaphorePermit,
 }
 
 impl Incoming {

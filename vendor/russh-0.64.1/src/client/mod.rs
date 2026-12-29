@@ -1272,7 +1272,16 @@ where
     session.begin_rekey()?;
     let priority_sender = session.priority_sender.clone();
     let (kex_done_signal, kex_done_signal_rx) = oneshot::channel();
-    let join = russh_util::runtime::spawn(session.run(stream, handler, Some(kex_done_signal)));
+    // Until the first exchange is done the session does not notice that nobody
+    // waits for it any more: it goes with whoever does, and the stream with it.
+    let (waiting, gone) = oneshot::channel::<()>();
+    #[allow(clippy::panic)] // false positive in select! macro
+    let join = russh_util::runtime::spawn(async move {
+        tokio::select! {
+            ended = session.run(stream, handler, Some(kex_done_signal)) => ended,
+            Err(_) = gone => Err(H::Error::from(crate::Error::Disconnect)),
+        }
+    });
 
     if let Err(err) = kex_done_signal_rx.await {
         // kex_done_signal Sender is dropped when the session
@@ -1281,6 +1290,7 @@ where
         join.await.map_err(crate::Error::Join)??;
         return Err(H::Error::from(crate::Error::Disconnect));
     }
+    let _ = waiting.send(());
 
     Ok(Handle {
         sender: handle_sender,

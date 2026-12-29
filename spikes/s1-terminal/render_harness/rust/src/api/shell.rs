@@ -245,6 +245,7 @@ fn create_ssh(
         keepalive: Some(Duration::from_secs(15)),
         agent_forward: None,
         on_untrusted: None,
+        on_banner: None,
     };
     let auth = Auth::Key {
         path: key.into(),

@@ -135,9 +135,12 @@ impl Session {
                             return Ok(());
                         }
                         Some((&msg::USERAUTH_BANNER, mut r)) => {
-                            let banner = map_err!(String::decode(&mut r))?;
-                            let _language_tag = map_err!(String::decode(&mut r))?;
+                            // Text for a person, often written long ago: one
+                            // that is not UTF-8 is no reason to hang up.
+                            let banner = map_err!(Bytes::decode(&mut r))?;
+                            let _language_tag = map_err!(Bytes::decode(&mut r))?;
                             map_err!(ensure_end(&r))?;
+                            let banner = String::from_utf8_lossy(&banner);
                             client.auth_banner(&banner, self).await?;
                             return Ok(());
                         }
