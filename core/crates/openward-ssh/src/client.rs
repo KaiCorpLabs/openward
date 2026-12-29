@@ -1422,21 +1422,30 @@ fn ssh_signature(key: &PrivateKey, hash: Option<HashAlg>, data: &[u8]) -> anyhow
     Ok(signature.encode_vec()?)
 }
 
-/// The version of an OpenSSH server, by what it says it runs.
-fn openssh_version(server_id: &str) -> Option<(u32, u32)> {
-    let (_, version) = server_id.split_once("OpenSSH_")?;
-    // `for_Windows_` may come first.
+/// The version of a server that is `name`, by what it says it runs. The
+/// third number may not be there, and is the `p1` of OpenSSH.
+fn version_of(name: &str, server_id: &str) -> Option<(u32, u32, u32)> {
+    let (_, version) = server_id.split_once(name)?;
+    // OpenSSH's may have `for_Windows_` first.
     let version = version.trim_start_matches(|c: char| !c.is_ascii_digit());
     let mut numbers = version.split(|c: char| !c.is_ascii_digit());
     let mut next = || numbers.next()?.parse::<u32>().ok();
-    Some((next()?, next()?))
+    Some((next()?, next()?, next().unwrap_or(0)))
 }
 
 /// OpenSSH up to 7.7 says it takes SHA-2 signatures of RSA keys, and has no
 /// name for their certificates with them (`rsa-sha2-512-cert-v01@…`): they
 /// go by their old one, whatever the signature is.
 fn names_rsa_certificates_as_before(server_id: &str) -> bool {
-    openssh_version(server_id).is_some_and(|v| v < (7, 8))
+    version_of("OpenSSH_", server_id).is_some_and(|v| v < (7, 8, 0))
+}
+
+/// Servers that say nothing of what they take, and do not turn down a name
+/// that they do not know: Paramiko hangs up, before 2.9, and libssh leaves
+/// it without an answer, before 0.8.3. No password would be asked for.
+fn chokes_on_sha2(server_id: &str) -> bool {
+    version_of("paramiko_", server_id).is_some_and(|v| v < (2, 9, 0))
+        || version_of("libssh", server_id).is_some_and(|v| v < (0, 8, 3))
 }
 
 /// What the user's RSA keys sign with for a server.
@@ -1458,11 +1467,17 @@ enum Rsa {
 fn rsa_signature(announced: Option<&[Algorithm]>, server_id: &str, sha1: bool) -> Rsa {
     let Some(announced) = announced else {
         // One try only: the server counts each that it turns down.
-        return if sha1 { Rsa::Signs(None) } else { Rsa::Tries };
+        return if sha1 {
+            Rsa::Signs(None)
+        } else if chokes_on_sha2(server_id) {
+            Rsa::OnlySha1
+        } else {
+            Rsa::Tries
+        };
     };
     // OpenSSH 7.4, which CentOS 7 has, takes SHA-2 and leaves it out of what
     // it says: `ssh` knows it by its version too.
-    let forgets = openssh_version(server_id) == Some((7, 4));
+    let forgets = matches!(version_of("OpenSSH_", server_id), Some((7, 4, _)));
     let takes = |hash: Option<HashAlg>| {
         announced.contains(&Algorithm::Rsa { hash }) || (forgets && hash.is_some())
     };
@@ -1620,9 +1635,11 @@ impl Session {
     /// Whether to offer `key`, or its certificate: an RSA one that could sign
     /// with nothing that the server takes is not.
     pub async fn takes(&mut self, key: &PublicKey) -> anyhow::Result<bool> {
-        if !key.algorithm().is_rsa() {
-            return Ok(true);
-        }
+        Ok(!key.algorithm().is_rsa() || self.takes_rsa().await?)
+    }
+
+    /// [`takes`](Self::takes), of any RSA key.
+    pub async fn takes_rsa(&mut self) -> anyhow::Result<bool> {
         Ok(match self.rsa().await? {
             Rsa::Signs(_) | Rsa::Tries => true,
             Rsa::OnlySha1 => {
@@ -1674,11 +1691,11 @@ impl Session {
         })
     }
 
-    /// `outcome` is the server's answer to an offer signed with `hash`.
+    /// `outcome` is the server's answer to a key, which signs with `hash`.
+    /// Once it takes one, whichever, what is missing is not another.
     fn answered(&mut self, hash: RsaHash, outcome: Outcome) -> Outcome {
-        if hash.tries {
-            self.may_want_sha1 = matches!(outcome, Outcome::Continue { partial: false, .. });
-        }
+        self.may_want_sha1 = matches!(outcome, Outcome::Continue { partial: false, .. })
+            && (self.may_want_sha1 || hash.tries);
         outcome
     }
 
@@ -1769,8 +1786,10 @@ impl Session {
         self.attempts += 1;
         // The touch's time, then the server's.
         let limit = self.limit.map(|l| AGENT_TIMEOUT + l);
-        self.offer_signed(user, offered.into(), None, sign, limit)
-            .await
+        let outcome = self
+            .offer_signed(user, offered.into(), None, sign, limit)
+            .await?;
+        Ok(self.answered(RsaHash::default(), outcome))
     }
 
     async fn offer_signed(
@@ -2770,6 +2789,39 @@ mod tests {
             (other, Some(&old[..1]), Rsa::NotTaken, Rsa::NotTaken),
             // It takes more than it says.
             ("SSH-2.0-OpenSSH_7.4", Some(&old[..]), with512, with512),
+            (
+                "SSH-2.0-OpenSSH_7.4p1 Debian-10",
+                Some(&old[..]),
+                with512,
+                with512,
+            ),
+            // They would not turn the try down: they hang up, or say nothing.
+            (
+                "SSH-2.0-paramiko_2.8.1",
+                None,
+                Rsa::OnlySha1,
+                Rsa::Signs(None),
+            ),
+            ("SSH-2.0-paramiko_2.9.0", None, Rsa::Tries, Rsa::Signs(None)),
+            (
+                "SSH-2.0-paramiko_2.10.0",
+                None,
+                Rsa::Tries,
+                Rsa::Signs(None),
+            ),
+            (
+                "SSH-2.0-libssh-0.6.3",
+                None,
+                Rsa::OnlySha1,
+                Rsa::Signs(None),
+            ),
+            (
+                "SSH-2.0-libssh_0.8.2",
+                None,
+                Rsa::OnlySha1,
+                Rsa::Signs(None),
+            ),
+            ("SSH-2.0-libssh_0.8.3", None, Rsa::Tries, Rsa::Signs(None)),
         ] {
             let signature = |sha1| rsa_signature(announced, server_id, sha1);
             assert_eq!(signature(false), without, "{server_id}: {announced:?}");

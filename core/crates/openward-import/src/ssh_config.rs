@@ -150,7 +150,12 @@ enum Value {
     /// `none` is no file.
     KnownHosts(Vec<String>),
     GlobalKnownHosts(Vec<String>),
-    LegacyHostKeys,
+    /// Whether a list of algorithms allows `ssh-rsa` (SHA-1): of the user's
+    /// keys, or of the host's.
+    Sha1 {
+        user: bool,
+        allowed: bool,
+    },
     Forward(ForwardSpec),
 }
 
@@ -293,6 +298,8 @@ impl SshConfig {
     pub fn resolve(&self, alias: &str) -> Resolved {
         let name = alias.to_lowercase();
         let mut r = Resolved::default();
+        // As the first list of each says: one setting is for both.
+        let (mut host_sha1, mut user_sha1) = (None, None);
         // The lines whose innermost block could be this alias's, in file
         // order; each block tested once.
         let mut known: HashMap<usize, bool> = HashMap::new();
@@ -353,8 +360,14 @@ impl SshConfig {
                     r.global_known_hosts_files
                         .get_or_insert_with(|| files.clone());
                 }
-                Value::LegacyHostKeys => {
-                    r.legacy_host_keys.get_or_insert(true);
+                Value::Sha1 {
+                    user: true,
+                    allowed,
+                } => {
+                    user_sha1.get_or_insert(*allowed);
+                }
+                Value::Sha1 { allowed, .. } => {
+                    host_sha1.get_or_insert(*allowed);
                 }
                 Value::Forward(f) => {
                     if !r.forwards.contains(f) {
@@ -362,6 +375,9 @@ impl SshConfig {
                     }
                 }
             }
+        }
+        if host_sha1 == Some(true) || user_sha1 == Some(true) {
+            r.legacy_host_keys = Some(true);
         }
         r
     }
@@ -398,6 +414,15 @@ impl SshConfig {
                 denied: e.kind() == std::io::ErrorKind::PermissionDenied,
                 error: e.to_string(),
             }),
+        }
+    }
+
+    fn not_supported(&mut self, lower: &str, keyword: &str, at: Location) {
+        if self.unsupported.insert(lower.to_owned()) {
+            self.warnings.push(Warning::Unsupported {
+                keyword: keyword.to_owned(),
+                at,
+            });
         }
     }
 
@@ -464,17 +489,13 @@ impl SshConfig {
                             && matches!(args[0].to_ascii_lowercase().as_str(), "no" | "off")
                         {
                             self.warnings.push(Warning::Stricter { at });
+                        } else if matches!(value, Value::Sha1 { allowed: false, .. }) {
+                            // The rest of the list is not imported.
+                            self.not_supported(lower, keyword, at);
                         }
                         self.lines.push(Line { conds, value });
                     }
-                    Ok(None) => {
-                        if self.unsupported.insert(lower.to_owned()) {
-                            self.warnings.push(Warning::Unsupported {
-                                keyword: keyword.to_owned(),
-                                at,
-                            });
-                        }
-                    }
+                    Ok(None) => self.not_supported(lower, keyword, at),
                     Err(()) => self.warnings.push(Warning::BadValue {
                         keyword: keyword.to_owned(),
                         value: raw.to_owned(),
@@ -553,16 +574,16 @@ fn parse_value(keyword: &str, raw: &str, args: &[String]) -> Result<Option<Value
             _ => return Err(()),
         }),
         // Only what they say of `ssh-rsa` (SHA-1): added (`+ssh-rsa`) or
-        // listed. Any other list is not imported. The last is the name that
-        // the second had before OpenSSH 8.5.
-        "hostkeyalgorithms" | "pubkeyacceptedalgorithms" | "pubkeyacceptedkeytypes"
-            if !first.starts_with('-')
-                && first
-                    .trim_start_matches(['+', '^'])
-                    .split(',')
-                    .any(|a| a == "ssh-rsa") =>
-        {
-            Value::LegacyHostKeys
+        // listed. The last is the name that the second had before OpenSSH 8.5.
+        "hostkeyalgorithms" | "pubkeyacceptedalgorithms" | "pubkeyacceptedkeytypes" => {
+            Value::Sha1 {
+                user: keyword != "hostkeyalgorithms",
+                allowed: !first.starts_with('-')
+                    && first
+                        .trim_start_matches(['+', '^'])
+                        .split(',')
+                        .any(|a| a == "ssh-rsa"),
+            }
         }
         _ => return Ok(None),
     }))

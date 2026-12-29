@@ -412,6 +412,11 @@ class FailureView {
   /// was not offered.
   final UnreadKeyView? unreadKey;
 
+  /// With [`FailureKind::AuthFailed`]: an RSA key did not do, and the
+  /// server may be one that only takes it signed with SHA-1, which
+  /// `legacy_host_keys` allows.
+  final bool oldRsa;
+
   const FailureView({
     this.kind,
     required this.message,
@@ -432,6 +437,7 @@ class FailureView {
     required this.expiredCertificate,
     this.securityKey,
     this.unreadKey,
+    this.oldRsa = false,
   });
 
   static Future<FailureView> default_() =>
@@ -457,7 +463,8 @@ class FailureView {
       seconds.hashCode ^
       expiredCertificate.hashCode ^
       securityKey.hashCode ^
-      unreadKey.hashCode;
+      unreadKey.hashCode ^
+      oldRsa.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -482,7 +489,8 @@ class FailureView {
           seconds == other.seconds &&
           expiredCertificate == other.expiredCertificate &&
           securityKey == other.securityKey &&
-          unreadKey == other.unreadKey;
+          unreadKey == other.unreadKey &&
+          oldRsa == other.oldRsa;
 }
 
 /// An answer from the server (after `rtt_ms`, when it was a question's),
@@ -795,6 +803,11 @@ class PromptView {
   /// and one could be this host's key, its change or its revocation.
   final HostKeyDoubt? inDoubt;
 
+  /// With [`PromptKind::Password`] and [`PromptKind::KeyboardInteractive`]:
+  /// an RSA key did not do before, and may be for want of SHA-1. See
+  /// [`FailureView::old_rsa`].
+  final bool oldRsa;
+
   const PromptView({
     required this.id,
     this.kind,
@@ -811,6 +824,7 @@ class PromptView {
     required this.retry,
     required this.knownTypes,
     this.inDoubt,
+    this.oldRsa = false,
   });
 
   static Future<PromptView> default_() =>
@@ -832,7 +846,8 @@ class PromptView {
       questions.hashCode ^
       retry.hashCode ^
       knownTypes.hashCode ^
-      inDoubt.hashCode;
+      inDoubt.hashCode ^
+      oldRsa.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -853,7 +868,8 @@ class PromptView {
           questions == other.questions &&
           retry == other.retry &&
           knownTypes == other.knownTypes &&
-          inDoubt == other.inDoubt;
+          inDoubt == other.inDoubt &&
+          oldRsa == other.oldRsa;
 }
 
 class QuestionView {

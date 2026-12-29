@@ -59,6 +59,9 @@ OpenWard changes these upstream source files:
   cannot be read is left out (CX-105). Upstream gives an error for the whole list,
   so one key of a kind `ssh-key` does not know hid all the others. A comment that is
   not UTF-8 does not make it unreadable either.
+- `src/keys/agent/server.rs` (`try_sign`): signs with the hash that it is asked for.
+  Upstream does not read it, and signs with SHA-1 with every RSA key, which its own
+  client refuses. Only tests run this agent.
 - `src/keys/format/mod.rs` (`decode_secret_key`): its copies of the text and the bytes
   of an OpenSSH, PEM or PKCS#8 key, which upstream leaves in memory, are wiped once it
   is read. PuTTY's go to `ssh-key`, which does not wipe its own.

@@ -13564,6 +13564,7 @@ impl SseDecode for crate::api::session::FailureView {
             <Option<crate::api::session::SecurityKeyKind>>::sse_decode(deserializer);
         let mut var_unreadKey =
             <Option<crate::api::session::UnreadKeyView>>::sse_decode(deserializer);
+        let mut var_oldRsa = <bool>::sse_decode(deserializer);
         return crate::api::session::FailureView {
             kind: var_kind,
             message: var_message,
@@ -13584,6 +13585,7 @@ impl SseDecode for crate::api::session::FailureView {
             expired_certificate: var_expiredCertificate,
             security_key: var_securityKey,
             unread_key: var_unreadKey,
+            old_rsa: var_oldRsa,
         };
     }
 }
@@ -16405,6 +16407,7 @@ impl SseDecode for crate::api::session::PromptView {
         let mut var_retry = <bool>::sse_decode(deserializer);
         let mut var_knownTypes = <Vec<String>>::sse_decode(deserializer);
         let mut var_inDoubt = <Option<crate::api::session::HostKeyDoubt>>::sse_decode(deserializer);
+        let mut var_oldRsa = <bool>::sse_decode(deserializer);
         return crate::api::session::PromptView {
             id: var_id,
             kind: var_kind,
@@ -16421,6 +16424,7 @@ impl SseDecode for crate::api::session::PromptView {
             retry: var_retry,
             known_types: var_knownTypes,
             in_doubt: var_inDoubt,
+            old_rsa: var_oldRsa,
         };
     }
 }
@@ -18904,6 +18908,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::FailureView {
             self.expired_certificate.into_into_dart().into_dart(),
             self.security_key.into_into_dart().into_dart(),
             self.unread_key.into_into_dart().into_dart(),
+            self.old_rsa.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -20810,6 +20815,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::PromptView {
             self.retry.into_into_dart().into_dart(),
             self.known_types.into_into_dart().into_dart(),
             self.in_doubt.into_into_dart().into_dart(),
+            self.old_rsa.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -22963,6 +22969,7 @@ impl SseEncode for crate::api::session::FailureView {
         <String>::sse_encode(self.expired_certificate, serializer);
         <Option<crate::api::session::SecurityKeyKind>>::sse_encode(self.security_key, serializer);
         <Option<crate::api::session::UnreadKeyView>>::sse_encode(self.unread_key, serializer);
+        <bool>::sse_encode(self.old_rsa, serializer);
     }
 }
 
@@ -25281,6 +25288,7 @@ impl SseEncode for crate::api::session::PromptView {
         <bool>::sse_encode(self.retry, serializer);
         <Vec<String>>::sse_encode(self.known_types, serializer);
         <Option<crate::api::session::HostKeyDoubt>>::sse_encode(self.in_doubt, serializer);
+        <bool>::sse_encode(self.old_rsa, serializer);
     }
 }
 

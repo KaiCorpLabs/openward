@@ -1325,16 +1325,30 @@ async fn public_keys(
             continue;
         }
         let read = load_alone(path, hop, ctx);
+        // The same, of one that has nothing beside it to tell what it is.
+        if public.is_none()
+            && matches!(read, Err(NotLoaded::Encrypted))
+            && says_rsa(path)
+            && !s.takes_rsa().await.map_err(network(hop))?
+        {
+            continue;
+        }
         let asks = match &read {
             Ok(key) => openward_fido::needs_pin(key),
             Err(e) => matches!(e, NotLoaded::Encrypted),
         };
         if asks && !later.is_empty() {
             // A try for each file that is left, with its certificates, and
-            // for the password.
+            // for the password. One that will not be offered takes none.
+            let is_rsa = |key: &PublicKey| key.algorithm().is_rsa();
+            let no_rsa = files[i..]
+                .iter()
+                .any(|(_, public)| public.as_ref().is_some_and(is_rsa))
+                && !s.takes_rsa().await.map_err(network(hop))?;
             let keys: usize = files[i..]
                 .iter()
                 .map(|&(path, ref public)| match public {
+                    Some(key) if no_rsa && is_rsa(key) => 0,
                     Some(key) if tried.has(key.key_data()) => 0,
                     Some(key) => 1 + in_files(key.key_data(), Some(path)).len(),
                     None if has_private(path) => 2,
@@ -1464,6 +1478,13 @@ fn public_half(private: &Path) -> Option<PublicKey> {
     PublicKey::read_openssh_file(with_suffix(private, ".pub"))
         .or_else(|_| PublicKey::read_openssh_file(private))
         .ok()
+}
+
+/// The private key at `path` says that it is an RSA one.
+fn says_rsa(path: &Path) -> bool {
+    std::fs::read_to_string(path)
+        .map(Zeroizing::new)
+        .is_ok_and(|text| openward_ssh::keyfile::says_rsa(&text))
 }
 
 /// There is a file, and it is not a public key's.
@@ -2564,21 +2585,22 @@ mod trust_tests {
         good: &PublicKey,
         files: &[&str],
     ) -> (Option<Failure>, Vec<Prompt>, usize) {
-        log_in_with(app, good, |hop, _| {
+        log_in_with(app, good, None, |hop, _| {
             hop.identity_files = files.iter().map(PathBuf::from).collect();
         })
     }
 
     /// The same, with what `set` changes of the host, which has no key, and
-    /// of the server.
+    /// of the server, which asks for `second` too once it has the key.
     fn log_in_with(
         app: &Arc<App>,
         good: &PublicKey,
+        second: Option<MethodKind>,
         set: impl FnOnce(&mut Hop, &mut openward_ssh::russh::server::Config),
     ) -> (Option<Failure>, Vec<Prompt>, usize) {
         use openward_ssh::russh::{self, server};
         use std::sync::atomic::{AtomicUsize, Ordering};
-        struct Server(PublicKey, Arc<AtomicUsize>);
+        struct Server(PublicKey, Arc<AtomicUsize>, Option<MethodKind>);
         impl server::Handler for Server {
             type Error = russh::Error;
             async fn auth_publickey_offered(
@@ -2599,7 +2621,13 @@ mod trust_tests {
                 key: &PublicKey,
             ) -> Result<server::Auth, Self::Error> {
                 assert_eq!(key.key_data(), self.0.key_data());
-                Ok(server::Auth::Accept)
+                Ok(match self.2 {
+                    Some(second) => server::Auth::Reject {
+                        proceed_with_methods: Some((&[second][..]).into()),
+                        partial_success: true,
+                    },
+                    None => server::Auth::Accept,
+                })
             }
         }
         let asked = Arc::new(Asked {
@@ -2610,7 +2638,7 @@ mod trust_tests {
         let sink: Arc<dyn EventSink> = Arc::clone(&asked) as _;
         let ctx = app.ctx(&sink);
         let shown = Arc::new(AtomicUsize::new(0));
-        let server = Server(good.clone(), Arc::clone(&shown));
+        let server = Server(good.clone(), Arc::clone(&shown), second);
         let failure = app.runtime.block_on(async {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let mut plan = Plan::for_address(
@@ -2683,10 +2711,13 @@ mod trust_tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../openward-ssh/tests/fixtures/formats");
         let good = PublicKey::read_openssh_file(formats.join("rsa.pub")).unwrap();
         let key = formats.join("rsa.openssl");
-        // The same one, protected: its `.pub` tells what it is without asking.
+        // The same one, protected: its `.pub` tells what it is without asking,
+        // or itself.
         let locked = temp.path().join("id_rsa");
         std::fs::copy(formats.join("rsa-aes256.openssl"), &locked).unwrap();
         std::fs::copy(formats.join("rsa.pub"), with_suffix(&locked, ".pub")).unwrap();
+        let alone = temp.path().join("copied");
+        std::fs::copy(formats.join("rsa-aes256.openssl"), &alone).unwrap();
         let in_a_file = (None, vec![key.clone()]);
         #[cfg(not(unix))]
         let ways = [in_a_file];
@@ -2712,7 +2743,7 @@ mod trust_tests {
         for (agent, files) in ways {
             let try_it =
                 |takes: &[Algorithm], allowed, methods: &[MethodKind], files: &[PathBuf]| {
-                    log_in_with(&app, &good, |hop, config| {
+                    log_in_with(&app, &good, None, |hop, config| {
                         hop.legacy_host_keys = allowed;
                         hop.agent.clone_from(&agent);
                         hop.identity_files = files.to_vec();
@@ -2725,7 +2756,7 @@ mod trust_tests {
                 assert!(failure.is_none(), "{takes:?}, {allowed}: {failure:?}");
                 assert_eq!((asked, shown), (vec![], 1), "{takes:?}, {allowed}");
             }
-            let files = [files, vec![locked.clone()]].concat();
+            let files = [files, vec![locked.clone(), alone.clone()]].concat();
             for (takes, allowed, said) in [
                 (&old, false, true),
                 (&none, false, false),
@@ -2744,6 +2775,35 @@ mod trust_tests {
                 );
                 assert_eq!((asked, shown), (vec![], 0), "{takes:?}, {allowed}");
             }
+        }
+    }
+
+    /// Where another key was taken, the second factor does not blame the RSA
+    /// one, which was not (CX-126).
+    #[test]
+    fn a_second_factor_says_nothing_of_the_rsa_key_once_another_was_taken() {
+        use openward_ssh::russh::keys::Algorithm;
+        let temp = tempfile::tempdir().unwrap();
+        let app = Arc::new(App::open_as(temp.path(), Local::from_env()).unwrap());
+        let formats =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../openward-ssh/tests/fixtures/formats");
+        let good = PublicKey::read_openssh_file(formats.join("ed25519.pub")).unwrap();
+        for (files, said) in [
+            (&["rsa.openssl"][..], true),
+            (&["rsa.openssl", "ed25519.pk8"][..], false),
+        ] {
+            let (_, asked, shown) =
+                log_in_with(&app, &good, Some(MethodKind::Password), |hop, config| {
+                    hop.identity_files = files.iter().map(|f| formats.join(f)).collect();
+                    config.preferred.key =
+                        vec![Algorithm::Ed25519, Algorithm::Rsa { hash: None }].into();
+                    config.methods = (&[MethodKind::PublicKey, MethodKind::Password][..]).into();
+                });
+            assert!(
+                matches!(asked[..], [Prompt::Password { old_rsa, .. }] if old_rsa == said),
+                "{files:?}: {asked:?}"
+            );
+            assert_eq!(shown, files.len() - 1, "{files:?}");
         }
     }
 

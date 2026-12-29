@@ -448,6 +448,30 @@ Host sha2
     assert_eq!(old.1.settings.legacy_host_keys, Some(true));
 }
 
+/// The first list of each is the one that counts, also where it leaves
+/// `ssh-rsa` out.
+#[test]
+fn a_host_that_rules_old_keys_out_is_not_given_them_by_a_later_block() {
+    let (_dir, paths) = home(
+        "
+Host strict
+    PubkeyAcceptedAlgorithms rsa-sha2-512,ssh-ed25519
+Host removed
+    PubkeyAcceptedKeyTypes -ssh-rsa
+Host other
+    HostKeyAlgorithms ssh-ed25519
+Host *
+    PubkeyAcceptedAlgorithms +ssh-rsa
+",
+        &[],
+    );
+    let config = load(&paths);
+    let allows = |alias| config.resolve(alias).legacy_host_keys;
+    assert_eq!(allows("strict"), None);
+    assert_eq!(allows("removed"), None);
+    assert_eq!(allows("other"), Some(true));
+}
+
 #[test]
 fn a_missing_config_imports_nothing() {
     let dir = tempfile::tempdir().unwrap();

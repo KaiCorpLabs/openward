@@ -123,6 +123,19 @@ pub fn load_secret_key(
     })
 }
 
+/// Whether the private key in `text` says that it is an RSA one, for one
+/// that is not open yet. Protected in PKCS#8, it does not say what it is.
+pub fn says_rsa(text: &str) -> bool {
+    let text = text.trim();
+    if text.starts_with(PUTTY) {
+        // `PuTTY-User-Key-File-3: ssh-rsa`
+        let first = text.lines().next().unwrap_or_default();
+        return first.trim_end().ends_with(": ssh-rsa");
+    }
+    Pem::find(text).is_some_and(|block| block.label == "RSA PRIVATE KEY")
+        || from_openssh(text).is_ok_and(|key| key.algorithm().is_rsa())
+}
+
 fn unreadable(why: impl std::fmt::Display) -> KeyError {
     KeyError::Unreadable(why.to_string())
 }
@@ -797,6 +810,22 @@ mod tests {
 
     fn public(name: &str) -> PublicKey {
         PublicKey::from_openssh(&format(&format!("{name}.pub"))).unwrap()
+    }
+
+    #[test]
+    fn a_protected_rsa_key_says_what_it_is_except_in_pkcs8() {
+        for (name, says) in [
+            ("rsa-aes128.openssl", true),
+            ("putty-rsa_3072.ppk", true),
+            ("putty-rsa_3072-v2.ppk", true),
+            ("rsa-aes256-sha256.pk8", false),
+            ("ec-aes128.openssl", false),
+            ("putty-ed25519.ppk", false),
+            ("ed25519-aes256-sha256.pk8", false),
+        ] {
+            assert_eq!(says_rsa(&format(name)), says, "{name}");
+        }
+        assert!(!says_rsa("not a key"));
     }
 
     /// CX-112: what is protected asks for its passphrase, in every format.

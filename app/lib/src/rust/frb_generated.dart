@@ -11366,8 +11366,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FailureView dco_decode_failure_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return FailureView(
       kind: dco_decode_opt_box_autoadd_failure_kind(arr[0]),
       message: dco_decode_String(arr[1]),
@@ -11388,6 +11388,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       expiredCertificate: dco_decode_String(arr[16]),
       securityKey: dco_decode_opt_box_autoadd_security_key_kind(arr[17]),
       unreadKey: dco_decode_opt_box_autoadd_unread_key_view(arr[18]),
+      oldRsa: dco_decode_bool(arr[19]),
     );
   }
 
@@ -13067,8 +13068,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PromptView dco_decode_prompt_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return PromptView(
       id: dco_decode_u_64(arr[0]),
       kind: dco_decode_opt_box_autoadd_prompt_kind(arr[1]),
@@ -13085,6 +13086,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       retry: dco_decode_bool(arr[12]),
       knownTypes: dco_decode_list_String(arr[13]),
       inDoubt: dco_decode_opt_box_autoadd_host_key_doubt(arr[14]),
+      oldRsa: dco_decode_bool(arr[15]),
     );
   }
 
@@ -14935,6 +14937,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_unreadKey = sse_decode_opt_box_autoadd_unread_key_view(
       deserializer,
     );
+    var var_oldRsa = sse_decode_bool(deserializer);
     return FailureView(
       kind: var_kind,
       message: var_message,
@@ -14955,6 +14958,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       expiredCertificate: var_expiredCertificate,
       securityKey: var_securityKey,
       unreadKey: var_unreadKey,
+      oldRsa: var_oldRsa,
     );
   }
 
@@ -17492,6 +17496,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_retry = sse_decode_bool(deserializer);
     var var_knownTypes = sse_decode_list_String(deserializer);
     var var_inDoubt = sse_decode_opt_box_autoadd_host_key_doubt(deserializer);
+    var var_oldRsa = sse_decode_bool(deserializer);
     return PromptView(
       id: var_id,
       kind: var_kind,
@@ -17508,6 +17513,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       retry: var_retry,
       knownTypes: var_knownTypes,
       inDoubt: var_inDoubt,
+      oldRsa: var_oldRsa,
     );
   }
 
@@ -19591,6 +19597,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.expiredCertificate, serializer);
     sse_encode_opt_box_autoadd_security_key_kind(self.securityKey, serializer);
     sse_encode_opt_box_autoadd_unread_key_view(self.unreadKey, serializer);
+    sse_encode_bool(self.oldRsa, serializer);
   }
 
   @protected
@@ -21794,6 +21801,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.retry, serializer);
     sse_encode_list_String(self.knownTypes, serializer);
     sse_encode_opt_box_autoadd_host_key_doubt(self.inDoubt, serializer);
+    sse_encode_bool(self.oldRsa, serializer);
   }
 
   @protected
