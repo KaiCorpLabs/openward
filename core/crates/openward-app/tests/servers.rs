@@ -231,6 +231,7 @@ fn outcome(rx: &Receiver<Event>) -> (Result<Connected, Option<Failure>>, Vec<Pro
             | Event::Hops { .. }
             | Event::HostsChanged { .. }
             | Event::LogChanged
+            | Event::MoshUp
             | Event::MoshFallback { .. }
             | Event::Persistent { .. } => {}
         }
@@ -304,8 +305,9 @@ fn a_key_learns_the_host_and_runs_a_shell() {
     wait_for(&term, "modes-4");
     term.text("exit 5\n");
     let closed = loop {
-        if let Event::Closed { exit_code, failure } =
-            rx.recv_timeout(Duration::from_secs(10)).unwrap()
+        if let Event::Closed {
+            exit_code, failure, ..
+        } = rx.recv_timeout(Duration::from_secs(10)).unwrap()
         {
             break (exit_code, failure);
         }
@@ -315,6 +317,31 @@ fn a_key_learns_the_host_and_runs_a_shell() {
     // Known from now on.
     let (_term, rx) = f.connect(host, |_| Answer::Cancel);
     assert_eq!(outcome(&rx).0.unwrap().trust, Trust::Known);
+}
+
+/// CX-116: a shell that is killed did not end by itself, and both servers say
+/// so.
+#[test]
+fn a_killed_shell_says_by_which_signal() {
+    let f = Fixture::new(servers!());
+    for (label, port) in [("s2-openssh-9.2", 22092), ("dropbear", 22200)] {
+        let host = demo_host(&f, label, port, None);
+        let (term, rx) = f.connect(host, |_| Answer::Cancel);
+        outcome(&rx).0.unwrap();
+        term.text("kill -9 $$\n");
+        let closed = loop {
+            let event = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            if matches!(event, Event::Closed { .. }) {
+                break event;
+            }
+        };
+        let killed = Event::Closed {
+            exit_code: None,
+            signal: Some("KILL".into()),
+            failure: None,
+        };
+        assert_eq!(closed, killed, "{label}");
+    }
 }
 
 /// Letting go of a connected terminal hangs up: the connection task holds
@@ -1365,6 +1392,8 @@ fn first_shell(rx: &Receiver<Event>) -> (Connected, Vec<MoshFallback>) {
         {
             Event::Connected(c) => return (c, fallbacks),
             Event::MoshFallback { reason } => fallbacks.push(reason),
+            // Asked again after Mosh's, it is for the one over SSH.
+            Event::MoshUp => panic!("Mosh got in"),
             Event::Closed { failure, .. } => panic!("{failure:?}"),
             _ => {}
         }
@@ -1407,16 +1436,21 @@ fn a_mosh_session_over_udp() {
     term.text("echo mosh-$((6*7))\n");
     wait_for(&term, "mosh-42");
     term.text("exit\n");
+    let mut ups = 0;
     loop {
         match rx.recv_timeout(Duration::from_secs(30)).expect("no end") {
             Event::MoshFallback { reason } => panic!("fell back: {reason:?}"),
-            Event::Closed { exit_code, failure } => {
+            Event::MoshUp => ups += 1,
+            Event::Closed {
+                exit_code, failure, ..
+            } => {
                 assert_eq!((exit_code, failure), (Some(0), None));
                 break;
             }
             _ => {}
         }
     }
+    assert_eq!(ups, 1);
     // Its log has all of it to watch, from the first byte, and no text.
     let logs = f.app.logs();
     let [entry] = logs.list().try_into().unwrap();
@@ -2490,7 +2524,9 @@ fn a_local_shell() {
     assert!(matches!(rx.recv().unwrap(), Event::Started { program } if program == "/bin/sh"));
     term.text("echo local-$((40+2)); exit 3\n");
     wait_for(&term, "local-42");
-    let Event::Closed { exit_code, failure } = rx.recv_timeout(Duration::from_secs(10)).unwrap()
+    let Event::Closed {
+        exit_code, failure, ..
+    } = rx.recv_timeout(Duration::from_secs(10)).unwrap()
     else {
         panic!("expected the shell to end")
     };
@@ -4917,7 +4953,9 @@ fn keys_of_another_type_are_asked_about_even_with_accept_new() {
 /// Waits for the session to end, as the shell's exit ends it.
 fn closed(rx: &Receiver<Event>) -> (Option<u32>, Option<Failure>) {
     loop {
-        if let Event::Closed { exit_code, failure } = rx
+        if let Event::Closed {
+            exit_code, failure, ..
+        } = rx
             .recv_timeout(Duration::from_secs(10))
             .expect("no end in 10 s")
         {

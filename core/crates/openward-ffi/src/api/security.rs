@@ -44,6 +44,7 @@ pub(crate) fn connection(
     if let Err(error) = result {
         sink.send(Event::Closed {
             exit_code: None,
+            signal: None,
             failure: Some(Failure::Other(error.message)),
         });
     }

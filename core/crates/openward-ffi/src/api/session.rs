@@ -46,6 +46,8 @@ pub enum SessionEventKind {
     /// How the shell of a host with a persistent session started
     /// (`persistent`).
     Persistent,
+    /// Mosh has heard from its server: what is typed gets to the shell.
+    MoshUp,
     /// Mosh was asked for and the session goes over SSH (`mosh_fallback`).
     MoshFallback,
     /// The session's log stopped, left something out or was deleted: ask
@@ -121,6 +123,8 @@ pub enum PersistenceKind {
     Resumed,
     /// No tmux on the server: an ordinary shell.
     NoTmux,
+    /// The server did not say whether it has tmux: an ordinary shell.
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -436,7 +440,9 @@ pub struct PreviousKeyView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClosedView {
     pub exit_code: Option<u32>,
-    /// `None`: the program ended normally.
+    /// The signal that ended the program on the server (`KILL`…).
+    pub signal: Option<String>,
+    /// `None`: the program ended, by itself unless there is a `signal`.
     pub failure: Option<FailureView>,
 }
 
@@ -842,9 +848,11 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
                     Persistence::New => PersistenceKind::New,
                     Persistence::Resumed => PersistenceKind::Resumed,
                     Persistence::NoTmux => PersistenceKind::NoTmux,
+                    Persistence::Unknown => PersistenceKind::Unknown,
                 },
             });
         }
+        Event::MoshUp => v.kind = SessionEventKind::MoshUp,
         Event::MoshFallback { reason } => {
             use openward_app::events::MoshFallback;
             v.kind = SessionEventKind::MoshFallback;
@@ -861,10 +869,15 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
             v.kind = SessionEventKind::Started;
             v.program = Some(program);
         }
-        Event::Closed { exit_code, failure } => {
+        Event::Closed {
+            exit_code,
+            signal,
+            failure,
+        } => {
             v.kind = SessionEventKind::Closed;
             v.closed = Some(ClosedView {
                 exit_code,
+                signal,
                 failure: failure.map(failure_view),
             });
         }

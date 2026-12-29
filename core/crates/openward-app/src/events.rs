@@ -88,11 +88,15 @@ pub enum Event {
         unknown: Vec<openward_vault::proto::ItemId>,
     },
     /// The shell of a host with a persistent session: its tmux session,
-    /// found again or new, or no tmux on the server (an ordinary shell).
+    /// found again or new, or an ordinary shell (no tmux on the server, or
+    /// no way to know).
     Persistent {
         session: String,
         state: Persistence,
     },
+    /// `mosh-client` has heard from its server: what is typed gets to the
+    /// shell. After its [`Event::Connected`], which only says that it runs.
+    MoshUp,
     /// Mosh was asked for and could not be: the session goes on over SSH
     /// (in tmux, to come back to it), for this reason.
     MoshFallback {
@@ -109,6 +113,9 @@ pub enum Event {
     /// The program ended, the connection dropped or it never came up.
     Closed {
         exit_code: Option<u32>,
+        /// The signal that ended the program on the server, by its name in
+        /// SSH (`KILL`, `SEGV`…): it did not end by itself.
+        signal: Option<String>,
         failure: Option<Failure>,
     },
 }
@@ -129,6 +136,9 @@ pub enum Persistence {
     Resumed,
     /// No tmux on the server: an ordinary shell, that a cut ends.
     NoTmux,
+    /// The server did not say whether it has tmux (it is busy, or runs no
+    /// commands): an ordinary shell too.
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

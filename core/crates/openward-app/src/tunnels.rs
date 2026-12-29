@@ -734,6 +734,7 @@ impl Drop for Outcome {
         if let Some(sink) = self.0.take() {
             sink.send(Event::Closed {
                 exit_code: None,
+                signal: None,
                 failure: None,
             });
         }
@@ -808,6 +809,7 @@ fn not_open(error: &TunnelError) -> Event {
     };
     Event::Closed {
         exit_code: None,
+        signal: None,
         failure: Some(failure),
     }
 }
@@ -1724,6 +1726,7 @@ mod tests {
         }
         let closed = |failure| Event::Closed {
             exit_code: None,
+            signal: None,
             failure,
         };
         let heard = Arc::new(Heard::default());

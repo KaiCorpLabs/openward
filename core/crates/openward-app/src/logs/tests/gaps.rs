@@ -227,6 +227,7 @@ impl Up {
     fn close(&self) {
         self.send(crate::Event::Closed {
             exit_code: Some(0),
+            signal: None,
             failure: None,
         });
     }
@@ -413,6 +414,7 @@ fn a_recording_that_cannot_begin_says_why() {
     assert_eq!(state.stopped.unwrap().stop, Stop::NotStarted);
     send(crate::Event::Closed {
         exit_code: Some(0),
+        signal: None,
         failure: None,
     });
     assert!(up.term.log_state().is_none());

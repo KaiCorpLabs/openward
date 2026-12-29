@@ -21,6 +21,20 @@ pub(crate) const UDP_WAIT: Duration = Duration::from_secs(30);
 /// received" overlay is transient: a slow successful handshake also shows it.
 pub(crate) const CONNECTION_FAILED: &str = "mosh did not make a successful connection to";
 
+/// What the client starts its own notices with, on the first row of its
+/// screen: until the server answers there is nothing else on it.
+const NOTICE: &str = "mosh: ";
+
+/// Whether `screen`, the client's, has something that came from the server.
+pub(crate) fn heard(screen: &str) -> bool {
+    // The start of one too: it can come in two reads.
+    let notice = |line: &str| line.starts_with(NOTICE) || NOTICE.starts_with(line);
+    screen
+        .lines()
+        .enumerate()
+        .any(|(row, line)| !line.trim().is_empty() && !(row == 0 && notice(line)))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ClientStart {
     Exited(Option<u32>),
@@ -29,14 +43,43 @@ pub(crate) enum ClientStart {
 }
 
 /// Watch the local client's initial period while SSH can still take over.
-pub(crate) async fn client_start(program: &mut crate::terminal::Program) -> ClientStart {
-    tokio::select! {
-        // The reader sends the final diagnostic before the exit notification.
-        // Even when both are ready, a failed handshake must still use SSH.
-        biased;
-        Ok(()) = &mut program.seen => ClientStart::NoUdp,
-        ended = &mut program.exited => ClientStart::Exited(ended.ok().flatten()),
-        _ = tokio::time::sleep(UDP_WAIT) => ClientStart::KeepMosh,
+/// `up` is called once, when Mosh got in: its server's screen is there, or
+/// the period went by without a failure.
+pub(crate) async fn client_start(
+    program: &mut crate::terminal::Program,
+    up: impl FnOnce(),
+) -> ClientStart {
+    /// Never, if the client went without telling.
+    async fn told(by: &mut tokio::sync::oneshot::Receiver<()>) {
+        if by.await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+    let failed = told(&mut program.seen);
+    let heard = told(&mut program.up);
+    let wait = tokio::time::sleep(UDP_WAIT);
+    tokio::pin!(failed, heard, wait);
+    let mut up = Some(up);
+    loop {
+        tokio::select! {
+            // The reader sends the final diagnostic before the exit notification.
+            // Even when both are ready, a failed handshake must still use SSH.
+            biased;
+            () = &mut failed => return ClientStart::NoUdp,
+            ended = &mut program.exited => return ClientStart::Exited(ended.ok().flatten()),
+            () = &mut heard, if up.is_some() => {
+                if let Some(up) = up.take() {
+                    up();
+                }
+            }
+            () = &mut wait => {
+                // A shell that prints nothing: nothing says that it failed.
+                if let Some(up) = up.take() {
+                    up();
+                }
+                return ClientStart::KeepMosh;
+            }
+        }
     }
 }
 
@@ -165,10 +208,82 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            client_start(&mut program).await,
+            client_start(&mut program, || {}).await,
             ClientStart::Exited(Some(0))
         );
         assert!(term.screen_text().contains("connected"));
+    }
+
+    /// A client that draws as `mosh-client` does, on the alternate screen,
+    /// what `script` prints.
+    #[cfg(unix)]
+    fn client(term: &std::sync::Arc<crate::Terminal>, script: &str) -> crate::terminal::Program {
+        const WAITING: &str = "mosh: Nothing received from server on UDP port 60001.";
+        let start = format!("printf '\\033[?1049h\\033[H\\033[2J{WAITING}'; ");
+        term.run_program(
+            openward_pty::Spawn {
+                program: Some("/bin/sh".into()),
+                args: vec!["-c".into(), start + script],
+                cols: 100,
+                rows: 8,
+                ..Default::default()
+            },
+            CONNECTION_FAILED,
+            || {},
+        )
+        .unwrap()
+    }
+
+    /// ROW-1: Mosh is up once its server's screen shows, and is watched on.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn mosh_is_up_when_its_server_s_screen_shows() {
+        let term = crate::Terminal::new(100, 8, 100);
+        let mut program = client(&term, "printf '\\033[H\\033[2Jdemo$ '; read line; exit 5");
+        let mut ups = 0;
+        // It ends only when this is typed: not before it was up.
+        let ended = client_start(&mut program, || {
+            ups += 1;
+            term.text("\n");
+        })
+        .await;
+        assert_eq!((ended, ups), (ClientStart::Exited(Some(5)), 1));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_client_that_never_heard_from_its_server_was_not_up() {
+        let term = crate::Terminal::new(100, 8, 100);
+        term.feed(b"demo$ from before\r\n");
+        let mut program = client(
+            &term,
+            &format!(
+                "printf '\\033[?1049l\\r\\n%s\\r\\n' '{CONNECTION_FAILED} 127.0.0.1:60001.'; exit 1"
+            ),
+        );
+        let mut ups = 0;
+        let ended = client_start(&mut program, || ups += 1).await;
+        assert_eq!((ended, ups), (ClientStart::NoUdp, 0));
+    }
+
+    #[test]
+    fn the_client_s_own_notices_are_not_its_server_s() {
+        assert!(!heard(""));
+        assert!(!heard("\n  \n"));
+        assert!(!heard("mos"));
+        assert!(!heard("mosh:"));
+        for notice in [
+            "mosh: Nothing received from server on UDP port 60001. [To quit: Ctrl-^ .]",
+            "mosh: Timed out waiting for server... (15 s without contact.) [To quit: Ctrl-^ .]",
+        ] {
+            assert!(!heard(notice));
+            assert!(!heard(&format!("{notice}\n\n")));
+            assert!(heard(&format!("{notice}\ndemo$")));
+        }
+        assert!(heard("demo$"));
+        assert!(heard("\n\nLast login: today"));
+        // Not on its row: something that runs there.
+        assert!(heard("\nmosh: command not found"));
     }
 
     #[test]
@@ -202,7 +317,24 @@ mod tests {
     ) {
         let (warn, seen) = tokio::sync::oneshot::channel();
         let (end, exited) = tokio::sync::oneshot::channel();
-        (warn, end, crate::terminal::Program { seen, exited })
+        // Nothing of its server's shows.
+        let (_, up) = tokio::sync::oneshot::channel();
+        (warn, end, crate::terminal::Program { seen, up, exited })
+    }
+
+    /// Up at once, and once: the period goes on being watched.
+    #[tokio::test(start_paused = true)]
+    async fn a_mosh_that_is_up_is_said_once() {
+        let (_warn, _end, mut program) = notifications();
+        let (show, up) = tokio::sync::oneshot::channel();
+        program.up = up;
+        show.send(()).unwrap();
+        let started = tokio::time::Instant::now();
+        let mut ups = Vec::new();
+        let ended = client_start(&mut program, || ups.push(started.elapsed())).await;
+        assert_eq!(ended, ClientStart::KeepMosh);
+        assert_eq!(ups, [Duration::ZERO]);
+        assert_eq!(started.elapsed(), UDP_WAIT);
     }
 
     #[tokio::test]
@@ -211,7 +343,9 @@ mod tests {
             let (warn, end, mut program) = notifications();
             warn.send(()).unwrap();
             end.send(code).unwrap();
-            assert_eq!(client_start(&mut program).await, ClientStart::NoUdp);
+            let mut ups = 0;
+            let ended = client_start(&mut program, || ups += 1).await;
+            assert_eq!((ended, ups), (ClientStart::NoUdp, 0));
         }
     }
 
@@ -220,7 +354,9 @@ mod tests {
         for code in [Some(0), Some(7), None] {
             let (_warn, end, mut program) = notifications();
             end.send(code).unwrap();
-            assert_eq!(client_start(&mut program).await, ClientStart::Exited(code));
+            let mut ups = 0;
+            let ended = client_start(&mut program, || ups += 1).await;
+            assert_eq!((ended, ups), (ClientStart::Exited(code), 0));
         }
     }
 
@@ -244,7 +380,7 @@ mod tests {
                 || {},
             )
             .unwrap();
-        assert_eq!(client_start(&mut program).await, ClientStart::NoUdp);
+        assert_eq!(client_start(&mut program, || {}).await, ClientStart::NoUdp);
     }
 
     #[tokio::test(start_paused = true)]
@@ -252,7 +388,7 @@ mod tests {
         let (warn, _end, mut program) = notifications();
         let started = tokio::time::Instant::now();
         warn.send(()).unwrap();
-        assert_eq!(client_start(&mut program).await, ClientStart::NoUdp);
+        assert_eq!(client_start(&mut program, || {}).await, ClientStart::NoUdp);
         assert_eq!(started.elapsed(), Duration::ZERO);
     }
 
@@ -260,8 +396,11 @@ mod tests {
     async fn no_warning_keeps_mosh_after_the_initial_wait() {
         let (_warn, _end, mut program) = notifications();
         let started = tokio::time::Instant::now();
-        assert_eq!(client_start(&mut program).await, ClientStart::KeepMosh);
-        assert_eq!(started.elapsed(), UDP_WAIT);
+        // A shell that prints nothing: only then is it taken as up.
+        let mut ups = Vec::new();
+        let ended = client_start(&mut program, || ups.push(started.elapsed())).await;
+        assert_eq!(ended, ClientStart::KeepMosh);
+        assert_eq!(ups, [UDP_WAIT]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -273,7 +412,7 @@ mod tests {
             end.send(Some(0)).unwrap();
         });
         assert_eq!(
-            client_start(&mut program).await,
+            client_start(&mut program, || {}).await,
             ClientStart::Exited(Some(0))
         );
     }

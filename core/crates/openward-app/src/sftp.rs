@@ -419,6 +419,7 @@ pub(crate) fn start(
                     drop(place);
                     return ctx.sink.send(Event::Closed {
                         exit_code: None,
+                        signal: None,
                         failure,
                     });
                 }

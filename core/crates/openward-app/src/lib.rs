@@ -68,6 +68,7 @@ use live::{Live, Registry};
 use login::{Logins, NoRoom, Visit};
 use openward_sftp::{Request, Transfers};
 use openward_ssh::client::NoMoreSessions;
+use terminal::Exit;
 use tunnels::Tunnels;
 
 /// Scrollback lines when settings say nothing.
@@ -363,10 +364,11 @@ impl App {
                 if restoring && !plan.persistent {
                     return sink.send(Event::Closed {
                         exit_code: Some(0),
+                        signal: None,
                         failure: None,
                     });
                 }
-                let (exit_code, failure, connected) = match plan.protocol {
+                let (exit, failure, connected) = match plan.protocol {
                     Protocol::Telnet => telnet_session(&plan, &ctx, &term).await,
                     _ => session(&plan, &ctx, &term, &tmux, reuse && first, restoring).await,
                 };
@@ -393,7 +395,13 @@ impl App {
                 );
                 match again.await {
                     Ok(next) => (plan, epoch) = next,
-                    Err(failure) => return sink.send(Event::Closed { exit_code, failure }),
+                    Err(failure) => {
+                        return sink.send(Event::Closed {
+                            exit_code: exit.code,
+                            signal: exit.signal,
+                            failure,
+                        });
+                    }
                 }
             }
         });
@@ -473,6 +481,7 @@ impl App {
             };
             sink.send(Event::Closed {
                 exit_code: None,
+                signal: None,
                 failure: Some(failure),
             });
         });
@@ -1161,6 +1170,27 @@ enum Probe {
     Gone,
 }
 
+impl Probe {
+    /// What the check says with the status it ends with.
+    fn of(status: Option<u32>) -> Self {
+        match status {
+            Some(0) => Self::Told(Persistence::Resumed),
+            Some(1) => Self::Told(Persistence::New),
+            Some(3) => Self::Told(Persistence::NoTmux),
+            _ => Self::Odd,
+        }
+    }
+
+    /// What a shell that need not be the one from before starts in.
+    fn persistence(&self) -> Persistence {
+        match self {
+            Self::Told(state) => *state,
+            // Not that it has none: it may, and there may be no installing it.
+            Self::Late | Self::Odd | Self::NoRoom(_) | Self::Gone => Persistence::Unknown,
+        }
+    }
+}
+
 /// Check whether tmux and this session exist.
 async fn tmux_state(live: &Live, session: &str) -> Probe {
     let check = format!(
@@ -1168,11 +1198,9 @@ async fn tmux_state(live: &Live, session: &str) -> Probe {
     );
     let asked = tokio::time::timeout(TMUX_CHECK, live.target().exec_short(&check)).await;
     let unclear = match asked {
-        Ok(Ok(o)) => match o.status {
-            Some(0) => return Probe::Told(Persistence::Resumed),
-            Some(1) => return Probe::Told(Persistence::New),
-            Some(3) => return Probe::Told(Persistence::NoTmux),
-            _ => Probe::Odd,
+        Ok(Ok(o)) => match Probe::of(o.status) {
+            told @ Probe::Told(_) => return told,
+            unclear => unclear,
         },
         Ok(Err(e)) if e.is::<NoMoreSessions>() => return Probe::NoRoom(e),
         Ok(Err(_)) => Probe::Odd,
@@ -1204,11 +1232,7 @@ fn tmux_command(session: &str) -> String {
 /// A Telnet session: the jumps by SSH, the target's plain stream, and
 /// nothing to watch but the stream itself (Telnet has no keepalive of its
 /// own).
-async fn telnet_session(
-    plan: &Plan,
-    ctx: &Ctx,
-    term: &Weak<Terminal>,
-) -> (Option<u32>, Option<Failure>, bool) {
+async fn telnet_session(plan: &Plan, ctx: &Ctx, term: &Weak<Terminal>) -> Went {
     let sink = &ctx.sink;
     sink.send(Event::Route {
         hops: plan.hops.iter().map(|h| h.label.clone()).collect(),
@@ -1216,14 +1240,14 @@ async fn telnet_session(
     let started = Instant::now();
     let (jumps, stream) = match connect::telnet(plan, ctx).await {
         Ok(opened) => opened,
-        Err(failure) => return (None, Some(failure), false),
+        Err(failure) => return (Exit::default(), Some(failure), false),
     };
     let Some(pipe) = term.upgrade().map(|t| {
         t.set_coding(plan.coding);
         t.new_shell();
         t.pipe()
     }) else {
-        return (None, None, false);
+        return (Exit::default(), None, false);
     };
     let target = plan.hops.last().expect("a plan ends with its target");
     // Input goes to the server before anyone hears it is connected.
@@ -1247,15 +1271,15 @@ async fn telnet_session(
         connect_ms: started.elapsed().as_secs_f64() * 1000.0,
         shared: false,
     }));
-    let (exit_code, failure) = pump.await;
+    let (exit, failure) = pump.await;
     // The jumps carried it: they go now.
     drop(jumps);
-    (exit_code, failure, true)
+    (exit, failure, true)
 }
 
-/// How a session went: the exit code, why it ended if not normally, and
-/// whether it got as far as the shell.
-type Went = (Option<u32>, Option<Failure>, bool);
+/// How a session went: how its program ended, why the session did if not
+/// for that, and whether it got as far as the shell.
+type Went = (Exit, Option<Failure>, bool);
 
 /// One connection, from the first hop to the shell closing. With `reuse`, over
 /// one that is up if there is any.
@@ -1276,7 +1300,7 @@ async fn session(
         round += 1;
         let (live, new) = match connect::over(plan, ctx, what).await {
             Ok(made) => made,
-            Err(failure) => return (None, Some(failure), false),
+            Err(failure) => return (Exit::default(), Some(failure), false),
         };
         if new {
             ctx.learn_systems(plan, &live);
@@ -1369,7 +1393,7 @@ async fn mosh_session(
         return over_ssh(visit, MoshFallback::NoUdp).await;
     };
     let Some(t) = term.upgrade() else {
-        return Ok((None, None, false));
+        return Ok((Exit::default(), None, false));
     };
     let size = t.size();
     // mosh-client and mosh-server speak UTF-8 between them, whatever the
@@ -1403,9 +1427,9 @@ async fn mosh_session(
     };
     // The connection stays while the first packets may still not come:
     // without them, the session goes on over it.
-    match mosh::client_start(&mut program).await {
+    match mosh::client_start(&mut program, || sink.send(Event::MoshUp)).await {
         // It ended early (it could not start, or the user left at once).
-        mosh::ClientStart::Exited(exit_code) => return Ok((exit_code, None, true)),
+        mosh::ClientStart::Exited(code) => return Ok((ended_with(code), None, true)),
         // Nothing came back over UDP.
         mosh::ClientStart::NoUdp => {
             // Not detach: that would end this very session.
@@ -1418,8 +1442,13 @@ async fn mosh_session(
     }
     // Mosh has it now: the connection goes, unless something else uses it.
     drop(visit);
-    let exit_code = program.exited.await.ok().flatten();
-    Ok((exit_code, None, true))
+    let code = program.exited.await.ok().flatten();
+    Ok((ended_with(code), None, true))
+}
+
+/// How a program ended that left `code`.
+fn ended_with(code: Option<u32>) -> Exit {
+    Exit { code, signal: None }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1448,7 +1477,7 @@ async fn shell(
         }
         t.pipe()
     }) else {
-        return Ok((None, None, false));
+        return Ok((Exit::default(), None, false));
     };
     let last = plan.hops.len() - 1;
     let target_hop = &plan.hops[last];
@@ -1459,7 +1488,10 @@ async fn shell(
         stage: Stage::OpeningShell,
     });
     let target = live.target();
-    let lost = || Ok((None, Some(Failure::lost(target_hop.label.clone())), false));
+    let lost = || {
+        let failure = Failure::lost(target_hop.label.clone());
+        Ok((Exit::default(), Some(failure), false))
+    };
     let persistence = if mode != TmuxMode::Off {
         let mut checked = tmux_state(&live, tmux).await;
         if matches!(checked, Probe::Late) && mode == TmuxMode::Enabled {
@@ -1486,11 +1518,10 @@ async fn shell(
             (Probe::Gone, _) => return lost(),
             (Probe::Told(Persistence::Resumed), _) => Persistence::Resumed,
             // It ended on the server: so does the tab.
-            (Probe::Told(_), TmuxMode::Restore) => return Ok((Some(0), None, false)),
+            (Probe::Told(_), TmuxMode::Restore) => return Ok((ended_with(Some(0)), None, false)),
             // Nothing says that it did: asked again later.
             (Probe::Late | Probe::Odd | Probe::NoRoom(_), TmuxMode::Restore) => return lost(),
-            (Probe::Told(state), _) => state,
-            (Probe::Late | Probe::Odd | Probe::NoRoom(_), _) => Persistence::NoTmux,
+            (checked, _) => checked.persistence(),
         };
         sink.send(Event::Persistent {
             session: tmux.to_owned(),
@@ -1544,7 +1575,7 @@ async fn shell(
         silent = silence => {
             live.mark_lost();
             let failure = Failure::silent(target_hop.label.clone(), silent);
-            return Ok((None, Some(failure), false));
+            return Ok((Exit::default(), Some(failure), false));
         }
     };
     let channel = match opened {
@@ -1560,7 +1591,7 @@ async fn shell(
                 };
             }
             let failure = Failure::Other(format!("opening the shell: {e:#}"));
-            return Ok((None, Some(failure), false));
+            return Ok((Exit::default(), Some(failure), false));
         }
     };
     // Closing the tab ends the tmux session too; a cut does not.
@@ -1608,16 +1639,16 @@ async fn shell(
             None => std::future::pending().await,
         }
     };
-    let (exit_code, failure) = tokio::select! {
+    let (exit, failure) = tokio::select! {
         ended = pump => ended,
         silent = watching => {
             live.mark_lost();
             let failure = Failure::silent(target_hop.label.clone(), silent);
-            (None, Some(failure))
+            (Exit::default(), Some(failure))
         }
     };
     // The connection closes now, unless something else still uses it.
-    Ok((exit_code, failure, true))
+    Ok((exit, failure, true))
 }
 
 /// The data directory, readable by its owner only on Unix: made so, and
@@ -1714,6 +1745,22 @@ fn create_private_dir(dir: &Path) -> std::io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ROW-4: only a server that says that it has no tmux has none.
+    #[test]
+    fn a_server_that_does_not_say_whether_it_has_tmux_is_not_one_without_it() {
+        let after = |status| Probe::of(status).persistence();
+        assert_eq!(after(Some(0)), Persistence::Resumed);
+        assert_eq!(after(Some(1)), Persistence::New);
+        assert_eq!(after(Some(3)), Persistence::NoTmux);
+        // No `sh`, no commands for this account, or not a word.
+        for status in [Some(126), Some(127), Some(255), None] {
+            assert_eq!(after(status), Persistence::Unknown, "{status:?}");
+        }
+        assert_eq!(Probe::Late.persistence(), Persistence::Unknown);
+        let full = Probe::NoRoom(anyhow::anyhow!("no more sessions"));
+        assert_eq!(full.persistence(), Persistence::Unknown);
+    }
 
     /// AM-3: a data folder made before by someone else, open to all, is
     /// the owner's alone once the app opens it.
