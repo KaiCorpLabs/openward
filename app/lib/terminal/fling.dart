@@ -11,9 +11,9 @@ import 'package:flutter/widgets.dart' show ClampingScrollSimulation;
 /// a throw: it had stopped, or was moving sideways.
 double flingSpeed(VelocityEstimate? estimate) {
   if (estimate == null) return 0;
-  final speed = estimate.pixelsPerSecond.dy;
-  if (speed.abs() < kMinFlingVelocity) return 0;
-  return speed.clamp(-kMaxFlingVelocity, kMaxFlingVelocity);
+  final Offset(:dx, :dy) = estimate.pixelsPerSecond;
+  if (dy.abs() < kMinFlingVelocity || dx.abs() > dy.abs()) return 0;
+  return dy.clamp(-kMaxFlingVelocity, kMaxFlingVelocity);
 }
 
 /// How it slows down, as the lists of each system do.
@@ -42,6 +42,7 @@ class Fling {
   /// Lines above the live screen when it was last looked at.
   int? _offset;
   int _asked = 0;
+  Duration _movedAt = Duration.zero, _now = Duration.zero;
 
   /// Pixels it moved since the last time, [elapsed] after it was let go.
   double advance(Duration elapsed) {
@@ -59,11 +60,17 @@ class Fling {
   /// It asked for some lines: the screen should say so soon.
   void asked() => _asked++;
 
+  /// Whether it is seen to move. The last of a throw is shorter than a
+  /// line, and past the oldest one there is nothing to see.
+  bool get moving => _now - _movedAt < const Duration(milliseconds: 300);
+
   /// Whether there is anywhere left to go, with the screen [offset] lines
   /// above the live one; looked at before each step.
-  bool goesOn(int offset) {
+  bool goesOn(int offset, Duration elapsed) {
     final before = _offset;
     _offset = offset;
+    _now = elapsed;
+    if (offset != before) _movedAt = elapsed;
     // Towards the live screen: until it gets there.
     if (speed < 0) return offset > 0;
     if (before == null) return true;

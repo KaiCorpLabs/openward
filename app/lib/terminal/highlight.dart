@@ -3,6 +3,8 @@
 // palette. Only when painting: the program's output, the screen's text and
 // the session log stay as they are.
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 import 'frame.dart';
@@ -174,6 +176,8 @@ class Highlighter {
     // The row's text, and the columns that each of its UTF-16 units covers.
     final text = StringBuffer();
     final from = <int>[], to = <int>[];
+    // What does not split into cells: its units and its columns.
+    final wholes = <(int, int, int, int)>[];
     var at = 0;
     void put(String s, int start, int end) {
       text.write(s);
@@ -201,8 +205,10 @@ class Highlighter {
           put(cell, col, col + 1);
         }
       } else {
-        // Shaped as a whole (a wide character): all its columns.
-        put(s.text, s.col, end);
+        // Shaped as a whole (a wide character, some scripts' marks): its
+        // units stand for no column of their own.
+        wholes.add((from.length, from.length + s.text.length, s.col, end));
+        put(s.text, s.col, s.col);
       }
       at = end;
     }
@@ -211,13 +217,25 @@ class Highlighter {
     // The color of each column; -1 for those no rule matches.
     final colors = List<int>.filled(at, -1);
     var any = false;
+    void take(int start, int end, int color) {
+      for (var col = start; col < end; col++) {
+        if (colors[col] >= 0) continue;
+        colors[col] = color;
+        any = true;
+      }
+    }
+
     for (final (re, color) in _rules) {
       for (final m in re.allMatches(row)) {
         for (var i = m.start; i < m.end; i++) {
-          for (var col = from[i]; col < to[i]; col++) {
-            if (colors[col] >= 0) continue;
-            colors[col] = color;
-            any = true;
+          take(from[i], to[i], color);
+        }
+        // Colored only when the match takes all of it.
+        for (final (first, last, start, end) in wholes) {
+          if (first < m.end &&
+              m.start <= first &&
+              m.end >= math.min(last, row.length)) {
+            take(start, end, color);
           }
         }
       }
@@ -260,10 +278,9 @@ class Highlighter {
     }
     final cells = _cells(s);
     if (cells == null) {
-      // Not split: colored only when one rule takes all of it.
+      // Not split: its columns were taken together.
       final color = colors[s.col];
-      final whole = !colors.skip(s.col).take(s.width).any((c) => c != color);
-      yield whole && color >= 0 ? _part(s, s.col, s.width, s.text, color) : s;
+      yield color < 0 ? s : _part(s, s.col, s.width, s.text, color);
       return;
     }
     var start = 0;

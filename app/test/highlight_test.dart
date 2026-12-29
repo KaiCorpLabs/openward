@@ -69,7 +69,7 @@ void main() {
     expect(HighlightRule.valid('['), isFalse);
   });
 
-  test('a match does not run from one span into the next', () {
+  test('a gap between spans separates words', () {
     final spans = [
       const Span(col: 0, width: 3, fg: 0, bg: 0, attrs: 0, text: 'err'),
       const Span(col: 5, width: 2, fg: 0, bg: 0, attrs: 0, text: 'or'),
@@ -159,6 +159,19 @@ void main() {
         ('10.0.0.1', 6),
         (' is slow', 5),
       ]);
+    });
+
+    test('and what does not split into cells goes whole or not at all', () {
+      // Marks of a script that the app does not tell from letters: 18 cells
+      // of 20 characters.
+      const path = '/home/ชื่อ/error.log';
+      const thai = Span(col: 0, width: 18, fg: 0, bg: 0, attrs: 0, text: path);
+      final spans = [thai, span(18, ' error')];
+      expect(colored(Highlighter(defaultHighlights).apply(spans)), [
+        ('error', 1),
+      ]);
+      expect(colored(of('/home.*').apply(spans)), [(path, 5), (' error', 5)]);
+      expect(colored(of(r'\S+log').apply(spans)), [(path, 5)]);
     });
 
     test('a wide character or an emoji at its end, whole', () {

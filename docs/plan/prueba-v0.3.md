@@ -208,10 +208,15 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - **un certificado** que caduque en unos días (`ssh-keygen -s ca -V +3d`): «caduca en 3 días» en las claves y en la identidad. Ya caducado, el error al entrar debe decir que es el certificado.
 28. **Terminal** (P4 del [camino a la Community](community.md#p4--terminal)):
    - **ratón:** en Ajustes › Terminal, «Copiar al seleccionar»: selecciona y pega en otra app sin copiar. «Pegar con clic derecho»: el clic derecho pega, y con Ctrl abre el menú;
-   - **resaltado:** `ip addr`, `ping`, `journalctl -p warning` y un `make` que falle deben mostrar en color las direcciones, los avisos y los errores. `ls --color` debe seguir con sus colores, y en `vim` o `less` no debe pintarse nada. Apaga una regla, añade una tuya (`\bretry\b`) y cambia el tema: los colores lo siguen;
+   - **resaltado:** `ip addr`, `ping`, `journalctl -p warning` y un `make` que falle deben mostrar en color las direcciones, los avisos y los errores. `ls --color` debe seguir con sus colores, y en `vim` o `less` no debe pintarse nada. Apaga una regla, añade una tuya (`\bretry\b`) y cambia el tema: los colores lo siguen. Con otra que sea `ERROR.*`, `echo "ERROR: sin espacio"` debe salir coloreado hasta el final de la línea;
    - **codificación:** un switch o un sistema viejo en Latin-1 (o `printf '\xe1\xe9\xed\n'` en un servidor), con «Avanzado» › Codificación › Latin-1, debe verse «áéí» y escribir «ñ» debe llegar bien. Un BIOS o un menú de DOS en CP437 debe dibujar sus cajas;
    - **retroceso:** con Control-H, en un equipo que lo pida, Retroceso debe borrar en vez de escribir `^H`;
    - **colores por host:** pon Monitor a un host de producción. Su pestaña debe tener esos colores con cualquier tema, y los demás, los del tema;
+   - **historial:** tras un `make` largo, Mayús+RePág y Mayús+AvPág suben y bajan una página, y Mayús+Inicio y Mayús+Fin van a los extremos. Teclear vuelve al final. En `vim` o `less`, esas teclas son suyas;
+   - **inercia:** al soltar el trackpad, o el dedo en un teléfono, el historial sigue un poco y se para solo. Se corta al tocar, y ese toque no abre el teclado. En `vim`, `less` y tmux no hay inercia;
+   - **teclado numérico** (Windows y Linux), sin Bloq Num: Inicio, Fin, flechas, RePág, AvPág, Insert y Supr del bloque deben mover el cursor en la shell y en `vim`. Con Bloq Num, deben escribir los números, una vez cada uno;
+   - **nitidez:** con la pantalla al 125 % o al 150 %, dos paneles lado a lado deben verse igual de nítidos, también al mover el divisor;
+   - **en Windows,** `exit` en un terminal local debe cerrar su pestaña;
    - **atajos:** en un Mac, «Atajos de» PC: Ctrl+Mayús+T abre un terminal y ⌘T no. En Windows o Linux con «Las teclas, para el terminal», Ctrl+Tab debe llegar al programa (en `emacs`, o con `showkey -a`).
 29. **Sugerencias** (P5 del [camino a la Community](community.md#p5--autocompletado-local)):
    - en un host con historial, escribe el principio de un comando que ya usaste: el resto debe salir en gris y → (o Fin) escribirlo. Escribe otra cosa: debe desaparecer;

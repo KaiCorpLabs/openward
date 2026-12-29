@@ -157,10 +157,12 @@ void main() {
       session.keys.clear();
       await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
       expect(session.keys, isEmpty);
+      // Ctrl goes too, for the programs that ask for every key.
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      session.keys.clear();
       await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       expect(session.keys, [(KeyKind.down, Hid.a), (KeyKind.up, Hid.a)]);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await endPhone(tester);
     });
 
@@ -257,28 +259,47 @@ void main() {
       }
     }
 
-    testWidgets('moves the lines it drags, and no more if it stops first', (
-      tester,
-    ) async {
-      final (c, session) = await open(tester);
-      final height = c.currentRenderer!.metrics.height;
-      final finger = await tester.startGesture(at);
-      for (var i = 0; i < 10; i++) {
-        await finger.moveBy(
-          Offset(0, height),
-          timeStamp: Duration(milliseconds: 16 * i),
+    testWidgets(
+      'moves the lines it drags, and no more if it stops first',
+      (tester) async {
+        final (c, session) = await open(tester);
+        final height = c.currentRenderer!.metrics.height;
+        final finger = await tester.startGesture(at, pointer: 7);
+        for (var i = 0; i < 10; i++) {
+          await finger.moveBy(
+            Offset(0, height),
+            timeStamp: Duration(milliseconds: 16 * i),
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final dragged = session.offset;
+        expect(dragged, inInclusiveRange(8, 10));
+        await tester.pump(const Duration(milliseconds: 300));
+        // It leaves from a point next to the last one, which the engine tells
+        // with a move of its own.
+        const left = Duration(milliseconds: 460);
+        await finger.updateWithCustomEvent(
+          PointerMoveEvent(
+            pointer: 7,
+            timeStamp: left,
+            position: at + Offset(0, height * 10 - 0.4),
+            delta: const Offset(0, -0.4),
+            synthesized: true,
+          ),
         );
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      final dragged = session.offset;
-      expect(dragged, inInclusiveRange(8, 10));
-      await tester.pump(const Duration(milliseconds: 300));
-      await finger.up(timeStamp: const Duration(milliseconds: 460));
-      await settle(tester);
-      expect(session.offset, dragged);
-      expect(session.moves, isEmpty);
-      await endPhone(tester);
-    });
+        await finger.up(timeStamp: left);
+        await settle(tester);
+        expect(session.offset, dragged);
+        expect(session.moves, isEmpty);
+        await endPhone(tester);
+        // Each measures how fast it goes in its own way.
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+      }),
+    );
 
     testWidgets('throws the history, which slows down to a stop', (
       tester,
@@ -351,6 +372,17 @@ void main() {
       await settle(tester);
       expect(session.offset, 20);
       expect(session.moves.length, lessThan(30), reason: 'it stops asking');
+      // Nothing moves any more: a tap is a tap.
+      session.link = const LinkView(
+        url: 'https://openward.test',
+        text: 'openward.test',
+        row: 0,
+        start: 0,
+        end: 10,
+      );
+      await tester.tapAt(at);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('link.sheet')), findsOneWidget);
       await endPhone(tester);
     });
 
@@ -412,6 +444,35 @@ void main() {
       expect(session.wheels, isEmpty, reason: 'a pinch scrolls nothing');
       expect(session.moves, isEmpty);
       expect(session.selecting, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('may let go of a terminal that is no longer there', (
+      tester,
+    ) async {
+      final (_, session) = await open(tester);
+      final fingers = await tester.createGesture(
+        kind: PointerDeviceKind.trackpad,
+      );
+      await fingers.panZoomStart(at);
+      for (var i = 1; i <= 8; i++) {
+        await fingers.panZoomUpdate(
+          at,
+          pan: Offset(0, 30.0 * i),
+          timeStamp: Duration(milliseconds: 16 * i),
+        );
+      }
+      expect(session.offset, greaterThan(0));
+      final before = session.offset;
+      await tester.pumpWidget(const SizedBox());
+      await fingers.panZoomUpdate(
+        at,
+        pan: const Offset(0, 270),
+        timeStamp: const Duration(milliseconds: 144),
+      );
+      await fingers.panZoomEnd(timeStamp: const Duration(milliseconds: 145));
+      expect(tester.takeException(), isNull);
+      expect(session.offset, before);
       await endPhone(tester);
     });
 

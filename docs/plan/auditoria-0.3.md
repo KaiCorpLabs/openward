@@ -285,7 +285,7 @@ Los cuatro primeros cuestan menos de medio día cada uno y pueden entrar en cual
 - DS-1 no añade un token `inverseAccent`: la acción va en el color del texto del aviso (`onInverse`), sobre un fondo propio.
 - La selección múltiple de hosts (DS-16) queda para después, como decía el plan.
 - Los mínimos de ventana de Windows y Linux (DS-7) están escritos pero no probados: aquí solo se compila y se prueba macOS.
-- El teclado numérico sigue a DECKPAM solo con el modo 1035 apagado, como xterm y Ghostty; con Bloq Num apagado, sus teclas de movimiento siguen sin llegar.
+- El teclado numérico sigue a DECKPAM solo con el modo 1035 apagado, como xterm y Ghostty; con Bloq Num apagado, sus teclas de movimiento siguen sin llegar (llegan desde la Q4 de la 0.4: [TM-106](auditoria-0.4-hallazgos.md#tm-106)).
 - «Limpiar el búfer» olvida el historial, no la pantalla, y no se lo dice al programa; no tiene atajo (⌘K es la paleta).
 - Exportar una clave copia el archivo privado, sin su `.pub`, con permisos 600; cambiar la frase de paso solo vale para claves OpenSSH.
 - Los colores que el programa pone por defecto (OSC 10/11/12) repintan el terminal con un renderer nuevo; el margen alrededor de la rejilla sigue en el fondo del tema.

@@ -450,77 +450,100 @@ mod windows {
 mod windows_tests {
     use super::*;
     use std::sync::mpsc::{Receiver, channel};
+    use std::time::Instant;
 
     /// How long to wait for what has to come. Only a hang spends it.
     const PATIENCE: Duration = Duration::from_secs(30);
 
-    fn cmd(args: &[&str]) -> (Arc<Pty>, Receiver<String>) {
-        let (pty, mut reader) = Pty::spawn(&Spawn {
-            program: Some("cmd.exe".into()),
-            args: args.iter().map(|a| (*a).to_owned()).collect(),
-            cols: 80,
-            rows: 24,
-            ..Spawn::default()
-        })
-        .unwrap();
-        let pty = Arc::new(pty);
-        // Read as the app does, by a thread that holds the terminal too:
-        // everything it said, once it ends.
-        let (reading, (done, all)) = (Arc::clone(&pty), channel());
-        std::thread::spawn(move || {
-            let mut seen = Vec::new();
-            let mut buf = [0u8; 4096];
-            while let Ok(n) = reader.read(&mut buf) {
-                if n == 0 {
-                    break;
+    /// `cmd.exe` on a terminal, read as the app does: by a thread that
+    /// holds the terminal too.
+    struct Console {
+        pty: Arc<Pty>,
+        seen: Arc<Mutex<Vec<u8>>>,
+        ended: Receiver<()>,
+    }
+
+    impl Console {
+        fn start(args: &[&str]) -> Self {
+            let (pty, mut reader) = Pty::spawn(&Spawn {
+                program: Some("cmd.exe".into()),
+                args: args.iter().map(|a| (*a).to_owned()).collect(),
+                cols: 80,
+                rows: 24,
+                ..Spawn::default()
+            })
+            .unwrap();
+            let pty = Arc::new(pty);
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let (done, ended) = channel();
+            let (reading, saying) = (Arc::clone(&pty), Arc::clone(&seen));
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = reader.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    // The console asks where the cursor is before anything
+                    // else.
+                    if buf[..n].windows(4).any(|w| w == b"\x1b[6n") {
+                        let _ = reading.write(b"\x1b[1;1R");
+                    }
+                    lock(&saying).extend_from_slice(&buf[..n]);
                 }
-                // The console asks where the cursor is before anything else.
-                if buf[..n].windows(4).any(|w| w == b"\x1b[6n") {
-                    let _ = reading.write(b"\x1b[1;1R");
-                }
-                seen.extend_from_slice(&buf[..n]);
-            }
-            let _ = done.send(String::from_utf8_lossy(&seen).into_owned());
-        });
-        (pty, all)
+                let _ = done.send(());
+            });
+            Self { pty, seen, ended }
+        }
+
+        fn said(&self) -> String {
+            String::from_utf8_lossy(&lock(&self.seen)).into_owned()
+        }
+
+        /// All that it said, once it ends.
+        fn to_the_end(&self) -> String {
+            let end = self.ended.recv_timeout(PATIENCE);
+            assert!(end.is_ok(), "no end: {:?}", self.said());
+            self.said()
+        }
     }
 
     /// The output ends when the program does, with all that it said, and
     /// not when the console is let go of, which its own reader holds.
     #[test]
     fn the_output_ends_with_the_program() {
-        let (pty, all) = cmd(&["/c", "echo T=%TERM% P=%TERM_PROGRAM%& exit 3"]);
-        let out = all.recv_timeout(PATIENCE).expect("no end");
+        let console = Console::start(&["/c", "echo T=%TERM% P=%TERM_PROGRAM%& exit 3"]);
+        let out = console.to_the_end();
         assert!(out.contains("T=xterm-256color P=OpenWard"), "{out:?}");
-        assert_eq!(pty.exit_code(), Some(3));
+        assert_eq!(console.pty.exit_code(), Some(3));
         // A late change of size has nobody to go to, and says nothing.
-        pty.resize(120, 40).unwrap();
+        console.pty.resize(120, 40).unwrap();
     }
 
     /// Something that the shell left in the console (`start /b`) does not
     /// keep it open.
     #[test]
     fn the_output_ends_with_the_shell_not_with_its_jobs() {
-        let started = std::time::Instant::now();
-        let (pty, all) = cmd(&["/c", "start /b ping -n 60 127.0.0.1 >nul& exit 4"]);
-        all.recv_timeout(PATIENCE).expect("no end");
-        assert!(started.elapsed() < PATIENCE);
-        assert_eq!(pty.exit_code(), Some(4));
+        let console = Console::start(&["/c", "start /b ping -n 60 127.0.0.1 >nul& exit 4"]);
+        console.to_the_end();
+        assert_eq!(console.pty.exit_code(), Some(4));
     }
 
     #[test]
     fn closing_ends_the_program_and_its_output() {
-        let (pty, all) = cmd(&["/k", "echo ready"]);
-        assert!(
-            all.recv_timeout(Duration::from_secs(2)).is_err(),
-            "it stays"
-        );
-        assert_eq!(pty.exit_code(), None);
-        pty.resize(100, 30).unwrap();
-        pty.kill();
-        let out = all.recv_timeout(PATIENCE).expect("no end");
-        assert!(out.contains("ready"), "{out:?}");
-        assert!(pty.exit_code().is_some());
+        let console = Console::start(&["/k", "echo ready"]);
+        let deadline = Instant::now() + PATIENCE;
+        while !console.said().contains("ready") {
+            assert!(Instant::now() < deadline, "{:?}", console.said());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // It stays while the program does.
+        let end = console.ended.recv_timeout(Duration::from_secs(1));
+        assert!(end.is_err(), "{:?}", console.said());
+        assert_eq!(console.pty.exit_code(), None);
+        console.pty.resize(100, 30).unwrap();
+        console.pty.kill();
+        console.to_the_end();
+        assert!(console.pty.exit_code().is_some());
     }
 }
 

@@ -1102,7 +1102,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   double? _pinchFrom;
 
   void _touchDown(PointerDownEvent e) {
-    final moving = _fling != null;
+    final moving = _fling?.moving ?? false;
     _stopFling();
     _touches[e.pointer] = e.localPosition;
     if (_touches.length == 2) {
@@ -1150,7 +1150,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       return;
     }
     if (before == null || _touches.length != 1) return;
-    _speed?.addPosition(e.timeStamp, e.localPosition);
+    _follow(e, e.localPosition);
     if (_touchSelecting) {
       _session.selectDrag(
         x: e.localPosition.dx,
@@ -1232,6 +1232,12 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       ..addPosition(e.timeStamp, at);
   }
 
+  /// The engine makes a move of its own when the fingers leave from another
+  /// point than the last one: it is no sign that they were moving.
+  void _follow(PointerEvent e, Offset at) {
+    if (!e.synthesized) _speed?.addPosition(e.timeStamp, at);
+  }
+
   /// The wheel moves the history here: it is not the program's.
   bool get _wheelIsHistory =>
       _programGone || !(_c.mouseTracking || _c.altScreen);
@@ -1239,7 +1245,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   void _letGo() {
     final speed = flingSpeed(_speed?.getVelocityEstimate());
     _speed = null;
-    if (speed == 0 || !_wheelIsHistory) return;
+    // The gesture outlives a pane that closes or moves in the middle of it.
+    if (!mounted || speed == 0 || !_wheelIsHistory) return;
     _fling = Fling(
       speed,
       os: Platform.operatingSystem,
@@ -1262,7 +1269,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         r == null ||
         _c.isDisposed ||
         !_wheelIsHistory ||
-        !fling.goesOn(r.displayOffset)) {
+        !fling.goesOn(r.displayOffset, elapsed)) {
       return _stopFling();
     }
     final lines = _linesIn(fling.advance(elapsed), r);
@@ -1437,7 +1444,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   }
 
   void _onPanZoom(PointerPanZoomUpdateEvent e) {
-    _speed?.addPosition(e.timeStamp, e.localPan);
+    _follow(e, e.localPan);
     // Trackpad: fingers moving down reveal history, as with touch.
     _scroll(e.localPanDelta.dy, e.localPosition);
   }
@@ -1453,7 +1460,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   void _scroll(double pixels, Offset at) {
     final r = _renderer;
-    if (r == null) return;
+    if (r == null || !mounted) return;
     final lines = _linesIn(pixels, r);
     if (lines == 0) return;
     if (_programGone) {
