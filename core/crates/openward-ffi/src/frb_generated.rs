@@ -13277,6 +13277,18 @@ impl SseDecode for crate::api::backups::BackupPreview {
     }
 }
 
+impl SseDecode for crate::api::session::BannerView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_label = <String>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        return crate::api::session::BannerView {
+            label: var_label,
+            text: var_text,
+        };
+    }
+}
+
 impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -13306,6 +13318,7 @@ impl SseDecode for crate::api::session::CertKind {
             2 => crate::api::session::CertKind::Untrusted,
             3 => crate::api::session::CertKind::OutOfDate,
             4 => crate::api::session::CertKind::NotForHost,
+            5 => crate::api::session::CertKind::CriticalOptions,
             _ => unreachable!("Invalid variant for CertKind: {}", inner),
         };
     }
@@ -13333,9 +13346,11 @@ impl SseDecode for crate::api::session::ClosedView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_exitCode = <Option<u32>>::sse_decode(deserializer);
+        let mut var_signal = <Option<String>>::sse_decode(deserializer);
         let mut var_failure = <Option<crate::api::session::FailureView>>::sse_decode(deserializer);
         return crate::api::session::ClosedView {
             exit_code: var_exitCode,
+            signal: var_signal,
             failure: var_failure,
         };
     }
@@ -15257,6 +15272,17 @@ impl SseDecode for Option<crate::api::vault::BackspaceKind> {
     }
 }
 
+impl SseDecode for Option<crate::api::session::BannerView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::session::BannerView>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<bool> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -15819,6 +15845,19 @@ impl SseDecode for Option<crate::api::tunnels::TunnelErrorView> {
     }
 }
 
+impl SseDecode for Option<crate::api::tunnels::TunnelRefusalView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::tunnels::TunnelRefusalView>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::session::TypedLine> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -16003,6 +16042,7 @@ impl SseDecode for crate::api::session::PersistenceKind {
             0 => crate::api::session::PersistenceKind::New,
             1 => crate::api::session::PersistenceKind::Resumed,
             2 => crate::api::session::PersistenceKind::NoTmux,
+            3 => crate::api::session::PersistenceKind::Unknown,
             _ => unreachable!("Invalid variant for PersistenceKind: {}", inner),
         };
     }
@@ -16683,6 +16723,7 @@ impl SseDecode for crate::api::session::SessionEvent {
         let mut var_kind = <crate::api::session::SessionEventKind>::sse_decode(deserializer);
         let mut var_route = <Vec<String>>::sse_decode(deserializer);
         let mut var_stage = <Option<crate::api::session::StageView>>::sse_decode(deserializer);
+        let mut var_banner = <Option<crate::api::session::BannerView>>::sse_decode(deserializer);
         let mut var_prompt = <Option<crate::api::session::PromptView>>::sse_decode(deserializer);
         let mut var_promptGone = <Option<u64>>::sse_decode(deserializer);
         let mut var_together = <Option<u32>>::sse_decode(deserializer);
@@ -16703,6 +16744,7 @@ impl SseDecode for crate::api::session::SessionEvent {
             kind: var_kind,
             route: var_route,
             stage: var_stage,
+            banner: var_banner,
             prompt: var_prompt,
             prompt_gone: var_promptGone,
             together: var_together,
@@ -16726,19 +16768,21 @@ impl SseDecode for crate::api::session::SessionEventKind {
         return match inner {
             0 => crate::api::session::SessionEventKind::Route,
             1 => crate::api::session::SessionEventKind::Stage,
-            2 => crate::api::session::SessionEventKind::Prompt,
-            3 => crate::api::session::SessionEventKind::PromptGone,
-            4 => crate::api::session::SessionEventKind::Together,
-            5 => crate::api::session::SessionEventKind::Connected,
-            6 => crate::api::session::SessionEventKind::Reconnecting,
-            7 => crate::api::session::SessionEventKind::Health,
-            8 => crate::api::session::SessionEventKind::Hops,
-            9 => crate::api::session::SessionEventKind::HostsChanged,
-            10 => crate::api::session::SessionEventKind::Persistent,
-            11 => crate::api::session::SessionEventKind::MoshFallback,
-            12 => crate::api::session::SessionEventKind::Log,
-            13 => crate::api::session::SessionEventKind::Started,
-            14 => crate::api::session::SessionEventKind::Closed,
+            2 => crate::api::session::SessionEventKind::Banner,
+            3 => crate::api::session::SessionEventKind::Prompt,
+            4 => crate::api::session::SessionEventKind::PromptGone,
+            5 => crate::api::session::SessionEventKind::Together,
+            6 => crate::api::session::SessionEventKind::Connected,
+            7 => crate::api::session::SessionEventKind::Reconnecting,
+            8 => crate::api::session::SessionEventKind::Health,
+            9 => crate::api::session::SessionEventKind::Hops,
+            10 => crate::api::session::SessionEventKind::HostsChanged,
+            11 => crate::api::session::SessionEventKind::Persistent,
+            12 => crate::api::session::SessionEventKind::MoshUp,
+            13 => crate::api::session::SessionEventKind::MoshFallback,
+            14 => crate::api::session::SessionEventKind::Log,
+            15 => crate::api::session::SessionEventKind::Started,
+            16 => crate::api::session::SessionEventKind::Closed,
             _ => unreachable!("Invalid variant for SessionEventKind: {}", inner),
         };
     }
@@ -17300,6 +17344,35 @@ impl SseDecode for crate::api::tunnels::TunnelKind {
     }
 }
 
+impl SseDecode for crate::api::tunnels::TunnelRefusalKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::tunnels::TunnelRefusalKind::NotAllowed,
+            1 => crate::api::tunnels::TunnelRefusalKind::Unreachable,
+            2 => crate::api::tunnels::TunnelRefusalKind::Other,
+            _ => unreachable!("Invalid variant for TunnelRefusalKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::tunnels::TunnelRefusalView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::tunnels::TunnelRefusalKind>::sse_decode(deserializer);
+        let mut var_destination = <String>::sse_decode(deserializer);
+        let mut var_atMs = <i64>::sse_decode(deserializer);
+        let mut var_count = <u32>::sse_decode(deserializer);
+        return crate::api::tunnels::TunnelRefusalView {
+            kind: var_kind,
+            destination: var_destination,
+            at_ms: var_atMs,
+            count: var_count,
+        };
+    }
+}
+
 impl SseDecode for crate::api::tunnels::TunnelScope {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -17365,6 +17438,8 @@ impl SseDecode for crate::api::tunnels::TunnelView {
         let mut var_state = <crate::api::tunnels::TunnelStateKind>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
         let mut var_connections = <u32>::sse_decode(deserializer);
+        let mut var_refused =
+            <Option<crate::api::tunnels::TunnelRefusalView>>::sse_decode(deserializer);
         let mut var_error =
             <Option<crate::api::tunnels::TunnelErrorView>>::sse_decode(deserializer);
         let mut var_onConnect = <bool>::sse_decode(deserializer);
@@ -17378,6 +17453,7 @@ impl SseDecode for crate::api::tunnels::TunnelView {
             state: var_state,
             port: var_port,
             connections: var_connections,
+            refused: var_refused,
             error: var_error,
             on_connect: var_onConnect,
         };
@@ -18461,6 +18537,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::backups::BackupPreview>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::session::BannerView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.label.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::session::BannerView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BannerView>
+    for crate::api::session::BannerView
+{
+    fn into_into_dart(self) -> crate::api::session::BannerView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::session::CellPos {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -18487,6 +18584,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::CertKind {
             Self::Untrusted => 2.into_dart(),
             Self::OutOfDate => 3.into_dart(),
             Self::NotForHost => 4.into_dart(),
+            Self::CriticalOptions => 5.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -18528,6 +18626,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::ClosedView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.exit_code.into_into_dart().into_dart(),
+            self.signal.into_into_dart().into_dart(),
             self.failure.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -20226,6 +20325,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::PersistenceKind {
             Self::New => 0.into_dart(),
             Self::Resumed => 1.into_dart(),
             Self::NoTmux => 2.into_dart(),
+            Self::Unknown => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -21171,6 +21271,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::SessionEvent {
             self.kind.into_into_dart().into_dart(),
             self.route.into_into_dart().into_dart(),
             self.stage.into_into_dart().into_dart(),
+            self.banner.into_into_dart().into_dart(),
             self.prompt.into_into_dart().into_dart(),
             self.prompt_gone.into_into_dart().into_dart(),
             self.together.into_into_dart().into_dart(),
@@ -21204,19 +21305,21 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::SessionEventKind {
         match self {
             Self::Route => 0.into_dart(),
             Self::Stage => 1.into_dart(),
-            Self::Prompt => 2.into_dart(),
-            Self::PromptGone => 3.into_dart(),
-            Self::Together => 4.into_dart(),
-            Self::Connected => 5.into_dart(),
-            Self::Reconnecting => 6.into_dart(),
-            Self::Health => 7.into_dart(),
-            Self::Hops => 8.into_dart(),
-            Self::HostsChanged => 9.into_dart(),
-            Self::Persistent => 10.into_dart(),
-            Self::MoshFallback => 11.into_dart(),
-            Self::Log => 12.into_dart(),
-            Self::Started => 13.into_dart(),
-            Self::Closed => 14.into_dart(),
+            Self::Banner => 2.into_dart(),
+            Self::Prompt => 3.into_dart(),
+            Self::PromptGone => 4.into_dart(),
+            Self::Together => 5.into_dart(),
+            Self::Connected => 6.into_dart(),
+            Self::Reconnecting => 7.into_dart(),
+            Self::Health => 8.into_dart(),
+            Self::Hops => 9.into_dart(),
+            Self::HostsChanged => 10.into_dart(),
+            Self::Persistent => 11.into_dart(),
+            Self::MoshUp => 12.into_dart(),
+            Self::MoshFallback => 13.into_dart(),
+            Self::Log => 14.into_dart(),
+            Self::Started => 15.into_dart(),
+            Self::Closed => 16.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -21925,6 +22028,51 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tunnels::TunnelKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelRefusalKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::NotAllowed => 0.into_dart(),
+            Self::Unreachable => 1.into_dart(),
+            Self::Other => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tunnels::TunnelRefusalKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tunnels::TunnelRefusalKind>
+    for crate::api::tunnels::TunnelRefusalKind
+{
+    fn into_into_dart(self) -> crate::api::tunnels::TunnelRefusalKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelRefusalView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.destination.into_into_dart().into_dart(),
+            self.at_ms.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tunnels::TunnelRefusalView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tunnels::TunnelRefusalView>
+    for crate::api::tunnels::TunnelRefusalView
+{
+    fn into_into_dart(self) -> crate::api::tunnels::TunnelRefusalView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelScope {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -22011,6 +22159,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelView {
             self.state.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
             self.connections.into_into_dart().into_dart(),
+            self.refused.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
             self.on_connect.into_into_dart().into_dart(),
         ]
@@ -22554,6 +22703,14 @@ impl SseEncode for crate::api::backups::BackupPreview {
     }
 }
 
+impl SseEncode for crate::api::session::BannerView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.label, serializer);
+        <String>::sse_encode(self.text, serializer);
+    }
+}
+
 impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -22579,6 +22736,7 @@ impl SseEncode for crate::api::session::CertKind {
                 crate::api::session::CertKind::Untrusted => 2,
                 crate::api::session::CertKind::OutOfDate => 3,
                 crate::api::session::CertKind::NotForHost => 4,
+                crate::api::session::CertKind::CriticalOptions => 5,
                 _ => {
                     unimplemented!("");
                 }
@@ -22603,6 +22761,7 @@ impl SseEncode for crate::api::session::ClosedView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<u32>>::sse_encode(self.exit_code, serializer);
+        <Option<String>>::sse_encode(self.signal, serializer);
         <Option<crate::api::session::FailureView>>::sse_encode(self.failure, serializer);
     }
 }
@@ -24166,6 +24325,16 @@ impl SseEncode for Option<crate::api::vault::BackspaceKind> {
     }
 }
 
+impl SseEncode for Option<crate::api::session::BannerView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::session::BannerView>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<bool> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -24646,6 +24815,16 @@ impl SseEncode for Option<crate::api::tunnels::TunnelErrorView> {
     }
 }
 
+impl SseEncode for Option<crate::api::tunnels::TunnelRefusalView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::tunnels::TunnelRefusalView>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::session::TypedLine> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -24818,6 +24997,7 @@ impl SseEncode for crate::api::session::PersistenceKind {
                 crate::api::session::PersistenceKind::New => 0,
                 crate::api::session::PersistenceKind::Resumed => 1,
                 crate::api::session::PersistenceKind::NoTmux => 2,
+                crate::api::session::PersistenceKind::Unknown => 3,
                 _ => {
                     unimplemented!("");
                 }
@@ -25372,6 +25552,7 @@ impl SseEncode for crate::api::session::SessionEvent {
         <crate::api::session::SessionEventKind>::sse_encode(self.kind, serializer);
         <Vec<String>>::sse_encode(self.route, serializer);
         <Option<crate::api::session::StageView>>::sse_encode(self.stage, serializer);
+        <Option<crate::api::session::BannerView>>::sse_encode(self.banner, serializer);
         <Option<crate::api::session::PromptView>>::sse_encode(self.prompt, serializer);
         <Option<u64>>::sse_encode(self.prompt_gone, serializer);
         <Option<u32>>::sse_encode(self.together, serializer);
@@ -25394,19 +25575,21 @@ impl SseEncode for crate::api::session::SessionEventKind {
             match self {
                 crate::api::session::SessionEventKind::Route => 0,
                 crate::api::session::SessionEventKind::Stage => 1,
-                crate::api::session::SessionEventKind::Prompt => 2,
-                crate::api::session::SessionEventKind::PromptGone => 3,
-                crate::api::session::SessionEventKind::Together => 4,
-                crate::api::session::SessionEventKind::Connected => 5,
-                crate::api::session::SessionEventKind::Reconnecting => 6,
-                crate::api::session::SessionEventKind::Health => 7,
-                crate::api::session::SessionEventKind::Hops => 8,
-                crate::api::session::SessionEventKind::HostsChanged => 9,
-                crate::api::session::SessionEventKind::Persistent => 10,
-                crate::api::session::SessionEventKind::MoshFallback => 11,
-                crate::api::session::SessionEventKind::Log => 12,
-                crate::api::session::SessionEventKind::Started => 13,
-                crate::api::session::SessionEventKind::Closed => 14,
+                crate::api::session::SessionEventKind::Banner => 2,
+                crate::api::session::SessionEventKind::Prompt => 3,
+                crate::api::session::SessionEventKind::PromptGone => 4,
+                crate::api::session::SessionEventKind::Together => 5,
+                crate::api::session::SessionEventKind::Connected => 6,
+                crate::api::session::SessionEventKind::Reconnecting => 7,
+                crate::api::session::SessionEventKind::Health => 8,
+                crate::api::session::SessionEventKind::Hops => 9,
+                crate::api::session::SessionEventKind::HostsChanged => 10,
+                crate::api::session::SessionEventKind::Persistent => 11,
+                crate::api::session::SessionEventKind::MoshUp => 12,
+                crate::api::session::SessionEventKind::MoshFallback => 13,
+                crate::api::session::SessionEventKind::Log => 14,
+                crate::api::session::SessionEventKind::Started => 15,
+                crate::api::session::SessionEventKind::Closed => 16,
                 _ => {
                     unimplemented!("");
                 }
@@ -25847,6 +26030,33 @@ impl SseEncode for crate::api::tunnels::TunnelKind {
     }
 }
 
+impl SseEncode for crate::api::tunnels::TunnelRefusalKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::tunnels::TunnelRefusalKind::NotAllowed => 0,
+                crate::api::tunnels::TunnelRefusalKind::Unreachable => 1,
+                crate::api::tunnels::TunnelRefusalKind::Other => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::tunnels::TunnelRefusalView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::tunnels::TunnelRefusalKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.destination, serializer);
+        <i64>::sse_encode(self.at_ms, serializer);
+        <u32>::sse_encode(self.count, serializer);
+    }
+}
+
 impl SseEncode for crate::api::tunnels::TunnelScope {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -25910,6 +26120,7 @@ impl SseEncode for crate::api::tunnels::TunnelView {
         <crate::api::tunnels::TunnelStateKind>::sse_encode(self.state, serializer);
         <u16>::sse_encode(self.port, serializer);
         <u32>::sse_encode(self.connections, serializer);
+        <Option<crate::api::tunnels::TunnelRefusalView>>::sse_encode(self.refused, serializer);
         <Option<crate::api::tunnels::TunnelErrorView>>::sse_encode(self.error, serializer);
         <bool>::sse_encode(self.on_connect, serializer);
     }

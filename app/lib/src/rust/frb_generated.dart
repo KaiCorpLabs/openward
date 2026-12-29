@@ -10771,6 +10771,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BannerView dco_decode_banner_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BannerView(
+      label: dco_decode_String(arr[0]),
+      text: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
@@ -10797,6 +10809,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BackspaceKind dco_decode_box_autoadd_backspace_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_backspace_kind(raw);
+  }
+
+  @protected
+  BannerView dco_decode_box_autoadd_banner_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_banner_view(raw);
   }
 
   @protected
@@ -11130,6 +11148,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelRefusalView dco_decode_box_autoadd_tunnel_refusal_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tunnel_refusal_view(raw);
+  }
+
+  @protected
   TunnelSpec dco_decode_box_autoadd_tunnel_spec(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_tunnel_spec(raw);
@@ -11217,11 +11241,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ClosedView dco_decode_closed_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return ClosedView(
       exitCode: dco_decode_opt_box_autoadd_u_32(arr[0]),
-      failure: dco_decode_opt_box_autoadd_failure_view(arr[1]),
+      signal: dco_decode_opt_String(arr[1]),
+      failure: dco_decode_opt_box_autoadd_failure_view(arr[2]),
     );
   }
 
@@ -12402,6 +12427,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BannerView? dco_decode_opt_box_autoadd_banner_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_banner_view(raw);
+  }
+
+  @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bool(raw);
@@ -12687,6 +12718,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TunnelErrorView? dco_decode_opt_box_autoadd_tunnel_error_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_tunnel_error_view(raw);
+  }
+
+  @protected
+  TunnelRefusalView? dco_decode_opt_box_autoadd_tunnel_refusal_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_tunnel_refusal_view(raw);
   }
 
   @protected
@@ -13251,24 +13290,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SessionEvent dco_decode_session_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return SessionEvent(
       kind: dco_decode_session_event_kind(arr[0]),
       route: dco_decode_list_String(arr[1]),
       stage: dco_decode_opt_box_autoadd_stage_view(arr[2]),
-      prompt: dco_decode_opt_box_autoadd_prompt_view(arr[3]),
-      promptGone: dco_decode_opt_box_autoadd_u_64(arr[4]),
-      together: dco_decode_opt_box_autoadd_u_32(arr[5]),
-      connected: dco_decode_opt_box_autoadd_connected_view(arr[6]),
-      reconnecting: dco_decode_opt_box_autoadd_reconnecting_view(arr[7]),
-      health: dco_decode_opt_box_autoadd_health_view(arr[8]),
-      hopRttMs: dco_decode_list_opt_box_autoadd_u_32(arr[9]),
-      persistent: dco_decode_opt_box_autoadd_persistent_view(arr[10]),
-      program: dco_decode_opt_String(arr[11]),
-      closed: dco_decode_opt_box_autoadd_closed_view(arr[12]),
-      unknownSystems: dco_decode_list_String(arr[13]),
-      moshFallback: dco_decode_opt_box_autoadd_mosh_fallback_view(arr[14]),
+      banner: dco_decode_opt_box_autoadd_banner_view(arr[3]),
+      prompt: dco_decode_opt_box_autoadd_prompt_view(arr[4]),
+      promptGone: dco_decode_opt_box_autoadd_u_64(arr[5]),
+      together: dco_decode_opt_box_autoadd_u_32(arr[6]),
+      connected: dco_decode_opt_box_autoadd_connected_view(arr[7]),
+      reconnecting: dco_decode_opt_box_autoadd_reconnecting_view(arr[8]),
+      health: dco_decode_opt_box_autoadd_health_view(arr[9]),
+      hopRttMs: dco_decode_list_opt_box_autoadd_u_32(arr[10]),
+      persistent: dco_decode_opt_box_autoadd_persistent_view(arr[11]),
+      program: dco_decode_opt_String(arr[12]),
+      closed: dco_decode_opt_box_autoadd_closed_view(arr[13]),
+      unknownSystems: dco_decode_list_String(arr[14]),
+      moshFallback: dco_decode_opt_box_autoadd_mosh_fallback_view(arr[15]),
     );
   }
 
@@ -13643,6 +13683,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelRefusalKind dco_decode_tunnel_refusal_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TunnelRefusalKind.values[raw as int];
+  }
+
+  @protected
+  TunnelRefusalView dco_decode_tunnel_refusal_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return TunnelRefusalView(
+      kind: dco_decode_tunnel_refusal_kind(arr[0]),
+      destination: dco_decode_String(arr[1]),
+      atMs: dco_decode_i_64(arr[2]),
+      count: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
   TunnelScope dco_decode_tunnel_scope(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TunnelScope.values[raw as int];
@@ -13676,8 +13736,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TunnelView dco_decode_tunnel_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return TunnelView(
       id: dco_decode_String(arr[0]),
       rev: dco_decode_u_64(arr[1]),
@@ -13688,8 +13748,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       state: dco_decode_tunnel_state_kind(arr[6]),
       port: dco_decode_u_16(arr[7]),
       connections: dco_decode_u_32(arr[8]),
-      error: dco_decode_opt_box_autoadd_tunnel_error_view(arr[9]),
-      onConnect: dco_decode_bool(arr[10]),
+      refused: dco_decode_opt_box_autoadd_tunnel_refusal_view(arr[9]),
+      error: dco_decode_opt_box_autoadd_tunnel_error_view(arr[10]),
+      onConnect: dco_decode_bool(arr[11]),
     );
   }
 
@@ -14186,6 +14247,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BannerView sse_decode_banner_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_label = sse_decode_String(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    return BannerView(label: var_label, text: var_text);
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
@@ -14214,6 +14283,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_backspace_kind(deserializer));
+  }
+
+  @protected
+  BannerView sse_decode_box_autoadd_banner_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_banner_view(deserializer));
   }
 
   @protected
@@ -14601,6 +14676,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelRefusalView sse_decode_box_autoadd_tunnel_refusal_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tunnel_refusal_view(deserializer));
+  }
+
+  @protected
   TunnelSpec sse_decode_box_autoadd_tunnel_spec(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_tunnel_spec(deserializer));
@@ -14698,8 +14781,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ClosedView sse_decode_closed_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_exitCode = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_signal = sse_decode_opt_String(deserializer);
     var var_failure = sse_decode_opt_box_autoadd_failure_view(deserializer);
-    return ClosedView(exitCode: var_exitCode, failure: var_failure);
+    return ClosedView(
+      exitCode: var_exitCode,
+      signal: var_signal,
+      failure: var_failure,
+    );
   }
 
   @protected
@@ -16326,6 +16414,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BannerView? sse_decode_opt_box_autoadd_banner_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_banner_view(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -16922,6 +17023,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_tunnel_error_view(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TunnelRefusalView? sse_decode_opt_box_autoadd_tunnel_refusal_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tunnel_refusal_view(deserializer));
     } else {
       return null;
     }
@@ -17605,6 +17719,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_session_event_kind(deserializer);
     var var_route = sse_decode_list_String(deserializer);
     var var_stage = sse_decode_opt_box_autoadd_stage_view(deserializer);
+    var var_banner = sse_decode_opt_box_autoadd_banner_view(deserializer);
     var var_prompt = sse_decode_opt_box_autoadd_prompt_view(deserializer);
     var var_promptGone = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_together = sse_decode_opt_box_autoadd_u_32(deserializer);
@@ -17627,6 +17742,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: var_kind,
       route: var_route,
       stage: var_stage,
+      banner: var_banner,
       prompt: var_prompt,
       promptGone: var_promptGone,
       together: var_together,
@@ -18090,6 +18206,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TunnelRefusalKind sse_decode_tunnel_refusal_kind(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TunnelRefusalKind.values[inner];
+  }
+
+  @protected
+  TunnelRefusalView sse_decode_tunnel_refusal_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_tunnel_refusal_kind(deserializer);
+    var var_destination = sse_decode_String(deserializer);
+    var var_atMs = sse_decode_i_64(deserializer);
+    var var_count = sse_decode_u_32(deserializer);
+    return TunnelRefusalView(
+      kind: var_kind,
+      destination: var_destination,
+      atMs: var_atMs,
+      count: var_count,
+    );
+  }
+
+  @protected
   TunnelScope sse_decode_tunnel_scope(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -18138,6 +18280,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_state = sse_decode_tunnel_state_kind(deserializer);
     var var_port = sse_decode_u_16(deserializer);
     var var_connections = sse_decode_u_32(deserializer);
+    var var_refused = sse_decode_opt_box_autoadd_tunnel_refusal_view(
+      deserializer,
+    );
     var var_error = sse_decode_opt_box_autoadd_tunnel_error_view(deserializer);
     var var_onConnect = sse_decode_bool(deserializer);
     return TunnelView(
@@ -18150,6 +18295,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       state: var_state,
       port: var_port,
       connections: var_connections,
+      refused: var_refused,
       error: var_error,
       onConnect: var_onConnect,
     );
@@ -18675,6 +18821,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_banner_view(BannerView self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.label, serializer);
+    sse_encode_String(self.text, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
@@ -18709,6 +18862,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_backspace_kind(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_banner_view(
+    BannerView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_banner_view(self, serializer);
   }
 
   @protected
@@ -19192,6 +19354,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_tunnel_refusal_view(
+    TunnelRefusalView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tunnel_refusal_view(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_tunnel_spec(
     TunnelSpec self,
     SseSerializer serializer,
@@ -19290,6 +19461,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_closed_view(ClosedView self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_box_autoadd_u_32(self.exitCode, serializer);
+    sse_encode_opt_String(self.signal, serializer);
     sse_encode_opt_box_autoadd_failure_view(self.failure, serializer);
   }
 
@@ -20602,6 +20774,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_banner_view(
+    BannerView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_banner_view(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -21223,6 +21408,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_tunnel_refusal_view(
+    TunnelRefusalView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tunnel_refusal_view(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_typed_line(
     TypedLine? self,
     SseSerializer serializer,
@@ -21777,6 +21975,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_session_event_kind(self.kind, serializer);
     sse_encode_list_String(self.route, serializer);
     sse_encode_opt_box_autoadd_stage_view(self.stage, serializer);
+    sse_encode_opt_box_autoadd_banner_view(self.banner, serializer);
     sse_encode_opt_box_autoadd_prompt_view(self.prompt, serializer);
     sse_encode_opt_box_autoadd_u_64(self.promptGone, serializer);
     sse_encode_opt_box_autoadd_u_32(self.together, serializer);
@@ -22107,6 +22306,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_tunnel_refusal_kind(
+    TunnelRefusalKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_tunnel_refusal_view(
+    TunnelRefusalView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tunnel_refusal_kind(self.kind, serializer);
+    sse_encode_String(self.destination, serializer);
+    sse_encode_i_64(self.atMs, serializer);
+    sse_encode_u_32(self.count, serializer);
+  }
+
+  @protected
   void sse_encode_tunnel_scope(TunnelScope self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -22146,6 +22366,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_tunnel_state_kind(self.state, serializer);
     sse_encode_u_16(self.port, serializer);
     sse_encode_u_32(self.connections, serializer);
+    sse_encode_opt_box_autoadd_tunnel_refusal_view(self.refused, serializer);
     sse_encode_opt_box_autoadd_tunnel_error_view(self.error, serializer);
     sse_encode_bool(self.onConnect, serializer);
   }
@@ -23497,9 +23718,8 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
       RustLib.instance.api.crateApiAppOpenWardWatchSecurity(that: this);
 
   /// Every saved tunnel with its state now, by name.
-  /// An event each time a tunnel opens, closes or fails, or a local
-  /// tunnel's connections change: ask [`OpenWard::tunnels`] then. A remote
-  /// tunnel's connections change without one.
+  /// An event each time a tunnel opens, closes or fails, or its
+  /// connections change: ask [`OpenWard::tunnels`] then.
   Stream<bool> watchTunnels() =>
       RustLib.instance.api.crateApiAppOpenWardWatchTunnels(that: this);
 
