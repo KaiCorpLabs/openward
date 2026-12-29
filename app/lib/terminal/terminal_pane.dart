@@ -26,11 +26,14 @@ import '../tabs/connection_motion.dart' show comebackWords, moshFallbackWords;
 import '../ui/themes.dart' show hostTerminal;
 import '../ui/tokens.dart';
 import 'controller.dart';
+import 'fling.dart';
 import 'highlight.dart';
 import 'key_bar.dart';
+import 'key_route.dart';
 import 'keys.dart';
 import 'links.dart';
 import 'paste.dart';
+import 'pixel_snap.dart';
 import 'renderer.dart';
 import 'send_target.dart';
 import 'visible_text.dart';
@@ -65,7 +68,7 @@ class TerminalPane extends ConsumerStatefulWidget {
 }
 
 class TerminalPaneState extends ConsumerState<TerminalPane>
-    with SingleTickerProviderStateMixin, TextInputClient
+    with TickerProviderStateMixin, TextInputClient
     implements KeyBarTarget {
   late final Ticker _ticker = createTicker(_onTick);
   final FocusNode focusNode = FocusNode(debugLabel: 'terminal');
@@ -120,8 +123,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   static final _hangul = RegExp(r'\p{Script=Hangul}$', unicode: true);
 
-  /// Keys whose press went to the encoder, so their release does too.
-  final Set<int> _encoderKeys = {};
+  /// Keys whose press went to the encoder, so their release does too, and
+  /// as which one: the keypad's are others without Num Lock.
+  final Map<int, int> _encoderKeys = {};
 
   int _buttons = 0;
   double _scrollPixels = 0;
@@ -260,6 +264,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (widget.autofocus && !oldWidget.autofocus) _focusSoon();
     if (oldWidget.controller != widget.controller) {
       _detachPane(oldWidget.controller);
+      _stopFling();
       _setGhost(null);
       _clearInput();
       _attachPane();
@@ -271,6 +276,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @override
   void dispose() {
     _ticker.dispose();
+    _flingTicker?.dispose();
     _detachPane(_c);
     _blink?.cancel();
     _autoScroll?.cancel();
@@ -433,6 +439,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     required int unshifted,
     bool typed = false,
   }) {
+    if (kind != KeyKind.up) _stopFling();
     if (!typed && kind != KeyKind.up) _clearInput();
     final here = _c;
     for (final c in _targets) {
@@ -506,9 +513,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     final hid = event.physicalKey.usbHidUsage;
 
     if (event is KeyUpEvent) {
-      if (!_encoderKeys.remove(hid)) return KeyEventResult.ignored;
+      final sent = _encoderKeys.remove(hid);
+      if (sent == null) return KeyEventResult.ignored;
       _key(
-        hidUsage: hid,
+        hidUsage: sent,
         kind: KeyKind.up,
         mods: hardwareMods(),
         text: '',
@@ -519,18 +527,34 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
     final mods = hardwareMods();
     _renderer?.setCursorOn(true);
+    final char = event.character ?? '';
+    final (:route, hid: key) = routeKey(
+      hid: hid,
+      character: char,
+      mods: mods,
+      optionAsAlt: _optionAsAlt,
+      reportAllKeys: _c.reportAllKeys,
+      keypadApplication: _c.keypadApplication,
+      altScreen: _c.altScreen,
+      readOnly: widget.readOnly,
+    );
+    // The movement key that one of the keypad's is without Num Lock: the
+    // logical key still says the digit.
+    final keypad = key == hid ? null : key;
     final rest = _ghost;
     if (rest != null &&
         event is KeyDownEvent &&
         mods & (Mods.shift | Mods.ctrl | Mods.alt | Mods.superKey) == 0 &&
         (event.logicalKey == LogicalKeyboardKey.arrowRight ||
-            event.logicalKey == LogicalKeyboardKey.end)) {
+            event.logicalKey == LogicalKeyboardKey.end ||
+            keypad == Hid.arrowRight ||
+            keypad == Hid.end)) {
       _takeGhost(rest);
       return KeyEventResult.handled;
     }
     if (event is KeyDownEvent &&
         !widget.readOnly &&
-        _isPasteShortcut(event, mods)) {
+        _isPasteShortcut(event, mods, keypad)) {
       unawaited(_paste());
       return KeyEventResult.handled;
     }
@@ -547,6 +571,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     }
     // Tabs, search and the like: the window's.
     if (isAppShortcut(event, mods)) return KeyEventResult.ignored;
+    if (route == KeyRoute.history) {
+      _moveHistory(key);
+      return KeyEventResult.handled;
+    }
     if (widget.readOnly) return KeyEventResult.ignored;
     // With the connection lost no program takes Tab: it moves to the
     // actions over the terminal, which have no other way in.
@@ -557,43 +585,37 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       return KeyEventResult.ignored;
     }
 
-    final char = event.character ?? '';
-    final printable = char.isNotEmpty && !isControlText(char);
-    // On macOS, by which Option is held.
-    final altIsMeta =
-        !isApple ||
-        switch (_optionAsAlt) {
-          OptionAltChoice.off => false,
-          OptionAltChoice.both => true,
-          OptionAltChoice.left => mods & Mods.altRight == 0,
-          OptionAltChoice.right => mods & Mods.altRight != 0,
-        };
-    final chord = mods & Mods.ctrl != 0 || (altIsMeta && mods & Mods.alt != 0);
-    // AltGr on Windows is Ctrl+Alt and types characters (@ on many layouts).
-    final altGr =
-        Platform.isWindows &&
-        mods & Mods.ctrl != 0 &&
-        mods & Mods.alt != 0 &&
-        printable;
-    final toEncoder =
-        isFunctionalKey(hid) ||
-        (chord && !altGr) ||
-        (_c.reportAllKeys && printable) ||
-        // DECKPAM: the program wants the keypad's own sequences.
-        (_c.keypadApplication && isKeypadKey(hid));
-    // Everything else is text: the input method delivers it, so dead keys,
-    // compose sequences and IMEs work.
-    if (!toEncoder) return KeyEventResult.ignored;
+    // Text comes back from the input method.
+    if (route == KeyRoute.text) return KeyEventResult.ignored;
 
     _key(
-      hidUsage: hid,
+      hidUsage: key,
       kind: event is KeyRepeatEvent ? KeyKind.repeat : KeyKind.down,
       mods: mods,
       text: char,
       unshifted: unshiftedCodepoint(event.logicalKey),
     );
-    _encoderKeys.add(hid);
+    _encoderKeys[hid] = key;
     return KeyEventResult.handled;
+  }
+
+  /// A page of the history, or all of it, one way or the other. Only here,
+  /// not in the panes that hear what is typed; the program is not told.
+  void _moveHistory(int key) {
+    _stopFling();
+    _scrollPixels = 0;
+    final shown = _renderer?.rows ?? 0;
+    // A line stays, to see where it was.
+    final page = math.max(1, (shown > 0 ? shown : _rows) - 1);
+    const all = 1 << 30;
+    _session.scrollHistory(
+      lines: switch (key) {
+        Hid.pageUp => page,
+        Hid.pageDown => -page,
+        Hid.home => all,
+        _ => -all,
+      },
+    );
   }
 
   bool _isCopyShortcut(KeyDownEvent e, int mods) {
@@ -672,11 +694,14 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     focusNode.requestFocus();
   }
 
-  bool _isPasteShortcut(KeyDownEvent e, int mods) {
+  /// [keypad] is the movement key that the keypad's makes, if any.
+  bool _isPasteShortcut(KeyDownEvent e, int mods, int? keypad) {
     final v = e.logicalKey == LogicalKeyboardKey.keyV;
     if (macShortcuts) return v && mods & Mods.superKey != 0;
+    final insert =
+        e.logicalKey == LogicalKeyboardKey.insert || keypad == Hid.insert;
     return (v && mods & Mods.ctrl != 0 && mods & Mods.shift != 0) ||
-        (e.logicalKey == LogicalKeyboardKey.insert && mods & Mods.shift != 0);
+        (insert && mods & Mods.shift != 0);
   }
 
   // ------------------------------------------------------------------ paste
@@ -846,6 +871,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       common++;
     }
     _held = text;
+    _stopFling();
     for (var i = common; i < held.length; i++) {
       _sendKey(Hid.backspace, typed: true);
     }
@@ -1021,6 +1047,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _clearInput();
     final typed = stickyMods.value != 0 ? _withSticky(text) : text;
     if (typed.isEmpty) return;
+    _stopFling();
     for (final c in _targets) {
       c.line.text(typed, _SessionScreen(c.session));
       c.session.text(text: typed);
@@ -1067,13 +1094,20 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   bool _touchSelecting = false;
   Timer? _touchHold;
 
+  /// The finger stopped the history, which was still moving: that is all
+  /// it does if it lets go.
+  bool _touchCaught = false;
+
   /// Two fingers apart this much at the last zoom step.
   double? _pinchFrom;
 
   void _touchDown(PointerDownEvent e) {
+    final moving = _fling != null;
+    _stopFling();
     _touches[e.pointer] = e.localPosition;
     if (_touches.length == 2) {
       _touchHold?.cancel();
+      _speed = null;
       final [a, b] = _touches.values.toList();
       _pinchFrom = (a - b).distance;
       return;
@@ -1081,6 +1115,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (_touches.length > 2) return;
     _touchStart = e.localPosition;
     _touchAt = DateTime.now();
+    _measure(e, e.localPosition);
+    _touchCaught = moving;
     _touchMoved = false;
     _touchSelecting = false;
     _touchHold?.cancel();
@@ -1114,6 +1150,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       return;
     }
     if (before == null || _touches.length != 1) return;
+    _speed?.addPosition(e.timeStamp, e.localPosition);
     if (_touchSelecting) {
       _session.selectDrag(
         x: e.localPosition.dx,
@@ -1146,7 +1183,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       unawaited(_contextMenu(e.position));
       return;
     }
-    if (_touchMoved) return;
+    if (_touchMoved) return _letGo();
+    if (_touchCaught) return;
     if (DateTime.now().difference(_touchAt) > kLongPressTimeout) return;
     // A tap: a link says where it leads; a selection goes; otherwise the
     // keyboard.
@@ -1172,10 +1210,69 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (_touches.isNotEmpty) return;
     _touchHold?.cancel();
     _pinchFrom = null;
+    _speed = null;
     if (_touchSelecting) {
       _touchSelecting = false;
       _selecting = false;
     }
+  }
+
+  // --------------------------------------------------------------- inertia
+
+  /// The history goes on moving after a finger, or two on the trackpad, let
+  /// go ([Fling]).
+  Fling? _fling;
+  Ticker? _flingTicker;
+
+  /// How fast they go, as the lists of each system measure it.
+  VelocityTracker? _speed;
+
+  void _measure(PointerEvent e, Offset at) {
+    _speed = ScrollConfiguration.of(context).velocityTrackerBuilder(context)(e)
+      ..addPosition(e.timeStamp, at);
+  }
+
+  /// The wheel moves the history here: it is not the program's.
+  bool get _wheelIsHistory =>
+      _programGone || !(_c.mouseTracking || _c.altScreen);
+
+  void _letGo() {
+    final speed = flingSpeed(_speed?.getVelocityEstimate());
+    _speed = null;
+    if (speed == 0 || !_wheelIsHistory) return;
+    _fling = Fling(
+      speed,
+      os: Platform.operatingSystem,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
+    (_flingTicker ??= createTicker(_onFling))
+      ..stop()
+      ..start();
+  }
+
+  void _stopFling() {
+    _fling = null;
+    _flingTicker?.stop();
+  }
+
+  void _onFling(Duration elapsed) {
+    final fling = _fling;
+    final r = _renderer;
+    if (fling == null ||
+        r == null ||
+        _c.isDisposed ||
+        !_wheelIsHistory ||
+        !fling.goesOn(r.displayOffset)) {
+      return _stopFling();
+    }
+    final lines = _linesIn(fling.advance(elapsed), r);
+    if (lines != 0) {
+      fling.asked();
+      _session.scrollHistory(lines: lines);
+      // Drawn in the next frame, without waiting for the core to say so.
+      _wake();
+    }
+    if (fling.isDone(elapsed)) _stopFling();
   }
 
   // ------------------------------------------------------------------ mouse
@@ -1223,6 +1320,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   void _onPointerDown(PointerDownEvent e) {
     _scrollPixels = 0;
     if (_isTouch(e)) return _touchDown(e);
+    _stopFling();
     focusNode.requestFocus();
     final pressed = e.buttons & ~_buttons;
     _buttons = e.buttons;
@@ -1325,23 +1423,39 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   }
 
   void _onSignal(PointerSignalEvent e) {
+    // Fingers back on the trackpad: what they had thrown stops.
+    if (e is PointerScrollInertiaCancelEvent) return _stopFling();
+    if (e is! PointerScrollEvent) return;
+    _stopFling();
     // Wheel: positive dy scrolls towards the end.
-    if (e is PointerScrollEvent) _scroll(-e.scrollDelta.dy, e.localPosition);
+    _scroll(-e.scrollDelta.dy, e.localPosition);
+  }
+
+  void _onPanZoomStart(PointerPanZoomStartEvent e) {
+    _stopFling();
+    _measure(e, Offset.zero);
   }
 
   void _onPanZoom(PointerPanZoomUpdateEvent e) {
+    _speed?.addPosition(e.timeStamp, e.localPan);
     // Trackpad: fingers moving down reveal history, as with touch.
     _scroll(e.localPanDelta.dy, e.localPosition);
+  }
+
+  /// The whole lines in [pixels] more; the rest waits for the next ones.
+  int _linesIn(double pixels, TerminalRenderer r) {
+    final h = r.metrics.height;
+    _scrollPixels += pixels;
+    final lines = (_scrollPixels / h).truncate();
+    _scrollPixels -= lines * h;
+    return lines;
   }
 
   void _scroll(double pixels, Offset at) {
     final r = _renderer;
     if (r == null) return;
-    final h = r.metrics.height;
-    _scrollPixels += pixels;
-    final lines = (_scrollPixels / h).truncate();
+    final lines = _linesIn(pixels, r);
     if (lines == 0) return;
-    _scrollPixels -= lines * h;
     if (_programGone) {
       _session.scrollHistory(lines: lines);
     } else {
@@ -1384,41 +1498,54 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
                     : _programMouse
                     ? SystemMouseCursors.basic
                     : SystemMouseCursors.text,
-                child: Listener(
-                  onPointerDown: _onPointerDown,
-                  onPointerMove: _onPointerMove,
-                  onPointerUp: _onPointerUp,
-                  onPointerCancel: _touchCancel,
-                  onPointerHover: _onHover,
-                  onPointerSignal: _onSignal,
-                  onPointerPanZoomUpdate: _onPanZoom,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Stack(
-                      children: [
-                        TerminalGrid(
-                          key: _gridKey,
-                          renderer: r,
-                          cols: _cols,
-                          rows: _rows,
-                          cursorLabel: context.l10n.terminalCursorLine,
-                        ),
-                        if (_link case final link?)
-                          Positioned(
-                            left: 0,
-                            bottom: 0,
-                            child: LinkTarget(link: link),
-                          ),
-                        if (_composing.isNotEmpty && cursor != null)
-                          Positioned(
-                            left: cursor.col * m.width,
-                            top: cursor.row * m.height,
-                            child: _ComposingText(
-                              text: _composing,
+                child: PixelSnap(
+                  devicePixelRatio: r.devicePixelRatio,
+                  child: Listener(
+                    onPointerDown: _onPointerDown,
+                    onPointerMove: _onPointerMove,
+                    onPointerUp: _onPointerUp,
+                    onPointerCancel: _touchCancel,
+                    onPointerHover: _onHover,
+                    onPointerSignal: _onSignal,
+                    onPointerPanZoomStart: _onPanZoomStart,
+                    onPointerPanZoomUpdate: _onPanZoom,
+                    onPointerPanZoomEnd: (_) => _letGo(),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Stack(
+                        children: [
+                          // A screen reader moves the history too: up goes
+                          // on to what is below, as in any list.
+                          Semantics(
+                            container: true,
+                            explicitChildNodes: true,
+                            onScrollUp: () => _moveHistory(Hid.pageDown),
+                            onScrollDown: () => _moveHistory(Hid.pageUp),
+                            child: TerminalGrid(
+                              key: _gridKey,
                               renderer: r,
+                              cols: _cols,
+                              rows: _rows,
+                              cursorLabel: context.l10n.terminalCursorLine,
                             ),
                           ),
-                      ],
+                          if (_link case final link?)
+                            Positioned(
+                              left: 0,
+                              bottom: 0,
+                              child: LinkTarget(link: link),
+                            ),
+                          if (_composing.isNotEmpty && cursor != null)
+                            Positioned(
+                              left: cursor.col * m.width,
+                              top: cursor.row * m.height,
+                              child: _ComposingText(
+                                text: _composing,
+                                renderer: r,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

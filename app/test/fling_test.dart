@@ -1,0 +1,90 @@
+// The scroll that goes on after letting go: how far, and what ends it.
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/terminal/fling.dart';
+
+const _frame = Duration(milliseconds: 16);
+
+VelocityEstimate _going(double dx, double dy) => VelocityEstimate(
+  pixelsPerSecond: Offset(dx, dy),
+  confidence: 1,
+  duration: const Duration(milliseconds: 100),
+  offset: Offset(dx / 10, dy / 10),
+);
+
+void main() {
+  test('a throw is up or down, and fast enough', () {
+    expect(flingSpeed(null), 0);
+    expect(flingSpeed(_going(0, 0)), 0);
+    expect(flingSpeed(_going(0, 30)), 0, reason: 'as good as stopped');
+    expect(flingSpeed(_going(2000, 10)), 0, reason: 'sideways');
+    expect(flingSpeed(_going(0, 900)), 900);
+    expect(flingSpeed(_going(0, -900)), -900);
+    expect(flingSpeed(_going(0, 90000)), kMaxFlingVelocity);
+    expect(flingSpeed(_going(0, -90000)), -kMaxFlingVelocity);
+  });
+
+  for (final os in ['ios', 'macos', 'android', 'linux', 'windows']) {
+    test('it slows down to a stop: $os', () {
+      double travel(double speed) {
+        final fling = Fling(speed, os: os, devicePixelRatio: 2);
+        var t = Duration.zero, total = 0.0;
+        var last = double.infinity;
+        while (!fling.isDone(t)) {
+          t += _frame;
+          expect(t, lessThan(const Duration(seconds: 10)));
+          final step = fling.advance(t);
+          expect(step.sign, anyOf(speed.sign, 0));
+          expect(step.abs(), lessThan(last + 1e-6), reason: '$t');
+          last = step.abs();
+          total += step;
+        }
+        return total;
+      }
+
+      final slow = travel(600), fast = travel(4000);
+      expect(slow, greaterThan(16), reason: 'more than a line');
+      expect(fast, greaterThan(slow * 3));
+      expect(travel(-600), closeTo(-slow, 1e-6));
+    });
+  }
+
+  group('it ends', () {
+    Fling fling(double speed) => Fling(speed, os: 'linux', devicePixelRatio: 1);
+
+    test('on the live screen', () {
+      final down = fling(-900);
+      expect(down.goesOn(3), isTrue);
+      expect(down.goesOn(1), isTrue);
+      expect(down.goesOn(0), isFalse);
+      expect(fling(-900).goesOn(0), isFalse, reason: 'it was there already');
+    });
+
+    test('on the oldest line, not for a frame that is late', () {
+      final up = fling(900);
+      expect(up.goesOn(0), isTrue);
+      up.asked();
+      expect(up.goesOn(0), isTrue);
+      up.asked();
+      expect(up.goesOn(2), isTrue);
+      var asked = 0;
+      while (up.goesOn(2)) {
+        up.asked();
+        expect(++asked, lessThan(20));
+      }
+      expect(asked, greaterThan(3));
+      // Slow, it may be a while without asking for a whole line.
+      final slow = fling(60);
+      for (var i = 0; i < 100; i++) {
+        expect(slow.goesOn(5), isTrue);
+      }
+    });
+
+    test('when someone goes back down', () {
+      final up = fling(900);
+      expect(up.goesOn(40), isTrue);
+      up.asked();
+      expect(up.goesOn(3), isFalse);
+    });
+  });
+}

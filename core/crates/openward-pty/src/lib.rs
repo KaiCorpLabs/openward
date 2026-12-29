@@ -41,9 +41,13 @@ pub fn default_shell() -> String {
     }
 }
 
+/// The terminal's own side. On Windows it goes as soon as the program does
+/// (see `windows::end_with_the_program`); elsewhere it stays.
+type Master = Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>;
+
 pub struct Pty {
     // Mutexes: callers share a Pty across threads; these are only Send.
-    master: Mutex<Box<dyn MasterPty + Send>>,
+    master: Master,
     writer: Mutex<Box<dyn Write + Send>>,
     child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
     /// Signals the program without waiting, as the child's own kill does
@@ -106,9 +110,12 @@ impl Pty {
         #[cfg(unix)]
         let writer: Box<dyn Write + Send> =
             Box::new(unix::Input::new(writer, &*pair.master, &child)?);
+        let master: Master = Arc::new(Mutex::new(Some(pair.master)));
+        #[cfg(windows)]
+        windows::end_with_the_program(&child, &master)?;
         Ok((
             Self {
-                master: Mutex::new(pair.master),
+                master,
                 writer: Mutex::new(writer),
                 child,
                 killer: Mutex::new(killer),
@@ -128,8 +135,11 @@ impl Pty {
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> anyhow::Result<()> {
-        lock(&self.master).resize(size(cols, rows))?;
-        Ok(())
+        match &*lock(&self.master) {
+            Some(master) => master.resize(size(cols, rows)),
+            // The program has gone: nobody to tell.
+            None => Ok(()),
+        }
     }
 
     /// The exit code once the program has finished.
@@ -146,7 +156,8 @@ impl Pty {
     pub fn is_raw_input(&self) -> bool {
         use nix::libc::{ECHO, ICANON};
         lock(&self.master)
-            .get_termios()
+            .as_ref()
+            .and_then(|master| master.get_termios())
             .is_some_and(|mode| mode.local_flags.bits() & (ECHO | ICANON) == 0)
     }
 
@@ -154,7 +165,8 @@ impl Pty {
     /// now, as closing a terminal window sends, and from a thread of its
     /// own, a kill if it is still there a moment later. On Unix both go to
     /// the shell's process group and to the one in the foreground (`vim`,
-    /// `top`, a pipeline), as the kernel does when a terminal goes away.
+    /// `top`, a pipeline), as the kernel does when a terminal goes away. On
+    /// Windows the console closes behind it, with whatever else it held.
     pub fn kill(&self) {
         // Already gone and reaped: its pid may be someone else's now.
         if !matches!(lock(&self.child).try_wait(), Ok(None)) {
@@ -163,7 +175,9 @@ impl Pty {
         #[cfg(unix)]
         let groups = {
             let shell = lock(&self.child).process_id();
-            let front = lock(&self.master).process_group_leader();
+            let front = lock(&self.master)
+                .as_ref()
+                .and_then(|master| master.process_group_leader());
             let groups = unix::Groups::new(shell, front);
             groups.signal(nix::sys::signal::Signal::SIGHUP);
             groups
@@ -389,6 +403,124 @@ mod unix {
                 let _ = killpg(g, signal);
             }
         }
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::io;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use portable_pty::Child;
+
+    use super::{Master, lock};
+
+    /// How often to look whether the program is still there.
+    const CHECK: Duration = Duration::from_millis(250);
+
+    /// Closes the console once the program has gone, and the output ends
+    /// with it: ConPTY keeps it open for as long as somebody holds the
+    /// console, whether or not there is a program in it (measured on
+    /// Windows Server 2022 and 2025). What the program wrote before it left
+    /// still comes out.
+    ///
+    /// A thread of its own: up to Windows 11 23H2 closing waits for the
+    /// output to be read, which is the reader's work, and must not hold the
+    /// lock that a new size waits for.
+    pub(super) fn end_with_the_program(
+        child: &Arc<Mutex<Box<dyn Child + Send + Sync>>>,
+        master: &Master,
+    ) -> io::Result<()> {
+        let (child, master) = (Arc::clone(child), Arc::clone(master));
+        std::thread::Builder::new()
+            .name("openward-pty-end".into())
+            .spawn(move || {
+                while matches!(lock(&child).try_wait(), Ok(None)) {
+                    std::thread::sleep(CHECK);
+                }
+                let console = lock(&master).take();
+                drop(console);
+            })?;
+        Ok(())
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use std::sync::mpsc::{Receiver, channel};
+
+    /// How long to wait for what has to come. Only a hang spends it.
+    const PATIENCE: Duration = Duration::from_secs(30);
+
+    fn cmd(args: &[&str]) -> (Arc<Pty>, Receiver<String>) {
+        let (pty, mut reader) = Pty::spawn(&Spawn {
+            program: Some("cmd.exe".into()),
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+            cols: 80,
+            rows: 24,
+            ..Spawn::default()
+        })
+        .unwrap();
+        let pty = Arc::new(pty);
+        // Read as the app does, by a thread that holds the terminal too:
+        // everything it said, once it ends.
+        let (reading, (done, all)) = (Arc::clone(&pty), channel());
+        std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                // The console asks where the cursor is before anything else.
+                if buf[..n].windows(4).any(|w| w == b"\x1b[6n") {
+                    let _ = reading.write(b"\x1b[1;1R");
+                }
+                seen.extend_from_slice(&buf[..n]);
+            }
+            let _ = done.send(String::from_utf8_lossy(&seen).into_owned());
+        });
+        (pty, all)
+    }
+
+    /// The output ends when the program does, with all that it said, and
+    /// not when the console is let go of, which its own reader holds.
+    #[test]
+    fn the_output_ends_with_the_program() {
+        let (pty, all) = cmd(&["/c", "echo T=%TERM% P=%TERM_PROGRAM%& exit 3"]);
+        let out = all.recv_timeout(PATIENCE).expect("no end");
+        assert!(out.contains("T=xterm-256color P=OpenWard"), "{out:?}");
+        assert_eq!(pty.exit_code(), Some(3));
+        // A late change of size has nobody to go to, and says nothing.
+        pty.resize(120, 40).unwrap();
+    }
+
+    /// Something that the shell left in the console (`start /b`) does not
+    /// keep it open.
+    #[test]
+    fn the_output_ends_with_the_shell_not_with_its_jobs() {
+        let started = std::time::Instant::now();
+        let (pty, all) = cmd(&["/c", "start /b ping -n 60 127.0.0.1 >nul& exit 4"]);
+        all.recv_timeout(PATIENCE).expect("no end");
+        assert!(started.elapsed() < PATIENCE);
+        assert_eq!(pty.exit_code(), Some(4));
+    }
+
+    #[test]
+    fn closing_ends_the_program_and_its_output() {
+        let (pty, all) = cmd(&["/k", "echo ready"]);
+        assert!(
+            all.recv_timeout(Duration::from_secs(2)).is_err(),
+            "it stays"
+        );
+        assert_eq!(pty.exit_code(), None);
+        pty.resize(100, 30).unwrap();
+        pty.kill();
+        let out = all.recv_timeout(PATIENCE).expect("no end");
+        assert!(out.contains("ready"), "{out:?}");
+        assert!(pty.exit_code().is_some());
     }
 }
 

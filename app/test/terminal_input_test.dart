@@ -1,0 +1,444 @@
+// What reaches the program and what moves the history: the keys, the finger
+// and the trackpad on a terminal, through the pane itself.
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/src/rust/api/session.dart';
+import 'package:openward/terminal/controller.dart';
+import 'package:openward/terminal/keys.dart';
+import 'package:openward/terminal/terminal_pane.dart';
+
+import 'phone.dart';
+
+/// A session with [above] lines over the live screen, and nothing on it.
+class _Session extends PhoneSession {
+  _Session(this.above);
+
+  final int above;
+  late TerminalController pane;
+
+  /// Every key, with whether it was pressed, repeated or let go.
+  final keys = <(KeyKind, int)>[];
+
+  /// The lines it was asked to move, one time after another.
+  final moves = <int>[];
+  int offset = 0;
+
+  /// Lines that went to the program as a wheel.
+  final wheels = <int>[];
+  final selecting = <String>[];
+
+  /// As the core does: past an end there is nothing, and the frame says
+  /// where it is.
+  void _goTo(int to) {
+    offset = to.clamp(0, above);
+    pane.currentRenderer?.displayOffset = offset;
+  }
+
+  @override
+  void scrollHistory({required int lines}) {
+    moves.add(lines);
+    _goTo(offset + lines);
+  }
+
+  @override
+  void wheel({
+    required int lines,
+    required double x,
+    required double y,
+    required int mods,
+  }) {
+    wheels.add(lines);
+    // Nobody else wants it: the history.
+    if (!pane.altScreen && !pane.mouseTracking) _goTo(offset + lines);
+  }
+
+  @override
+  bool key({
+    required int hidUsage,
+    required KeyKind kind,
+    required int mods,
+    required String text,
+    required int unshifted,
+  }) {
+    keys.add((kind, hidUsage));
+    _goTo(0);
+    return super.key(
+      hidUsage: hidUsage,
+      kind: kind,
+      mods: mods,
+      text: text,
+      unshifted: unshifted,
+    );
+  }
+
+  @override
+  void selectPress({required double x, required double y}) =>
+      selecting.add('press');
+  @override
+  void selectDrag({
+    required double x,
+    required double y,
+    required bool rectangle,
+  }) => selecting.add('drag');
+  @override
+  void selectRelease({required double x, required double y}) =>
+      selecting.add('release');
+}
+
+class _Core extends PhoneCore {
+  _Core(this.above);
+
+  final int above;
+
+  @override
+  TerminalSession terminal({
+    required int cols,
+    required int rows,
+    required int scrollback,
+  }) => _Session(above);
+}
+
+void main() {
+  setUpAll(initPhone);
+
+  Future<(TerminalController, _Session)> open(
+    WidgetTester tester, {
+    int above = 10000,
+    bool readOnly = false,
+    List<TerminalController> Function(_Core)? mirrors,
+  }) async {
+    final core = _Core(above);
+    TerminalController terminal() {
+      final c = TerminalController(app: core, label: 'web-1');
+      (c.session as _Session).pane = c;
+      return c;
+    }
+
+    final c = terminal();
+    final others = mirrors?.call(core);
+    await startPhone(
+      tester,
+      phoneContainer(core),
+      home: Scaffold(
+        body: TerminalPane(
+          controller: c,
+          readOnly: readOnly,
+          mirrors: others == null ? null : () => others,
+        ),
+      ),
+    );
+    return (c, c.session as _Session);
+  }
+
+  /// Rows of the grid, as the pane counts them.
+  int rowsOf(TerminalController c) => c.grid.value.$2;
+
+  Future<void> shifted(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  }
+
+  group('keys', () {
+    testWidgets('one without text goes to the program, and so does its '
+        'release; text waits for the input method', (tester) async {
+      final (_, session) = await open(tester);
+      session.keys.clear();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
+      expect(session.keys, [
+        (KeyKind.down, Hid.arrowUp),
+        (KeyKind.repeat, Hid.arrowUp),
+        (KeyKind.up, Hid.arrowUp),
+      ]);
+      session.keys.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      expect(session.keys, isEmpty);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(session.keys, [(KeyKind.down, Hid.a), (KeyKind.up, Hid.a)]);
+      await endPhone(tester);
+    });
+
+    testWidgets('the keypad moves without Num Lock, and its release is of '
+        'the same key', (tester) async {
+      final (_, session) = await open(tester);
+      session.keys.clear();
+      Future<void> press({String? character}) => tester.sendKeyEvent(
+        LogicalKeyboardKey.numpad7,
+        physicalKey: PhysicalKeyboardKey.numpad7,
+        character: character,
+      );
+      await press();
+      expect(session.keys, [(KeyKind.down, Hid.home), (KeyKind.up, Hid.home)]);
+      session.keys.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.numLock);
+      await press(character: '7');
+      expect(session.keys, isEmpty, reason: 'text');
+      await tester.sendKeyEvent(LogicalKeyboardKey.numLock);
+      await endPhone(tester);
+      // No Apple keyboard has it.
+    }, skip: isApple);
+
+    testWidgets('Shift with a page or an end moves the history, here only', (
+      tester,
+    ) async {
+      late TerminalController other;
+      final (c, session) = await open(
+        tester,
+        mirrors: (core) {
+          other = TerminalController(app: core, label: 'web-2');
+          (other.session as _Session).pane = other;
+          return [other];
+        },
+      );
+      session.keys.clear();
+      final page = rowsOf(c) - 1;
+      expect(page, greaterThan(3));
+      await shifted(tester, LogicalKeyboardKey.pageUp);
+      await shifted(tester, LogicalKeyboardKey.pageUp);
+      expect(session.offset, page * 2);
+      await shifted(tester, LogicalKeyboardKey.pageDown);
+      expect(session.offset, page);
+      await shifted(tester, LogicalKeyboardKey.home);
+      expect(session.offset, session.above);
+      await shifted(tester, LogicalKeyboardKey.end);
+      expect(session.offset, 0);
+      expect(session.keys, isEmpty, reason: 'the program hears nothing');
+      expect((other.session as _Session).moves, isEmpty);
+
+      // `vim` and `less` get theirs.
+      c.altScreen = true;
+      session.moves.clear();
+      await shifted(tester, LogicalKeyboardKey.pageUp);
+      expect(session.moves, isEmpty);
+      expect(session.keys.first, (KeyKind.down, Hid.pageUp));
+      await endPhone(tester);
+    });
+
+    testWidgets('a recording moves with or without Shift, and hears nothing', (
+      tester,
+    ) async {
+      final (_, session) = await open(tester, readOnly: true);
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+      expect(session.offset, greaterThan(3));
+      await shifted(tester, LogicalKeyboardKey.home);
+      expect(session.offset, session.above);
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      expect(session.offset, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(session.keys, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('a screen reader moves the history too', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final (_, session) = await open(tester);
+      tester.semantics.scrollDown();
+      expect(session.offset, greaterThan(3), reason: 'back to the older');
+      tester.semantics.scrollUp();
+      expect(session.offset, 0);
+      semantics.dispose();
+      await endPhone(tester);
+    });
+  });
+
+  group('a finger', () {
+    const at = Offset(100, 300);
+
+    /// Draws what is left of a throw.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 400; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    testWidgets('moves the lines it drags, and no more if it stops first', (
+      tester,
+    ) async {
+      final (c, session) = await open(tester);
+      final height = c.currentRenderer!.metrics.height;
+      final finger = await tester.startGesture(at);
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(
+          Offset(0, height),
+          timeStamp: Duration(milliseconds: 16 * i),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final dragged = session.offset;
+      expect(dragged, inInclusiveRange(8, 10));
+      await tester.pump(const Duration(milliseconds: 300));
+      await finger.up(timeStamp: const Duration(milliseconds: 460));
+      await settle(tester);
+      expect(session.offset, dragged);
+      expect(session.moves, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('throws the history, which slows down to a stop', (
+      tester,
+    ) async {
+      final (_, session) = await open(tester);
+      await tester.flingFrom(at, const Offset(0, 200), 2000);
+      final thrown = session.offset;
+      expect(thrown, greaterThan(0));
+      await settle(tester);
+      final stopped = session.offset;
+      expect(stopped, greaterThan(thrown + 10));
+      await settle(tester);
+      expect(session.offset, stopped);
+      // And back, to the live screen at most.
+      for (var i = 0; i < 20 && session.offset > 0; i++) {
+        await tester.flingFrom(at, const Offset(0, -200), 4000);
+        await settle(tester);
+      }
+      expect(session.offset, 0);
+      session.moves.clear();
+      await tester.flingFrom(at, const Offset(0, -200), 4000);
+      await settle(tester);
+      expect(session.moves, isEmpty, reason: 'there already');
+      await endPhone(tester);
+    });
+
+    testWidgets('stops it on touch, and that is not a tap', (tester) async {
+      final (_, session) = await open(tester);
+      // The keyboard is away: a tap would bring it.
+      tester.testTextInput.hide();
+      session.link = const LinkView(
+        url: 'https://openward.test',
+        text: 'openward.test',
+        row: 0,
+        start: 0,
+        end: 10,
+      );
+      await tester.flingFrom(at, const Offset(0, 200), 3000);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      final moving = session.offset;
+      await tester.tapAt(at);
+      await settle(tester);
+      expect(session.offset, moving);
+      expect(find.byKey(const ValueKey('link.sheet')), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
+      // The next one is.
+      await tester.tapAt(at);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('link.sheet')), findsOneWidget);
+      await endPhone(tester);
+    });
+
+    testWidgets('typing takes it down and it stays there', (tester) async {
+      final (_, session) = await open(tester);
+      await tester.flingFrom(at, const Offset(0, 200), 3000);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(session.offset, greaterThan(0));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      expect(session.offset, 0);
+      await settle(tester);
+      expect(session.offset, 0);
+      await endPhone(tester);
+    });
+
+    testWidgets('ends on the oldest line', (tester) async {
+      final (_, session) = await open(tester, above: 20);
+      await tester.flingFrom(at, const Offset(0, 200), 6000);
+      await settle(tester);
+      expect(session.offset, 20);
+      expect(session.moves.length, lessThan(30), reason: 'it stops asking');
+      await endPhone(tester);
+    });
+
+    testWidgets('throws nothing at a program that takes the wheel', (
+      tester,
+    ) async {
+      final (c, session) = await open(tester);
+      for (final take in [
+        () => c.altScreen = true,
+        () {
+          c.altScreen = false;
+          c.mouseTracking = true;
+        },
+      ]) {
+        take();
+        session.wheels.clear();
+        await tester.flingFrom(at, const Offset(0, 200), 3000);
+        final dragged = session.wheels.length;
+        expect(dragged, greaterThan(0));
+        await settle(tester);
+        expect(session.wheels.length, dragged);
+        expect(session.moves, isEmpty);
+      }
+      await endPhone(tester);
+    });
+
+    testWidgets('held still, it selects; two change the text size', (
+      tester,
+    ) async {
+      final (c, session) = await open(tester);
+      final finger = await tester.startGesture(at);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 20));
+      await finger.moveBy(const Offset(60, 0));
+      await finger.up();
+      expect(session.selecting.first, 'press');
+      expect(session.selecting.last, 'release');
+      expect(session.selecting, contains('drag'));
+      expect(session.wheels, isEmpty);
+      // The menu, for copying it; gone with a tap outside.
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PopupMenuItem<VoidCallback>), findsWidgets);
+      await tester.tapAt(const Offset(350, 790));
+      await tester.pump(const Duration(seconds: 1));
+
+      session.selecting.clear();
+      final zoom = c.zoom;
+      final a = await tester.startGesture(at, pointer: 21);
+      final b = await tester.startGesture(
+        at + const Offset(100, 0),
+        pointer: 22,
+      );
+      await b.moveBy(const Offset(40, 0));
+      expect(c.zoom, zoom + 1);
+      await b.moveBy(const Offset(-60, 0));
+      expect(c.zoom, zoom);
+      await a.up();
+      await b.up();
+      await settle(tester);
+      expect(session.wheels, isEmpty, reason: 'a pinch scrolls nothing');
+      expect(session.moves, isEmpty);
+      expect(session.selecting, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('two on a trackpad throw it too', (tester) async {
+      final (_, session) = await open(tester);
+      await tester.trackpadFlingFrom(at, const Offset(0, 200), 2000);
+      final thrown = session.offset;
+      expect(thrown, greaterThan(0));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(session.offset, greaterThan(thrown));
+      // Back on it: macOS and Windows say so with this.
+      final pointer = TestPointer(9, PointerDeviceKind.trackpad)..hover(at);
+      await tester.sendEventToBinding(pointer.scrollInertiaCancel());
+      final caught = session.offset;
+      await settle(tester);
+      expect(session.offset, caught);
+      // A mouse's wheel is its own lines and no more.
+      session.moves.clear();
+      final mouse = TestPointer(10, PointerDeviceKind.mouse)..hover(at);
+      await tester.sendEventToBinding(mouse.scroll(const Offset(0, -100)));
+      final wheeled = session.offset;
+      expect(wheeled, greaterThan(caught));
+      await settle(tester);
+      expect(session.offset, wheeled);
+      expect(session.moves, isEmpty);
+      await endPhone(tester);
+    });
+  });
+}

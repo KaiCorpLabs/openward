@@ -105,6 +105,14 @@ List<ShortcutGroup> shortcutGroups(AppLocalizations l, {bool? apple}) {
       ShortcutRow(l.copy, [k('⌘C', '${cs}C')]),
       ShortcutRow(l.paste, [k('⌘V', '${cs}V')]),
       if (mac) ShortcutRow(l.selectAllText, ['⌘A']),
+      ShortcutRow(l.shortcutHistoryPage, [
+        k('⇧⇞', '${l.shiftPrefix}${l.keyBarPageUp}'),
+        k('⇧⇟', '${l.shiftPrefix}${l.keyBarPageDown}'),
+      ]),
+      ShortcutRow(l.shortcutHistoryEnds, [
+        k('⇧↖', '${l.shiftPrefix}${l.keyBarHome}'),
+        k('⇧↘', '${l.shiftPrefix}${l.keyBarEnd}'),
+      ]),
       ShortcutRow(l.snippets, [k('⌘⇧S', '${cs}S')]),
       ShortcutRow(l.openSftp, [k('⌘⇧O', '${cs}O')]),
       ShortcutRow(l.shortcutTextBigger, [c('=')]),

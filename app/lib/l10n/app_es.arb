@@ -4440,6 +4440,8 @@
   "shortcutGoToPane": "Ir al panel en esa dirección",
   "shortcutGoToTab": "Ir a la pestaña 1 a 8",
   "shortcutHidden": "Mostrar u ocultar los ocultos",
+  "shortcutHistoryEnds": "Principio o final del historial",
+  "shortcutHistoryPage": "Subir o bajar una página del historial",
   "shortcutHosts": "Todos los hosts, en su página",
   "shortcutLastTab": "Ir a la última pestaña",
   "shortcutLocal": "Abre un terminal local",

@@ -163,55 +163,67 @@ class Highlighter {
 
   /// `spans` with the matched stretches split off and colored; the same
   /// list when nothing matches.
+  ///
+  /// The rules see the row as it is read: its gaps, and what is hidden, are
+  /// spaces, and it ends with its last character. So `ERROR.*` runs to the
+  /// end of the line, across the styles it goes through, and `failed$`
+  /// finds its end. A cell takes the color of the first rule that matches
+  /// it: a wider one colors what is left around it.
   List<Span> apply(List<Span> spans) {
     if (_rules.isEmpty || spans.isEmpty) return spans;
-    // The row's text, and the column of each of its UTF-16 units.
+    // The row's text, and the columns that each of its UTF-16 units covers.
     final text = StringBuffer();
-    final colAt = <int>[];
+    final from = <int>[], to = <int>[];
+    var at = 0;
+    void put(String s, int start, int end) {
+      text.write(s);
+      for (var i = 0; i < s.length; i++) {
+        from.add(start);
+        to.add(end);
+      }
+    }
+
+    void blank(int until) {
+      for (; at < until; at++) {
+        put(' ', at, at + 1);
+      }
+    }
+
     for (final s in spans) {
-      if (s.attrs & Attr.hidden != 0) continue;
-      final cells = _cells(s);
-      if (cells == null) {
-        // Shaped as a whole: one stretch at its column.
-        text.write(s.text);
-        colAt.addAll(List.filled(s.text.length, s.col));
+      blank(s.col);
+      final end = s.col + s.width;
+      if (s.attrs & Attr.hidden != 0) {
+        blank(end);
         continue;
       }
-      for (var i = 0; i < cells.length; i++) {
-        text.write(cells[i].$1);
-        colAt.addAll(List.filled(cells[i].$1.length, cells[i].$2));
+      if (_cells(s) case final cells?) {
+        for (final (cell, col) in cells) {
+          put(cell, col, col + 1);
+        }
+      } else {
+        // Shaped as a whole (a wide character): all its columns.
+        put(s.text, s.col, end);
       }
-      // A gap between spans: no match runs across it.
-      text.write('\u0000');
-      colAt.add(-1);
+      at = end;
     }
-    final row = text.toString();
-    // Columns (start inclusive, end exclusive) and their color.
-    final hits = <(int, int, int)>[];
-    final taken = List<bool>.filled(row.length, false);
+    final row = text.toString().trimRight();
+    if (row.isEmpty) return spans;
+    // The color of each column; -1 for those no rule matches.
+    final colors = List<int>.filled(at, -1);
+    var any = false;
     for (final (re, color) in _rules) {
       for (final m in re.allMatches(row)) {
-        if (m.end <= m.start) continue;
-        var free = true;
         for (var i = m.start; i < m.end; i++) {
-          if (taken[i] || colAt[i] < 0) {
-            free = false;
-            break;
+          for (var col = from[i]; col < to[i]; col++) {
+            if (colors[col] >= 0) continue;
+            colors[col] = color;
+            any = true;
           }
         }
-        if (!free) continue;
-        for (var i = m.start; i < m.end; i++) {
-          taken[i] = true;
-        }
-        hits.add((colAt[m.start], colAt[m.end - 1] + 1, color));
       }
     }
-    if (hits.isEmpty) return spans;
-    final out = <Span>[];
-    for (final s in spans) {
-      out.addAll(_split(s, hits));
-    }
-    return out;
+    if (!any) return spans;
+    return [for (final s in spans) ..._paint(s, colors)];
   }
 
   /// Each cell's text and column, or null when the span does not split
@@ -239,61 +251,44 @@ class Highlighter {
       (r >= 0xFE00 && r <= 0xFE0F) ||
       r == 0x200D;
 
-  static Iterable<Span> _split(Span s, List<(int, int, int)> hits) sync* {
+  /// `s` in stretches of one color.
+  static Iterable<Span> _paint(Span s, List<int> colors) sync* {
     // The program's own colors, inverse or hidden text: as they are.
     if (s.fg >>> 24 != 0 || s.attrs & (Attr.inverse | Attr.hidden) != 0) {
-      yield s;
-      return;
-    }
-    final end = s.col + s.width;
-    final inside = [
-      for (final h in hits)
-        if (h.$1 < end && h.$2 > s.col) h,
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
-    if (inside.isEmpty) {
       yield s;
       return;
     }
     final cells = _cells(s);
     if (cells == null) {
       // Not split: colored only when one rule takes all of it.
-      final h = inside.first;
-      yield h.$1 <= s.col && h.$2 >= end ? _with(s, s.col, s.text, h.$3) : s;
+      final color = colors[s.col];
+      final whole = !colors.skip(s.col).take(s.width).any((c) => c != color);
+      yield whole && color >= 0 ? _part(s, s.col, s.width, s.text, color) : s;
       return;
     }
-    var at = s.col;
-    String text(int from, int to) => [
-      for (final c in cells)
-        if (c.$2 >= from && c.$2 < to) c.$1,
-    ].join();
-    for (final (start, stop, color) in inside) {
-      final a = start < s.col ? s.col : start;
-      final b = stop > end ? end : stop;
-      if (a > at) yield _plain(s, at, text(at, a));
-      yield _with(s, a, text(a, b), color, width: b - a);
-      at = b;
+    var start = 0;
+    for (var i = 1; i <= cells.length; i++) {
+      final color = colors[cells[start].$2];
+      if (i < cells.length && colors[cells[i].$2] == color) continue;
+      if (start == 0 && i == cells.length && color < 0) {
+        yield s;
+        return;
+      }
+      final text = [for (final c in cells.getRange(start, i)) c.$1].join();
+      yield _part(s, cells[start].$2, i - start, text, color);
+      start = i;
     }
-    if (at < end) yield _plain(s, at, text(at, end));
   }
 
-  static Span _plain(Span s, int col, String text) => Span(
+  /// `width` cells of `s` from `col`, in `color`, or in the one they have.
+  static Span _part(Span s, int col, int width, String text, int color) => Span(
     col: col,
-    width: text.runes.where((r) => !_combining(r)).length,
-    fg: s.fg,
+    width: width,
+    fg: color < 0 ? s.fg : wire(color),
     bg: s.bg,
     attrs: s.attrs,
     text: text,
   );
-
-  static Span _with(Span s, int col, String text, int color, {int? width}) =>
-      Span(
-        col: col,
-        width: width ?? s.width,
-        fg: wire(color),
-        bg: s.bg,
-        attrs: s.attrs,
-        text: text,
-      );
 }
 
 Highlighter? _shared;

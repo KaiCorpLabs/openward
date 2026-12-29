@@ -231,6 +231,15 @@ void main() {
       expect(keysOf(mac, l.shortcutsTitle), ['⌘/']);
       expect(keysOf(other, l.shortcutsTitle), ['Ctrl+Mayús+/']);
       expect(keysOf(other, l.settings), ['Ctrl+,']);
+      expect(keysOf(mac, l.shortcutHistoryPage), ['⇧⇞', '⇧⇟']);
+      expect(keysOf(other, l.shortcutHistoryPage), [
+        'Mayús+RePág',
+        'Mayús+AvPág',
+      ]);
+      expect(keysOf(other, l.shortcutHistoryEnds), [
+        'Mayús+Inicio',
+        'Mayús+Fin',
+      ]);
       // No ⌘ outside macOS.
       for (final g in other) {
         for (final r in g.rows) {

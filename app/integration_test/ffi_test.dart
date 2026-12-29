@@ -53,8 +53,12 @@ void main() {
     });
   });
 
-  Future<void> until(bool Function() done, String what) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 10));
+  Future<void> until(
+    bool Function() done,
+    String what, {
+    Duration patience = const Duration(seconds: 10),
+  }) async {
+    final deadline = DateTime.now().add(patience);
     while (!done()) {
       if (DateTime.now().isAfter(deadline)) fail('timed out waiting for $what');
       await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -879,18 +883,26 @@ Host db
       () => events.any((e) => e.kind == SessionEventKind.started),
       'the shell to start',
     );
-    session.text(text: 'echo ffi-\$((6*7)); exit 3\n');
-    await until(() => session.screenText().contains('ffi-42'), 'the echo');
+    // The same words in a Unix shell and in PowerShell, which takes its
+    // time to start.
+    const patience = Duration(seconds: 45);
+    session.text(text: 'echo ffi-\$((6*7)); exit 3\r');
+    await until(
+      () => session.screenText().contains('ffi-42'),
+      'the echo',
+      patience: patience,
+    );
     await until(
       () => events.any((e) => e.kind == SessionEventKind.closed),
       'the shell to end',
+      patience: patience,
     );
     final closed = events.firstWhere((e) => e.kind == SessionEventKind.closed);
     expect(closed.closed!.exitCode, 3);
     expect(closed.closed!.failure, isNull);
     expect(session.poll()?.frame, isNotEmpty);
     await sub.cancel();
-  }, skip: Platform.isWindows);
+  });
 
   test('ssh: host key question and a shell', () async {
     final cache = Platform.isMacOS ? 'Library/Caches' : '.cache';

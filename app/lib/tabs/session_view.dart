@@ -196,7 +196,9 @@ class _Layout extends ConsumerWidget {
     Widget layout() => LayoutBuilder(
       builder: (context, box) {
         final total = (across ? box.maxWidth : box.maxHeight) - gap;
-        final first = total * split.ratio;
+        // On a whole pixel, so that the borders of both parts are sharp.
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final first = (total * split.ratio * dpr).roundToDouble() / dpr;
         return Flex(
           direction: split.axis,
           crossAxisAlignment: CrossAxisAlignment.stretch,
