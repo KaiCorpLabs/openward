@@ -67,7 +67,7 @@ use events::{Persistence, Prompts, Stage};
 use live::{Live, Registry};
 use login::{Logins, NoRoom, Visit};
 use openward_sftp::{Request, Transfers};
-use openward_ssh::client::NoMoreSessions;
+use openward_ssh::client::{NoAnswer, NoMoreSessions};
 use terminal::Exit;
 use tunnels::Tunnels;
 
@@ -1307,7 +1307,7 @@ async fn session(
         }
         // Over one that was asked for as it is, its tunnels are there.
         if new || !reuse {
-            ctx.autostart(plan, &live).await;
+            ctx.autostart(plan, &live);
         }
         let visit = Visit::new(plan, ctx, (live, new), round);
         let went = if restoring {
@@ -1590,7 +1590,11 @@ async fn shell(
                     lost()
                 };
             }
-            let failure = Failure::Other(format!("opening the shell: {e:#}"));
+            let failure = if e.is::<NoAnswer>() {
+                Failure::network(target_hop.label.clone(), &e)
+            } else {
+                Failure::Other(format!("opening the shell: {e:#}"))
+            };
             return Ok((Exit::default(), Some(failure), false));
         }
     };

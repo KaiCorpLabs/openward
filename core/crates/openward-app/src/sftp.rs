@@ -447,7 +447,7 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
         };
         if new {
             ctx.learn_systems(plan, &live);
-            ctx.autostart(plan, &live).await;
+            ctx.autostart(plan, &live);
         }
         let visit = Visit::new(plan, ctx, (live, new), round);
         ctx.stage(plan, last, Stage::OpeningSftp);

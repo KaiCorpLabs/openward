@@ -184,8 +184,8 @@ impl Ctx {
     }
 
     /// Opens on a new connection the tunnels of its host that open on
-    /// connect, and those that were coming back.
-    pub async fn autostart(&self, plan: &Plan, live: &Arc<crate::live::Live>) {
+    /// connect, and those that were coming back. Nobody waits for them.
+    pub fn autostart(&self, plan: &Plan, live: &Arc<crate::live::Live>) {
         let Some(host) = plan.hops.last().and_then(|h| h.host) else {
             return;
         };
