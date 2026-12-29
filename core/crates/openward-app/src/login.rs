@@ -821,6 +821,7 @@ mod tests {
             user: "demo".into(),
             host: "host.example".into(),
             retry: false,
+            old_rsa: false,
         }
     }
 

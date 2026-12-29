@@ -875,13 +875,14 @@ async fn authenticate(
     // Why it failed, likely: a key's certificate that had run out, a
     // security key that did not sign, a key that could not be read.
     let mut why = Why::default();
-    let failed = |methods: &[MethodKind], why: &Why| Failure::AuthFailed {
+    let failed = |methods: &[MethodKind], why: &Why, old_rsa| Failure::AuthFailed {
         label: hop.label.clone(),
         user: user.to_owned(),
         methods: methods.iter().map(|m| <&str>::from(m).to_owned()).collect(),
         expired_certificate: why.expired_for(methods),
         security_key: why.security_key,
         unread_key: why.unread.clone(),
+        old_rsa,
     };
     let mut tried = Vec::new();
     loop {
@@ -893,7 +894,7 @@ async fn authenticate(
         .into_iter()
         .find(|m| methods.contains(m) && !tried.contains(m));
         let Some(method) = next else {
-            return Err(failed(&methods, &why));
+            return Err(failed(&methods, &why, s.may_want_sha1()));
         };
         tried.push(method);
         // What stands if a method has nothing to try.
@@ -914,7 +915,7 @@ async fn authenticate(
             // Hung up on after a rejection (`MaxAuthTries`): not the
             // network, and trying again would offer every key again.
             Ok(Outcome::Continue { .. }) | Err(Failure::Network { .. }) if s.gave_up() => {
-                return Err(failed(&methods, &why));
+                return Err(failed(&methods, &why, s.may_want_sha1()));
             }
             Ok(Outcome::Continue { methods: m, .. }) => methods = m,
             Err(failure) => return Err(failure),
@@ -1124,6 +1125,9 @@ impl Tried {
             let Some(agent) = self.agent.as_mut().filter(|_| !s.is_closed()) else {
                 break;
             };
+            if !s.takes(&key).await.map_err(network(hop))? {
+                continue;
+            }
             let outcome = match s.auth_agent(&hop.user, agent, offer.clone(), &signer).await {
                 Ok(outcome) => outcome,
                 Err(e) => match e.downcast_ref::<AgentRefused>() {
@@ -1314,6 +1318,12 @@ async fn public_keys(
         if crate::vault_keys::reference(path).is_none() && !has_private(path) {
             continue;
         }
+        // Before its passphrase is asked for.
+        if let Some(public) = public
+            && !s.takes(public).await.map_err(network(hop))?
+        {
+            continue;
+        }
         let read = load_alone(path, hop, ctx);
         let asks = match &read {
             Ok(key) => openward_fido::needs_pin(key),
@@ -1396,6 +1406,9 @@ async fn public_keys(
                     }
                 }
             }
+            continue;
+        }
+        if !s.takes(key.public_key()).await.map_err(network(hop))? {
             continue;
         }
         let key = Arc::new(key);
@@ -1777,6 +1790,7 @@ async fn keyboard_interactive(
                                     .map(|(text, echo)| Question { text, echo })
                                     .collect(),
                                 retry: attempt > 0,
+                                old_rsa: s.may_want_sha1(),
                             };
                             by_hand = true;
                             let answer = ctx.ask_for(s, hop, prompt).await?;
@@ -1871,6 +1885,7 @@ async fn password(
             user: user.to_owned(),
             host: hop.address.clone(),
             retry: attempt > 0,
+            old_rsa: s.may_want_sha1(),
         };
         let Some((texts, remember)) = ctx.ask_for(s, hop, prompt).await?.texts() else {
             return Err(Failure::Cancelled);
@@ -2549,6 +2564,18 @@ mod trust_tests {
         good: &PublicKey,
         files: &[&str],
     ) -> (Option<Failure>, Vec<Prompt>, usize) {
+        log_in_with(app, good, |hop, _| {
+            hop.identity_files = files.iter().map(PathBuf::from).collect();
+        })
+    }
+
+    /// The same, with what `set` changes of the host, which has no key, and
+    /// of the server.
+    fn log_in_with(
+        app: &Arc<App>,
+        good: &PublicKey,
+        set: impl FnOnce(&mut Hop, &mut openward_ssh::russh::server::Config),
+    ) -> (Option<Failure>, Vec<Prompt>, usize) {
         use openward_ssh::russh::{self, server};
         use std::sync::atomic::{AtomicUsize, Ordering};
         struct Server(PublicKey, Arc<AtomicUsize>);
@@ -2597,7 +2624,7 @@ mod trust_tests {
             hop.host_key_policy = HostKeyPolicy::AcceptNew;
             hop.known_hosts.clear();
             hop.agent = None;
-            hop.identity_files = files.iter().map(PathBuf::from).collect();
+            hop.identity_files.clear();
             let mut config = server::Config {
                 auth_rejection_time: std::time::Duration::ZERO,
                 ..server::Config::default()
@@ -2605,6 +2632,7 @@ mod trust_tests {
             config
                 .keys
                 .push(PrivateKey::from(Ed25519Keypair::from_seed(&[55; 32])));
+            set(hop, &mut config);
             let task = tokio::spawn(async move {
                 let (socket, _) = listener.accept().await.unwrap();
                 if let Ok(session) = server::run_stream(Arc::new(config), socket, server).await {
@@ -2622,6 +2650,101 @@ mod trust_tests {
         let mut seen = std::mem::take(&mut *lock(&asked.seen));
         seen.retain(|p| !matches!(p, Prompt::HostKey { .. }));
         (failure, seen, shown.load(Ordering::SeqCst))
+    }
+
+    /// An agent at `socket` that signs with `key` for anyone.
+    #[cfg(unix)]
+    fn agent_with(app: &App, socket: &Path, key: &PrivateKey) {
+        use openward_ssh::russh::keys::agent::{client::AgentClient, server};
+        #[derive(Clone)]
+        struct Willing;
+        impl server::Agent for Willing {}
+        app.runtime.block_on(async {
+            let listener = tokio::net::UnixListener::bind(socket).unwrap();
+            let incoming = futures::stream::unfold(listener, |l| async move {
+                Some((l.accept().await.map(|(s, _)| s), l))
+            });
+            tokio::spawn(server::serve(Box::pin(incoming), Willing));
+            let mut client = AgentClient::connect_uds(socket).await.unwrap();
+            client.add_identity(key, &[]).await.unwrap();
+        });
+    }
+
+    /// CX-126: a server that only takes RSA keys signed with SHA-1 is not
+    /// offered one, of a file or of the agent, unless its host allows that.
+    /// What is asked next says why, and so does the failure. One that takes
+    /// no RSA key is not taken for an old one.
+    #[test]
+    fn an_rsa_key_is_not_offered_where_only_sha1_would_do() {
+        use openward_ssh::russh::keys::Algorithm;
+        let temp = tempfile::tempdir().unwrap();
+        let app = Arc::new(App::open_as(temp.path(), Local::from_env()).unwrap());
+        let formats =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../openward-ssh/tests/fixtures/formats");
+        let good = PublicKey::read_openssh_file(formats.join("rsa.pub")).unwrap();
+        let key = formats.join("rsa.openssl");
+        // The same one, protected: its `.pub` tells what it is without asking.
+        let locked = temp.path().join("id_rsa");
+        std::fs::copy(formats.join("rsa-aes256.openssl"), &locked).unwrap();
+        std::fs::copy(formats.join("rsa.pub"), with_suffix(&locked, ".pub")).unwrap();
+        let in_a_file = (None, vec![key.clone()]);
+        #[cfg(not(unix))]
+        let ways = [in_a_file];
+        #[cfg(unix)]
+        let ways = {
+            let socket = temp.path().join("agent.sock");
+            let text = std::fs::read_to_string(&key).unwrap();
+            let key = openward_ssh::keyfile::decode_secret_key(&text, None).unwrap();
+            agent_with(&app, &socket, &key);
+            [in_a_file, (Some(socket), vec![])]
+        };
+
+        let (password, only_keys) = (
+            [MethodKind::PublicKey, MethodKind::Password],
+            [MethodKind::PublicKey],
+        );
+        let all = openward_ssh::russh::server::Config::default()
+            .preferred
+            .key
+            .into_owned();
+        let old = vec![Algorithm::Ed25519, Algorithm::Rsa { hash: None }];
+        let none = vec![Algorithm::Ed25519];
+        for (agent, files) in ways {
+            let try_it =
+                |takes: &[Algorithm], allowed, methods: &[MethodKind], files: &[PathBuf]| {
+                    log_in_with(&app, &good, |hop, config| {
+                        hop.legacy_host_keys = allowed;
+                        hop.agent.clone_from(&agent);
+                        hop.identity_files = files.to_vec();
+                        config.preferred.key = takes.to_vec().into();
+                        config.methods = methods.into();
+                    })
+                };
+            for (takes, allowed) in [(&all, false), (&all, true), (&old, true)] {
+                let (failure, asked, shown) = try_it(takes, allowed, &password, &files);
+                assert!(failure.is_none(), "{takes:?}, {allowed}: {failure:?}");
+                assert_eq!((asked, shown), (vec![], 1), "{takes:?}, {allowed}");
+            }
+            let files = [files, vec![locked.clone()]].concat();
+            for (takes, allowed, said) in [
+                (&old, false, true),
+                (&none, false, false),
+                (&none, true, false),
+            ] {
+                let (_, asked, shown) = try_it(takes, allowed, &password, &files);
+                assert!(
+                    matches!(asked[..], [Prompt::Password { old_rsa, .. }] if old_rsa == said),
+                    "{takes:?}, {allowed}: {asked:?}"
+                );
+                assert_eq!(shown, 0, "{takes:?}, {allowed}");
+                let (failure, asked, shown) = try_it(takes, allowed, &only_keys, &files);
+                assert!(
+                    matches!(failure, Some(Failure::AuthFailed { old_rsa, .. }) if old_rsa == said),
+                    "{takes:?}, {allowed}: {failure:?}"
+                );
+                assert_eq!((asked, shown), (vec![], 0), "{takes:?}, {allowed}");
+            }
+        }
     }
 
     /// A key of the vault that is damaged is said to be, not passed over in

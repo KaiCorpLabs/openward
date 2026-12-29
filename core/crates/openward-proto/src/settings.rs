@@ -91,9 +91,9 @@ settings! {
     /// The system's, in place of `/etc/ssh/ssh_known_hosts` and
     /// `ssh_known_hosts2` (`GlobalKnownHostsFile`).
     global_known_hosts_files: Vec<String>,
-    /// Accept host keys signed with `ssh-rsa` (SHA-1), for servers older
-    /// than OpenSSH 7.2 that sign no other way. Off by default, as in
-    /// OpenSSH since 8.8.
+    /// Allow `ssh-rsa` signatures (SHA-1), for servers older than OpenSSH
+    /// 7.2 that know no other: of their host key and, since 0.4, of the
+    /// user's RSA keys. Off by default, as in OpenSSH since 8.8.
     legacy_host_keys: bool,
     /// The identity whose user, keys and agent apply (below the host's
     /// own settings).

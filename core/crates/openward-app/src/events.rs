@@ -231,6 +231,9 @@ pub enum Prompt {
         user: String,
         host: String,
         retry: bool,
+        /// Why an RSA key did not do before, likely: see
+        /// [`Failure::AuthFailed`].
+        old_rsa: bool,
     },
     /// The proxy in front of the first hop wants to log in. With `user`
     /// empty, the answer is the user and then the password; otherwise just
@@ -249,6 +252,8 @@ pub enum Prompt {
         instructions: String,
         questions: Vec<Question>,
         retry: bool,
+        /// As in [`Prompt::Password`].
+        old_rsa: bool,
     },
 }
 
@@ -345,6 +350,9 @@ pub enum Failure {
         security_key: Option<SecurityKeyProblem>,
         /// One of the keys could not be read, and was not offered.
         unread_key: Option<Box<UnreadKey>>,
+        /// An RSA key did not do, and the server may be one that only takes
+        /// it signed with SHA-1, which the host does not allow.
+        old_rsa: bool,
     },
     Cancelled,
     /// The server has no SFTP (a Dropbear without `sftp-server`, a router).
@@ -631,6 +639,7 @@ impl std::fmt::Display for Failure {
                 user,
                 methods,
                 unread_key,
+                old_rsa,
                 ..
             } => {
                 write!(
@@ -638,10 +647,13 @@ impl std::fmt::Display for Failure {
                     "{label}: authentication failed for {user} (server accepts {})",
                     methods.join(", ")
                 )?;
-                match unread_key {
-                    Some(key) => write!(f, "; {} was not read: {}", key.path, key.message),
-                    None => Ok(()),
+                if let Some(key) = unread_key {
+                    write!(f, "; {} was not read: {}", key.path, key.message)?;
                 }
+                if *old_rsa {
+                    write!(f, "; it may only take RSA keys signed with SHA-1")?;
+                }
+                Ok(())
             }
             Self::Cancelled => write!(f, "cancelled"),
             Self::NoSftp { label } => write!(f, "{label}: the server has no SFTP"),

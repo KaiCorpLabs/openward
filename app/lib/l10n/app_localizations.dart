@@ -2299,6 +2299,12 @@ abstract class AppLocalizations {
   /// **'{user}@{label} no ha podido autenticarse (el servidor acepta: {methods}).'**
   String failureAuthMethods(String user, String label, String methods);
 
+  /// No description provided for @failureAuthOldRsa.
+  ///
+  /// In es, this message translates to:
+  /// **'{user}@{host} no ha podido autenticarse, y la clave RSA no ha servido. Si el servidor es antiguo, puede que pida firmas SHA-1: se permiten en «Avanzado» del host, en «{setting}».'**
+  String failureAuthOldRsa(String user, String host, String setting);
+
   /// No description provided for @failureAuthSecurityKey.
   ///
   /// In es, this message translates to:
@@ -4312,7 +4318,7 @@ abstract class AppLocalizations {
   /// No description provided for @legacyHostKeysNote.
   ///
   /// In es, this message translates to:
-  /// **'Solo para servidores anteriores a OpenSSH 7.2, que firman su clave con SHA-1. OpenSSH dejó de aceptarlo en la 8.8.'**
+  /// **'Permite firmar con SHA-1 con la clave del servidor y con tus claves RSA. Solo hace falta en servidores antiguos, como los anteriores a OpenSSH 7.2. OpenSSH dejó de aceptarlo en la 8.8.'**
   String get legacyHostKeysNote;
 
   /// No description provided for @legacyHostKeysOff.
@@ -4324,7 +4330,7 @@ abstract class AppLocalizations {
   /// No description provided for @legacyHostKeysOn.
   ///
   /// In es, this message translates to:
-  /// **'Aceptar ssh-rsa con SHA-1'**
+  /// **'Permitir ssh-rsa con SHA-1'**
   String get legacyHostKeysOn;
 
   /// No description provided for @legendInheritAgain.
@@ -7404,6 +7410,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Clave privada'**
   String get privateKey;
+
+  /// No description provided for @promptOldRsa.
+  ///
+  /// In es, this message translates to:
+  /// **'La clave RSA no ha servido para entrar. Si el servidor es antiguo, puede que pida firmas SHA-1: se permiten en «Avanzado» del host, en «{setting}».'**
+  String promptOldRsa(String setting);
 
   /// No description provided for @protection.
   ///

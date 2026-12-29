@@ -47,7 +47,8 @@ String failureText(AppLocalizations l, FailureView f) {
       },
     ),
     // What it likely failed for first: a security key that did not sign,
-    // a certificate that ran out, a key that was not read.
+    // a certificate that ran out, a key that was not read, an RSA one that
+    // the server may only take with SHA-1.
     FailureKind.authFailed when f.securityKey != null =>
       l.failureAuthSecurityKey(
         f.user,
@@ -66,6 +67,11 @@ String failureText(AppLocalizations l, FailureView f) {
         path,
       ),
     },
+    FailureKind.authFailed when f.oldRsa => l.failureAuthOldRsa(
+      f.user,
+      f.label,
+      l.legacyHostKeys,
+    ),
     FailureKind.authFailed =>
       f.methods.isEmpty
           ? l.failureAuth(f.user, f.label)

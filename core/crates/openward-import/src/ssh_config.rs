@@ -11,8 +11,9 @@
 //! `IdentityFile`, `CertificateFile`, `IdentitiesOnly`, `IdentityAgent`,
 //! `ProxyJump`, `ProxyCommand`, `ServerAliveInterval`, `ConnectTimeout`, `ForwardAgent`,
 //! `SetEnv`, `StrictHostKeyChecking`, `UserKnownHostsFile`,
-//! `GlobalKnownHostsFile`, `HostKeyAlgorithms` (only whether it
-//! lets in `ssh-rsa`, for old servers) and the TCP forwards (`LocalForward`,
+//! `GlobalKnownHostsFile`, `HostKeyAlgorithms` and `PubkeyAcceptedAlgorithms`
+//! (only whether they let in `ssh-rsa`, for old servers: it is one setting
+//! here) and the TCP forwards (`LocalForward`,
 //! `RemoteForward`, `DynamicForward`), which become saved tunnels that open
 //! on connect, as `ssh` opens them. Anything else is reported once as
 //! a [`Warning`], as are the other `Match` blocks, whose lines are skipped.
@@ -206,7 +207,8 @@ pub struct Resolved {
     pub host_key_policy: Option<HostKeyPolicy>,
     pub known_hosts_files: Option<Vec<String>>,
     pub global_known_hosts_files: Option<Vec<String>>,
-    /// `HostKeyAlgorithms` lets in `ssh-rsa` (SHA-1).
+    /// `HostKeyAlgorithms` or `PubkeyAcceptedAlgorithms` let in `ssh-rsa`
+    /// (SHA-1).
     pub legacy_host_keys: Option<bool>,
     /// Every forward of every matching block: they add up, as in `ssh`.
     pub forwards: Vec<ForwardSpec>,
@@ -550,9 +552,10 @@ fn parse_value(keyword: &str, raw: &str, args: &[String]) -> Result<Option<Value
             "accept-new" | "no" | "off" | "false" => HostKeyPolicy::AcceptNew,
             _ => return Err(()),
         }),
-        // Only what it says of `ssh-rsa` (SHA-1): added (`+ssh-rsa`) or
-        // listed. Any other list is not imported.
-        "hostkeyalgorithms"
+        // Only what they say of `ssh-rsa` (SHA-1): added (`+ssh-rsa`) or
+        // listed. Any other list is not imported. The last is the name that
+        // the second had before OpenSSH 8.5.
+        "hostkeyalgorithms" | "pubkeyacceptedalgorithms" | "pubkeyacceptedkeytypes"
             if !first.starts_with('-')
                 && first
                     .trim_start_matches(['+', '^'])

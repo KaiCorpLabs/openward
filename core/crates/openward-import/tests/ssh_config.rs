@@ -405,10 +405,11 @@ Host *
     assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
 }
 
-/// `HostKeyAlgorithms +ssh-rsa` lets an old server in; nothing else of the
-/// list is imported.
+/// `HostKeyAlgorithms +ssh-rsa` lets an old server in, and
+/// `PubkeyAcceptedAlgorithms` the user's RSA key into one; nothing else of
+/// the lists is imported.
 #[test]
-fn old_host_keys_are_allowed_where_the_config_does() {
+fn old_keys_are_allowed_where_the_config_does() {
     let (_dir, paths) = home(
         "
 Host old
@@ -420,6 +421,12 @@ Host modern
     ConnectTimeout 5
 Host removed
     HostKeyAlgorithms -ssh-rsa
+Host mine
+    PubkeyAcceptedAlgorithms +ssh-rsa
+Host before
+    PubkeyAcceptedKeyTypes +ssh-rsa
+Host sha2
+    PubkeyAcceptedAlgorithms rsa-sha2-512,rsa-sha2-256
 ",
         &[],
     );
@@ -429,6 +436,9 @@ Host removed
     assert_eq!(config.resolve("modern").legacy_host_keys, None);
     assert_eq!(config.resolve("modern").connect_timeout_secs, Some(5));
     assert_eq!(config.resolve("removed").legacy_host_keys, None);
+    assert_eq!(config.resolve("mine").legacy_host_keys, Some(true));
+    assert_eq!(config.resolve("before").legacy_host_keys, Some(true));
+    assert_eq!(config.resolve("sha2").legacy_host_keys, None);
     let imported = import(&config);
     let old = imported
         .hosts

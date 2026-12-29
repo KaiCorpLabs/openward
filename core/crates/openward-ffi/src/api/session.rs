@@ -245,6 +245,11 @@ pub struct PromptView {
     /// With [`PromptKind::HostKey`]: records of the vault cannot be read,
     /// and one could be this host's key, its change or its revocation.
     pub in_doubt: Option<HostKeyDoubt>,
+    /// With [`PromptKind::Password`] and [`PromptKind::KeyboardInteractive`]:
+    /// an RSA key did not do before, and may be for want of SHA-1. See
+    /// [`FailureView::old_rsa`].
+    #[frb(default = "false")]
+    pub old_rsa: bool,
 }
 
 /// Why the vault cannot tell whether a host key is the usual one.
@@ -411,6 +416,11 @@ pub struct FailureView {
     /// With [`FailureKind::AuthFailed`]: a key that could not be read, and
     /// was not offered.
     pub unread_key: Option<UnreadKeyView>,
+    /// With [`FailureKind::AuthFailed`]: an RSA key did not do, and the
+    /// server may be one that only takes it signed with SHA-1, which
+    /// `legacy_host_keys` allows.
+    #[frb(default = "false")]
+    pub old_rsa: bool,
 }
 
 /// A key file that OpenWard could not read.
@@ -531,6 +541,7 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
             expired_certificate,
             security_key,
             unread_key,
+            old_rsa,
         } => FailureView {
             kind: Some(FailureKind::AuthFailed),
             label,
@@ -542,6 +553,7 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
                 path: key.path,
                 unsupported: key.unsupported,
             }),
+            old_rsa,
             ..v
         },
         Failure::Cancelled => FailureView {
@@ -663,11 +675,17 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
             retry,
             ..v
         },
-        Prompt::Password { user, host, retry } => PromptView {
+        Prompt::Password {
+            user,
+            host,
+            retry,
+            old_rsa,
+        } => PromptView {
             kind: Some(PromptKind::Password),
             user,
             host,
             retry,
+            old_rsa,
             ..v
         },
         Prompt::KeyboardInteractive {
@@ -677,6 +695,7 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
             instructions,
             questions,
             retry,
+            old_rsa,
         } => PromptView {
             kind: Some(PromptKind::KeyboardInteractive),
             user,
@@ -688,6 +707,7 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
                 .map(|Question { text, echo }| QuestionView { text, echo })
                 .collect(),
             retry,
+            old_rsa,
             ..v
         },
     }

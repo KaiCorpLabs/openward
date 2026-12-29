@@ -63,6 +63,7 @@ PromptView prompt(
   PromptKind kind, {
   List<QuestionView> questions = const [],
   HostKeyDoubt? inDoubt,
+  bool oldRsa = false,
 }) => PromptView(
   id: BigInt.one,
   kind: kind,
@@ -79,6 +80,7 @@ PromptView prompt(
   retry: false,
   knownTypes: const [],
   inDoubt: inDoubt,
+  oldRsa: oldRsa,
 );
 Widget harness(ConnectionController c, PromptView p) => MaterialApp(
   theme: ThemeData(extensions: [OwThemes.grafito]),
@@ -170,6 +172,35 @@ void main() {
     controller.dispose();
     await core.securityEvents.close();
   });
+  testWidgets(
+    'the password says why the RSA key did not do, where it may be SHA-1',
+    (tester) async {
+      final core = Core()..phase(VaultPhase.unlocked);
+      final controller = TerminalController(app: core, label: 'fixture');
+      const questions = [QuestionView(text: 'Password:', echo: false)];
+      for (final kind in [
+        PromptKind.password,
+        PromptKind.keyboardInteractive,
+      ]) {
+        for (final oldRsa in [true, false]) {
+          await tester.pumpWidget(
+            harness(
+              controller,
+              prompt(kind, questions: questions, oldRsa: oldRsa),
+            ),
+          );
+          expect(
+            find.textContaining('“Old keys (ssh-rsa)”'),
+            oldRsa ? findsOneWidget : findsNothing,
+            reason: '$kind',
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+      controller.dispose();
+      await core.securityEvents.close();
+    },
+  );
   testWidgets(
     'password saving is opt in; PIN, OTP, proxy and legacy prompts do not offer it',
     (tester) async {

@@ -122,9 +122,10 @@ pub struct Options {
     pub known_hosts: Arc<Mutex<KnownHosts>>,
     /// Ask servers for host certificates (only useful with a trusted CA).
     pub host_certificates: bool,
-    /// Accept `ssh-rsa` host key signatures, made with SHA-1, for servers
-    /// older than OpenSSH 7.2 that sign no other way. OpenSSH stopped
-    /// accepting them in 8.8.
+    /// Allow `ssh-rsa` signatures, made with SHA-1, for servers older than
+    /// OpenSSH 7.2 that know no other: of their host key, and of the user's
+    /// RSA keys where the server announces nothing better. OpenSSH stopped
+    /// allowing them in 8.8.
     pub legacy_host_keys: bool,
     /// How long the server has to answer: to set up the connection (up to
     /// the host key, without the time spent asking the user about it), and
@@ -798,8 +799,12 @@ pub struct Session {
     attempts: u32,
     /// Those of them that the server turned down.
     failures: u32,
-    /// What the server said it takes of RSA keys, once asked.
-    rsa: Option<Option<Option<HashAlg>>>,
+    /// The user's RSA keys may sign with SHA-1.
+    sha1: bool,
+    /// What they sign with for this server, once it was asked.
+    rsa: Option<Rsa>,
+    /// See [`Session::may_want_sha1`].
+    may_want_sha1: bool,
     /// The ProxyCommand process, killed with the session.
     _proxy: Option<Child>,
 }
@@ -999,7 +1004,9 @@ pub async fn open(target: &Target, hop: Hop<'_>, opts: &Options) -> anyhow::Resu
         limit: opts.connect_timeout,
         attempts: 0,
         failures: 0,
+        sha1: opts.legacy_host_keys,
         rsa: None,
+        may_want_sha1: false,
         _proxy: proxy,
     })
 }
@@ -1415,18 +1422,57 @@ fn ssh_signature(key: &PrivateKey, hash: Option<HashAlg>, data: &[u8]) -> anyhow
     Ok(signature.encode_vec()?)
 }
 
+/// The version of an OpenSSH server, by what it says it runs.
+fn openssh_version(server_id: &str) -> Option<(u32, u32)> {
+    let (_, version) = server_id.split_once("OpenSSH_")?;
+    // `for_Windows_` may come first.
+    let version = version.trim_start_matches(|c: char| !c.is_ascii_digit());
+    let mut numbers = version.split(|c: char| !c.is_ascii_digit());
+    let mut next = || numbers.next()?.parse::<u32>().ok();
+    Some((next()?, next()?))
+}
+
 /// OpenSSH up to 7.7 says it takes SHA-2 signatures of RSA keys, and has no
 /// name for their certificates with them (`rsa-sha2-512-cert-v01@…`): they
 /// go by their old one, whatever the signature is.
 fn names_rsa_certificates_as_before(server_id: &str) -> bool {
-    let version = server_id.split_once("OpenSSH_").and_then(|(_, version)| {
-        // `for_Windows_` may come first.
-        let version = version.trim_start_matches(|c: char| !c.is_ascii_digit());
-        let mut numbers = version.split(|c: char| !c.is_ascii_digit());
-        let mut next = || numbers.next()?.parse::<u32>().ok();
-        Some((next()?, next()?))
-    });
-    version.is_some_and(|v| v < (7, 8))
+    openssh_version(server_id).is_some_and(|v| v < (7, 8))
+}
+
+/// What the user's RSA keys sign with for a server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rsa {
+    /// With this: `None` is `ssh-rsa`, SHA-1.
+    Signs(Option<HashAlg>),
+    /// With SHA-256, to see: the server does not say what it takes, and those
+    /// older than OpenSSH 7.2 take only SHA-1.
+    Tries,
+    /// With nothing: it only takes SHA-1, which is not allowed.
+    OnlySha1,
+    /// With nothing: it takes no RSA key.
+    NotTaken,
+}
+
+/// `announced` is what the server at `server_id` says it takes, if it says;
+/// `sha1`, whether SHA-1 is allowed.
+fn rsa_signature(announced: Option<&[Algorithm]>, server_id: &str, sha1: bool) -> Rsa {
+    let Some(announced) = announced else {
+        // One try only: the server counts each that it turns down.
+        return if sha1 { Rsa::Signs(None) } else { Rsa::Tries };
+    };
+    // OpenSSH 7.4, which CentOS 7 has, takes SHA-2 and leaves it out of what
+    // it says: `ssh` knows it by its version too.
+    let forgets = openssh_version(server_id) == Some((7, 4));
+    let takes = |hash: Option<HashAlg>| {
+        announced.contains(&Algorithm::Rsa { hash }) || (forgets && hash.is_some())
+    };
+    let sha2 = [HashAlg::Sha512, HashAlg::Sha256].map(Some);
+    match sha2.into_iter().find(|hash| takes(*hash)) {
+        Some(hash) => Rsa::Signs(hash),
+        None if !takes(None) => Rsa::NotTaken,
+        None if sha1 => Rsa::Signs(None),
+        None => Rsa::OnlySha1,
+    }
 }
 
 /// How what is offered with an RSA key is named, and what it signs with.
@@ -1434,6 +1480,8 @@ fn names_rsa_certificates_as_before(server_id: &str) -> bool {
 struct RsaHash {
     named: Option<HashAlg>,
     signs: Option<HashAlg>,
+    /// The server may not know it.
+    tries: bool,
 }
 
 /// A local ssh-agent.
@@ -1558,45 +1606,80 @@ impl Session {
 
     pub async fn auth_key(&mut self, user: &str, key: Arc<PrivateKey>) -> anyhow::Result<Outcome> {
         self.attempts += 1;
-        // RSA: the strongest of rsa-sha2-512/256 the server announced.
-        let hash = if key.algorithm().is_rsa() {
-            self.announced_rsa().await?.flatten()
-        } else {
-            None
-        };
+        let hash = self.rsa_hash(&key.public_key().clone().into()).await?;
         let r = Self::answer(
             self.limit,
             self.handle
-                .authenticate_publickey(user, PrivateKeyWithHashAlg::new(key, hash)),
+                .authenticate_publickey(user, PrivateKeyWithHashAlg::new(key, hash.signs)),
         )
         .await?;
-        Ok(self.done(r.into()))
+        let outcome = self.done(r.into());
+        Ok(self.answered(hash, outcome))
     }
 
-    /// What the server says it takes of RSA keys: nothing if it does not say.
-    /// Asked once: russh waits a second for one that does not.
-    async fn announced_rsa(&mut self) -> anyhow::Result<Option<Option<HashAlg>>> {
-        if let Some(said) = self.rsa {
-            return Ok(said);
+    /// Whether to offer `key`, or its certificate: an RSA one that could sign
+    /// with nothing that the server takes is not.
+    pub async fn takes(&mut self, key: &PublicKey) -> anyhow::Result<bool> {
+        if !key.algorithm().is_rsa() {
+            return Ok(true);
         }
-        let said = self.handle.best_supported_rsa_hash().await?;
-        self.rsa = Some(said);
-        Ok(said)
+        Ok(match self.rsa().await? {
+            Rsa::Signs(_) | Rsa::Tries => true,
+            Rsa::OnlySha1 => {
+                self.may_want_sha1 = true;
+                false
+            }
+            Rsa::NotTaken => false,
+        })
     }
 
-    /// The strongest of rsa-sha2-512/256 the server announced, for an RSA
-    /// key.
+    /// An RSA key did not do here, and it may be for want of SHA-1, which
+    /// [is not allowed](Options::legacy_host_keys): the server says that it
+    /// takes nothing else, or does not say what it takes.
+    pub fn may_want_sha1(&self) -> bool {
+        self.may_want_sha1
+    }
+
+    /// What RSA keys sign with here. The server is asked once: russh waits a
+    /// second for one that does not say.
+    async fn rsa(&mut self) -> anyhow::Result<Rsa> {
+        if let Some(rsa) = self.rsa {
+            return Ok(rsa);
+        }
+        let announced = self.handle.server_sig_algs().await?;
+        let rsa = rsa_signature(announced.as_deref(), &self.info().server_id, self.sha1);
+        self.rsa = Some(rsa);
+        Ok(rsa)
+    }
+
+    /// What `offered` signs with, if it is of an RSA key.
     async fn rsa_hash(&mut self, offered: &AgentIdentity) -> anyhow::Result<RsaHash> {
         if !offered.public_key().algorithm().is_rsa() {
             return Ok(RsaHash::default());
         }
-        let signs = self.announced_rsa().await?.flatten();
+        let rsa = self.rsa().await?;
+        let signs = match rsa {
+            Rsa::Signs(hash) => hash,
+            Rsa::Tries => Some(HashAlg::Sha256),
+            Rsa::OnlySha1 | Rsa::NotTaken => {
+                anyhow::bail!("the server takes no signature that an RSA key makes here")
+            }
+        };
         let as_before = matches!(offered, AgentIdentity::Certificate { .. })
             && names_rsa_certificates_as_before(&self.info().server_id);
         Ok(RsaHash {
             named: signs.filter(|_| !as_before),
             signs,
+            tries: rsa == Rsa::Tries,
         })
+    }
+
+    /// `outcome` is the server's answer to an offer signed with `hash`.
+    fn answered(&mut self, hash: RsaHash, outcome: Outcome) -> Outcome {
+        if hash.tries {
+            self.may_want_sha1 = matches!(outcome, Outcome::Continue { partial: false, .. });
+        }
+        outcome
     }
 
     /// Offers a key or a certificate, which `signer` signs with if the
@@ -1633,8 +1716,10 @@ impl Session {
         let offered = AgentIdentity::from(cert);
         let hash = self.rsa_hash(&offered).await?;
         let sign: SignFn = Arc::new(move |data: &[u8]| ssh_signature(&key, hash.signs, data));
-        self.offer_signed(user, offered, hash.named, sign, self.limit)
-            .await
+        let outcome = self
+            .offer_signed(user, offered, hash.named, sign, self.limit)
+            .await?;
+        Ok(self.answered(hash, outcome))
     }
 
     /// Something offered that the agent signs with `held`, one of its
@@ -1668,7 +1753,8 @@ impl Session {
         };
         // The agent's time, then the server's.
         let r = Self::answer(limit.map(|l| AGENT_TIMEOUT + l), step).await?;
-        Ok(self.done(r.into()))
+        let outcome = self.done(r.into());
+        Ok(self.answered(hash, outcome))
     }
 
     /// A key whose secret is elsewhere (a security key), alone or with its
@@ -2658,5 +2744,36 @@ mod tests {
         assert!(matches!(rsa[0], Algorithm::Rsa { hash: Some(_) }));
         assert!(matches!(rsa[1], Algorithm::Rsa { hash: Some(_) }));
         assert!(!rsa.contains(&sha1));
+    }
+
+    /// CX-126: a server that does not say what it takes gets SHA-2, and one
+    /// that only takes SHA-1, no key.
+    #[test]
+    fn rsa_keys_sign_with_sha1_only_when_allowed() {
+        let rsa = |hash| Algorithm::Rsa { hash };
+        let (sha1, sha256, sha512) = (
+            rsa(None),
+            rsa(Some(HashAlg::Sha256)),
+            rsa(Some(HashAlg::Sha512)),
+        );
+        let all = [Algorithm::Ed25519, sha1.clone(), sha256.clone(), sha512];
+        let old = [Algorithm::Ed25519, sha1];
+        let sha256_only = [sha256];
+        let with256 = Rsa::Signs(Some(HashAlg::Sha256));
+        let with512 = Rsa::Signs(Some(HashAlg::Sha512));
+        let other = "SSH-2.0-dropbear_2019.78";
+        for (server_id, announced, without, with) in [
+            (other, None, Rsa::Tries, Rsa::Signs(None)),
+            (other, Some(&all[..]), with512, with512),
+            (other, Some(&sha256_only[..]), with256, with256),
+            (other, Some(&old[..]), Rsa::OnlySha1, Rsa::Signs(None)),
+            (other, Some(&old[..1]), Rsa::NotTaken, Rsa::NotTaken),
+            // It takes more than it says.
+            ("SSH-2.0-OpenSSH_7.4", Some(&old[..]), with512, with512),
+        ] {
+            let signature = |sha1| rsa_signature(announced, server_id, sha1);
+            assert_eq!(signature(false), without, "{server_id}: {announced:?}");
+            assert_eq!(signature(true), with, "{server_id}: {announced:?}");
+        }
     }
 }

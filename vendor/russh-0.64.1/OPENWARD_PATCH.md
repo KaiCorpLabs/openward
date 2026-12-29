@@ -52,6 +52,9 @@ OpenWard changes these upstream source files:
   handler hears of each answer to a global request (CX-117). They say nothing of what
   they are to, and russh gives them out in order: a server that skips one, a
   `tcpip-forward` say, leaves the last ping without its own, and looked gone.
+- `src/client/mod.rs` (`server_sig_algs`): what the server says it takes of the user's
+  keys (CX-126). `best_supported_rsa_hash` gives the same answer for one that does not
+  say, where SHA-2 is worth a try, and for one that takes no RSA key.
 - `src/keys/agent/client.rs` (`request_identities`): an identity of the agent that
   cannot be read is left out (CX-105). Upstream gives an error for the whole list,
   so one key of a kind `ssh-key` does not know hid all the others. A comment that is

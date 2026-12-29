@@ -820,20 +820,7 @@ impl<H: Handler> Handle<H> {
     /// If this method returns `None` once, then for most SSH servers
     /// you can assume that it will return `None` every time.
     pub async fn best_supported_rsa_hash(&self) -> Result<Option<Option<HashAlg>>, Error> {
-        // Wait for the extension info from the server
-        #[cfg(not(target_arch = "wasm32"))]
-        self.await_extension_info("server-sig-algs".into()).await?;
-
-        let (sender, receiver) = oneshot::channel();
-
-        self.sender
-            .send(Msg::GetServerSigAlgs {
-                reply_channel: sender,
-            })
-            .await
-            .map_err(|_| crate::Error::SendError)?;
-
-        if let Some(ssa) = receiver.await.map_err(|_| Error::Inconsistent)? {
+        if let Some(ssa) = self.server_sig_algs().await? {
             let possible_algs = [
                 Some(ssh_key::HashAlg::Sha512),
                 Some(ssh_key::HashAlg::Sha256),
@@ -847,6 +834,30 @@ impl<H: Handler> Handle<H> {
         }
 
         Ok(None)
+    }
+
+    /// The signatures of the user's keys that the server says it takes
+    /// (`server-sig-algs`), those of a kind that is known here: `None` if it
+    /// does not say.
+    ///
+    /// It waits for that as [`Self::best_supported_rsa_hash`] does, which
+    /// answers the same to a server that does not say and to one that takes
+    /// no RSA key.
+    pub async fn server_sig_algs(&self) -> Result<Option<Vec<Algorithm>>, Error> {
+        // Wait for the extension info from the server
+        #[cfg(not(target_arch = "wasm32"))]
+        self.await_extension_info("server-sig-algs".into()).await?;
+
+        let (sender, receiver) = oneshot::channel();
+
+        self.sender
+            .send(Msg::GetServerSigAlgs {
+                reply_channel: sender,
+            })
+            .await
+            .map_err(|_| crate::Error::SendError)?;
+
+        receiver.await.map_err(|_| Error::Inconsistent)
     }
 
     /// Request a session channel (the most basic type of

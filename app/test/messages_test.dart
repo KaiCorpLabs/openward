@@ -12,6 +12,7 @@ FailureView _failure(
   String expired = '',
   SecurityKeyKind? securityKey,
   UnreadKeyView? unreadKey,
+  bool oldRsa = false,
 }) => FailureView(
   kind: kind,
   message: 'db: $reason',
@@ -31,6 +32,7 @@ FailureView _failure(
   expiredCertificate: expired,
   securityKey: securityKey,
   unreadKey: unreadKey,
+  oldRsa: oldRsa,
 );
 
 FailureView _network(NetKind net, {int seconds = 0, String reason = ''}) =>
@@ -181,6 +183,21 @@ void main() {
         ),
       ),
       cert,
+    );
+    // An RSA key that did not do: where SHA-1 is allowed, by its name there.
+    final oldRsa = failureText(
+      l,
+      _failure(FailureKind.authFailed, oldRsa: true),
+    );
+    expect(oldRsa, contains('SHA-1'));
+    expect(oldRsa, contains('«${l.legacyHostKeys}»'));
+    expect(oldRsa, contains('«${l.advanced}»'));
+    expect(
+      failureText(
+        l,
+        _failure(FailureKind.authFailed, unreadKey: des, oldRsa: true),
+      ),
+      unsupported,
     );
     // Every kind has its own words, none the core's English.
     final said = {

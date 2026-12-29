@@ -1496,6 +1496,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String failureAuthOldRsa(String user, String host, String setting) {
+    return '$user@$host could not sign in, and the RSA key did not help. If the server is an old one, it may ask for SHA-1 signatures: allow them under “Advanced” in the host, in “$setting”.';
+  }
+
+  @override
   String failureAuthSecurityKey(String user, String host, String why) {
     return 'Could not log in as $user to $host: $why.';
   }
@@ -2884,17 +2889,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get legacyHostKeys => 'Old host keys (ssh-rsa)';
+  String get legacyHostKeys => 'Old keys (ssh-rsa)';
 
   @override
   String get legacyHostKeysNote =>
-      'Only for servers older than OpenSSH 7.2, which sign their key with SHA-1. OpenSSH stopped accepting it in 8.8.';
+      'Allows SHA-1 signatures from the server\'s key and from your RSA keys. Only old servers need it, such as those before OpenSSH 7.2. OpenSSH stopped accepting it in 8.8.';
 
   @override
   String get legacyHostKeysOff => 'No';
 
   @override
-  String get legacyHostKeysOn => 'Accept ssh-rsa with SHA-1';
+  String get legacyHostKeysOn => 'Allow ssh-rsa with SHA-1';
 
   @override
   String get legendInheritAgain => 'inherits again';
@@ -4891,6 +4896,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateKey => 'Private key';
+
+  @override
+  String promptOldRsa(String setting) {
+    return 'The RSA key did not let you in. If the server is an old one, it may ask for SHA-1 signatures: allow them under “Advanced” in the host, in “$setting”.';
+  }
 
   @override
   String get protection => 'Protection';

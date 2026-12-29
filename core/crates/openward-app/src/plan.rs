@@ -45,7 +45,7 @@ pub struct Hop {
     /// OpenSSH's `known_hosts` files to trust as well: the user's, then
     /// the system's. Missing ones read as empty.
     pub known_hosts: Vec<PathBuf>,
-    /// Accept `ssh-rsa` host key signatures (SHA-1).
+    /// Allow `ssh-rsa` signatures (SHA-1), of the host's key and the user's.
     pub legacy_host_keys: bool,
     /// Read `/etc/os-release` once connected, to tell the system.
     pub read_os_release: bool,
