@@ -30,6 +30,16 @@ class _Session extends PhoneSession {
   final wheels = <int>[];
   final selecting = <String>[];
 
+  /// What was pasted: as the core does, several lines only once accepted.
+  final pastes = <String>[];
+
+  @override
+  bool paste({required String text, required bool allowUnsafe}) {
+    if (!allowUnsafe && text.contains(RegExp('[\r\n]'))) return false;
+    pastes.add(text);
+    return true;
+  }
+
   /// As the core does: past an end there is nothing, and the frame says
   /// where it is.
   void _goTo(int to) {
@@ -140,6 +150,58 @@ void main() {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(key);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  }
+
+  // As Windows puts it on its clipboard, in every program.
+  for (final broadcast in [false, true]) {
+    testWidgets('lines that end as in Windows hide nothing, and Enter pastes '
+        'them, broadcast=$broadcast', (tester) async {
+      late TerminalController other;
+      final (_, session) = await open(
+        tester,
+        mirrors: !broadcast
+            ? null
+            : (core) {
+                other = TerminalController(app: core, label: 'web-2');
+                (other.session as _Session).pane = other;
+                return [other];
+              },
+      );
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        return call.method == 'Clipboard.getData'
+            ? {'text': 'echo one\r\necho two'}
+            : null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final held = isApple
+          ? [LogicalKeyboardKey.metaLeft]
+          : [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.shiftLeft];
+      for (final key in held) {
+        await tester.sendKeyDownEvent(key);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      for (final key in held) {
+        await tester.sendKeyUpEvent(key);
+      }
+      await tester.pumpAndSettle();
+      expect(session.pastes, isEmpty, reason: 'it asks first');
+      expect(find.textContaining('␍', findRichText: true), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(session.pastes, ['echo one\necho two']);
+      if (broadcast) {
+        expect(
+          (other.session as _Session).pastes,
+          isEmpty,
+          reason: 'only here',
+        );
+        other.dispose();
+      }
+      await endPhone(tester);
+    });
   }
 
   group('keys', () {

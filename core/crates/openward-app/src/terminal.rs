@@ -1214,7 +1214,9 @@ impl Terminal {
             }
             // Shells ask for marked pastes and turn it off for what they run.
             // Of the programs that ask too, Vim wants to know of the focus as
-            // well; nano does not, and goes without the wheel.
+            // well; nano does not, and goes without the wheel. So does all
+            // that runs in a tmux from 3.4 on, which always asks, unless its
+            // mouse is on.
             let mosh = matches!(
                 &*lock(&self.io),
                 Io::Pty {

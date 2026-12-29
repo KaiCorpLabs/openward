@@ -737,7 +737,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         TerminalSendTarget(c),
     ];
     final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
+    // Windows ends its lines so: a line break, which hides nothing.
+    final text = data?.text?.replaceAll('\r\n', '\n');
     if (text == null || text.isEmpty || !mounted || !here.current) return;
     if (also.isNotEmpty) return _pasteBroadcast(text, here, also);
     if (!hasHidden(text) && here.paste(text, allowUnsafe: false)) {
