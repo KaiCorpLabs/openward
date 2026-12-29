@@ -6,6 +6,7 @@ import '../src/rust/api/session.dart';
 import '../terminal/controller.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'connection_panels.dart' show ServerSays;
 import 'session_view.dart' show PaneContent;
 
 /// A question from the session (host key, passphrase, password, 2FA), over
@@ -224,6 +225,7 @@ class _PromptCardState extends State<PromptCard> {
       case PromptKind.password:
         return [
           Text('${_p.user}@${_p.host}', style: monoStyle(context)),
+          if (_p.oldRsa) _oldRsa(context, l),
           if (_p.retry) _retry(context, l.wrongPassword),
           const SizedBox(height: 12),
           _field(0, l.passwordTitle, obscure: true),
@@ -246,6 +248,7 @@ class _PromptCardState extends State<PromptCard> {
       case PromptKind.keyboardInteractive:
         return [
           Text('${_p.user}@${_p.host}', style: monoStyle(context)),
+          if (_p.oldRsa) _oldRsa(context, l),
           if (_p.instructions.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(_p.instructions),
@@ -264,6 +267,21 @@ class _PromptCardState extends State<PromptCard> {
         return const [];
     }
   }
+
+  /// Why it asks, where a key was to do: said here, as whoever has the
+  /// password never gets to the failure.
+  Widget _oldRsa(BuildContext context, AppLocalizations l) => Padding(
+    padding: const EdgeInsets.only(top: OwSpace.s4),
+    child: Text(
+      l.promptOldRsa(l.legacyHostKeys),
+      key: const ValueKey('prompt.oldRsa'),
+      style: TextStyle(
+        fontSize: OwText.small,
+        height: 1.45,
+        color: context.ow.colors.textMuted,
+      ),
+    ),
+  );
 
   Widget _retry(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.only(top: OwSpace.s4),
@@ -328,6 +346,13 @@ class _PromptCardState extends State<PromptCard> {
             children: [
               Text(_title(l), style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
+              // With what the server itself asks for.
+              if (widget.controller.banner case final said?
+                  when _p.kind == PromptKind.password ||
+                      _p.kind == PromptKind.keyboardInteractive) ...[
+                ServerSays(said),
+                const SizedBox(height: 12),
+              ],
               ..._body(context, l),
               if (together > 1) ...[
                 const SizedBox(height: 12),

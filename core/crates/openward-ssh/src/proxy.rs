@@ -64,6 +64,11 @@ impl std::error::Error for ProxyAuthRequired {}
 
 /// A stream to `host:port` through `proxy`.
 pub async fn connect(proxy: &Proxy, host: &str, port: u16) -> anyhow::Result<TcpStream> {
+    // An HTTP proxy gets it as it is written: a line break in an imported
+    // address would add to the request that carries the password.
+    if host.is_empty() || host.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        bail!("the host's address has spaces or line breaks in it, or is empty");
+    }
     let mut stream = crate::net::connect(&proxy.host, proxy.port)
         .await
         .with_context(|| format!("proxy {}", proxy.address()))?;
@@ -81,6 +86,17 @@ fn credentials(proxy: &Proxy) -> Option<(&str, &str)> {
     }
 }
 
+/// `parts` together, wiped when it goes. It has room for all of them from the
+/// start: one that grows leaves copies of what it held behind.
+fn secret(parts: &[&[u8]]) -> Zeroizing<Vec<u8>> {
+    let room = parts.iter().map(|part| part.len()).sum();
+    let mut all = Zeroizing::new(Vec::<u8>::with_capacity(room));
+    for part in parts {
+        all.extend_from_slice(part);
+    }
+    all
+}
+
 async fn http_connect(
     stream: &mut TcpStream,
     proxy: &Proxy,
@@ -92,13 +108,21 @@ async fn http_connect(
     } else {
         format!("{host}:{port}")
     };
-    let mut request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
-    if let Some((user, password)) = credentials(proxy) {
-        let token = BASE64.encode(format!("{user}:{password}").as_bytes());
-        request.push_str(&format!("Proxy-Authorization: Basic {token}\r\n"));
-    }
-    request.push_str("\r\n");
-    stream.write_all(request.as_bytes()).await?;
+    let connect = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
+    let token = credentials(proxy).map(|(user, password)| {
+        let both = secret(&[user.as_bytes(), b":", password.as_bytes()]);
+        Zeroizing::new(BASE64.encode(&both))
+    });
+    let request = match &token {
+        Some(token) => secret(&[
+            connect.as_bytes(),
+            b"Proxy-Authorization: Basic ",
+            token.as_bytes(),
+            b"\r\n\r\n",
+        ]),
+        None => secret(&[connect.as_bytes(), b"\r\n"]),
+    };
+    stream.write_all(&request).await?;
 
     // The answer's head, byte by byte: what follows it is SSH's.
     let mut head = Vec::with_capacity(256);
@@ -152,10 +176,12 @@ async fn socks5_connect(
             if user.len() > 255 || password.len() > 255 {
                 bail!("proxy user or password too long");
             }
-            let mut auth = vec![1, user.len() as u8];
-            auth.extend_from_slice(user.as_bytes());
-            auth.push(password.len() as u8);
-            auth.extend_from_slice(password.as_bytes());
+            let auth = secret(&[
+                &[1, user.len() as u8],
+                user.as_bytes(),
+                &[password.len() as u8],
+                password.as_bytes(),
+            ]);
             stream.write_all(&auth).await?;
             let mut status = [0u8; 2];
             stream.read_exact(&mut status).await?;

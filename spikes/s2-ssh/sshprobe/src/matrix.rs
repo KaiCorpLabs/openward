@@ -123,6 +123,7 @@ fn options(user: &str, known: KnownHosts, host_certificates: bool) -> Options {
         keepalive: None,
         agent_forward: None,
         on_untrusted: None,
+        on_banner: None,
     }
 }
 

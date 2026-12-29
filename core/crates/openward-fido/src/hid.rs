@@ -16,7 +16,7 @@ use ctap_hid_fido2::public_key::PublicKeyType;
 use ctap_hid_fido2::verifier::create_challenge;
 use ctap_hid_fido2::{FidoKeyHidFactory, LibCfg, get_fidokey_devices};
 
-use crate::{Assertion, Authenticator, FidoError, Kind, Made, ecdsa_der_to_ssh};
+use crate::{Assertion, Authenticator, FidoError, Kind, Made};
 
 /// The key plugged in now (found anew on each call).
 #[derive(Clone, Copy, Debug, Default)]
@@ -132,15 +132,10 @@ impl Authenticator for HidKeys {
             .auth_data
             .get(32)
             .ok_or_else(|| FidoError::Other("short authenticator data".into()))?;
-        let signature = if a.signature.first() == Some(&0x30) {
-            ecdsa_der_to_ssh(&a.signature)?
-        } else {
-            a.signature
-        };
         Ok(Assertion {
             flags,
             counter: a.sign_count,
-            signature,
+            signature: a.signature,
         })
     }
 

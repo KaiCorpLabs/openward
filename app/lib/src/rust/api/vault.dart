@@ -703,7 +703,8 @@ class SettingsSpec {
   final List<EnvVar>? env;
   final KeyPolicy? hostKeyPolicy;
 
-  /// Accept `ssh-rsa` host keys signed with SHA-1 (old servers).
+  /// Allow `ssh-rsa` signatures, made with SHA-1, of the host's key and of
+  /// the user's (old servers).
   final bool? legacyHostKeys;
   final IdentityChoice? identity;
 

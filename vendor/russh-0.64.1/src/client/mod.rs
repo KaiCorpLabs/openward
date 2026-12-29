@@ -820,20 +820,7 @@ impl<H: Handler> Handle<H> {
     /// If this method returns `None` once, then for most SSH servers
     /// you can assume that it will return `None` every time.
     pub async fn best_supported_rsa_hash(&self) -> Result<Option<Option<HashAlg>>, Error> {
-        // Wait for the extension info from the server
-        #[cfg(not(target_arch = "wasm32"))]
-        self.await_extension_info("server-sig-algs".into()).await?;
-
-        let (sender, receiver) = oneshot::channel();
-
-        self.sender
-            .send(Msg::GetServerSigAlgs {
-                reply_channel: sender,
-            })
-            .await
-            .map_err(|_| crate::Error::SendError)?;
-
-        if let Some(ssa) = receiver.await.map_err(|_| Error::Inconsistent)? {
+        if let Some(ssa) = self.server_sig_algs().await? {
             let possible_algs = [
                 Some(ssh_key::HashAlg::Sha512),
                 Some(ssh_key::HashAlg::Sha256),
@@ -847,6 +834,30 @@ impl<H: Handler> Handle<H> {
         }
 
         Ok(None)
+    }
+
+    /// The signatures of the user's keys that the server says it takes
+    /// (`server-sig-algs`), those of a kind that is known here: `None` if it
+    /// does not say.
+    ///
+    /// It waits for that as [`Self::best_supported_rsa_hash`] does, which
+    /// answers the same to a server that does not say and to one that takes
+    /// no RSA key.
+    pub async fn server_sig_algs(&self) -> Result<Option<Vec<Algorithm>>, Error> {
+        // Wait for the extension info from the server
+        #[cfg(not(target_arch = "wasm32"))]
+        self.await_extension_info("server-sig-algs".into()).await?;
+
+        let (sender, receiver) = oneshot::channel();
+
+        self.sender
+            .send(Msg::GetServerSigAlgs {
+                reply_channel: sender,
+            })
+            .await
+            .map_err(|_| crate::Error::SendError)?;
+
+        receiver.await.map_err(|_| Error::Inconsistent)
     }
 
     /// Request a session channel (the most basic type of
@@ -1272,7 +1283,16 @@ where
     session.begin_rekey()?;
     let priority_sender = session.priority_sender.clone();
     let (kex_done_signal, kex_done_signal_rx) = oneshot::channel();
-    let join = russh_util::runtime::spawn(session.run(stream, handler, Some(kex_done_signal)));
+    // Until the first exchange is done the session does not notice that nobody
+    // waits for it any more: it goes with whoever does, and the stream with it.
+    let (waiting, gone) = oneshot::channel::<()>();
+    #[allow(clippy::panic)] // false positive in select! macro
+    let join = russh_util::runtime::spawn(async move {
+        tokio::select! {
+            ended = session.run(stream, handler, Some(kex_done_signal)) => ended,
+            Err(_) = gone => Err(H::Error::from(crate::Error::Disconnect)),
+        }
+    });
 
     if let Err(err) = kex_done_signal_rx.await {
         // kex_done_signal Sender is dropped when the session
@@ -1281,6 +1301,7 @@ where
         join.await.map_err(crate::Error::Join)??;
         return Err(H::Error::from(crate::Error::Disconnect));
     }
+    let _ = waiting.send(());
 
     Ok(Handle {
         sender: handle_sender,
@@ -3211,6 +3232,10 @@ pub trait Handler: Sized + Send {
             Ok(())
         }
     }
+
+    /// Called when the server answers a global request, before it is told apart
+    /// by the order they were made in (OPENWARD_PATCH.md).
+    fn global_request_answered(&mut self) {}
 
     /// Called when the server sent a disconnect message
     ///

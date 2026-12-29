@@ -21,6 +21,14 @@ final systemsNotTold = ValueNotifier<List<String>>(const []);
 /// Where a connection stands.
 enum Phase { connecting, connected, reconnecting, running, closed }
 
+extension TmuxState on PersistentView {
+  /// The shell is in tmux, and not an ordinary one for want of it.
+  bool get inTmux => switch (state) {
+    PersistenceKind.new_ || PersistenceKind.resumed => true,
+    PersistenceKind.noTmux || PersistenceKind.unknown => false,
+  };
+}
+
 /// What a connection to a host reports: its route, progress, questions,
 /// how it went and whether it is coming back. Terminals and SFTP browsers
 /// both have one, and the cards that show it take either.
@@ -49,6 +57,10 @@ abstract class ConnectionController extends ChangeNotifier {
   /// The hops of the connection, target last.
   List<String> route = const [];
   StageView? stage;
+
+  /// What the server it is at says before it lets anyone in: until it does,
+  /// or the try after it. Kept when it ends there.
+  BannerView? banner;
   ConnectedView? connected;
   ClosedView? closed;
 
@@ -159,6 +171,7 @@ abstract class ConnectionController extends ChangeNotifier {
   void start() {
     phase = everConnected && !isLocal ? Phase.reconnecting : Phase.connecting;
     stage = null;
+    banner = null;
     connected = null;
     // Its shell ended: what comes is another.
     if (closed != null && closed!.failure == null) persistent = null;
@@ -201,14 +214,23 @@ abstract class ConnectionController extends ChangeNotifier {
     switch (e.kind) {
       case SessionEventKind.route:
         route = e.route;
-      // The terminal says it in a line of its own (TerminalController).
+      // The terminal types what was waiting for it, and says the other in a
+      // line of its own (TerminalController).
+      case SessionEventKind.moshUp:
       case SessionEventKind.moshFallback:
       // It reads its log again with each event.
       case SessionEventKind.log:
         break;
       case SessionEventKind.stage:
+        // One that joins another's login may find it further on.
+        if (e.stage?.stage == StageKind.connecting ||
+            e.stage?.hop != stage?.hop) {
+          banner = null;
+        }
         stage = e.stage;
         reconnectAt = null;
+      case SessionEventKind.banner:
+        banner = e.banner;
       case SessionEventKind.prompt:
         if (app.securityState().phase
             case VaultPhase.legacy || VaultPhase.unlocked) {
@@ -222,7 +244,10 @@ abstract class ConnectionController extends ChangeNotifier {
         phase = Phase.connected;
         together = 1;
         connected = e.connected;
+        // Mosh's shell is in no tmux, whatever the one before the cut was in.
+        if (e.connected?.mosh ?? false) persistent = null;
         stage = null;
+        banner = null;
         reconnecting = null;
         reconnectAt = null;
         everConnected = true;
@@ -266,6 +291,7 @@ abstract class ConnectionController extends ChangeNotifier {
         together = 1;
         reconnecting = r;
         stage = null;
+        banner = null;
         reconnectAt = r.awaitingUnlock
             ? null
             : DateTime.now().add(Duration(milliseconds: r.delayMs.toInt()));
@@ -306,6 +332,7 @@ abstract class ConnectionController extends ChangeNotifier {
     stalledSince = null;
     _downSince = null;
     stage = null;
+    banner = null;
     reconnecting = null;
     reconnectAt = null;
     prompts.clear();

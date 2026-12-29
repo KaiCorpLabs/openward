@@ -850,8 +850,15 @@ class _InstallKeyState extends ConsumerState<_InstallKey> {
         InstallStep.done || InstallStep.failed => _result(context, install),
       };
     }
-    return Center(
-      child: Material(type: MaterialType.transparency, child: body),
+    return Padding(
+      padding: MediaQuery.viewInsetsOf(context),
+      child: Center(
+        child: SingleChildScrollView(
+          // The card's shadow.
+          clipBehavior: Clip.none,
+          child: Material(type: MaterialType.transparency, child: body),
+        ),
+      ),
     );
   }
 

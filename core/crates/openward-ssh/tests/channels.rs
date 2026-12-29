@@ -91,6 +91,7 @@ async fn a_session_that_reads_nothing_does_not_stop_the_rest() {
         keepalive: None,
         agent_forward: None,
         on_untrusted: None,
+        on_banner: None,
     };
     let mut session = client::open(&Target::new("127.0.0.1", port), Hop::Tcp, &opts)
         .await

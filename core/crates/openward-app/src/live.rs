@@ -258,7 +258,8 @@ impl Live {
         }
         let asked = tokio::time::Instant::now();
         let answered = tokio::time::timeout(ANSWER, self.target().ping()).await;
-        // Its answer may be behind a lot of output for others.
+        // Its answer may be behind a lot of output for others, or have been
+        // taken for that of something before it that the server skipped.
         answered.ok().or_else(|| {
             let heard = self.target().last_heard().is_some_and(|at| at > asked);
             heard.then_some(true)

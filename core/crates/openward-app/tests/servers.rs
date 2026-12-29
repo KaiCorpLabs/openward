@@ -220,6 +220,7 @@ fn outcome(rx: &Receiver<Event>) -> (Result<Connected, Option<Failure>>, Vec<Pro
             Event::Closed { failure, .. } => return (Err(failure), prompts),
             Event::Prompt { prompt, .. } => prompts.push(prompt),
             Event::Stage { .. }
+            | Event::Banner { .. }
             | Event::Started { .. }
             | Event::Route { .. }
             | Event::PromptGone { .. }
@@ -230,6 +231,7 @@ fn outcome(rx: &Receiver<Event>) -> (Result<Connected, Option<Failure>>, Vec<Pro
             | Event::Hops { .. }
             | Event::HostsChanged { .. }
             | Event::LogChanged
+            | Event::MoshUp
             | Event::MoshFallback { .. }
             | Event::Persistent { .. } => {}
         }
@@ -303,8 +305,9 @@ fn a_key_learns_the_host_and_runs_a_shell() {
     wait_for(&term, "modes-4");
     term.text("exit 5\n");
     let closed = loop {
-        if let Event::Closed { exit_code, failure } =
-            rx.recv_timeout(Duration::from_secs(10)).unwrap()
+        if let Event::Closed {
+            exit_code, failure, ..
+        } = rx.recv_timeout(Duration::from_secs(10)).unwrap()
         {
             break (exit_code, failure);
         }
@@ -314,6 +317,31 @@ fn a_key_learns_the_host_and_runs_a_shell() {
     // Known from now on.
     let (_term, rx) = f.connect(host, |_| Answer::Cancel);
     assert_eq!(outcome(&rx).0.unwrap().trust, Trust::Known);
+}
+
+/// CX-116: a shell that is killed did not end by itself, and both servers say
+/// so.
+#[test]
+fn a_killed_shell_says_by_which_signal() {
+    let f = Fixture::new(servers!());
+    for (label, port) in [("s2-openssh-9.2", 22092), ("dropbear", 22200)] {
+        let host = demo_host(&f, label, port, None);
+        let (term, rx) = f.connect(host, |_| Answer::Cancel);
+        outcome(&rx).0.unwrap();
+        term.text("kill -9 $$\n");
+        let closed = loop {
+            let event = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            if matches!(event, Event::Closed { .. }) {
+                break event;
+            }
+        };
+        let killed = Event::Closed {
+            exit_code: None,
+            signal: Some("KILL".into()),
+            failure: None,
+        };
+        assert_eq!(closed, killed, "{label}");
+    }
 }
 
 /// Letting go of a connected terminal hangs up: the connection task holds
@@ -1364,6 +1392,8 @@ fn first_shell(rx: &Receiver<Event>) -> (Connected, Vec<MoshFallback>) {
         {
             Event::Connected(c) => return (c, fallbacks),
             Event::MoshFallback { reason } => fallbacks.push(reason),
+            // Asked again after Mosh's, it is for the one over SSH.
+            Event::MoshUp => panic!("Mosh got in"),
             Event::Closed { failure, .. } => panic!("{failure:?}"),
             _ => {}
         }
@@ -1406,16 +1436,21 @@ fn a_mosh_session_over_udp() {
     term.text("echo mosh-$((6*7))\n");
     wait_for(&term, "mosh-42");
     term.text("exit\n");
+    let mut ups = 0;
     loop {
         match rx.recv_timeout(Duration::from_secs(30)).expect("no end") {
             Event::MoshFallback { reason } => panic!("fell back: {reason:?}"),
-            Event::Closed { exit_code, failure } => {
+            Event::MoshUp => ups += 1,
+            Event::Closed {
+                exit_code, failure, ..
+            } => {
                 assert_eq!((exit_code, failure), (Some(0), None));
                 break;
             }
             _ => {}
         }
     }
+    assert_eq!(ups, 1);
     // Its log has all of it to watch, from the first byte, and no text.
     let logs = f.app.logs();
     let [entry] = logs.list().try_into().unwrap();
@@ -2489,7 +2524,9 @@ fn a_local_shell() {
     assert!(matches!(rx.recv().unwrap(), Event::Started { program } if program == "/bin/sh"));
     term.text("echo local-$((40+2)); exit 3\n");
     wait_for(&term, "local-42");
-    let Event::Closed { exit_code, failure } = rx.recv_timeout(Duration::from_secs(10)).unwrap()
+    let Event::Closed {
+        exit_code, failure, ..
+    } = rx.recv_timeout(Duration::from_secs(10)).unwrap()
     else {
         panic!("expected the shell to end")
     };
@@ -2698,16 +2735,19 @@ fn sftp_on_its_own_and_transfers_that_outlive_it() {
     assert_eq!(job.state, JobState::Done, "{:?}", job.error);
     assert_eq!(job.host, "bastion");
 
-    let remote = link.get().unwrap();
-    let got = block_on(remote.stat(&format!("{dir}/data.bin")))
-        .unwrap()
-        .unwrap();
-    assert_eq!(got.size, 5 << 20);
+    // And then nobody does, though the job is still in the queue (CX-115).
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while link.get().is_some() {
+        assert!(Instant::now() < deadline, "the connection is still there");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 
     // A browser opened again takes up the same link.
     let (again, events) = f.sftp(host, |_| Answer::Cancel);
     outcome(&events).0.unwrap();
     assert!(Arc::ptr_eq(&again.link(), &link));
+    let got = block_on(again.site().stat(format!("{dir}/data.bin")));
+    assert_eq!(got.unwrap().unwrap().size, 5 << 20);
     let conflicts = block_on(again.site().conflicts(
         Direction::Upload,
         vec![file.display().to_string()],
@@ -2962,7 +3002,7 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
 // ----------------------------------------------------------------- tunnels
 
 use openward_app::vault::proto::{ForwardKind, PortForward, Proxy, ProxyServer};
-use openward_app::{TunnelError, TunnelState};
+use openward_app::{RefusedWhy, TunnelError, TunnelState};
 use std::io::{Read, Write};
 
 impl Fixture {
@@ -3082,7 +3122,8 @@ fn local_and_dynamic_tunnels() {
         f.state(local),
         TunnelState::Open {
             port,
-            connections: 0
+            connections: 0,
+            refused: None
         }
     );
     let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -3598,9 +3639,18 @@ fn a_socks_tunnel_takes_a_browser_s_load() {
         answered
     });
     assert_eq!(answered, 300);
-    f.wait_state(socks, |s| {
+    let ended = f.wait_state(socks, |s| {
         matches!(s, TunnelState::Open { connections: 0, .. })
     });
+    let last = match ended {
+        TunnelState::Open {
+            refused: Some(last),
+            ..
+        } => last,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((last.count, last.why), (300, RefusedWhy::Unreachable));
+    assert_eq!(last.destination, "127.0.0.1:9");
     // Still taking connections.
     let stream = rt
         .block_on(openward_ssh::forward::socks5_connect(port, "127.0.0.1", 22))
@@ -3940,8 +3990,9 @@ fn imported_tunnels_wait_for_review_in_terminal_and_sftp_connections() {
             outcome(&events).0.unwrap();
             (Some(terminal), None)
         };
-        // Connected is emitted after all autostart attempts finish.
-        assert!(matches!(f.state(control), TunnelState::Open { .. }));
+        // They open beside the session: once one did, the others would be
+        // opening at least.
+        f.wait_state(control, is_open);
         for id in &imported {
             assert_eq!(f.state(*id), TunnelState::Closed, "browser={browser}");
         }
@@ -4902,7 +4953,9 @@ fn keys_of_another_type_are_asked_about_even_with_accept_new() {
 /// Waits for the session to end, as the shell's exit ends it.
 fn closed(rx: &Receiver<Event>) -> (Option<u32>, Option<Failure>) {
     loop {
-        if let Event::Closed { exit_code, failure } = rx
+        if let Event::Closed {
+            exit_code, failure, ..
+        } = rx
             .recv_timeout(Duration::from_secs(10))
             .expect("no end in 10 s")
         {

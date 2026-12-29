@@ -15,7 +15,7 @@ import 'key_bar.dart' show KeyBarTarget;
 import 'palette.dart';
 import 'renderer.dart';
 
-export '../core/connection.dart' show ConnectionController, Phase;
+export '../core/connection.dart' show ConnectionController, Phase, TmuxState;
 
 typedef StartupCommand = ({String? text, bool cancelled});
 
@@ -45,6 +45,11 @@ class TerminalController extends ConnectionController {
 
   /// Existing session to reattach to, including after a failed attempt.
   String? savedTmux;
+
+  /// The tmux session of an earlier shell, still on the server while the one
+  /// on view is in none (Mosh got in after a cut) or there is none yet (a
+  /// signal ended it): it ends with the tab.
+  String? leftTmux;
   VoidCallback? onRemoteShellChanged;
 
   /// What to type in each new shell once it is up (the host's startup
@@ -57,6 +62,17 @@ class TerminalController extends ConnectionController {
   /// Typed once in the next shell that comes up (a snippet run on several
   /// hosts), after [startup]; with Enter, or left on the line.
   ({String text, bool enter})? sendWhenUp;
+
+  /// Over Mosh, with its server still to answer: what is typed now may reach
+  /// no shell, and the one over SSH if it does not would get it again.
+  bool _moshPending = false;
+
+  /// The Mosh shell never came up: what waited for it goes with it, not to
+  /// the shell of a later connection.
+  void _dropMosh() {
+    if (_moshPending) sendWhenUp = null;
+    _moshPending = false;
+  }
 
   /// A recording played back into `session` (its player's): drawn like
   /// any terminal, never connected nor typed into.
@@ -239,7 +255,13 @@ class TerminalController extends ConnectionController {
   void start() {
     _cutFolded = false;
     _shellGeneration++;
+    _dropMosh();
     line.shellChanged();
+    // What a signal ended may be only what showed the tmux session.
+    final before = persistent;
+    if (closed?.signal != null && before != null && before.inTmux) {
+      leftTmux = before.session;
+    }
     super.start();
   }
 
@@ -249,6 +271,7 @@ class TerminalController extends ConnectionController {
   @override
   void cancel() {
     _shellGeneration++;
+    _dropMosh();
     line.shellChanged();
     // Its end is not heard: the log ends with it.
     log = null;
@@ -316,6 +339,7 @@ class TerminalController extends ConnectionController {
         e.kind == SessionEventKind.reconnecting ||
         e.kind == SessionEventKind.started) {
       _shellGeneration++;
+      _dropMosh();
       this.line.shellChanged();
     }
     if (e.kind == SessionEventKind.connected) _cutFolded = false;
@@ -323,7 +347,14 @@ class TerminalController extends ConnectionController {
     if (e.kind == SessionEventKind.route) _cameBack = false;
     final down = phase == Phase.reconnecting;
     final since = stalledSince ?? reconnectingSince;
+    final before = persistent;
     super.onEvent(e);
+    final inTmux = persistent?.inTmux ?? false;
+    if (inTmux) {
+      leftTmux = null;
+    } else if (before != null && before.inTmux) {
+      leftTmux = before.session;
+    }
     if (e.kind == SessionEventKind.connected ||
         e.kind == SessionEventKind.closed) {
       onRemoteShellChanged?.call();
@@ -331,17 +362,13 @@ class TerminalController extends ConnectionController {
     // The core begins and ends the log as the events go by, before
     // they come here.
     readLog();
-    // About to open a new shell after a cut: the old one is gone. Not in
-    // tmux, which draws the session as it was (or a new one) itself.
-    final inTmux = switch (persistent?.state) {
-      PersistenceKind.new_ || PersistenceKind.resumed => true,
-      _ => false,
-    };
     if (e.moshFallback case final why?) {
       if (moshFallbackLine case final words?) {
         session.note(text: '\r\n\x1b[2m── ${words(why)} ──\x1b[0m\r\n');
       }
     }
+    // About to open a new shell after a cut: the old one is gone. Not in
+    // tmux, which draws the session as it was (or a new one) itself.
     final line = comebackLine;
     if (down &&
         !inTmux &&
@@ -357,16 +384,25 @@ class TerminalController extends ConnectionController {
       );
       session.note(text: '\r\n\x1b[2m── $text ──\x1b[0m\r\n');
     }
-    // A new shell: its startup snippet, unless tmux brings back the one
-    // from before as it was; then what was waiting for it.
-    if (e.kind == SessionEventKind.connected && !isDisposed) {
-      final resumed = persistent?.state == PersistenceKind.resumed;
-      final generation = ++_shellGeneration;
+    if (isDisposed) return;
+    if (e.kind == SessionEventKind.connected) {
+      _shellGeneration++;
       this.line.shellChanged();
-      final queued = sendWhenUp;
-      sendWhenUp = null;
-      unawaited(_startShell(generation, resumed, queued));
+      _moshPending = connected?.mosh ?? false;
+      if (!_moshPending) _shellUp();
+    } else if (e.kind == SessionEventKind.moshUp && _moshPending) {
+      _moshPending = false;
+      _shellUp();
     }
+  }
+
+  /// A new shell: its startup snippet, unless tmux brings back the one from
+  /// before as it was; then what was waiting for it.
+  void _shellUp() {
+    final resumed = persistent?.state == PersistenceKind.resumed;
+    final queued = sendWhenUp;
+    sendWhenUp = null;
+    unawaited(_startShell(_shellGeneration, resumed, queued));
   }
 
   Future<void> _startShell(

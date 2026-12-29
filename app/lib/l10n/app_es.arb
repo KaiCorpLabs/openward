@@ -290,6 +290,7 @@
     }
   },
   "cancelled": "Cancelado.",
+  "certCriticalOptions": "pone condiciones que OpenWard no conoce",
   "checkingCopy": "{count, plural, =1{Comprobando si ya está en el destino…} other{Comprobando si {count} elementos ya están en el destino…}}",
   "@checkingCopy": {
     "placeholders": {
@@ -1226,6 +1227,20 @@
         "type": "String"
       },
       "methods": {
+        "type": "String"
+      }
+    }
+  },
+  "failureAuthOldRsa": "{user}@{host} no ha podido autenticarse, y la clave RSA no ha servido. Si el servidor es antiguo, puede que pida firmas SHA-1: se permiten en «Avanzado» del host, en «{setting}».",
+  "@failureAuthOldRsa": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      },
+      "setting": {
         "type": "String"
       }
     }
@@ -2451,9 +2466,9 @@
     }
   },
   "legacyHostKeys": "Claves antiguas (ssh-rsa)",
-  "legacyHostKeysNote": "Solo para servidores anteriores a OpenSSH 7.2, que firman su clave con SHA-1. OpenSSH dejó de aceptarlo en la 8.8.",
+  "legacyHostKeysNote": "Permite firmar con SHA-1 con la clave del servidor y con tus claves RSA. Solo hace falta en servidores antiguos, como los anteriores a OpenSSH 7.2. OpenSSH dejó de aceptarlo en la 8.8.",
   "legacyHostKeysOff": "No",
-  "legacyHostKeysOn": "Aceptar ssh-rsa con SHA-1",
+  "legacyHostKeysOn": "Permitir ssh-rsa con SHA-1",
   "legendInheritAgain": "vuelve a heredar",
   "legendInherited": "heredado",
   "legendSetHere": "cambiado aquí",
@@ -3735,6 +3750,14 @@
     }
   },
   "privateKey": "Clave privada",
+  "promptOldRsa": "La clave RSA no ha servido para entrar. Si el servidor es antiguo, puede que pida firmas SHA-1: se permiten en «Avanzado» del host, en «{setting}».",
+  "@promptOldRsa": {
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
   "protection": "Protección",
   "protocol": "Protocolo",
   "protocolSerial": "Puerto serie",
@@ -4148,6 +4171,14 @@
   },
   "noConnection": "Sin conexión.",
   "seeTerminal": "Ver el terminal",
+  "serverSays": "«{label}» dice:",
+  "@serverSays": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "unfoldReconnect": "Ver los detalles de la reconexión",
   "revealInExplorer": "Mostrar en el Explorador",
   "revealInFinder": "Mostrar en el Finder",
@@ -4378,6 +4409,14 @@
     "placeholders": {
       "code": {
         "type": "int"
+      }
+    }
+  },
+  "sessionClosedSignal": "Sesión terminada por la señal {signal}.",
+  "@sessionClosedSignal": {
+    "placeholders": {
+      "signal": {
+        "type": "String"
       }
     }
   },
@@ -4827,6 +4866,7 @@
   "tmuxMissing": "sin tmux",
   "tmuxMissingTip": "tmux no está en este servidor: el terminal no sobrevive a un corte. Instálalo para tener la sesión persistente.",
   "tmuxTip": "El terminal está en tmux en el servidor: sigue tras un corte. La rueda recorre su historial; Mayús y arrastrar selecciona texto. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.",
+  "tmuxUnknownTip": "No se ha podido saber si tmux está en este servidor: el terminal no sobrevive a un corte. Al volver a conectar se pregunta otra vez.",
   "toStart": "Para empezar",
   "todayAt": "hoy {time}",
   "@todayAt": {
@@ -4921,6 +4961,58 @@
     "placeholders": {
       "port": {
         "type": "int"
+      }
+    }
+  },
+  "tunnelRefusedHere": "Este equipo no pudo conectar con {destination}.",
+  "@tunnelRefusedHere": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "tunnelRefusedNotAllowed": "{host} no dejó conectar con {destination} (puede que no lo permita).",
+  "@tunnelRefusedNotAllowed": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "tunnelRefusedOther": "{host} no abrió la conexión con {destination}.",
+  "@tunnelRefusedOther": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "tunnelRefusedTimes": "{count, plural, =1{Falló 1 conexión, {when}.} other{Fallaron {count} conexiones; la última, {when}.}}",
+  "@tunnelRefusedTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "tunnelRefusedUnreachable": "{host} no pudo conectar con {destination}.",
+  "@tunnelRefusedUnreachable": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
       }
     }
   },

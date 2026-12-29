@@ -34,6 +34,14 @@ pub enum Event {
         label: String,
         stage: Stage,
     },
+    /// What the server of hop `label` says before it lets anyone in (a legal
+    /// notice, why it will not): all of it so far, as text. The server's
+    /// words, whoever it is: to show as such. It goes with the next
+    /// [`Stage::Connecting`].
+    Banner {
+        label: String,
+        text: String,
+    },
     Prompt {
         id: u64,
         prompt: Prompt,
@@ -80,11 +88,15 @@ pub enum Event {
         unknown: Vec<openward_vault::proto::ItemId>,
     },
     /// The shell of a host with a persistent session: its tmux session,
-    /// found again or new, or no tmux on the server (an ordinary shell).
+    /// found again or new, or an ordinary shell (no tmux on the server, or
+    /// no way to know).
     Persistent {
         session: String,
         state: Persistence,
     },
+    /// `mosh-client` has heard from its server: what is typed gets to the
+    /// shell. After its [`Event::Connected`], which only says that it runs.
+    MoshUp,
     /// Mosh was asked for and could not be: the session goes on over SSH
     /// (in tmux, to come back to it), for this reason.
     MoshFallback {
@@ -101,6 +113,9 @@ pub enum Event {
     /// The program ended, the connection dropped or it never came up.
     Closed {
         exit_code: Option<u32>,
+        /// The signal that ended the program on the server, by its name in
+        /// SSH (`KILL`, `SEGV`…): it did not end by itself.
+        signal: Option<String>,
         failure: Option<Failure>,
     },
 }
@@ -121,6 +136,9 @@ pub enum Persistence {
     Resumed,
     /// No tmux on the server: an ordinary shell, that a cut ends.
     NoTmux,
+    /// The server did not say whether it has tmux (it is busy, or runs no
+    /// commands): an ordinary shell too.
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +231,9 @@ pub enum Prompt {
         user: String,
         host: String,
         retry: bool,
+        /// Why an RSA key did not do before, likely: see
+        /// [`Failure::AuthFailed`].
+        old_rsa: bool,
     },
     /// The proxy in front of the first hop wants to log in. With `user`
     /// empty, the answer is the user and then the password; otherwise just
@@ -231,6 +252,8 @@ pub enum Prompt {
         instructions: String,
         questions: Vec<Question>,
         retry: bool,
+        /// As in [`Prompt::Password`].
+        old_rsa: bool,
     },
 }
 
@@ -327,6 +350,9 @@ pub enum Failure {
         security_key: Option<SecurityKeyProblem>,
         /// One of the keys could not be read, and was not offered.
         unread_key: Option<Box<UnreadKey>>,
+        /// An RSA key did not do, and the server may be one that only takes
+        /// it signed with SHA-1, which the host does not allow.
+        old_rsa: bool,
     },
     Cancelled,
     /// The server has no SFTP (a Dropbear without `sftp-server`, a router).
@@ -613,6 +639,7 @@ impl std::fmt::Display for Failure {
                 user,
                 methods,
                 unread_key,
+                old_rsa,
                 ..
             } => {
                 write!(
@@ -620,10 +647,13 @@ impl std::fmt::Display for Failure {
                     "{label}: authentication failed for {user} (server accepts {})",
                     methods.join(", ")
                 )?;
-                match unread_key {
-                    Some(key) => write!(f, "; {} was not read: {}", key.path, key.message),
-                    None => Ok(()),
+                if let Some(key) = unread_key {
+                    write!(f, "; {} was not read: {}", key.path, key.message)?;
                 }
+                if *old_rsa {
+                    write!(f, "; it may only take RSA keys signed with SHA-1")?;
+                }
+                Ok(())
             }
             Self::Cancelled => write!(f, "cancelled"),
             Self::NoSftp { label } => write!(f, "{label}: the server has no SFTP"),

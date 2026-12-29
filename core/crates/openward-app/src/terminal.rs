@@ -21,7 +21,7 @@ use openward_ghostty::{
 };
 use openward_pty::{Pty, Spawn};
 use openward_ssh::client::{Held, HeldReader, HeldWriter};
-use openward_ssh::russh::ChannelMsg;
+use openward_ssh::russh::{ChannelMsg, Sig};
 use openward_telnet::Telnet;
 pub use openward_term::CursorShape;
 use openward_term::{FrameEncoder, Size, TermEngine};
@@ -582,6 +582,7 @@ impl Terminal {
                 }
                 sink.send(Event::Closed {
                     exit_code,
+                    signal: None,
                     failure: None,
                 });
             })?;
@@ -590,9 +591,9 @@ impl Terminal {
 
     /// Runs a local program (`mosh-client`) without telling anyone: what
     /// it prints feeds the screen, and the caller hears when `needle` shows
-    /// in it and when it ends, with its exit code. `running` is called
-    /// before anything it prints is read: a log that begins there has it
-    /// all.
+    /// in it, when its server's screen does and when it ends, with its exit
+    /// code. `running` is called before anything it prints is read: a log
+    /// that begins there has it all.
     pub(crate) fn run_program(
         &self,
         spawn: Spawn,
@@ -604,6 +605,7 @@ impl Terminal {
         let input = self.install_pty(&pty, &spawn)?;
         running();
         let (saw, seen) = tokio::sync::oneshot::channel();
+        let (heard, up) = tokio::sync::oneshot::channel();
         let (ended, exited) = tokio::sync::oneshot::channel();
         let state = Arc::clone(&self.state);
         let activity = Arc::clone(&self.activity);
@@ -613,6 +615,7 @@ impl Terminal {
                 let mut buf = vec![0u8; 64 * 1024];
                 let mut window: Vec<u8> = Vec::new();
                 let mut saw = Some(saw);
+                let mut heard = Some(heard);
                 loop {
                     let n = match reader.read(&mut buf) {
                         Ok(0) | Err(_) => break,
@@ -630,6 +633,12 @@ impl Terminal {
                         window.drain(..keep);
                     }
                     input.answer(Self::output(&state, &buf[..n]));
+                    if heard.is_some()
+                        && Self::shows_mosh_server(&state)
+                        && let Some(heard) = heard.take()
+                    {
+                        let _ = heard.send(());
+                    }
                 }
                 lock(&state).touch();
                 let mut exit_code = pty.exit_code();
@@ -642,7 +651,15 @@ impl Terminal {
                 }
                 let _ = ended.send(exit_code);
             })?;
-        Ok(Program { seen, exited })
+        Ok(Program { seen, up, exited })
+    }
+
+    /// Something of the server's is on `mosh-client`'s screen, which is the
+    /// alternate one: the main one has what was there before it, and what it
+    /// says as it leaves.
+    fn shows_mosh_server(state: &Mutex<State>) -> bool {
+        let mut s = lock(state);
+        s.engine.input_modes().alt_screen && crate::mosh::heard(&s.engine.screen_text())
     }
 
     fn install_pty(&self, pty: &Arc<Pty>, spawn: &Spawn) -> std::io::Result<PtyInput> {
@@ -737,6 +754,7 @@ impl Terminal {
                 });
                 sink.send(Event::Closed {
                     exit_code: None,
+                    signal: None,
                     failure,
                 });
             })?;
@@ -1216,8 +1234,60 @@ impl Terminal {
 pub(crate) struct Program {
     /// Its needle showed in what it printed.
     pub seen: tokio::sync::oneshot::Receiver<()>,
+    /// Its server's screen showed.
+    pub up: tokio::sync::oneshot::Receiver<()>,
     /// It ended, with its exit code if it gave one.
     pub exited: tokio::sync::oneshot::Receiver<Option<u32>>,
+}
+
+/// How a program on a server ended, as far as the server says: many network
+/// devices say nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Exit {
+    pub code: Option<u32>,
+    /// See [`Event::Closed`].
+    pub signal: Option<String>,
+}
+
+impl Exit {
+    /// Takes in what `msg` says of the end; false if it is not about it.
+    fn hears(&mut self, msg: &ChannelMsg) -> bool {
+        match msg {
+            ChannelMsg::ExitStatus { exit_status } => self.code = Some(*exit_status),
+            ChannelMsg::ExitSignal { signal_name, .. } => {
+                self.signal = Some(signal_text(signal_name).to_owned());
+            }
+            ChannelMsg::Eof => {}
+            _ => return false,
+        }
+        true
+    }
+}
+
+/// The name of `signal`, to show. One that SSH has none for comes as the
+/// server writes it (`SYS@openssh.com`): `?` if that is no name.
+fn signal_text(signal: &Sig) -> &str {
+    match signal {
+        Sig::ABRT => "ABRT",
+        Sig::ALRM => "ALRM",
+        Sig::FPE => "FPE",
+        Sig::HUP => "HUP",
+        Sig::ILL => "ILL",
+        Sig::INT => "INT",
+        Sig::KILL => "KILL",
+        Sig::PIPE => "PIPE",
+        Sig::QUIT => "QUIT",
+        Sig::SEGV => "SEGV",
+        Sig::TERM => "TERM",
+        Sig::USR1 => "USR1",
+        Sig::Custom(name) => {
+            let plain = (1..=32).contains(&name.len())
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "@.-_".contains(c));
+            if plain { name } else { "?" }
+        }
+    }
 }
 
 /// A terminal's state and input side, for the task that feeds it.
@@ -1263,14 +1333,14 @@ impl Pipe {
     }
 
     /// Wires input to an open shell channel at once, then returns what
-    /// pumps it until it closes: its exit code, or the failure if the
+    /// pumps it until it closes: how it ended, or the failure if the
     /// connection broke. Input sent after this call reaches the shell.
     pub(crate) fn pump_ssh(
         &self,
         channel: Held,
         opened_at: Size,
         label: &str,
-    ) -> impl Future<Output = (Option<u32>, Option<Failure>)> + Send + 'static {
+    ) -> impl Future<Output = (Exit, Option<Failure>)> + Send + 'static {
         let (tx, rx) = self.remote_input(opened_at);
         let (state, io, activity, label) = (
             Arc::clone(&self.state),
@@ -1291,7 +1361,7 @@ impl Pipe {
         io: Arc<Mutex<Io>>,
         activity: Arc<Activity>,
         label: String,
-    ) -> (Option<u32>, Option<Failure>) {
+    ) -> (Exit, Option<Failure>) {
         let typed = Arc::clone(&activity);
         let writer = async move {
             let mut w = write.make_writer();
@@ -1324,7 +1394,7 @@ impl Pipe {
         let mut feed = parser(&state, &tx);
         let reader_state = Arc::clone(&state);
         let reader = async move {
-            let mut exit = None;
+            let mut exit = Exit::default();
             let mut ended = false;
             while let Some(msg) = read.wait().await {
                 match msg {
@@ -1343,16 +1413,11 @@ impl Pipe {
                             }
                         }
                     }
-                    ChannelMsg::ExitStatus { exit_status } => {
-                        exit = Some(exit_status);
-                        ended = true;
-                    }
-                    ChannelMsg::ExitSignal { .. } | ChannelMsg::Eof => ended = true,
                     ChannelMsg::Close => {
                         ended = true;
                         break;
                     }
-                    _ => {}
+                    msg => ended |= exit.hears(&msg),
                 }
             }
             (exit, ended)
@@ -1379,7 +1444,7 @@ impl Pipe {
         stream: Box<dyn openward_ssh::client::Duplex>,
         term: &str,
         label: &str,
-    ) -> impl Future<Output = (Option<u32>, Option<Failure>)> + Send + 'static {
+    ) -> impl Future<Output = (Exit, Option<Failure>)> + Send + 'static {
         let size = self.size();
         let (tx, mut rx) = self.remote_input(size);
         let telnet = Arc::new(Mutex::new(Telnet::new(term, size.cols, size.rows)));
@@ -1395,7 +1460,7 @@ impl Pipe {
             let first = lock(&telnet).start();
             if output.lock().await.write_all(&first).await.is_err() {
                 *lock(&io) = Io::None;
-                return (None, Some(Failure::lost(label)));
+                return (Exit::default(), Some(Failure::lost(label)));
             }
             let (typed, said) = (Arc::clone(&activity), Arc::clone(&telnet));
             let output = &output;
@@ -1471,7 +1536,7 @@ impl Pipe {
                 writer
             );
             lock(&state).touch();
-            (None, (!ended).then(|| Failure::lost(label)))
+            (Exit::default(), (!ended).then(|| Failure::lost(label)))
         }
     }
 }
@@ -1745,6 +1810,39 @@ mod tests {
         };
         assert_eq!(change.size, Size::new(90, 20));
         assert_eq!(change.report, b"\x1b[48;20;90;360;810t");
+    }
+
+    /// CX-116: a program that a signal ended did not end well, whatever the
+    /// server calls the signal; one of which nothing is said did.
+    #[test]
+    fn the_signal_that_ended_a_program_is_kept() {
+        let after = |msgs: &[ChannelMsg]| {
+            let mut exit = Exit::default();
+            assert!(msgs.iter().all(|msg| exit.hears(msg)));
+            (exit.code, exit.signal)
+        };
+        let by = |signal_name| ChannelMsg::ExitSignal {
+            signal_name,
+            core_dumped: false,
+            error_message: "\x1b[31mkilled".into(),
+            lang_tag: String::new(),
+        };
+        let custom = |name: &str| after(&[by(Sig::Custom(name.into()))]).1.unwrap();
+        assert_eq!(
+            after(&[ChannelMsg::ExitStatus { exit_status: 5 }]),
+            (Some(5), None)
+        );
+        assert_eq!(
+            after(&[ChannelMsg::Eof, by(Sig::KILL)]),
+            (None, Some("KILL".into()))
+        );
+        assert_eq!(after(&[ChannelMsg::Eof]), (None, None));
+        assert_eq!(custom("SYS@openssh.com"), "SYS@openssh.com");
+        let long = "A".repeat(33);
+        for odd in ["", "\x1b[2J", "a b", "señal", long.as_str()] {
+            assert_eq!(custom(odd), "?", "{odd:?}");
+        }
+        assert!(!Exit::default().hears(&ChannelMsg::Success));
     }
 
     /// The UI hears of new output once until it looks, and nothing while

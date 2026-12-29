@@ -12,7 +12,7 @@ import 'vault.dart';
 
 // These functions are ignored because they are not marked as `pub`: `event_view`, `failure_view`, `into_answer`, `of`, `packed`, `prompt_view`, `with_access`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DartSink`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `send`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `send`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TerminalSession>>
 abstract class TerminalSession implements RustOpaqueInterface {
@@ -180,6 +180,25 @@ abstract class TerminalSession implements RustOpaqueInterface {
 
 enum AnswerKind { accept, text, cancel }
 
+/// The words of the server of hop `label`, whoever it is: to show as its own.
+class BannerView {
+  final String label;
+  final String text;
+
+  const BannerView({required this.label, required this.text});
+
+  @override
+  int get hashCode => label.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BannerView &&
+          runtimeType == other.runtimeType &&
+          label == other.label &&
+          text == other.text;
+}
+
 /// A cell of the screen.
 class CellPos {
   final int row;
@@ -200,18 +219,30 @@ class CellPos {
 }
 
 /// With [`FailureKind::BadCertificate`]: what is wrong with it.
-enum CertKind { notHost, noAuthority, untrusted, outOfDate, notForHost }
+enum CertKind {
+  notHost,
+  noAuthority,
+  untrusted,
+  outOfDate,
+  notForHost,
+
+  /// It has conditions that nobody here knows.
+  criticalOptions,
+}
 
 class ClosedView {
   final int? exitCode;
 
-  /// `None`: the program ended normally.
+  /// The signal that ended the program on the server (`KILL`…).
+  final String? signal;
+
+  /// `None`: the program ended, by itself unless there is a `signal`.
   final FailureView? failure;
 
-  const ClosedView({this.exitCode, this.failure});
+  const ClosedView({this.exitCode, this.signal, this.failure});
 
   @override
-  int get hashCode => exitCode.hashCode ^ failure.hashCode;
+  int get hashCode => exitCode.hashCode ^ signal.hashCode ^ failure.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -219,6 +250,7 @@ class ClosedView {
       other is ClosedView &&
           runtimeType == other.runtimeType &&
           exitCode == other.exitCode &&
+          signal == other.signal &&
           failure == other.failure;
 }
 
@@ -380,6 +412,11 @@ class FailureView {
   /// was not offered.
   final UnreadKeyView? unreadKey;
 
+  /// With [`FailureKind::AuthFailed`]: an RSA key did not do, and the
+  /// server may be one that only takes it signed with SHA-1, which
+  /// `legacy_host_keys` allows.
+  final bool oldRsa;
+
   const FailureView({
     this.kind,
     required this.message,
@@ -400,6 +437,7 @@ class FailureView {
     required this.expiredCertificate,
     this.securityKey,
     this.unreadKey,
+    this.oldRsa = false,
   });
 
   static Future<FailureView> default_() =>
@@ -425,7 +463,8 @@ class FailureView {
       seconds.hashCode ^
       expiredCertificate.hashCode ^
       securityKey.hashCode ^
-      unreadKey.hashCode;
+      unreadKey.hashCode ^
+      oldRsa.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -450,7 +489,8 @@ class FailureView {
           seconds == other.seconds &&
           expiredCertificate == other.expiredCertificate &&
           securityKey == other.securityKey &&
-          unreadKey == other.unreadKey;
+          unreadKey == other.unreadKey &&
+          oldRsa == other.oldRsa;
 }
 
 /// An answer from the server (after `rtt_ms`, when it was a question's),
@@ -646,6 +686,9 @@ enum PersistenceKind {
 
   /// No tmux on the server: an ordinary shell.
   noTmux,
+
+  /// The server did not say whether it has tmux: an ordinary shell.
+  unknown,
 }
 
 class PersistentView {
@@ -760,6 +803,11 @@ class PromptView {
   /// and one could be this host's key, its change or its revocation.
   final HostKeyDoubt? inDoubt;
 
+  /// With [`PromptKind::Password`] and [`PromptKind::KeyboardInteractive`]:
+  /// an RSA key did not do before, and may be for want of SHA-1. See
+  /// [`FailureView::old_rsa`].
+  final bool oldRsa;
+
   const PromptView({
     required this.id,
     this.kind,
@@ -776,6 +824,7 @@ class PromptView {
     required this.retry,
     required this.knownTypes,
     this.inDoubt,
+    this.oldRsa = false,
   });
 
   static Future<PromptView> default_() =>
@@ -797,7 +846,8 @@ class PromptView {
       questions.hashCode ^
       retry.hashCode ^
       knownTypes.hashCode ^
-      inDoubt.hashCode;
+      inDoubt.hashCode ^
+      oldRsa.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -818,7 +868,8 @@ class PromptView {
           questions == other.questions &&
           retry == other.retry &&
           knownTypes == other.knownTypes &&
-          inDoubt == other.inDoubt;
+          inDoubt == other.inDoubt &&
+          oldRsa == other.oldRsa;
 }
 
 class QuestionView {
@@ -1013,6 +1064,7 @@ class SessionEvent {
   final SessionEventKind kind;
   final List<String> route;
   final StageView? stage;
+  final BannerView? banner;
   final PromptView? prompt;
 
   /// The id of the question, with `PromptGone`.
@@ -1041,6 +1093,7 @@ class SessionEvent {
     required this.kind,
     required this.route,
     this.stage,
+    this.banner,
     this.prompt,
     this.promptGone,
     this.together,
@@ -1060,6 +1113,7 @@ class SessionEvent {
       kind.hashCode ^
       route.hashCode ^
       stage.hashCode ^
+      banner.hashCode ^
       prompt.hashCode ^
       promptGone.hashCode ^
       together.hashCode ^
@@ -1081,6 +1135,7 @@ class SessionEvent {
           kind == other.kind &&
           route == other.route &&
           stage == other.stage &&
+          banner == other.banner &&
           prompt == other.prompt &&
           promptGone == other.promptGone &&
           together == other.together &&
@@ -1099,6 +1154,10 @@ enum SessionEventKind {
   /// The hops of the connection (`route`), before the first stage.
   route,
   stage,
+
+  /// What a server says before it lets anyone in (`banner`). It goes with
+  /// the next [`StageKind::Connecting`].
+  banner,
   prompt,
 
   /// A question waits for no answer any more (`prompt_gone`): another
@@ -1126,6 +1185,9 @@ enum SessionEventKind {
   /// How the shell of a host with a persistent session started
   /// (`persistent`).
   persistent,
+
+  /// Mosh has heard from its server: what is typed gets to the shell.
+  moshUp,
 
   /// Mosh was asked for and the session goes over SSH (`mosh_fallback`).
   moshFallback,

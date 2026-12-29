@@ -210,6 +210,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackupPreview dco_decode_backup_preview(dynamic raw);
 
   @protected
+  BannerView dco_decode_banner_view(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -223,6 +226,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BackspaceKind dco_decode_box_autoadd_backspace_kind(dynamic raw);
+
+  @protected
+  BannerView dco_decode_box_autoadd_banner_view(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -388,6 +394,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TunnelErrorView dco_decode_box_autoadd_tunnel_error_view(dynamic raw);
+
+  @protected
+  TunnelRefusalView dco_decode_box_autoadd_tunnel_refusal_view(dynamic raw);
 
   @protected
   TunnelSpec dco_decode_box_autoadd_tunnel_spec(dynamic raw);
@@ -813,6 +822,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackspaceKind? dco_decode_opt_box_autoadd_backspace_kind(dynamic raw);
 
   @protected
+  BannerView? dco_decode_opt_box_autoadd_banner_view(dynamic raw);
+
+  @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
@@ -955,6 +967,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TunnelErrorView? dco_decode_opt_box_autoadd_tunnel_error_view(dynamic raw);
+
+  @protected
+  TunnelRefusalView? dco_decode_opt_box_autoadd_tunnel_refusal_view(
+    dynamic raw,
+  );
 
   @protected
   TypedLine? dco_decode_opt_box_autoadd_typed_line(dynamic raw);
@@ -1206,6 +1223,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TunnelKind dco_decode_tunnel_kind(dynamic raw);
 
   @protected
+  TunnelRefusalKind dco_decode_tunnel_refusal_kind(dynamic raw);
+
+  @protected
+  TunnelRefusalView dco_decode_tunnel_refusal_view(dynamic raw);
+
+  @protected
   TunnelScope dco_decode_tunnel_scope(dynamic raw);
 
   @protected
@@ -1426,6 +1449,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackupPreview sse_decode_backup_preview(SseDeserializer deserializer);
 
   @protected
+  BannerView sse_decode_banner_view(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -1441,6 +1467,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackspaceKind sse_decode_box_autoadd_backspace_kind(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BannerView sse_decode_box_autoadd_banner_view(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
@@ -1646,6 +1675,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TunnelErrorView sse_decode_box_autoadd_tunnel_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TunnelRefusalView sse_decode_box_autoadd_tunnel_refusal_view(
     SseDeserializer deserializer,
   );
 
@@ -2135,6 +2169,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BannerView? sse_decode_opt_box_autoadd_banner_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
@@ -2349,6 +2388,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TunnelErrorView? sse_decode_opt_box_autoadd_tunnel_error_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TunnelRefusalView? sse_decode_opt_box_autoadd_tunnel_refusal_view(
     SseDeserializer deserializer,
   );
 
@@ -2620,6 +2664,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TunnelKind sse_decode_tunnel_kind(SseDeserializer deserializer);
 
   @protected
+  TunnelRefusalKind sse_decode_tunnel_refusal_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TunnelRefusalView sse_decode_tunnel_refusal_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TunnelScope sse_decode_tunnel_scope(SseDeserializer deserializer);
 
   @protected
@@ -2866,6 +2920,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_backup_preview(BackupPreview self, SseSerializer serializer);
 
   @protected
+  void sse_encode_banner_view(BannerView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -2884,6 +2941,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_backspace_kind(
     BackspaceKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_banner_view(
+    BannerView self,
     SseSerializer serializer,
   );
 
@@ -3199,6 +3262,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_tunnel_error_view(
     TunnelErrorView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tunnel_refusal_view(
+    TunnelRefusalView self,
     SseSerializer serializer,
   );
 
@@ -3801,6 +3870,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_banner_view(
+    BannerView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
@@ -4082,6 +4157,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_tunnel_error_view(
     TunnelErrorView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tunnel_refusal_view(
+    TunnelRefusalView? self,
     SseSerializer serializer,
   );
 
@@ -4432,6 +4513,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tunnel_kind(TunnelKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tunnel_refusal_kind(
+    TunnelRefusalKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tunnel_refusal_view(
+    TunnelRefusalView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_tunnel_scope(TunnelScope self, SseSerializer serializer);

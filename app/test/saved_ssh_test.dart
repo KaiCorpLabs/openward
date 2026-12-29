@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/local_documents.dart';
+import 'package:openward/core/settings.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart';
@@ -87,9 +88,9 @@ HostView _host(String id) => HostView(
   startupSnippet: '',
 );
 
-const _connected = ConnectedView(
+ConnectedView _up({required bool mosh}) => ConnectedView(
   protocol: ProtocolKind.ssh,
-  mosh: false,
+  mosh: mosh,
   host: 'web.example.com',
   port: 22,
   kex: 'mlkem768x25519-sha256',
@@ -102,6 +103,9 @@ const _connected = ConnectedView(
   hops: 1,
   connectMs: 42,
 );
+
+final _connected = _up(mosh: false);
+final _overMosh = _up(mosh: true);
 
 void main() {
   setUpAll(() => RustLib.initMock(api: LocalSideApi()));
@@ -239,6 +243,89 @@ void main() {
     expect(core.saved, {
       'ow-1': {'end': 'web'},
     });
+  });
+
+  /// ROW-3.
+  testWidgets('one left behind when Mosh gets in after a cut is ended with '
+      'its tab', (tester) async {
+    core.keeps = false;
+    tabs.openHost(core.hostList.first);
+    await core.comesUp(tester, 'ow-1');
+    core.sessions.last.endsPersistent = false;
+    core.lastEvents
+      ..add(sftpCut)
+      ..add(event(SessionEventKind.connected, connected: _overMosh));
+    await tester.pump();
+    await tester.pump();
+    expect(core.saved, isNull);
+    await close(tester);
+    expect(core.saved, {
+      'ow-1': {'end': 'web'},
+    });
+  });
+
+  /// ROW-4.
+  testWidgets('without knowing whether there is tmux, no session is kept nor '
+      'ended', (tester) async {
+    for (final state in [PersistenceKind.unknown, PersistenceKind.noTmux]) {
+      tabs.openHost(core.hostList.first);
+      await core.comesUp(tester, 'ow-1', state: state);
+      expect(core.saved, isNull, reason: '$state');
+      core.sessions.last.endsPersistent = false;
+      await close(tester);
+      expect(core.saved, isNull, reason: '$state');
+    }
+  });
+
+  /// CX-116: what was killed is the client that showed it.
+  testWidgets('one whose shell a signal ended is kept, with its tab', (
+    tester,
+  ) async {
+    for (final onExit in [OnExit.clean, OnExit.always]) {
+      container
+          .read(settingsProvider.notifier)
+          .update((s) => s.copyWith(onExit: onExit));
+      tabs.openHost(core.hostList.first);
+      await core.comesUp(tester, 'ow-1');
+      core.lastEvents.add(
+        event(
+          SessionEventKind.closed,
+          closed: const ClosedView(signal: 'KILL'),
+        ),
+      );
+      await tester.pump();
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+      expect(container.read(tabsProvider).tabs, hasLength(1));
+      expect(core.saved, {'ow-1': 'web'}, reason: '$onExit');
+      await close(tester);
+      expect(core.saved, isNull);
+    }
+  });
+
+  testWidgets('nor is it lost by connecting again, which may not get in', (
+    tester,
+  ) async {
+    // In tmux for want of Mosh: nothing of it is saved.
+    core.keeps = false;
+    tabs.openHost(core.hostList.first);
+    await core.comesUp(tester, 'ow-1');
+    core.lastEvents.add(
+      event(SessionEventKind.closed, closed: const ClosedView(signal: 'KILL')),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(core.saved, isNull);
+    container.read(tabsProvider).sessions.single.start();
+    await tester.pump();
+    core.sessions.last.endsPersistent = false;
+    tabs.close(0);
+    expect(core.saved, {
+      'ow-1': {'end': 'web'},
+    });
+    await tabs.finishTerminalClosures();
+    await tester.pump();
   });
 
   testWidgets('with the setting turned off, one that may go on there is '

@@ -583,6 +583,35 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Sin probar, terminal:** nada a mano. Faltan un teclado con bloque numérico en Windows y en Linux, el trackpad en los tres sistemas, un teléfono, una pantalla al 125 % o al 150 % y un lector de pantalla.
 
+**Qué deja hecho, Conexión** (CX-115 a CX-119 y CX-121 a CX-131, y las cuatro filas de Conexión de la tabla de abajo):
+- **El servidor solo obtiene lo que se le ofrece.** El agente va a la conexión cuando una sesión lo pide, y no antes: un host con el reenvío activado ya no se lo deja usar a la que solo lleva SFTP o un túnel ([CX-121](auditoria-0.4-hallazgos.md#cx-121)). Los canales que el servidor abre sin que nadie se los pida se rechazan ([CX-122](auditoria-0.4-hallazgos.md#cx-122)), y los demás tienen un tope: 64 a la vez hacia el agente y 1.024 en los túneles remotos. Si no hay agente al otro lado, se le dice.
+- **La confianza en el host la decide el núcleo.** Decir que sí a una clave cambiada o revocada no la da por buena, lo diga quien lo diga ([CX-125](auditoria-0.4-hallazgos.md#cx-125)). Un certificado de host vale con comodines en sus nombres (`*.prod.example.com`), como en OpenSSH, y no vale si pone condiciones que OpenWard no conoce ([CX-123](auditoria-0.4-hallazgos.md#cx-123)).
+- **Las claves RSA no firman con SHA-1 sin permiso** ([CX-126](auditoria-0.4-hallazgos.md#cx-126)). Si el servidor no dice qué firmas admite, se prueba una vez con SHA-2. Si solo admite SHA-1, la clave no se ofrece, ni se pide su frase de paso. La pregunta de la contraseña y el fallo dicen que puede ser por eso, y que se permite con «Claves antiguas (ssh-rsa)», en el host o en su grupo; al importar `~/.ssh/config`, `PubkeyAcceptedAlgorithms +ssh-rsa` lo activa. A tres servidores se les conoce por su versión: OpenSSH 7.4, el de CentOS 7, admite SHA-2 y no lo anuncia (`ssh` hace lo mismo); Paramiko anterior a la 2.9 corta la conexión ante una firma que no conoce, y libssh anterior a la 0.8.3 no contesta, así que a esos dos no se les prueba y se pasa a la contraseña.
+- **Nada espera para siempre** ([CX-127](auditoria-0.4-hallazgos.md#cx-127)): abrir la sesión, el SFTP o un túnel remoto tiene 15 segundos, o el límite del host si es mayor; y el agente, 30 para decir qué claves tiene, porque alguno pide antes que lo abras. Si no contesta, se sigue con los archivos. Un intento abandonado cierra su conexión, también si el servidor se calló al empezar ([CX-131](auditoria-0.4-hallazgos.md#cx-131)).
+- **Los túneles que se abren al conectar no retienen la sesión** ([CX-117](auditoria-0.4-hallazgos.md#cx-117)): cada uno va por su cuenta, y cerrar la pestaña no deja ninguno en «Abriendo…». Uno que está abierto y no lleva a ningún sitio lo dice en su página, con el destino, cuántas conexiones fallaron y cuándo ([CX-119](auditoria-0.4-hallazgos.md#cx-119)); en uno dinámico es una línea discreta, porque ahí falla cualquier página que no exista.
+- **La conexión del SFTP se suelta cuando ya no la usa nadie** ([CX-115](auditoria-0.4-hallazgos.md#cx-115)): cerrada la pestaña, un trabajo terminado, fallido, cancelado o en pausa no la mantiene. Uno en pausa sigue al abrir ese host en SFTP.
+- **Una sesión que acaba por una señal lo dice** ([CX-116](auditoria-0.4-hallazgos.md#cx-116)): «Sesión terminada por la señal KILL.», y su pestaña no se cierra sola.
+- **Se lee lo que el servidor dice antes de dejar entrar** ([CX-130](auditoria-0.4-hallazgos.md#cx-130)): un aviso legal, un mantenimiento, por qué no deja. Sale bajo el nombre de su host mientras se conecta, junto a la contraseña que pide y en la tarjeta del fallo. Es texto, sin enlaces ni caracteres invisibles, y con un límite de tamaño.
+- **Mosh y tmux** (las cuatro filas de la tabla): el snippet al conectar y el comando de «Ejecutar en hosts» esperan a que Mosh entre, o a que siga por SSH, y se escriben una sola vez. La marca de tmux se va cuando la sesión vuelve por Mosh. «tmux no está en este servidor» sale solo cuando el servidor lo ha dicho; si no se sabe, se dice eso.
+- **Los comandos de conexión:** en Windows, un ProxyCommand conserva sus comillas (`"C:\Program Files\…"`) y no abre una ventana de consola ([CX-129](auditoria-0.4-hallazgos.md#cx-129)). Un shell de inicio que tarda más de tres segundos en decir su `PATH` lo da a la conexión siguiente; antes no se volvía a preguntar ([CX-128](auditoria-0.4-hallazgos.md#cx-128)).
+- **Proxies y llaves de seguridad:** una dirección con espacios o saltos de línea no llega al proxy, y las copias de la contraseña que hace OpenWard se borran de la memoria ([CX-124](auditoria-0.4-hallazgos.md#cx-124)). Una de cada 256 firmas de una llave Ed25519 se tomaba por otra cosa y el inicio de sesión fallaba; ya no ([CX-118](auditoria-0.4-hallazgos.md#cx-118)).
+
+**Límites, Conexión:**
+- El agente queda disponible hasta que se cierra la conexión, también si se cierra la sesión que lo pidió: el servidor da a las siguientes (otro panel, tmux) el canal de la primera.
+- Las conexiones que salen por un túnel local o dinámico no tienen límite de tiempo: lo pone el programa que las usa.
+- Un servidor que se salta la petición de un túnel remoto y contesta a lo que viene detrás parece uno que no deja abrir el puerto: SSH no dice a qué responde cada respuesta.
+- Donde hoy se entra con una clave RSA firmada con SHA-1 (OpenSSH anterior a la 7.2, equipos de red antiguos) hay que activar «Claves antiguas (ssh-rsa)». El ajuste vale a la vez para la clave del servidor y para las tuyas.
+- Un servidor hecho con esos Paramiko o libssh que no dice su versión corta, o no contesta, al recibir la prueba con SHA-2, y no se llega a la contraseña. Con el ajuste activado, sí.
+- Un servidor que no dice qué firmas admite tampoco dice por qué rechaza una clave RSA: el aviso de SHA-1 sale también si lo que pasa es que no la conoce.
+- Un inicio de sesión que espera a que hagas lo que dice el aviso del servidor sigue teniendo los 15 segundos del host.
+- El aviso no sale tras un corte, ni queda en el registro de la sesión.
+- Un trabajo del SFTP en pausa o fallido que se quita con la pestaña cerrada deja en el servidor su archivo a medias (`.part`): ya no hay conexión con la que borrarlo.
+- El `PATH` es el del shell de inicio. Lo que solo está en `.zshrc` o `.bashrc` no cuenta.
+- No se mira la versión de tmux: uno demasiado antiguo para lo que OpenWard le pide falla al abrirse, con su propio mensaje.
+- Una shell por Mosh que no enseña nada, ni su prompt, recibe lo que hay que escribirle a los 30 segundos.
+
+**Sin probar, Conexión:** nada a mano. Faltan un servidor con un aviso de verdad y uno que retenga el inicio de sesión, un ProxyCommand en Windows con una ruta con espacios, un agente que se queda colgado y 1Password bloqueado, un certificado de host con comodines de una CA de verdad, una clave RSA en un servidor anterior a OpenSSH 7.2 y en uno con la 7.4, y Mosh con el UDP cortado.
+
 **Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Salvo donde se dice, está leído en el código, sin una prueba que lo reproduzca.
 
 | Área | Qué pasa | Dónde | Hito |
@@ -593,10 +622,10 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 | Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4 |
 | Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4 |
 | Terminal | En un tramo de texto con tailandés, hindi u otra escritura con marcas que la app no conoce, el resaltado no colorea palabras sueltas: solo todo o nada. | `app/lib/terminal/highlight.dart` (`_combining`) | Q5, con TM-109 |
-| Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4 |
-| Conexión | En ese mismo caso, el comando de «Ejecutar en hosts» se escribe en la sesión de Mosh que no llegó a abrirse, y se pierde. | `app/lib/terminal/controller.dart` (`sendWhenUp`) | Q4 |
-| Conexión | Si Mosh entra después de haber seguido por SSH en tmux, la insignia de tmux se queda. | `openward-app/src/logs/sink.rs`, `app/lib/core/connection.dart` | Q4 |
-| Conexión | «tmux no está en este servidor» sale también cuando está y no contestó a tiempo o es demasiado antiguo. | `app/lib/tabs/connection_motion.dart` | Q4 |
+| Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4, hecho |
+| Conexión | En ese mismo caso, el comando de «Ejecutar en hosts» se escribe en la sesión de Mosh que no llegó a abrirse, y se pierde. | `app/lib/terminal/controller.dart` (`sendWhenUp`) | Q4, hecho |
+| Conexión | Si Mosh entra después de haber seguido por SSH en tmux, la insignia de tmux se queda. | `openward-app/src/logs/sink.rs`, `app/lib/core/connection.dart` | Q4, hecho |
+| Conexión | «tmux no está en este servidor» sale también cuando está y no contestó a tiempo o es demasiado antiguo. | `app/lib/tabs/connection_motion.dart` | Q4, hecho |
 
 Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX-108, CX-109, CX-110, CX-111, CX-112, CX-113, CX-114, CX-115, CX-116, CX-117, CX-118, CX-119, CX-121, CX-122, CX-123, CX-124, CX-125, CX-126, CX-127, CX-128, CX-129, CX-130, CX-131, SG-112, SG-115, SG-116, TM-103, TM-104, TM-105, TM-106, TM-107, TM-108, TM-113, TM-114, TM-116, TM-117, TM-118, TM-119, TM-120, TM-121, TM-122, TM-123, RG-101, RG-102, RG-103, RG-105, RG-106, RG-107, RG-108, RG-109, RG-110, RG-118, RG-122, RG-123, UI-125, UI-141, UI-161, UI-164, DS-117, DS-137, DS-148, DS-149, DS-150, DS-153, PR-108, PR-112.
 

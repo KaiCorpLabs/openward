@@ -177,6 +177,30 @@ async fn http_connect_with_and_without_a_password() {
     assert!(err.to_string().contains("502"), "{err:#}");
 }
 
+/// CX-124: an address that would add to the request does not get as far as the
+/// proxy.
+#[tokio::test]
+async fn an_address_with_spaces_or_line_breaks_is_not_sent() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    for kind in [ProxyKind::Http, ProxyKind::Socks5] {
+        let p = proxy(kind, port, Some("ana"), Some("secreto"));
+        for host in [
+            "",
+            "db internal",
+            "db\r\nX-Other: yes",
+            "db\nx",
+            "db\0",
+            "db\u{a0}x",
+        ] {
+            let err = proxy::connect(&p, host, 22).await.unwrap_err();
+            assert!(err.to_string().contains("address"), "{host:?}: {err:#}");
+        }
+    }
+    let came = tokio::time::timeout(std::time::Duration::ZERO, listener.accept()).await;
+    assert!(came.is_err(), "nothing reached the proxy");
+}
+
 #[tokio::test]
 async fn socks5_by_name_and_with_a_password() {
     let target = echo().await;

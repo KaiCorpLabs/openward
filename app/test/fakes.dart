@@ -385,10 +385,36 @@ ProviderContainer fakeContainer(FakeOpenWard app) {
   return container;
 }
 
+/// The password of `web-1`.
+final passwordPrompt = PromptView(
+  id: BigInt.one,
+  kind: PromptKind.password,
+  label: 'web-1',
+  host: '10.0.0.1',
+  port: 22,
+  user: 'deploy',
+  algorithm: '',
+  fingerprint: '',
+  key: '',
+  name: '',
+  instructions: '',
+  questions: const [],
+  retry: false,
+  knownTypes: const [],
+  inDoubt: null,
+);
+
+/// More than fits in the place that it has.
+final longBanner = event(
+  SessionEventKind.banner,
+  banner: BannerView(label: 'web-1', text: 'line\n' * 60),
+);
+
 SessionEvent event(
   SessionEventKind kind, {
   List<String> route = const [],
   StageView? stage,
+  BannerView? banner,
   PromptView? prompt,
   BigInt? promptGone,
   int? together,
@@ -402,6 +428,7 @@ SessionEvent event(
   kind: kind,
   route: route,
   stage: stage,
+  banner: banner,
   prompt: prompt,
   promptGone: promptGone,
   together: together,

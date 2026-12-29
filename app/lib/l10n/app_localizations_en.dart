@@ -362,6 +362,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelled => 'Cancelled.';
 
   @override
+  String get certCriticalOptions =>
+      'it sets conditions that OpenWard does not know';
+
+  @override
   String checkingCopy(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1489,6 +1493,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String failureAuthMethods(String user, String label, String methods) {
     return '$user@$label could not sign in (the server accepts: $methods).';
+  }
+
+  @override
+  String failureAuthOldRsa(String user, String host, String setting) {
+    return '$user@$host could not sign in, and the RSA key did not help. If the server is an old one, it may ask for SHA-1 signatures: allow them under “Advanced” in the host, in “$setting”.';
   }
 
   @override
@@ -2880,17 +2889,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get legacyHostKeys => 'Old host keys (ssh-rsa)';
+  String get legacyHostKeys => 'Old keys (ssh-rsa)';
 
   @override
   String get legacyHostKeysNote =>
-      'Only for servers older than OpenSSH 7.2, which sign their key with SHA-1. OpenSSH stopped accepting it in 8.8.';
+      'Allows SHA-1 signatures from the server\'s key and from your RSA keys. Only old servers need it, such as those before OpenSSH 7.2. OpenSSH stopped accepting it in 8.8.';
 
   @override
   String get legacyHostKeysOff => 'No';
 
   @override
-  String get legacyHostKeysOn => 'Accept ssh-rsa with SHA-1';
+  String get legacyHostKeysOn => 'Allow ssh-rsa with SHA-1';
 
   @override
   String get legendInheritAgain => 'inherits again';
@@ -4889,6 +4898,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privateKey => 'Private key';
 
   @override
+  String promptOldRsa(String setting) {
+    return 'The RSA key did not let you in. If the server is an old one, it may ask for SHA-1 signatures: allow them under “Advanced” in the host, in “$setting”.';
+  }
+
+  @override
   String get protection => 'Protection';
 
   @override
@@ -5411,6 +5425,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get seeTerminal => 'See the terminal';
 
   @override
+  String serverSays(String label) {
+    return '“$label” says:';
+  }
+
+  @override
   String get unfoldReconnect => 'See the reconnection details';
 
   @override
@@ -5755,6 +5774,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String sessionClosedCode(int code) {
     return 'Session closed (code $code).';
+  }
+
+  @override
+  String sessionClosedSignal(String signal) {
+    return 'Session ended by signal $signal.';
   }
 
   @override
@@ -6528,6 +6552,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The terminal runs in tmux on the server: it goes on after a cut. The wheel scrolls its history; Shift and drag selects text. What you type is not kept in the command history, and there are no suggestions or highlighting.';
 
   @override
+  String get tmuxUnknownTip =>
+      'Could not tell whether tmux is on this server: the terminal does not survive a cut. It is asked again when you reconnect.';
+
+  @override
   String get toStart => 'To start';
 
   @override
@@ -6644,6 +6672,37 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String tunnelPortBusy(int port) {
     return 'port $port on this computer is taken.';
+  }
+
+  @override
+  String tunnelRefusedHere(String destination) {
+    return 'This computer could not connect to $destination.';
+  }
+
+  @override
+  String tunnelRefusedNotAllowed(String host, String destination) {
+    return '$host refused the connection to $destination (it may not allow it).';
+  }
+
+  @override
+  String tunnelRefusedOther(String host, String destination) {
+    return '$host did not open the connection to $destination.';
+  }
+
+  @override
+  String tunnelRefusedTimes(int count, String when) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count connections failed; the last one, $when.',
+      one: '1 connection failed, $when.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String tunnelRefusedUnreachable(String host, String destination) {
+    return '$host could not connect to $destination.';
   }
 
   @override

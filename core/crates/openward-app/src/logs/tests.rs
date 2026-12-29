@@ -836,6 +836,7 @@ fn a_connection_s_events_begin_mark_and_end_its_log() {
     term.feed(b"dos\r\n");
     send(crate::Event::Closed {
         exit_code: None,
+        signal: None,
         failure: Some(Failure::lost("web-1".into())),
     });
     assert!(term.log_state().is_none());
@@ -854,6 +855,7 @@ fn a_connection_s_events_begin_mark_and_end_its_log() {
         &*sink,
         crate::Event::Closed {
             exit_code: None,
+            signal: None,
             failure: Some(Failure::Other("no".into())),
         },
     );
@@ -881,7 +883,7 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
     const NO_TMUX: Step = Tmux(Persistence::NoTmux);
     const LOGIN: Step = Says(b"Mantenimiento el lunes\r\nHasta las 9\r\n");
     const WORK: Step = Says(b"$ ls\r\nnotas\r\n$ df\r\n");
-    let full_screen = |steps: Vec<Step>| {
+    let entry = |steps: Vec<Step>| {
         let term = crate::Terminal::new(80, 24, 100);
         let ui = Arc::new(Collect(Mutex::new(Vec::new())));
         let sink = LogSink::new(ui, &logs, &term, begin(true));
@@ -926,10 +928,12 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
         }
         send(crate::Event::Closed {
             exit_code: Some(0),
+            signal: None,
             failure: None,
         });
-        logs.entry(&id.unwrap()).unwrap().full_screen
+        logs.entry(&id.unwrap()).unwrap()
     };
+    let full_screen = |steps: Vec<Step>| entry(steps).full_screen;
     // In tmux all along, whatever the login prints each time.
     assert_eq!(
         full_screen(vec![
@@ -982,6 +986,9 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
         full_screen(vec![NO_TMUX, SSH, WORK, Cut, NEW, SSH, Says(TMUX)]),
         Some(false)
     );
+    // The server took no shell after saying that tmux was there, and Mosh got
+    // in over another connection: it was never in tmux.
+    assert!(!entry(vec![NEW, MOSH, Says(offline)]).tmux);
     // The other way: its persistent session was turned off meanwhile.
     assert_eq!(
         full_screen(vec![NEW, SSH, Says(TMUX), Cut, SSH, WORK]),

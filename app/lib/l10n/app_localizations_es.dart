@@ -363,6 +363,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cancelled => 'Cancelado.';
 
   @override
+  String get certCriticalOptions => 'pone condiciones que OpenWard no conoce';
+
+  @override
   String checkingCopy(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1491,6 +1494,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String failureAuthMethods(String user, String label, String methods) {
     return '$user@$label no ha podido autenticarse (el servidor acepta: $methods).';
+  }
+
+  @override
+  String failureAuthOldRsa(String user, String host, String setting) {
+    return '$user@$host no ha podido autenticarse, y la clave RSA no ha servido. Si el servidor es antiguo, puede que pida firmas SHA-1: se permiten en «Avanzado» del host, en «$setting».';
   }
 
   @override
@@ -2888,13 +2896,13 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get legacyHostKeysNote =>
-      'Solo para servidores anteriores a OpenSSH 7.2, que firman su clave con SHA-1. OpenSSH dejó de aceptarlo en la 8.8.';
+      'Permite firmar con SHA-1 con la clave del servidor y con tus claves RSA. Solo hace falta en servidores antiguos, como los anteriores a OpenSSH 7.2. OpenSSH dejó de aceptarlo en la 8.8.';
 
   @override
   String get legacyHostKeysOff => 'No';
 
   @override
-  String get legacyHostKeysOn => 'Aceptar ssh-rsa con SHA-1';
+  String get legacyHostKeysOn => 'Permitir ssh-rsa con SHA-1';
 
   @override
   String get legendInheritAgain => 'vuelve a heredar';
@@ -4906,6 +4914,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get privateKey => 'Clave privada';
 
   @override
+  String promptOldRsa(String setting) {
+    return 'La clave RSA no ha servido para entrar. Si el servidor es antiguo, puede que pida firmas SHA-1: se permiten en «Avanzado» del host, en «$setting».';
+  }
+
+  @override
   String get protection => 'Protección';
 
   @override
@@ -5430,6 +5443,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get seeTerminal => 'Ver el terminal';
 
   @override
+  String serverSays(String label) {
+    return '«$label» dice:';
+  }
+
+  @override
   String get unfoldReconnect => 'Ver los detalles de la reconexión';
 
   @override
@@ -5775,6 +5793,11 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String sessionClosedCode(int code) {
     return 'Sesión cerrada (código $code).';
+  }
+
+  @override
+  String sessionClosedSignal(String signal) {
+    return 'Sesión terminada por la señal $signal.';
   }
 
   @override
@@ -6550,6 +6573,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'El terminal está en tmux en el servidor: sigue tras un corte. La rueda recorre su historial; Mayús y arrastrar selecciona texto. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.';
 
   @override
+  String get tmuxUnknownTip =>
+      'No se ha podido saber si tmux está en este servidor: el terminal no sobrevive a un corte. Al volver a conectar se pregunta otra vez.';
+
+  @override
   String get toStart => 'Para empezar';
 
   @override
@@ -6665,6 +6692,37 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String tunnelPortBusy(int port) {
     return 'el puerto $port de este equipo está ocupado.';
+  }
+
+  @override
+  String tunnelRefusedHere(String destination) {
+    return 'Este equipo no pudo conectar con $destination.';
+  }
+
+  @override
+  String tunnelRefusedNotAllowed(String host, String destination) {
+    return '$host no dejó conectar con $destination (puede que no lo permita).';
+  }
+
+  @override
+  String tunnelRefusedOther(String host, String destination) {
+    return '$host no abrió la conexión con $destination.';
+  }
+
+  @override
+  String tunnelRefusedTimes(int count, String when) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Fallaron $count conexiones; la última, $when.',
+      one: 'Falló 1 conexión, $when.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String tunnelRefusedUnreachable(String host, String destination) {
+    return '$host no pudo conectar con $destination.';
   }
 
   @override

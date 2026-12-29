@@ -9,9 +9,9 @@ import 'package:openward/terminal/controller.dart';
 
 import 'fakes.dart';
 
-const _connected = ConnectedView(
+ConnectedView _up({required bool mosh}) => ConnectedView(
   protocol: ProtocolKind.ssh,
-  mosh: false,
+  mosh: mosh,
   host: 'web-1.example.com',
   port: 22,
   kex: 'mlkem768x25519-sha256',
@@ -24,6 +24,9 @@ const _connected = ConnectedView(
   hops: 1,
   connectMs: 42,
 );
+
+final _connected = _up(mosh: false);
+final _overMosh = _up(mosh: true);
 
 PromptView _prompt(int id) => PromptView(
   id: BigInt.from(id),
@@ -326,4 +329,110 @@ void main() {
       expect(app.sessions.single.sentTexts, ['new approval\n']);
     },
   );
+
+  /// ROW-1, ROW-2: `mosh-client` runs, which is not that its server is there.
+  group('over Mosh', () {
+    late int asked;
+
+    setUp(() async {
+      asked = 0;
+      c.startup = () {
+        asked++;
+        return (text: 'startup', cancelled: false);
+      };
+      c.sendWhenUp = (text: 'uptime', enter: true);
+      c.start();
+      await send(event(SessionEventKind.connected, connected: _overMosh));
+      expect(asked, 0);
+      expect(app.sessions.single.sentTexts, isEmpty);
+    });
+
+    test(
+      'what waits for the shell is typed once its server is there',
+      () async {
+        for (var i = 0; i < 2; i++) {
+          await send(event(SessionEventKind.moshUp));
+          expect(asked, 1);
+          expect(app.sessions.single.sentTexts, ['startup\n', 'uptime\n']);
+        }
+      },
+    );
+
+    test('without UDP, it is typed once in the shell over SSH', () async {
+      await send(event(SessionEventKind.moshFallback));
+      expect(app.sessions.single.sentTexts, isEmpty);
+      await send(event(SessionEventKind.connected, connected: _connected));
+      expect(asked, 1);
+      expect(app.sessions.single.sentTexts, ['startup\n', 'uptime\n']);
+    });
+
+    test('left on the line, it is pasted once', () async {
+      c.sendWhenUp = (text: 'uptime', enter: false);
+      await send(event(SessionEventKind.moshFallback));
+      await send(event(SessionEventKind.connected, connected: _connected));
+      expect(app.sessions.single.sentTexts, ['startup\n']);
+      expect(app.sessions.single.pastedTexts, ['uptime']);
+    });
+
+    test('closed before that, it does not wait for another shell', () async {
+      await send(event(SessionEventKind.closed, closed: const ClosedView()));
+      c.start();
+      await send(event(SessionEventKind.connected, connected: _connected));
+      expect(app.sessions.single.sentTexts, ['startup\n']);
+    });
+
+    test('given up before that, neither', () async {
+      c.cancel();
+      c.start();
+      await send(event(SessionEventKind.connected, connected: _connected));
+      expect(app.sessions.single.sentTexts, ['startup\n']);
+    });
+  });
+
+  test('back over Mosh after a cut, the shell is not in the tmux of the one '
+      'before', () async {
+    c.startup = () => (text: 'startup', cancelled: false);
+    c.start();
+    Future<void> tmux(PersistenceKind state) => send(
+      event(
+        SessionEventKind.persistent,
+        persistent: PersistentView(session: 'ow-1', state: state),
+      ),
+    );
+    await tmux(PersistenceKind.resumed);
+    await send(event(SessionEventKind.connected, connected: _connected));
+    expect(app.sessions.single.sentTexts, isEmpty);
+    await send(
+      event(
+        SessionEventKind.reconnecting,
+        reconnecting: ReconnectingView(
+          attempt: 1,
+          delayMs: BigInt.from(1000),
+          reason: _lost,
+          awaitingUnlock: false,
+        ),
+      ),
+    );
+    expect(c.persistent?.inTmux, isTrue, reason: 'it says the work is kept');
+    await send(event(SessionEventKind.connected, connected: _overMosh));
+    expect(c.persistent, isNull);
+    expect(c.leftTmux, 'ow-1');
+    await send(event(SessionEventKind.moshUp));
+    expect(app.sessions.single.sentTexts, ['startup\n']);
+
+    // Mosh gave way after all, and the session was found again.
+    await tmux(PersistenceKind.resumed);
+    expect(c.leftTmux, isNull);
+  });
+
+  test('a session that a signal ended says which', () async {
+    final l = AppLocalizationsEs();
+    c.start();
+    await send(event(SessionEventKind.connected, connected: _connected));
+    await send(
+      event(SessionEventKind.closed, closed: const ClosedView(signal: 'KILL')),
+    );
+    expect(statusText(l, c), l.sessionClosedSignal('KILL'));
+    expect(statusText(l, c), contains('KILL'));
+  });
 }

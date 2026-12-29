@@ -1002,21 +1002,25 @@ String comebackWords(AppLocalizations l, DateTime at, Duration away) {
   );
 }
 
-/// Pill for the status bar: the shell is in tmux (or tmux was missing).
+/// Pill for the status bar: the shell is in tmux (or tmux was missing, or
+/// nobody could tell).
 Widget tmuxPill(BuildContext context, PersistentView p) {
   final l = context.l10n;
   final c = context.ow.colors;
-  final missing = p.state == PersistenceKind.noTmux;
   return Tooltip(
-    message: missing ? l.tmuxMissingTip : l.tmuxTip,
+    message: switch (p.state) {
+      PersistenceKind.new_ || PersistenceKind.resumed => l.tmuxTip,
+      PersistenceKind.noTmux => l.tmuxMissingTip,
+      PersistenceKind.unknown => l.tmuxUnknownTip,
+    },
     child: Padding(
       padding: const EdgeInsets.only(left: OwSpace.s4),
-      child: missing
-          ? Text(
+      child: p.inTmux
+          ? const Pill('tmux')
+          : Text(
               l.tmuxMissing,
               style: TextStyle(fontSize: OwText.small, color: c.warn),
-            )
-          : const Pill('tmux'),
+            ),
     ),
   );
 }

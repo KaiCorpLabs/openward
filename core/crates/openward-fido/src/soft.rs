@@ -50,6 +50,22 @@ impl SoftKeys {
     }
 }
 
+/// ECDSA's two mpints as a real key gives them:
+/// `SEQUENCE { INTEGER r, INTEGER s }`.
+fn der(mpints: &[u8]) -> Vec<u8> {
+    let mut rest = mpints;
+    let mut numbers = Vec::new();
+    while let Some((len, tail)) = rest.split_first_chunk::<4>() {
+        let (number, tail) = tail.split_at(u32::from_be_bytes(*len) as usize);
+        numbers.extend([0x02, number.len() as u8]);
+        numbers.extend(number);
+        rest = tail;
+    }
+    let mut der = vec![0x30, numbers.len() as u8];
+    der.extend(numbers);
+    der
+}
+
 impl Authenticator for SoftKeys {
     fn assert(
         &self,
@@ -79,7 +95,10 @@ impl Authenticator for SoftKeys {
         Ok(Assertion {
             flags,
             counter,
-            signature: signature.as_bytes().to_vec(),
+            signature: match key.algorithm() {
+                Algorithm::Ecdsa { .. } => der(signature.as_bytes()),
+                _ => signature.as_bytes().to_vec(),
+            },
         })
     }
 

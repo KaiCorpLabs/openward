@@ -14,7 +14,7 @@ use russh::client::{ChannelOpenHandle, Msg};
 use russh::{Channel, ChannelOpenFailure};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, mpsc};
 use tokio::task::JoinHandle;
 
 use crate::client::Session;
@@ -192,34 +192,65 @@ impl RemoteForward {
 pub struct Incoming {
     pub(crate) channel: Channel<Msg>,
     pub(crate) reply: ChannelOpenHandle,
+    /// Its place among those the server may have open at once.
+    pub(crate) _place: OwnedSemaphorePermit,
 }
 
 impl Incoming {
     /// Carries it to `host:port`, seen from here, until it ends: dropping
     /// this cuts it at both ends. It is only taken once something answers
     /// there; if nothing does, whoever connected is told no.
-    pub async fn relay(self, host: &str, port: u16) {
-        let Ok(mut socket) = crate::net::connect(host, port).await else {
-            return self.reply.reject(ChannelOpenFailure::ConnectFailed).await;
+    /// That is the only error.
+    pub async fn relay(self, host: &str, port: u16) -> std::io::Result<()> {
+        self.relay_telling(host, port, || {}).await
+    }
+
+    /// As [`Incoming::relay`], calling `reached` once something answers there:
+    /// what it carries may go on for hours.
+    pub async fn relay_telling(
+        self,
+        host: &str,
+        port: u16,
+        reached: impl FnOnce(),
+    ) -> std::io::Result<()> {
+        let mut socket = match crate::net::connect(host, port).await {
+            Ok(socket) => socket,
+            Err(e) => {
+                self.reply.reject(ChannelOpenFailure::ConnectFailed).await;
+                return Err(e);
+            }
         };
         self.reply.accept().await;
+        reached();
         let mut stream = self.channel.into_stream();
         let _ = tokio::io::copy_bidirectional(&mut stream, &mut socket).await;
+        Ok(())
     }
 }
 
 /// How long a SOCKS5 client has to say where it is going.
 const HANDSHAKE: Duration = Duration::from_secs(10);
 
+/// The server did not open the way to where a SOCKS5 client was going. Where
+/// that is stays out of its words: they may end up in a log.
+#[derive(Debug, thiserror::Error)]
+#[error("the server did not connect the SOCKS5 client: {error}")]
+pub struct NotReached {
+    pub host: String,
+    pub port: u16,
+    pub error: russh::Error,
+}
+
 /// Serves one SOCKS5 client (no authentication, CONNECT only) whose
-/// connection leaves from the SSH server.
+/// connection leaves from the SSH server. Fails with [`NotReached`], once
+/// the client was told, when the server does not open it.
 pub async fn socks5(mut socket: TcpStream, session: &Session) -> anyhow::Result<()> {
     let (host, port) = tokio::time::timeout(HANDSHAKE, socks5_request(&mut socket))
         .await
         .map_err(|_| anyhow::anyhow!("SOCKS5 client said nothing"))??;
     match session
         .handle
-        .channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0)
+        .channel_open_direct_tcpip(host.clone(), u32::from(port), "127.0.0.1", 0)
         .await
     {
         Ok(channel) => {
@@ -228,7 +259,10 @@ pub async fn socks5(mut socket: TcpStream, session: &Session) -> anyhow::Result<
             tokio::io::copy_bidirectional(&mut socket, &mut stream).await?;
         }
         // General failure: the server refused or could not connect.
-        Err(_) => socket.write_all(&reply(1)).await?,
+        Err(error) => {
+            let _ = socket.write_all(&reply(1)).await;
+            return Err(NotReached { host, port, error }.into());
+        }
     }
     Ok(())
 }

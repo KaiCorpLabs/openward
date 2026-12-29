@@ -42,10 +42,26 @@ OpenWard changes these upstream source files:
     bytes and the queue messages, so a program that writes a byte at a time
     filled the second long before the first.
 
+- `src/client/mod.rs` (`connect_stream`): the session's task ends if whoever waits for
+  the first key exchange goes (CX-131). Upstream leaves it running, and until that
+  exchange is done it does not look at its handle: with a server that says who it is
+  and nothing else, each attempt left a task and a socket open.
+- `src/client/encrypted.rs` (`USERAUTH_BANNER`): a banner that is not UTF-8 is read as
+  far as it can be (CX-130). Upstream ends the connection.
+- `src/client/mod.rs`, `src/client/encrypted.rs` (`global_request_answered`): the
+  handler hears of each answer to a global request (CX-117). They say nothing of what
+  they are to, and russh gives them out in order: a server that skips one, a
+  `tcpip-forward` say, leaves the last ping without its own, and looked gone.
+- `src/client/mod.rs` (`server_sig_algs`): what the server says it takes of the user's
+  keys (CX-126). `best_supported_rsa_hash` gives the same answer for one that does not
+  say, where SHA-2 is worth a try, and for one that takes no RSA key.
 - `src/keys/agent/client.rs` (`request_identities`): an identity of the agent that
   cannot be read is left out (CX-105). Upstream gives an error for the whole list,
   so one key of a kind `ssh-key` does not know hid all the others. A comment that is
   not UTF-8 does not make it unreadable either.
+- `src/keys/agent/server.rs` (`try_sign`): signs with the hash that it is asked for.
+  Upstream does not read it, and signs with SHA-1 with every RSA key, which its own
+  client refuses. Only tests run this agent.
 - `src/keys/format/mod.rs` (`decode_secret_key`): its copies of the text and the bytes
   of an OpenSSH, PEM or PKCS#8 key, which upstream leaves in memory, are wiped once it
   is read. PuTTY's go to `ssh-key`, which does not wipe its own.

@@ -22,7 +22,6 @@ import '../snippets/snippets.dart'
         prepareStartupSnippet,
         reviewSnippetCommands;
 import '../src/rust/api/app.dart' show OpenWard;
-import '../src/rust/api/session.dart' show PersistenceKind;
 import '../src/rust/api/vault.dart';
 import '../terminal/controller.dart';
 import 'panes.dart';
@@ -219,8 +218,11 @@ class TabsNotifier extends Notifier<TabsState> {
     if (c.phase != Phase.closed || closed == null || c.cancelled) return;
     if (c.isDisposed || closed.failure != null || !_live.contains(c)) return;
     final close = switch (ref.read(settingsProvider).onExit) {
-      OnExit.clean => (closed.exitCode ?? 0) == 0,
-      OnExit.always => true,
+      // Network devices often say nothing of how it ended: that is well.
+      OnExit.clean => closed.signal == null && (closed.exitCode ?? 0) == 0,
+      // Closing the tab would end what goes on in tmux, when only what
+      // showed it was killed.
+      OnExit.always => closed.signal == null || _leaves(c) == null,
       OnExit.never => false,
     };
     // After the frame: the event that closed it is still being handled.
@@ -386,18 +388,21 @@ class TabsNotifier extends Notifier<TabsState> {
     }
   }
 
+  /// Its shell ended by itself, and its tmux session with it. One that a
+  /// signal ended may be only what showed the session.
+  bool _ended(TerminalController c) {
+    final closed = c.closed;
+    return closed != null && closed.failure == null && closed.signal == null;
+  }
+
   /// The tmux session that a tab leaves on its server, null for none or for
   /// one that ended.
   String? _leaves(TerminalController c) {
-    final p = c.persistent;
-    final closed = c.closed;
     if (c.savedTmux != null) return c.savedTmux;
-    return c.hostId == null ||
-            p == null ||
-            p.state == PersistenceKind.noTmux ||
-            (closed != null && closed.failure == null)
-        ? null
-        : p.session;
+    if (c.hostId == null) return null;
+    final p = c.persistent;
+    if (p == null || !p.inTmux) return c.leftTmux;
+    return _ended(c) ? null : p.session;
   }
 
   void _trackTmux(TerminalController c) {
@@ -407,7 +412,7 @@ class TabsNotifier extends Notifier<TabsState> {
     if (c.phase == Phase.connected &&
         c.savedTmux == null &&
         p != null &&
-        p.state != PersistenceKind.noTmux &&
+        p.inTmux &&
         c.connected?.mosh == false) {
       final app = ref.read(openWardProvider);
       if (!vaultVisible(app.securityState()) ||
@@ -417,10 +422,7 @@ class TabsNotifier extends Notifier<TabsState> {
       }
       c.savedTmux = p.session;
       _saveTmux(p.session, (host: c.hostId!, ending: false));
-    } else if (c.phase == Phase.closed &&
-        c.closed != null &&
-        c.closed!.failure == null &&
-        c.savedTmux != null) {
+    } else if (c.phase == Phase.closed && _ended(c) && c.savedTmux != null) {
       // A normal shell exit or a confirmed missing remote session. Network
       // and authentication failures keep the bookmark for the next attempt.
       // So does the setting turned off meanwhile: the server is not asked

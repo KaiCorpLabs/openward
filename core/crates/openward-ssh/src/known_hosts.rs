@@ -62,6 +62,9 @@ pub enum CertProblem {
     OutOfDate,
     /// Issued for other names.
     NotForHost,
+    /// It sets conditions («critical options»), which are not known here and
+    /// must not be passed over.
+    CriticalOptions,
 }
 
 impl std::fmt::Display for CertProblem {
@@ -72,6 +75,7 @@ impl std::fmt::Display for CertProblem {
             Self::Untrusted => "not signed by a trusted authority",
             Self::OutOfDate => "expired or not yet valid",
             Self::NotForHost => "this host is not in its principals",
+            Self::CriticalOptions => "it sets conditions that are not known here",
         })
     }
 }
@@ -79,6 +83,13 @@ impl std::fmt::Display for CertProblem {
 impl Verdict {
     pub fn trusted(&self) -> bool {
         matches!(self, Self::Known | Self::Certified { .. } | Self::Learned)
+    }
+
+    /// Whether someone may say yes to it when asked. Not to a key that took
+    /// the place of another, which is a decision of its own, nor to a revoked
+    /// one.
+    pub fn may_be_accepted(&self) -> bool {
+        matches!(self, Self::Unknown | Self::OtherType | Self::Unconfirmed)
     }
 }
 
@@ -443,8 +454,15 @@ impl KnownHosts {
             return Verdict::BadCertificate(CertProblem::OutOfDate);
         }
         let principals = cert.valid_principals();
-        if !principals.is_empty() && !principals.iter().any(|p| p.eq_ignore_ascii_case(host)) {
+        let host = host.to_ascii_lowercase();
+        // Each may have wildcards, as OpenSSH takes them, but it is one name:
+        // no lists and no `!`.
+        let named = |p: &String| glob(&p.to_ascii_lowercase(), &host);
+        if !principals.is_empty() && !principals.iter().any(named) {
             return Verdict::BadCertificate(CertProblem::NotForHost);
+        }
+        if !cert.critical_options().is_empty() {
+            return Verdict::BadCertificate(CertProblem::CriticalOptions);
         }
         Verdict::Certified {
             ca: ca.fingerprint(HashAlg::Sha256).to_string(),
@@ -676,6 +694,7 @@ mod tests {
                     keepalive: None,
                     agent_forward: None,
                     on_untrusted: None,
+                    on_banner: None,
                 };
                 let result = client::open(&Target::new("127.0.0.1", port), Hop::Tcp, &opts).await;
                 if revoked {
@@ -875,6 +894,72 @@ mod tests {
                 &signed(&ca, CertType::Host, today, "web.example.org")
             ),
             bad(CertProblem::NotForHost)
+        );
+    }
+
+    /// CX-123: a CA may sign for `*.example.org`, and OpenSSH takes no host
+    /// certificate with critical options.
+    #[test]
+    fn a_certificate_may_name_its_hosts_with_wildcards() {
+        use russh::keys::PrivateKey;
+        use russh::keys::ssh_key::certificate::Builder;
+        use russh::keys::ssh_key::private::Ed25519Keypair;
+
+        let key = |seed| PrivateKey::from(Ed25519Keypair::from_seed(&[seed; 32]));
+        let (ca, server) = (key(1), key(2));
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let signed = |name: &str, condition: Option<&str>| {
+            let subject = server.public_key().key_data().clone();
+            let mut b = Builder::new([7; 16], subject, now - 60, now + 3600).unwrap();
+            b.cert_type(CertType::Host).unwrap();
+            b.valid_principal(name).unwrap();
+            if let Some(condition) = condition {
+                b.critical_option(condition, "").unwrap();
+            }
+            PublicKeyOrCertificate::Certificate(b.sign(&ca).unwrap())
+        };
+        let ca_line = format!(
+            "@cert-authority * {}\n",
+            ca.public_key().to_openssh().unwrap()
+        );
+        let mut kh = KnownHosts::parse(&ca_line, Unknown::Reject);
+        for (name, host, port, good) in [
+            ("*.example.org", "db.example.org", 22, true),
+            ("*.EXAMPLE.org", "DB.example.org", 2222, true),
+            ("db?.example.org", "db1.example.org", 22, true),
+            ("*.example.org", "example.org", 22, false),
+            ("*.example.org", "db.example.org.evil.net", 22, false),
+            ("*.example.org", "db.other.org", 22, false),
+            // One name, whatever is in it.
+            ("!db.example.org", "web.example.org", 22, false),
+            (
+                "web.example.org,db.example.org",
+                "db.example.org",
+                22,
+                false,
+            ),
+        ] {
+            let verdict = kh.check(host, port, &signed(name, None));
+            if good {
+                assert!(verdict.trusted(), "{name} for {host}: {verdict:?}");
+            } else {
+                assert_eq!(
+                    verdict,
+                    Verdict::BadCertificate(CertProblem::NotForHost),
+                    "{name} for {host}"
+                );
+            }
+        }
+        assert_eq!(
+            kh.check(
+                "db.example.org",
+                22,
+                &signed("db.example.org", Some("only-on-tuesdays"))
+            ),
+            Verdict::BadCertificate(CertProblem::CriticalOptions)
         );
     }
 

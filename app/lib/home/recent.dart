@@ -12,7 +12,6 @@ import '../core/connection.dart';
 import '../core/local_documents.dart';
 import '../core/settings.dart';
 import '../history/history.dart' show historyPlace;
-import '../src/rust/api/session.dart' show PersistenceKind;
 
 @immutable
 class RecentConnection {
@@ -165,11 +164,7 @@ class RecentNotifier extends Notifier<Recent> {
   void ended(ConnectionController c, {DateTime? now}) {
     if (c.isLocal) return;
     final p = c.persistent;
-    end(
-      historyPlace(c),
-      now: now,
-      tmux: p != null && p.state != PersistenceKind.noTmux,
-    );
+    end(historyPlace(c), now: now, tmux: p != null && p.inTmux);
   }
 
   /// The open connection to `where` closed.

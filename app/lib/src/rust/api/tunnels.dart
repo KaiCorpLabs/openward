@@ -9,8 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply`, `error_view`, `forward_of`, `kind_view`, `scope_view`, `spec_view`, `view`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `apply`, `error_view`, `forward_of`, `kind_view`, `refusal_view`, `scope_view`, `spec_view`, `view`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 enum TunnelErrorKind {
   /// The port is taken (or, on the server, not allowed).
@@ -71,6 +71,48 @@ enum TunnelKind {
 
   /// `-D`: a SOCKS5 proxy here; connections leave from the server.
   dynamic_,
+}
+
+enum TunnelRefusalKind {
+  /// The server does not allow going there, or so it says.
+  notAllowed,
+
+  /// Nothing answered there.
+  unreachable,
+  other,
+}
+
+/// The last connection that did not get to where the tunnel leads.
+class TunnelRefusalView {
+  final TunnelRefusalKind kind;
+
+  /// `host:port`. To show, never to log.
+  final String destination;
+  final PlatformInt64 atMs;
+
+  /// How many, this one included.
+  final int count;
+
+  const TunnelRefusalView({
+    required this.kind,
+    required this.destination,
+    required this.atMs,
+    required this.count,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^ destination.hashCode ^ atMs.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TunnelRefusalView &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          destination == other.destination &&
+          atMs == other.atMs &&
+          count == other.count;
 }
 
 /// Who a tunnel lets in, by the address it listens at.
@@ -170,6 +212,9 @@ class TunnelView {
   /// While open: where it listens and how many connections go through.
   final int port;
   final int connections;
+
+  /// Until a connection gets through; for a dynamic one, while it is open.
+  final TunnelRefusalView? refused;
   final TunnelErrorView? error;
 
   /// The failure happened as its host connected.
@@ -185,6 +230,7 @@ class TunnelView {
     required this.state,
     required this.port,
     required this.connections,
+    this.refused,
     this.error,
     required this.onConnect,
   });
@@ -200,6 +246,7 @@ class TunnelView {
       state.hashCode ^
       port.hashCode ^
       connections.hashCode ^
+      refused.hashCode ^
       error.hashCode ^
       onConnect.hashCode;
 
@@ -217,6 +264,7 @@ class TunnelView {
           state == other.state &&
           port == other.port &&
           connections == other.connections &&
+          refused == other.refused &&
           error == other.error &&
           onConnect == other.onConnect;
 }

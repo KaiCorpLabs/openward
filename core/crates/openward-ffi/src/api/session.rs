@@ -23,6 +23,9 @@ pub enum SessionEventKind {
     /// The hops of the connection (`route`), before the first stage.
     Route,
     Stage,
+    /// What a server says before it lets anyone in (`banner`). It goes with
+    /// the next [`StageKind::Connecting`].
+    Banner,
     Prompt,
     /// A question waits for no answer any more (`prompt_gone`): another
     /// session of the host that waits for the same login gave it.
@@ -43,6 +46,8 @@ pub enum SessionEventKind {
     /// How the shell of a host with a persistent session started
     /// (`persistent`).
     Persistent,
+    /// Mosh has heard from its server: what is typed gets to the shell.
+    MoshUp,
     /// Mosh was asked for and the session goes over SSH (`mosh_fallback`).
     MoshFallback,
     /// The session's log stopped, left something out or was deleted: ask
@@ -79,6 +84,7 @@ pub struct SessionEvent {
     pub kind: SessionEventKind,
     pub route: Vec<String>,
     pub stage: Option<StageView>,
+    pub banner: Option<BannerView>,
     pub prompt: Option<PromptView>,
     /// The id of the question, with `PromptGone`.
     pub prompt_gone: Option<u64>,
@@ -117,6 +123,8 @@ pub enum PersistenceKind {
     Resumed,
     /// No tmux on the server: an ordinary shell.
     NoTmux,
+    /// The server did not say whether it has tmux: an ordinary shell.
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,6 +152,13 @@ pub struct StageView {
     pub hops: u32,
     pub label: String,
     pub stage: StageKind,
+}
+
+/// The words of the server of hop `label`, whoever it is: to show as its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BannerView {
+    pub label: String,
+    pub text: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,6 +221,7 @@ pub struct QuestionView {
 }
 
 /// A question; answer it with `OpenWard.answer(id, …)`.
+#[frb(non_opaque)]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PromptView {
     pub id: u64,
@@ -230,6 +246,11 @@ pub struct PromptView {
     /// With [`PromptKind::HostKey`]: records of the vault cannot be read,
     /// and one could be this host's key, its change or its revocation.
     pub in_doubt: Option<HostKeyDoubt>,
+    /// With [`PromptKind::Password`] and [`PromptKind::KeyboardInteractive`]:
+    /// an RSA key did not do before, and may be for want of SHA-1. See
+    /// [`FailureView::old_rsa`].
+    #[frb(default = "false")]
+    pub old_rsa: bool,
 }
 
 /// Why the vault cannot tell whether a host key is the usual one.
@@ -348,6 +369,8 @@ pub enum CertKind {
     Untrusted,
     OutOfDate,
     NotForHost,
+    /// It has conditions that nobody here knows.
+    CriticalOptions,
 }
 
 /// With [`FailureKind::Network`]: what kind of trouble.
@@ -365,6 +388,7 @@ pub enum NetKind {
     Other,
 }
 
+#[frb(non_opaque)]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FailureView {
     pub kind: Option<FailureKind>,
@@ -394,6 +418,11 @@ pub struct FailureView {
     /// With [`FailureKind::AuthFailed`]: a key that could not be read, and
     /// was not offered.
     pub unread_key: Option<UnreadKeyView>,
+    /// With [`FailureKind::AuthFailed`]: an RSA key did not do, and the
+    /// server may be one that only takes it signed with SHA-1, which
+    /// `legacy_host_keys` allows.
+    #[frb(default = "false")]
+    pub old_rsa: bool,
 }
 
 /// A key file that OpenWard could not read.
@@ -423,7 +452,9 @@ pub struct PreviousKeyView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClosedView {
     pub exit_code: Option<u32>,
-    /// `None`: the program ended normally.
+    /// The signal that ended the program on the server (`KILL`…).
+    pub signal: Option<String>,
+    /// `None`: the program ended, by itself unless there is a `signal`.
     pub failure: Option<FailureView>,
 }
 
@@ -501,6 +532,7 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
                 CertProblem::Untrusted => CertKind::Untrusted,
                 CertProblem::OutOfDate => CertKind::OutOfDate,
                 CertProblem::NotForHost => CertKind::NotForHost,
+                CertProblem::CriticalOptions => CertKind::CriticalOptions,
             }),
             ..v
         },
@@ -511,6 +543,7 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
             expired_certificate,
             security_key,
             unread_key,
+            old_rsa,
         } => FailureView {
             kind: Some(FailureKind::AuthFailed),
             label,
@@ -522,6 +555,7 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
                 path: key.path,
                 unsupported: key.unsupported,
             }),
+            old_rsa,
             ..v
         },
         Failure::Cancelled => FailureView {
@@ -643,11 +677,17 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
             retry,
             ..v
         },
-        Prompt::Password { user, host, retry } => PromptView {
+        Prompt::Password {
+            user,
+            host,
+            retry,
+            old_rsa,
+        } => PromptView {
             kind: Some(PromptKind::Password),
             user,
             host,
             retry,
+            old_rsa,
             ..v
         },
         Prompt::KeyboardInteractive {
@@ -657,6 +697,7 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
             instructions,
             questions,
             retry,
+            old_rsa,
         } => PromptView {
             kind: Some(PromptKind::KeyboardInteractive),
             user,
@@ -668,6 +709,7 @@ fn prompt_view(id: u64, p: Prompt) -> PromptView {
                 .map(|Question { text, echo }| QuestionView { text, echo })
                 .collect(),
             retry,
+            old_rsa,
             ..v
         },
     }
@@ -678,6 +720,7 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
         kind: SessionEventKind::Stage,
         route: Vec::new(),
         stage: None,
+        banner: None,
         prompt: None,
         prompt_gone: None,
         together: None,
@@ -737,6 +780,10 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
                     Stage::TouchId => StageKind::TouchId,
                 },
             });
+        }
+        Event::Banner { label, text } => {
+            v.kind = SessionEventKind::Banner;
+            v.banner = Some(BannerView { label, text });
         }
         Event::Prompt { id, prompt } => {
             v.kind = SessionEventKind::Prompt;
@@ -823,9 +870,11 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
                     Persistence::New => PersistenceKind::New,
                     Persistence::Resumed => PersistenceKind::Resumed,
                     Persistence::NoTmux => PersistenceKind::NoTmux,
+                    Persistence::Unknown => PersistenceKind::Unknown,
                 },
             });
         }
+        Event::MoshUp => v.kind = SessionEventKind::MoshUp,
         Event::MoshFallback { reason } => {
             use openward_app::events::MoshFallback;
             v.kind = SessionEventKind::MoshFallback;
@@ -842,10 +891,15 @@ pub(crate) fn event_view(e: Event) -> SessionEvent {
             v.kind = SessionEventKind::Started;
             v.program = Some(program);
         }
-        Event::Closed { exit_code, failure } => {
+        Event::Closed {
+            exit_code,
+            signal,
+            failure,
+        } => {
             v.kind = SessionEventKind::Closed;
             v.closed = Some(ClosedView {
                 exit_code,
+                signal,
                 failure: failure.map(failure_view),
             });
         }

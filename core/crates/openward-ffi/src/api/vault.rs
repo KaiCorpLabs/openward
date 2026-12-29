@@ -445,7 +445,8 @@ pub struct SettingsSpec {
     pub term: Option<String>,
     pub env: Option<Vec<EnvVar>>,
     pub host_key_policy: Option<KeyPolicy>,
-    /// Accept `ssh-rsa` host keys signed with SHA-1 (old servers).
+    /// Allow `ssh-rsa` signatures, made with SHA-1, of the host's key and of
+    /// the user's (old servers).
     #[frb(default = "null")]
     pub legacy_host_keys: Option<bool>,
     pub identity: Option<IdentityChoice>,

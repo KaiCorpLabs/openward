@@ -4,11 +4,12 @@
 //! when the connection drops.
 //!
 //! Transfers are the app's, not the browser's: closing a browser leaves
-//! them running, on the connection they had. If it drops, they go on once a
-//! browser has made it again: the one that was open, or the next to the same
-//! host. Only on the same server and as the same person: with the host edited
-//! meanwhile, or another key on the server, they stay where they were, and the
-//! browser takes another link.
+//! them running, on the connection they had, which closes with the last of
+//! them if nothing else uses it. If it drops, they go on once a browser has
+//! made it again: the one that was open, or the next to the same host. Only
+//! on the same server and as the same person: with the host edited meanwhile,
+//! or another key on the server, they stay where they were, and the browser
+//! takes another link.
 //!
 //! So a browser may be on another server from one moment to the next, before
 //! whoever looks at it is told. What the user answers is about what was on
@@ -240,7 +241,8 @@ impl Site {
         self.link.get().ok_or(SftpError::Lost)
     }
 
-    /// Runs `f` on the app's runtime, where SFTP lives, from any caller.
+    /// Runs `f` on the app's runtime, where SFTP lives, from any caller. What
+    /// it is given keeps its connection, be the browser closed meanwhile.
     async fn on_remote<T, F, Fut>(&self, f: F) -> Result<T, SftpError>
     where
         F: FnOnce(Arc<Remote>) -> Fut,
@@ -417,6 +419,7 @@ pub(crate) fn start(
                     drop(place);
                     return ctx.sink.send(Event::Closed {
                         exit_code: None,
+                        signal: None,
                         failure,
                     });
                 }
@@ -444,7 +447,7 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
         };
         if new {
             ctx.learn_systems(plan, &live);
-            ctx.autostart(plan, &live).await;
+            ctx.autostart(plan, &live);
         }
         let visit = Visit::new(plan, ctx, (live, new), round);
         ctx.stage(plan, last, Stage::OpeningSftp);

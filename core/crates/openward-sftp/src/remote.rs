@@ -1,6 +1,7 @@
 //! A server's files over SFTP (version 3, with OpenSSH's extensions when
 //! the server has them).
 
+use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -235,6 +236,13 @@ impl Remote {
             write_len,
             home,
         }))
+    }
+
+    /// Keeps `connection`, which it goes over, for as long as something is
+    /// asked on it.
+    pub(crate) fn keep(&self, connection: Arc<dyn Any + Send + Sync>) {
+        // One given again to its link has it already.
+        let _ = self.raw.connection.set(connection);
     }
 
     /// Where the server starts (the user's home, usually).

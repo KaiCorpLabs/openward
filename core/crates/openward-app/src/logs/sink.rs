@@ -62,6 +62,8 @@ impl LogSink {
             }
             Event::Connected(_) | Event::Started { .. } => {
                 let mosh = matches!(event, Event::Connected(c) if c.mosh);
+                // Whatever the shell before it was in.
+                s.tmux &= !mosh;
                 let plain = !s.tmux && !mosh;
                 if let Some(session) = &s.session {
                     if plain {

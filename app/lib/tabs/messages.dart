@@ -42,11 +42,13 @@ String failureText(AppLocalizations l, FailureView f) {
         CertKind.noAuthority => l.certNoAuthority,
         CertKind.untrusted => l.certUntrusted,
         CertKind.outOfDate => l.certOutOfDate,
+        CertKind.criticalOptions => l.certCriticalOptions,
         CertKind.notForHost || null => l.certNotForHost,
       },
     ),
     // What it likely failed for first: a security key that did not sign,
-    // a certificate that ran out, a key that was not read.
+    // a certificate that ran out, a key that was not read, an RSA one that
+    // the server may only take with SHA-1.
     FailureKind.authFailed when f.securityKey != null =>
       l.failureAuthSecurityKey(
         f.user,
@@ -65,6 +67,11 @@ String failureText(AppLocalizations l, FailureView f) {
         path,
       ),
     },
+    FailureKind.authFailed when f.oldRsa => l.failureAuthOldRsa(
+      f.user,
+      f.label,
+      l.legacyHostKeys,
+    ),
     FailureKind.authFailed =>
       f.methods.isEmpty
           ? l.failureAuth(f.user, f.label)
@@ -162,6 +169,9 @@ String statusText(AppLocalizations l, ConnectionController c) {
       final closed = c.closed;
       final failure = closed?.failure;
       if (failure != null) return failureText(l, failure);
+      if (closed?.signal case final signal?) {
+        return l.sessionClosedSignal(signal);
+      }
       final code = closed?.exitCode;
       return code == null ? l.sessionClosed : l.sessionClosedCode(code);
   }

@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors.dart';
 import '../hosts/import_ssh_config.dart';
 import '../l10n/l10n.dart';
+import '../sftp/format.dart' show formatDate;
 import '../src/rust/api/tunnels.dart';
 import '../tabs/messages.dart';
 import '../ui/page.dart';
@@ -73,6 +74,26 @@ String tunnelErrorText(AppLocalizations l, TunnelView t) {
     TunnelErrorKind.lost => l.tunnelLostBody(t.hostLabel),
     TunnelErrorKind.other => l.failureOther,
   };
+}
+
+/// The last connection that an open one could not carry where it leads: why,
+/// where, when, and how many there were.
+String refusedText(AppLocalizations l, TunnelView t, {DateTime? now}) {
+  final r = t.refused;
+  if (r == null) return '';
+  final to = r.destination;
+  final why = switch (r.kind) {
+    // A remote one's leave from here.
+    _ when t.spec.kind == TunnelKind.remote => l.tunnelRefusedHere(to),
+    TunnelRefusalKind.notAllowed => l.tunnelRefusedNotAllowed(t.hostLabel, to),
+    TunnelRefusalKind.unreachable => l.tunnelRefusedUnreachable(
+      t.hostLabel,
+      to,
+    ),
+    TunnelRefusalKind.other => l.tunnelRefusedOther(t.hostLabel, to),
+  };
+  final when = formatDate(l, r.atMs.toInt() ~/ 1000, now: now);
+  return '$why ${l.tunnelRefusedTimes(r.count, when)}';
 }
 
 /// The error, for «Detalles», when the core's words say more than ours.
@@ -415,6 +436,10 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                   ),
                 ),
               ],
+              if (t.refused != null) ...[
+                const SizedBox(height: 8),
+                _refused(context, t),
+              ],
               if (failed) ...[
                 const SizedBox(height: 8),
                 Callout(
@@ -454,6 +479,35 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
           ),
         ),
       ),
+    );
+  }
+
+  /// A browser through SOCKS asks for places that are not there all the time:
+  /// there it is no warning.
+  Widget _refused(BuildContext context, TunnelView t) {
+    final quiet = t.spec.kind == TunnelKind.dynamic_;
+    final text = Row(
+      children: [
+        Expanded(
+          child: Text(
+            refusedText(context.l10n, t),
+            key: ValueKey('tunnel.refused.${t.spec.label}'),
+            style: TextStyle(
+              fontSize: OwText.small,
+              color: quiet ? context.ow.colors.textMuted : null,
+            ),
+          ),
+        ),
+      ],
+    );
+    if (quiet) return text;
+    return Callout(
+      tone: Tone.warn,
+      padding: const EdgeInsets.symmetric(
+        horizontal: OwSpace.s6,
+        vertical: OwSpace.s3,
+      ),
+      child: text,
     );
   }
 

@@ -22,7 +22,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
 use crate::connect::{self, Ctx, Got, lock};
-use crate::events::{Answer, Asked, Connected, Event, EventSink, Failure, NetCause, Prompt};
+use crate::events::{Answer, Asked, Connected, Event, EventSink, Failure, NetCause, Prompt, Stage};
 use crate::live::{Live, Seat};
 use crate::plan::{Plan, ReuseProfile};
 
@@ -68,6 +68,8 @@ struct Login {
     waiting: Vec<Waiting>,
     /// How far it is, for those that come later.
     stage: Option<Event>,
+    /// What the server it is at has said, for them too.
+    banner: Option<Event>,
     question: Option<Question>,
     task: AbortHandle,
 }
@@ -124,8 +126,8 @@ impl Login {
         self.waiting.push(new);
         // First: what is asked is then known to be for them all.
         self.count();
-        if let Some(stage) = &self.stage {
-            let _ = tell.send(Told::Event(stage.clone()));
+        for event in self.stage.iter().chain(&self.banner) {
+            let _ = tell.send(Told::Event(event.clone()));
         }
         if let Some(q) = &self.question {
             let _ = tell.send(Told::Ask(q.number, q.prompt.clone()));
@@ -393,6 +395,7 @@ impl Logins {
             answered: false,
             waiting: vec![new],
             stage: None,
+            banner: None,
             question: None,
             task: task.abort_handle(),
         });
@@ -492,8 +495,16 @@ impl EventSink for Everyone {
         let mut s = lock(&self.logins.0);
         if let Some(login) = s.login(self.login) {
             login.tell(|| Told::Event(event.clone()));
-            if matches!(event, Event::Stage { .. }) {
-                login.stage = Some(event);
+            match event {
+                Event::Stage { stage, .. } => {
+                    // It is at another server, or at the same one again.
+                    if stage == Stage::Connecting {
+                        login.banner = None;
+                    }
+                    login.stage = Some(event);
+                }
+                Event::Banner { .. } => login.banner = Some(event),
+                _ => {}
             }
         }
     }
@@ -763,6 +774,7 @@ mod tests {
                 answered: false,
                 waiting: Vec::new(),
                 stage: None,
+                banner: None,
                 question: None,
                 task: self.runtime.spawn(pending::<()>()).abort_handle(),
             };
@@ -809,6 +821,7 @@ mod tests {
             user: "demo".into(),
             host: "host.example".into(),
             retry: false,
+            old_rsa: false,
         }
     }
 
@@ -864,6 +877,45 @@ mod tests {
             lock(&h.logins.0).known(&h.plan.reuse_profile()).asks,
             Some(true)
         );
+    }
+
+    /// CX-130: who comes later reads what the server said too, as long as it
+    /// is of the server that the login is at.
+    #[test]
+    fn who_comes_later_hears_what_the_server_said() {
+        let h = Host::new();
+        let (login, _all) = h.login(1);
+        let everyone = Everyone {
+            logins: Arc::clone(&h.logins),
+            login,
+        };
+        let stage = |stage| Event::Stage {
+            hop: 0,
+            hops: 2,
+            label: "bastion".into(),
+            stage,
+        };
+        let banner = Event::Banner {
+            label: "bastion".into(),
+            text: "Authorised use only.".into(),
+        };
+        let heard = |mut told: Told| {
+            let mut events = Vec::new();
+            while let Ok(told) = told.try_recv() {
+                if let super::Told::Event(event) = told {
+                    events.push(event);
+                }
+            }
+            events
+        };
+        everyone.send(stage(Stage::Connecting));
+        everyone.send(banner.clone());
+        everyone.send(stage(Stage::Authenticating));
+        let (_, told) = h.joins(login);
+        assert_eq!(heard(told), [stage(Stage::Authenticating), banner]);
+        everyone.send(stage(Stage::Connecting));
+        let (_, told) = h.joins(login);
+        assert_eq!(heard(told), [stage(Stage::Connecting)]);
     }
 
     #[test]

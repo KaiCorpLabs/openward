@@ -1,8 +1,9 @@
 //! The requests of a session, and how long its server may be silent.
 
+use std::any::Any;
 use std::io;
 use std::pin::{Pin, pin};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
@@ -25,6 +26,10 @@ pub(crate) struct Raw {
     heard: Heard,
     asked: Mutex<Asked>,
     patience: Duration,
+    /// The connection it goes over, if it is its to keep: what is being asked
+    /// ends well though everyone else has let go of it. Some of it takes
+    /// several steps, with a file out of its place between them.
+    pub(crate) connection: OnceLock<Arc<dyn Any + Send + Sync>>,
 }
 
 impl Raw {
@@ -48,6 +53,7 @@ impl Raw {
             heard,
             asked: Mutex::default(),
             patience,
+            connection: OnceLock::new(),
         }
     }
 

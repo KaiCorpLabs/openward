@@ -29,7 +29,8 @@ void announce(BuildContext context, String message) {
 
 /// Tells screen readers what changes away from the focus: a session that
 /// connects, drops, asks something, waits for a key to be touched or is no
-/// longer recorded, and a tunnel that opens or fails.
+/// longer recorded, what its server says before it lets anyone in, and a
+/// tunnel that opens or fails.
 /// The focus stays where it is.
 class Announcer extends ConsumerStatefulWidget {
   const Announcer({super.key, required this.child});
@@ -41,14 +42,14 @@ class Announcer extends ConsumerStatefulWidget {
 }
 
 class _AnnouncerState extends ConsumerState<Announcer> {
-  /// How each one was: its phase, its questions, what it waits for and why
-  /// its log stopped.
-  final Map<TerminalController, (Phase, int, StageView?, LogStop?)> _sessions =
-      {};
+  /// How each one was: its phase, its questions, what it waits for, why its
+  /// log stopped and what its server had said.
+  final Map<TerminalController, (Phase, int, StageView?, LogStop?, BannerView?)>
+  _sessions = {};
 
   /// When each host's login last asked for something: with several sessions
   /// waiting for it, they all show it, and it is one thing to answer.
-  final Map<(Object, StageView?), DateTime> _asked = {};
+  final Map<(Object, Object?), DateTime> _asked = {};
   final Map<String, TunnelStateKind> _tunnels = {};
   late final TunnelBoard _board = ref.read(tunnelBoardProvider);
 
@@ -83,14 +84,20 @@ class _AnnouncerState extends ConsumerState<Announcer> {
     }
     for (final c in now) {
       if (_sessions.containsKey(c)) continue;
-      _sessions[c] = (c.phase, c.prompts.length, c.stage, c.logStopped);
+      _sessions[c] = (
+        c.phase,
+        c.prompts.length,
+        c.stage,
+        c.logStopped,
+        c.banner,
+      );
       c.addListener(_onSessions);
     }
   }
 
   void _onSessions() {
     final l = context.l10n;
-    for (final MapEntry(key: c, value: (was, asked, before, unrecorded))
+    for (final MapEntry(key: c, value: (was, asked, before, unrecorded, heard))
         in _sessions.entries.toList()) {
       if (c.isDisposed) continue;
       final name = c.displayTitle;
@@ -108,6 +115,12 @@ class _AnnouncerState extends ConsumerState<Announcer> {
           Phase.closed => l.announceClosed(name),
           _ => '',
         });
+      }
+      // Coming back by itself, it is said only if that fails.
+      final banner = c.phase == Phase.reconnecting ? heard : c.banner;
+      if (banner != null && banner != heard && _isNews(c, banner)) {
+        final said = banner.text.split('\n').where((l) => l.trim().isNotEmpty);
+        _say([l.serverSays(banner.label), ...said.take(_saidLines)].join('\n'));
       }
       if (c.prompts.length > asked && _isNews(c)) {
         _say(
@@ -127,14 +140,18 @@ class _AnnouncerState extends ConsumerState<Announcer> {
       if (stopped != null && stopped != unrecorded) {
         _say(l.announceLogStopped(name, logStopTitle(l, stopped)));
       }
-      _sessions[c] = (c.phase, c.prompts.length, stage, stopped);
+      _sessions[c] = (c.phase, c.prompts.length, stage, stopped, banner);
     }
   }
 
-  /// Whether what `c` asks for (an answer, or the `touch` of a key) has not
-  /// been told of another session that waits for the same login.
-  bool _isNews(TerminalController c, [StageView? touch]) {
-    final what = (c.hostId ?? c.target?.label ?? c, touch);
+  /// So much of what a server says: all of it is on its card.
+  static const _saidLines = 6;
+
+  /// Whether what `c` asks for (an answer, or the touch of a key), or what its
+  /// server says, has not been told of another session that waits for the same
+  /// login. `which` tells them apart; none is an answer.
+  bool _isNews(TerminalController c, [Object? which]) {
+    final what = (c.hostId ?? c.target?.label ?? c, which);
     final now = DateTime.now();
     final last = _asked[what];
     _asked[what] = now;
