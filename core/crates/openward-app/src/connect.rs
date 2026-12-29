@@ -197,7 +197,7 @@ impl Ctx {
             .map(|(id, f)| (id, f.clone()))
             .collect();
         if !forwards.is_empty() {
-            self.tunnels.autostart(live, forwards).await;
+            self.tunnels.autostart(live, forwards);
         }
     }
 }

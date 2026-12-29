@@ -59,7 +59,7 @@ pub use openward_vault as vault;
 pub use plan::{Plan, PlanError};
 pub use sftp::{Sftp, Site};
 pub use terminal::{LogState, Terminal};
-pub use tunnels::{ListenScope, TunnelError, TunnelState};
+pub use tunnels::{ListenScope, Refused, RefusedWhy, TunnelError, TunnelState};
 
 use alive::Timing;
 use connect::{Ctx, For, lock};

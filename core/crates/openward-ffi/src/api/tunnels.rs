@@ -2,7 +2,7 @@
 
 use flutter_rust_bridge::frb;
 use openward_app::vault::proto::{Data, ForwardKind, PortForward};
-use openward_app::{ListenScope, TunnelError, TunnelInfo, TunnelState};
+use openward_app::{ListenScope, Refused, RefusedWhy, TunnelError, TunnelInfo, TunnelState};
 
 use super::app::OpenWard;
 use super::session::{FailureView, SessionEvent, failure_view};
@@ -83,6 +83,26 @@ pub struct TunnelErrorView {
     pub message: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TunnelRefusalKind {
+    /// The server does not allow going there, or so it says.
+    NotAllowed,
+    /// Nothing answered there.
+    Unreachable,
+    Other,
+}
+
+/// The last connection that did not get to where the tunnel leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TunnelRefusalView {
+    pub kind: TunnelRefusalKind,
+    /// `host:port`. To show, never to log.
+    pub destination: String,
+    pub at_ms: i64,
+    /// How many, this one included.
+    pub count: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TunnelView {
     pub id: String,
@@ -98,6 +118,8 @@ pub struct TunnelView {
     /// While open: where it listens and how many connections go through.
     pub port: u16,
     pub connections: u32,
+    /// Until a connection gets through; for a dynamic one, while it is open.
+    pub refused: Option<TunnelRefusalView>,
     pub error: Option<TunnelErrorView>,
     /// The failure happened as its host connected.
     pub on_connect: bool,
@@ -200,13 +222,33 @@ fn error_view(e: &TunnelError) -> TunnelErrorView {
     v
 }
 
+fn refusal_view(r: &Refused) -> TunnelRefusalView {
+    TunnelRefusalView {
+        kind: match r.why {
+            RefusedWhy::NotAllowed => TunnelRefusalKind::NotAllowed,
+            RefusedWhy::Unreachable => TunnelRefusalKind::Unreachable,
+            RefusedWhy::Other => TunnelRefusalKind::Other,
+        },
+        destination: r.destination.clone(),
+        at_ms: r
+            .at
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64),
+        count: r.count,
+    }
+}
+
 fn view(t: TunnelInfo) -> TunnelView {
+    let refused = match &t.state {
+        TunnelState::Open { refused, .. } => refused.as_ref().map(refusal_view),
+        _ => None,
+    };
     let (state, port, connections, error, on_connect) = match &t.state {
         TunnelState::Closed => (TunnelStateKind::Closed, 0, 0, None, false),
         TunnelState::Opening => (TunnelStateKind::Opening, 0, 0, None, false),
-        TunnelState::Open { port, connections } => {
-            (TunnelStateKind::Open, *port, *connections, None, false)
-        }
+        TunnelState::Open {
+            port, connections, ..
+        } => (TunnelStateKind::Open, *port, *connections, None, false),
         TunnelState::Reconnecting { waiting: false } => {
             (TunnelStateKind::Reconnecting, 0, 0, None, false)
         }
@@ -231,6 +273,7 @@ fn view(t: TunnelInfo) -> TunnelView {
         state,
         port,
         connections,
+        refused,
         error,
         on_connect,
     }
@@ -336,6 +379,25 @@ impl OpenWard {
 mod tests {
     use super::*;
     use openward_app::vault::proto::{Body, Imported, ItemId};
+
+    #[test]
+    fn a_refused_connection_is_shown_as_it_was() {
+        let refused = Refused {
+            count: 3,
+            why: RefusedWhy::NotAllowed,
+            destination: "db.test:5432".into(),
+            at: std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_500),
+        };
+        assert_eq!(
+            refusal_view(&refused),
+            TunnelRefusalView {
+                kind: TunnelRefusalKind::NotAllowed,
+                destination: "db.test:5432".into(),
+                at_ms: 1_500,
+                count: 3,
+            }
+        );
+    }
 
     #[test]
     fn legacy_imports_need_editor_approval_but_manual_tunnels_keep_autostart() {

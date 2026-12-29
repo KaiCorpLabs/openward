@@ -2966,7 +2966,7 @@ fn a_cut_copy_does_not_go_on_in_another_server() {
 // ----------------------------------------------------------------- tunnels
 
 use openward_app::vault::proto::{ForwardKind, PortForward, Proxy, ProxyServer};
-use openward_app::{TunnelError, TunnelState};
+use openward_app::{RefusedWhy, TunnelError, TunnelState};
 use std::io::{Read, Write};
 
 impl Fixture {
@@ -3086,7 +3086,8 @@ fn local_and_dynamic_tunnels() {
         f.state(local),
         TunnelState::Open {
             port,
-            connections: 0
+            connections: 0,
+            refused: None
         }
     );
     let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -3602,9 +3603,18 @@ fn a_socks_tunnel_takes_a_browser_s_load() {
         answered
     });
     assert_eq!(answered, 300);
-    f.wait_state(socks, |s| {
+    let ended = f.wait_state(socks, |s| {
         matches!(s, TunnelState::Open { connections: 0, .. })
     });
+    let last = match ended {
+        TunnelState::Open {
+            refused: Some(last),
+            ..
+        } => last,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((last.count, last.why), (300, RefusedWhy::Unreachable));
+    assert_eq!(last.destination, "127.0.0.1:9");
     // Still taking connections.
     let stream = rt
         .block_on(openward_ssh::forward::socks5_connect(port, "127.0.0.1", 22))
@@ -3944,8 +3954,9 @@ fn imported_tunnels_wait_for_review_in_terminal_and_sftp_connections() {
             outcome(&events).0.unwrap();
             (Some(terminal), None)
         };
-        // Connected is emitted after all autostart attempts finish.
-        assert!(matches!(f.state(control), TunnelState::Open { .. }));
+        // They open beside the session: once one did, the others would be
+        // opening at least.
+        f.wait_state(control, is_open);
         for id in &imported {
             assert_eq!(f.state(*id), TunnelState::Closed, "browser={browser}");
         }
