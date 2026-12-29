@@ -157,16 +157,19 @@ void main() {
     testWidgets('lines that end as in Windows hide nothing, and Enter pastes '
         'them, broadcast=$broadcast', (tester) async {
       late TerminalController other;
-      final (_, session) = await open(
+      final (c, session) = await open(
         tester,
         mirrors: !broadcast
             ? null
             : (core) {
-                other = TerminalController(app: core, label: 'web-2');
+                other = TerminalController(app: core, label: 'web-2')
+                  ..phase = Phase.running;
                 (other.session as _Session).pane = other;
                 return [other];
               },
       );
+      // Nothing is pasted where nothing runs.
+      c.phase = Phase.running;
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         return call.method == 'Clipboard.getData'
@@ -187,6 +190,7 @@ void main() {
         await tester.sendKeyUpEvent(key);
       }
       await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
       expect(session.pastes, isEmpty, reason: 'it asks first');
       expect(find.textContaining('␍', findRichText: true), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
