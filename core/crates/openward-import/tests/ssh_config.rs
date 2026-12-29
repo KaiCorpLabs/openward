@@ -460,6 +460,8 @@ Host removed
     PubkeyAcceptedKeyTypes -ssh-rsa
 Host other
     HostKeyAlgorithms ssh-ed25519
+Host pattern
+    PubkeyAcceptedAlgorithms ssh-ed25519,ssh-rsa*
 Host *
     PubkeyAcceptedAlgorithms +ssh-rsa
 ",
@@ -470,6 +472,7 @@ Host *
     assert_eq!(allows("strict"), None);
     assert_eq!(allows("removed"), None);
     assert_eq!(allows("other"), Some(true));
+    assert_eq!(allows("pattern"), Some(true));
 }
 
 #[test]

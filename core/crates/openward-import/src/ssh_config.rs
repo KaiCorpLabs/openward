@@ -574,7 +574,8 @@ fn parse_value(keyword: &str, raw: &str, args: &[String]) -> Result<Option<Value
             _ => return Err(()),
         }),
         // Only what they say of `ssh-rsa` (SHA-1): added (`+ssh-rsa`) or
-        // listed. The last is the name that the second had before OpenSSH 8.5.
+        // listed, by its name or by a pattern. The last is the name that the
+        // second had before OpenSSH 8.5.
         "hostkeyalgorithms" | "pubkeyacceptedalgorithms" | "pubkeyacceptedkeytypes" => {
             Value::Sha1 {
                 user: keyword != "hostkeyalgorithms",
@@ -582,7 +583,7 @@ fn parse_value(keyword: &str, raw: &str, args: &[String]) -> Result<Option<Value
                     && first
                         .trim_start_matches(['+', '^'])
                         .split(',')
-                        .any(|a| a == "ssh-rsa"),
+                        .any(|a| glob(a, "ssh-rsa")),
             }
         }
         _ => return Ok(None),

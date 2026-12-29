@@ -1340,15 +1340,17 @@ async fn public_keys(
         if asks && !later.is_empty() {
             // A try for each file that is left, with its certificates, and
             // for the password. One that will not be offered takes none.
-            let is_rsa = |key: &PublicKey| key.algorithm().is_rsa();
+            let is_rsa = |path: &Path, public: Option<&PublicKey>| {
+                public.map_or_else(|| says_rsa(path), |key| key.algorithm().is_rsa())
+            };
             let no_rsa = files[i..]
                 .iter()
-                .any(|(_, public)| public.as_ref().is_some_and(is_rsa))
+                .any(|&(path, ref public)| is_rsa(path, public.as_ref()))
                 && !s.takes_rsa().await.map_err(network(hop))?;
             let keys: usize = files[i..]
                 .iter()
                 .map(|&(path, ref public)| match public {
-                    Some(key) if no_rsa && is_rsa(key) => 0,
+                    public if no_rsa && is_rsa(path, public.as_ref()) => 0,
                     Some(key) if tried.has(key.key_data()) => 0,
                     Some(key) => 1 + in_files(key.key_data(), Some(path)).len(),
                     None if has_private(path) => 2,

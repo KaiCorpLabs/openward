@@ -221,6 +221,7 @@ pub struct QuestionView {
 }
 
 /// A question; answer it with `OpenWard.answer(id, …)`.
+#[frb(non_opaque)]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PromptView {
     pub id: u64,
@@ -387,6 +388,7 @@ pub enum NetKind {
     Other,
 }
 
+#[frb(non_opaque)]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FailureView {
     pub kind: Option<FailureKind>,
