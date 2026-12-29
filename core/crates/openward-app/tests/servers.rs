@@ -1625,6 +1625,50 @@ fn closing_a_persistent_session_says_that_it_ended() {
     assert!(!in_bastion(&name));
 }
 
+/// What scrolled away is in tmux, not in the terminal: clearing it reaches
+/// there, also when it is on view.
+#[test]
+fn clearing_the_history_of_a_persistent_session_reaches_tmux() {
+    let f = Fixture::new(servers!());
+    let _tmux = BASTION_TMUX.lock().unwrap_or_else(|e| e.into_inner());
+    if !bastion_has_tmux() {
+        return eprintln!("skipped: no tmux in bastion");
+    }
+    let host = bastion_host(&f, Some(true));
+    let (term, rx) = f.connect(host, |_| Answer::Cancel);
+    let (name, _) = tmux_shell(&term, &rx);
+    let kept = || -> usize {
+        let out = std::process::Command::new(runtime())
+            .args(["exec", "-u", "demo", "bastion", "tmux", "display-message"])
+            .args(["-p", "-t", &format!("={name}:"), "#{history_size}"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
+    };
+    for scrolled in [false, true] {
+        term.text("seq 1 200; echo done-$((6*7))\n");
+        wait_for(&term, "done-42");
+        assert!(kept() > 100);
+        if scrolled {
+            term.wheel(5, 1.0, 1.0, 0);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while term.screen_text().contains("done-42") {
+                assert!(Instant::now() < deadline, "tmux did not scroll");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        term.clear_history();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while kept() != 0 {
+            assert!(Instant::now() < deadline, "tmux keeps {}", kept());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        wait_for(&term, "done-42");
+        term.text("clear\n");
+    }
+    assert!(block_on(term.end_persistent_ssh()));
+}
+
 /// Closed while it was cut, the session stays on the server and nobody says
 /// otherwise; the next connection to the host ends it, and only it.
 #[test]

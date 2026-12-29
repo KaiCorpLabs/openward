@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/terminal/controller.dart';
 import 'package:openward/terminal/keys.dart';
@@ -502,6 +503,51 @@ void main() {
         expect(c.fontSize, end - step);
         c.resetZoom();
         expect(c.fontSize, base);
+      }
+      await endPhone(tester);
+    });
+
+    testWidgets('the scrollback cannot be cleared where there is none', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      final clear = find.byKey(const ValueKey('terminal.clearScrollback'));
+      for (final (phase, mosh, there) in [
+        (Phase.connected, false, true),
+        (Phase.connected, true, false),
+        // What was before Mosh is back on the screen, and its history.
+        (Phase.closed, true, true),
+      ]) {
+        c
+          ..phase = phase
+          ..connected = ConnectedView(
+            protocol: ProtocolKind.ssh,
+            mosh: mosh,
+            host: 'web.example.com',
+            port: 22,
+            kex: 'mlkem768x25519-sha256',
+            postQuantum: true,
+            cipher: 'chacha20-poly1305',
+            hostKeyAlgorithm: 'ssh-ed25519',
+            fingerprint: 'SHA256:abc',
+            trust: TrustKind.known,
+            ca: '',
+            hops: 1,
+            connectMs: 42,
+          );
+        await tester.tapAt(
+          at,
+          buttons: kSecondaryButton,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<PopupMenuItem<VoidCallback>>(clear).enabled,
+          there,
+          reason: '$phase, Mosh: $mosh',
+        );
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
       }
       await endPhone(tester);
     });

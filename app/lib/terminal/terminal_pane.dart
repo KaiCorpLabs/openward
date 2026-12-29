@@ -675,9 +675,12 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
               macShortcuts ? '⌘⇧S' : '${key}S',
             ),
           ),
-          // What scrolled away, forgotten here; the program is not told.
+          // What scrolled away, forgotten here and where tmux or GNU Screen
+          // keep it; the program is not told. Mosh keeps none.
           PopupMenuItem(
             key: const ValueKey('terminal.clearScrollback'),
+            enabled:
+                _c.phase != Phase.connected || !(_c.connected?.mosh ?? false),
             value: _session.clearHistory,
             height: OwSize.control(34),
             child: _MenuRow(l.clearScrollback, ''),

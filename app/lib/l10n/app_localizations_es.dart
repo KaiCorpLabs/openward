@@ -3755,7 +3755,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get moshNote =>
-      'Hace falta mosh-server en el servidor y mosh-client en este equipo (macOS: brew install mosh; Linux: apt o dnf install mosh). El UDP va directo: los saltos solo sirven para arrancarlo. Si no llega, la sesión sigue por SSH, y en tmux si el servidor lo tiene. Mosh ocupa todo el terminal: lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Si guardas el registro, se puede reproducir, pero no buscar en él ni exportarlo como texto.';
+      'Hace falta mosh-server en el servidor y mosh-client en este equipo (macOS: brew install mosh; Linux: apt o dnf install mosh). El UDP va directo: los saltos solo sirven para arrancarlo. Si no llega, la sesión sigue por SSH, y en tmux si el servidor lo tiene. Mosh ocupa todo el terminal y solo trae lo que está a la vista: no se puede volver a lo que ya pasó, lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado. Si guardas el registro, se puede reproducir, pero no buscar en él ni exportarlo como texto.';
 
   @override
   String get moshOff => 'Apagado: SSH';
@@ -3772,7 +3772,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get moshTip =>
-      'La sesión va por Mosh: sigue aunque cambies de red. Lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.';
+      'La sesión va por Mosh: sigue aunque cambies de red. No se puede volver a lo que ya pasó; lo que escribes no se guarda en el historial de comandos, y no hay sugerencias ni resaltado.';
 
   @override
   String get moveEarlier => 'Mover antes';
