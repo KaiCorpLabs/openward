@@ -5882,6 +5882,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get shortcutHidden => 'Mostrar u ocultar los ocultos';
 
   @override
+  String get shortcutHistoryEnds => 'Principio o final del historial';
+
+  @override
+  String get shortcutHistoryPage => 'Subir o bajar una página del historial';
+
+  @override
   String get shortcutHosts => 'Todos los hosts, en su página';
 
   @override

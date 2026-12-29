@@ -1854,6 +1854,8 @@
   "shortcutGoToPane": "Go to the pane in that direction",
   "shortcutGoToTab": "Go to tab 1 to 8",
   "shortcutHidden": "Show or hide hidden files",
+  "shortcutHistoryEnds": "Start or end of the scrollback",
+  "shortcutHistoryPage": "Scroll back or forward a page",
   "shortcutHosts": "All hosts, on their page",
   "shortcutLastTab": "Go to the last tab",
   "shortcutLocal": "Opens a local terminal",

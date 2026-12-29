@@ -69,12 +69,121 @@ void main() {
     expect(HighlightRule.valid('['), isFalse);
   });
 
-  test('a match does not run from one span into the next', () {
+  test('a gap between spans separates words', () {
     final spans = [
       const Span(col: 0, width: 3, fg: 0, bg: 0, attrs: 0, text: 'err'),
       const Span(col: 5, width: 2, fg: 0, bg: 0, attrs: 0, text: 'or'),
     ];
     expect(colored(h.apply(spans)), [('err', 1)]);
+  });
+
+  group('a rule sees the row as it is read', () {
+    Highlighter of(String pattern, {int color = 5}) => Highlighter([
+      HighlightRule(id: 'custom:a', pattern: pattern, color: color),
+    ]);
+    Span span(int col, String text, {int fg = 0, int bg = 0, int attrs = 0}) =>
+        Span(
+          col: col,
+          width: text.length,
+          fg: fg,
+          bg: bg,
+          attrs: attrs,
+          text: text,
+        );
+
+    test('to the end of the line', () {
+      expect(colored(of('ERROR.*').apply(row('at 3: ERROR no route'))), [
+        ('ERROR no route', 5),
+      ]);
+      expect(colored(of(r'failed$').apply(row('failed: 2 failed'))), [
+        ('failed', 5),
+      ]);
+      expect(colored(of(r'\S+$').apply(row('exit code 127'))), [('127', 5)]);
+      expect(colored(of(r'^\S+').apply(row('nginx is up'))), [('nginx', 5)]);
+      // What a program painted after the text is not part of it.
+      final out = of(r'failed$').apply([span(0, 'failed'), span(6, '   ')]);
+      expect(colored(out), [('failed', 5)]);
+    });
+
+    test('through its gaps and its styles', () {
+      // `make` in bold, then plain, then a gap the terminal does not send.
+      final spans = [
+        span(0, 'make', attrs: Attr.bold),
+        span(4, ': no'),
+        span(12, 'rule'),
+      ];
+      final out = of('make.*').apply(spans);
+      expect(colored(out), [('make', 5), (': no', 5), ('rule', 5)]);
+      expect(
+        [for (final s in out) (s.col, s.width)],
+        [(0, 4), (4, 4), (12, 4)],
+      );
+      expect(out.first.attrs, Attr.bold);
+      // A word whose letters changed style halfway is still one.
+      expect(
+        colored(
+          of(r'\berror\b')
+              .apply([span(0, 'err', attrs: Attr.bold), span(3, 'or')]),
+        ),
+        [('err', 5), ('or', 5)],
+      );
+    });
+
+    test('with what the program colored left as it is', () {
+      const own = 0x01000004;
+      final out = of(
+        'ERROR.*',
+      ).apply([span(0, 'ERROR '), span(6, 'db', fg: own), span(8, ' is gone')]);
+      expect(
+        [for (final s in out) (s.text, s.fg)],
+        [
+          ('ERROR ', Highlighter.wire(5)),
+          ('db', own),
+          (' is gone', Highlighter.wire(5)),
+        ],
+      );
+      // Hidden text (a password some programs write so) is not looked at.
+      final hidden = [span(0, 'error', attrs: Attr.hidden), span(5, ' ok')];
+      expect(colored(of('error').apply(hidden)), isEmpty);
+      expect(identical(of('error').apply(hidden), hidden), isTrue);
+    });
+
+    test('and the first rule keeps its cells', () {
+      final both = Highlighter([
+        ...defaultHighlights,
+        const HighlightRule(id: 'custom:a', pattern: 'ERROR.*', color: 5),
+      ]);
+      expect(colored(both.apply(row('ERROR: 10.0.0.1 is slow'))), [
+        ('ERROR', 1),
+        (': ', 5),
+        ('10.0.0.1', 6),
+        (' is slow', 5),
+      ]);
+    });
+
+    test('and what does not split into cells goes whole or not at all', () {
+      // Marks of a script that the app does not tell from letters: 18 cells
+      // of 20 characters.
+      const path = '/home/ชื่อ/error.log';
+      const thai = Span(col: 0, width: 18, fg: 0, bg: 0, attrs: 0, text: path);
+      final spans = [thai, span(18, ' error')];
+      expect(colored(Highlighter(defaultHighlights).apply(spans)), [
+        ('error', 1),
+      ]);
+      expect(colored(of('/home.*').apply(spans)), [(path, 5), (' error', 5)]);
+      expect(colored(of(r'\S+log').apply(spans)), [(path, 5)]);
+    });
+
+    test('a wide character or an emoji at its end, whole', () {
+      final spans = [
+        span(0, 'ok '),
+        const Span(col: 3, width: 2, fg: 0, bg: 0, attrs: 0, text: '日'),
+        const Span(col: 5, width: 2, fg: 0, bg: 0, attrs: 0, text: '👍🏽'),
+      ];
+      final out = of('ok.*').apply(spans);
+      expect(colored(out), [('ok ', 5), ('日', 5), ('👍🏽', 5)]);
+      expect(out.last.col + out.last.width, 7);
+    });
   });
 
   test('wide characters keep their cells', () {

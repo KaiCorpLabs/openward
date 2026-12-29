@@ -22,8 +22,10 @@ abstract final class Hid {
   static const backspace = 0x0007002A;
   static const tab = 0x0007002B;
   static const space = 0x0007002C;
+  static const insert = 0x00070049;
   static const home = 0x0007004A;
   static const pageUp = 0x0007004B;
+  static const delete = 0x0007004C;
   static const end = 0x0007004D;
   static const pageDown = 0x0007004E;
   static const arrowRight = 0x0007004F;

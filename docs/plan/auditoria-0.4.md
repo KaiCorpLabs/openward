@@ -563,6 +563,26 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Sin probar, red y túneles:** nada a mano. Faltan una red de verdad con IPv6 anunciado y sin salida (en la CI es una interfaz que no envía nada), Mosh contra un nombre con varias direcciones, Mosh a través de un proxy y un equipo de red por Telnet.
 
+**Qué deja hecho, terminal** (TM-104, TM-105, TM-106, TM-107, TM-108, TM-113, PR-112 y, de Q7, PR-118):
+- **En Windows, salir de la shell local cierra la pestaña** ([TM-104](auditoria-0.4-hallazgos.md#tm-104)). Medido en la CI, en Windows Server 2022 y 2025: tres segundos después de acabar el programa, su salida seguía abierta. Ahora se suelta la consola en cuanto el programa se va, y la salida acaba en milisegundos sin perder nada de lo último que escribió (25 de 25 veces en cada versión). Se espera al proceso y no a su código de salida, que se puede leer hasta 72 ms antes: soltarla en ese hueco cambió el código en 26 de 257 salidas de PowerShell, y esperando al proceso, en ninguna de 298.
+- **Las reglas de resaltado con `.*`, `\S+` o `$` colorean** ([TM-105](auditoria-0.4-hallazgos.md#tm-105)). Ven la fila tal como se lee: con los huecos como espacios, pasando de un estilo a otro y hasta el último carácter. Cada celda se queda el color de la primera regla que la toca, así que «ERROR.*» colorea lo que «error» deja libre.
+- **El teclado numérico sin Bloq Num mueve el cursor** ([TM-106](auditoria-0.4-hallazgos.md#tm-106)): Inicio, Fin, flechas, RePág, AvPág, Insert y Supr. Se guía por el sitio de la tecla y no por su `logicalKey`, como proponía la ficha: en Windows y Linux esa dice siempre «7».
+- **El historial se mueve con el teclado** ([TM-107](auditoria-0.4-hallazgos.md#tm-107)): Mayús+RePág y Mayús+AvPág, una página; Mayús+Inicio y Mayús+Fin, a los extremos. Están en la hoja de atajos. En una grabación valen también sin Mayús. En Linux, Android e iOS, un lector de pantalla tiene además las acciones de desplazar.
+- **El texto se ve igual de nítido en todos los paneles** ([TM-108](auditoria-0.4-hallazgos.md#tm-108)): la rejilla empieza siempre en un píxel entero de la pantalla, y el reparto entre paneles también.
+- **El historial sigue un poco al soltar el dedo o el trackpad** ([TM-113](auditoria-0.4-hallazgos.md#tm-113)), con el freno de las listas de cada sistema. Comprobado en el código de Flutter: su motor descarta la inercia que da macOS, y en Windows y Linux no llega ninguna. Se para al tocar, al teclear, con la rueda y en los extremos. Un toque que la para no abre el teclado ni un enlace. Si la rueda es del programa (`vim`, `less`, tmux), no hay inercia.
+- **Pruebas:** el camino de cada tecla es una función aparte, probada con una tabla por sistema ([PR-112](auditoria-0.4-hallazgos.md#pr-112)), y hay pruebas de las teclas, del dedo y del trackpad sobre el propio panel. La shell local, que en Windows no se probaba ([PR-118](auditoria-0.4-hallazgos.md#pr-118)), se prueba ya en los tres sistemas.
+
+**Límites, terminal:**
+- En Windows, lo que la shell deja en segundo plano en su misma consola (`start /b`) se cierra con la pestaña.
+- Mayús+Inicio y Mayús+Fin ya no llegan a la shell. En PowerShell seleccionaban hasta el principio o el final de la línea.
+- En una sesión guardada en tmux, GNU Screen o Mosh, esas teclas van al programa y no mueven el historial. En tmux se mueve con la rueda.
+- En Windows y macOS, Flutter no pasa las acciones de desplazar al lector de pantalla. Ahí quedan las teclas.
+- Con Ctrl o Alt, el teclado numérico solo mueve el cursor en Linux. En Android el sistema no dice cómo está Bloq Num, y en Windows Flutter no dice cómo estaba al abrir la app.
+- La salida nueva no para la inercia, como pedía la ficha: la vista ya se queda en su sitio mientras llega.
+- Una regla de resaltado mira cada fila por separado: no sigue a la fila siguiente si la línea no cabe.
+
+**Sin probar, terminal:** nada a mano. Faltan un teclado con bloque numérico en Windows y en Linux, el trackpad en los tres sistemas, un teléfono, una pantalla al 125 % o al 150 % y un lector de pantalla.
+
 **Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Salvo donde se dice, está leído en el código, sin una prueba que lo reproduzca.
 
 | Área | Qué pasa | Dónde | Hito |
@@ -572,6 +592,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 | Registros | Con la letra al doble, «Abrir el registro» no cabe en la vista previa junto a «Conectar otra vez». Salió en una prueba, con una letra el doble de ancha. | `app/lib/logs/logs_page.dart` (`_Preview`) | Q4, hecho |
 | Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4 |
 | Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4 |
+| Terminal | En un tramo de texto con tailandés, hindi u otra escritura con marcas que la app no conoce, el resaltado no colorea palabras sueltas: solo todo o nada. | `app/lib/terminal/highlight.dart` (`_combining`) | Q5, con TM-109 |
 | Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4 |
 | Conexión | En ese mismo caso, el comando de «Ejecutar en hosts» se escribe en la sesión de Mosh que no llegó a abrirse, y se pierde. | `app/lib/terminal/controller.dart` (`sendWhenUp`) | Q4 |
 | Conexión | Si Mosh entra después de haber seguido por SSH en tmux, la insignia de tmux se queda. | `openward-app/src/logs/sink.rs`, `app/lib/core/connection.dart` | Q4 |

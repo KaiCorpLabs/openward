@@ -1626,6 +1626,23 @@ mod tests {
         assert_eq!(spans_of(&f, 0)[0].2, "line43");
     }
 
+    /// As far as it goes, either way: what Shift+Home and Shift+End ask for.
+    #[test]
+    fn the_history_s_two_ends() {
+        let mut e = engine(10, 5);
+        for i in 0..50 {
+            e.feed(format!("line{i}\r\n").as_bytes());
+        }
+        e.scroll_display(1 << 30);
+        let f = frame(&mut e);
+        assert_eq!(f.display_offset, 46);
+        assert_eq!(spans_of(&f, 0)[0].2, "line0");
+        e.scroll_display(-(1 << 30));
+        let f = frame(&mut e);
+        assert_eq!(f.display_offset, 0);
+        assert_eq!(spans_of(&f, 0)[0].2, "line46");
+    }
+
     #[test]
     fn a_program_s_colors_over_the_theme_s() {
         let mut e = engine(20, 3);

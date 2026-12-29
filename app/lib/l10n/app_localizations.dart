@@ -8887,6 +8887,18 @@ abstract class AppLocalizations {
   /// **'Mostrar u ocultar los ocultos'**
   String get shortcutHidden;
 
+  /// No description provided for @shortcutHistoryEnds.
+  ///
+  /// In es, this message translates to:
+  /// **'Principio o final del historial'**
+  String get shortcutHistoryEnds;
+
+  /// No description provided for @shortcutHistoryPage.
+  ///
+  /// In es, this message translates to:
+  /// **'Subir o bajar una página del historial'**
+  String get shortcutHistoryPage;
+
   /// No description provided for @shortcutHosts.
   ///
   /// In es, this message translates to:

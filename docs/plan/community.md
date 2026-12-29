@@ -232,7 +232,7 @@ El último ensayo documentado de Auth se detuvo por falta de identidad sintétic
 - **Importar:** de PuTTY llegan su `LineCodePage` y su `BksIsDel`.
 - **Pruebas:**
   - del juego de caracteres (un carácter partido entre lecturas, CP437, lo que Latin-1 no tiene) y del retroceso;
-  - del resaltado: qué colorea, que no pasa de un tramo a otro, los anchos, horas y versiones que no son direcciones;
+  - del resaltado: qué colorea, que un hueco separa palabras, los anchos, horas y versiones que no son direcciones;
   - de los ajustes y de los dos perfiles.
 - **Pendiente:**
   - un equipo de red de verdad con Latin-1 o CP437 (punto 28 de [la guía](prueba-v0.3.md));

@@ -5863,6 +5863,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutHidden => 'Show or hide hidden files';
 
   @override
+  String get shortcutHistoryEnds => 'Start or end of the scrollback';
+
+  @override
+  String get shortcutHistoryPage => 'Scroll back or forward a page';
+
+  @override
   String get shortcutHosts => 'All hosts, on their page';
 
   @override
