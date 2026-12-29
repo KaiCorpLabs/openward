@@ -142,10 +142,16 @@ void main() {
       mods: Mods.numLock,
       keypadApplication: true,
     );
-    // With Ctrl neither types: Num Lock says which it is.
-    goes(_pc, _pad(1), KeyRoute.program, as: Hid.end, mods: Mods.ctrl);
-    goes(_pc, _pad(1), KeyRoute.program, mods: Mods.ctrl | Mods.numLock);
-    goes(['android'], _pad(1), KeyRoute.program, mods: Mods.ctrl);
+    // With Ctrl or Alt neither types: Num Lock says which it is, where the
+    // system can be believed.
+    for (final held in [Mods.ctrl, Mods.alt]) {
+      goes(['linux'], _pad(1), KeyRoute.program, as: Hid.end, mods: held);
+      goes(['linux'], _pad(1), KeyRoute.program, mods: held | Mods.numLock);
+      for (final lock in [0, Mods.numLock]) {
+        final mods = held | lock;
+        goes(['windows', 'android'], _pad(1), KeyRoute.program, mods: mods);
+      }
+    }
     // The rest of the keypad is what it was.
     goes(_all, 0x00070058, KeyRoute.program); // Enter
     goes(_all, 0x00070057, KeyRoute.text, character: '+');

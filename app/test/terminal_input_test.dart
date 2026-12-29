@@ -15,7 +15,7 @@ import 'phone.dart';
 class _Session extends PhoneSession {
   _Session(this.above);
 
-  final int above;
+  int above;
   late TerminalController pane;
 
   /// Every key, with whether it was pressed, repeated or let go.
@@ -372,14 +372,44 @@ void main() {
       await settle(tester);
       expect(session.offset, 20);
       expect(session.moves.length, lessThan(30), reason: 'it stops asking');
-      // Nothing moves any more: a tap is a tap.
-      session.link = const LinkView(
-        url: 'https://openward.test',
-        text: 'openward.test',
-        row: 0,
-        start: 0,
-        end: 10,
-      );
+      await endPhone(tester);
+    });
+
+    testWidgets('taps as soon as nothing is seen to move', (tester) async {
+      const frame = Duration(milliseconds: 16);
+      Future<void> fling() => tester.flingFrom(at, const Offset(0, 200), 2000);
+      final (_, session) = await open(tester);
+      // How far it goes, and for how many frames.
+      await fling();
+      var last = 0;
+      for (var i = 1; i <= 400; i++) {
+        final before = session.offset;
+        await tester.pump(frame);
+        if (session.offset != before) last = i;
+      }
+      // The same throw, with the oldest line a little before that: it goes on
+      // for a while, asking for lines that are not there.
+      session
+        ..above = session.offset - 6
+        .._goTo(0)
+        ..link = const LinkView(
+          url: 'https://openward.test',
+          text: 'openward.test',
+          row: 0,
+          start: 0,
+          end: 10,
+        );
+      await fling();
+      var frames = 0;
+      while (session.offset < session.above) {
+        expect(++frames, lessThan(400));
+        await tester.pump(frame);
+      }
+      for (var i = 0; i < 22; i++, frames++) {
+        await tester.pump(frame);
+      }
+      // A Mac's stops sooner.
+      if (!isApple) expect(frames, lessThan(last), reason: 'it goes on');
       await tester.tapAt(at);
       await tester.pump(const Duration(seconds: 1));
       expect(find.byKey(const ValueKey('link.sheet')), findsOneWidget);

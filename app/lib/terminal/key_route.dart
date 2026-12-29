@@ -49,10 +49,11 @@ int? keypadMove(
   if (move == null || system == 'macos' || system == 'ios') return null;
   if (character.isNotEmpty) return null;
   // Held with Ctrl, Alt or the system's key a digit types nothing either:
-  // Num Lock says which it is, where the system tells it.
+  // Num Lock says which it is, but only Linux tells it. Android does not,
+  // and on Windows the engine tells its changes and not how it was when the
+  // app opened, so that what it says may be the opposite.
   if (mods & (Mods.ctrl | Mods.alt | Mods.superKey) != 0) {
-    final told = system == 'windows' || system == 'linux';
-    if (!told || mods & Mods.numLock != 0) return null;
+    if (system != 'linux' || mods & Mods.numLock != 0) return null;
   }
   return move;
 }

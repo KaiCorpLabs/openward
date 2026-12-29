@@ -567,7 +567,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - **En Windows, salir de la shell local cierra la pestaña** ([TM-104](auditoria-0.4-hallazgos.md#tm-104)). Medido en la CI, en Windows Server 2022 y 2025: tres segundos después de acabar el programa, su salida seguía abierta. Ahora se suelta la consola en cuanto el programa se va, y la salida acaba en milisegundos sin perder nada de lo último que escribió (25 de 25 veces en cada versión).
 - **Las reglas de resaltado con `.*`, `\S+` o `$` colorean** ([TM-105](auditoria-0.4-hallazgos.md#tm-105)). Ven la fila tal como se lee: con los huecos como espacios, pasando de un estilo a otro y hasta el último carácter. Cada celda se queda el color de la primera regla que la toca, así que «ERROR.*» colorea lo que «error» deja libre.
 - **El teclado numérico sin Bloq Num mueve el cursor** ([TM-106](auditoria-0.4-hallazgos.md#tm-106)): Inicio, Fin, flechas, RePág, AvPág, Insert y Supr. Se guía por el sitio de la tecla y no por su `logicalKey`, como proponía la ficha: en Windows y Linux esa dice siempre «7».
-- **El historial se mueve con el teclado** ([TM-107](auditoria-0.4-hallazgos.md#tm-107)): Mayús+RePág y Mayús+AvPág, una página; Mayús+Inicio y Mayús+Fin, a los extremos. Están en la hoja de atajos. En una grabación valen también sin Mayús, y un lector de pantalla tiene las acciones de desplazar.
+- **El historial se mueve con el teclado** ([TM-107](auditoria-0.4-hallazgos.md#tm-107)): Mayús+RePág y Mayús+AvPág, una página; Mayús+Inicio y Mayús+Fin, a los extremos. Están en la hoja de atajos. En una grabación valen también sin Mayús. En Linux, Android e iOS, un lector de pantalla tiene además las acciones de desplazar.
 - **El texto se ve igual de nítido en todos los paneles** ([TM-108](auditoria-0.4-hallazgos.md#tm-108)): la rejilla empieza siempre en un píxel entero de la pantalla, y el reparto entre paneles también.
 - **El historial sigue un poco al soltar el dedo o el trackpad** ([TM-113](auditoria-0.4-hallazgos.md#tm-113)), con el freno de las listas de cada sistema. Comprobado en el código de Flutter: su motor descarta la inercia que da macOS, y en Windows y Linux no llega ninguna. Se para al tocar, al teclear, con la rueda y en los extremos. Un toque que la para no abre el teclado ni un enlace. Si la rueda es del programa (`vim`, `less`, tmux), no hay inercia.
 - **Pruebas:** el camino de cada tecla es una función aparte, probada con una tabla por sistema ([PR-112](auditoria-0.4-hallazgos.md#pr-112)), y hay pruebas de las teclas, del dedo y del trackpad sobre el propio panel. La shell local, que en Windows no se probaba ([PR-118](auditoria-0.4-hallazgos.md#pr-118)), se prueba ya en los tres sistemas.
@@ -575,7 +575,9 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 **Límites, terminal:**
 - En Windows, lo que la shell deja en segundo plano en su misma consola (`start /b`) se cierra con la pestaña.
 - Mayús+Inicio y Mayús+Fin ya no llegan a la shell. En PowerShell seleccionaban hasta el principio o el final de la línea.
-- Con Ctrl o Alt, el teclado numérico solo mueve el cursor en Windows y Linux: en Android el sistema no dice cómo está Bloq Num.
+- En una sesión guardada en tmux, GNU Screen o Mosh, esas teclas van al programa y no mueven el historial. En tmux se mueve con la rueda.
+- En Windows y macOS, Flutter no pasa las acciones de desplazar al lector de pantalla. Ahí quedan las teclas.
+- Con Ctrl o Alt, el teclado numérico solo mueve el cursor en Linux. En Android el sistema no dice cómo está Bloq Num, y en Windows Flutter no dice cómo estaba al abrir la app.
 - La salida nueva no para la inercia, como pedía la ficha: la vista ya se queda en su sitio mientras llega.
 - Una regla de resaltado mira cada fila por separado: no sigue a la fila siguiente si la línea no cabe.
 

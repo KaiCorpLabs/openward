@@ -212,7 +212,7 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - **codificación:** un switch o un sistema viejo en Latin-1 (o `printf '\xe1\xe9\xed\n'` en un servidor), con «Avanzado» › Codificación › Latin-1, debe verse «áéí» y escribir «ñ» debe llegar bien. Un BIOS o un menú de DOS en CP437 debe dibujar sus cajas;
    - **retroceso:** con Control-H, en un equipo que lo pida, Retroceso debe borrar en vez de escribir `^H`;
    - **colores por host:** pon Monitor a un host de producción. Su pestaña debe tener esos colores con cualquier tema, y los demás, los del tema;
-   - **historial:** tras un `make` largo, Mayús+RePág y Mayús+AvPág suben y bajan una página, y Mayús+Inicio y Mayús+Fin van a los extremos. Teclear vuelve al final. En `vim` o `less`, esas teclas son suyas;
+   - **historial:** tras un `make` largo, Mayús+RePág y Mayús+AvPág suben y bajan una página, y Mayús+Inicio y Mayús+Fin van a los extremos. Teclear vuelve al final. En `vim`, `less` o una sesión en tmux, esas teclas son suyas;
    - **inercia:** al soltar el trackpad, o el dedo en un teléfono, el historial sigue un poco y se para solo. Se corta al tocar, y ese toque no abre el teclado. En `vim`, `less` y tmux no hay inercia;
    - **teclado numérico** (Windows y Linux), sin Bloq Num: Inicio, Fin, flechas, RePág, AvPág, Insert y Supr del bloque deben mover el cursor en la shell y en `vim`. Con Bloq Num, deben escribir los números, una vez cada uno;
    - **nitidez:** con la pantalla al 125 % o al 150 %, dos paneles lado a lado deben verse igual de nítidos, también al mover el divisor;
