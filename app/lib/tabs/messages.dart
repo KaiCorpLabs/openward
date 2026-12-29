@@ -42,6 +42,7 @@ String failureText(AppLocalizations l, FailureView f) {
         CertKind.noAuthority => l.certNoAuthority,
         CertKind.untrusted => l.certUntrusted,
         CertKind.outOfDate => l.certOutOfDate,
+        CertKind.criticalOptions => l.certCriticalOptions,
         CertKind.notForHost || null => l.certNotForHost,
       },
     ),

@@ -49,6 +49,10 @@ abstract class ConnectionController extends ChangeNotifier {
   /// The hops of the connection, target last.
   List<String> route = const [];
   StageView? stage;
+
+  /// What the server it is at says before it lets anyone in: until it does,
+  /// or the try after it. Kept when it ends there.
+  BannerView? banner;
   ConnectedView? connected;
   ClosedView? closed;
 
@@ -159,6 +163,7 @@ abstract class ConnectionController extends ChangeNotifier {
   void start() {
     phase = everConnected && !isLocal ? Phase.reconnecting : Phase.connecting;
     stage = null;
+    banner = null;
     connected = null;
     // Its shell ended: what comes is another.
     if (closed != null && closed!.failure == null) persistent = null;
@@ -209,6 +214,9 @@ abstract class ConnectionController extends ChangeNotifier {
       case SessionEventKind.stage:
         stage = e.stage;
         reconnectAt = null;
+        if (stage?.stage == StageKind.connecting) banner = null;
+      case SessionEventKind.banner:
+        banner = e.banner;
       case SessionEventKind.prompt:
         if (app.securityState().phase
             case VaultPhase.legacy || VaultPhase.unlocked) {
@@ -223,6 +231,7 @@ abstract class ConnectionController extends ChangeNotifier {
         together = 1;
         connected = e.connected;
         stage = null;
+        banner = null;
         reconnecting = null;
         reconnectAt = null;
         everConnected = true;
@@ -266,6 +275,7 @@ abstract class ConnectionController extends ChangeNotifier {
         together = 1;
         reconnecting = r;
         stage = null;
+        banner = null;
         reconnectAt = r.awaitingUnlock
             ? null
             : DateTime.now().add(Duration(milliseconds: r.delayMs.toInt()));
@@ -306,6 +316,7 @@ abstract class ConnectionController extends ChangeNotifier {
     stalledSince = null;
     _downSince = null;
     stage = null;
+    banner = null;
     reconnecting = null;
     reconnectAt = null;
     prompts.clear();

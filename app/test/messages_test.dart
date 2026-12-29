@@ -85,6 +85,14 @@ void main() {
     );
     expect(text, l.failureBadCertificate('db', l.certOutOfDate));
     expect(text, isNot(contains('expired')));
+    expect(
+      failureText(
+        l,
+        _failure(FailureKind.badCertificate, cert: CertKind.criticalOptions),
+      ),
+      'El certificado de db no es válido: pone condiciones que OpenWard no '
+      'conoce.',
+    );
   });
 
   test('a failure the core could not tell is said in words too', () {

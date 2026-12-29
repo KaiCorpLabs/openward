@@ -363,6 +363,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cancelled => 'Cancelado.';
 
   @override
+  String get certCriticalOptions => 'pone condiciones que OpenWard no conoce';
+
+  @override
   String checkingCopy(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -5428,6 +5431,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get seeTerminal => 'Ver el terminal';
+
+  @override
+  String serverSays(String label) {
+    return '«$label» dice:';
+  }
 
   @override
   String get unfoldReconnect => 'Ver los detalles de la reconexión';

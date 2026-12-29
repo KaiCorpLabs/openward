@@ -389,6 +389,7 @@ SessionEvent event(
   SessionEventKind kind, {
   List<String> route = const [],
   StageView? stage,
+  BannerView? banner,
   PromptView? prompt,
   BigInt? promptGone,
   int? together,
@@ -402,6 +403,7 @@ SessionEvent event(
   kind: kind,
   route: route,
   stage: stage,
+  banner: banner,
   prompt: prompt,
   promptGone: promptGone,
   together: together,

@@ -290,6 +290,7 @@
     }
   },
   "cancelled": "Cancelado.",
+  "certCriticalOptions": "pone condiciones que OpenWard no conoce",
   "checkingCopy": "{count, plural, =1{Comprobando si ya está en el destino…} other{Comprobando si {count} elementos ya están en el destino…}}",
   "@checkingCopy": {
     "placeholders": {
@@ -4148,6 +4149,14 @@
   },
   "noConnection": "Sin conexión.",
   "seeTerminal": "Ver el terminal",
+  "serverSays": "«{label}» dice:",
+  "@serverSays": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "unfoldReconnect": "Ver los detalles de la reconexión",
   "revealInExplorer": "Mostrar en el Explorador",
   "revealInFinder": "Mostrar en el Finder",

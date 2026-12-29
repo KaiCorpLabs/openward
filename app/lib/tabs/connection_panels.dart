@@ -137,6 +137,49 @@ class _RouteSteps extends StatelessWidget {
   }
 }
 
+/// What a server says before it lets anyone in, as its own words: under its
+/// name, as plain text that goes nowhere, and in no more room than this.
+class ServerSays extends StatelessWidget {
+  const ServerSays(this.banner, {super.key});
+
+  final BannerView banner;
+
+  @override
+  Widget build(BuildContext context) {
+    final ow = context.ow;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(OwSpace.s5),
+      decoration: BoxDecoration(
+        color: ow.colors.sunken,
+        borderRadius: BorderRadius.circular(ow.shape.radius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            context.l10n.serverSays(banner.label),
+            style: TextStyle(
+              fontSize: OwText.small,
+              color: ow.colors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 160),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                banner.text,
+                style: const TextStyle(height: 1.45),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Over an empty terminal while the first connection comes up.
 class ConnectingCard extends StatelessWidget {
   const ConnectingCard({super.key, required this.controller});
@@ -163,6 +206,10 @@ class ConnectingCard extends StatelessWidget {
           connectingRoute(l, controller),
           const SizedBox(height: 4),
           _RouteSteps(controller: controller),
+          if (controller.banner case final said?) ...[
+            const SizedBox(height: 12),
+            ServerSays(said),
+          ],
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
@@ -404,6 +451,10 @@ class FailureCard extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           Text(statusText(l, s), style: const TextStyle(height: 1.45)),
+          if (s.banner case final said?) ...[
+            const SizedBox(height: 12),
+            ServerSays(said),
+          ],
           const SizedBox(height: 14),
           // The details on the left and the actions on the right; on a
           // phone too narrow for them in a row, one under the other.

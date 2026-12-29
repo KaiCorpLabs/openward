@@ -470,4 +470,123 @@ void main() {
     expect(key('reconnect.unfold').hitTestable(), findsOneWidget);
     await end(tester);
   });
+
+  // CX-130: under its host's name, as text, and only while it is of use.
+  group('what the server says before it lets anyone in', () {
+    const said = 'Closed until Monday.\nAsk at support.example.';
+    final says = find.byType(ServerSays);
+    final banner = event(
+      SessionEventKind.banner,
+      banner: const BannerView(label: 'web-1', text: said),
+    );
+    final refused = event(
+      SessionEventKind.closed,
+      closed: const ClosedView(
+        failure: FailureView(
+          kind: FailureKind.authFailed,
+          message: '',
+          label: 'web-1',
+          host: '',
+          port: 0,
+          user: 'deploy',
+          algorithm: '',
+          fingerprint: '',
+          key: '',
+          methods: ['publickey'],
+          reason: '',
+          previous: [],
+          seconds: 0,
+          expiredCertificate: '',
+        ),
+      ),
+    );
+
+    testWidgets('is on the card while it connects, and once it fails', (
+      tester,
+    ) async {
+      await show(tester);
+      await send(tester, _stage);
+      await tester.pump(const Duration(seconds: 1));
+      expect(says, findsNothing);
+      await send(tester, banner);
+      expect(find.text('«web-1» dice:'), findsOneWidget);
+      expect(find.text(said), findsOneWidget);
+      await send(tester, refused);
+      expect(find.byType(FailureCard), findsOneWidget);
+      expect(find.text(said), findsOneWidget);
+      // Another try is another conversation.
+      await tester.tap(find.text('Reintentar'));
+      await send(tester, _stage);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ConnectingCard), findsOneWidget);
+      expect(says, findsNothing);
+      await end(tester);
+    });
+
+    testWidgets('goes with the password it asks for, not with a key\'s', (
+      tester,
+    ) async {
+      await show(tester);
+      await send(tester, banner);
+      await send(tester, event(SessionEventKind.prompt, prompt: _password(1)));
+      expect(says, findsOneWidget);
+      c.dropPrompts();
+      await send(
+        tester,
+        event(
+          SessionEventKind.prompt,
+          prompt: PromptView(
+            id: BigInt.two,
+            kind: PromptKind.passphrase,
+            label: '',
+            host: '',
+            port: 0,
+            user: '',
+            algorithm: '',
+            fingerprint: '',
+            key: '~/.ssh/id_ed25519',
+            name: '',
+            instructions: '',
+            questions: const [],
+            retry: false,
+            knownTypes: const [],
+            inDoubt: null,
+          ),
+        ),
+      );
+      expect(find.byType(PromptCard), findsOneWidget);
+      expect(says, findsNothing);
+      await end(tester);
+    });
+
+    testWidgets('goes with the server that said it, and once it lets in', (
+      tester,
+    ) async {
+      await show(tester);
+      await send(tester, banner);
+      expect(c.banner?.text, said);
+      await send(tester, _stage);
+      expect(c.banner, isNull, reason: 'it is at the next server');
+      await send(tester, banner);
+      await send(tester, sftpConnected);
+      expect(c.banner, isNull);
+      await end(tester);
+    });
+
+    testWidgets('one that is long scrolls in its place', (tester) async {
+      await show(tester);
+      await send(
+        tester,
+        event(
+          SessionEventKind.banner,
+          banner: BannerView(label: 'web-1', text: 'line\n' * 60),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(says).height, lessThan(240));
+      expect(find.text('Cancelar').hitTestable(), findsOneWidget);
+      await end(tester);
+    });
+  });
 }

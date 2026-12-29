@@ -602,6 +602,12 @@ abstract class AppLocalizations {
   /// **'Cancelado.'**
   String get cancelled;
 
+  /// No description provided for @certCriticalOptions.
+  ///
+  /// In es, this message translates to:
+  /// **'pone condiciones que OpenWard no conoce'**
+  String get certCriticalOptions;
+
   /// No description provided for @checkingCopy.
   ///
   /// In es, this message translates to:
@@ -8130,6 +8136,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Ver el terminal'**
   String get seeTerminal;
+
+  /// No description provided for @serverSays.
+  ///
+  /// In es, this message translates to:
+  /// **'«{label}» dice:'**
+  String serverSays(String label);
 
   /// No description provided for @unfoldReconnect.
   ///

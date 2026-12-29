@@ -6,6 +6,7 @@ import '../src/rust/api/session.dart';
 import '../terminal/controller.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'connection_panels.dart' show ServerSays;
 import 'session_view.dart' show PaneContent;
 
 /// A question from the session (host key, passphrase, password, 2FA), over
@@ -328,6 +329,13 @@ class _PromptCardState extends State<PromptCard> {
             children: [
               Text(_title(l), style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
+              // With what the server itself asks for.
+              if (widget.controller.banner case final said?
+                  when _p.kind == PromptKind.password ||
+                      _p.kind == PromptKind.keyboardInteractive) ...[
+                ServerSays(said),
+                const SizedBox(height: 12),
+              ],
               ..._body(context, l),
               if (together > 1) ...[
                 const SizedBox(height: 12),
