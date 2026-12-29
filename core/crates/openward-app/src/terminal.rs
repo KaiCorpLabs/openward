@@ -932,14 +932,17 @@ impl Terminal {
         if !s.dirty {
             return None;
         }
-        s.dirty = false;
         let State { engine, enc, .. } = &mut *s;
+        // Asked before the frame: this could end between the two.
+        let holding = engine.holding();
         engine.encode_damage(enc);
         let modes = engine.input_modes();
         let search = engine.search_state();
         // A search still going through the history goes on with the next
-        // frame: the UI keeps polling while there is something to draw.
-        s.dirty = search.as_ref().is_some_and(|st| st.searching);
+        // frame, and so does a program's that waits to be shown whole, which
+        // may never say it is done: the UI keeps polling while there is
+        // something to draw.
+        s.dirty = holding || search.as_ref().is_some_and(|st| st.searching);
         let input_lost = std::mem::take(&mut s.input_lost);
         let State { engine, enc, .. } = &mut *s;
         Some(Frame {
@@ -1872,6 +1875,29 @@ mod tests {
         assert!(term.poll().is_some());
         assert!(term.poll().is_none());
         assert_eq!(calls.load(Ordering::Relaxed), 3);
+    }
+
+    /// A program that starts a frame to be shown whole and says nothing more
+    /// (it died, or it waits): the UI goes on looking until it shows, and
+    /// stops then.
+    #[test]
+    fn a_frame_never_ended_shows_without_more_output() {
+        let term = Terminal::new(40, 4, 100);
+        assert!(term.poll().is_some());
+        term.note("\x1b[?2026hstuck");
+        let started = std::time::Instant::now();
+        let mut shown = false;
+        while let Some(f) = term.poll() {
+            assert!(started.elapsed().as_secs() < 10, "it never stops looking");
+            shown |= openward_term::frame::decode(&f.frame)
+                .unwrap()
+                .lines
+                .iter()
+                .any(|l| l.spans.iter().any(|s| s.text == "stuck"));
+            thread::sleep(std::time::Duration::from_millis(16));
+        }
+        assert!(shown, "after {:?}", started.elapsed());
+        assert!(started.elapsed().as_millis() >= 900, "it was not held");
     }
 
     /// A Latin-1 host: its bytes reach the screen as their letters, and

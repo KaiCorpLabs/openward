@@ -3553,6 +3553,12 @@ abstract class AppLocalizations {
   /// **'Ese fichero no es un tema de iTerm2 (.itermcolors) ni de Ghostty.'**
   String get importSchemeFailed;
 
+  /// No description provided for @importSchemeUnnamed.
+  ///
+  /// In es, this message translates to:
+  /// **'Importado'**
+  String get importSchemeUnnamed;
+
   /// No description provided for @importTitle.
   ///
   /// In es, this message translates to:

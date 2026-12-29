@@ -484,6 +484,28 @@ void main() {
       await endPhone(tester);
     });
 
+    testWidgets('at an end of the text sizes, one step back is one size', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      // As with the setting at its biggest and at its smallest.
+      for (final (base, step, end) in [(40.0, 1.0, 48.0), (8.0, -1.0, 6.0)]) {
+        c
+          ..baseFontSize = base
+          ..resetZoom();
+        expect(c.fontSize, base);
+        for (var i = 0; i < 30; i++) {
+          c.zoomBy(step);
+        }
+        expect(c.fontSize, end);
+        c.zoomBy(-step);
+        expect(c.fontSize, end - step);
+        c.resetZoom();
+        expect(c.fontSize, base);
+      }
+      await endPhone(tester);
+    });
+
     testWidgets('may let go of a terminal that is no longer there', (
       tester,
     ) async {

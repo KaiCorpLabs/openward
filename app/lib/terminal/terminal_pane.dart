@@ -143,6 +143,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   Timer? _autoScroll;
   Offset _dragAt = Offset.zero;
 
+  /// Where the mouse is while it is over the terminal: the link under it
+  /// also comes and goes with the key, and with what the screen shows.
+  Offset? _mouseAt;
+
   /// The link under the pointer while ⌘ (Ctrl elsewhere) is held.
   LinkView? _link;
   String? get _linkUrl => _link?.url;
@@ -151,6 +155,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   void initState() {
     super.initState();
     focusNode.addListener(_onFocusChange);
+    HardwareKeyboard.instance.addHandler(_onAnyKey);
     _attachPane();
     // Its language for the line that marks a new shell after a cut.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -231,9 +236,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         : ref.watch(
             libraryProvider.select((l) => l.host(hostId)?.terminalScheme ?? ''),
           );
+    _c.baseFontSize = settings.fontSize;
     final r = _c.renderer(
       MediaQuery.devicePixelRatioOf(context),
-      fontSize: (settings.fontSize + _c.zoom).clamp(6, 48),
+      fontSize: _c.fontSize,
       palette: hostTerminal(own, settings) ?? ow.terminal,
       fontFamily: ow.fonts.terminal,
       lineHeight: settings.lineHeight,
@@ -275,6 +281,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onAnyKey);
     _ticker.dispose();
     _flingTicker?.dispose();
     _detachPane(_c);
@@ -315,6 +322,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     if (before?.row != after?.row || before?.col != after?.col) {
       SchedulerBinding.instance.addPostFrameCallback((_) => _updateImeRects());
     }
+    if (_linkModifier && !_selecting) _updateLink();
     _suggest();
   }
 
@@ -1315,8 +1323,17 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       ? HardwareKeyboard.instance.isMetaPressed
       : HardwareKeyboard.instance.isControlPressed;
 
-  void _updateLink(Offset at) {
-    final link = _linkModifier ? _session.linkAt(x: at.dx, y: at.dy) : null;
+  /// ⌘ or Ctrl pressed or let go with the mouse still.
+  bool _onAnyKey(KeyEvent _) {
+    if (_mouseAt != null && !_selecting) _updateLink();
+    return false;
+  }
+
+  void _updateLink() {
+    final at = _mouseAt;
+    final link = at != null && _linkModifier
+        ? _session.linkAt(x: at.dx, y: at.dy)
+        : null;
     _renderer?.setLink(
       link == null ? null : (row: link.row, start: link.start, end: link.end),
     );
@@ -1358,6 +1375,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   void _onPointerMove(PointerMoveEvent e) {
     if (_isTouch(e)) return _touchMove(e);
+    _mouseAt = e.localPosition;
     if (_selecting) {
       _session.selectDrag(
         x: e.localPosition.dx,
@@ -1379,7 +1397,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       }
       return;
     }
-    _updateLink(e.localPosition);
+    _updateLink();
     if (_programMouse) {
       _pointer(PointerAction.move, PointerButton.none, e.localPosition);
     }
@@ -1424,10 +1442,16 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   }
 
   void _onHover(PointerHoverEvent e) {
-    _updateLink(e.localPosition);
+    _mouseAt = e.localPosition;
+    _updateLink();
     if (_programMouse) {
       _pointer(PointerAction.move, PointerButton.none, e.localPosition);
     }
+  }
+
+  void _onMouseExit(PointerExitEvent _) {
+    _mouseAt = null;
+    if (mounted) _updateLink();
   }
 
   void _onSignal(PointerSignalEvent e) {
@@ -1501,6 +1525,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
               focusNode: focusNode,
               onKeyEvent: _onKey,
               child: MouseRegion(
+                onExit: _onMouseExit,
                 cursor: _linkUrl != null
                     ? SystemMouseCursors.click
                     : _programMouse
@@ -1585,10 +1610,13 @@ class _ComposingText extends StatelessWidget {
         text,
         maxLines: 1,
         softWrap: false,
+        // As the grid it goes on, whatever size the app's text is.
+        textScaler: TextScaler.noScaling,
         style: TextStyle(
           fontFamily: m.fontFamily,
           fontFamilyFallback: m.fallback,
           fontSize: m.fontSize,
+          letterSpacing: m.letterSpacing,
           height: 1,
           color: p.foreground,
           decoration: TextDecoration.underline,

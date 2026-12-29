@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../core/address.dart';
 import '../core/connection.dart';
+import '../core/settings.dart' show Settings;
 import '../history/line_tracker.dart';
 import '../src/rust/api/logs.dart' show LogStop;
 import '../src/rust/api/session.dart';
@@ -561,8 +562,21 @@ class TerminalController extends ConnectionController {
 
   // ------------------------------------------------------------------ zoom
 
+  static const _minFontSize = 6.0;
+  static const _maxFontSize = 48.0;
+
+  /// The size the settings give, which [zoom] adds to; the pane tells it.
+  double baseFontSize = const Settings().fontSize;
+
+  /// The size the text is shown at.
+  double get fontSize =>
+      (baseFontSize + zoom).clamp(_minFontSize, _maxFontSize);
+
+  /// From the size on view: at an end the zoom stops there too, and one step
+  /// back is seen at once.
   void zoomBy(double step) {
-    zoom = (zoom + step).clamp(-6, 24);
+    final size = (fontSize + step).clamp(_minFontSize, _maxFontSize);
+    zoom = size - baseFontSize;
     _notify();
   }
 

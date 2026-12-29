@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/terminal/controller.dart';
+import 'package:openward/terminal/keys.dart';
 import 'package:openward/terminal/links.dart';
 import 'package:openward/terminal/terminal_pane.dart';
 
@@ -83,6 +84,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(clipboard, [url]);
     expect(opened, isEmpty);
+    await endPhone(tester);
+  });
+
+  // The mouse is already over it when the key goes down, and still there
+  // when it comes up.
+  testWidgets('⌘ or Ctrl shows the link under a mouse that does not move', (
+    tester,
+  ) async {
+    const url = 'https://openward.test/docs';
+    final core = PhoneCore();
+    final c = TerminalController(app: core, label: 'web-1');
+    final session = c.session as PhoneSession..link = _link(url, 'docs');
+    await startPhone(
+      tester,
+      phoneContainer(core),
+      home: Scaffold(body: TerminalPane(controller: c)),
+    );
+    const at = Offset(100, 100);
+    final modifier = isApple
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    final target = find.byType(LinkTarget);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(at);
+    await tester.pump();
+    expect(target, findsNothing);
+    expect(c.currentRenderer!.link, isNull);
+
+    await tester.sendKeyDownEvent(modifier);
+    await tester.pump();
+    expect(target, findsOneWidget);
+    expect(c.currentRenderer!.link, isNotNull);
+    await mouse.down(at);
+    await mouse.up();
+    expect(opened, [Uri.parse(url)]);
+
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pump();
+    expect(target, findsNothing);
+    expect(c.currentRenderer!.link, isNull);
+
+    // Nor does it stay when the mouse goes elsewhere.
+    await tester.sendKeyDownEvent(modifier);
+    await tester.pump();
+    expect(target, findsOneWidget);
+    await mouse.moveTo(const Offset(-10, -10));
+    await tester.pump();
+    expect(target, findsNothing);
+    session.link = null;
+    await tester.sendKeyUpEvent(modifier);
+    await mouse.removePointer();
     await endPhone(tester);
   });
 

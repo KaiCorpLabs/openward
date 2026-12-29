@@ -2336,6 +2336,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Ese fichero no es un tema de iTerm2 (.itermcolors) ni de Ghostty.';
 
   @override
+  String get importSchemeUnnamed => 'Importado';
+
+  @override
   String get importTitle => 'Importar ~/.ssh/config';
 
   @override

@@ -11,7 +11,8 @@ import 'visible_text.dart';
 int _lines(String text) => '\n'.allMatches(text.trimRight()).length + 1;
 
 /// Asks before pasting `text` into one terminal: true to paste. Enter
-/// pastes: it was pasted on purpose.
+/// pastes: it was pasted on purpose. Not when it hides characters, which
+/// whoever copied it could not know: then Enter cancels.
 Future<bool> confirmPaste(
   BuildContext context,
   String text, {
@@ -21,13 +22,12 @@ Future<bool> confirmPaste(
   final l = context.l10n;
   final ow = context.ow;
   final lines = _lines(text);
+  final hides = hasHidden(text);
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       // On one line it asks only for what does not show.
-      title: Text(
-        lines > 1 || !hasHidden(text) ? l.pasteMultiTitle : l.pasteHiddenTitle,
-      ),
+      title: Text(lines > 1 || !hides ? l.pasteMultiTitle : l.pasteHiddenTitle),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 360),
         child: SingleChildScrollView(
@@ -37,21 +37,23 @@ Future<bool> confirmPaste(
             children: [
               if (destination != null)
                 Text('${l.historyReviewTo} ${visibleName(destination)}'),
-              if (lines > 1 || !hasHidden(text)) Text(l.pasteMultiBody),
+              if (lines > 1 || !hides) Text(l.pasteMultiBody),
               const SizedBox(height: 12),
               PastePreview(text, fontFamily: fontFamily),
-              if (hasHidden(text)) _HiddenNote(color: ow.colors.warn),
+              if (hides) _HiddenNote(color: ow.colors.warn),
             ],
           ),
         ),
       ),
       actions: [
         OutlinedButton(
+          autofocus: hides,
           onPressed: () => Navigator.pop(context, false),
           child: Text(l.cancel),
         ),
         FilledButton(
-          autofocus: true,
+          autofocus: !hides,
+          style: hides ? warnButtonStyle(ow.colors) : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(l.paste),
         ),

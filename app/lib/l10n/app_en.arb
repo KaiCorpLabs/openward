@@ -661,6 +661,7 @@
   "importScheme": "Import from iTerm2 or Ghostty…",
   "importSchemeDone": "“{name}” imported and set on the terminal.",
   "importSchemeFailed": "That file is not an iTerm2 (.itermcolors) or Ghostty theme.",
+  "importSchemeUnnamed": "Imported",
   "importTitle": "Import ~/.ssh/config",
   "importingNow": "Importing…",
   "inDark": "In dark",

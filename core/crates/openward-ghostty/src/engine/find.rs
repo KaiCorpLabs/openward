@@ -370,8 +370,9 @@ impl GhosttyEngine {
 /// Rows above and below the pointer a wrapped URL is looked for in.
 const MAX_WRAPPED: u16 = 4;
 
-/// Schemes a written URL may start with.
-const SCHEMES: &[&str] = &["https://", "http://", "ftp://", "file://", "mailto:"];
+/// Schemes a written URL may start with. Not `file://`: the file is the
+/// server's, and the app opens none of this computer's either.
+const SCHEMES: &[&str] = &["https://", "http://", "ftp://", "mailto:"];
 
 /// The URL written across a row's cells that covers column `col`, as
 /// (first column, last column, URL). Trailing punctuation and closing
@@ -495,6 +496,8 @@ mod tests {
             url_in_row(&cells("mailto:ana@example.com"), 0).map(|u| u.2),
             Some("mailto:ana@example.com".into())
         );
+        // A file of the server's, which nothing here opens.
+        assert_eq!(url_in_row(&cells("file:///etc/passwd"), 3), None);
     }
 
     /// 40×4 cells of 10×20 logical pixels, the size the input module uses

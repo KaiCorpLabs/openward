@@ -690,7 +690,12 @@ class _Layers extends ConsumerWidget {
     try {
       final f = File(file.path);
       if (await f.length() < 1 << 20) {
-        scheme = parseScheme(file.name, await f.readAsString());
+        scheme = parseScheme(
+          file.name,
+          await f.readAsString(),
+          unnamed: l.importSchemeUnnamed,
+          others: ref.read(settingsProvider).schemes,
+        );
       }
     } catch (_) {
       scheme = null;

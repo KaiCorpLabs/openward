@@ -13,6 +13,28 @@ void main() {
     expect(visibleForm(0x9B), '⟨U+009B⟩', reason: 'C1: an escape in one byte');
     expect(visibleForm(0x202E), '⟨RLO⟩', reason: 'it turns the text around');
     expect(visibleForm(0x200B), '⟨ZWSP⟩');
+    for (final (rune, name) in [
+      (0x00AD, 'SHY'),
+      (0x034F, 'CGJ'),
+      (0x115F, 'HCF'),
+      (0x1160, 'HJF'),
+      (0x180E, 'MVS'),
+      (0x2061, 'U+2061'),
+      (0x2064, 'U+2064'),
+      (0x206A, 'U+206A'),
+      (0x3164, 'HF'),
+      (0xFFA0, 'U+FFA0'),
+      (0xFFF9, 'IAA'),
+      (0xFFFB, 'IAT'),
+      (0xE0001, 'U+E0001'),
+      (0xE0020, 'U+E0020'),
+      (0xE007F, 'U+E007F'),
+    ]) {
+      expect(visibleForm(rune), '⟨$name⟩');
+    }
+    // What is seen is left alone: letters, what an emoji's look asks for,
+    // and spaces.
+    expect(hasHidden('señal 한글 ⚠️ e\u0301 a\u00a0b ─'), isFalse);
 
     // With RLO, «txt.exe» reads as «exe.txt».
     const sneaky = 'echo hi\u001b[2Jls\u202Etxt.exe';

@@ -380,6 +380,29 @@ impl GhosttyEngine {
                 ),
                 "set scrollback byte limit",
             );
+            // No images (the graphics protocol that comes in APC): the app
+            // draws none, and a server would fill memory with what nobody
+            // sees. With no room for them the protocol is off, and a program
+            // that asks gets no answer, as from any terminal without it.
+            let no_images: u64 = 0;
+            ok(
+                sys::ghostty_terminal_set(
+                    term,
+                    sys::GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT,
+                    (&no_images as *const u64).cast::<c_void>(),
+                ),
+                "set image storage limit",
+            );
+            // Nor is what they carry buffered (65 MiB each, unless told).
+            let no_payload: usize = 0;
+            ok(
+                sys::ghostty_terminal_set(
+                    term,
+                    sys::GHOSTTY_TERMINAL_OPT_APC_MAX_BYTES,
+                    (&no_payload as *const usize).cast::<c_void>(),
+                ),
+                "set APC payload limit",
+            );
             // Grapheme clustering (DEC mode 2027) on by default, as in the
             // Ghostty app: emoji with modifiers or ZWJ stay in one cell.
             let grapheme_cluster = sys::GhosttyTerminalModeConfig {
@@ -796,7 +819,21 @@ impl GhosttyEngine {
         }
     }
 
+    /// Whether a program is drawing a frame it wants shown whole
+    /// (synchronized output): what is on view stays as it was when it began,
+    /// until it ends or a second goes by. Nothing says when that is: look
+    /// again until then.
+    pub fn holding(&self) -> bool {
+        self.effects().holding()
+    }
+
+    /// Brings what is on view up to date, for the next frame and for whoever
+    /// reads the screen. Not while [`Self::holding`]: a half-drawn frame
+    /// would be shown with the next one, and its rows would be lost to it.
     fn update_render_state(&mut self) {
+        if self.holding() {
+            return;
+        }
         // SAFETY: valid handles.
         unsafe {
             ok(
@@ -1223,11 +1260,7 @@ impl TermEngine for GhosttyEngine {
     }
 
     fn encode_damage(&mut self, enc: &mut FrameEncoder) -> FrameStats {
-        // While a program draws a frame it wants shown whole, the screen
-        // stays as it was when it began.
-        if !self.effects().holding() {
-            self.update_render_state();
-        }
+        self.update_render_state();
         // A program that changed its colors changes how the whole screen
         // is painted.
         if self.refresh_program_colors() {
@@ -1471,6 +1504,94 @@ mod tests {
             spans_of(&f, 0),
             vec![(0, 6, "stuck!".into(), Color::Default)]
         );
+    }
+
+    /// Reading the screen during a synchronized frame (its text, what is
+    /// selected, where the cursor is) reads what is on view, and does not
+    /// let the half-drawn one through.
+    #[test]
+    fn reading_during_a_synchronized_frame_does_not_show_it() {
+        let mut e = engine(20, 4);
+        e.feed(b"before");
+        frame(&mut e);
+        e.select_all();
+        e.feed(b"\x1b[?2026h\r\x1b[2Khalf");
+        assert!(e.holding());
+        assert_eq!(e.screen_text().lines().next(), Some("before"));
+        assert_eq!(e.cursor_cell(), Some((0, 6)));
+        e.selected_rows();
+        let held = frame(&mut e);
+        assert!(
+            held.lines
+                .iter()
+                .all(|l| l.spans.iter().all(|s| s.text != "half")),
+            "half-drawn frame shown"
+        );
+        e.feed(b"-done\x1b[?2026l");
+        assert!(!e.holding());
+        assert_eq!(e.screen_text().lines().next(), Some("half-done"));
+        let f = frame(&mut e);
+        assert_eq!(
+            spans_of(&f, 0),
+            vec![(0, 9, "half-done".into(), Color::Default)]
+        );
+    }
+
+    /// A window that changes size does not wait for the program's frame: it
+    /// was for the size from before.
+    #[test]
+    fn a_new_size_ends_a_synchronized_frame() {
+        let mut e = engine(20, 4);
+        e.feed(b"before");
+        frame(&mut e);
+        e.feed(b"\x1b[?2026h\r\x1b[2Khalf");
+        e.resize(Size::new(24, 5));
+        assert!(!e.holding());
+        let f = frame(&mut e);
+        assert_eq!((f.cols, f.rows), (24, 5));
+        assert_eq!(spans_of(&f, 0), vec![(0, 4, "half".into(), Color::Default)]);
+    }
+
+    /// The app draws no images: what a server sends takes no memory, on
+    /// either screen, and a program that asks whether it can is not told so.
+    #[test]
+    fn images_are_neither_kept_nor_answered() {
+        let get = |e: &GhosttyEngine, data, out: *mut c_void| {
+            // SAFETY: valid terminal; `out` is of the type of `data`.
+            ok(
+                unsafe { sys::ghostty_terminal_get(e.term, data, out) },
+                "get",
+            )
+        };
+        let mut e = engine(20, 4);
+        let pixels = "/".repeat(400_000);
+        for screen in ["\x1b[?1049l", "\x1b[?1049h", "\x1bc"] {
+            e.feed(screen.as_bytes());
+            let mut limit = u64::MAX;
+            get(
+                &e,
+                sys::GHOSTTY_TERMINAL_DATA_KITTY_IMAGE_STORAGE_LIMIT,
+                (&mut limit as *mut u64).cast(),
+            );
+            assert_eq!(limit, 0, "{screen:?}");
+            // Neither from a file nor from shared memory.
+            for data in [
+                sys::GHOSTTY_TERMINAL_DATA_KITTY_IMAGE_MEDIUM_FILE,
+                sys::GHOSTTY_TERMINAL_DATA_KITTY_IMAGE_MEDIUM_SHARED_MEM,
+            ] {
+                let mut on = true;
+                get(&e, data, (&mut on as *mut bool).cast());
+                assert!(!on, "{screen:?}: medium {data}");
+            }
+            e.feed(b"\x1b_Ga=q,t=d,f=24,i=1,s=1,v=1;////\x1b\\");
+            e.feed(format!("\x1b_Ga=T,t=d,f=24,i=2,s=400,v=250;{pixels}\x1b\\ok").as_bytes());
+            assert_eq!(e.take_host_writes(), b"", "{screen:?}");
+            let usage = e.memory_usage();
+            assert_eq!(usage.primary_image_bytes, 0, "{screen:?}");
+            assert_eq!(usage.alternate_image_bytes, 0, "{screen:?}");
+            // What follows is text, as always.
+            assert!(e.screen_text().contains("ok"), "{screen:?}");
+        }
     }
 
     #[test]
