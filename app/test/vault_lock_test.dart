@@ -955,8 +955,8 @@ void main() {
     expect(core.hosts(), hasLength(2));
     core.security = securityView(VaultPhase.locked);
     expect(core.hosts(), isEmpty);
-    expect(core.transfers(), isNull);
-    expect(FakeOpenWard().transfers(), isEmpty);
+    expect(core.transfersSince(revision: BigInt.zero), isNull);
+    expect(FakeOpenWard().transfersSince(revision: BigInt.zero)!.jobs, isEmpty);
     expect(appNavigator, isNotNull);
   });
 }

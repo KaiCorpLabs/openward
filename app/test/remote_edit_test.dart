@@ -136,8 +136,38 @@ void main() {
         'answers of the disk that the app waits for, each second with 5 files',
         looks.waited,
       );
-      expect(looks.waited, lessThanOrEqualTo(10));
-      expect(looks.waited + looks.later, greaterThan(0));
+      expect((looks.waited, looks.later), (0, 5));
+    });
+
+    test('DT-159: a disk that does not answer is not asked again', () async {
+      var asked = 0;
+      Completer<FileStat>? answer;
+      await IOOverrides.runZoned(
+        () async {
+          final e = await open();
+          answer = Completer();
+          // Its watch goes on, each second.
+          await Future<void>.delayed(const Duration(milliseconds: 2500));
+          expect(asked, 1);
+          expect(e.busy, isFalse);
+        },
+        stat: (path) {
+          if (answer case final answer?) {
+            asked++;
+            return answer.future;
+          }
+          return Zone.root.run(() => FileStat.stat(path));
+        },
+      );
+    });
+
+    test('seen twice at once goes up once', () async {
+      final e = await open();
+      app.asked.clear();
+      File(e.local).writeAsStringSync('mine, longer');
+      await Future.wait([edits.check(), edits.check()]);
+      expect(app.asked, hasLength(1));
+      expect(app.server.text(_remote), 'mine, longer');
     });
 
     testWidgets('DT-133: how often the queue is asked for while one goes up', (
@@ -152,13 +182,14 @@ void main() {
       for (var i = 0; i < 40; i++) {
         await tester.pump(const Duration(milliseconds: 250));
       }
-      final asked = app.counts['transfers'] ?? 0;
+      final asked = app.counts['transfersSince'] ?? 0;
       measured(
         'DT-133',
         'times the queue is asked for in 10 s with one file going up',
         asked,
       );
-      expect(asked, inInclusiveRange(1, 100));
+      // The queue's own four a second: waiting for it asks nothing more.
+      expect(asked, inInclusiveRange(40, 42));
       expect(over, isFalse);
       // It ends, and that is known.
       app.transferList = manyTransfers(app.transferList.length + 1);

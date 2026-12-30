@@ -5,7 +5,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Uint64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/providers.dart';
 import 'package:openward/core/settings.dart';
@@ -136,6 +139,20 @@ class FakeOpenWard extends Fake implements OpenWard {
   Future<void> settleLogs() async {
     count('settleLogs');
     await settling?.future;
+  }
+
+  /// Its disk: does not answer until this completes, if there is one.
+  Completer<void>? disk;
+
+  /// Why nothing gets to it.
+  Object? diskFailure;
+  @override
+  Future<void> flushLocalDocument({required LocalDocument kind}) async {
+    count('flushLocalDocument');
+    await disk?.future;
+    // Whatever a test says it is.
+    // ignore: only_throw_errors
+    if (diskFailure case final failure?) throw failure;
   }
 
   /// What did not open with the vault.
@@ -370,11 +387,60 @@ class FakeOpenWard extends Fake implements OpenWard {
     return true;
   }
 
+  /// What [transfersSince] told, and at which revision.
+  final _told = <BigInt, (TransferView, int)>{};
+  List<BigInt> _toldIds = const [];
+  int _toldIdsAt = 0;
+  int _revision = 0;
+
+  /// Compares [transferList] with what it told before, as the core does.
   @override
-  List<TransferView>? transfers() {
-    count('transfers');
-    return locked ? null : transferList;
+  TransferChanges? transfersSince({required BigInt revision}) {
+    count('transfersSince');
+    if (locked) return null;
+    final next = _revision + 1;
+    for (final j in transferList) {
+      if (_told[j.id] case (final before, _) when _same(before, j)) continue;
+      _told[j.id] = (j, next);
+      _revision = next;
+    }
+    final ids = [for (final j in transferList) j.id];
+    if (!listEquals(ids, _toldIds)) {
+      _toldIds = ids;
+      _toldIdsAt = next;
+      _revision = next;
+    }
+    final since = revision.toInt();
+    return TransferChanges(
+      revision: BigInt.from(_revision),
+      jobs: [
+        for (final j in transferList)
+          if (_told[j.id]!.$2 > since) j,
+      ],
+      ids: _toldIdsAt > since
+          ? Uint64List.fromList([for (final id in ids) id.toInt()])
+          : null,
+    );
   }
+
+  /// Its lists are new ones each time, so `==` never says so.
+  static bool _same(TransferView a, TransferView b) =>
+      a.state == b.state &&
+      a.waits == b.waits &&
+      a.name == b.name &&
+      a.done == b.done &&
+      a.total == b.total &&
+      a.rate == b.rate &&
+      a.isDir == b.isDir &&
+      a.files == b.files &&
+      a.filesDone == b.filesDone &&
+      a.skipped == b.skipped &&
+      a.uncopied == b.uncopied &&
+      a.error == b.error &&
+      a.endedAt == b.endedAt &&
+      listEquals(a.uncopiedWhy, b.uncopiedWhy) &&
+      listEquals(a.incomplete, b.incomplete) &&
+      listEquals(a.notes, b.notes);
 
   /// Tunnels open, for [liveWork].
   int openTunnels = 0;

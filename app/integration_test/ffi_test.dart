@@ -384,7 +384,9 @@ void main() {
           kind: LocalDocument.recent,
           json: '{"connections":["private-host-D6"]}',
         );
-        for (final name in ['history', 'recent']) {
+        for (final kind in [LocalDocument.history, LocalDocument.recent]) {
+          await app.flushLocalDocument(kind: kind);
+          final name = kind.name;
           final bytes = await File('${dir.path}/data/$name.json').readAsBytes();
           expect(bytes.take(5), [79, 87, 76, 68, 1]);
           expect(String.fromCharCodes(bytes), isNot(contains('private-')));
@@ -429,6 +431,7 @@ void main() {
         expect(await app.deleteKey(path: key.path), isNull);
         expect((await app.keys()).any((k) => k.path == key.path), isFalse);
         app.eraseLocalDocument(kind: LocalDocument.history);
+        await app.flushLocalDocument(kind: LocalDocument.history);
         expect(File('${dir.path}/data/history.json').existsSync(), isFalse);
       } finally {
         app.dispose();

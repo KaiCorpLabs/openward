@@ -112,7 +112,7 @@ void main() {
       core
         ..hosts()
         ..hosts()
-        ..transfers()
+        ..transfersSince(revision: BigInt.zero)
         ..logs()
         ..securityState()
         ..inherited(identityId: '')
@@ -122,7 +122,7 @@ void main() {
         ..logsUsage();
       expect(core.counts, {
         'hosts': 2,
-        'transfers': 1,
+        'transfersSince': 1,
         'logs': 1,
         'securityState': 1,
         'inherited': 1,

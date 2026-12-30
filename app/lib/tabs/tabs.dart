@@ -320,8 +320,8 @@ class TabsNotifier extends Notifier<TabsState> {
   }
 
   // Only session names and saved host IDs go in this device's vault-protected
-  // document. Keep pending changes if the vault locks while SSH is closing.
-  // Null forgets one.
+  // document. Keep pending changes if the vault locks while SSH is closing,
+  // and until they are on disk. Null forgets one.
   final Map<String, _SavedSsh?> _tmuxChanges = {};
   bool _restoredSsh = false;
 
@@ -366,7 +366,23 @@ class TabsNotifier extends Notifier<TabsState> {
             key: value.ending ? {'end': value.host} : value.host,
         });
       }
-      _tmuxChanges.clear();
+      unawaited(_tmuxWritten(store, {..._tmuxChanges}));
+    } catch (e, stack) {
+      reportUncaught(e, stack);
+    }
+  }
+
+  /// Lets go of `changes` once they are on disk, but for what changed again
+  /// meanwhile. If they do not get there, the next ones take them along.
+  Future<void> _tmuxWritten(
+    LocalDocuments store,
+    Map<String, _SavedSsh?> changes,
+  ) async {
+    try {
+      await store.written(LocalDocument.sshSessions);
+      _tmuxChanges.removeWhere(
+        (name, saved) => changes.containsKey(name) && changes[name] == saved,
+      );
     } catch (e, stack) {
       reportUncaught(e, stack);
     }
@@ -627,8 +643,8 @@ class TabsNotifier extends Notifier<TabsState> {
   bool get leaving => _leaving != null;
 
   /// How long the app waits before it quits: for what is being recorded to
-  /// end, and for a server to end the tmux session of a tab that was just
-  /// closed. It quits all the same.
+  /// end, for a server to end the tmux session of a tab that was just closed,
+  /// and for the disk to have the history and the like. It quits all the same.
   static const leavingLimit = Duration(seconds: 4);
 
   /// Quitting leaves what is open. What is recorded ends as it should, the
@@ -652,8 +668,24 @@ class TabsNotifier extends Notifier<TabsState> {
       }
     }
 
-    await Future.wait([..._closingTerminals, _settleLogs(), ...open.map(leave)])
-        .timeout(leavingLimit, onTimeout: () => const []);
+    await Future.wait([
+      ..._closingTerminals,
+      ...open.map(leave),
+      _settleLogs(),
+      _documentsWritten(),
+    ]).timeout(leavingLimit, onTimeout: () => const []);
+  }
+
+  /// Until what is kept of this device is on disk, with what the terminals
+  /// that are closing have to say.
+  Future<void> _documentsWritten() async {
+    final store = ref.read(localDocumentsProvider);
+    await finishTerminalClosures();
+    await Future.wait([
+      for (final kind in LocalDocument.values)
+        // Whoever wrote it is told, if it has to know.
+        store.written(kind).catchError((Object _) {}),
+    ]);
   }
 
   void _dispose(ConnectionController c) {

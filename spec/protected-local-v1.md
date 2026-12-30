@@ -144,6 +144,16 @@ Any other value is passed over. Up to 0.4.0-beta.7 only the first kind was
 known: those versions pass over the second, and drop it when they next write the
 document, which leaves the session on the server as they always did.
 
+A document is sealed as soon as it is saved, and a thread writes it: whoever
+saves it and a lock do not wait for the disk. Of what is waiting only the newest
+of each document is written, and reading one gives what is waiting. Before the
+documents are migrated or read again after being set aside, everything waiting
+is on disk, so nothing saved in the clear lands after the vault was encrypted
+and nothing waits for a file that is set aside. A write that fails is told to
+whoever asks whether that document is on disk. Quitting asks, for four seconds
+at most: with a disk that does not answer, or if the app is killed, what was
+waiting is lost and the file stays as it was.
+
 ## OWLF1 streaming recordings
 
 Cast/text gzip bytes are streamed into `OWLF || 01 || random_stream_id16`.
@@ -190,6 +200,7 @@ one. Pruning never touches it.
 Tests cover wrong vault/device/label, byte tampering, nonce uniqueness, truncated
 and reordered/named streams, locked access, continued recording after lock,
 a writer that fails half way, missing wrappers, malformed JSON quarantine, symlink refusal, migration aliases,
+documents saved with a disk that does not answer, before and after a lock,
 unlocking with damaged documents and recordings set aside, their unchanged bytes,
 retry, discard and a deletion that fails half way,
 transaction failure preserving a key source and references, phrase changes,

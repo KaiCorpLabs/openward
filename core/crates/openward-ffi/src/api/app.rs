@@ -11,7 +11,7 @@ use openward_app::{App, DEFAULT_SCROLLBACK};
 use openward_import::ssh_config::Warning;
 
 use super::session::{PromptAnswer, SessionEvent, TerminalSession};
-use super::sftp::{FileError, SftpBrowser, TransferDirection, TransferSource, TransferView};
+use super::sftp::{FileError, SftpBrowser, TransferChanges, TransferDirection, TransferSource};
 use super::vault::VaultError;
 use super::vault::*;
 use crate::frb_generated::StreamSink;
@@ -945,18 +945,14 @@ impl OpenWard {
         .unwrap_or(Ok(0))
     }
 
-    /// Every transfer, oldest first, with its progress now. `None` while
-    /// the vault is locked: they go on, and this is not an empty queue.
+    /// What changed of the transfers since `revision`, which an earlier
+    /// answer gave; all of them, since 0. `None` while the vault is locked:
+    /// they go on, and this is not an empty queue.
     #[frb(sync)]
-    pub fn transfers(&self) -> Option<Vec<TransferView>> {
+    pub fn transfers_since(&self, revision: u64) -> Option<TransferChanges> {
         let gate = self.app.security().gate();
         super::security::access(&gate, true, || {
-            self.app
-                .transfers()
-                .jobs()
-                .into_iter()
-                .map(TransferView::from)
-                .collect()
+            self.app.transfers().changes_since(revision).into()
         })
         .ok()
     }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/local_documents.dart';
+import 'package:openward/core/recent_errors.dart';
 import 'package:openward/core/settings.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/api/session.dart';
@@ -140,6 +141,30 @@ void main() {
     await close(tester);
     expect(core.saved, isNull);
     expect(ends(), isEmpty);
+  });
+
+  /// DT-114: whoever saves it does not wait for the disk.
+  testWidgets('one that did not get to disk is told, and goes with the next', (
+    tester,
+  ) async {
+    recentErrors.clear();
+    addTearDown(recentErrors.clear);
+    core.diskFailure = StateError('full');
+    tabs.openHost(core.hostList.first);
+    await core.comesUp(tester, 'ow-1');
+    expect(recentErrors.all.map((e) => e.kind).toSet(), {'StateError'});
+    // It is as it was there.
+    core
+      ..eraseLocalDocument(kind: LocalDocument.sshSessions)
+      ..diskFailure = null;
+    tabs.openHost(core.hostList.last);
+    await core.comesUp(tester, 'ow-2');
+    expect(core.saved, {'ow-1': 'web', 'ow-2': 'db'});
+    // Once there, it is not saved again.
+    core.eraseLocalDocument(kind: LocalDocument.sshSessions);
+    tabs.openHost(core.hostList.last);
+    await core.comesUp(tester, 'ow-3');
+    expect(core.saved, {'ow-3': 'db'});
   });
 
   testWidgets('one closed without a connection is ended over the next one to '

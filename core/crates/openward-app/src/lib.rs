@@ -77,6 +77,8 @@ use tunnels::Tunnels;
 
 /// Scrollback lines when settings say nothing.
 pub const DEFAULT_SCROLLBACK: usize = 10_000;
+/// How long an app that is let go waits for a disk that does not answer.
+const DOCUMENTS_WAIT: Duration = Duration::from_secs(4);
 
 pub struct App {
     data_dir: PathBuf,
@@ -134,6 +136,13 @@ fn lock_if_idle(security: &security::VaultSession, prompts: &Prompts) -> vault::
         prompts.cancel_all();
     }
     Ok(locked)
+}
+
+/// Whoever opens this folder next finds in it what was saved.
+impl Drop for App {
+    fn drop(&mut self) {
+        self.protected.settle_within(DOCUMENTS_WAIT);
+    }
 }
 
 impl App {

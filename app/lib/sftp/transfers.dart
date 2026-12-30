@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
@@ -27,73 +27,58 @@ extension TransferViewX on TransferView {
   /// Its name to read, with what it would hide written out. Going up too:
   /// a file here may have come down from a server.
   String get shownName => visibleName(name);
-
-  /// Whether `other`, what the core said of it before, reads the same. Its
-  /// lists are new ones each time, so `==` never says so.
-  bool sameAs(TransferView other) =>
-      id == other.id &&
-      state == other.state &&
-      waits == other.waits &&
-      done == other.done &&
-      total == other.total &&
-      rate == other.rate &&
-      isDir == other.isDir &&
-      files == other.files &&
-      filesDone == other.filesDone &&
-      skipped == other.skipped &&
-      uncopied == other.uncopied &&
-      error == other.error &&
-      endedAt == other.endedAt &&
-      listEquals(uncopiedWhy, other.uncopiedWhy) &&
-      listEquals(incomplete, other.incomplete) &&
-      listEquals(notes, other.notes);
 }
 
-/// The app's transfer queue, asked for a few times a second while anything
-/// moves or is about to, and telling only what changed. Lives in the core:
-/// closing a browser does not stop its copies.
+/// The app's transfer queue, asked what changed a few times a second while
+/// anything moves or is about to. Lives in the core: closing a browser does
+/// not stop its copies.
 class TransferQueue extends ChangeNotifier {
   TransferQueue(this.app);
 
   final OpenWard app;
   List<TransferView> jobs = const [];
+
+  /// Up to where the core has told of it.
+  BigInt _revision = BigInt.zero;
   Timer? _timer;
   bool _disposed = false;
+
+  /// It goes on asking: something moves, or is about to.
+  bool get watching => _timer != null;
 
   /// Asks again now, and keeps asking while anything moves. Call after
   /// queueing or changing a job, and when a connection drops or is back: what
   /// it cut waits for it, and then goes on by itself.
-  void poke() {
-    if (_poll()) {
+  ///
+  /// Whether the core answered. Locked, it does not: the copies go on, those
+  /// known stay, and the lock pokes when it opens.
+  bool poke() {
+    if (_disposed) return false;
+    final now = app.transfersSince(revision: _revision);
+    final changed = now != null && (now.jobs.isNotEmpty || now.ids != null);
+    if (now != null) _revision = now.revision;
+    if (changed) _take(now);
+    if (now != null && jobs.any((j) => j.underway)) {
       _timer ??= Timer.periodic(
         const Duration(milliseconds: 250),
-        (_) => _poll(),
+        (_) => poke(),
       );
-    }
-  }
-
-  /// Whether to go on asking. Locked, the core does not say: the copies go
-  /// on, those known stay, and the lock pokes when it opens.
-  bool _poll() {
-    if (_disposed) return false;
-    final now = app.transfers();
-    final changed = now != null && !_same(now, jobs);
-    if (changed) jobs = now;
-    final more = now != null && jobs.any((j) => j.underway);
-    if (!more) {
+    } else {
       _timer?.cancel();
       _timer = null;
     }
     if (changed) notifyListeners();
-    return more;
+    return now != null;
   }
 
-  static bool _same(List<TransferView> a, List<TransferView> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!a[i].sameAs(b[i])) return false;
-    }
-    return true;
+  /// Those that `now` tells of in their place, and the rest as they were.
+  void _take(TransferChanges now) {
+    final known = {
+      for (final j in jobs) j.id: j,
+      for (final j in now.jobs) j.id: j,
+    };
+    final Iterable<BigInt> ids = now.ids ?? known.keys;
+    jobs = [for (final id in ids) ?known[id]];
   }
 
   /// Not finished: running, waiting, paused or failed.

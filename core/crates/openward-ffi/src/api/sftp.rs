@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use flutter_rust_bridge::frb;
 use openward_app::files::{
-    self, Batch, Conflict, Direction, Entry, JobState, JobView, Kind, Note, OnConflict, Request,
-    Source, Wait, Work, local,
+    self, Batch, Changes, Conflict, Direction, Entry, JobState, JobView, Kind, Note, OnConflict,
+    Request, Source, Wait, Work, local,
 };
 use openward_app::{App, Sftp};
 
@@ -418,6 +418,27 @@ impl From<JobView> for TransferView {
             waits: j.waits.map(TransferWait::from),
             error: j.error.map(FileError::from),
             ended_at: j.ended_at.map(|t| t as i64),
+        }
+    }
+}
+
+/// What changed of the transfers since they were last asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TransferChanges {
+    /// To ask with the next time.
+    pub revision: u64,
+    /// Those that changed, or are new, with their progress now.
+    pub jobs: Vec<TransferView>,
+    /// Every one there is, oldest first, if any came or went.
+    pub ids: Option<Vec<u64>>,
+}
+
+impl From<Changes> for TransferChanges {
+    fn from(c: Changes) -> Self {
+        Self {
+            revision: c.revision,
+            jobs: c.jobs.into_iter().map(TransferView::from).collect(),
+            ids: c.ids,
         }
     }
 }

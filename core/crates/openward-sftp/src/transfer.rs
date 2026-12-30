@@ -74,8 +74,8 @@
 //! queue is not kept on disk: if the app ends before that, nothing is left
 //! to tell.
 //!
-//! The UI asks for [`Transfers::jobs`] as often as it repaints; nothing is
-//! pushed to it.
+//! The UI asks what changed ([`Transfers::changes_since`]) a few times a
+//! second while anything moves; nothing is pushed to it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
@@ -269,6 +269,17 @@ pub struct JobView {
     pub ended_at: Option<u64>,
 }
 
+/// What changed of the queue since a revision of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Changes {
+    /// The one it is at now, to ask with the next time.
+    pub revision: u64,
+    /// The jobs that changed or are new, whole and oldest first.
+    pub jobs: Vec<JobView>,
+    /// Every job there is, oldest first, if any came or went.
+    pub ids: Option<Vec<u64>>,
+}
+
 /// Something to know about a copy that is whole.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Note {
@@ -397,6 +408,8 @@ struct Side<'a> {
 
 struct Job {
     view: JobView,
+    /// The view as it was last told, and the queue's revision then.
+    told: Option<(JobView, u64)>,
     request: Arc<Request>,
     link: Arc<Link>,
     /// While it runs or is about to: its connection stays with its browser
@@ -454,9 +467,21 @@ struct Job {
     losses: u32,
 }
 
+/// What [`Transfers::changes_since`] has told of the queue as a whole.
+#[derive(Default)]
+struct Told {
+    /// One more each time that something is found changed.
+    revision: u64,
+    ids: Vec<u64>,
+    /// The revision `ids` are of.
+    ids_at: u64,
+}
+
 struct Inner {
     runtime: Handle,
     jobs: Mutex<Vec<Job>>,
+    /// Locked after `jobs`.
+    told: Mutex<Told>,
     /// Parts being deleted, by a number of their own: nobody goes on from
     /// them. Locked after `jobs`, or alone.
     doomed: Mutex<BTreeMap<u64, Doomed>>,
@@ -495,6 +520,7 @@ impl Transfers {
             inner: Arc::new(Inner {
                 runtime,
                 jobs: Mutex::new(Vec::new()),
+                told: Mutex::default(),
                 doomed: Mutex::default(),
                 next_id: AtomicU64::new(1),
                 started: AtomicU64::new(0),
@@ -530,37 +556,40 @@ impl Transfers {
 
     /// Every job, oldest first, with its progress now.
     pub fn jobs(&self) -> Vec<JobView> {
-        let now = Instant::now();
         let mut jobs = lock(&self.inner.jobs);
-        let running = Running::of(&jobs);
-        jobs.iter_mut()
-            .map(|j| {
-                let done = j.progress.load(Ordering::Relaxed);
-                j.view.done = done;
-                if j.view.state == JobState::Running {
-                    match j.sample {
-                        Some((at, before)) if now - at >= Duration::from_millis(500) => {
-                            let rate =
-                                (done.saturating_sub(before)) as f64 / (now - at).as_secs_f64();
-                            j.view.rate = if j.view.rate == 0.0 {
-                                rate
-                            } else {
-                                0.6 * j.view.rate + 0.4 * rate
-                            };
-                            j.sample = Some((now, done));
-                        }
-                        Some(_) => {}
-                        None => j.sample = Some((now, done)),
-                    }
-                } else {
-                    j.view.rate = 0.0;
-                    j.sample = None;
-                }
-                j.view.incomplete = j.over.values().cloned().collect();
-                j.view.waits = j.waits(&running);
-                j.view.clone()
-            })
-            .collect()
+        refresh(&mut jobs);
+        jobs.iter().map(|j| j.view.clone()).collect()
+    }
+
+    /// What changed since `revision`, which an earlier call gave; all there
+    /// is, since 0. Whoever shows the queue asks often, and of a long one
+    /// little changes: that is all it is given.
+    pub fn changes_since(&self, revision: u64) -> Changes {
+        let mut jobs = lock(&self.inner.jobs);
+        refresh(&mut jobs);
+        let mut told = lock(&self.inner.told);
+        let next = told.revision + 1;
+        for j in jobs.iter_mut() {
+            if j.told.as_ref().is_none_or(|(view, _)| *view != j.view) {
+                j.told = Some((j.view.clone(), next));
+                told.revision = next;
+            }
+        }
+        let ids = || jobs.iter().map(|j| j.view.id);
+        if !ids().eq(told.ids.iter().copied()) {
+            told.ids = ids().collect();
+            told.ids_at = next;
+            told.revision = next;
+        }
+        Changes {
+            revision: told.revision,
+            jobs: (jobs.iter())
+                .filter_map(|j| j.told.as_ref())
+                .filter(|(_, at)| *at > revision)
+                .map(|(view, _)| view.clone())
+                .collect(),
+            ids: (told.ids_at > revision).then(|| told.ids.clone()),
+        }
     }
 
     /// Jobs that would lose something if the app ended: those moving,
@@ -736,6 +765,36 @@ impl Transfers {
     }
 }
 
+/// Brings the views up to date: progress, speed, and what each waits for.
+fn refresh(jobs: &mut [Job]) {
+    let now = Instant::now();
+    let running = Running::of(jobs);
+    for j in jobs {
+        let done = j.progress.load(Ordering::Relaxed);
+        j.view.done = done;
+        if j.view.state == JobState::Running {
+            match j.sample {
+                Some((at, before)) if now - at >= Duration::from_millis(500) => {
+                    let rate = (done.saturating_sub(before)) as f64 / (now - at).as_secs_f64();
+                    j.view.rate = if j.view.rate == 0.0 {
+                        rate
+                    } else {
+                        0.6 * j.view.rate + 0.4 * rate
+                    };
+                    j.sample = Some((now, done));
+                }
+                Some(_) => {}
+                None => j.sample = Some((now, done)),
+            }
+        } else {
+            j.view.rate = 0.0;
+            j.sample = None;
+        }
+        j.view.incomplete = j.over.values().cloned().collect();
+        j.view.waits = j.waits(&running);
+    }
+}
+
 impl Job {
     fn new(id: u64, link: Arc<Link>, request: Request) -> Self {
         let view = JobView {
@@ -767,6 +826,7 @@ impl Job {
             .collect();
         Self {
             view,
+            told: None,
             hold: Some(link.hold()),
             link,
             local: None,
@@ -2970,24 +3030,59 @@ mod tests {
     }
 
     /// DT-133: the interface looks four times a second, and pays for what a
-    /// look copies.
+    /// look copies: only what moved.
     #[tokio::test]
-    async fn what_a_look_at_a_long_queue_copies() {
+    async fn a_look_at_a_long_queue_copies_what_changed() {
         for (finished, left_out) in [(2999, 0), (20, UNCOPIED_SHOWN)] {
             let t = long_queue(finished, left_out);
-            let all = finished as usize + 1;
-            assert_eq!(t.jobs().len(), all);
-            with_job(&t.inner, finished + 1, |j| {
+            let (moving, all) = (finished + 1, finished as usize + 1);
+            let first = t.changes_since(0);
+            assert_eq!(first.jobs, t.jobs());
+            assert_eq!(first.ids, Some((1..=moving).collect()));
+            with_job(&t.inner, moving, |j| {
                 j.progress.fetch_add(1000, Ordering::Relaxed);
             });
-            let copied = t.jobs().len();
+            let second = t.changes_since(first.revision);
             openward_measure::measured(
                 "DT-133",
                 &format!("transfers that a look copies, of {all} with one moving"),
-                copied,
+                second.jobs.len(),
             );
-            assert!(copied <= all);
+            let told: Vec<_> = second.jobs.iter().map(|j| (j.id, j.done)).collect();
+            assert_eq!((told, second.ids), (vec![(moving, 1000)], None));
+            // It stops, which is news once: its speed cannot change any more.
+            with_job(&t.inner, moving, |j| j.view.state = JobState::Paused);
+            let third = t.changes_since(second.revision);
+            assert_eq!(third.jobs.len(), 1);
+            let nothing = Changes {
+                revision: third.revision,
+                jobs: Vec::new(),
+                ids: None,
+            };
+            assert_eq!(t.changes_since(third.revision), nothing);
+            // Whoever asks from the beginning gets it all.
+            assert_eq!(t.changes_since(0).jobs, t.jobs());
         }
+    }
+
+    /// One that is taken off the list has nothing to say of itself: the rest
+    /// of them do.
+    #[tokio::test]
+    async fn a_job_that_goes_is_told_by_those_that_stay() {
+        let t = long_queue(3, 0);
+        let first = t.changes_since(0);
+        t.remove(2);
+        let second = t.changes_since(first.revision);
+        assert!(second.jobs.is_empty(), "{second:?}");
+        assert_eq!(second.ids, Some(vec![1, 3, 4]));
+        t.clear_finished();
+        let third = t.changes_since(second.revision);
+        assert_eq!(third.ids, Some(vec![4]));
+        // Two who ask, each from where it was.
+        assert_eq!(t.changes_since(first.revision).ids, Some(vec![4]));
+        t.remove(4);
+        let last = t.changes_since(third.revision);
+        assert_eq!((last.jobs, last.ids), (Vec::new(), Some(Vec::new())));
     }
 
     /// What one job left half written is whole once another copied it there.

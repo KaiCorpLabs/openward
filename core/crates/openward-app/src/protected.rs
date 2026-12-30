@@ -6,9 +6,13 @@ use std::{
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
 };
 use zeroize::Zeroizing;
+
+mod queue;
+use queue::{Queue, Work};
 
 fn err(_: impl std::fmt::Display) -> io::Error {
     io::Error::new(
@@ -96,11 +100,15 @@ impl Mode {
 }
 pub struct Files {
     root: PathBuf,
-    /// Taken before `aside`.
+    /// Taken before `aside` and `queue`. Not held while a document is written:
+    /// a lock takes it, and must not wait for that.
     mode: Mutex<Mode>,
     /// Files of the documents that do not open, by name; known while
     /// unlocked.
     aside: Mutex<BTreeMap<String, Damage>>,
+    /// Documents to be written, as they go to the disk. What is put here is
+    /// put with `mode` held, and none of a document set aside.
+    queue: Arc<Queue>,
 }
 impl Files {
     pub fn new(root: &Path, encrypted: bool) -> Arc<Self> {
@@ -112,6 +120,7 @@ impl Files {
                 Mode::Legacy
             }),
             aside: Mutex::default(),
+            queue: Queue::new(root.to_owned()),
         })
     }
     pub fn legacy() -> Arc<Self> {
@@ -127,7 +136,18 @@ impl Files {
         }
         self.aside().clear();
     }
-    fn aside(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Damage>> {
+    fn mode(&self) -> MutexGuard<'_, Mode> {
+        self.mode.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// The mode, with nothing on its way to the disk, for whoever is to judge
+    /// the files there: one queued in the clear before the vault was encrypted
+    /// is among them, and none lands later over one that is set aside.
+    fn settled(&self) -> MutexGuard<'_, Mode> {
+        let mode = self.mode();
+        self.queue.settle();
+        mode
+    }
+    fn aside(&self) -> MutexGuard<'_, BTreeMap<String, Damage>> {
         self.aside.lock().unwrap_or_else(|e| e.into_inner())
     }
     fn check_aside(&self, file: &str) -> io::Result<()> {
@@ -153,14 +173,18 @@ impl Files {
         )
     }
     pub fn document(&self, name: &str) -> io::Result<Option<Zeroizing<String>>> {
-        let m = self.mode.lock().unwrap_or_else(|e| e.into_inner());
+        let m = self.mode();
         if matches!(*m, Mode::Locked) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        let path = self.doc_path(name)?;
+        let name = document_name(name)?;
         let file = format!("{name}.json");
         self.check_aside(&file)?;
-        let Some(bytes) = read_optional(&path, MAX_LOCAL_BYTES + 45)? else {
+        let bytes = match self.queue.pending(name) {
+            Some(work) => work.write,
+            None => read_optional(&self.root.join(&file), MAX_LOCAL_BYTES + 45)?,
+        };
+        let Some(bytes) = bytes else {
             return Ok(None);
         };
         let clear = match &*m {
@@ -202,6 +226,9 @@ impl Files {
             .map(Some)
             .map_err(err)
     }
+    /// Saves a document. It returns before it is on disk, which
+    /// [`flush_document`](Self::flush_document) waits for; read again
+    /// meanwhile, it is this one.
     pub fn write_document(&self, name: &str, text: &str) -> io::Result<()> {
         if text.len() > MAX_LOCAL_BYTES {
             return Err(err("document too large"));
@@ -211,8 +238,8 @@ impl Files {
         serde::de::IgnoredAny::deserialize(&mut json)
             .and_then(|_| json.end())
             .map_err(err)?;
-        let path = self.doc_path(name)?;
-        let m = self.mode.lock().unwrap_or_else(|e| e.into_inner());
+        let name = document_name(name)?;
+        let m = self.mode();
         if !matches!(*m, Mode::Locked) {
             self.check_aside(&format!("{name}.json"))?;
         }
@@ -221,34 +248,41 @@ impl Files {
             Mode::Ready(k) => k.seal(name.as_bytes(), text.as_bytes()).map_err(err)?,
             Mode::Locked => return Err(io::ErrorKind::PermissionDenied.into()),
         };
-        atomic(&path, &bytes)
+        // With the mode held: what is queued is of this mode or of an older one.
+        self.queue.put(
+            name,
+            Work {
+                erase: Vec::new(),
+                write: Some(bytes),
+            },
+        );
+        Ok(())
     }
-    /// Deletes a document; what of it was set aside stays until it is
-    /// discarded.
+    /// Deletes a document, as [`write_document`](Self::write_document) saves
+    /// one; what of it was set aside stays until it is discarded.
     pub fn erase_document(&self, name: &str) -> io::Result<()> {
-        self.doc_path(name)?;
-        let mode = self.mode.lock().unwrap_or_else(|e| e.into_inner());
+        let name = document_name(name)?;
+        let mode = self.mode();
         if matches!(*mode, Mode::Locked) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        for suffix in DOCUMENT_SUFFIXES {
-            let file = format!("{name}{suffix}");
-            if self.aside().contains_key(&file) {
-                continue;
-            }
-            match fs::remove_file(self.root.join(file)) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
-            }
-        }
+        let aside = self.aside();
+        let erase = DOCUMENT_SUFFIXES
+            .iter()
+            .map(|suffix| format!("{name}{suffix}"))
+            .filter(|file| !aside.contains_key(file))
+            .collect();
+        self.queue.put(name, Work { erase, write: None });
         Ok(())
     }
-    fn doc_path(&self, name: &str) -> io::Result<PathBuf> {
-        if !LOCAL_DOCUMENTS.contains(&name) {
-            return Err(err("unknown document"));
-        }
-        Ok(self.root.join(format!("{name}.json")))
+    /// Waits until a document is on disk as it was last saved, or deleted. The
+    /// error is why it is not. It says so locked too: the lock does not wait.
+    pub fn flush_document(&self, name: &str) -> io::Result<()> {
+        self.queue.flush(document_name(name)?)
+    }
+    /// Waits until every document is on disk, for `limit` at most.
+    pub(crate) fn settle_within(&self, limit: Duration) {
+        self.queue.settle_within(limit);
     }
     /// Checks every document, encrypting those from before the vault was.
     /// One that does not open is set aside, and the rest go on.
@@ -286,7 +320,7 @@ impl Files {
         Ok(true)
     }
     fn admit(&self, name: &str, suffix: &str) {
-        let mode = self.mode.lock().unwrap_or_else(|e| e.into_inner());
+        let mode = self.settled();
         let Ok(key) = mode.key() else { return };
         let file = format!("{name}{suffix}");
         let admitted = admit(&self.root.join(&file), name, key);
@@ -338,6 +372,10 @@ impl Files {
 }
 const LOCAL_DOCUMENTS: &[&str] = &["history", "recent", "ssh_sessions"];
 const DOCUMENT_SUFFIXES: &[&str] = &[".json", ".json.tmp", ".json.bad"];
+fn document_name(name: &str) -> io::Result<&'static str> {
+    let known = LOCAL_DOCUMENTS.iter().find(|known| **known == name);
+    known.copied().ok_or_else(|| err("unknown document"))
+}
 /// Every file a document may be in.
 pub(crate) fn document_files() -> impl Iterator<Item = String> {
     LOCAL_DOCUMENTS.iter().flat_map(|name| {
@@ -453,30 +491,69 @@ fn atomic_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     sync_parent(path)
 }
 
-/// The syncs of what is written, for the tests that count who waits for them.
+/// The syncs of what is written, for the tests that count who waits for them,
+/// and a disk that does not answer.
 #[cfg(test)]
 mod disk {
     use std::{
         path::{Path, PathBuf},
-        sync::{Mutex, MutexGuard},
+        sync::{Condvar, Mutex, MutexGuard},
         thread::{self, ThreadId},
+        time::{Duration, Instant},
     };
 
-    static SYNCS: Mutex<Vec<(PathBuf, ThreadId)>> = Mutex::new(Vec::new());
-    fn all() -> MutexGuard<'static, Vec<(PathBuf, ThreadId)>> {
-        SYNCS.lock().unwrap_or_else(|e| e.into_inner())
+    struct Seen {
+        syncs: Vec<(PathBuf, ThreadId)>,
+        /// The folders where they do not end.
+        stopped: Vec<PathBuf>,
+    }
+    static SEEN: Mutex<Seen> = Mutex::new(Seen {
+        syncs: Vec::new(),
+        stopped: Vec::new(),
+    });
+    static GOES_ON: Condvar = Condvar::new();
+    fn seen() -> MutexGuard<'static, Seen> {
+        SEEN.lock().unwrap_or_else(|e| e.into_inner())
     }
     /// The file at `path`, or its folder for it, is about to be synced.
     pub fn syncing(path: &Path) {
-        all().push((path.to_owned(), thread::current().id()));
+        let mut seen = seen();
+        seen.syncs.push((path.to_owned(), thread::current().id()));
+        drop(GOES_ON.wait_while(seen, |seen| {
+            let folder = path.parent();
+            seen.stopped.iter().any(|f| Some(f.as_path()) == folder)
+        }));
     }
     /// The thread of each sync in `folder` so far.
     pub fn syncs(folder: &Path) -> Vec<ThreadId> {
-        all()
+        seen()
+            .syncs
             .iter()
             .filter(|(path, _)| path.parent() == Some(folder))
             .map(|(_, thread)| *thread)
             .collect()
+    }
+    /// Until dropped, no sync in its folder ends.
+    pub struct Stopped(PathBuf);
+    pub fn stop(folder: &Path) -> Stopped {
+        seen().stopped.push(folder.to_owned());
+        Stopped(folder.to_owned())
+    }
+    impl Stopped {
+        /// Waits until something is stuck there.
+        pub fn reached(&self) {
+            let before = Instant::now();
+            while syncs(&self.0).is_empty() {
+                assert!(before.elapsed() < Duration::from_secs(20), "no sync");
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+    impl Drop for Stopped {
+        fn drop(&mut self) {
+            seen().stopped.retain(|folder| *folder != self.0);
+            GOES_ON.notify_all();
+        }
     }
 }
 
@@ -859,23 +936,150 @@ mod tests {
             security.status().phase == crate::security::Phase::Locked
         });
     }
+    fn key() -> LocalKey {
+        LocalKey::from_secret(Zeroizing::new([7; 32]))
+    }
     /// Local documents with a key and no vault behind them.
     fn documents() -> (tempfile::TempDir, Arc<Files>) {
         let d = tempfile::tempdir().unwrap();
         let files = Files::new(d.path(), true);
-        files.bind(LocalKey::generate().unwrap());
+        files.bind(key());
         (d, files)
     }
-    /// DT-114: the interface saves these, and the disk may take its time.
+    fn text(files: &Files, name: &str) -> String {
+        files.document(name).unwrap().unwrap().to_string()
+    }
+    /// DT-114: with a disk that does not answer, the interface saves and reads
+    /// its documents, and the vault locks. What waits meanwhile is sealed, and
+    /// of all that was saved only the last is written.
     #[test]
-    fn saving_a_document_and_who_waits_for_the_disk() {
+    fn neither_saving_a_document_nor_locking_waits_for_the_disk() {
         let (d, files) = documents();
-        files.write_document("history", "{}").unwrap();
+        let stopped = disk::stop(d.path());
+        files.write_document("history", "[0]").unwrap();
+        stopped.reached();
+        for n in 1..=50 {
+            files.write_document("history", &format!("[{n}]")).unwrap();
+        }
+        assert_eq!(text(&files, "history"), "[50]");
+        files.lock();
+        assert!(!files.available());
+        let waiting = files.queue.pending("history").unwrap().write.unwrap();
+        assert!(waiting.starts_with(b"OWLD\x01"));
+        drop(stopped);
+        files.flush_document("history").unwrap();
+
         let here = std::thread::current().id();
         let syncs = disk::syncs(d.path());
         let waited = syncs.iter().filter(|thread| **thread == here).count();
         openward_measure::measured("DT-114", "syncs that saving a document waits for", waited);
-        assert!(waited <= 2);
+        assert_eq!(waited, 0);
+        // The file's, and on Unix its folder's.
+        let each = if cfg!(unix) { 2 } else { 1 };
+        let writes = syncs.len() / each;
+        openward_measure::measured("DT-114", "writes of 51 saves with a slow disk", writes);
+        assert_eq!(writes, 2);
+        files.bind(key());
+        assert_eq!(text(&files, "history"), "[50]");
+    }
+    /// What was saved before the vault was encrypted does not reach the disk
+    /// after it and stay there in the clear.
+    #[test]
+    fn what_was_queued_in_the_clear_is_encrypted_with_the_rest() {
+        let d = tempfile::tempdir().unwrap();
+        let files = Files::new(d.path(), false);
+        let stopped = disk::stop(d.path());
+        files.write_document("history", r#"["first"]"#).unwrap();
+        stopped.reached();
+        files.write_document("history", r#"["second"]"#).unwrap();
+        files.write_document("recent", r#"["third"]"#).unwrap();
+        let encrypting = std::thread::spawn({
+            let files = Arc::clone(&files);
+            move || {
+                files.bind(key());
+                files.migrate_documents();
+            }
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!encrypting.is_finished(), "it is not known to be encrypted");
+        drop(stopped);
+        encrypting.join().unwrap();
+        assert!(files.set_aside().is_empty());
+        for (name, saved) in [("history", r#"["second"]"#), ("recent", r#"["third"]"#)] {
+            assert!(files.queue.pending(name).is_none());
+            let bytes = fs::read(d.path().join(format!("{name}.json"))).unwrap();
+            assert!(bytes.starts_with(b"OWLD\x01"), "{name}");
+            assert_eq!(text(&files, name), saved);
+        }
+    }
+    /// A document that is set aside has nothing queued, and one that has
+    /// something queued is that, whatever its file holds.
+    #[test]
+    fn nothing_queued_lands_on_a_document_set_aside() {
+        let (d, files) = documents();
+        let damaged = b"OWLD\x01 damaged";
+        let path = |name: &str| d.path().join(format!("{name}.json"));
+        for name in ["history", "recent"] {
+            fs::write(path(name), damaged).unwrap();
+        }
+        let stopped = disk::stop(d.path());
+        files.write_document("recent", "[1]").unwrap();
+        assert_eq!(text(&files, "recent"), "[1]");
+        assert!(files.document("history").is_err());
+        assert!(files.write_document("history", "[2]").is_err());
+        files.erase_document("history").unwrap();
+        // Looked at again, once what was queued is there.
+        let retrying = std::thread::spawn({
+            let files = Arc::clone(&files);
+            move || files.retry_set_aside()
+        });
+        drop(stopped);
+        retrying.join().unwrap();
+        files.flush_document("history").unwrap();
+        assert_eq!(fs::read(path("history")).unwrap(), damaged);
+        let aside = [("history.json".to_owned(), Damage::Unauthenticated)];
+        assert_eq!(files.set_aside(), aside);
+        assert_eq!(text(&files, "recent"), "[1]");
+    }
+    #[test]
+    fn a_document_deleted_and_saved_again_keeps_nothing_of_before() {
+        let (d, files) = documents();
+        let bad = d.path().join("history.json.bad");
+        fs::write(&bad, "before").unwrap();
+        let stopped = disk::stop(d.path());
+        files.write_document("recent", "[1]").unwrap();
+        stopped.reached();
+        files.write_document("history", "[1]").unwrap();
+        files.erase_document("history").unwrap();
+        assert!(files.document("history").unwrap().is_none());
+        files.write_document("history", "[2]").unwrap();
+        drop(stopped);
+        files.flush_document("history").unwrap();
+        assert!(!bad.exists());
+        assert_eq!(text(&files, "history"), "[2]");
+        files.erase_document("history").unwrap();
+        files.flush_document("history").unwrap();
+        assert!(!d.path().join("history.json").exists());
+    }
+    /// Nobody waits for a save, so whoever wants to know has to ask: of that
+    /// document, and until one of it does get there.
+    #[test]
+    fn a_save_that_fails_is_told_to_whoever_flushes_it() {
+        let (d, files) = documents();
+        let path = d.path().join("ssh_sessions.json");
+        // Nothing can be written over a folder.
+        fs::create_dir(&path).unwrap();
+        files.write_document("ssh_sessions", "{}").unwrap();
+        files.write_document("recent", "{}").unwrap();
+        assert!(files.flush_document("ssh_sessions").is_err());
+        files.lock();
+        assert!(files.flush_document("ssh_sessions").is_err());
+        files.flush_document("recent").unwrap();
+        files.bind(key());
+        fs::remove_dir(&path).unwrap();
+        files.write_document("ssh_sessions", "{}").unwrap();
+        files.flush_document("ssh_sessions").unwrap();
+        assert!(path.exists());
     }
     fn begin() -> Begin {
         Begin {
@@ -1238,6 +1442,7 @@ mod tests {
         app.security().unlock(b"public password").unwrap();
         app.protected().write_document("history", "{}").unwrap();
         app.protected().write_document("recent", "[1]").unwrap();
+        app.protected().flush_document("history").unwrap();
         app.lock_vault().unwrap();
         let path = d.path().join("history.json");
         let good = fs::read(&path).unwrap();

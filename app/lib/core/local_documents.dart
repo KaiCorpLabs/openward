@@ -15,6 +15,10 @@ abstract interface class LocalDocuments {
   Object? read(LocalDocument kind);
   void write(LocalDocument kind, Object data);
   void erase(LocalDocument kind);
+
+  /// Until `kind` is on disk as it was last written or erased, which neither
+  /// waits for. An error is why it is not. Locked, it answers too.
+  Future<void> written(LocalDocument kind);
 }
 
 class NativeLocalDocuments implements LocalDocuments {
@@ -40,6 +44,10 @@ class NativeLocalDocuments implements LocalDocuments {
     if (!visible) return;
     app.eraseLocalDocument(kind: kind);
   }
+
+  @override
+  Future<void> written(LocalDocument kind) =>
+      app.flushLocalDocument(kind: kind);
 }
 
 final localDocumentsProvider = Provider<LocalDocuments>(

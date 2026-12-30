@@ -31,14 +31,14 @@ typedef _Look = (DateTime, int);
 
 /// How the file at `path` is now; null if it is not there (deleted, or a
 /// program that is putting another in its place).
-_Look? _look(String path) {
-  final file = File(path);
-  try {
-    return (file.lastModifiedSync(), file.lengthSync());
-  } on FileSystemException {
-    return null;
-  }
-}
+_Look? _look(String path) => _asLook(FileStat.statSync(path));
+
+/// The same, without waiting for the disk.
+Future<_Look?> _lookLater(String path) async =>
+    _asLook(await FileStat.stat(path));
+
+_Look? _asLook(FileStat stat) =>
+    stat.type == FileSystemEntityType.file ? (stat.modified, stat.size) : null;
 
 enum EditFailureKind {
   /// Its copy was cancelled in the queue, or taken out of it.
@@ -192,16 +192,21 @@ class RemoteEdits extends ChangeNotifier {
     if (_disposed) return;
     final local = '${dir.path}/${entry.name}';
     await markFromOutside(local);
+    final now = _look(local);
+    if (now == null) throw FileSystemException('The copy is not there', local);
     final edit = RemoteEdit(
       remote: remote,
       local: local,
       server: server,
       remoteModified: entry.modified,
-      now: (File(local).lastModifiedSync(), File(local).lengthSync()),
+      now: now,
     );
     edits.add(edit);
     notifyListeners();
-    _watch ??= Timer.periodic(const Duration(seconds: 1), (_) => check());
+    _watch ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      // The disk has not answered the last one yet.
+      if (_looking == 0) unawaited(check());
+    });
     try {
       await opener(local);
     } on Object {
@@ -262,9 +267,31 @@ class RemoteEdits extends ChangeNotifier {
   Future<void> check() async {
     if (!vaultOpen(app)) return;
     for (final e in [...edits]) {
-      final now = _look(e.local);
-      if (now != null && now != e._seen) await upload(e);
+      if (await _saved(e)) await upload(e);
     }
+  }
+
+  /// Looks that the disk has not answered.
+  int _looking = 0;
+
+  /// Whether `e` was saved since it was last seen. The answer is of a moment
+  /// ago: not if it went up meanwhile, or is on its way.
+  Future<bool> _saved(RemoteEdit e) async {
+    if (e.busy) return false;
+    final seen = e._seen;
+    _looking++;
+    final _Look? now;
+    try {
+      now = await _lookLater(e.local);
+    } finally {
+      _looking--;
+    }
+    return now != null &&
+        now != seen &&
+        !_disposed &&
+        !e.busy &&
+        e._seen == seen &&
+        edits.contains(e);
   }
 
   /// Uploads what was saved a moment ago, or waits for it if it is on its
@@ -364,25 +391,28 @@ class RemoteEdits extends ChangeNotifier {
       );
       // It locked right then, and nothing was queued.
     } while (id == BigInt.zero && !vaultOpen(app));
-    queue.poke();
+    var told = queue.poke();
     while (!_disposed) {
-      final jobs = app.transfers();
-      if (jobs == null) {
-        // Locked: it goes on, and how it went is known once it opens.
-        await _opened();
-        continue;
-      }
-      final job = jobs.where((j) => j.id == id).firstOrNull;
+      final job = queue.jobs.where((j) => j.id == id).firstOrNull;
       switch (job?.state) {
         case TransferState.done:
           return;
-        case TransferState.failed || TransferState.cancelled || null:
+        case TransferState.failed || TransferState.cancelled:
+        case null when told:
           // The core's own error type (generated), as the queue shows it.
           // ignore: only_throw_errors
           throw job?.error ?? const EditFailure(EditFailureKind.cancelled);
         default:
-          await Future<void>.delayed(const Duration(milliseconds: 200));
       }
+      // The queue asks the core while anything moves: here it is only read.
+      if (queue.watching) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        continue;
+      }
+      // Paused, or locked: it goes on, and how it went is known once it opens.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await _opened();
+      if (!_disposed) told = queue.poke();
     }
   }
 
