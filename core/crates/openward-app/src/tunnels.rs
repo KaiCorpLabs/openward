@@ -1264,6 +1264,7 @@ mod tests {
     use openward_ssh::russh::{Channel, ChannelOpenFailure, server};
     use openward_vault::proto::Extra;
     use std::collections::VecDeque;
+    use std::sync::atomic::AtomicU16;
     use tokio::sync::{mpsc, oneshot};
 
     fn spec(address: Option<&str>) -> PortForward {
@@ -1588,9 +1589,18 @@ mod tests {
             .unwrap()
     }
 
+    /// A port that nobody has, nor will be given: it is below those that the
+    /// system hands out (from 32768 on Linux, from 49152 on the others). One
+    /// of those may be taken by another test before it is used.
     fn free_port() -> u16 {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
+        static NEXT: AtomicU16 = AtomicU16::new(24_000);
+        loop {
+            let port = NEXT.fetch_add(1, Ordering::Relaxed);
+            assert!(port < 32_768, "no port left");
+            if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+                return port;
+            }
+        }
     }
 
     /// One that opens on connect, to `host:port`.

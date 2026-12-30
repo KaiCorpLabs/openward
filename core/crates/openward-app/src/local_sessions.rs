@@ -705,7 +705,11 @@ mod tests {
         shows(&term, "177", "200");
         term.resize(80, 20);
         term.text("echo sized-$((6*7))\n");
-        wait_for_line(&term, "sized-42");
+        // A shell that hears of the size with this already typed writes its
+        // line again, and the answer comes after it.
+        wait(&term, "sized-42", |lines| {
+            lines.iter().any(|l| l.ends_with("sized-42"))
+        });
         term.resize(80, 24);
 
         // A program of the whole screen gets arrows, and those keys.
