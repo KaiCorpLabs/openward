@@ -120,6 +120,42 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('with its window hidden the app starts all the same', (
+    tester,
+  ) async {
+    settings('{"welcomed": true, "seen_news": "$newsVersion"}');
+    const security = MethodChannel('openward/security');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final told = <String>[];
+    messenger.setMockMethodCallHandler(security, (call) async {
+      told.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(security, null));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    final opening = Completer<OpenWard>();
+    var opened = false;
+    await start(tester, (_) {
+      opened = true;
+      return opening.future;
+    });
+    expect(opened, isTrue, reason: 'it waited for a frame');
+    // Pumping draws nothing: there is no frame but the app's own.
+    expect(tester.binding.framesEnabled, isFalse);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    opening.complete(LockCore());
+    await tester.pump();
+    expect(find.byType(OpenWardApp), findsOneWidget);
+    expect(told, contains('ready'));
+    // And it draws as any other once it is shown.
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(OpenWardApp), findsOneWidget);
+    await end(tester);
+  });
+
   testWidgets('a system lock from while it opened locks what opens', (
     tester,
   ) async {

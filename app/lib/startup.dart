@@ -57,6 +57,11 @@ class _StartupState extends State<Startup> {
     if (!mounted) return;
     setState(() => _shown = what);
     _letDraw();
+    // A hidden window gets no frames until it is shown, and what the app does
+    // by itself (tunnels, the lock) does not wait for that: one of its own,
+    // as runApp has.
+    final binding = WidgetsBinding.instance;
+    if (!binding.framesEnabled) binding.scheduleWarmUpFrame();
   }
 
   Future<void> _start() async {
@@ -65,8 +70,11 @@ class _StartupState extends State<Startup> {
       dir = await widget.dataDir();
       final settings = File('$dir/settings.json');
       _show(_Opening(settings: readSettings(settings)));
-      // Loading the core's library holds this thread: the background first.
-      await WidgetsBinding.instance.endOfFrame;
+      // Loading the core's library holds this thread: the background first,
+      // if there is anyone to see it.
+      if (WidgetsBinding.instance.framesEnabled) {
+        await WidgetsBinding.instance.endOfFrame;
+      }
       final core = await widget.open(dir);
       _show(
         ProviderScope(

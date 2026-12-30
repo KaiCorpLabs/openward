@@ -586,26 +586,40 @@ impl Terminal {
         }
     }
 
-    /// Output from the program; replies to its queries go straight back. A
-    /// long one goes in by pieces, for the UI not to wait for all of it.
-    fn output(state: &Shared, bytes: &[u8]) -> Vec<u8> {
-        let mut replies = Vec::new();
+    /// Output from the program. A long one goes in by pieces, for the UI not
+    /// to wait for all of it. `reply` gets the replies to the queries in each
+    /// piece once that is in, with the state let go: what the UI sends before
+    /// the next piece (a new size) has to go after them.
+    fn output(state: &Shared, bytes: &[u8], mut reply: impl FnMut(Vec<u8>)) {
         for piece in bytes.chunks(PIECE) {
-            replies.append(&mut state.work(|s| s.output(piece)));
+            let replies = state.work(|s| s.output(piece));
+            if !replies.is_empty() {
+                reply(replies);
+            }
         }
-        replies
+    }
+
+    /// As [`Self::output`], for a task: it waits for room for the replies
+    /// without holding its thread.
+    async fn output_in_task(state: &Shared, bytes: &[u8], replies: &mpsc::Sender<RemoteCmd>) {
+        for piece in bytes.chunks(PIECE) {
+            let out = state.work(|s| s.output(piece));
+            if !out.is_empty() {
+                let _ = replies.send(RemoteCmd::Data(out)).await;
+            }
+        }
     }
 
     /// Output that no program sent: a recording played back. Replies to
     /// its queries go nowhere.
     pub(crate) fn feed(&self, bytes: &[u8]) {
-        Self::output(&self.state, bytes);
+        Self::output(&self.state, bytes, |_| {});
     }
 
     /// A blank screen of this size, with no history, as a new terminal
     /// starts: where a recording plays again from the start.
     pub(crate) fn reset(&self, cols: u16, rows: u16) {
-        Self::output(&self.state, b"\x1bc");
+        Self::output(&self.state, b"\x1bc", |_| {});
         let mut s = lock(&self.state);
         s.engine.clear_history();
         if s.engine.size() != Size::new(cols, rows) {
@@ -759,7 +773,7 @@ impl Terminal {
                         Ok(0) | Err(_) => break,
                         Ok(n) => n,
                     };
-                    input.answer(Self::output(&state, &buf[..n]));
+                    Self::output(&state, &buf[..n], |replies| input.answer(replies));
                 }
                 lock(&state).touch();
                 // EOF can come a moment before the program is reaped.
@@ -823,7 +837,7 @@ impl Terminal {
                         let keep = window.len().saturating_sub(needle.len());
                         window.drain(..keep);
                     }
-                    input.answer(Self::output(&state, &buf[..n]));
+                    Self::output(&state, &buf[..n], |replies| input.answer(replies));
                     if heard.is_some()
                         && Self::shows_mosh_server(&state)
                         && let Some(heard) = heard.take()
@@ -930,10 +944,9 @@ impl Terminal {
                         Ok(Some(0)) | Err(_) => break true,
                         Ok(Some(n)) => {
                             activity.received();
-                            let replies = Self::output(&state, &buf[..n]);
-                            if !replies.is_empty() {
+                            Self::output(&state, &buf[..n], |replies| {
                                 let _ = tx.try_send(RemoteCmd::Data(replies));
-                            }
+                            });
                         }
                     }
                 };
@@ -1044,11 +1057,11 @@ impl Terminal {
     /// playing it back.
     pub(crate) fn new_shell(&self) {
         let alt_screen = lock(&self.state).engine.input_modes().alt_screen;
-        Self::output(&self.state, PROGRAM_GONE);
+        Self::output(&self.state, PROGRAM_GONE, |_| {});
         if alt_screen {
             // Only then: it takes the cursor back to where it was before.
             // Each screen has a keyboard protocol of its own.
-            Self::output(&self.state, b"\x1b[?1049l\x1b[<99u\x1b[!p");
+            Self::output(&self.state, b"\x1b[?1049l\x1b[<99u\x1b[!p", |_| {});
         }
     }
 
@@ -1064,7 +1077,7 @@ impl Terminal {
         }
         drop(io);
         self.new_shell();
-        Self::output(&self.state, b"\r\n");
+        Self::output(&self.state, b"\r\n", |_| {});
     }
 
     /// Drops the connection or the local program, leaving a persistent
@@ -1723,10 +1736,7 @@ impl Pipe {
                         if !parsed {
                             // No parse thread: here, as before.
                             feed = None;
-                            let out = Terminal::output(&reader_state, &data);
-                            if !out.is_empty() {
-                                let _ = tx.send(RemoteCmd::Data(out)).await;
-                            }
+                            Terminal::output_in_task(&reader_state, &data, &tx).await;
                         }
                     }
                     ChannelMsg::Close => {
@@ -1836,10 +1846,7 @@ impl Pipe {
                     };
                     if !parsed {
                         feed = None;
-                        let out = Terminal::output(&reader_state, &got.data);
-                        if !out.is_empty() {
-                            let _ = tx.send(RemoteCmd::Data(out)).await;
-                        }
+                        Terminal::output_in_task(&reader_state, &got.data, &tx).await;
                     }
                 }
             };
@@ -1869,11 +1876,10 @@ fn parser(state: &Arc<Shared>, replies: &mpsc::Sender<RemoteCmd>) -> Option<mpsc
         .name("openward-parse".into())
         .spawn(move || {
             while let Some(data) = parsed.blocking_recv() {
-                let out = Terminal::output(&state, &data);
-                if !out.is_empty() {
+                Terminal::output(&state, &data, |out| {
                     // Its own thread: waiting here holds the parse back.
                     let _ = replies.blocking_send(RemoteCmd::Data(out));
-                }
+                });
             }
         })
         .ok()
@@ -2146,7 +2152,7 @@ mod tests {
         assert_eq!(change.size, Size::new(60, 12));
 
         term.set_cell_pixels(9.0, 18.0);
-        Terminal::output(&term.state, b"\x1b[?2048h");
+        Terminal::output(&term.state, b"\x1b[?2048h", |_| {});
         for _ in 0..SEND_QUEUE {
             assert!(term.typed(vec![b'x']));
         }
@@ -2435,7 +2441,8 @@ mod tests {
             asks += &format!("\x1b[{row};{col}H\x1b[6n");
             answers += &format!("\x1b[{row};{col}R");
         }
-        let got = Terminal::output(&term.state, asks.as_bytes());
+        let mut got = Vec::new();
+        Terminal::output(&term.state, asks.as_bytes(), |replies| got.extend(replies));
         assert_eq!(String::from_utf8(got).unwrap(), answers);
 
         // UTF-8, and what a decoder reads: characters of two bytes from an
@@ -2457,6 +2464,50 @@ mod tests {
             assert!(shown.len() > 80 * 10, "{screen}");
             assert!(shown.iter().all(|c| *c == expected), "{screen}");
         }
+    }
+
+    /// A window resized between two pieces of a read: what was asked in the
+    /// first is answered by then, with the size from before, and not after
+    /// the new one.
+    #[test]
+    fn each_piece_is_answered_before_the_next_goes_in() {
+        let mut asks = b"\x1b[18t".to_vec();
+        asks.resize(PIECE, b'x');
+        asks.extend(b"\x1b[18t");
+
+        let term = Terminal::new(80, 24, 100);
+        let mut got = Vec::new();
+        Terminal::output(&term.state, &asks, |replies| {
+            assert!(term.state.try_lock().is_ok(), "sent with the state held");
+            got.push(String::from_utf8(replies).unwrap());
+            term.resize(60, 12);
+        });
+        assert_eq!(got, ["\x1b[8;24;80t", "\x1b[8;12;60t"]);
+    }
+
+    /// The same where a task takes the output in, having no thread for it.
+    #[tokio::test]
+    async fn a_task_answers_each_piece_too() {
+        let mut asks = b"\x1b[18t".to_vec();
+        asks.resize(PIECE, b'x');
+        asks.extend(b"\x1b[18t");
+
+        let term = Terminal::new(80, 24, 100);
+        // Room for one reply: the second piece's waits for the first to go.
+        let (tx, mut rx) = mpsc::channel(1);
+        let mut got = Vec::new();
+        tokio::join!(
+            async {
+                Terminal::output_in_task(&term.state, &asks, &tx).await;
+                drop(tx);
+            },
+            async {
+                while let Some(RemoteCmd::Data(replies)) = rx.recv().await {
+                    got.push(String::from_utf8(replies).unwrap());
+                }
+            }
+        );
+        assert_eq!(got, ["\x1b[8;24;80t", "\x1b[8;24;80t"]);
     }
 
     /// Looks at `term` as the UI does, only more often, while `work` goes on
