@@ -375,9 +375,9 @@ mod tests {
         let ui = OpenWard {
             app: Arc::new(openward_app::App::open(dir.path()).unwrap()),
         };
-        assert!(ui.transfers().is_none());
+        assert!(ui.transfers_since(0).is_none());
         ui.unlock_vault("public test password".into()).unwrap();
-        assert!(ui.transfers().unwrap().is_empty());
+        assert!(ui.transfers_since(0).unwrap().jobs.is_empty());
         let config = super::super::logs::LogsConfig {
             record_local: true,
             keep_days: 7,
@@ -386,7 +386,7 @@ mod tests {
         ui.set_logs_config(config);
         assert!(!ui.lock_if_idle().unwrap());
         ui.lock_vault().unwrap();
-        assert!(ui.transfers().is_none());
+        assert!(ui.transfers_since(0).is_none());
         assert_eq!(ui.logs_config(), config);
         assert_eq!(ui.logs_usage(), super::super::logs::LogsUsage::default());
         let live = ui.live_work();
