@@ -661,7 +661,8 @@ fn play(events: &[(f64, Event)], full_screen: bool) -> Arc<Player> {
     let source = move || -> std::io::Result<player::Input> {
         Ok(Box::new(std::io::Cursor::new(text.clone())))
     };
-    Player::open(Box::new(source), Some(full_screen), 100).unwrap()
+    let stop = AtomicBool::new(false);
+    Player::open(Box::new(source), Some(full_screen), 100, &stop).unwrap()
 }
 
 #[test]
@@ -731,8 +732,11 @@ fn playing_from_the_end_starts_again_though_it_stops_at_once() {
     let shows = |text: &str| p.terminal().screen_text().contains(text);
     p.seek(60.0);
     assert!(shows("fin"));
-    p.play(1.0);
-    p.pause();
+    // As in the middle of a replay: it does not move on between the two.
+    p.replaying(|| {
+        p.play(1.0);
+        p.pause();
+    });
     assert_eq!(p.position(), 0.0);
     until("the screen of its start", || !shows("fin") && !shows("uno"));
     p.seek(1.0);
@@ -826,7 +830,7 @@ fn a_closed_player_gives_up_and_lets_go() {
             }))
         }
     };
-    let p = Player::open(Box::new(source), Some(false), 100).unwrap();
+    let p = Player::open(Box::new(source), Some(false), 100, &AtomicBool::new(false)).unwrap();
     assert!(lines.swap(0, Ordering::Relaxed) > 1000);
     let on_a_thread = |work: fn(&Player)| {
         let p = Arc::clone(&p);
@@ -844,6 +848,40 @@ fn a_closed_player_gives_up_and_lets_go() {
     assert_eq!(Arc::strong_count(&lines), 1, "the recording is let go");
     p.play(1.0);
     assert!(!p.playing());
+}
+
+/// RG-111: nor does it go on to the end as it opens, if the vault locks.
+#[test]
+fn a_player_that_is_opening_gives_up() {
+    let events: Vec<_> = (0..1000)
+        .map(|n| (f64::from(n), Event::Output("uno\r\n".into())))
+        .collect();
+    let text = asciicast(&events);
+    let lines = Arc::new(AtomicUsize::new(0));
+    let (here, reached) = channel();
+    let (go_on, go) = channel();
+    let gate = Mutex::new(Some((here, go)));
+    let source = {
+        let lines = Arc::clone(&lines);
+        move || -> std::io::Result<player::Input> {
+            Ok(Box::new(Gated {
+                text: std::io::Cursor::new(text.clone()),
+                lines: Arc::clone(&lines),
+                gate: lock(&gate).take(),
+            }))
+        }
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    let theirs = Arc::clone(&stop);
+    let opening =
+        std::thread::spawn(move || Player::open(Box::new(source), Some(false), 100, &theirs));
+    reached.recv().unwrap();
+    stop.store(true, Ordering::Relaxed);
+    go_on.send(()).unwrap();
+    assert!(opening.join().unwrap().is_err());
+    let read = lines.load(Ordering::Relaxed);
+    assert!(read < 20, "{read} lines of 1000");
+    assert_eq!(Arc::strong_count(&lines), 1, "the recording is let go");
 }
 
 /// Of a session that goes on, it plays what there was when it was opened,

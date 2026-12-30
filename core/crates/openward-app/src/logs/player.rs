@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use super::cast::{Event, Events};
 use super::text::TextFilter;
 use crate::Terminal;
+use crate::protected::given_up;
 
 /// A silence longer than this plays as this long.
 const IDLE_LIMIT: f64 = 2.0;
@@ -107,10 +108,12 @@ impl State {
 impl Player {
     /// Reads all of it once, for what is asked of it later, and keeps only
     /// that. `full_screen`, if it is known ([`super::Entry::full_screen`]).
+    /// It gives up as soon as `stop` is set.
     pub(super) fn open(
         source: Source,
         full_screen: Option<bool>,
         scrollback: usize,
+        stop: &AtomicBool,
     ) -> io::Result<Arc<Self>> {
         let mut read = Events::new(source()?)?;
         let mut events = 0;
@@ -121,6 +124,9 @@ impl Player {
         let mut filter = TextFilter::default();
         let mut look = full_screen != Some(false);
         for (t, event) in read.by_ref() {
+            if stop.load(Ordering::Relaxed) {
+                return Err(given_up());
+            }
             events += 1;
             duration = duration.max(t);
             match event {

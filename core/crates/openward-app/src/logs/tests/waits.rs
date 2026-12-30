@@ -219,6 +219,87 @@ fn deleting_all_takes_the_one_just_closed() {
     assert!(logs.list().is_empty());
 }
 
+/// RG-113: whoever reads the recording of a tab just closed has it whole,
+/// and does not wait for the ones that go on.
+#[test]
+fn a_recording_that_is_ending_is_read_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let (tab, other) = (Connection::up(&logs), Connection::up(&logs));
+    let (session, going) = (tab.session(&logs), other.session(&logs));
+    tab.term.feed(b"$ ls\r\n");
+    tab.term.log_command("ls");
+    tab.term.feed(b"lo ultimo\r\n");
+    session.hold_writing(true);
+    tab.term.close();
+    let reads: [fn(&Logs, &str, &Path) -> String; 9] = [
+        |l, id, _| outputs(&l.read(id).unwrap()),
+        |l, id, _| format!("{:?}", l.text(id).unwrap()),
+        |l, id, _| l.plain_text(id).unwrap(),
+        |l, id, _| l.copy_text(id).unwrap().unwrap(),
+        |l, id, _| l.command_text(id, 0).unwrap().unwrap(),
+        |l, id, _| format!("{:?}", l.preview(id, 5).unwrap().lines),
+        |l, id, _| format!("{:?}", l.lines_around(id, 0.0, 5, 5).unwrap()),
+        |l, id, to| {
+            l.export_text(id, &to.join("out.txt")).unwrap();
+            fs::read_to_string(to.join("out.txt")).unwrap()
+        },
+        |l, id, to| {
+            l.export_cast(id, &to.join("out.cast")).unwrap();
+            fs::read_to_string(to.join("out.cast")).unwrap()
+        },
+    ];
+    let out = tempfile::tempdir().unwrap();
+    let (theirs, id, to) = (Arc::clone(&logs), session.id(), out.path().to_owned());
+    let waited = waits(
+        A_WHILE,
+        move || {
+            std::thread::scope(|scope| {
+                for (i, read) in reads.into_iter().enumerate() {
+                    let (logs, id, to) = (&theirs, &id, &to);
+                    scope.spawn(move || {
+                        let all = read(logs, id, to);
+                        assert!(all.contains("lo ultimo"), "{i}: {all}");
+                    });
+                }
+                scope.spawn(|| assert!(theirs.player(&id, 100).unwrap().complete()));
+                scope.spawn(|| assert_eq!(theirs.markers(&id).unwrap().len(), 1));
+            });
+        },
+        || {
+            // This one goes on: as far as it is written, if anything is.
+            let _ = logs.plain_text(&going.id());
+            session.hold_writing(false);
+        },
+    );
+    assert!(waited);
+}
+
+/// RG-111: what lets go of the recordings being watched finds those that are
+/// being opened too.
+#[test]
+fn a_recording_does_not_open_once_it_was_let_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let tab = Connection::up(&logs);
+    let session = tab.session(&logs);
+    tab.term.feed(b"uno\r\n");
+    // It takes its time to open: until its session has ended.
+    session.hold_writing(true);
+    tab.term.close();
+    let (theirs, id) = (Arc::clone(&logs), session.id());
+    let opening = std::thread::spawn(move || theirs.player(&id, 100).is_ok());
+    until("it to begin", || !lock(&logs.watched).opening.is_empty());
+    logs.close_players();
+    session.hold_writing(false);
+    assert!(!opening.join().unwrap());
+    assert!(lock(&logs.watched).players.is_empty());
+    assert!(
+        logs.player(&session.id(), 100).is_ok(),
+        "another time it is"
+    );
+}
+
 /// `n` sessions of ten days ago, that take 100 bytes each.
 fn crowd(logs: &Logs, n: usize) {
     let mut inner = lock(&logs.inner);
@@ -287,6 +368,30 @@ fn choosing_the_limits_does_not_touch_the_disk() {
     assert!(!dir.path().join(CONFIG_FILE).exists());
     logs.apply_config();
     assert!(logs.list().is_empty());
+    assert_eq!(open(dir.path()).config(), chosen);
+}
+
+/// Whoever quits right after choosing them finds them the next time, and
+/// waits neither for what they delete nor for whoever was to save them.
+#[test]
+fn quitting_saves_the_limits_just_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    crowd(&logs, 3);
+    let chosen = Config {
+        keep_days: 7,
+        ..Config::default()
+    };
+    logs.choose_config(chosen);
+    logs.settle();
+    assert_eq!(open(dir.path()).config(), chosen);
+    assert_eq!(logs.list().len(), 3, "not deleted yet");
+    logs.apply_config();
+    assert!(logs.list().is_empty());
+    // If they cannot be saved it does not wait either.
+    fs::create_dir(dir.path().join(format!("{CONFIG_FILE}.tmp"))).unwrap();
+    logs.choose_config(Config::default());
+    logs.settle();
     assert_eq!(open(dir.path()).config(), chosen);
 }
 

@@ -649,8 +649,9 @@ impl Terminal {
         }
     }
 
+    /// The interface asks for it as it closes a tab.
     fn take_log(&self) -> Option<Arc<logs::Session>> {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.catch_up(true);
         s.log.take()
     }
@@ -2398,6 +2399,26 @@ mod tests {
         assert!(lock(&term.state).holds.load(Ordering::Relaxed) >= 2);
         assert!(term.screen_text().contains("more"));
         assert_eq!(*lock(&term.state.waiting), 0);
+    }
+
+    /// TM-110: closing a tab, which takes its log, goes first too.
+    #[test]
+    fn closing_a_tab_goes_before_more_output() {
+        let term = Terminal::new(40, 4, 100);
+        let first = thread::scope(|scope| {
+            let busy = lock(&term.state);
+            scope.spawn(|| term.close());
+            // Long only if it waits as the rest do.
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut first = false;
+            while !first && Instant::now() < deadline {
+                thread::yield_now();
+                first = *lock(&term.state.waiting) > 0;
+            }
+            drop(busy);
+            first
+        });
+        assert!(first);
     }
 
     /// A long read goes in by pieces, cut anywhere: the replies come in the

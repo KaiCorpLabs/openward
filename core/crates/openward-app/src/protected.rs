@@ -6,7 +6,10 @@ use std::{
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use zeroize::Zeroizing;
@@ -766,6 +769,10 @@ impl Read for StreamReader {
         Ok(n)
     }
 }
+/// The recording that was being opened is not wanted any more.
+pub(crate) fn given_up() -> io::Error {
+    io::Error::other("closed while it was being opened")
+}
 /// A recording's file, open and authenticated whole, to be read as many
 /// times as it takes. It keeps its key: whoever has one lets it go when the
 /// vault locks.
@@ -776,7 +783,13 @@ pub(crate) struct Source {
     partial: bool,
 }
 impl Source {
-    pub fn open(path: &Path, key: Option<Arc<LocalKey>>, partial: bool) -> io::Result<Self> {
+    /// It gives up as soon as `stop` is set: a long one takes its time.
+    pub fn open(
+        path: &Path,
+        key: Option<Arc<LocalKey>>,
+        partial: bool,
+        stop: &AtomicBool,
+    ) -> io::Result<Self> {
         let md = fs::symlink_metadata(path)?;
         if !md.is_file() {
             return Err(err("invalid recording"));
@@ -792,7 +805,13 @@ impl Source {
         if source.key.is_some() {
             // Validate every available authenticated frame before parsers that
             // deliberately tolerate a cut gzip/JSON line can consume any plaintext.
-            io::copy(&mut source.start()?, &mut io::sink())?;
+            let mut all = source.start()?;
+            let mut piece = Zeroizing::new(vec![0_u8; CHUNK]);
+            while all.read(&mut piece)? > 0 {
+                if stop.load(Ordering::Relaxed) {
+                    return Err(given_up());
+                }
+            }
         }
         Ok(source)
     }
@@ -819,7 +838,7 @@ pub(crate) fn reader(
     key: Option<Arc<LocalKey>>,
     partial: bool,
 ) -> io::Result<Box<dyn Read + Send>> {
-    Source::open(path, key, partial)?.start()
+    Source::open(path, key, partial, &AtomicBool::new(false))?.start()
 }
 pub(crate) fn seal_file(path: &Path, key: Arc<LocalKey>) -> io::Result<()> {
     let md = fs::symlink_metadata(path)?;
@@ -1282,6 +1301,9 @@ mod tests {
             .read_to_end(&mut out)
             .unwrap();
         assert_eq!(out, b"secret output TEST");
+        // Not wanted any more, it does not go over the rest.
+        let stop = AtomicBool::new(true);
+        assert!(Source::open(&p, Some(Arc::clone(&key)), false, &stop).is_err());
         let original = fs::read(&p).unwrap();
         let other = d.path().join("record.txt.gz");
         fs::write(&other, &original).unwrap();
