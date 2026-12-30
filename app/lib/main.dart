@@ -2,47 +2,34 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'app.dart';
 import 'core/error_handlers.dart';
 import 'core/fonts.dart';
-import 'core/providers.dart';
 import 'core/rust_init.dart';
-import 'core/settings.dart';
 import 'sftp/remote_edit.dart';
 import 'src/rust/api/app.dart';
-import 'startup_error.dart';
+import 'startup.dart';
 import 'ui/focus_ring.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   installErrorHandlers();
   KeyboardMode.watch();
   registerLicenses();
-  // OPENWARD_DATA: another data directory, to try things without touching
-  // the real one.
-  final dir =
-      Platform.environment['OPENWARD_DATA'] ??
-      (await getApplicationSupportDirectory()).path;
-  final OpenWard app;
-  try {
-    await initRustLib();
-    app = await OpenWard.open(dataDir: dir);
-  } catch (e) {
-    // Rather than an empty window: what happened, and where the data is.
-    return runApp(StartupErrorApp(error: e, dataDir: dir));
-  }
+  runApp(const Startup(dataDir: _dataDir, open: _open));
+}
+
+/// OPENWARD_DATA: another data directory, to try things without touching
+/// the real one.
+Future<String> _dataDir() async =>
+    Platform.environment['OPENWARD_DATA'] ??
+    (await getApplicationSupportDirectory()).path;
+
+Future<OpenWard> _open(String dir) async {
+  await initRustLib();
+  final app = await OpenWard.open(dataDir: dir);
   // The copies of remote files an earlier run left open.
   unawaited(cleanStaleOpenCopies());
-  runApp(
-    ProviderScope(
-      overrides: [
-        openWardProvider.overrideWithValue(app),
-        settingsFileProvider.overrideWithValue(File('$dir/settings.json')),
-      ],
-      child: const OpenWardApp(),
-    ),
-  );
+  return app;
 }

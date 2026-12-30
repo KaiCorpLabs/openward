@@ -1980,6 +1980,7 @@
   "startupErrorDetails": "Details",
   "startupErrorTitle": "OpenWard could not open its data",
   "startupNewerBody": "Your data was saved by a newer version of OpenWard. Open it with that version again: nothing was deleted or changed in {folder}.",
+  "startupNoFolderBody": "OpenWard could not find or create the folder where it keeps its data. Your home folder may lack permissions. Nothing was deleted or changed.",
   "startupQuit": "Quit",
   "startupShowFolder": "Show the data folder",
   "startupSnippet": "Snippet on connect",

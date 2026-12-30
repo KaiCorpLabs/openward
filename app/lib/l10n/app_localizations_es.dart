@@ -6323,6 +6323,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get startupNoFolderBody =>
+      'OpenWard no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.';
+
+  @override
   String get startupQuit => 'Salir';
 
   @override

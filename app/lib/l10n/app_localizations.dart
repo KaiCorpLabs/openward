@@ -9595,6 +9595,12 @@ abstract class AppLocalizations {
   /// **'Tus datos los guardó una versión más nueva de OpenWard. Vuelve a abrirlos con esa versión: no se ha borrado ni cambiado nada en {folder}.'**
   String startupNewerBody(String folder);
 
+  /// No description provided for @startupNoFolderBody.
+  ///
+  /// In es, this message translates to:
+  /// **'OpenWard no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.'**
+  String get startupNoFolderBody;
+
   /// No description provided for @startupQuit.
   ///
   /// In es, this message translates to:

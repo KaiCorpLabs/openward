@@ -4752,6 +4752,7 @@
       }
     }
   },
+  "startupNoFolderBody": "OpenWard no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.",
   "startupQuit": "Salir",
   "startupShowFolder": "Mostrar la carpeta de datos",
   "startupSnippet": "Snippet al conectar",
