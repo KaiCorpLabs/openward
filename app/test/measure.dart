@@ -12,13 +12,21 @@ import 'package:openward/src/rust/api/vault.dart';
 import 'lock_fakes.dart';
 
 /// The builds from now to the end of the test, first ones included, by the
-/// name of the widget's type (many are private to their file). Emptied, it
-/// starts again.
-Map<String, int> countBuilds() {
+/// name of the widget's type (many are private to their file); only those
+/// inside a widget of the type [under], if given. Emptied, it starts again.
+Map<String, int> countBuilds({Type? under}) {
   final builds = <String, int>{};
   final before = debugOnRebuildDirtyWidget;
   debugOnRebuildDirtyWidget = (element, builtOnce) {
     before?.call(element, builtOnce);
+    if (under != null) {
+      var inside = false;
+      element.visitAncestorElements((e) {
+        inside = e.widget.runtimeType == under;
+        return !inside;
+      });
+      if (!inside) return;
+    }
     builds.update(
       '${element.widget.runtimeType}',
       (n) => n + 1,

@@ -1,5 +1,6 @@
 // What reaches the program and what moves the history: the keys, the finger
-// and the trackpad on a terminal, through the pane itself.
+// and the trackpad on a terminal, through the pane itself; and when its
+// cursor blinks.
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +11,30 @@ import 'package:openward/terminal/controller.dart';
 import 'package:openward/terminal/keys.dart';
 import 'package:openward/terminal/terminal_pane.dart';
 
+import 'measure.dart';
 import 'phone.dart';
+
+/// A screen with nothing on it, whose program wants its cursor to blink or
+/// not.
+TermFrame _blank({required bool blinks}) => TermFrame(
+  frame: Uint8List.fromList([
+    1, 1, // the format's version, a full frame
+    20, 0, 3, 0, // columns and rows
+    0, 0, 0, 0, 0, 1, // the cursor: a block at the start, seen
+    0, 0, 0, 0, // not scrolled
+    0, 0, // no rows
+  ]),
+  mouseTracking: false,
+  bracketedPaste: false,
+  reportAllKeys: false,
+  keypadApplication: false,
+  altScreen: false,
+  title: '',
+  selection: const [],
+  bell: false,
+  inputLost: false,
+  cursorBlinks: blinks,
+);
 
 /// A session with [above] lines over the live screen, and nothing on it.
 class _Session extends PhoneSession {
@@ -29,6 +53,15 @@ class _Session extends PhoneSession {
   /// Lines that went to the program as a wheel.
   final wheels = <int>[];
   final selecting = <String>[];
+
+  /// What the next look finds.
+  TermFrame? next;
+  @override
+  TermFrame? poll() {
+    final frame = next;
+    next = null;
+    return frame;
+  }
 
   /// What was pasted: as the core does, several lines only once accepted.
   final pastes = <String>[];
@@ -207,6 +240,102 @@ void main() {
       await endPhone(tester);
     });
   }
+
+  group('the cursor blinks', () {
+    Future<void> program(
+      WidgetTester tester,
+      TerminalController c, {
+      required bool blinks,
+    }) async {
+      (c.session as _Session).next = _blank(blinks: blinks);
+      c.wakePane!();
+      await tester.pump();
+      expect(c.cursorBlinks, blinks);
+    }
+
+    testWidgets('TM-124: only while it is asked to and it can be seen', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      final pane = tester.state<TerminalPaneState>(find.byType(TerminalPane));
+      expect(pane.focusNode.hasFocus, isTrue);
+      final awake = <String>[];
+      void still(String when) {
+        if (pane.blinking) awake.add(when);
+      }
+
+      await program(tester, c, blinks: false);
+      still('not asked to');
+      await program(tester, c, blinks: true);
+      expect(pane.blinking, isTrue);
+
+      pane.focusNode.unfocus();
+      await tester.pump();
+      expect(pane.focusNode.hasFocus, isFalse);
+      still('the keyboard elsewhere');
+      pane.focusNode.requestFocus();
+      await tester.pump();
+      expect(pane.blinking, isTrue);
+
+      final system = tester.platformDispatcher;
+      system.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(system.clearAccessibilityFeaturesTestValue);
+      await tester.pump();
+      still('reduced motion');
+      system.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      expect(pane.blinking, isTrue);
+
+      final binding = tester.binding;
+      binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      still('the app out of sight');
+      binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(pane.blinking, isTrue);
+
+      measured('TM-124', 'timers on in 4 cases with no blink', awake.length);
+      expect(awake, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('and what stops it, or a key, leaves it on', (tester) async {
+      final (c, _) = await open(tester);
+      final pane = tester.state<TerminalPaneState>(find.byType(TerminalPane));
+      final r = c.currentRenderer!;
+      Future<void> dark() async {
+        expect(pane.blinking, isTrue);
+        for (var i = 0; i < 2 && r.cursorOn; i++) {
+          await tester.pump(const Duration(milliseconds: 530));
+        }
+        expect(r.cursorOn, isFalse);
+      }
+
+      await program(tester, c, blinks: true);
+      await dark();
+      await tester.pump(const Duration(milliseconds: 530));
+      expect(r.cursorOn, isTrue, reason: 'it does blink');
+      await dark();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      expect(r.cursorOn, isTrue);
+      await dark();
+      await program(tester, c, blinks: false);
+      expect(r.cursorOn, isTrue);
+      await program(tester, c, blinks: true);
+      await dark();
+      pane.focusNode.unfocus();
+      await tester.pump();
+      expect(r.cursorOn, isTrue);
+      expect(c.currentRenderer, same(r));
+      await endPhone(tester);
+    });
+  });
 
   group('keys', () {
     testWidgets('one without text goes to the program, and so does its '

@@ -28,7 +28,7 @@ use openward_vault::Vault;
 use openward_vault::proto::{ForwardKind, ItemId, PortForward};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::runtime::Handle;
-use tokio::sync::{Notify, OwnedMutexGuard};
+use tokio::sync::{Notify, OwnedMutexGuard, watch};
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
 use crate::connect::{self, Ctx, For, lock};
@@ -50,8 +50,9 @@ impl Changes {
     }
 }
 
-/// How often an open tunnel checks that its connection is still there.
-const WATCH: Duration = Duration::from_secs(1);
+/// How long a tunnel that was cut as it opened waits to try again: the
+/// connection may take a moment to know it.
+const CUT_WAIT: Duration = Duration::from_secs(1);
 
 /// How long an opening waits for the port that the one before had: a server
 /// may say nothing.
@@ -216,6 +217,9 @@ struct Running {
     remote: Option<(String, u32)>,
     /// Its place in [`State::ports`].
     held: Option<OwnedMutexGuard<()>>,
+    /// Goes with it, which is how who waits on the tunnel hears that it is
+    /// not open any more.
+    open: watch::Sender<()>,
 }
 
 impl Drop for Running {
@@ -567,27 +571,28 @@ impl Tunnels {
     fn watch(&self, id: ItemId, ticket: u64) {
         let tunnels = self.clone();
         self.runtime.spawn(async move {
-            if tunnels.lost(id, ticket, &Notify::new()).await {
+            if tunnels.lost(id, ticket).await {
                 tunnels.fail(id, ticket, TunnelError::Lost, false);
             }
         });
     }
 
-    /// Waits until the connection of the open tunnel goes: looking every
-    /// [`WATCH`], and when it is woken. False if it stops being open first.
-    async fn lost(&self, id: ItemId, ticket: u64, wake: &Notify) -> bool {
-        loop {
-            tokio::select! {
-                () = tokio::time::sleep(WATCH) => {}
-                () = wake.notified() => {}
-            }
-            let s = lock(&self.state);
-            match s.running.get(&id).filter(|r| r.ticket == ticket) {
-                None => return false,
-                Some(running) if running.live.is_closed() => return true,
-                Some(_) => {}
-            }
+    /// Waits until the connection of the open tunnel goes. False if it stops
+    /// being open first.
+    async fn lost(&self, id: ItemId, ticket: u64) -> bool {
+        let (live, mut open) = match lock(&self.state).running.get(&id) {
+            Some(r) if r.ticket == ticket => (Arc::clone(&r.live), r.open.subscribe()),
+            _ => return false,
+        };
+        // This holds the connection too, but no longer than the tunnel does:
+        // nothing is ever sent on `open`, which only ends.
+        tokio::select! {
+            () = live.closed() => {}
+            _ = open.changed() => {}
         }
+        // It leaves the state before it goes: one still there was cut.
+        let s = lock(&self.state);
+        s.running.get(&id).is_some_and(|r| r.ticket == ticket)
     }
 
     /// The tunnel is coming back; what it had open goes. False if it was
@@ -642,6 +647,7 @@ impl Tunnels {
             tasks: Vec::new(),
             remote: None,
             held,
+            open: watch::Sender::new(()),
         };
         match spec.kind {
             ForwardKind::Remote => {
@@ -955,7 +961,7 @@ impl Keeper {
         ctx.sink = Arc::new(Nobody);
         ctx.unattended = Some(Arc::clone(&asked));
         let (id, ticket) = (self.id, self.ticket);
-        let mut reconnect = Reconnect::new(true);
+        let mut reconnect = Reconnect::behind(true);
         let mut connected = false;
         // The login takes an answer: only over someone else's connection.
         let mut waiting = false;
@@ -964,7 +970,7 @@ impl Keeper {
             let failure = match down.take() {
                 Some(failure) => failure,
                 None => {
-                    if !ctx.tunnels.lost(id, ticket, &self.wake).await {
+                    if !ctx.tunnels.lost(id, ticket).await {
                         return;
                     }
                     (connected, waiting) = (true, false);
@@ -1026,7 +1032,7 @@ impl Keeper {
             if down.is_some() {
                 if error == TunnelError::Lost {
                     // The connection may not know yet, and be found again.
-                    tokio::time::sleep(WATCH).await;
+                    tokio::time::sleep(CUT_WAIT).await;
                 }
                 continue;
             }
@@ -1254,12 +1260,11 @@ mod tests {
     use super::*;
     use crate::App;
     use crate::local::Local;
-    use openward_ssh::russh::keys::PrivateKey;
-    use openward_ssh::russh::keys::ssh_key::private::Ed25519Keypair;
+    use crate::test_host::{cut, in_a_minute, polled, reach};
     use openward_ssh::russh::{Channel, ChannelOpenFailure, server};
-    use openward_vault::proto::{Extra, HostKeyPolicy, Protocol};
+    use openward_vault::proto::Extra;
     use std::collections::VecDeque;
-    use tokio::sync::mpsc;
+    use tokio::sync::{mpsc, oneshot};
 
     fn spec(address: Option<&str>) -> PortForward {
         PortForward {
@@ -1469,6 +1474,8 @@ mod tests {
     struct Over {
         tunnels: Tunnels,
         live: Arc<Live>,
+        /// What speaks for the server.
+        server: oneshot::Receiver<server::Handle>,
         asked: mpsc::UnboundedReceiver<(u32, server::Handle)>,
         listens: Arc<Notify>,
         cancelled: mpsc::UnboundedReceiver<u32>,
@@ -1486,29 +1493,7 @@ mod tests {
                 cancelled,
                 refuses: refuses.into(),
             };
-            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let mut plan = Plan::for_address(
-                "127.0.0.1",
-                Some("demo".into()),
-                Some(listener.local_addr().unwrap().port()),
-                Protocol::Ssh,
-                app.local(),
-            );
-            let hop = &mut plan.hops[0];
-            hop.host_key_policy = HostKeyPolicy::AcceptNew;
-            hop.known_hosts.clear();
-            hop.agent = None;
-            hop.identity_files.clear();
-            let mut config = server::Config::default();
-            config
-                .keys
-                .push(PrivateKey::from(Ed25519Keypair::from_seed(&[55; 32])));
-            tokio::spawn(async move {
-                let (socket, _) = listener.accept().await.unwrap();
-                if let Ok(session) = server::run_stream(Arc::new(config), socket, server).await {
-                    let _ = session.await;
-                }
-            });
+            let (plan, server) = reach(app.local(), server).await;
             let sink: Arc<dyn EventSink> = Arc::new(Nobody);
             let sessions = connect::run(&plan, &app.ctx(&sink)).await.unwrap();
             let tunnels = Tunnels::new(Handle::current());
@@ -1518,11 +1503,21 @@ mod tests {
             Self {
                 tunnels,
                 live: Live::new(&plan, sessions, Handle::current(), false),
+                server,
                 asked: was_asked,
                 listens,
                 cancelled: was_cancelled,
                 changed,
             }
+        }
+
+        /// Opens a local tunnel that nothing watches yet.
+        async fn open(&self, id: ItemId) -> u64 {
+            let local = leads_to(ForwardKind::Local, "127.0.0.1", 1);
+            let ticket = self.tunnels.begin(id, None).unwrap().ticket;
+            let opened = self.tunnels.open_on(id, ticket, &local, &self.live).await;
+            assert_eq!(opened, Ok(()));
+            ticket
         }
 
         /// The state of `id` once it is as `done` says, looked at again only
@@ -1585,6 +1580,14 @@ mod tests {
         App::open_as(dir, local).unwrap()
     }
 
+    /// Where the time can be made to go by.
+    fn one_thread() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    }
+
     fn free_port() -> u16 {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.local_addr().unwrap().port()
@@ -1640,6 +1643,83 @@ mod tests {
             assert_eq!(in_time(over.cancelled.recv()).await, Some(port));
             assert_eq!(over.tunnels.states()[&id], TunnelState::Closed);
             assert!(over.tunnels.begin(id, None).is_some(), "it opens again");
+        });
+    }
+
+    /// CX-132: an open tunnel with nothing going through it sleeps until its
+    /// connection goes, and hears of it then.
+    #[test]
+    fn an_idle_tunnel_sleeps_until_its_connection_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = app_in(dir.path());
+        let runtime = one_thread();
+        runtime.block_on(async {
+            let mut over = Over::new(&app, vec![]).await;
+            let id = ItemId::new();
+            let ticket = over.open(id).await;
+            // This one opens as its host connects: it closes.
+            let other = ItemId::new();
+            let local = leads_to(ForwardKind::Local, "127.0.0.1", 1);
+            over.tunnels.autostart(&over.live, vec![(other, local)]);
+            over.until(other, is_open).await;
+            let tunnels = over.tunnels.clone();
+            let (wakes, lost) = polled(async move { tunnels.lost(id, ticket).await });
+            let lost = tokio::spawn(lost);
+            let woken = in_a_minute(&wakes).await;
+            openward_measure::measured("CX-132", "idle tunnel for 60 s, wakeups", woken);
+            assert_eq!(woken, 0);
+            assert!(!lost.is_finished());
+            cut(in_time(&mut over.server).await.unwrap()).await;
+            assert!(in_time(lost).await.unwrap());
+            let failed = over
+                .until(other, |s| matches!(s, TunnelState::Failed { .. }))
+                .await;
+            let lost = TunnelState::Failed {
+                error: TunnelError::Lost,
+                on_connect: false,
+            };
+            assert_eq!(failed, lost);
+        });
+    }
+
+    /// CX-132: what waits for the connection of a tunnel ends with the tunnel,
+    /// and lets go of the connection. One given up on is as good as gone.
+    #[test]
+    fn who_waits_on_a_tunnel_does_not_outlive_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = app_in(dir.path());
+        app.runtime.block_on(async {
+            let over = Over::new(&app, vec![]).await;
+            let (closed, silent) = (ItemId::new(), ItemId::new());
+            let waits = |id, ticket| {
+                let tunnels = over.tunnels.clone();
+                let (wakes, lost) = polled(async move { tunnels.lost(id, ticket).await });
+                (wakes, tokio::spawn(lost))
+            };
+            let (wakes, lost) = waits(closed, over.open(closed).await);
+            // Until it is waiting.
+            in_time(async {
+                while wakes.load(Ordering::Relaxed) == 0 {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await;
+            over.tunnels.close(closed);
+            assert!(!in_time(lost).await.unwrap(), "it was closed");
+
+            let (_, lost) = waits(silent, over.open(silent).await);
+            over.live.mark_lost();
+            assert!(in_time(lost).await.unwrap(), "its server is gone");
+            over.tunnels.close(silent);
+
+            let live = Arc::downgrade(&over.live);
+            drop(over);
+            in_time(async {
+                while live.strong_count() > 0 {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await;
         });
     }
 

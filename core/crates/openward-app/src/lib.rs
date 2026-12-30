@@ -39,6 +39,8 @@ mod mosh;
 mod private_file;
 mod screen_history;
 mod system;
+#[cfg(test)]
+mod test_host;
 mod tmux;
 mod way_out;
 
@@ -165,9 +167,11 @@ impl App {
         let idle_security = Arc::clone(&security);
         let idle_prompts = Arc::clone(&prompts);
         runtime.spawn(async move {
-            let mut timer = tokio::time::interval(Duration::from_secs(1));
             loop {
-                timer.tick().await;
+                idle_security.may_lock().await;
+                // Not until it is due: this clock may stop while the computer
+                // sleeps, and that time counts.
+                tokio::time::sleep(Duration::from_secs(1)).await;
                 lock_if_idle(&idle_security, &idle_prompts).unwrap_or(false);
             }
         });

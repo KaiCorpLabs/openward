@@ -295,9 +295,14 @@ pub struct VaultSession {
     /// The cost of the password was looked at in this run.
     reviewed: AtomicBool,
     activity: Mutex<Moment>,
+    /// Told when what [`Self::idle_limit`] says may have changed.
+    limit_changed: tokio::sync::Notify,
     wake: Mutex<Option<Waker>>,
     vault_wake: Mutex<Option<Waker>>,
     protected: Mutex<Vec<Arc<dyn Protected>>>,
+    /// Times that it was looked at, to lock it if nobody uses it.
+    #[cfg(test)]
+    looks: AtomicU64,
 }
 impl VaultSession {
     pub fn open(path: &Path) -> Result<Self> {
@@ -337,9 +342,12 @@ impl VaultSession {
             detached: AtomicBool::new(false),
             reviewed: AtomicBool::new(false),
             activity: Mutex::new(Moment::now()),
+            limit_changed: tokio::sync::Notify::new(),
             wake: Mutex::new(None),
             vault_wake: Mutex::new(None),
             protected: Mutex::new(Vec::new()),
+            #[cfg(test)]
+            looks: AtomicU64::new(0),
         })
     }
     /// Must be set before exposing the production FFI handle.
@@ -428,6 +436,7 @@ impl VaultSession {
     }
     fn phase(&self, phase: Phase) {
         self.phase.store(phase as u8, Ordering::Release);
+        self.limit_changed.notify_waiters();
     }
     pub fn watch(&self, wake: Waker) {
         let mut current = self.wake.lock().unwrap_or_else(|e| e.into_inner());
@@ -483,6 +492,7 @@ impl VaultSession {
         file.persist(path).map_err(|e| e.error)?;
         self.timeout.store(seconds, Ordering::Release);
         self.used_now();
+        self.limit_changed.notify_waiters();
         drop(_access);
         self.notify();
         Ok(())
@@ -1063,26 +1073,51 @@ impl VaultSession {
         }
         Ok(())
     }
+    /// How long it may go unused before it locks, if it is to lock by itself.
+    fn idle_limit(&self) -> Option<Duration> {
+        let limit = Duration::from_secs(self.timeout.load(Ordering::Acquire));
+        let locks = !limit.is_zero() && self.status().phase == Phase::Unlocked;
+        locks.then_some(limit)
+    }
+    /// Waits until it is one that locks by itself: until then there is no use
+    /// in [`Self::enforce_idle`].
+    pub(crate) async fn may_lock(&self) {
+        loop {
+            // Listening before looking: an unlock in between is not missed.
+            let mut changed = std::pin::pin!(self.limit_changed.notified());
+            changed.as_mut().enable();
+            if self.idle_limit().is_some() {
+                return;
+            }
+            changed.await;
+        }
+    }
     /// Locks if nobody has used the vault for as long as was chosen. Asked
-    /// every second, and by a phone as it comes back to the front: until
-    /// then it neither waits for a read nor holds one up.
+    /// every second while [it may](Self::may_lock), and by a phone as it comes
+    /// back to the front: until then it neither waits for a read nor holds one
+    /// up.
     pub fn enforce_idle(&self) -> Result<bool> {
+        #[cfg(test)]
+        self.looks.fetch_add(1, Ordering::Relaxed);
         self.enforce_idle_at(Moment::now())
     }
     fn enforce_idle_at(&self, now: Moment) -> Result<bool> {
-        let seconds = self.timeout.load(Ordering::Acquire);
-        if seconds == 0 || self.status().phase != Phase::Unlocked {
+        let Some(limit) = self.idle_limit() else {
             return Ok(false);
-        }
+        };
         let due = || {
             let last = *self.activity.lock().unwrap_or_else(|e| e.into_inner());
-            now.since(last) >= Duration::from_secs(seconds)
+            now.since(last) >= limit
         };
         if !self.gate.close_when(due) {
             return Ok(false);
         }
         self.lock_closed()?;
         Ok(true)
+    }
+    #[cfg(test)]
+    pub(crate) fn looks(&self) -> u64 {
+        self.looks.load(Ordering::Relaxed)
     }
     pub fn path(&self) -> &Path {
         &self.path

@@ -19,7 +19,6 @@
 use std::any::Any;
 use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
 
 use openward_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Watch, Work};
 use openward_ssh::client::NoSftp;
@@ -37,9 +36,6 @@ use crate::reconnect::{Ended, Reconnect};
 use openward_vault::Vault;
 
 pub use openward_sftp::Error as SftpError;
-
-/// How often a browser checks that its connection is still there.
-const WATCH: Duration = Duration::from_secs(1);
 
 pub struct Sftp {
     runtime: Handle,
@@ -390,7 +386,7 @@ pub(crate) fn start(
 ) {
     ctx.hurry = Arc::clone(&sftp.hurry);
     let task = sftp.runtime.spawn(async move {
-        let mut reconnect = Reconnect::new(false);
+        let mut reconnect = Reconnect::behind(false);
         let mut made = ctx.live.watch();
         loop {
             made.mark_unchanged();
@@ -471,20 +467,15 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     ctx.transfers.link_is_back(link);
     ctx.progress.connected(plan.hops[last].keepalive);
     sink.send(Event::Connected(visit.connected()));
-    // Closed under it (by the terminal's watcher, say), or not answering.
-    let closed = async {
-        while !live.is_closed() {
-            tokio::time::sleep(WATCH).await;
-        }
-    };
     let watching = async {
         match Timing::from_keepalive(plan.hops[last].keepalive) {
             Some(t) => live.watch(None, t, |h| sink.send(Event::Health(h))).await,
             None => std::future::pending().await,
         }
     };
+    // Closed under it (by the terminal's watcher, say), or not answering.
     let failure = tokio::select! {
-        () = closed => Failure::lost(label),
+        () = live.closed() => Failure::lost(label),
         silent = watching => {
             live.mark_lost();
             Failure::silent(label, silent)
@@ -544,6 +535,119 @@ fn another(live: &Arc<Live>) -> Opener {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events::EventSink;
+    use crate::local::Local;
+    use crate::test_host::{cut, in_a_minute, polled, reach};
+    use openward_ssh::russh::{self, Channel, ChannelId, server};
+    use std::time::Duration;
+
+    /// A server that begins an SFTP session, and knows nothing else of it.
+    struct Server;
+
+    impl server::Handler for Server {
+        type Error = russh::Error;
+
+        async fn auth_none(&mut self, _: &str) -> Result<server::Auth, Self::Error> {
+            Ok(server::Auth::Accept)
+        }
+
+        async fn channel_open_session(
+            &mut self,
+            _: Channel<server::Msg>,
+            reply: server::ChannelOpenHandle,
+            _: &mut server::Session,
+        ) -> Result<(), Self::Error> {
+            reply.accept().await;
+            Ok(())
+        }
+
+        async fn subsystem_request(
+            &mut self,
+            channel: ChannelId,
+            _: &str,
+            session: &mut server::Session,
+        ) -> Result<(), Self::Error> {
+            session.channel_success(channel)
+        }
+
+        /// Each request comes whole, as the client waits for its answer: its
+        /// length, its type and, but for the first, its number.
+        async fn data(
+            &mut self,
+            channel: ChannelId,
+            asked: &[u8],
+            session: &mut server::Session,
+        ) -> Result<(), Self::Error> {
+            let answer = if asked[4] == 1 {
+                // Version 3, without extensions.
+                vec![0, 0, 0, 5, 2, 0, 0, 0, 3]
+            } else {
+                // Not supported.
+                let mut status = vec![0, 0, 0, 17, 101];
+                status.extend_from_slice(&asked[5..9]);
+                status.extend_from_slice(&[0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0]);
+                status
+            };
+            session.data(channel, answer)
+        }
+    }
+
+    /// Tells when the browser is connected.
+    #[derive(Default)]
+    struct Up(Notify);
+
+    impl EventSink for Up {
+        fn send(&self, event: Event) {
+            if matches!(event, Event::Connected(_)) {
+                self.0.notify_one();
+            }
+        }
+    }
+
+    async fn in_time<T>(wait: impl Future<Output = T>) -> T {
+        tokio::time::timeout(Duration::from_secs(20), wait)
+            .await
+            .expect("it never came")
+    }
+
+    /// CX-132: an SFTP browser that nobody uses sleeps until its connection
+    /// goes.
+    #[test]
+    fn an_idle_browser_sleeps_until_its_connection_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = Local {
+            home: dir.path().into(),
+            user: "fixture".into(),
+            ssh_dir: dir.path().join("ssh"),
+            system_ssh_dir: dir.path().join("system"),
+            agent: None,
+        };
+        let app = crate::App::open_as(dir.path(), local).unwrap();
+        // One thread: the time can be made to go by.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let (plan, server) = reach(app.local(), Server).await;
+            let up = Arc::new(Up::default());
+            let sink: Arc<dyn EventSink> = up.clone();
+            let mut ctx = app.ctx(&sink);
+            ctx.runtime = Handle::current();
+            let sftp = Sftp::new(Handle::current());
+            let mut place = Place::new(&sftp, Arc::default(), Link::new("web"));
+            let (wakes, browsing) = polled(async move { session(&plan, &ctx, &mut place).await });
+            let browsing = tokio::spawn(browsing);
+            in_time(up.0.notified()).await;
+            let woken = in_a_minute(&wakes).await;
+            openward_measure::measured("CX-132", "idle SFTP browser for 60 s, wakeups", woken);
+            assert_eq!(woken, 0);
+            assert!(!browsing.is_finished());
+            cut(server.await.unwrap()).await;
+            let lost = Failure::lost("127.0.0.1".into());
+            assert_eq!(in_time(browsing).await.unwrap(), (Some(lost), true));
+        });
+    }
 
     /// At one address there may be another server after a while: what was left
     /// on the first one waits for it.

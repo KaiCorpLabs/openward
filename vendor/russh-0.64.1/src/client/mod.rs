@@ -370,6 +370,11 @@ impl<H: Handler> Handle<H> {
         self.sender.is_closed()
     }
 
+    /// OpenWard: waits until `is_closed`.
+    pub async fn closed(&self) {
+        self.sender.closed().await;
+    }
+
     /// Perform no authentication. This is useful for testing, but should not be
     /// used in most other circumstances.
     pub async fn authenticate_none<U: Into<String>>(

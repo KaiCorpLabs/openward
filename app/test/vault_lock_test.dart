@@ -31,10 +31,13 @@ import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/prompt_card.dart';
 import 'package:openward/tabs/tabs.dart';
 import 'package:openward/terminal/controller.dart';
+import 'package:openward/terminal/terminal_pane.dart';
 import 'package:openward/welcome/first_run.dart';
 
 import 'fakes.dart';
 import 'lock_fakes.dart';
+import 'measure.dart';
+import 'sftp_fakes.dart' show sftpCut;
 
 /// A passphrase asked for.
 PromptView question() => PromptView(
@@ -65,6 +68,38 @@ SshKey sshKey(String name) => SshKey(
   usedBy: const [],
   damaged: false,
 );
+
+/// A session whose recording is paused.
+class _PausedSession extends QuietSession {
+  /// Times that its pane looked for something new.
+  int looks = 0;
+  @override
+  TermFrame? poll() {
+    looks++;
+    return null;
+  }
+
+  @override
+  LogStateView? logState() => const LogStateView(
+    id: 'log',
+    recording: true,
+    paused: true,
+    omitted: false,
+  );
+}
+
+class _PausedCore extends LockCore {
+  @override
+  TerminalSession terminal({
+    required int cols,
+    required int rows,
+    required int scrollback,
+  }) {
+    final s = _PausedSession();
+    sessions.add(s);
+    return s;
+  }
+}
 
 void main() {
   setUpAll(() => RustLib.initMock(api: LockApi()));
@@ -377,6 +412,104 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(PromptCard, skipOffstage: false), findsNothing);
     });
+  });
+
+  testWidgets('UI-165: what is hidden does not work for nothing', (
+    tester,
+  ) async {
+    window(tester);
+    final core = _PausedCore();
+    final container = await pumpApp(tester, core);
+    container
+        .read(tabsProvider.notifier)
+        .openHost(container.read(libraryProvider).host('web')!);
+    await tester.pump();
+    // It counts down to its next try, over a drawing that moves, and how
+    // long its recording has been paused.
+    core.lastEvents.add(sftpCut);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    expect(find.byKey(const ValueKey('pane.reconnect')), findsOneWidget);
+    expect(find.byKey(const ValueKey('log.chip')), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+    core.phase(VaultPhase.locked);
+    await settle();
+    expect(password, findsOneWidget);
+    final builds = countBuilds(under: Home);
+    var moving = 0;
+    const seconds = 10;
+    for (var i = 0; i < seconds; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      moving += tester.binding.transientCallbackCount;
+    }
+    final built = builds.values.fold(0, (a, b) => a + b);
+    measured('UI-165', 'builds in $seconds s locked', built);
+    measured('UI-165', 'animations in $seconds frames locked', moving);
+    expect(builds, isEmpty);
+    expect(moving, 0);
+
+    // The core has something to show: it waits for the vault, and all of it
+    // goes on then.
+    final session = core.sessions.last as _PausedSession;
+    container.read(tabsProvider).sessions.single.wakePane!();
+    await tester.pump();
+    final looks = session.looks;
+    core.phase(VaultPhase.unlocked);
+    await settle();
+    expect(session.looks, greaterThan(looks));
+    expect(find.byKey(const ValueKey('pane.reconnect')), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    builds.clear();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(builds.keys, containsAll(['ReconnectCard', 'LogChip']));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+  testWidgets('a shell that ends with the vault locked goes when it opens', (
+    tester,
+  ) async {
+    window(tester);
+    final core = LockCore();
+    final container = await pumpApp(tester, core);
+    container
+        .read(tabsProvider.notifier)
+        .openHost(container.read(libraryProvider).host('web')!);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final pane = find.byType(TerminalPane, skipOffstage: false);
+    expect(pane, findsOneWidget);
+
+    await lock(tester, core);
+    core.lastEvents.add(
+      event(SessionEventKind.closed, closed: const ClosedView(exitCode: 0)),
+    );
+    for (var i = 0; i < 4; i++) {
+      tester.binding.scheduleFrame();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(container.read(tabsProvider).tabs, isEmpty);
+    // The window goes to a screen with twice the pixels: the pane, still
+    // there, is built over a session that is gone.
+    tester.view.physicalSize = const Size(2800, 1800);
+    tester.view.devicePixelRatio = 2;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    core.phase(VaultPhase.unlocked);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(pane, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 2));
   });
 
   testWidgets('what is hidden is neither seen, nor read out, nor reached', (

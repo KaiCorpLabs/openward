@@ -3,6 +3,7 @@
 // do. The sidebar keeps only what is used every day.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -79,6 +80,10 @@ class _HostsPageState extends ConsumerState<HostsPage> {
 
   /// Cards instead of rows; the choice lasts while the app runs.
   static bool _cards = false;
+
+  /// Each host's card, by the host's id: with another width it goes to
+  /// another line, and takes the focus along.
+  final _cardKeys = <String, GlobalKey>{};
 
   @override
   void dispose() {
@@ -571,7 +576,17 @@ class _HostsPageState extends ConsumerState<HostsPage> {
       for (final s in sessions)
         if (s.hostId == h.id) s,
     ];
-    void select(HostView h) => setState(() => _selected = h.id);
+    Widget item(HostView h, {bool card = false, int depth = 0}) => _HostItem(
+      host: h,
+      card: card,
+      depth: depth,
+      cols: cols,
+      sessions: mine(h),
+      last: last[h.id],
+      selected: h.id == _selected,
+      onSelect: () => setState(() => _selected = h.id),
+      actions: actions,
+    );
     // A host dropped on a group goes into it; on «No group», out of any.
     Widget head(_Section s) => _GroupDrop(
       groupId: s.group?.id,
@@ -599,9 +614,38 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             : (at) => actions.menu(at, actions.groupMenu(s.group!)),
       ),
     );
-    // Rows are made as they scroll into view: a thousand hosts make as many
-    // widgets as fit on the screen. With the page's top among them there is
-    // no height for the titles.
+    // A section's cards by lines, each about 250 wide.
+    Iterable<Widget Function()> lines(_Section s) sync* {
+      final width = math.max(0.0, cols.width - s.depth * 16);
+      final n = ((width + 10) / 250).floor().clamp(1, 6);
+      final w = (width - 10 * (n - 1)) / n;
+      for (var i = 0; i < s.hosts.length; i += n) {
+        yield () => Padding(
+          padding: EdgeInsets.fromLTRB(
+            s.depth * 16.0,
+            i == 0 ? OwSpace.s2 : 0,
+            0,
+            i + n < s.hosts.length ? OwSpace.s5 : OwSpace.s4,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              for (final h in s.hosts.skip(i).take(n))
+                SizedBox(
+                  key: _cardKeys[h.id] ??= GlobalKey(),
+                  width: w,
+                  child: item(h, card: true),
+                ),
+            ],
+          ),
+        );
+      }
+    }
+
+    // Rows and lines of cards are made as they scroll into view: a thousand
+    // hosts make as many widgets as fit on the screen. With the page's top
+    // among them there is no height for the titles.
     final items = <Widget Function()>[
       for (final w in top) () => w,
       if (sections.isEmpty)
@@ -610,55 +654,10 @@ class _HostsPageState extends ConsumerState<HostsPage> {
         () => _ColumnTitles(cols: cols),
       for (final s in sections) ...[
         if (s.group != null || showLoose) () => head(s),
-        if (_cards && s.hosts.isNotEmpty)
-          () => Padding(
-            padding: EdgeInsets.fromLTRB(
-              s.depth * 16.0,
-              OwSpace.s2,
-              0,
-              OwSpace.s4,
-            ),
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final n = ((box.maxWidth + 10) / 250).floor().clamp(1, 6);
-                final w = (box.maxWidth - 10 * (n - 1)) / n;
-                return Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final h in s.hosts)
-                      SizedBox(
-                        width: w,
-                        child: _HostItem(
-                          host: h,
-                          card: true,
-                          depth: 0,
-                          cols: cols,
-                          sessions: mine(h),
-                          last: last[h.id],
-                          selected: h.id == _selected,
-                          onSelect: () => select(h),
-                          actions: actions,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          )
+        if (_cards)
+          ...lines(s)
         else
-          for (final h in s.hosts)
-            () => _HostItem(
-              host: h,
-              card: false,
-              depth: s.depth,
-              cols: cols,
-              sessions: mine(h),
-              last: last[h.id],
-              selected: h.id == _selected,
-              onSelect: () => select(h),
-              actions: actions,
-            ),
+          for (final h in s.hosts) () => item(h, depth: s.depth),
       ],
     ];
     return ListView.builder(

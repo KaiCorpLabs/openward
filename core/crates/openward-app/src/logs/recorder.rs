@@ -26,9 +26,10 @@ use crate::terminal::Waker;
 
 /// How often what was written reaches the file.
 const FLUSH_EVERY: Duration = Duration::from_secs(2);
-/// How long the writer sleeps when nothing comes.
-const IDLE_WAIT: Duration = Duration::from_millis(250);
-/// The writer is woken early past this much waiting output.
+/// How long the writer waits for more once something comes: a shell echoing
+/// keys says little, many times.
+const GATHER: Duration = Duration::from_millis(250);
+/// It does not wait for more past this much.
 const WAKE_AT: usize = 256 * 1024;
 /// Output waiting past this (a disk far slower than the program) is left
 /// out, and a marker says so: the terminal never waits.
@@ -108,6 +109,54 @@ pub(super) struct Shared {
 }
 
 impl Shared {
+    /// Queues `event`. The writer sleeps for as long as the queue is empty:
+    /// the first one wakes it.
+    fn push(&self, q: &mut Queue, event: Pending) {
+        let first = q.events.is_empty();
+        q.events.push(event);
+        if first {
+            self.wake.notify_one();
+        }
+    }
+
+    /// For the writer: sleeps until there is something to write, the
+    /// recording ends or, if part of it has not reached the file, it is time
+    /// for that (`flush_at`). No wake-up is missed: what it looks at only
+    /// changes under the queue's lock, which it has until it sleeps.
+    fn wait(&self, flush_at: Option<Instant>) -> MutexGuard<'_, Queue> {
+        let nothing = |q: &mut Queue| q.events.is_empty() && !q.done;
+        let left = || flush_at.map(|at| at.saturating_duration_since(Instant::now()));
+        let q = lock(&self.queue);
+        let q = match left() {
+            Some(left) => {
+                let woken = self.wake.wait_timeout_while(q, left, nothing);
+                woken.unwrap_or_else(|e| e.into_inner()).0
+            }
+            None => {
+                let woken = self.wake.wait_while(q, nothing);
+                woken.unwrap_or_else(|e| e.into_inner())
+            }
+        };
+        self.woke();
+        if q.events.is_empty() {
+            return q;
+        }
+        // More comes soon, likely: written together, and never past the flush.
+        let more = |q: &mut Queue| !q.over() && q.bytes < WAKE_AT;
+        let gather = left().map_or(GATHER, |left| left.min(GATHER));
+        let woken = self.wake.wait_timeout_while(q, gather, more);
+        let q = woken.unwrap_or_else(|e| e.into_inner()).0;
+        self.woke();
+        q
+    }
+
+    /// The writer woke up: the tests count it.
+    fn woke(&self) {
+        #[cfg(test)]
+        self.turns
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Why it stopped before the session did, if it did.
     pub(super) fn stopped(&self) -> Option<Stopped> {
         let q = lock(&self.queue);
@@ -256,6 +305,7 @@ impl Recorder {
             q.full = true;
             q.news = true;
             q.events.push(Pending::Marker(t, Mark::Full.label().into()));
+            // Whether it was asleep or waiting for more.
             self.shared.wake.notify_one();
             return;
         }
@@ -265,8 +315,8 @@ impl Recorder {
             if q.omitted.is_none_or(|last| t - last >= OMITTED_EVERY) {
                 q.news |= q.omitted.is_none();
                 q.omitted = Some(t);
-                q.events
-                    .push(Pending::Marker(t, Mark::Omitted.label().into()));
+                let mark = Mark::Omitted.label().into();
+                self.shared.push(&mut q, Pending::Marker(t, mark));
             }
             return;
         }
@@ -278,7 +328,7 @@ impl Recorder {
             {
                 buf.extend_from_slice(bytes)
             }
-            _ => q.events.push(Pending::Output(t, bytes.to_vec())),
+            _ => (self.shared).push(&mut q, Pending::Output(t, bytes.to_vec())),
         }
         if q.bytes >= WAKE_AT {
             self.shared.wake.notify_one();
@@ -291,7 +341,7 @@ impl Recorder {
         if !q.over() {
             // What was on screen is no longer where it was.
             q.kept = None;
-            q.events.push(Pending::Resize(t, cols, rows));
+            self.shared.push(&mut q, Pending::Resize(t, cols, rows));
         }
     }
 
@@ -322,8 +372,8 @@ impl Recorder {
         q.total += n as u64;
         q.bytes += n;
         let kept = q.kept.take();
-        q.events
-            .push(Pending::Resync(t, Box::new(Resync { now, kept, drawn })));
+        let resync = Box::new(Resync { now, kept, drawn });
+        self.shared.push(&mut q, Pending::Resync(t, resync));
     }
 
     /// There is something on screen from before this recording: it is not
@@ -336,7 +386,7 @@ impl Recorder {
     pub(crate) fn new_shell(&self) {
         let mut q = lock(&self.shared.queue);
         if !q.over() {
-            q.events.push(Pending::Shell);
+            self.shared.push(&mut q, Pending::Shell);
         }
     }
 
@@ -344,7 +394,7 @@ impl Recorder {
         let t = self.now();
         let mut q = lock(&self.shared.queue);
         if !q.over() {
-            q.events.push(Pending::Marker(t, label));
+            self.shared.push(&mut q, Pending::Marker(t, label));
         }
     }
 
@@ -356,7 +406,7 @@ impl Recorder {
         if q.paused || q.over() {
             return false;
         }
-        q.events.push(Pending::Marker(t, label));
+        self.shared.push(&mut q, Pending::Marker(t, label));
         true
     }
 
@@ -374,7 +424,7 @@ impl Recorder {
             q.kept = screen;
         }
         let mark = if paused { Mark::Pause } else { Mark::Resume };
-        q.events.push(Pending::Marker(t, mark.label().into()));
+        (self.shared).push(&mut q, Pending::Marker(t, mark.label().into()));
         true
     }
 
@@ -437,15 +487,7 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
     let mut dirty = false;
     loop {
         let (events, news, done) = {
-            let q = lock(&shared.queue);
-            let (mut q, _) = shared
-                .wake
-                .wait_timeout_while(q, IDLE_WAIT, |q| q.events.is_empty() && !q.done)
-                .unwrap_or_else(|e| e.into_inner());
-            #[cfg(test)]
-            shared
-                .turns
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let mut q = shared.wait(dirty.then_some(last_flush + FLUSH_EVERY));
             q.bytes = 0;
             (
                 std::mem::take(&mut q.events),

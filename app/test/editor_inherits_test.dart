@@ -1,0 +1,131 @@
+// What the host editor inherits, up to date with its group, its identity and
+// the vault, however seldom it asks for it.
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/core/platform.dart';
+import 'package:openward/hosts/editor/form.dart' show SettingsForm;
+import 'package:openward/hosts/editor/settings_fields.dart';
+import 'package:openward/hosts/editors.dart';
+import 'package:openward/src/rust/api/security.dart';
+import 'package:openward/src/rust/api/vault.dart';
+
+import 'fakes.dart' show securityView;
+import 'lock_fakes.dart';
+import 'phone.dart';
+
+class _Core extends LockCore {
+  /// What the group «prod» gives.
+  SettingsSpec prod = const SettingsSpec(protocol: ProtocolKind.telnet);
+
+  @override
+  InheritedView inherited({
+    String? groupId,
+    IdentityChoice? identity,
+    required String identityId,
+  }) {
+    // An error with the vault locked.
+    super.inherited(
+      groupId: groupId,
+      identity: identity,
+      identityId: identityId,
+    );
+    return InheritedView(
+      effective: identity == IdentityChoice.use
+          ? SettingsSpec(user: 'user-of-$identityId')
+          : groupId == 'prod'
+          ? prod
+          : const SettingsSpec(),
+      origins: const [],
+    );
+  }
+}
+
+void main() {
+  setUpAll(initPhone);
+
+  late _Core core;
+  setUp(() {
+    Device.debugMobile = false;
+    core = _Core();
+  });
+
+  final telnet = find.byKey(const ValueKey('settings.telnetNote'));
+
+  /// The editor of the host [id]: «web» is in the group, «db» in none.
+  Future<SettingsForm> open(WidgetTester tester, String id) async {
+    late BuildContext root;
+    late WidgetRef ref;
+    await startPhone(
+      tester,
+      phoneContainer(core),
+      // Tall enough for all of it.
+      size: const Size(1280, 4000),
+      home: Scaffold(
+        body: Consumer(
+          builder: (context, r, _) {
+            root = context;
+            ref = r;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    unawaited(showHostEditor(root, ref, id: id));
+    await tester.pumpAndSettle();
+    return tester.widget<SettingsFields>(find.byType(SettingsFields)).form;
+  }
+
+  testWidgets('a group gives its own as soon as it is chosen', (tester) async {
+    await open(tester, 'db');
+    expect(telnet, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('host.group')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Producción').last);
+    await tester.pumpAndSettle();
+    expect(telnet, findsOneWidget);
+    await endPhone(tester);
+  });
+
+  testWidgets('a group changed elsewhere is seen at the next change', (
+    tester,
+  ) async {
+    final form = await open(tester, 'web');
+    expect(telnet, findsOneWidget);
+    core.prod = const SettingsSpec();
+    form.update(() {});
+    await tester.pump();
+    expect(telnet, findsNothing);
+    await endPhone(tester);
+  });
+
+  testWidgets('an identity gives its own as soon as it is chosen', (
+    tester,
+  ) async {
+    final form = await open(tester, 'db');
+    expect(find.text('user-of-ops'), findsNothing);
+    form.update(() {
+      form.setHere.add('identity');
+      form.identity = IdentityChoice.use;
+      form.identityId = 'ops';
+    });
+    await tester.pump();
+    expect(find.text('user-of-ops'), findsOneWidget);
+    form.drop('identity');
+    await tester.pump();
+    expect(find.text('user-of-ops'), findsNothing);
+    await endPhone(tester);
+  });
+
+  testWidgets('drawn with the vault locked, it is as it was', (tester) async {
+    final form = await open(tester, 'web');
+    core.security = securityView(VaultPhase.locked);
+    form.update(() {});
+    await tester.pump();
+    expect(telnet, findsOneWidget);
+    await endPhone(tester);
+  });
+}

@@ -258,7 +258,7 @@ impl OpenWard {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             result(openward_app::vault_keys::generate(
-                &mut self.app.vault(),
+                self.app.security(),
                 &name,
                 match kind {
                     SshKeyType::Ed25519 => NewKey::Ed25519,
@@ -282,7 +282,7 @@ impl OpenWard {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             result(openward_app::vault_keys::import(
-                &mut self.app.vault(),
+                self.app.security(),
                 &name,
                 &text,
                 phrase.as_deref().map(String::as_str),
@@ -305,7 +305,7 @@ impl OpenWard {
                 Err(e) => return result(Err(e)),
             };
             result(openward_app::vault_keys::import(
-                &mut self.app.vault(),
+                self.app.security(),
                 &name,
                 &text,
                 phrase.as_deref().map(String::as_str),
@@ -323,7 +323,7 @@ impl OpenWard {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             result(openward_app::vault_keys::store_file(
-                &mut self.app.vault(),
+                self.app.security(),
                 self.app.local(),
                 &path,
                 remove_source,
@@ -419,7 +419,7 @@ impl OpenWard {
             let new = new.map(Zeroizing::new);
             if openward_app::vault_keys::reference(std::path::Path::new(&path)).is_some() {
                 return openward_app::vault_keys::change_phrase(
-                    &mut self.app.vault(),
+                    self.app.security(),
                     std::path::Path::new(&path),
                     old.as_deref().map(String::as_str),
                     new.as_deref().map(String::as_str),
@@ -475,21 +475,7 @@ impl OpenWard {
     pub fn key_comment(&self) -> String {
         let gate = self.app.security().gate();
         super::security::access(&gate, true, || {
-            // Asked of `hostname` once: apps started from the Finder have no
-            // HOSTNAME.
-            static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-            let host = HOST.get_or_init(|| {
-                std::env::var("HOSTNAME")
-                    .ok()
-                    .or_else(|| {
-                        std::process::Command::new("hostname")
-                            .output()
-                            .ok()
-                            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-                    })
-                    .filter(|h| !h.is_empty())
-                    .unwrap_or_else(|| "openward".into())
-            });
+            let host = openward_app::local::host_name();
             format!(
                 "{}@{}",
                 self.app.local().user,
@@ -686,6 +672,55 @@ mod vault_key_tests {
         for k in view.keys {
             assert_eq!(ui.key_info(k.path.clone(), vec![]).unwrap(), k);
         }
+    }
+
+    /// DT-147: the dialog of a new key asks for its comment with the UI
+    /// waiting. Asked in a process of its own, which finds a `hostname`
+    /// that says each time it runs.
+    #[cfg(unix)]
+    #[test]
+    fn the_programs_that_a_keys_comment_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        const SAY_IN: &str = "OPENWARD_TEST_KEY_COMMENT";
+        let dir = tempfile::tempdir().unwrap();
+        if let Some(file) = std::env::var_os(SAY_IN) {
+            std::fs::write(file, ui(dir.path()).key_comment()).unwrap();
+            return;
+        }
+        let (runs, said) = (dir.path().join("runs"), dir.path().join("said"));
+        let program = dir.path().join("hostname");
+        let script = format!(
+            "#!/bin/sh\necho run >> '{}'\necho elsewhere.local\n",
+            runs.display()
+        );
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let this = "api::keychain::vault_key_tests::the_programs_that_a_keys_comment_runs";
+        let comment = |hostname: Option<&str>| {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .args(["--exact", this])
+                .env("PATH", dir.path())
+                .env_remove("HOSTNAME")
+                .envs(hostname.map(|name| ("HOSTNAME", name)))
+                .env(SAY_IN, &said);
+            let child = child.output().unwrap();
+            assert!(child.status.success(), "{child:?}");
+            std::fs::read_to_string(&said).unwrap()
+        };
+        assert_eq!(comment(Some("named.local")), "test@named");
+        assert_eq!(comment(Some("")), "test@openward");
+        let asked = comment(None);
+        assert!(asked.len() > "test@".len(), "{asked}");
+        assert!(asked.starts_with("test@"), "{asked}");
+        assert_ne!(asked, "test@elsewhere");
+        let runs = std::fs::read_to_string(&runs).map_or(0, |r| r.lines().count());
+        openward_measure::measured(
+            "DT-147",
+            "programs run with the UI waiting, for a new key's comment",
+            runs,
+        );
+        assert_eq!(runs, 0);
     }
 
     /// DT-141: a stored key has a name, and one of its own.

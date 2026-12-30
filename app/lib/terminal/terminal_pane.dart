@@ -135,7 +135,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   OptionAltChoice _optionAsAlt = OptionAltChoice.off;
 
-  /// Blinks the cursor when the program (or the setting) asks for it.
+  /// Blinks the cursor; only there while it does ([_syncBlink]).
   Timer? _blink;
   bool _stillMotion = false;
 
@@ -166,6 +166,8 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
         _keyUnknown = true;
         if (mounted) _updateLink();
       },
+      onHide: _syncBlink,
+      onShow: _syncBlink,
     );
     _attachPane();
     // Its language for the line that marks a new shell after a cut.
@@ -179,13 +181,27 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     _optionAsAlt = settings.optionAsAlt;
     _session.setOptionAsAlt(which: _optionAlt(_optionAsAlt));
     _applyCursor(settings);
-    _blink = Timer.periodic(const Duration(milliseconds: 530), (_) {
-      final r = _renderer;
-      if (r == null) return;
-      final blinking = _c.cursorBlinks && focusNode.hasFocus && !_stillMotion;
-      r.setCursorOn(blinking ? !r.cursorOn : true);
-    });
     if (widget.autofocus) _focusSoon();
+  }
+
+  /// Blinks the cursor while the program (or the setting) asks for it, the
+  /// keyboard is here (not with the vault locked), motion is not reduced and
+  /// the app is in sight. Otherwise it stays on.
+  void _syncBlink() {
+    final hidden = switch (WidgetsBinding.instance.lifecycleState) {
+      AppLifecycleState.hidden || AppLifecycleState.paused => true,
+      _ => false,
+    };
+    if (_c.cursorBlinks && focusNode.hasFocus && !_stillMotion && !hidden) {
+      _blink ??= Timer.periodic(const Duration(milliseconds: 530), (_) {
+        final r = _renderer;
+        r?.setCursorOn(!r.cursorOn);
+      });
+      return;
+    }
+    _blink?.cancel();
+    _blink = null;
+    if (!_c.isDisposed) _renderer?.setCursorOn(true);
   }
 
   void _attachPane() {
@@ -248,6 +264,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
             libraryProvider.select((l) => l.host(hostId)?.terminalScheme ?? ''),
           );
     _c.baseFontSize = settings.fontSize;
+    final colors = _renderer?.palette;
     final r = _c.renderer(
       MediaQuery.devicePixelRatioOf(context),
       fontSize: _c.fontSize,
@@ -256,11 +273,12 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       lineHeight: settings.lineHeight,
       minimumContrast: settings.minimumContrast ? ow.minimumContrast : 1,
     );
-    // Another font, theme or density: the whole screen to draw again.
+    // Another font, theme or density: the whole screen to draw again, and
+    // the phone's keyboard as dark as it.
     // Whether it has the keyboard, told after the frame: the renderer may
     // be another pane's still (a terminal moved), and telling it now would
     // rebuild that one mid-build.
-    if (!identical(r, _renderer)) {
+    if (!identical(r, _renderer) || !identical(r.palette, colors)) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _c.isDisposed || !identical(r, _c.currentRenderer)) {
           return;
@@ -315,6 +333,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @visibleForTesting
   bool get polling => _ticker.isActive;
 
+  /// It wakes up to blink the cursor.
+  @visibleForTesting
+  bool get blinking => _blink?.isActive ?? false;
+
   /// There is something to draw: frames until the core has nothing new.
   void _wake() {
     if (!mounted) return;
@@ -330,6 +352,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       return;
     }
     _idleTicks = 0;
+    _syncBlink();
     final after = _renderer?.cursor;
     if (before?.row != after?.row || before?.col != after?.col) {
       SchedulerBinding.instance.addPostFrameCallback((_) => _updateImeRects());
@@ -741,13 +764,15 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     final text = data?.text?.replaceAll('\r\n', '\n');
     if (text == null || text.isEmpty || !mounted || !here.current) return;
     if (also.isNotEmpty) return _pasteBroadcast(text, here, also);
-    if (!hasHidden(text) && here.paste(text, allowUnsafe: false)) {
+    final hides = hasHidden(text);
+    if (!hides && here.paste(text, allowUnsafe: false)) {
       here.controller.line.text(text, _SessionScreen(here.session));
       return;
     }
     final ok = await confirmPaste(
       context,
       text,
+      hides: hides,
       fontFamily: _renderer?.metrics.fontFamily,
       destination: here.destination,
     );
@@ -788,6 +813,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     final has = focusNode.hasFocus;
     if (!_c.isDisposed) _session.focus(gained: has);
     _renderer?.setFocused(has);
+    _syncBlink();
     if (!has) _setGhost(null);
     if (has && !widget.readOnly) {
       _openInput();
@@ -1529,6 +1555,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   @override
   Widget build(BuildContext context) {
+    // Its shell ended with the vault locked, and what would take the pane
+    // away is paused until it opens.
+    if (_c.isDisposed) return const SizedBox.shrink();
     ref.listen(settingsProvider.select((s) => s.optionAsAlt), (_, which) {
       _optionAsAlt = which;
       _session.setOptionAsAlt(which: _optionAlt(which));
@@ -1539,6 +1568,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
     );
     _stillMotion = MediaQuery.disableAnimationsOf(context);
     final r = _look();
+    _syncBlink();
     final m = r.metrics;
     final cursor = r.cursor;
     // Room around the text: on the left and on top (two thirds of it); the

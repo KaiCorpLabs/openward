@@ -1020,10 +1020,9 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
     );
 }
 
-/// With nothing to write, the writer still wakes up about four times a
-/// second (`IDLE_WAIT`).
+/// CX-132: with nothing to write, the writer sleeps.
 #[test]
-fn an_idle_recording_wakes_its_writer() {
+fn an_idle_recording_lets_its_writer_sleep() {
     let dir = tempfile::tempdir().unwrap();
     let session = open(dir.path()).begin(begin(true)).unwrap();
     let recorder = session.recorder.as_ref().unwrap();
@@ -1031,9 +1030,43 @@ fn an_idle_recording_wakes_its_writer() {
     std::thread::sleep(Duration::from_millis(1200));
     let turns = recorder.turns() - before;
     openward_measure::measured("CX-132", "idle recording for 1.2 s, wakeups", turns);
-    // Today's figure, about 4, with room for a slow machine. The fix of
-    // CX-132 turns it into zero.
-    assert!(turns >= 2, "{turns} wakeups");
+    assert_eq!(turns, 0);
+
+    // Nor does it stay awake once what came is in the file.
+    session.output(b"uno\r\n");
+    let logs = &session.logs;
+    until("the flush", || {
+        (logs.read(&session.id())).is_ok_and(|rec| !rec.events.is_empty())
+    });
+    let before = recorder.turns();
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(recorder.turns(), before);
+}
+
+/// CX-132: whatever comes wakes the writer, with nothing after it that would,
+/// and reaches the file without the session ending.
+#[test]
+fn each_thing_that_comes_is_written_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let session = logs.begin(begin(true)).unwrap();
+    let id = session.id();
+    let steps: [&dyn Fn(); 4] = [
+        &|| session.output(b"uno\r\n"),
+        &|| session.command("ls"),
+        &|| session.resize(100, 30),
+        &|| assert!(session.pause(true, None)),
+    ];
+    for (i, step) in steps.iter().enumerate() {
+        step();
+        until("the flush", || {
+            logs.read(&id).is_ok_and(|rec| rec.events.len() == i + 1)
+        });
+    }
+    session.finish(End::Closed);
+    let rec = logs.read(&id).unwrap();
+    assert!(rec.complete);
+    assert_eq!(rec.events.len(), steps.len(), "{:?}", rec.events);
 }
 
 /// What recording costs a terminal flooded with output (a `cat` of a big

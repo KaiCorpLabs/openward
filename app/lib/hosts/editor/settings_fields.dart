@@ -84,6 +84,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   @override
   void initState() {
     super.initState();
+    _resolve();
     _forwarded = _rowForwardsAgent;
     _unused = _snippetUnused;
     _more =
@@ -113,6 +114,7 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   /// now on, it says so at once; and only then, or it could not be folded.
   /// The same with a snippet that is not typed any more.
   void _unfold() {
+    _resolve();
     final (forwards, unused) = (_rowForwardsAgent, _snippetUnused);
     if ((forwards && !_forwarded) || (unused && !_unused)) _more = true;
     _forwarded = forwards;
@@ -181,11 +183,9 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
     'startup_snippet',
   ];
 
-  /// How the item is reached with what the form says now.
-  ProtocolKind get _protocol {
-    _resolve();
-    return f.protocolWith(_from);
-  }
+  /// How the item is reached with what the form says now, and what it
+  /// inherited when [_resolve] last asked.
+  ProtocolKind get _protocol => f.protocolWith(_from);
 
   /// The agent goes with the shell, by what the form says now or by what it
   /// inherits.
@@ -265,6 +265,8 @@ class _SettingsFieldsState extends ConsumerState<SettingsFields> {
   late InheritedView _inherited = _base;
   SettingsSpec get _from => _inherited.effective;
 
+  /// Asks the core, which waits for the vault: once for each build and each
+  /// change of the form, not for each field that needs it.
   void _resolve() {
     final app = ref.read(openWardProvider);
     // Drawn behind the lock (a new size, another theme): as it was.

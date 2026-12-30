@@ -3,14 +3,17 @@
 //! terminals of a host whose login asks the person something, too (see
 //! [`crate::login`]).
 
+use std::future::poll_fn;
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use openward_ssh::client::Session;
 use openward_ssh::known_hosts::Verdict;
 use tokio::runtime::Handle;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use crate::alive::{self, Activity, Timing};
 use crate::connect::lock;
@@ -27,6 +30,8 @@ pub(crate) struct Live {
     reuse_profile: ReuseProfile,
     /// The server stopped answering: nothing should use it any more.
     lost: AtomicBool,
+    /// Told when `lost` is set.
+    given_up: Notify,
     room: Mutex<Room>,
 }
 
@@ -177,6 +182,7 @@ impl Live {
             runtime,
             reuse_profile: plan.reuse_profile(),
             lost: AtomicBool::new(false),
+            given_up: Notify::new(),
             room: Mutex::default(),
         })
     }
@@ -250,6 +256,28 @@ impl Live {
         self.lost.load(Ordering::Relaxed) || self.sessions.iter().any(Session::is_closed)
     }
 
+    /// Waits until it [is closed](Self::is_closed): the target, a jump host,
+    /// or given up on.
+    pub async fn closed(&self) {
+        // Listening before looking: one given up on in between is not missed.
+        let mut given_up = pin!(self.given_up.notified());
+        given_up.as_mut().enable();
+        if self.is_closed() {
+            return;
+        }
+        let mut sessions: Vec<_> = (self.sessions.iter())
+            .map(|s| Box::pin(s.closed()))
+            .collect();
+        let any = poll_fn(|cx| {
+            let gone = (sessions.iter_mut()).any(|s| s.as_mut().poll(cx).is_ready());
+            if gone { Poll::Ready(()) } else { Poll::Pending }
+        });
+        tokio::select! {
+            () = any => {}
+            () = given_up => {}
+        }
+    }
+
     /// Whether the server is there, asked once something on it failed: a
     /// connection can take a moment to know that it was cut. None if it does
     /// not say in time.
@@ -296,6 +324,7 @@ impl Live {
     /// registry hands it to no one.
     pub fn mark_lost(self: &Arc<Self>) {
         self.lost.store(true, Ordering::Relaxed);
+        self.given_up.notify_waiters();
         let me = Arc::clone(self);
         self.runtime.spawn(async move {
             for s in me.sessions.iter().rev() {

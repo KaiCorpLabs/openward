@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -21,7 +23,7 @@ export 'metrics.dart' show CellMetrics;
 class TerminalRenderer extends ChangeNotifier {
   TerminalRenderer({
     required this.metrics,
-    required this.palette,
+    required this._palette,
     required this.devicePixelRatio,
     this.minimumContrast = 1,
   }) : _atlas = GlyphAtlas(
@@ -30,8 +32,30 @@ class TerminalRenderer extends ChangeNotifier {
        );
 
   final CellMetrics metrics;
-  final TermPalette palette;
   final double devicePixelRatio;
+
+  TermPalette get palette => _palette;
+  TermPalette _palette;
+
+  /// Paints with other colors from now on. The glyphs are white and stay
+  /// (`GlyphAtlas`); the rows are recorded again, from the spans they have,
+  /// only if one of their colors is another: not for the cursor's.
+  void setPalette(TermPalette value) {
+    final old = _palette;
+    if (identical(value, old)) return;
+    _palette = value;
+    if (value.foreground != old.foreground ||
+        value.background != old.background ||
+        !listEquals(value.ansi16, old.ansi16)) {
+      _contrasted.clear();
+      for (final (i, spans) in _spans.indexed) {
+        if (spans == null) continue;
+        _rows[i]?.dispose();
+        _rows[i] = _record(spans);
+      }
+    }
+    notifyListeners();
+  }
 
   /// Text is made to reach this contrast on its background; 1 is off.
   final double minimumContrast;
@@ -68,8 +92,10 @@ class TerminalRenderer extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Off during the dark half of a blink.
-  bool cursorOn = true;
+  /// Off during the dark half of a blink. Told apart from the rest: only
+  /// the cursor is painted again, not the rows under it.
+  final cursorLit = ValueNotifier<bool>(true);
+  bool get cursorOn => cursorLit.value;
 
   /// Whether the terminal has the keyboard: without it, a block cursor is
   /// hollow.
@@ -106,6 +132,15 @@ class TerminalRenderer extends ChangeNotifier {
   /// Paragraphs drawn instead of glyphs of the atlas (emoji, odd clusters).
   int paragraphFallbacks = 0;
   int get atlasGlyphs => _atlas?.glyphCount ?? 0;
+
+  /// Rows recorded and rows put on the screen, and times that they were all
+  /// made again for a screen reader: what the tests count.
+  @visibleForTesting
+  int rowsRecorded = 0;
+  @visibleForTesting
+  int rowsDrawn = 0;
+  @visibleForTesting
+  int semanticsBuilt = 0;
   int get atlasHeightPx => _atlas?.heightPx ?? 0;
 
   // Reused buffers for drawRawAtlas.
@@ -131,11 +166,7 @@ class TerminalRenderer extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setCursorOn(bool on) {
-    if (on == cursorOn) return;
-    cursorOn = on;
-    notifyListeners();
-  }
+  void setCursorOn(bool on) => cursorLit.value = on;
 
   void setFocused(bool value) {
     if (value == focused) return;
@@ -214,6 +245,7 @@ class TerminalRenderer extends ChangeNotifier {
   }
 
   ui.Picture _record(List<Span> spans) {
+    rowsRecorded++;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     final cw = metrics.width;
@@ -459,12 +491,21 @@ class TerminalRenderer extends ChangeNotifier {
     return false;
   }
 
+  /// All of it on one canvas; on the screen each part is a layer of its own
+  /// ([TerminalGrid]).
   void paint(Canvas canvas, Size size) {
+    paintScreen(canvas, size);
+    paintCursor(canvas);
+  }
+
+  /// Everything but the cursor.
+  void paintScreen(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, _paint..color = palette.background);
     final ch = metrics.height;
     for (var i = 0; i < _rows.length; i++) {
       final picture = _rows[i];
       if (picture == null) continue;
+      rowsDrawn++;
       canvas
         ..save()
         ..translate(0, i * ch)
@@ -530,6 +571,11 @@ class TerminalRenderer extends ChangeNotifier {
       canvas.drawParagraph(p, Offset(g.col * cw, g.row * ch));
       p.dispose();
     }
+  }
+
+  /// The cursor, over everything else.
+  void paintCursor(Canvas canvas) {
+    final ch = metrics.height;
     final c = cursor;
     if (c != null && c.visible && cursorOn && displayOffset == 0) {
       // A wide character takes the cursor whole.
@@ -670,13 +716,14 @@ class TerminalRenderer extends ChangeNotifier {
     _disposeRows();
     _atlas?.dispose();
     screen.dispose();
+    cursorLit.dispose();
     super.dispose();
   }
 }
 
 /// Paints a [TerminalRenderer] at its natural size: pointer positions map
 /// to cells 1:1.
-class TerminalGrid extends StatelessWidget {
+class TerminalGrid extends StatefulWidget {
   const TerminalGrid({
     super.key,
     required this.renderer,
@@ -694,20 +741,94 @@ class TerminalGrid extends StatelessWidget {
   final String cursorLabel;
 
   @override
+  State<TerminalGrid> createState() => _TerminalGridState();
+}
+
+class _TerminalGridState extends State<TerminalGrid> {
+  /// Between two times that a screen reader is told: each makes every row
+  /// again for it, and output changes them in every frame.
+  static const _every = Duration(milliseconds: 200);
+
+  /// Running since the last time; what changes meanwhile waits for its end.
+  Timer? _wait;
+  bool _changed = false;
+
+  /// The renderer's [TerminalRenderer.screen] and whether it had the
+  /// keyboard, as last told.
+  late int _heard;
+  late bool _focused;
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(TerminalGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.renderer == widget.renderer) return;
+    oldWidget.renderer.screen.removeListener(_onScreen);
+    _follow();
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    widget.renderer.screen.removeListener(_onScreen);
+    super.dispose();
+  }
+
+  void _follow() {
+    _wait?.cancel();
+    _wait = null;
+    _hear();
+    widget.renderer.screen.addListener(_onScreen);
+  }
+
+  void _hear() {
+    _changed = false;
+    _heard = widget.renderer.screen.value;
+    _focused = widget.renderer.focused;
+  }
+
+  void _onScreen() {
+    final r = widget.renderer;
+    // The keyboard coming or going does not wait, nor does the screen going
+    // away with the vault's lock.
+    if (_wait != null && r.focused == _focused && r.rows > 0) {
+      _changed = true;
+      return;
+    }
+    _tell();
+  }
+
+  void _tell() {
+    setState(_hear);
+    _wait?.cancel();
+    _wait = Timer(_every, () {
+      _wait = null;
+      if (_changed) _tell();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final renderer = widget.renderer;
     final m = renderer.metrics;
     return SizedBox(
-      width: math.max(1, cols) * m.width,
-      height: math.max(1, rows) * m.height,
+      width: math.max(1, widget.cols) * m.width,
+      height: math.max(1, widget.rows) * m.height,
       child: RepaintBoundary(
         // A new painter when what is heard changes, for its semantics; the
         // picture itself repaints with the renderer.
-        child: ValueListenableBuilder(
-          valueListenable: renderer.screen,
-          builder: (context, _, _) => CustomPaint(
-            painter: _TerminalPainter(renderer, cursorLabel),
-            isComplex: true,
-            willChange: true,
+        child: CustomPaint(
+          painter: _TerminalPainter(renderer, widget.cursorLabel, _heard),
+          isComplex: true,
+          willChange: true,
+          // On its own, so that a blink does not repaint the rows.
+          child: RepaintBoundary(
+            child: CustomPaint(painter: _CursorPainter(renderer)),
           ),
         ),
       ),
@@ -715,19 +836,36 @@ class TerminalGrid extends StatelessWidget {
   }
 }
 
+class _CursorPainter extends CustomPainter {
+  _CursorPainter(this.renderer)
+    : super(repaint: Listenable.merge([renderer, renderer.cursorLit]));
+
+  final TerminalRenderer renderer;
+
+  @override
+  void paint(Canvas canvas, Size size) => renderer.paintCursor(canvas);
+
+  @override
+  bool shouldRepaint(_CursorPainter oldDelegate) =>
+      oldDelegate.renderer != renderer;
+
+  /// The pointer is for the grid.
+  @override
+  bool hitTest(Offset position) => false;
+}
+
 class _TerminalPainter extends CustomPainter {
-  _TerminalPainter(this.renderer, this.cursorLabel)
-    : _heard = renderer.screen.value,
-      super(repaint: renderer);
+  _TerminalPainter(this.renderer, this.cursorLabel, this._heard)
+    : super(repaint: renderer);
 
   final TerminalRenderer renderer;
   final String cursorLabel;
 
-  /// The renderer's [TerminalRenderer.screen] when this was made.
+  /// The renderer's [TerminalRenderer.screen] as last told.
   final int _heard;
 
   @override
-  void paint(Canvas canvas, Size size) => renderer.paint(canvas, size);
+  void paint(Canvas canvas, Size size) => renderer.paintScreen(canvas, size);
 
   @override
   bool shouldRepaint(_TerminalPainter oldDelegate) =>
@@ -739,6 +877,7 @@ class _TerminalPainter extends CustomPainter {
   @override
   SemanticsBuilderCallback get semanticsBuilder => (size) {
     final r = renderer;
+    r.semanticsBuilt++;
     final ch = r.metrics.height;
     final cursor = r.displayOffset == 0 && (r.cursor?.visible ?? false)
         ? r.cursor!.row
