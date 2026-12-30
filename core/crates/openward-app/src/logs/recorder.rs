@@ -106,6 +106,11 @@ pub(super) struct Shared {
     /// Times the writer woke up.
     #[cfg(test)]
     turns: std::sync::atomic::AtomicU64,
+    /// Its last write waits, as with a disk that takes its time.
+    #[cfg(test)]
+    held: Mutex<bool>,
+    #[cfg(test)]
+    let_go: Condvar,
 }
 
 impl Shared {
@@ -249,6 +254,10 @@ impl Recorder {
             fail: false.into(),
             #[cfg(test)]
             turns: std::sync::atomic::AtomicU64::new(0),
+            #[cfg(test)]
+            held: Mutex::new(false),
+            #[cfg(test)]
+            let_go: Condvar::new(),
         });
         let theirs = Arc::clone(&shared);
         let writer = thread::Builder::new()
@@ -453,6 +462,14 @@ impl Recorder {
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// Its last write waits until it is let go. A test lets go before it
+    /// asserts: whoever ends the session waits for its writer.
+    #[cfg(test)]
+    pub(super) fn hold(&self, held: bool) {
+        *lock(&self.shared.held) = held;
+        self.shared.let_go.notify_all();
+    }
+
     /// Times its writer has woken up, with something to write or not.
     #[cfg(test)]
     pub(super) fn turns(&self) -> u64 {
@@ -532,6 +549,8 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
         }
         if done {
             filter.finish(&mut emit);
+            #[cfg(test)]
+            drop(shared.let_go.wait_while(lock(&shared.held), |held| *held));
         }
         let wrote = !out.is_empty() || !lines.is_empty();
         let result = (|| -> std::io::Result<()> {

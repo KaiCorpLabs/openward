@@ -272,6 +272,19 @@ pub struct Logs {
     files: Mutex<()>,
     inner: Mutex<Inner>,
     waker: Mutex<Option<Waker>>,
+    #[cfg(test)]
+    counts: Counts,
+}
+
+/// What the tests count.
+#[cfg(test)]
+#[derive(Default)]
+struct Counts {
+    /// Recordings opened to be read.
+    opened: std::sync::atomic::AtomicUsize,
+    /// The most entries that the limits deleted without letting go of the
+    /// files.
+    deleted: std::sync::atomic::AtomicUsize,
 }
 
 struct Inner {
@@ -375,6 +388,8 @@ impl Logs {
                 unwritten: HashMap::new(),
             }),
             waker: Mutex::new(None),
+            #[cfg(test)]
+            counts: Counts::default(),
         });
         logs.prune();
         Ok(logs)
@@ -695,6 +710,8 @@ impl Logs {
     }
     fn reader(&self, id: &str, cast: bool) -> std::io::Result<Box<dyn std::io::Read>> {
         let entry = self.recorded(id)?;
+        #[cfg(test)]
+        self.counts.opened.fetch_add(1, Ordering::Relaxed);
         let key = self.cipher.recording_key(&self.dir, id)?;
         protected::reader(
             &if cast {
@@ -1083,6 +1100,8 @@ impl Logs {
                 .map(|e| e.id.clone())
                 .collect()
         };
+        #[cfg(test)]
+        (self.counts.deleted).fetch_max(doomed.len(), Ordering::Relaxed);
         for id in &doomed {
             if self.remove_files(id).is_ok() {
                 lock(&self.inner).entries.remove(id);

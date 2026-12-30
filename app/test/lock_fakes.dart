@@ -222,13 +222,17 @@ class LockCore extends FakeOpenWard {
   }
 
   @override
-  LogEntry? log({required String id}) =>
-      locked ? null : logList.where((e) => e.id == id).firstOrNull;
+  LogEntry? log({required String id}) {
+    count('log');
+    return locked ? null : logList.where((e) => e.id == id).firstOrNull;
+  }
+
   @override
   Future<LogPreview> logPreview({
     required String id,
     required int lines,
   }) async {
+    count('logPreview');
     _gate();
     return LogPreview(lines: const [], markers: const [], fullScreen: full);
   }
@@ -239,15 +243,23 @@ class LockCore extends FakeOpenWard {
     required double at,
     required int before,
     required int after,
-  }) async => [LogLine(at: at, text: 'around $at in $id')];
+  }) async {
+    count('logLinesAround');
+    return [LogLine(at: at, text: 'around $at in $id')];
+  }
 
+  /// The matches of each session that a search finds.
+  int matches = 1;
   @override
   Stream<LogFound> searchLogs({required String query}) => Stream.fromIterable([
     for (final e in _logs)
       LogFound(
         entry: e,
-        hits: [LogHit(at: 1, line: 'found $query here')],
-        total: 1,
+        hits: [
+          for (var i = 1; i <= matches; i++)
+            LogHit(at: i.toDouble(), line: 'found $query here'),
+        ],
+        total: matches,
       ),
   ]);
 

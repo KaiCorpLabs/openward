@@ -6,6 +6,7 @@ use crate::events::Failure;
 
 mod gaps;
 mod kept;
+mod waits;
 
 fn open(dir: &Path) -> Arc<Logs> {
     Logs::open(dir, Config::default()).unwrap()
@@ -415,9 +416,9 @@ fn a_sudden_exit_keeps_what_was_flushed() {
     drop(session);
 }
 
-fn fake(dir: &Path, id: &str, days_ago: i64, bytes: u64, saved: bool) {
+fn faked(id: &str, days_ago: i64, bytes: u64, saved: bool) -> Entry {
     let started_ms = now_ms() - days_ago * 24 * 60 * 60 * 1000;
-    let entry = Entry {
+    Entry {
         id: id.into(),
         place: Place::Local,
         label: String::new(),
@@ -437,8 +438,11 @@ fn fake(dir: &Path, id: &str, days_ago: i64, bytes: u64, saved: bool) {
             note: "por si acaso".into(),
             at_ms: started_ms,
         }),
-    };
-    write_entry(dir, &entry).unwrap();
+    }
+}
+
+fn fake(dir: &Path, id: &str, days_ago: i64, bytes: u64, saved: bool) {
+    write_entry(dir, &faked(id, days_ago, bytes, saved)).unwrap();
     if bytes > 0 {
         fs::write(dir.join(format!("{id}.cast.gz")), vec![0; bytes as usize]).unwrap();
     }
