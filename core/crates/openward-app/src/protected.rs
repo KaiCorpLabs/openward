@@ -16,6 +16,30 @@ fn err(_: impl std::fmt::Display) -> io::Error {
         "protected data authentication or format failed",
     )
 }
+/// What this thread has opened, for the tests that say how much of it an
+/// unlock takes: files, and pieces decrypted (a key, an entry, a document,
+/// a frame of a recording).
+#[cfg(test)]
+pub(crate) mod opened {
+    use std::cell::Cell;
+
+    thread_local! {
+        static OPENED: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+    }
+    pub(crate) fn file() {
+        let (files, pieces) = OPENED.get();
+        OPENED.set((files + 1, pieces));
+    }
+    pub(crate) fn piece() {
+        let (files, pieces) = OPENED.get();
+        OPENED.set((files, pieces + 1));
+    }
+    /// Since the last time it was asked for.
+    pub(crate) fn take() -> (u32, u32) {
+        OPENED.take()
+    }
+}
+
 /// Why a local file was set aside (spec/protected-local-v1.md): it stays
 /// where it is, and is neither opened, deleted nor written over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -297,6 +321,8 @@ impl Files {
                 valid_id(id)?;
                 let b =
                     read_optional(&dir.join(format!("{id}.key")), 77)?.ok_or(Damage::MissingKey)?;
+                #[cfg(test)]
+                opened::piece();
                 let clear = master
                     .open(id.as_bytes(), &b)
                     .map_err(|_| Damage::Unauthenticated)?;
@@ -328,6 +354,8 @@ fn admit(path: &Path, name: &str, key: &LocalKey) -> io::Result<()> {
     };
     let bytes = Zeroizing::new(bytes);
     if bytes.starts_with(b"OWLD") {
+        #[cfg(test)]
+        opened::piece();
         key.open(name.as_bytes(), &bytes)
             .map_err(|_| Damage::Unauthenticated)?;
         return Ok(());
@@ -358,6 +386,8 @@ pub(crate) fn encrypted_prefix(path: &Path) -> io::Result<bool> {
         return Err(Damage::Refused.into());
     }
     let mut bytes = Vec::new();
+    #[cfg(test)]
+    opened::file();
     File::open(path)?.take(5).read_to_end(&mut bytes)?;
     Ok(bytes.starts_with(b"OWLD") || bytes.starts_with(b"OWLF"))
 }
@@ -377,6 +407,8 @@ pub(crate) fn read_optional(path: &Path, max: usize) -> io::Result<Option<Vec<u8
             return Err(Damage::Refused.into());
         }
     }
+    #[cfg(test)]
+    opened::file();
     let mut f = File::open(path)?;
     let mut b = Vec::new();
     Read::by_ref(&mut f)
@@ -616,6 +648,8 @@ impl StreamReader {
             Err(e) => return Err(e),
         }
         let aad = [self.label.as_slice(), &self.header, &self.seq.to_be_bytes()].concat();
+        #[cfg(test)]
+        opened::piece();
         let clear = self.key.open(&aad, &ct).map_err(err)?;
         self.seq = self
             .seq
@@ -664,6 +698,8 @@ pub(crate) fn reader(
     if !md.is_file() {
         return Err(err("invalid recording"));
     }
+    #[cfg(test)]
+    opened::file();
     let mut file = File::open(path)?;
     match key {
         None => Ok(Box::new(file)),
@@ -695,6 +731,8 @@ pub(crate) fn seal_file(path: &Path, key: Arc<LocalKey>) -> io::Result<()> {
             return Err(Damage::Refused.into());
         }
     }
+    #[cfg(test)]
+    opened::file();
     let mut source = File::open(path)?;
     let mut magic = [0; 5];
     let n = source.read(&mut magic)?;
@@ -1301,5 +1339,189 @@ mod tests {
         assert!(!app.vault().is_encrypted());
         session.output(b"legacy session still usable\r\n");
         session.finish(End::Closed);
+    }
+    /// RG-112: every unlock goes through all the recordings. Of each one it
+    /// opens its key and its entry and, of what was recorded, only the
+    /// header: nothing of that is decrypted.
+    #[test]
+    fn what_an_unlock_opens_of_each_recording() {
+        const RECORDED: u32 = 20;
+        const ENTRIES: u32 = 5;
+        let (_d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        for i in 0..RECORDED + ENTRIES {
+            let session = app
+                .logs()
+                .begin(Begin {
+                    record: i < RECORDED,
+                    ..begin()
+                })
+                .unwrap();
+            session.output(b"output-TEST\r\n");
+            session.finish(End::Closed);
+        }
+        app.lock_vault().unwrap();
+        opened::take();
+        app.security().unlock(b"public password").unwrap();
+        let (files, pieces) = opened::take();
+        assert_eq!(app.logs().usage().entries, RECORDED + ENTRIES);
+        let what = format!("an unlock with {RECORDED} recordings and {ENTRIES} entries");
+        openward_measure::measured("RG-112", &format!("{what}, files opened"), files);
+        openward_measure::measured("RG-112", &format!("{what}, pieces decrypted"), pieces);
+        let all = RECORDED + ENTRIES;
+        assert!((all..=8 * all).contains(&files), "{files}");
+        assert!((all..=8 * all).contains(&pieces), "{pieces}");
+    }
+
+    /// RG-112 and UI-133: what waits for the logs as the app starts and as
+    /// the vault opens, when there are many. Release measurements:
+    /// `cargo test --release -p openward-app --lib at_scale -- --ignored --nocapture`.
+    /// The files were just written, so the system still has them in memory:
+    /// after turning the computer on it takes longer.
+    mod at_scale {
+        use super::*;
+        use openward_measure::measured;
+        use std::time::{Duration, Instant};
+
+        /// Far over what it should take, for a machine that is busy.
+        const MOST: Duration = Duration::from_secs(10);
+
+        fn new_id() -> String {
+            crate::vault::proto::ItemId::new().to_string()
+        }
+
+        fn entry(id: &str) -> crate::logs::Entry {
+            let now = crate::logs::now_ms();
+            crate::logs::Entry {
+                id: id.into(),
+                place: Place::Address("private.example".into()),
+                label: "private host TEST".into(),
+                address: "ops@private.example".into(),
+                marking: None,
+                system: Some("deb".into()),
+                started_ms: now,
+                ended_ms: Some(now),
+                end: End::Closed,
+                tmux: false,
+                recorded: true,
+                bytes: 4096,
+                commands: 3,
+                full_screen: Some(false),
+                stopped: None,
+                saved: None,
+            }
+        }
+
+        /// The files of a small recording that ended. Not through
+        /// [`crate::Logs::begin`], which waits for the disk at each one.
+        fn write_recording(dir: &Path, master: &LocalKey) {
+            let id = new_id();
+            let key = Arc::new(LocalKey::generate().unwrap());
+            let wrapped = master.seal(id.as_bytes(), key.secret()).unwrap();
+            fs::write(dir.join(format!("{id}.key")), wrapped).unwrap();
+            for suffix in ["cast.gz", "txt.gz"] {
+                let path = dir.join(format!("{id}.{suffix}"));
+                let mut out = StreamWriter::new(
+                    File::create(&path).unwrap(),
+                    Arc::clone(&key),
+                    label(&path).unwrap(),
+                )
+                .unwrap();
+                out.write_all(&[7; 2048]).unwrap();
+                out.frame(&[1]).unwrap();
+            }
+            let name = format!("{id}.json");
+            let json = serde_json::to_vec(&entry(&id)).unwrap();
+            let sealed = key.seal(name.as_bytes(), &json).unwrap();
+            fs::write(dir.join(name), sealed).unwrap();
+        }
+
+        /// All that an unlock does with the logs, apart from the password.
+        #[test]
+        #[ignore = "a measurement: run it in release"]
+        fn unlock_with_two_thousand_recordings() {
+            const RECORDINGS: u32 = 2000;
+            let (d, app) = fixture();
+            app.security().unlock(b"public password").unwrap();
+            {
+                let mode = app.protected().mode.lock().unwrap();
+                let master = mode.key().unwrap();
+                for _ in 0..RECORDINGS {
+                    write_recording(&d.path().join("logs"), master);
+                }
+            }
+            let rounds: Vec<Duration> = (0..3)
+                .map(|_| {
+                    app.logs().lock_private();
+                    let start = Instant::now();
+                    app.logs().unlock_private();
+                    start.elapsed()
+                })
+                .collect();
+            assert_eq!(app.logs().usage().entries, RECORDINGS);
+            assert!(app.logs().set_aside().is_empty());
+            let best = rounds.iter().min().unwrap();
+            let what = format!("unlock with {RECORDINGS} recordings, ms");
+            measured("RG-112", &what, best.as_millis());
+            assert!(*best < MOST, "{rounds:?}");
+        }
+
+        /// The first unlock after the vault is encrypted seals what was
+        /// recorded before it: how fast that goes.
+        #[test]
+        #[ignore = "a measurement: run it in release"]
+        fn sealing_a_recording_from_before() {
+            const MIB: usize = 128;
+            let d = tempfile::tempdir().unwrap();
+            let path = d.path().join(format!("{}.cast.gz", new_id()));
+            fs::write(&path, vec![7_u8; MIB * 1024 * 1024]).unwrap();
+            let key = Arc::new(LocalKey::generate().unwrap());
+            let start = Instant::now();
+            seal_file(&path, key).unwrap();
+            let took = start.elapsed();
+            assert!(encrypted_prefix(&path).unwrap());
+            let speed = MIB as f64 / took.as_secs_f64();
+            measured("RG-112", "sealing old recordings, MiB/s", speed.round());
+            assert!(took < 2 * MOST, "{took:?}");
+        }
+
+        /// With a vault without a password, which reads the entries as it
+        /// starts; with one, the unlock does.
+        #[test]
+        #[ignore = "a measurement: run it in release"]
+        fn opening_the_app_with_five_thousand_entries() {
+            const ENTRIES: u32 = 5000;
+            let d = tempfile::tempdir().unwrap();
+            let open = || {
+                let local = Local {
+                    home: d.path().into(),
+                    user: "fixture".into(),
+                    ssh_dir: d.path().join("ssh"),
+                    system_ssh_dir: d.path().join("system"),
+                    agent: None,
+                };
+                let start = Instant::now();
+                let app = App::open_as(d.path(), local).unwrap();
+                (start.elapsed(), app.logs().usage().entries)
+            };
+            // The first time it makes the vault.
+            open();
+            let (without, none) = open();
+            for _ in 0..ENTRIES {
+                let id = new_id();
+                let json = serde_json::to_vec(&entry(&id)).unwrap();
+                fs::write(d.path().join("logs").join(format!("{id}.json")), json).unwrap();
+            }
+            let (with, all) = open();
+            assert_eq!((none, all), (0, ENTRIES));
+            measured(
+                "UI-133",
+                "opening the core, no logs, ms",
+                without.as_millis(),
+            );
+            let what = format!("opening the core, {ENTRIES} log entries, ms");
+            measured("UI-133", &what, with.as_millis());
+            assert!(with < MOST, "{with:?}");
+        }
     }
 }

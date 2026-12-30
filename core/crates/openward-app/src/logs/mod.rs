@@ -578,6 +578,8 @@ impl Logs {
             };
             let bytes = Zeroizing::new(bytes);
             let clear = if bytes.starts_with(b"OWLD") {
+                #[cfg(test)]
+                protected::opened::piece();
                 key.open(label.as_bytes(), &bytes)
                     .map_err(|_| Damage::Unauthenticated)?
             } else {

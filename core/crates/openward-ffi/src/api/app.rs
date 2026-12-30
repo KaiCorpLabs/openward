@@ -1039,3 +1039,70 @@ impl OpenWard {
         .unwrap_or_default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openward_app::vault::proto::ItemId;
+    use openward_measure::measured;
+
+    /// UI-148: the core's part of reading the library, that the interface
+    /// waits for after each change. A release measurement, not a check:
+    /// `cargo test --release -p openward-ffi --lib at_scale -- --ignored --nocapture`.
+    /// What Dart makes of it is in `app/integration_test/ffi_test.dart`.
+    #[test]
+    #[ignore = "a measurement: run it in release"]
+    fn reading_the_library_at_scale() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = openward_app::Local {
+            home: dir.path().into(),
+            user: "test".into(),
+            ssh_dir: dir.path().join("ssh"),
+            system_ssh_dir: dir.path().join("etc-ssh"),
+            agent: None,
+        };
+        let ui = OpenWard {
+            app: Arc::new(App::open_as(dir.path(), local).unwrap()),
+        };
+        // Twenty groups, each inside the one before up to four deep: what a
+        // host inherits is looked for all the way up.
+        let mut groups: Vec<ItemId> = Vec::new();
+        for i in 0..20 {
+            let group = Group {
+                name: format!("group {i}"),
+                parent: (i % 4 != 0).then(|| groups[i - 1]),
+                ..Group::default()
+            };
+            groups.push(ui.app.vault().create(Data::Group(group)).unwrap());
+        }
+        let mut made = 0;
+        for n in [1_000, 5_000, 10_000] {
+            let more = (made..n)
+                .map(|i| {
+                    let host = Host {
+                        label: format!("web-{i}"),
+                        address: format!("web-{i}.example.com"),
+                        group: Some(groups[i % groups.len()]),
+                        ..Host::default()
+                    };
+                    (ItemId::new(), Data::Host(host))
+                })
+                .collect();
+            ui.app.vault().create_all(more).unwrap();
+            made = n;
+            let best = (0..5)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    let read = (ui.hosts(), ui.groups());
+                    let took = start.elapsed();
+                    assert_eq!((read.0.len(), read.1.len()), (n, groups.len()));
+                    took
+                })
+                .min()
+                .unwrap();
+            let what = format!("the core's read of {n} hosts, microseconds");
+            measured("UI-148", &what, best.as_micros());
+            assert!(best < std::time::Duration::from_secs(5), "{best:?}");
+        }
+    }
+}
