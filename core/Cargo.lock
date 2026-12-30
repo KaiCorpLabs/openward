@@ -2647,6 +2647,7 @@ dependencies = [
  "openward-fido",
  "openward-ghostty",
  "openward-import",
+ "openward-measure",
  "openward-pty",
  "openward-serial",
  "openward-sftp",
@@ -2757,6 +2758,10 @@ dependencies = [
  "yaml-rust2",
  "zeroize",
 ]
+
+[[package]]
+name = "openward-measure"
+version = "0.4.0-beta.8"
 
 [[package]]
 name = "openward-proto"

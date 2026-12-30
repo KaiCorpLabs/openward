@@ -1020,6 +1020,22 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
     );
 }
 
+/// With nothing to write, the writer still wakes up about four times a
+/// second (`IDLE_WAIT`).
+#[test]
+fn an_idle_recording_wakes_its_writer() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = open(dir.path()).begin(begin(true)).unwrap();
+    let recorder = session.recorder.as_ref().unwrap();
+    let before = recorder.turns();
+    std::thread::sleep(Duration::from_millis(1200));
+    let turns = recorder.turns() - before;
+    openward_measure::measured("CX-132", "idle recording for 1.2 s, wakeups", turns);
+    // Today's figure, about 4, with room for a slow machine. The fix of
+    // CX-132 turns it into zero.
+    assert!(turns >= 2, "{turns} wakeups");
+}
+
 /// What recording costs a terminal flooded with output (a `cat` of a big
 /// log). A measurement, not a check:
 /// `cargo test --release -p openward-app --lib recording_costs -- --ignored --nocapture`.

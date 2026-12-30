@@ -75,6 +75,8 @@ openward-ssh = { path = "../openward-ssh", features = ["test-auth"] }
 # Paused time for the connection watcher's tests; agents of the tests' own.
 tokio = { version = "1", features = ["test-util", "net"] }
 futures = "0.3"
+# What a piece of code allocates (tests/log_memory.rs).
+openward-measure = { path = "../openward-measure" }
 # A security key in software, for logging in with an sk key.
 openward-fido = { path = "../openward-fido", features = ["soft"] }
 # A pseudo-terminal pair plays a serial cable.
