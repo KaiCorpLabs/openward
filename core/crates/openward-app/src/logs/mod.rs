@@ -442,6 +442,16 @@ impl Logs {
         drop(self.ended.wait_while(ending, |ids| !ids.is_empty()));
     }
 
+    /// Waits for the sessions that are ending, for `limit` at most. For them
+    /// alone: writing the limits chosen has no limit of its own.
+    pub(crate) fn settle_within(&self, limit: Duration) {
+        let ending = lock(&self.ending);
+        drop(
+            self.ended
+                .wait_timeout_while(ending, limit, |ids| !ids.is_empty()),
+        );
+    }
+
     /// Whether some session is being recorded now.
     pub(crate) fn recording(&self) -> bool {
         !lock(&self.inner).open.is_empty()
@@ -788,10 +798,8 @@ impl Logs {
         stop: &AtomicBool,
     ) -> std::io::Result<protected::Source> {
         let entry = self.recorded(id)?;
-        #[cfg(test)]
-        self.counts.opened.fetch_add(1, Ordering::Relaxed);
         let key = self.cipher.recording_key(&self.dir, id)?;
-        protected::Source::open(
+        let source = protected::Source::open(
             &if cast {
                 self.cast_path(id)
             } else {
@@ -800,23 +808,21 @@ impl Logs {
             key,
             entry.cut_short(),
             stop,
-        )
+        )?;
+        #[cfg(test)]
+        self.counts.opened.fetch_add(1, Ordering::Relaxed);
+        Ok(source)
+    }
+    /// A recording once it is whole, if its session is ending
+    /// ([`Self::settled`]), open to be read as many times as it takes: neither
+    /// a lock nor deleting it cuts what goes on with it.
+    fn whole(&self, id: &str, cast: bool) -> std::io::Result<(Entry, protected::Source)> {
+        let entry = self.settled(id)?;
+        let source = self.source(id, cast, &AtomicBool::new(false))?;
+        Ok((entry, source))
     }
     fn reader(&self, id: &str, cast: bool) -> std::io::Result<Box<dyn std::io::Read + Send>> {
         self.source(id, cast, &AtomicBool::new(false))?.start()
-    }
-    /// A recording, an event at a time.
-    fn events(&self, id: &str) -> std::io::Result<Events<impl BufRead>> {
-        Events::new(BufReader::new(MultiGzDecoder::new(self.reader(id, true)?)))
-    }
-    /// Its text, a line at a time until `f` returns false. Half of it does
-    /// not go out as if it were all: that is an error, unless it is known to
-    /// end short.
-    fn text_lines(&self, entry: &Entry, f: impl FnMut(f64, &str) -> bool) -> std::io::Result<()> {
-        match for_each_input(self.reader(&entry.id, false)?, f) {
-            Err(_) if entry.cut_short() => Ok(()),
-            read => read,
-        }
     }
     /// Its text, up to where it can be read.
     fn for_each_line(&self, id: &str, f: impl FnMut(f64, &str) -> bool) -> std::io::Result<()> {
@@ -1298,7 +1304,8 @@ impl Logs {
     /// them in memory.
     pub fn text(&self, id: &str) -> std::io::Result<Vec<(f64, String)>> {
         let mut lines = Vec::new();
-        self.text_lines(&self.settled(id)?, |t, line| {
+        let (entry, source) = self.whole(id, false)?;
+        text_lines(&source, &entry, |t, line| {
             lines.push((t, line.to_owned()));
             true
         })?;
@@ -1366,9 +1373,9 @@ impl Logs {
     /// Writes the recording as it is, an asciicast v2 file that asciinema
     /// plays.
     pub fn export_cast(&self, id: &str, to: &Path) -> std::io::Result<()> {
-        let entry = self.settled(id)?;
+        let (entry, source) = self.whole(id, true)?;
         export(to, &|out| {
-            let mut from = BufReader::new(MultiGzDecoder::new(self.reader(id, true)?));
+            let mut from = BufReader::new(MultiGzDecoder::new(source.start()?));
             let mut line = Vec::new();
             let mut any = false;
             loop {
@@ -1387,11 +1394,11 @@ impl Logs {
 
     /// Writes what was seen as plain text, a line per line.
     pub fn export_text(&self, id: &str, to: &Path) -> std::io::Result<()> {
-        let entry = self.settled(id)?;
+        let (entry, source) = self.whole(id, false)?;
         export(to, &|out| {
             let mut any = false;
             write_lines(out, |f| {
-                self.text_lines(&entry, |_, line| {
+                text_lines(&source, &entry, |_, line| {
                     any = true;
                     f(line)
                 })
@@ -1409,24 +1416,24 @@ impl Logs {
 
     /// Writes what [`Self::command_text`] gives, however long.
     pub fn export_command(&self, id: &str, index: usize, to: &Path) -> std::io::Result<()> {
+        let (_, source) = self.whole(id, true)?;
         export(to, &|out| {
-            write_lines(out, |f| self.command_lines(id, index, f))
+            write_lines(out, |f| command_lines(&source, index, f))
         })
     }
 
     /// What was seen as plain text, a line per line, however long.
     pub fn plain_text(&self, id: &str) -> std::io::Result<String> {
+        let (entry, source) = self.whole(id, false)?;
         let mut out = Vec::new();
-        write_lines(&mut out, |f| {
-            self.text_lines(&self.settled(id)?, |_, line| f(line))
-        })?;
+        write_lines(&mut out, |f| text_lines(&source, &entry, |_, line| f(line)))?;
         String::from_utf8(out).map_err(std::io::Error::other)
     }
 
     /// The same, to copy it: none from [`COPY_LIMIT`] on.
     pub fn copy_text(&self, id: &str) -> std::io::Result<Option<String>> {
-        let entry = self.settled(id)?;
-        short_text(|f| self.text_lines(&entry, |_, line| f(line)))
+        let (entry, source) = self.whole(id, false)?;
+        short_text(|f| text_lines(&source, &entry, |_, line| f(line)))
     }
 
     /// The text lines around a moment: up to `before` that began before
@@ -1521,52 +1528,8 @@ impl Logs {
     /// The `index`th command (from 0), its line and what came out after it,
     /// to copy it: none from [`COPY_LIMIT`] on.
     pub fn command_text(&self, id: &str, index: usize) -> std::io::Result<Option<String>> {
-        short_text(|f| self.command_lines(id, index, f))
-    }
-
-    /// The lines of a command, until `f` returns false. Its marker comes at
-    /// Enter, so the lines completed from there to the next marker are the
-    /// command's; the line being written at the next one (the next prompt)
-    /// is not.
-    fn command_lines(
-        &self,
-        id: &str,
-        index: usize,
-        f: &mut dyn FnMut(&str) -> bool,
-    ) -> std::io::Result<()> {
-        self.settled(id)?;
-        let mut filter = text::TextFilter::default();
-        let mut seen = 0;
-        let mut found = false;
-        let mut more = true;
-        for (t, event) in self.events(id)? {
-            match event {
-                cast::Event::Output(s) => {
-                    filter.feed(t, &s, &mut |_, line| {
-                        more = more && (!found || f(line));
-                    });
-                    if !more {
-                        return Ok(());
-                    }
-                }
-                cast::Event::Marker(label) if cast::command_of(&label).is_some() => {
-                    if found {
-                        return Ok(());
-                    }
-                    found = seen == index;
-                    seen += 1;
-                }
-                _ => {}
-            }
-        }
-        if found {
-            Ok(())
-        } else {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("no command {index}"),
-            ))
-        }
+        let (_, source) = self.whole(id, true)?;
+        short_text(|f| command_lines(&source, index, f))
     }
 
     /// A player for a recording, with a terminal of its own. It has the
@@ -1675,7 +1638,8 @@ fn nothing_written() -> std::io::Error {
     )
 }
 
-/// What goes to a file the user chose. It may be asked for more than once.
+/// What goes to a file the user chose. It may be asked for more than once, and
+/// has to be the same each time: from a recording that is already open.
 type Contents<'a> = &'a dyn Fn(&mut dyn Write) -> std::io::Result<()>;
 
 /// Goes over some lines, one at a time, until it is told to stop with false.
@@ -1711,6 +1675,60 @@ fn short_text(
         fits
     })?;
     Ok(fits.then_some(out))
+}
+
+/// A recording's text, a line at a time until `f` returns false. Half of it
+/// does not go out as if it were all: that is an error, unless it is known to
+/// end short.
+fn text_lines(
+    source: &protected::Source,
+    entry: &Entry,
+    f: impl FnMut(f64, &str) -> bool,
+) -> std::io::Result<()> {
+    match for_each_input(source.start()?, f) {
+        Err(_) if entry.cut_short() => Ok(()),
+        read => read,
+    }
+}
+
+/// The lines of a command, until `f` returns false. Its marker comes at
+/// Enter, so the lines completed from there to the next marker are the
+/// command's; the line being written at the next one (the next prompt)
+/// is not.
+fn command_lines(source: &protected::Source, index: usize, f: EachLine<'_>) -> std::io::Result<()> {
+    let events = Events::new(BufReader::new(MultiGzDecoder::new(source.start()?)))?;
+    let mut filter = text::TextFilter::default();
+    let mut seen = 0;
+    let mut found = false;
+    let mut more = true;
+    for (t, event) in events {
+        match event {
+            cast::Event::Output(s) => {
+                filter.feed(t, &s, &mut |_, line| {
+                    more = more && (!found || f(line));
+                });
+                if !more {
+                    return Ok(());
+                }
+            }
+            cast::Event::Marker(label) if cast::command_of(&label).is_some() => {
+                if found {
+                    return Ok(());
+                }
+                found = seen == index;
+                seen += 1;
+            }
+            _ => {}
+        }
+    }
+    if found {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("no command {index}"),
+        ))
+    }
 }
 
 /// Writes a file the user chose, whole: what was there is not lost to a
@@ -2064,16 +2082,22 @@ impl Session {
 
     fn finish_at(&self, end: End, at_ms: i64) {
         let _ending = lock(&self.ending);
+        if lock(&self.entry).end != End::Open {
+            return;
+        }
+        // Without the entry, that the interface and the network ask for: the
+        // last write takes as long as the disk does.
+        let written = self.recorder.as_ref().map(|r| {
+            let inside = !self.plain.load(Ordering::Relaxed);
+            let full = r.finish().map(|seen| seen.full_screen(inside));
+            (full, r.shared().stopped())
+        });
+        let bytes = files_size(&self.logs.dir, &self.id);
         let entry = {
             let mut entry = lock(&self.entry);
-            if entry.end != End::Open {
-                return;
-            }
-            if let Some(r) = &self.recorder {
-                let inside = !self.plain.load(Ordering::Relaxed);
-                let full = r.finish().map(|seen| seen.full_screen(inside));
+            if let Some((full, stopped)) = written {
                 entry.full_screen = full.map(|full| full && entry.commands == 0);
-                entry.stopped = r.shared().stopped();
+                entry.stopped = stopped;
                 if full.is_none() && entry.stopped.is_none() {
                     // Its writer did not get to the end.
                     entry.stopped = Some(Stopped {
@@ -2084,7 +2108,7 @@ impl Session {
             }
             entry.end = end;
             entry.ended_ms = Some(at_ms.max(entry.started_ms));
-            entry.bytes = files_size(&self.logs.dir, &entry.id);
+            entry.bytes = bytes;
             entry.clone()
         };
         let key = lock(&self.key).take();

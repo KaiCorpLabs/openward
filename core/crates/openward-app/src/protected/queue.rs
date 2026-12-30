@@ -132,6 +132,10 @@ impl Queue {
             None => Ok(()),
         }
     }
+    /// There is nothing to do.
+    pub fn idle(&self) -> bool {
+        !self.state().busy
+    }
     /// Waits until there is nothing to do.
     pub fn settle(&self) {
         drop(self.done.wait_while(self.state(), |state| state.busy));

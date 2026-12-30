@@ -103,8 +103,9 @@ impl Mode {
 }
 pub struct Files {
     root: PathBuf,
-    /// Taken before `aside` and `queue`. Not held while a document is written:
-    /// a lock takes it, and must not wait for that.
+    /// Taken before `aside` and `queue`. Not held while a document or a
+    /// recording's key is written: a lock takes it, and so does the interface
+    /// to read or save a document, and neither is to wait for that.
     mode: Mutex<Mode>,
     /// Files of the documents that do not open, by name; known while
     /// unlocked.
@@ -146,9 +147,15 @@ impl Files {
     /// the files there: one queued in the clear before the vault was encrypted
     /// is among them, and none lands later over one that is set aside.
     fn settled(&self) -> MutexGuard<'_, Mode> {
-        let mode = self.mode();
-        self.queue.settle();
-        mode
+        loop {
+            self.queue.settle();
+            let mode = self.mode();
+            // Something may have come before the mode was taken. From here on
+            // nothing does: it is put with the mode held.
+            if self.queue.idle() {
+                return mode;
+            }
+        }
     }
     fn aside(&self) -> MutexGuard<'_, BTreeMap<String, Damage>> {
         self.aside.lock().unwrap_or_else(|e| e.into_inner())
@@ -334,20 +341,21 @@ impl Files {
         };
     }
     pub fn new_recording(&self, dir: &Path, id: &str) -> io::Result<Option<Arc<LocalKey>>> {
-        let m = self.mode.lock().unwrap_or_else(|e| e.into_inner());
-        match &*m {
-            Mode::Legacy => Ok(None),
-            Mode::Locked => Err(io::ErrorKind::PermissionDenied.into()),
+        let (key, sealed) = match &*self.mode() {
+            Mode::Legacy => return Ok(None),
+            Mode::Locked => return Err(io::ErrorKind::PermissionDenied.into()),
             Mode::Ready(master) => {
                 valid_id(id)?;
                 let key = Arc::new(LocalKey::generate().map_err(err)?);
-                atomic_new(
-                    &dir.join(format!("{id}.key")),
-                    &master.seal(id.as_bytes(), key.secret()).map_err(err)?,
-                )?;
-                Ok(Some(key))
+                let sealed = master.seal(id.as_bytes(), key.secret()).map_err(err)?;
+                (key, sealed)
             }
-        }
+        };
+        // Without the mode. It may lock meanwhile, and what is written is good
+        // all the same: once encrypted, a vault has the same local key for
+        // ever, whatever its password.
+        atomic_new(&dir.join(format!("{id}.key")), &sealed)?;
+        Ok(Some(key))
     }
     pub fn recording_key(&self, dir: &Path, id: &str) -> io::Result<Option<Arc<LocalKey>>> {
         let m = self.mode.lock().unwrap_or_else(|e| e.into_inner());
@@ -489,6 +497,8 @@ fn atomic_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut f =
         tempfile::NamedTempFile::new_in(path.parent().ok_or_else(|| err("missing parent"))?)?;
     f.write_all(bytes)?;
+    #[cfg(test)]
+    disk::syncing(path);
     f.as_file().sync_all()?;
     f.persist_noclobber(path).map_err(|e| e.error)?;
     sync_parent(path)
@@ -1000,6 +1010,58 @@ mod tests {
         assert_eq!(writes, 2);
         files.bind(key());
         assert_eq!(text(&files, "history"), "[50]");
+    }
+    /// Nor for the key of a recording that begins, or for whoever is to look
+    /// at the documents once they are there.
+    #[test]
+    fn what_waits_for_the_disk_does_not_keep_the_documents_nor_a_lock() {
+        let (d, files) = documents();
+        let logs = d.path().join("logs");
+        fs::create_dir(&logs).unwrap();
+        let id = crate::vault::proto::ItemId::new().to_string();
+        let stopped = [disk::stop(&logs), disk::stop(d.path())];
+        let beginning = std::thread::spawn({
+            let (files, logs, id) = (Arc::clone(&files), logs.clone(), id.clone());
+            move || files.new_recording(&logs, &id)
+        });
+        stopped[0].reached();
+        let checking = std::thread::spawn({
+            let files = Arc::clone(&files);
+            // Straight there: saving it is one of the things that may wait.
+            files.queue.put(
+                "history",
+                Work {
+                    erase: Vec::new(),
+                    write: Some(key().seal(b"history", b"[1]").unwrap()),
+                },
+            );
+            move || files.migrate_documents()
+        });
+        stopped[1].reached();
+        std::thread::sleep(Duration::from_millis(50));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let interface = std::thread::spawn({
+            let files = Arc::clone(&files);
+            move || {
+                assert_eq!(text(&files, "history"), "[1]");
+                files.write_document("recent", "[2]").unwrap();
+                files.lock();
+                tx.send(()).unwrap();
+            }
+        });
+        let waited = rx.recv_timeout(Duration::from_secs(10)).is_err();
+        drop(stopped);
+        interface.join().unwrap();
+        checking.join().unwrap();
+        assert!(!waited);
+        // What was on its way as it locked is good.
+        let recording = beginning.join().unwrap().unwrap().unwrap();
+        files.flush_document("recent").unwrap();
+        files.bind(key());
+        let opened = files.recording_key(&logs, &id).unwrap().unwrap();
+        assert!(opened.secret() == recording.secret());
+        assert_eq!(text(&files, "history"), "[1]");
+        assert_eq!(text(&files, "recent"), "[2]");
     }
     /// What was saved before the vault was encrypted does not reach the disk
     /// after it and stay there in the clear.
@@ -1861,6 +1923,37 @@ mod tests {
             let file = d.path().join("logs").join(format!("{id}.{suffix}"));
             assert!(encrypted_prefix(&file).unwrap(), "{suffix}");
         }
+    }
+
+    /// RG-113: nor is it lost if the app goes right after.
+    #[test]
+    fn an_app_that_goes_waits_for_the_tabs_just_closed() {
+        let d = tempfile::tempdir().unwrap();
+        let app = App::open_as(
+            d.path(),
+            Local {
+                home: d.path().into(),
+                user: "fixture".into(),
+                ssh_dir: d.path().join("ssh"),
+                system_ssh_dir: d.path().join("system"),
+                agent: None,
+            },
+        )
+        .unwrap();
+        let session = app.logs().begin(begin()).unwrap();
+        let path = d.path().join("logs").join(format!("{}.json", session.id()));
+        session.output(b"the last of it TEST\r\n");
+        session.hold_writing(true);
+        Arc::clone(&session).end_later(End::Closed);
+        let disk = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            session.hold_writing(false);
+        });
+        drop(app);
+        let left = fs::read(&path).unwrap();
+        disk.join().unwrap();
+        let entry: crate::logs::Entry = serde_json::from_slice(&left).unwrap();
+        assert_eq!(entry.end, End::Closed);
     }
 
     /// RG-113: nor does a lock lose the end of one.

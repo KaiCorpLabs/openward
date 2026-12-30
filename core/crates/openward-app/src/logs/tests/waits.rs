@@ -152,6 +152,30 @@ fn closing_a_tab_does_not_wait_for_its_recording() {
     assert_eq!(outputs(&rec), "lo ultimo\r\n");
 }
 
+/// RG-113: nor by who looks at its session meanwhile, or changes it.
+#[test]
+fn a_session_that_is_ending_keeps_nobody_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let session = logs.begin(begin(true)).unwrap();
+    session.hold_writing(true);
+    Arc::clone(&session).end_later(End::Closed);
+    // Once it takes nothing more, only the disk is left.
+    until("its end to begin", || {
+        !session.pause(!session.paused(), None)
+    });
+    let theirs = Arc::clone(&session);
+    let waited = waits(
+        LIMIT,
+        move || theirs.set_tmux(true),
+        || session.hold_writing(false),
+    );
+    assert!(!waited);
+    logs.settle();
+    let entry = logs.entry(&session.id()).unwrap();
+    assert_eq!((entry.end, entry.tmux), (End::Closed, true));
+}
+
 /// RG-113: nor by the other connections, when two end at once.
 #[test]
 fn recordings_that_end_leave_the_network_free() {

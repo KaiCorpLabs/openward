@@ -196,6 +196,70 @@ fn a_pipe_takes_an_export() {
     assert!(fs::metadata(&pipe).unwrap().file_type().is_fifo());
 }
 
+/// What is written as it comes is read twice, the first time to know that it
+/// comes whole. If the vault locks in between, or the recording is deleted, it
+/// still does.
+#[cfg(unix)]
+#[test]
+fn an_export_that_began_is_whole_whatever_happens_to_the_recording() {
+    use std::io::Read as _;
+    type Export = fn(&Logs, &str, &Path) -> std::io::Result<()>;
+    let master = || LocalKey::from_secret(Zeroizing::new([7; 32]));
+    let dir = tempfile::tempdir().unwrap();
+    let files = protected::Files::new(dir.path(), true);
+    files.bind(master());
+    let logs = Logs::open_protected(
+        &dir.path().join("logs"),
+        Config::default(),
+        Arc::clone(&files),
+    )
+    .unwrap();
+    let s = logs.begin(begin(true)).unwrap();
+    s.output(b"$ ");
+    s.command("ls");
+    s.output(b"ls\r\nuno\r\n");
+    s.finish(End::Closed);
+    let id = s.id();
+    let pipe = dir.path().join("pipe");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let through_the_pipe = |export: Export, between: &dyn Fn()| {
+        let file = dir.path().join("whole");
+        export(&logs, &id, &file).unwrap();
+        let whole = fs::read(&file).unwrap();
+        let opened = || logs.counts.opened.load(Ordering::Relaxed);
+        let before = opened();
+        let exporting = std::thread::spawn({
+            let (logs, id, pipe) = (Arc::clone(&logs), id.clone(), pipe.clone());
+            move || export(&logs, &id, &pipe)
+        });
+        until("it to be opened", || opened() > before);
+        between();
+        // Until now there was nobody at the other end: none of it was written.
+        // Open for both, it does not wait if the export gave up.
+        let mut other_end = File::options().read(true).write(true).open(&pipe).unwrap();
+        exporting.join().unwrap().unwrap();
+        let mut out = vec![0; whole.len()];
+        other_end.read_exact(&mut out).unwrap();
+        assert_eq!(out, whole);
+    };
+    let exports: [Export; 3] = [
+        |l, id, to| l.export_cast(id, to),
+        |l, id, to| l.export_text(id, to),
+        |l, id, to| l.export_command(id, 0, to),
+    ];
+    for export in exports {
+        through_the_pipe(export, &|| {
+            logs.lock_private();
+            files.lock();
+        });
+        assert!(logs.plain_text(&id).is_err());
+        files.bind(master());
+        logs.unlock_private();
+    }
+    through_the_pipe(exports[1], &|| assert!(logs.delete(&id).unwrap()));
+}
+
 /// With the disk full there is no room for the entry either: it is written
 /// once there is.
 #[test]
