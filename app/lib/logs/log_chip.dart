@@ -93,7 +93,8 @@ class _LogChipState extends ConsumerState<LogChip> {
     final paused = live && s.log!.paused;
     final stopped = s.logStopped;
     final warn = paused || stopped != null;
-    _ticking(paused);
+    // Not while it is out of sight, as with the vault locked.
+    _ticking(paused && TickerMode.valuesOf(context).enabled);
     if (!s.hasLog) return const SizedBox.shrink();
     final ow = context.ow;
     final c = ow.colors;

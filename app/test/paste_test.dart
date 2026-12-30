@@ -73,10 +73,108 @@ void main() {
         'characters laid out of ${text.length}, broadcast=$broadcast',
         laidOut,
       );
-      // TM-125 will ask for what is seen, however long it is.
-      expect(laidOut, inInclusiveRange(1, text.length));
+      // What is seen, however long it is.
+      expect(laidOut, inInclusiveRange(1, 6000));
     });
+
+    for (final (what, text) in [
+      ('lines', 'interface vlan 1\n' * 10000),
+      ('line', 'a' * 200000),
+    ]) {
+      testWidgets('all of a long $what can be reviewed, '
+          'broadcast=$broadcast', (tester) async {
+        bool? answer = true;
+        await _ask(
+          tester,
+          '${text}TAIL\u001b[201~\u202e',
+          broadcast: broadcast,
+          answered: (a) => answer = a,
+        );
+        expect(_characters(tester), lessThanOrEqualTo(6000));
+        bool tail() =>
+            _laidOut(tester).any((t) => t.endsWith('TAIL␛[201~⟨RLO⟩'));
+        expect(tail(), isFalse);
+        final position = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(AlertDialog),
+                    matching: find.byType(Scrollable),
+                  )
+                  .last,
+            )
+            .position;
+        // How far it goes is worked out on the way.
+        for (var i = 0; i < 20 && position.extentAfter > 0; i++) {
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pump();
+        }
+        expect(position.extentAfter, 0);
+        expect(tail(), isTrue);
+        expect(
+          find.text(lookupAppLocalizations(const Locale('es')).pasteHasHidden),
+          findsOneWidget,
+        );
+        // It hides something: Enter cancels.
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(answer, broadcast ? isNull : isFalse);
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
+
+  testWidgets('a long paste is asked about as wide as a short one', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(4000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Wider than what is said over it.
+    final line = 'x' * 180;
+    await _ask(tester, '$line\necho', broadcast: false);
+    final dialog = find.byType(AlertDialog);
+    final short = tester.getSize(
+      find.descendant(of: dialog, matching: find.byType(SingleChildScrollView)),
+    );
+    expect(short.width, inExclusiveRange(1000, 3900));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await _ask(tester, '${'echo\n' * 5000}$line', broadcast: false);
+    final long = tester.getSize(
+      find.descendant(of: dialog, matching: find.byType(CustomScrollView)),
+    );
+    expect(long.width, moreOrLessEquals(short.width, epsilon: 2));
+    expect(long.height, 360);
+  });
+
+  test('a long text is cut at its lines, and a long line between two '
+      'characters', () {
+    expect(pasteBlocks('echo one\necho two'), isNull);
+    final lines = [
+      for (var i = 0; i < 5000; i++) i % 7 == 0 ? '' : 'interface vlan $i',
+    ].join('\n');
+    final blocks = pasteBlocks('$lines\n\n')!;
+    expect(blocks.join('\n'), '$lines\n\n');
+    expect(blocks.every((b) => b.length <= 2000), isTrue);
+    // Letters with marks, emoji of several, and one with no end.
+    for (final one in ['e\u0301', '👩‍💻', '🇪🇸', '👍🏽', 'a']) {
+      final line = one * (20001 ~/ one.length);
+      final pieces = pasteBlocks(line)!;
+      expect(pieces.join(), line, reason: one);
+      expect(pieces.length, greaterThan(9));
+      for (final piece in pieces) {
+        expect(piece.length % one.length, 0, reason: one);
+      }
+    }
+    final endless = 'a${'\u{1D167}' * 10000}';
+    final pieces = pasteBlocks(endless)!;
+    expect(pieces.join(), endless);
+    for (final piece in pieces) {
+      expect(piece.codeUnitAt(0) & 0xFC00, isNot(0xDC00));
+    }
+  });
 
   for (final broadcast in [false, true]) {
     testWidgets('complete paste review, broadcast=$broadcast', (tester) async {

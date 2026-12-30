@@ -434,8 +434,9 @@ class TerminalController extends ConnectionController {
     }
   }
 
-  /// The renderer for this pixel density, font, palette and contrast, made
-  /// anew (and the screen asked for again) when any of them changes.
+  /// The renderer for this pixel density, font and contrast, made anew (and
+  /// the screen asked for again) when any of them changes; `palette` is
+  /// given to the one there is.
   TerminalRenderer renderer(
     double devicePixelRatio, {
     required double fontSize,
@@ -466,9 +467,8 @@ class TerminalController extends ConnectionController {
         current.metrics.fontSize == fontSize &&
         current.metrics.lineHeight == lineHeight &&
         _fontFamily == fontFamily &&
-        current.minimumContrast == minimumContrast &&
-        identical(current.palette, palette)) {
-      return current;
+        current.minimumContrast == minimumContrast) {
+      return current..setPalette(palette);
     }
     current?.dispose();
     _fontFamily = fontFamily;

@@ -301,8 +301,38 @@ void main() {
       expect(pane.blinking, isTrue);
 
       measured('TM-124', 'timers on in 4 cases with no blink', awake.length);
-      // TM-124 will ask for none.
-      expect(awake.length, inInclusiveRange(1, 4), reason: '$awake');
+      expect(awake, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('and what stops it, or a key, leaves it on', (tester) async {
+      final (c, _) = await open(tester);
+      final pane = tester.state<TerminalPaneState>(find.byType(TerminalPane));
+      final r = c.currentRenderer!;
+      Future<void> dark() async {
+        expect(pane.blinking, isTrue);
+        for (var i = 0; i < 2 && r.cursorOn; i++) {
+          await tester.pump(const Duration(milliseconds: 530));
+        }
+        expect(r.cursorOn, isFalse);
+      }
+
+      await program(tester, c, blinks: true);
+      await dark();
+      await tester.pump(const Duration(milliseconds: 530));
+      expect(r.cursorOn, isTrue, reason: 'it does blink');
+      await dark();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      expect(r.cursorOn, isTrue);
+      await dark();
+      await program(tester, c, blinks: false);
+      expect(r.cursorOn, isTrue);
+      await program(tester, c, blinks: true);
+      await dark();
+      pane.focusNode.unfocus();
+      await tester.pump();
+      expect(r.cursorOn, isTrue);
+      expect(c.currentRenderer, same(r));
       await endPhone(tester);
     });
   });

@@ -49,20 +49,26 @@ class _VaultHomeState extends ConsumerState<VaultHome> {
         ref.watch(quarantineProvider).isNotEmpty &&
         !ref.watch(quarantineSeenProvider);
     return opened
-        ? Column(
-            children: [
-              // Under a phone's status bar, not over it; the app below then
-              // has no top inset of its own.
-              if (reminder) const VaultReminder(),
-              if (damaged) QuarantineNotice(top: !reminder),
-              Expanded(
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: reminder || damaged,
-                  child: const RestoreWhenReady(child: Home()),
+        // Locked, nothing of it is seen: its animations and its seconds
+        // stop, and go on where they would be. Not around the navigator:
+        // what the lock closes there has to finish closing.
+        ? TickerMode(
+            enabled: vaultVisible(view),
+            child: Column(
+              children: [
+                // Under a phone's status bar, not over it; the app below then
+                // has no top inset of its own.
+                if (reminder) const VaultReminder(),
+                if (damaged) QuarantineNotice(top: !reminder),
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: reminder || damaged,
+                    child: const RestoreWhenReady(child: Home()),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           )
         : const SizedBox.shrink();
   }

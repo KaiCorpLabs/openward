@@ -86,9 +86,24 @@ void main() {
     measured('TM-126', 'atlases emptied for $changes colors', empty);
     measured('TM-126', 'whole screens for $changes colors', session.screens);
     measured('TM-126', 'cell sizes told for $changes colors', session.cells);
-    // TM-126 will ask for none.
-    for (final n in [others, empty, session.screens, session.cells]) {
-      expect(n, inInclusiveRange(1, changes));
-    }
+    expect([others, empty, session.screens, session.cells], [0, 0, 0, 0]);
+    // It gives it back.
+    c.programColors = (foreground: null, background: null, cursor: null);
+    expect(look().palette, same(TermPalette.grafito));
+  });
+
+  test('another theme is told to the programs, and keeps the glyphs', () {
+    final r = look()..apply(_frame);
+    final glyphs = r.atlasGlyphs;
+    expect(session.themes, 1);
+    expect(look(TermPalette.papel), same(r));
+    expect(r.palette, same(TermPalette.papel));
+    expect(r.atlasGlyphs, glyphs);
+    expect(session.themes, 2);
+    // Another font is another renderer.
+    final bigger = c.renderer(1, fontSize: 20, palette: TermPalette.papel);
+    expect(bigger, isNot(same(r)));
+    expect(bigger.atlasGlyphs, 0);
+    expect(session.themes, 2);
   });
 }

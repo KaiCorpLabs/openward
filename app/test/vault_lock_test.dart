@@ -450,9 +450,24 @@ void main() {
     final built = builds.values.fold(0, (a, b) => a + b);
     measured('UI-165', 'builds in $seconds s locked', built);
     measured('UI-165', 'animations in $seconds frames locked', moving);
-    // UI-165 will ask for none.
-    expect(built, inInclusiveRange(1, 1000), reason: '$builds');
-    expect(moving, inInclusiveRange(1, 1000));
+    expect(builds, isEmpty);
+    expect(moving, 0);
+
+    // The core has something to show: it waits for the vault, and all of it
+    // goes on then.
+    final session = core.sessions.last as _PausedSession;
+    container.read(tabsProvider).sessions.single.wakePane!();
+    await tester.pump();
+    final looks = session.looks;
+    core.phase(VaultPhase.unlocked);
+    await settle();
+    expect(session.looks, greaterThan(looks));
+    expect(find.byKey(const ValueKey('pane.reconnect')), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    builds.clear();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(builds.keys, containsAll(['ReconnectCard', 'LogChip']));
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 2));
   });
