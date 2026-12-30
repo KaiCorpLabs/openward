@@ -23,9 +23,17 @@ pub trait Protected: Send + Sync {
     fn before_encrypt(&self) -> Result<()> {
         Ok(())
     }
+    /// Asked again when it is about to be. What it says holds until the answer
+    /// is dropped: once the key is at hand, or it is to stay in the clear.
+    fn encrypting(&self) -> Result<Barrier> {
+        self.before_encrypt()?;
+        Ok(Box::new(()))
+    }
     fn unlock(&self, vault: &Vault) -> Result<()>;
     fn lock(&self);
 }
+/// Keeps things as [`Protected::encrypting`] found them.
+pub type Barrier = Box<dyn Send>;
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
 
 /// Seconds without activity until the vault locks, when nothing says.
@@ -300,6 +308,8 @@ pub struct VaultSession {
     wake: Mutex<Option<Waker>>,
     vault_wake: Mutex<Option<Waker>>,
     protected: Mutex<Vec<Arc<dyn Protected>>>,
+    /// Those of a vault that was encrypted and did not open yet.
+    barriers: Mutex<Vec<Barrier>>,
     /// Times that it was looked at, to lock it if nobody uses it.
     #[cfg(test)]
     looks: AtomicU64,
@@ -346,6 +356,7 @@ impl VaultSession {
             wake: Mutex::new(None),
             vault_wake: Mutex::new(None),
             protected: Mutex::new(Vec::new()),
+            barriers: Mutex::new(Vec::new()),
             #[cfg(test)]
             looks: AtomicU64::new(0),
         })
@@ -436,6 +447,12 @@ impl VaultSession {
     }
     fn phase(&self, phase: Phase) {
         self.phase.store(phase as u8, Ordering::Release);
+        if !matches!(phase, Phase::Locked | Phase::Changing) {
+            self.barriers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
+        }
         self.limit_changed.notify_waiters();
     }
     pub fn watch(&self, wake: Waker) {
@@ -903,9 +920,27 @@ impl VaultSession {
         if self.status().phase != Phase::Legacy {
             return Err(Error::Locked);
         }
-        for resource in self.resources() {
-            resource.before_encrypt()?;
+        // Whatever way this ends, a panic too, they go with it.
+        let barriers = self
+            .resources()
+            .iter()
+            .map(|resource| resource.encrypting())
+            .collect::<Result<Vec<_>>>()?;
+        let result = self.install_closed(epoch, password, device_only, install);
+        // Unless it may be encrypted already, and its key is not at hand: until
+        // it opens, what is protected would still be written in the clear.
+        if self.status().phase == Phase::Locked {
+            *self.barriers.lock().unwrap_or_else(|e| e.into_inner()) = barriers;
         }
+        result
+    }
+    fn install_closed(
+        &self,
+        epoch: u64,
+        password: &[u8],
+        device_only: bool,
+        install: impl FnOnce() -> Result<openward_vault::LockedVault>,
+    ) -> Result<()> {
         if self.gate.epoch() != epoch {
             return Err(Error::Locked);
         }
@@ -1911,6 +1946,79 @@ mod factor_tests {
         recording.0.store(false, Ordering::Release);
         s.complete_setup(groups[3], groups[12]).unwrap();
         assert_eq!(hosts(&s), 1);
+    }
+    /// What keeps sessions from beginning in the clear goes on until the key is
+    /// at hand or there is not to be one, and no longer.
+    #[test]
+    fn what_waits_for_the_encryption_is_let_go_on_every_way_out() {
+        struct Waits(Arc<()>);
+        impl Protected for Waits {
+            fn encrypting(&self) -> Result<Barrier> {
+                Ok(Box::new(Arc::clone(&self.0)))
+            }
+            fn unlock(&self, _: &Vault) -> Result<()> {
+                Ok(())
+            }
+            fn lock(&self) {}
+        }
+        let password = STRONG.as_bytes();
+        let params = openward_crypto::password::KdfParams::new(65536, 1).unwrap();
+        let session = || {
+            let (dir, s) = plain();
+            let barrier = Arc::new(());
+            s.protect(Arc::new(Waits(Arc::clone(&barrier))));
+            (dir, s, barrier)
+        };
+        // This one, the resource's and, while there is one, the barrier.
+        let up = |barrier: &Arc<()>| Arc::strong_count(barrier) > 2;
+
+        let (_dir, s, barrier) = session();
+        let failed = s.install_legacy(password, false, || {
+            assert!(up(&barrier));
+            Err(Error::Invalid("test"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(s.status().phase, Phase::Legacy);
+        assert!(!up(&barrier));
+        s.install_legacy(password, false, || {
+            Vault::migrate_encrypted(s.path(), password, params)
+        })
+        .unwrap();
+        assert!(!up(&barrier));
+
+        let (_dir, s, barrier) = session();
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            s.install_legacy(password, false, || panic!("test"))
+        }));
+        assert!(panicked.is_err());
+        assert!(!up(&barrier));
+
+        // Encrypted, or it may be, and it does not open yet.
+        for encrypted in [true, false] {
+            let (_dir, s, barrier) = session();
+            let mut held = None;
+            let failed = s.install_legacy(password, false, || {
+                if encrypted {
+                    drop(Vault::migrate_encrypted(s.path(), password, params)?);
+                }
+                held = Some(openward_vault::hold(s.path())?);
+                Err(Error::Invalid("test"))
+            });
+            assert!(failed.is_err());
+            assert!(s.unlock(password).is_err());
+            assert_eq!(s.status().phase, Phase::Locked);
+            assert!(up(&barrier));
+            drop(held);
+            if encrypted {
+                assert!(s.unlock(b"wrong password").is_err());
+                assert!(up(&barrier));
+                s.unlock(password).unwrap();
+            } else {
+                assert!(s.unlock(password).is_err());
+                assert_eq!(s.status().phase, Phase::LegacyPaused);
+            }
+            assert!(!up(&barrier));
+        }
     }
     /// SG-122: whatever fails once the vault was let go of, the session ends
     /// in a phase that the user can get out of.

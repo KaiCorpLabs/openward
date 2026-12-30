@@ -293,8 +293,20 @@ pub struct Logs {
     ending: Mutex<Vec<String>>,
     ended: Condvar,
     watched: Mutex<Watched>,
+    /// The vault is being encrypted ([`Encrypting`]).
+    encrypting: AtomicBool,
     #[cfg(test)]
     counts: Counts,
+}
+
+/// While it is there no session begins, unless its files would be encrypted
+/// already.
+pub(crate) struct Encrypting(Arc<Logs>);
+
+impl Drop for Encrypting {
+    fn drop(&mut self) {
+        self.0.encrypting.store(false, Ordering::Relaxed);
+    }
 }
 
 /// The recordings open to be watched, each with its file and its key.
@@ -424,6 +436,7 @@ impl Logs {
             ending: Mutex::default(),
             ended: Condvar::new(),
             watched: Mutex::default(),
+            encrypting: AtomicBool::new(false),
             #[cfg(test)]
             counts: Counts::default(),
         });
@@ -456,6 +469,16 @@ impl Logs {
     pub(crate) fn recording(&self) -> bool {
         !lock(&self.inner).open.is_empty()
     }
+    /// The vault begins to be encrypted. One that was beginning by then is
+    /// among those [`Self::recording`].
+    pub(crate) fn begin_encrypting(self: &Arc<Self>) -> Encrypting {
+        self.encrypting.store(true, Ordering::Relaxed);
+        // Whoever has the files did not see it; the next one does.
+        drop(lock(&self.files));
+        Encrypting(Arc::clone(self))
+    }
+    /// Once the key is gone ([`protected::Files::lock`]): what is still to be
+    /// written goes with each recording's own.
     pub(crate) fn lock_private(&self) {
         self.close_players();
         let files = lock(&self.files);
@@ -463,22 +486,24 @@ impl Logs {
         let active: Vec<_> = {
             let inner = lock(&self.inner);
             inner
-                .entries
-                .values()
-                .filter(|e| inner.open.contains_key(&e.id))
-                .map(|e| self.now(&inner, e))
+                .open
+                .iter()
+                .filter_map(|(id, live)| {
+                    let entry = inner.entries.get(id)?;
+                    Some((self.now(&inner, entry), live.key.clone()))
+                })
                 .collect()
         };
-        for entry in active {
-            if let Ok(key) = self.cipher.recording_key(&self.dir, &entry.id) {
-                let _ = self.write_entry(&entry, key.as_deref());
-            }
+        for (entry, key) in active {
+            let _ = self.write_entry(&entry, key.as_deref());
         }
         let mut inner = lock(&self.inner);
         inner.entries.clear();
         inner.aside.clear();
         inner.folder = None;
         drop(inner);
+        // Whoever is told that they changed may ask for them.
+        drop(files);
         // One that began to open since the first time had its entry still. From
         // here on none does.
         self.close_players();
@@ -840,7 +865,9 @@ impl Logs {
     }
 
     fn changed(&self, id: Option<&str>) {
-        if let Some(wake) = lock(&self.waker).clone() {
+        // Not with the lock taken: what is told may change something else.
+        let wake = lock(&self.waker).clone();
+        if let Some(wake) = wake {
             wake(id);
         }
     }
@@ -978,6 +1005,11 @@ impl Logs {
         stopped: Option<Stopped>,
     ) -> std::io::Result<Arc<Session>> {
         let files = lock(&self.files);
+        // It does not wait for that: who begins may be the interface, and it
+        // takes as long as there is to encrypt.
+        if self.encrypting.load(Ordering::Relaxed) && !self.cipher.encrypted() {
+            return Err(std::io::Error::other("the vault is being encrypted"));
+        }
         let key = self.cipher.new_recording(&self.dir, &id)?;
         let started_ms = now_ms();
         let entry = Entry {

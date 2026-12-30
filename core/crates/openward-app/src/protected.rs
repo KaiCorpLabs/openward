@@ -1696,6 +1696,122 @@ mod tests {
         session.output(b"legacy session still usable\r\n");
         session.finish(End::Closed);
     }
+    /// A session that connects as the vault is being encrypted leaves nothing
+    /// in the clear, and says why it is not recorded. Whether that fails or
+    /// not, the next one is recorded.
+    #[test]
+    fn a_session_that_begins_while_encrypting_is_not_recorded_in_the_clear() {
+        use crate::security::Protected;
+        use crate::{Event, EventSink, LogState, Terminal};
+        struct Quiet;
+        impl EventSink for Quiet {
+            fn send(&self, _: Event) {}
+        }
+        /// Asked right after the logs: when a session could come in between.
+        struct Connects {
+            logs: Arc<crate::Logs>,
+            seen: Mutex<Vec<Option<LogState>>>,
+        }
+        impl Protected for Connects {
+            fn before_encrypt(&self) -> crate::vault::Result<()> {
+                let term = Terminal::new(80, 24, 100);
+                let sink = crate::logs::LogSink::new(Arc::new(Quiet), &self.logs, &term, begin());
+                sink.send(Event::Started {
+                    program: "sh".into(),
+                });
+                let mut seen = self.seen.lock().unwrap();
+                seen.push(term.log_state());
+                match seen.len() {
+                    1 => Err(crate::vault::Error::Invalid("test")),
+                    _ => Ok(()),
+                }
+            }
+            fn unlock(&self, _: &Vault) -> crate::vault::Result<()> {
+                Ok(())
+            }
+            fn lock(&self) {}
+        }
+        let d = tempfile::tempdir().unwrap();
+        let app = App::open_as(
+            d.path(),
+            Local {
+                home: d.path().into(),
+                user: "fixture".into(),
+                ssh_dir: d.path().join("ssh"),
+                system_ssh_dir: d.path().join("system"),
+                agent: None,
+            },
+        )
+        .unwrap();
+        let setup = app.security().prepare_setup(Zeroizing::new(
+            "Meteor-7-Parchment-Unfurl-Quartz-92!".into(),
+        ));
+        let kit = setup.unwrap().kit;
+        let groups: Vec<_> = kit.split('-').collect();
+        let connects = Arc::new(Connects {
+            logs: Arc::clone(app.logs()),
+            seen: Mutex::default(),
+        });
+        app.security()
+            .protect(Arc::clone(&connects) as Arc<dyn Protected>);
+        let record = || {
+            let log = app.logs().begin(begin()).unwrap();
+            log.output(b"private-output-TEST\r\n");
+            log.finish(End::Closed);
+            log.id()
+        };
+        let failed = app.security().complete_setup(groups[3], groups[12]);
+        assert!(failed.is_err());
+        assert!(app.logs().list().is_empty());
+        let before = record();
+        app.security()
+            .complete_setup(groups[3], groups[12])
+            .unwrap();
+        let after = record();
+        let seen = connects.seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        for state in seen.iter() {
+            let state = state.as_ref().unwrap();
+            assert_eq!((&state.id, state.recording), (&None, false));
+            let stopped = state.stopped.as_ref().unwrap();
+            assert_eq!(stopped.stop, crate::logs::Stop::NotStarted);
+            assert_eq!(stopped.why.as_deref(), Some("the vault is being encrypted"));
+        }
+        assert_eq!(app.logs().list().len(), 2);
+        for id in [before, after] {
+            for suffix in ["json", "cast.gz", "txt.gz"] {
+                let file = d.path().join("logs").join(format!("{id}.{suffix}"));
+                assert!(encrypted_prefix(&file).unwrap(), "{suffix}");
+            }
+        }
+    }
+    /// What begins or ends just as the vault locks does not put its entry back
+    /// in an index that was cleared.
+    #[test]
+    fn no_entry_comes_back_to_the_index_as_the_vault_locks() {
+        let (_d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        let going = app.logs().begin(begin()).unwrap();
+        let id = going.id();
+        let logs = Arc::downgrade(app.logs());
+        let going = Mutex::new(Some(going));
+        app.logs().watch(Arc::new(move |changed: Option<&str>| {
+            if changed.is_some() {
+                return;
+            }
+            // Told as soon as they are cleared, and only that time.
+            let Some(going) = going.lock().unwrap().take() else {
+                return;
+            };
+            going.finish(End::Closed);
+            assert!(logs.upgrade().unwrap().begin(begin()).is_err());
+        }));
+        app.lock_vault().unwrap();
+        assert!(app.logs().list().is_empty());
+        app.security().unlock(b"public password").unwrap();
+        assert_eq!(app.logs().list().len(), 1);
+        assert_eq!(app.logs().entry(&id).unwrap().end, End::Closed);
+    }
     /// RG-112: every unlock goes through all the recordings. Of each one it
     /// opens its key and its entry and, of what was recorded, only the
     /// header: nothing of that is decrypted.

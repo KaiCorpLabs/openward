@@ -114,6 +114,12 @@ impl security::Protected for ProtectedResources {
         }
         Ok(())
     }
+    fn encrypting(&self) -> vault::Result<security::Barrier> {
+        // First: once it is seen that nothing is recorded, nothing begins.
+        let barrier = self.logs.begin_encrypting();
+        self.before_encrypt()?;
+        Ok(Box::new(barrier))
+    }
     /// The keys, and the barrier that keeps older versions from writing
     /// these files in the clear, are the vault's: without them it does not
     /// open. A file that is damaged is only set aside.
@@ -125,8 +131,10 @@ impl security::Protected for ProtectedResources {
         Ok(())
     }
     fn lock(&self) {
-        self.logs.lock_private();
+        // The key first. Whoever was adding an entry with it is done by the
+        // time they are cleared, and nobody adds another without it.
         self.files.lock();
+        self.logs.lock_private();
     }
 }
 
