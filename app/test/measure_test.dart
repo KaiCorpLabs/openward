@@ -83,7 +83,8 @@ void main() {
       final builds = countBuilds(under: Center);
       await tester.pumpWidget(
         Builder(
-          builder: (_) => Center(child: Builder(builder: (_) => const Row())),
+          builder: (_) =>
+              Center(child: Builder(builder: (_) => const SizedBox())),
         ),
       );
       expect(builds['Builder'], 1);

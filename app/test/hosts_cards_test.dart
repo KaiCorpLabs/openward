@@ -43,12 +43,16 @@ void main() {
     await endPhone(tester);
   }
 
+  // The outer one: on a phone on its side the search field, which scrolls
+  // too, is inside the list.
   ScrollPosition list(WidgetTester tester) => tester
       .state<ScrollableState>(
-        find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ),
+        find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       )
       .position;
 
