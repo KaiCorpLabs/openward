@@ -143,6 +143,12 @@ struct State {
     decoder: Option<Decoder>,
     /// Something typed went nowhere, and the UI has not heard yet.
     input_lost: bool,
+    /// Times that output took the terminal for itself.
+    #[cfg(test)]
+    holds: Arc<AtomicUsize>,
+    /// The most bytes of it that went in at one of those times.
+    #[cfg(test)]
+    most_fed: usize,
 }
 
 impl State {
@@ -450,6 +456,10 @@ impl Terminal {
                 log_lost: None,
                 decoder: None,
                 input_lost: false,
+                #[cfg(test)]
+                holds: Arc::default(),
+                #[cfg(test)]
+                most_fed: 0,
             })),
             io: Arc::new(Mutex::new(Io::None)),
             task: Mutex::new(None),
@@ -498,6 +508,11 @@ impl Terminal {
     fn output(state: &Mutex<State>, bytes: &[u8]) -> Vec<u8> {
         let mut s = lock(state);
         let s = &mut *s;
+        #[cfg(test)]
+        {
+            s.holds.fetch_add(1, Ordering::Relaxed);
+            s.most_fed = s.most_fed.max(bytes.len());
+        }
         // The engine and the log only see UTF-8.
         let decoded = s.decoder.as_mut().map(|d| d.decode(bytes));
         let bytes = decoded.as_deref().unwrap_or(bytes);
@@ -1793,7 +1808,7 @@ impl Drop for Terminal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
+    use openward_measure::measured;
     use std::time::{Duration, Instant};
 
     /// A local tab running `script`, and what it tells its events.
@@ -2218,5 +2233,175 @@ mod tests {
             Ok(RemoteCmd::Data(bytes)) => assert_eq!(bytes, [0x08]),
             _ => panic!("nothing sent"),
         }
+    }
+
+    /// `n` lines of a web server's log, in color, with nothing in common
+    /// but their form.
+    fn log_lines(n: usize) -> Vec<u8> {
+        (0..n)
+            .flat_map(|i| {
+                format!(
+                    "\x1b[32m2026-10-28 11:18:{:02}\x1b[0m web-1 app[2231]: \
+                     GET /api/orders/{i} 200 {}ms\r\n",
+                    i % 60,
+                    i % 97
+                )
+                .into_bytes()
+            })
+            .collect()
+    }
+
+    /// What a program that prints without stopping gives in one read.
+    fn block() -> Vec<u8> {
+        let mut block = log_lines(1000);
+        block.truncate(64 * 1024);
+        assert_eq!(block.len(), 64 * 1024);
+        block
+    }
+
+    /// TM-110: how much output goes in with the terminal held, and how many
+    /// times it goes before the UI, which was waiting.
+    #[test]
+    fn a_flood_of_output_lets_the_ui_in() {
+        let term = Terminal::new(80, 24, 1000);
+        let holds = Arc::clone(&lock(&term.state).holds);
+        let block = block();
+        let stop = AtomicBool::new(false);
+        let mut most = 0;
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    term.feed(&block);
+                }
+            });
+            for _ in 0..50 {
+                thread::sleep(Duration::from_millis(1));
+                let before = holds.load(Ordering::Relaxed);
+                let looking = lock(&term.state);
+                most = most.max(holds.load(Ordering::Relaxed) - before);
+                drop(looking);
+            }
+            stop.store(true, Ordering::Relaxed);
+        });
+        let fed = lock(&term.state).most_fed;
+        measured("TM-110", "bytes of output that go in with the UI out", fed);
+        // It depends on the machine: only to be read.
+        measured(
+            "TM-110",
+            "times that output went before the UI, the most in 50 looks",
+            most,
+        );
+        assert_eq!(fed, block.len());
+    }
+
+    /// Looks at `term` as the UI does, only more often, while `work` goes on
+    /// in another thread. How long each look took, from the shortest.
+    fn looks(term: &Terminal, work: impl FnOnce() + Send) -> Vec<Duration> {
+        let mut took = Vec::new();
+        thread::scope(|scope| {
+            let work = scope.spawn(work);
+            loop {
+                let start = Instant::now();
+                let frame = term.poll();
+                took.push(start.elapsed());
+                drop(frame);
+                if work.is_finished() {
+                    break;
+                }
+                thread::sleep(Duration::from_micros(500));
+            }
+        });
+        took.sort_unstable();
+        took
+    }
+
+    /// Leaves in the log how long those looks took.
+    fn tell(during: &str, took: &[Duration]) {
+        let at = |percent: usize| took[(took.len() - 1) * percent / 100].as_micros();
+        measured(
+            "TM-110",
+            &format!(
+                "poll() during {during}, µs of {} looks, p50 / p99 / max:",
+                took.len()
+            ),
+            format!("{} / {} / {}", at(50), at(99), at(100)),
+        );
+    }
+
+    /// TM-110: how long the UI waits for its frame while output floods the
+    /// terminal and while the history is compressed, and how fast the output
+    /// goes in meanwhile. A measurement:
+    /// `cargo test --release -p openward-app --lib looks_at_a_busy_terminal -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement: run it in release"]
+    fn looks_at_a_busy_terminal() {
+        const MIB: usize = 128;
+        let block = block();
+        let term = Terminal::new(120, 40, 10_000);
+        let mut flood = Duration::ZERO;
+        let took = looks(&term, || {
+            let start = Instant::now();
+            for _ in 0..MIB * 16 {
+                term.feed(&block);
+            }
+            flood = start.elapsed();
+        });
+        tell("a flood", &took);
+        let speed = MIB as f64 / flood.as_secs_f64();
+        measured("TM-110", "MiB/s of that flood", format!("{speed:.0}"));
+
+        for lines in [40_000, 100_000] {
+            let output = log_lines(lines);
+            let filled = || {
+                let term = Terminal::new(120, 40, lines);
+                term.feed(&output);
+                term
+            };
+            let term = filled();
+            let took = looks(&term, || term.compress_history());
+            tell(&format!("the compression of {lines} lines"), &took);
+
+            let term = filled();
+            let mut longest = Duration::ZERO;
+            loop {
+                let start = Instant::now();
+                let more = lock(&term.state).engine.compress_step();
+                longest = longest.max(start.elapsed());
+                if !more {
+                    break;
+                }
+            }
+            measured(
+                "TM-110",
+                &format!("the longest step of compressing {lines} lines, µs"),
+                longest.as_micros(),
+            );
+        }
+    }
+
+    /// TM-127: how much of a frame is copied before it leaves the core, and
+    /// how much of what leaves is the title, which goes with each one.
+    #[test]
+    fn a_frame_leaves_in_the_buffer_it_was_made_in() {
+        let term = Terminal::new(120, 40, 1000);
+        term.feed(b"\x1b]2;deploy@web-1: ~/app\x07");
+        term.feed(&log_lines(100));
+        let frame = term.poll().unwrap();
+        assert_eq!(frame.title, "deploy@web-1: ~/app");
+        // What the encoder still has of it, the UI got a copy of.
+        let copied = lock(&term.state).enc.bytes().len();
+        let bytes = frame.frame.len();
+        measured(
+            "TM-127",
+            &format!("bytes copied of a frame of {bytes}"),
+            copied,
+        );
+        measured(
+            "TM-127",
+            &format!("bytes of title with a frame of {bytes}"),
+            frame.title.len(),
+        );
+        assert_eq!(copied, bytes);
+        assert!(frame.title.len() * 20 < bytes);
     }
 }

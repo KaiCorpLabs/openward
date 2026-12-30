@@ -7,6 +7,12 @@ use std::ptr;
 use super::ok;
 use crate::sys;
 
+#[cfg(test)]
+thread_local! {
+    /// Times that some cells were asked for as text, in this thread.
+    pub(super) static PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(super) struct Formatter(sys::GhosttyFormatter);
 
 impl Drop for Formatter {
@@ -64,6 +70,8 @@ impl Formatter {
             self.set(sys::GHOSTTY_FORMATTER_OPT_SELECTION, cells);
             self.set(sys::GHOSTTY_FORMATTER_OPT_EXTRAS, &extras);
         }
+        #[cfg(test)]
+        PASSES.set(PASSES.get() + 1);
         let mut len = 0usize;
         // SAFETY: valid formatter; a NULL buffer asks for the required length.
         let first =
@@ -76,6 +84,8 @@ impl Formatter {
         }
         let mut buf = vec![0u8; len];
         let mut written = 0usize;
+        #[cfg(test)]
+        PASSES.set(PASSES.get() + 1);
         // SAFETY: the buffer holds `len` bytes.
         let second = unsafe {
             sys::ghostty_formatter_format_buf(self.0, buf.as_mut_ptr(), buf.len(), &mut written)

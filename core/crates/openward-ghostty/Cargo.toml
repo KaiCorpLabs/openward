@@ -12,6 +12,10 @@ links = "ghostty-vt"
 [dependencies]
 openward-term = { path = "../openward-term", default-features = false }
 
+[dev-dependencies]
+# Leaves the figures of the measurements in the run's log.
+openward-measure = { path = "../openward-measure" }
+
 # The one crate allowed to use `unsafe` (FFI to libghostty-vt, ARCHITECTURE
 # §3.2): the bindings in src/sys.rs and the calls in src/engine*. Everything
 # it exposes is safe.

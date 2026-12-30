@@ -2737,6 +2737,7 @@ dependencies = [
 name = "openward-ghostty"
 version = "0.4.0-beta.8"
 dependencies = [
+ "openward-measure",
  "openward-term",
 ]
 
