@@ -3669,11 +3669,12 @@ fn a_dead_connection_does_not_keep_a_tunnel_from_opening_with_the_next() {
 /// tests' connections, `MaxStartups`.)
 ///
 /// They come a hundred at a time, and are all open before any asks for
-/// anything. macOS keeps 128 waiting for a program to accept them
-/// (`kern.ipc.somaxconn`), whatever the program asks for, and resets some of
-/// those that come when there is no room: 300 in the same instant were lost
-/// there before the tunnel knew, once in every ten runs. Those are the
-/// system's to lose; a hundred always fit.
+/// anything. macOS keeps 128 at most waiting for a program to accept them
+/// (`kern.ipc.somaxconn`), and with SYN cookies on, as a Mac has them and
+/// GitHub's do not (`net.inet.tcp.syncookie`), it resets those that come
+/// when there is no room. The tunnel never hears of them, and there is
+/// nothing it can do: with 300 in the same instant, one of every ten runs on
+/// a Mac lost some. A hundred always fit.
 #[test]
 fn a_socks_tunnel_takes_a_browser_s_load() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

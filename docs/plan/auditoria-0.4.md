@@ -218,7 +218,7 @@ Las seis PR se revisaron juntas antes de fusionarlas. Lo que sigue es menor, no 
 | Terminal | En iOS, una letra coreana escrita con un vaciado del campo aún en camino no compone la sílaba. | `app/lib/terminal/terminal_pane.dart` | Se queda: ver Q4 |
 | Avisos | Un error de la interfaz que se repite antes de 5 segundos no vuelve a avisar, aunque venga de otra acción. Sí se cuenta en el informe. | `app/lib/core/recent_errors.dart` | Q6 |
 | Release | Si la consulta a GitHub falla, el guion cree que no hay borrador y crea otro para el mismo tag. | `.github/scripts/draft-release.sh` | Q7 |
-| Pruebas | `a_socks_tunnel_takes_a_browser_s_load` falla en macOS cerca de una de cada diez veces (4 de 40 en `main`), con «Connection reset by peer». Sin confirmar si es el túnel o el límite de 128 conexiones en espera del sistema. En Actions solo corre en Linux. | `openward-app/tests/servers.rs` | Q7 |
+| Pruebas | `a_socks_tunnel_takes_a_browser_s_load` falla en macOS cerca de una de cada diez veces (4 de 40 en `main`), con «Connection reset by peer». Es la cola de espera de macOS y no el túnel: ver «Los archivos abiertos en macOS». | `openward-app/tests/servers.rs` | Hecho, después de Q5 |
 
 ### Q2 · Vault cifrado y móvil (~41 jornadas)
 
@@ -834,6 +834,50 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 **Qué queda de los hallazgos.** Ninguno: 32 hechos y 2 cerrados con la medida que dice que no hacía falta, RG-112 y SG-124.
 
 Todos los hallazgos del hito: BR-115, CX-120, CX-132, SG-124, DT-113, DT-114, DT-133, DT-147, DT-159, DT-160, TM-102, TM-109, TM-110, TM-111, TM-115, TM-124, TM-125, TM-126, TM-127, RG-111, RG-112, RG-113, RG-114, RG-115, RG-116, RG-117, RG-120, RG-121, UI-119, UI-133, UI-148, UI-149, UI-165, UI-166.
+
+### Después de Q5 · Los archivos abiertos en macOS
+
+Salió al cerrar Q5 y no es uno de los 378 hallazgos. Una app abierta desde el Finder puede tener 256 archivos abiertos, y cada conexión de un túnel, cada grabación, cada panel local y cada transferencia gasta alguno. Todo se ha medido en GitHub Actions, en un Mac con macOS 26.7.3 salvo donde se dice otra cosa.
+
+**Confirmado:**
+- **La app tenía 256.** Medido en la app empaquetada y abierta con `open`, como desde el Finder: límite blando de 256, duro sin tope y 27 archivos en uso sin nada abierto. Ni el motor de Flutter ni la app lo suben. El `dart` suelto y `flutter_tester` sí, y una shell suele tener más: por eso ninguna prueba lo veía.
+- **Un túnel SOCKS lo agota solo.** De 400 conexiones pasan 236. A los 32 segundos el túnel se daba por perdido, y cortaba también esas 236. Hasta entonces la app lo enseñaba «Abierto», sin decir nada.
+- **macOS cierra la conexión que no puede entregar.** Si `accept` falla por falta de archivos, esa conexión se pierde: con 10 esperando y 5 intentos quedan 5. En Linux quedan las 10. Cada reintento del túnel cortaba una.
+- **Una clave de host cambiada podía pasar por nueva.** Si `~/.ssh/known_hosts` no se podía abrir por falta de archivos, se leía como vacío. Con los archivos al límite y otros abriendo y cerrando, 225 conexiones a un servidor con la clave cambiada preguntaron como si fuera un host nuevo.
+
+**Descartado:**
+- **Las grabaciones no pierden nada.** La que está en marcha sigue, se cierra bien y se lee entera después. Una nueva no llega a empezar, porque antes falla el terminal.
+- **El SFTP y los paneles locales ya lo dicen:** fallan con «Too many open files». El vault se guarda aunque no quede ninguno.
+
+**Qué cambia:**
+
+| Qué | Antes | Después |
+|---|---|---|
+| Archivos que puede abrir la app | 256 | 10.240, o el límite duro si es menor |
+| Conexiones que pasan, de 400 a la vez por un SOCKS | 236 | 400 |
+| Las 236 que ya iban, con el límite agotado | cortadas a los 32 s | siguen los 50 s que duró la medida |
+| Claves cambiadas que se preguntan como nuevas, con los archivos al límite | 225 | 0 de 22.652 intentos |
+
+- **El límite** lo sube el núcleo al arrancar (`openward-limits`). 10.240 es lo máximo que macOS documenta para `setrlimit`. El shell local, GNU Screen y los ProxyCommand siguen recibiendo el de siempre: hay programas que hacen algo por cada archivo posible, o que usan `select`, que no pasa de 1024.
+- **El túnel sin sitio** lo dice en su ficha, no intenta aceptar hasta que puede abrir otro archivo y no se da por perdido.
+- **Un `known_hosts` que no se pudo abrir** hace fallar la conexión y dice por qué. Uno que no existe, o sin permiso, sigue contando como vacío, igual que en OpenSSH.
+
+**La prueba del SOCKS fallaba por la cola del sistema, no por los archivos.** macOS guarda como mucho 128 conexiones a la espera de que el programa las acepte (`kern.ipc.somaxconn`). Con las SYN cookies activadas (`net.inet.tcp.syncookie`), corta las que llegan cuando no caben, y el túnel no llega a saber de ellas. macOS las trae activadas (así están en el código de XNU y en el Mac donde fallaba) y los runners de GitHub no, así que allí no se veía. Un programa mínimo, sin nada de OpenWard, pierde conexiones igual: con 300 en el mismo instante, en todas las rondas. Medido en runners con macOS 26.7.3, cambiando solo ese valor:
+
+| Qué | Sin SYN cookies | Con SYN cookies |
+|---|---|---|
+| La prueba de antes, con 300 en el mismo instante | falla 0 de 159 | falla 79 de 206 |
+| La prueba de ahora, de 100 en 100 | falla 0 de 206 | falla 0 de 236 |
+
+La prueba abre ahora las 300 de 100 en 100, las tiene todas abiertas a la vez y les pide destino a todas juntas.
+
+**Pruebas:** `openward-limits` (el límite, el duro y lo que reciben los programas), una más en `openward-pty`, en `openward-ssh` (ProxyCommand) y en `openward-app` (GNU Screen) con lo que recibe cada uno, `the_app_starts_with_room_for_more_files`, `a_tunnel_says_that_there_is_no_room_for_more_files`, `accepting_waits_for_room_for_more_files`, `known_hosts_that_could_not_be_opened_are_not_empty_ones` y, en la app, `tunnels_test`.
+
+**Límites:**
+- Solo se sube en macOS. Linux da 1024 y no se ha medido allí; iOS tampoco.
+- Sin sitio, en macOS se pierde la conexión con la que el túnel lo descubre. Las demás esperan en la cola del sistema, que es de 128, y las que no caben se retrasan o se cortan.
+- Con los archivos agotados del todo, la lista de claves de host y la vista previa de `~/.ssh/config` salen vacías sin decir por qué, y un nombre que no se puede resolver se cuenta como que no existe. Se arregla solo al cerrar algo.
+- Un shell elegido con una ruta relativa (`./mi-shell`) recibe el límite de la app. También los programas que la app abre por su cuenta para una tarea corta, como `open`.
 
 ### Q6 · Interfaz, diseño y accesibilidad (~43 jornadas)
 
