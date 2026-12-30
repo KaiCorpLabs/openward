@@ -1555,11 +1555,32 @@
   "policyAsk": "Ask",
   "policyStrict": "Strict",
   "port": "Port",
-  "portBusyNow": "taken now",
+  "portBusyNow": "Port {port} is taken now.",
+  "@portBusyNow": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
   "portHere": "Port here",
   "portOnHost": "Port on {host}",
-  "portNeedsAdminNow": "needs administrator rights",
-  "portNotAllowedNow": "not allowed by the system: reserved, or another program has it",
+  "portNeedsAdminNow": "Port {port} needs administrator rights.",
+  "@portNeedsAdminNow": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "portNotAllowedNow": "The system does not allow port {port}: it is reserved, or another program has it.",
+  "@portNotAllowedNow": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
   "portRange": "The port goes from 1 to 65535.",
   "postQuantum": "post-quantum",
   "postQuantumKex": "{kex} (post-quantum)",

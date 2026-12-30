@@ -115,9 +115,11 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
   String? _portText(AppLocalizations l) => switch (_portProblem) {
     null => null,
     final e => switch (e.kind) {
-      TunnelErrorKind.portInUse => l.portBusyNow,
+      TunnelErrorKind.portInUse => l.portBusyNow(e.port),
       TunnelErrorKind.portNotAllowed =>
-        needsAdmin(e.port) ? l.portNeedsAdminNow : l.portNotAllowedNow,
+        needsAdmin(e.port)
+            ? l.portNeedsAdminNow(e.port)
+            : l.portNotAllowedNow(e.port),
       _ => null,
     },
   };
@@ -372,11 +374,6 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
                   onChanged: (_) => setState(
                     () => _checkPort(after: const Duration(milliseconds: 250)),
                   ),
-                  decoration: InputDecoration(
-                    helperText: _portText(l),
-                    helperMaxLines: 4,
-                    helperStyle: TextStyle(color: c.warn),
-                  ),
                 ),
               ),
             ),
@@ -416,6 +413,15 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
             ],
           ],
         ),
+        // Across the whole form: under the field there is room for a word.
+        if (_portText(l) case final problem?)
+          Padding(
+            padding: const EdgeInsets.only(top: OwSpace.s4),
+            child: Text(
+              problem,
+              style: TextStyle(fontSize: OwText.small, color: c.warn),
+            ),
+          ),
         const SizedBox(height: 16),
         labelled(
           l.whoCanUse,

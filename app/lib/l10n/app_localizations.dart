@@ -7210,8 +7210,8 @@ abstract class AppLocalizations {
   /// No description provided for @portBusyNow.
   ///
   /// In es, this message translates to:
-  /// **'ocupado ahora'**
-  String get portBusyNow;
+  /// **'El puerto {port} está ocupado ahora.'**
+  String portBusyNow(int port);
 
   /// No description provided for @portHere.
   ///
@@ -7228,14 +7228,14 @@ abstract class AppLocalizations {
   /// No description provided for @portNeedsAdminNow.
   ///
   /// In es, this message translates to:
-  /// **'necesita permisos de administrador'**
-  String get portNeedsAdminNow;
+  /// **'El puerto {port} necesita permisos de administrador.'**
+  String portNeedsAdminNow(int port);
 
   /// No description provided for @portNotAllowedNow.
   ///
   /// In es, this message translates to:
-  /// **'el sistema no lo permite: reservado, o de otro programa'**
-  String get portNotAllowedNow;
+  /// **'El sistema no deja usar el puerto {port}: está reservado o lo tiene otro programa.'**
+  String portNotAllowedNow(int port);
 
   /// No description provided for @portRange.
   ///

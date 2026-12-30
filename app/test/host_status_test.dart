@@ -168,6 +168,7 @@ void main() {
     expect(hint(), isNot(contains(es.hostsOpenNow)));
     // In the list of what is open, where there is only its mark.
     await tester.tap(find.byKey(const ValueKey('rail.open')));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(
       tester

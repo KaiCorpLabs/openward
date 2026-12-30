@@ -132,6 +132,33 @@ class Pill extends StatelessWidget {
   }
 }
 
+/// A name and, beside it, a mark that is as wide as it needs, up to half of
+/// the room. The name has the rest.
+class NameWithMark extends StatelessWidget {
+  const NameWithMark({super.key, required this.name, this.mark});
+
+  final Widget name;
+  final Widget? mark;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: name),
+        if (mark != null)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+            child: Padding(
+              padding: const EdgeInsets.only(left: OwSpace.s4),
+              child: mark,
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
 /// The small upper-case title of a group of things.
 class SectionLabel extends StatelessWidget {
   const SectionLabel(

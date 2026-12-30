@@ -4708,7 +4708,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get port => 'Port';
 
   @override
-  String get portBusyNow => 'taken now';
+  String portBusyNow(int port) {
+    return 'Port $port is taken now.';
+  }
 
   @override
   String get portHere => 'Port here';
@@ -4719,11 +4721,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get portNeedsAdminNow => 'needs administrator rights';
+  String portNeedsAdminNow(int port) {
+    return 'Port $port needs administrator rights.';
+  }
 
   @override
-  String get portNotAllowedNow =>
-      'not allowed by the system: reserved, or another program has it';
+  String portNotAllowedNow(int port) {
+    return 'The system does not allow port $port: it is reserved, or another program has it.';
+  }
 
   @override
   String get portRange => 'The port goes from 1 to 65535.';

@@ -3595,7 +3595,14 @@
   "policyAsk": "Preguntar",
   "policyStrict": "Estricta",
   "port": "Puerto",
-  "portBusyNow": "ocupado ahora",
+  "portBusyNow": "El puerto {port} está ocupado ahora.",
+  "@portBusyNow": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
   "portHere": "Puerto aquí",
   "portOnHost": "Puerto en {host}",
   "@portOnHost": {
@@ -3605,8 +3612,22 @@
       }
     }
   },
-  "portNeedsAdminNow": "necesita permisos de administrador",
-  "portNotAllowedNow": "el sistema no lo permite: reservado, o de otro programa",
+  "portNeedsAdminNow": "El puerto {port} necesita permisos de administrador.",
+  "@portNeedsAdminNow": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "portNotAllowedNow": "El sistema no deja usar el puerto {port}: está reservado o lo tiene otro programa.",
+  "@portNotAllowedNow": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
   "portRange": "El puerto va de 1 a 65535.",
   "postQuantum": "poscuántico",
   "postQuantumKex": "{kex} (poscuántico)",

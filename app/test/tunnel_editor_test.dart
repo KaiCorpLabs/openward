@@ -264,21 +264,21 @@ void main() {
         },
       );
       expect(core.looked, [(null, 5433)]);
-      expect(find.text(es.portBusyNow), findsOneWidget);
+      expect(find.text(es.portBusyNow(5433)), findsOneWidget);
       await type(tester, '443');
       await wait(tester, 300);
       final admin = Platform.isWindows
-          ? es.portNotAllowedNow
-          : es.portNeedsAdminNow;
+          ? es.portNotAllowedNow(443)
+          : es.portNeedsAdminNow(443);
       expect(find.text(admin), findsOneWidget);
-      expect(find.text(es.portBusyNow), findsNothing);
+      expect(find.text(es.portBusyNow(5433)), findsNothing);
       await type(tester, '50100');
       await wait(tester, 300);
-      expect(find.text(es.portNotAllowedNow), findsOneWidget);
+      expect(find.text(es.portNotAllowedNow(50100)), findsOneWidget);
       await type(tester, '8080');
       await wait(tester, 300);
       expect(core.looked.last, (null, 8080));
-      expect(find.text(es.portNotAllowedNow), findsNothing);
+      expect(find.text(es.portNotAllowedNow(50100)), findsNothing);
       // Only told: it is saved all the same.
       await type(tester, '443');
       await wait(tester, 300);
@@ -325,7 +325,7 @@ void main() {
       core.answers[8080]!.complete(problem(TunnelErrorKind.portInUse, 8080));
       await wait(tester, 0);
       expect(core.looked.last, (null, 8081));
-      expect(find.text(es.portBusyNow), findsNothing);
+      expect(find.text(es.portBusyNow(8080)), findsNothing);
     });
 
     testWidgets('is looked at where the tunnel will listen', (tester) async {
@@ -338,11 +338,11 @@ void main() {
       await tester.tap(find.text(es.kindRemote));
       await tester.pumpAndSettle();
       expect(core.looked, hasLength(looked));
-      expect(find.text(es.portBusyNow), findsNothing);
+      expect(find.text(es.portBusyNow(5433)), findsNothing);
       await tester.tap(find.text(es.kindDynamic));
       await tester.pumpAndSettle();
       expect(core.looked, hasLength(looked + 1));
-      expect(find.text(es.portBusyNow), findsOneWidget);
+      expect(find.text(es.portBusyNow(5433)), findsOneWidget);
     });
 
     testWidgets('its own, while it is open, is not somebody else\'s', (
@@ -363,11 +363,11 @@ void main() {
         },
       );
       expect(core.looked, isEmpty);
-      expect(find.text(es.portBusyNow), findsNothing);
+      expect(find.text(es.portBusyNow(5433)), findsNothing);
       await type(tester, '5434');
       await wait(tester, 300);
       expect(core.looked, [(null, 5434)]);
-      expect(find.text(es.portBusyNow), findsOneWidget);
+      expect(find.text(es.portBusyNow(5434)), findsOneWidget);
     });
 
     testWidgets('the one it has on the server is not of this computer', (
@@ -389,7 +389,7 @@ void main() {
       await tester.tap(find.text(es.kindLocal));
       await tester.pumpAndSettle();
       expect(core.looked, [(null, 5433)]);
-      expect(find.text(es.portBusyNow), findsOneWidget);
+      expect(find.text(es.portBusyNow(5433)), findsOneWidget);
     });
 
     testWidgets('closing the editor leaves nothing behind', (tester) async {

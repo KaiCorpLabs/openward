@@ -687,22 +687,21 @@ class _Bar extends ConsumerWidget {
               Row(
                 children: [
                   Flexible(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        logLabel(l, e),
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: OwText.title,
-                          fontWeight: FontWeight.w600,
+                    child: NameWithMark(
+                      name: Semantics(
+                        header: true,
+                        child: Text(
+                          logLabel(l, e),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: OwText.title,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
+                      mark: env == null ? null : EnvChip(env),
                     ),
                   ),
-                  if (env != null) ...[
-                    const SizedBox(width: OwSpace.s4),
-                    if (narrow) Flexible(child: EnvChip(env)) else EnvChip(env),
-                  ],
                   if (!narrow) ...[
                     const SizedBox(width: OwSpace.s4),
                     Pill(l.logReadOnly, tone: PillTone.warm),

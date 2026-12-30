@@ -63,45 +63,48 @@ class PaneHeader extends ConsumerWidget {
     // Numbered where two are alike: «Local 1», «Local 2».
     final names = paneNames(panes, (p) => paneTitle(context, p));
     final partner = panes.swapPartner(pane);
-    Widget title(TerminalController? s) => Row(
-      children: [
-        // The header drags the pane: the grip says so.
-        Tooltip(
-          message: l.dragPaneHint,
-          child: Icon(Icons.drag_indicator, size: 14, color: c.textSubtle),
-        ),
-        const SizedBox(width: 4),
-        if (s != null) ...[
-          StatusDot(tabStatus(s), size: 7),
-          const SizedBox(width: 8),
-        ],
-        Flexible(
-          child: Text(
-            names[pane] ?? l.newPane,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: OwText.small,
-              fontWeight: FontWeight.w500,
-              color: active ? c.text : c.textMuted,
+    Widget title(TerminalController? s) => LayoutBuilder(
+      builder: (context, box) => Row(
+        children: [
+          // The header drags the pane: the grip says so, where it leaves room
+          // for the name.
+          if (box.maxWidth >= 64) ...[
+            Tooltip(
+              message: l.dragPaneHint,
+              child: Icon(Icons.drag_indicator, size: 14, color: c.textSubtle),
             ),
-          ),
-        ),
-        // The status line is only the active one's.
-        if (!active && s != null && tabStatus(s) == Status.warning)
+            const SizedBox(width: 4),
+          ],
+          if (s != null) ...[
+            StatusDot(tabStatus(s), size: 7),
+            const SizedBox(width: 8),
+          ],
           Flexible(
-            child: Padding(
-              padding: const EdgeInsets.only(left: OwSpace.s4),
-              child: Text(
-                l.noResponse,
-                key: const ValueKey('pane.noResponse'),
+            child: NameWithMark(
+              name: Text(
+                names[pane] ?? l.newPane,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: OwText.small, color: c.warn),
+                style: TextStyle(
+                  fontSize: OwText.small,
+                  fontWeight: FontWeight.w500,
+                  color: active ? c.text : c.textMuted,
+                ),
               ),
+              // The status line is only the active one's.
+              mark: !active && s != null && tabStatus(s) == Status.warning
+                  ? Text(
+                      l.noResponse,
+                      key: const ValueKey('pane.noResponse'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: OwText.small, color: c.warn),
+                    )
+                  : null,
             ),
           ),
-      ],
+        ],
+      ),
     );
     // 28 inside its line, for the controls in it (more for a finger).
     return Container(
