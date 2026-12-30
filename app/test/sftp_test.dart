@@ -194,6 +194,7 @@ class LateHome extends FakeFiles {
 }
 
 TransferView job({
+  int id = 1,
   TransferState state = TransferState.running,
   TransferDirection direction = TransferDirection.upload,
   String name = 'build.tar.gz',
@@ -210,7 +211,7 @@ TransferView job({
   TransferWait? waits,
   FileError? error,
 }) => TransferView(
-  id: BigInt.one,
+  id: BigInt.from(id),
   direction: direction,
   name: name,
   source: '$dir/$name',
@@ -1099,11 +1100,12 @@ void main() {
         ..transferList = [
           job(state: TransferState.failed, incomplete: ['/srv/notes.txt']),
           job(
+            id: 2,
             state: TransferState.failed,
             waits: TransferWait.connection,
             error: fault(FileErrorKind.lost, ''),
           ),
-          job(state: TransferState.done),
+          job(id: 3, state: TransferState.done),
         ];
       final queue = TransferQueue(app)..poke();
       addTearDown(queue.dispose);
@@ -1125,7 +1127,7 @@ void main() {
       expect(find.text('Reanudar'), findsOneWidget);
       app.transferList = [
         ...app.transferList,
-        job(state: TransferState.failed),
+        job(id: 4, state: TransferState.failed),
       ];
       queue.poke();
       await tester.pump();
@@ -1225,8 +1227,8 @@ void main() {
         final app = FakeOpenWard()
           ..transferList = [
             job(),
-            job(state: TransferState.done),
-            job(state: TransferState.failed),
+            job(id: 2, state: TransferState.done),
+            job(id: 3, state: TransferState.failed),
           ];
         final queue = TransferQueue(app)..poke();
         await tester.pumpWidget(

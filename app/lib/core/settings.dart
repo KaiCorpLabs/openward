@@ -541,24 +541,25 @@ class Settings {
 }
 
 /// Where the settings are kept: `settings.json` in the data directory,
-/// set in `main` (or by a test).
+/// set by `Startup` (or by a test).
 final settingsFileProvider = Provider<File>(
   (ref) => throw UnimplementedError('override settingsFileProvider'),
 );
 
+/// The settings kept in `file`; the defaults if there are none.
+Settings readSettings(File file) {
+  try {
+    final json = readJsonFile(file);
+    if (json is Map<String, Object?>) return Settings.fromJson(json);
+  } catch (_) {
+    // Not ours to read: the defaults.
+  }
+  return const Settings();
+}
+
 class SettingsNotifier extends Notifier<Settings> {
   @override
-  Settings build() {
-    try {
-      final json = readJsonFile(ref.read(settingsFileProvider));
-      if (json is Map<String, Object?>) {
-        return _keys(Settings.fromJson(json));
-      }
-    } catch (_) {
-      // Not ours to read: the defaults.
-    }
-    return _keys(const Settings());
-  }
+  Settings build() => _keys(readSettings(ref.read(settingsFileProvider)));
 
   /// The keyboard code reads these where no provider reaches.
   static Settings _keys(Settings s) {

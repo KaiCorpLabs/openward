@@ -9,6 +9,7 @@
 import 'api/app.dart';
 import 'api/backups.dart';
 import 'api/credentials.dart';
+import 'api/highlight.dart';
 import 'api/identities.dart';
 import 'api/keychain.dart';
 import 'api/known_hosts.dart';
@@ -56,6 +57,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_RuleSetPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_SftpBrowserPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser;
 
@@ -87,6 +92,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   ProgramData
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
+    dynamic raw,
+  );
+
+  @protected
+  RuleSet
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
     dynamic raw,
   );
 
@@ -127,6 +138,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RuleSet
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    dynamic raw,
+  );
+
+  @protected
   SftpBrowser
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
     dynamic raw,
@@ -163,6 +180,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RuleSet
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    dynamic raw,
+  );
+
+  @protected
   SftpBrowser
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
     dynamic raw,
@@ -182,6 +205,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<LogFound> dco_decode_StreamSink_log_found_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<String?> dco_decode_StreamSink_opt_String_Sse(dynamic raw);
 
   @protected
   RustStreamSink<SecurityView> dco_decode_StreamSink_security_view_Sse(
@@ -362,6 +388,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RouteKind dco_decode_box_autoadd_route_kind(dynamic raw);
 
   @protected
+  RuleProblem dco_decode_box_autoadd_rule_problem(dynamic raw);
+
+  @protected
   SearchView dco_decode_box_autoadd_search_view(dynamic raw);
 
   @protected
@@ -390,6 +419,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame dco_decode_box_autoadd_term_frame(dynamic raw);
+
+  @protected
+  TransferChanges dco_decode_box_autoadd_transfer_changes(dynamic raw);
 
   @protected
   TransferWait dco_decode_box_autoadd_transfer_wait(dynamic raw);
@@ -668,6 +700,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
+  Uint64List dco_decode_list_prim_u_64_strict(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
@@ -690,6 +725,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<QuestionView> dco_decode_list_question_view(dynamic raw);
+
+  @protected
+  List<RulePattern> dco_decode_list_rule_pattern(dynamic raw);
 
   @protected
   List<SavedCredential> dco_decode_list_saved_credential(dynamic raw);
@@ -938,6 +976,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RouteKind? dco_decode_opt_box_autoadd_route_kind(dynamic raw);
 
   @protected
+  RuleProblem? dco_decode_opt_box_autoadd_rule_problem(dynamic raw);
+
+  @protected
   SearchView? dco_decode_opt_box_autoadd_search_view(dynamic raw);
 
   @protected
@@ -963,6 +1004,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame? dco_decode_opt_box_autoadd_term_frame(dynamic raw);
+
+  @protected
+  TransferChanges? dco_decode_opt_box_autoadd_transfer_changes(dynamic raw);
 
   @protected
   TransferWait? dco_decode_opt_box_autoadd_transfer_wait(dynamic raw);
@@ -1003,7 +1047,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EnvVar>? dco_decode_opt_list_env_var(dynamic raw);
 
   @protected
-  List<TransferView>? dco_decode_opt_list_transfer_view(dynamic raw);
+  Uint64List? dco_decode_opt_list_prim_u_64_strict(dynamic raw);
 
   @protected
   OptionAlt dco_decode_option_alt(dynamic raw);
@@ -1105,6 +1149,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RouteKind dco_decode_route_kind(dynamic raw);
 
   @protected
+  RuleMatches dco_decode_rule_matches(dynamic raw);
+
+  @protected
+  RulePattern dco_decode_rule_pattern(dynamic raw);
+
+  @protected
+  RuleProblem dco_decode_rule_problem(dynamic raw);
+
+  @protected
+  RuleProblemKind dco_decode_rule_problem_kind(dynamic raw);
+
+  @protected
   SavedCredential dco_decode_saved_credential(dynamic raw);
 
   @protected
@@ -1190,6 +1246,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermMeta dco_decode_term_meta(dynamic raw);
+
+  @protected
+  TransferChanges dco_decode_transfer_changes(dynamic raw);
 
   @protected
   TransferDirection dco_decode_transfer_direction(dynamic raw);
@@ -1324,6 +1383,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RuleSet
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SftpBrowser
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
     SseDeserializer deserializer,
@@ -1356,6 +1421,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   ProgramData
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RuleSet
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
     SseDeserializer deserializer,
   );
 
@@ -1396,6 +1467,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RuleSet
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SftpBrowser
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
     SseDeserializer deserializer,
@@ -1419,6 +1496,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<LogFound> sse_decode_StreamSink_log_found_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<String?> sse_decode_StreamSink_opt_String_Sse(
     SseDeserializer deserializer,
   );
 
@@ -1635,6 +1717,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RouteKind sse_decode_box_autoadd_route_kind(SseDeserializer deserializer);
 
   @protected
+  RuleProblem sse_decode_box_autoadd_rule_problem(SseDeserializer deserializer);
+
+  @protected
   SearchView sse_decode_box_autoadd_search_view(SseDeserializer deserializer);
 
   @protected
@@ -1669,6 +1754,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame sse_decode_box_autoadd_term_frame(SseDeserializer deserializer);
+
+  @protected
+  TransferChanges sse_decode_box_autoadd_transfer_changes(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TransferWait sse_decode_box_autoadd_transfer_wait(
@@ -1981,6 +2071,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
+  Uint64List sse_decode_list_prim_u_64_strict(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
@@ -2011,6 +2104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<QuestionView> sse_decode_list_question_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<RulePattern> sse_decode_list_rule_pattern(SseDeserializer deserializer);
 
   @protected
   List<SavedCredential> sse_decode_list_saved_credential(
@@ -2341,6 +2437,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RuleProblem? sse_decode_opt_box_autoadd_rule_problem(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SearchView? sse_decode_opt_box_autoadd_search_view(
     SseDeserializer deserializer,
   );
@@ -2380,6 +2481,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermFrame? sse_decode_opt_box_autoadd_term_frame(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TransferChanges? sse_decode_opt_box_autoadd_transfer_changes(
     SseDeserializer deserializer,
   );
 
@@ -2434,7 +2540,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EnvVar>? sse_decode_opt_list_env_var(SseDeserializer deserializer);
 
   @protected
-  List<TransferView>? sse_decode_opt_list_transfer_view(
+  Uint64List? sse_decode_opt_list_prim_u_64_strict(
     SseDeserializer deserializer,
   );
 
@@ -2544,6 +2650,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RouteKind sse_decode_route_kind(SseDeserializer deserializer);
 
   @protected
+  RuleMatches sse_decode_rule_matches(SseDeserializer deserializer);
+
+  @protected
+  RulePattern sse_decode_rule_pattern(SseDeserializer deserializer);
+
+  @protected
+  RuleProblem sse_decode_rule_problem(SseDeserializer deserializer);
+
+  @protected
+  RuleProblemKind sse_decode_rule_problem_kind(SseDeserializer deserializer);
+
+  @protected
   SavedCredential sse_decode_saved_credential(SseDeserializer deserializer);
 
   @protected
@@ -2631,6 +2749,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TermMeta sse_decode_term_meta(SseDeserializer deserializer);
+
+  @protected
+  TransferChanges sse_decode_transfer_changes(SseDeserializer deserializer);
 
   @protected
   TransferDirection sse_decode_transfer_direction(SseDeserializer deserializer);
@@ -2777,6 +2898,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    RuleSet self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
     SftpBrowser self,
     SseSerializer serializer,
@@ -2814,6 +2942,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
     ProgramData self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    RuleSet self,
     SseSerializer serializer,
   );
 
@@ -2861,6 +2996,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    RuleSet self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
     SftpBrowser self,
     SseSerializer serializer,
@@ -2888,6 +3030,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_log_found_Sse(
     RustStreamSink<LogFound> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_opt_String_Sse(
+    RustStreamSink<String?> self,
     SseSerializer serializer,
   );
 
@@ -3199,6 +3347,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_rule_problem(
+    RuleProblem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_search_view(
     SearchView self,
     SseSerializer serializer,
@@ -3252,6 +3406,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_term_frame(
     TermFrame self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_transfer_changes(
+    TransferChanges self,
     SseSerializer serializer,
   );
 
@@ -3640,6 +3800,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_u_64_strict(
+    Uint64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
@@ -3681,6 +3847,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_question_view(
     List<QuestionView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rule_pattern(
+    List<RulePattern> self,
     SseSerializer serializer,
   );
 
@@ -4097,6 +4269,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_rule_problem(
+    RuleProblem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_search_view(
     SearchView? self,
     SseSerializer serializer,
@@ -4147,6 +4325,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_term_frame(
     TermFrame? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_transfer_changes(
+    TransferChanges? self,
     SseSerializer serializer,
   );
 
@@ -4211,8 +4395,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_list_transfer_view(
-    List<TransferView>? self,
+  void sse_encode_opt_list_prim_u_64_strict(
+    Uint64List? self,
     SseSerializer serializer,
   );
 
@@ -4358,6 +4542,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_route_kind(RouteKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_rule_matches(RuleMatches self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rule_pattern(RulePattern self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rule_problem(RuleProblem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rule_problem_kind(
+    RuleProblemKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_saved_credential(
     SavedCredential self,
     SseSerializer serializer,
@@ -4467,6 +4666,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_term_meta(TermMeta self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_transfer_changes(
+    TransferChanges self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_transfer_direction(
@@ -4680,6 +4885,22 @@ class RustLibWire implements BaseWire {
       );
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+        ptr,
+      );
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser(
     int ptr,
   ) => wasmModule
@@ -4755,6 +4976,16 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProgramData(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRuleSet(
     int ptr,
   );
 

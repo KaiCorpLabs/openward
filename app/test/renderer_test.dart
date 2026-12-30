@@ -6,12 +6,14 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/terminal/cells.dart';
 import 'package:openward/terminal/frame.dart';
 import 'package:openward/terminal/highlight.dart';
 import 'package:openward/terminal/palette.dart';
 import 'package:openward/terminal/renderer.dart';
 
 import 'measure.dart';
+import 'rule_fakes.dart';
 
 Span _span(int col, String text, {int width = 0, int attrs = 0}) => Span(
   col: col,
@@ -93,6 +95,42 @@ void main() {
     measured('TM-124', 'rows drawn for $blinks blinks of $rows', r.rowsDrawn);
     // Only the cursor changes.
     expect(r.rowsDrawn, 0);
+  });
+
+  test('TM-109: a frame of a full screen, split into cells', () {
+    final r = renderer()..highlighter = Highlighter(defaultHighlights);
+    addTearDown(r.dispose);
+    const cols = 200, rows = 60;
+    // Every row has a word in color, which makes two spans of its one.
+    final text = 'ERROR'.padRight(cols, ' the quick brown fox');
+    TermFrame screen() => TermFrame(
+      full: true,
+      cols: cols,
+      rows: rows,
+      cursor: const TermCursor(
+        row: 0,
+        col: 0,
+        shape: CursorShape.block,
+        visible: false,
+      ),
+      displayOffset: 0,
+      lines: [
+        for (var i = 0; i < rows; i++)
+          RowUpdate(i, [_span(0, text.substring(0, cols))]),
+      ],
+    );
+    // Its glyphs are in the atlas from the first one.
+    r.apply(screen());
+    CellSpan.splits = 0;
+    final keys = r.atlasKeysMade;
+    r.apply(screen());
+    final splits = CellSpan.splits;
+    final made = r.atlasKeysMade - keys;
+    measured('TM-109', 'spans split for a frame of $rows', splits);
+    measured('TM-109', 'keys made for its ${cols * rows} cells', made);
+    // Each span once, and nothing made for a cell of plain text.
+    expect(splits, rows);
+    expect(made, 0);
   });
 
   /// The pixels of what [draw] draws.
@@ -186,6 +224,7 @@ void main() {
 
   testWidgets('other colors keep the glyphs, and record again only the rows '
       'that have them', (tester) async {
+    final engine = useDartRules();
     final p = TermPalette.grafito;
     TermPalette colors({Color? background, required Color cursor}) =>
         TermPalette(
@@ -239,6 +278,7 @@ void main() {
     // Nothing is left of the ones before.
     final fresh = drawn(light);
     addTearDown(fresh.dispose);
+    expect(engine.panes, hasLength(2), reason: 'the rules tell them apart');
     expect(
       listEquals(await painted(tester, r), await painted(tester, fresh)),
       isTrue,

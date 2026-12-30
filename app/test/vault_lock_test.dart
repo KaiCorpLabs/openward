@@ -762,7 +762,9 @@ void main() {
       await lock(tester, core);
       // One that ended meanwhile says so while there is nothing to read.
       core.logList = [logEntry('b', label: 'db-1'), logEntry('a')];
-      core.logEvents.add(true);
+      core.logEvents
+        ..add('b')
+        ..add(null);
       await tester.pump(const Duration(milliseconds: 60));
       expect(container.read(logsProvider), isEmpty);
       await unlock(tester);
@@ -953,8 +955,8 @@ void main() {
     expect(core.hosts(), hasLength(2));
     core.security = securityView(VaultPhase.locked);
     expect(core.hosts(), isEmpty);
-    expect(core.transfers(), isNull);
-    expect(FakeOpenWard().transfers(), isEmpty);
+    expect(core.transfersSince(revision: BigInt.zero), isNull);
+    expect(FakeOpenWard().transfersSince(revision: BigInt.zero)!.jobs, isEmpty);
     expect(appNavigator, isNotNull);
   });
 }

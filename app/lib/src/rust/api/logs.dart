@@ -14,6 +14,9 @@ import 'session.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LogPlayer>>
 abstract class LogPlayer implements RustOpaqueInterface {
+  /// Lets go of the recording, for good: a jump going on gives up.
+  void close();
+
   /// False when it stops short (OpenWard closed suddenly).
   bool complete();
 
@@ -38,7 +41,8 @@ abstract class LogPlayer implements RustOpaqueInterface {
   double position();
 
   /// The screen as it was at `at` seconds. Off the UI thread: going back
-  /// plays everything before again.
+  /// plays everything before again. Meanwhile, the rest of what there is
+  /// here answers at once.
   Future<void> seek({required double at});
 
   /// Its terminal, to draw like any other (never to type into).
@@ -381,6 +385,9 @@ enum LogStop {
 
   /// It took all that a recording may.
   full,
+
+  /// It could not begin: the vault was being encrypted.
+  encrypting,
 }
 
 /// This device's choices for the logs, from Ajustes.

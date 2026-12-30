@@ -11,6 +11,7 @@ use openward_pty::{Pty, Spawn};
 use openward_vault::proto::ItemId;
 use sha2::{Digest, Sha256};
 
+use crate::logs::End;
 use crate::{App, EventSink, Terminal, create_private_dir, lock, screen_history};
 
 fn screen() -> Option<&'static str> {
@@ -287,6 +288,8 @@ impl Terminal {
     /// Closing a pane ends its server, even if its open request is still
     /// queued. Dropping the application only closes the client PTY.
     pub fn end_persistent_local(&self) -> anyhow::Result<()> {
+        // Now, and not once its pane is gone: the app may quit before that.
+        self.end_log_later(End::Closed);
         let mut local = lock(&self.local_attachment);
         local.ended = true;
         if let Some(server) = &local.server {
@@ -702,7 +705,11 @@ mod tests {
         shows(&term, "177", "200");
         term.resize(80, 20);
         term.text("echo sized-$((6*7))\n");
-        wait_for_line(&term, "sized-42");
+        // A shell that hears of the size with this already typed writes its
+        // line again, and the answer comes after it.
+        wait(&term, "sized-42", |lines| {
+            lines.iter().any(|l| l.ends_with("sized-42"))
+        });
         term.resize(80, 24);
 
         // A program of the whole screen gets arrows, and those keys.

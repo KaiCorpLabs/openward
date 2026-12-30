@@ -409,9 +409,21 @@ void main() {
       90,
     );
     await choose('settings.logDays', l.logsKeepDays(7));
+    // RG-117: it holds at once, and what deletes goes on meanwhile.
+    final disk = core.applying = Completer();
+    core.counts.clear();
     await tester.tap(key('settings.logLimit.confirm'));
     await tester.pumpAndSettle();
     expect(core.limits.keepDays, 7);
+    expect(
+      tester.widget<DropdownButton<int>>(key('settings.logDays')).value,
+      7,
+    );
+    expect(core.counts['applyLogsConfig'], 1);
+    expect(core.counts['logs'], isNull, reason: 'they are still there');
+    disk.complete();
+    await tester.pumpAndSettle();
+    expect(core.counts['logs'], 1);
     await choose('settings.logSpace', l.logsNoLimit);
     expect(find.text(l.logsLimitTitle(12)), findsOneWidget);
     await tester.tap(find.text(l.cancel));

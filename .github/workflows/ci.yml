@@ -187,6 +187,18 @@ jobs:
         run: |
           cargo test --release --locked -p openward-vault ten_thousand -- --ignored --nocapture
           cargo test --release --locked -p openward-crypto calibrated_password_measurement -- --ignored --nocapture
+      # How long the longest things take, with generous limits: big
+      # recordings, thousands of them and of hosts, a flood of output. The
+      # figures go to the log, as `measured:` lines.
+      - name: Measurements at scale
+        if: runner.os == 'Linux'
+        working-directory: core
+        run: |
+          cargo test --release --locked -p openward-crypto sealing_the_longest_history -- --ignored --nocapture
+          cargo test --release --locked -p openward-ghostty --lib copying_a_long_selection -- --ignored --nocapture
+          cargo test --release --locked -p openward-app --lib -- --ignored --nocapture --test-threads=1 at_scale looks_at_a_busy_terminal logs::tests::waits
+          cargo test --release --locked -p openward-app --test log_memory -- --ignored --nocapture
+          cargo test --release --locked -p openward-ffi --lib at_scale -- --ignored --nocapture
       - name: Stop SSH test servers
         if: always() && runner.os == 'Linux'
         env:

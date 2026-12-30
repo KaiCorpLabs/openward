@@ -12,6 +12,7 @@ pub mod backups;
 pub mod charset;
 pub mod enclave;
 pub mod events;
+pub mod highlight;
 pub mod import;
 pub mod keychain;
 pub mod keys;
@@ -76,6 +77,8 @@ use tunnels::Tunnels;
 
 /// Scrollback lines when settings say nothing.
 pub const DEFAULT_SCROLLBACK: usize = 10_000;
+/// How long an app that is let go waits for a disk that does not answer.
+const DISK_WAIT: Duration = Duration::from_secs(4);
 
 pub struct App {
     data_dir: PathBuf,
@@ -103,25 +106,34 @@ struct ProtectedResources {
 }
 impl security::Protected for ProtectedResources {
     fn before_encrypt(&self) -> vault::Result<()> {
+        // Those of the tabs just closed are about to end.
+        self.logs.settle();
         // What they are writing would stay in the clear.
         if self.logs.recording() {
             return Err(vault::Refusal::SessionsOpen.into());
         }
         Ok(())
     }
+    fn encrypting(&self) -> vault::Result<security::Barrier> {
+        // First: once it is seen that nothing is recorded, nothing begins.
+        let barrier = self.logs.begin_encrypting();
+        self.before_encrypt()?;
+        Ok(Box::new(barrier))
+    }
     /// The keys, and the barrier that keeps older versions from writing
     /// these files in the clear, are the vault's: without them it does not
     /// open. A file that is damaged is only set aside.
     fn unlock(&self, vault: &Vault) -> vault::Result<()> {
         vault.require_protected_storage()?;
-        self.files.bind(vault.local_data_key()?);
-        self.files.migrate_documents();
-        self.logs.unlock_private();
+        let key = vault.local_data_key()?;
+        self.logs.unlock_private(|| {
+            self.files.bind(key);
+            self.files.migrate_documents();
+        });
         Ok(())
     }
     fn lock(&self) {
-        self.logs.lock_private();
-        self.files.lock();
+        self.logs.lock_private(|| self.files.lock());
     }
 }
 
@@ -131,6 +143,17 @@ fn lock_if_idle(security: &security::VaultSession, prompts: &Prompts) -> vault::
         prompts.cancel_all();
     }
     Ok(locked)
+}
+
+/// Whoever opens this folder next finds in it what was saved.
+impl Drop for App {
+    fn drop(&mut self) {
+        let begun = Instant::now();
+        self.protected.settle_within(DISK_WAIT);
+        // The tabs just closed, whose recordings end on threads of their own.
+        self.logs
+            .settle_within(DISK_WAIT.saturating_sub(begun.elapsed()));
+    }
 }
 
 impl App {
@@ -340,7 +363,7 @@ impl App {
         let plan = target.plan(&self.vault(), &self.local)?;
         // A reconnection (by hand, too) leaves the tmux session there to
         // find it again under the same name. Its log is a new one.
-        terminal.end_log(logs::End::Closed);
+        terminal.end_log_later(logs::End::Closed);
         terminal.detach();
         let hop = plan.hops.last().expect("a plan ends with its target");
         let address = match plan.protocol {
@@ -424,7 +447,7 @@ impl App {
         serial: SerialTarget,
         sink: Arc<dyn EventSink>,
     ) {
-        terminal.end_log(logs::End::Closed);
+        terminal.end_log_later(logs::End::Closed);
         terminal.detach();
         terminal.set_coding(serial.coding);
         // A saved host's log names its port; one picked by hand says what

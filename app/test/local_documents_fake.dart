@@ -21,4 +21,7 @@ class FileLocalDocuments implements LocalDocuments {
   void erase(LocalDocument kind) {
     if (visible && file(kind).existsSync()) file(kind).deleteSync();
   }
+
+  @override
+  Future<void> written(LocalDocument kind) async {}
 }

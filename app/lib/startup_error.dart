@@ -27,7 +27,9 @@ class StartupErrorApp extends StatelessWidget {
   /// What opening threw: its kind picks the words, its text goes to
   /// «Detalles».
   final Object error;
-  final String dataDir;
+
+  /// Null when the folder itself could not be found.
+  final String? dataDir;
 
   @override
   Widget build(BuildContext context) {
@@ -60,13 +62,14 @@ class _StartupError extends StatelessWidget {
   const _StartupError({required this.error, required this.dataDir});
 
   final Object error;
-  final String dataDir;
+  final String? dataDir;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final ow = context.ow;
     final theme = Theme.of(context);
+    final dir = dataDir;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -81,11 +84,13 @@ class _StartupError extends StatelessWidget {
                 Text(l.startupErrorTitle, style: theme.textTheme.titleLarge),
                 const SizedBox(height: 12),
                 Text(
-                  isVaultError(error, VaultErrorKind.newerFormat)
-                      ? l.startupNewerBody(dataDir)
+                  dir == null
+                      ? l.startupNoFolderBody
+                      : isVaultError(error, VaultErrorKind.newerFormat)
+                      ? l.startupNewerBody(dir)
                       : isVaultError(error, VaultErrorKind.openElsewhere)
-                      ? l.startupElsewhereBody(dataDir)
-                      : l.startupErrorBody(dataDir),
+                      ? l.startupElsewhereBody(dir)
+                      : l.startupErrorBody(dir),
                   style: const TextStyle(height: 1.45),
                 ),
                 const SizedBox(height: 16),
@@ -119,11 +124,11 @@ class _StartupError extends StatelessWidget {
                     ),
                     // A phone's data folder is the app's own: nothing
                     // opens it.
-                    if (Device.runsPrograms) ...[
+                    if (dir != null && Device.runsPrograms) ...[
                       const SizedBox(width: 8),
                       FilledButton(
                         autofocus: true,
-                        onPressed: () => launchUrl(Uri.directory(dataDir)),
+                        onPressed: () => launchUrl(Uri.directory(dir)),
                         child: Text(l.startupShowFolder),
                       ),
                     ],

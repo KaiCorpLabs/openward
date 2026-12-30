@@ -16,6 +16,7 @@ import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
 
 import 'fakes.dart';
+import 'measure.dart';
 import 'phone.dart';
 import 'sftp_fakes.dart';
 
@@ -143,6 +144,27 @@ void main() {
       ]);
     });
 
+    // RG-113: closing does not wait for the recording, and quitting does.
+    testWidgets('waits for the recording of a tab just closed', (tester) async {
+      tabs.openLocal();
+      final closed = core.sessions.single;
+      final writing = core.settling = Completer();
+      tabs.close(0);
+      expect(core.counts['settleLogs'], isNull);
+      var gone = false;
+      unawaited(tabs.leaveApp().then((_) => gone = true));
+      // Before the frame that takes its pane: it may not come.
+      expect(closed.closed || closed.endedLocal, isTrue);
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(core.counts['settleLogs'], 1);
+      expect(gone, isFalse);
+      writing.complete();
+      await tester.pump();
+      expect(gone, isTrue);
+    });
+
     testWidgets('does not wait for a disk that does not answer', (
       tester,
     ) async {
@@ -155,6 +177,36 @@ void main() {
       await tester.pump(TabsNotifier.leavingLimit ~/ 2);
       expect(gone, isFalse);
       await tester.pump(TabsNotifier.leavingLimit ~/ 2);
+      expect(gone, isTrue);
+    });
+
+    testWidgets('DT-114: waits for what was saved to be on disk, and not for '
+        'ever', (tester) async {
+      core.disk = Completer();
+      var gone = false;
+      unawaited(tabs.leaveApp().then((_) => gone = true));
+      await tester.pump(TabsNotifier.leavingLimit ~/ 2);
+      expect(gone, isFalse);
+      expect(core.counts['flushLocalDocument'], LocalDocument.values.length);
+      await tester.pump(TabsNotifier.leavingLimit ~/ 2);
+      measured(
+        'DT-114',
+        'seconds until the app quits with a disk that does not answer',
+        TabsNotifier.leavingLimit.inSeconds,
+      );
+      expect(gone, isTrue);
+    });
+
+    testWidgets('DT-114: quits as soon as what was saved is on disk, or cannot '
+        'be', (tester) async {
+      final disk = core.disk = Completer();
+      core.diskFailure = StateError('full');
+      var gone = false;
+      unawaited(tabs.leaveApp().then((_) => gone = true));
+      await tester.pump();
+      expect(gone, isFalse);
+      disk.complete();
+      await tester.pump();
       expect(gone, isTrue);
     });
 

@@ -38,6 +38,15 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Consent applies only after a password/passphrase is verified by Rust.
   bool answerRemember({required BigInt promptId, required PromptAnswer answer});
 
+  /// Off the interface: it may delete thousands of files. If the vault
+  /// locks meanwhile it is done all the same, as it was asked before.
+  Future<void> applyLogsConfig();
+
+  /// The number for the next [`Self::search_logs`]. Whatever search was
+  /// going on stops here: Dart leaving its stream does not reach it until
+  /// it finds something.
+  int beginLogSearch();
+
   Future<void> cancelStartOver();
 
   /// Stops it for good, deleting the file it was writing.
@@ -188,6 +197,13 @@ abstract class OpenWard implements RustOpaqueInterface {
     required LogFormat format,
   });
 
+  /// Exports as text what [`Self::log_command_text`] gives, however long.
+  Future<void> exportLogCommand({
+    required String id,
+    required int index,
+    required String path,
+  });
+
   /// The sheet to print, in the interface's language. `date` is today's
   /// where the user is, as YYYY-MM-DD.
   Future<void> exportPreparedRecovery({
@@ -204,6 +220,12 @@ abstract class OpenWard implements RustOpaqueInterface {
     required String password,
     required bool acknowledgePlaintext,
   });
+
+  /// Waits until the document is on disk as it was last written, or erased;
+  /// fails if it could not be. It answers with the vault locked too: it
+  /// says nothing of what the document holds, and quitting asks from the
+  /// lock screen.
+  Future<void> flushLocalDocument({required LocalDocument kind});
 
   Future<void> forgetCredential({required String id});
 
@@ -359,8 +381,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   LogEntry? log({required String id});
 
   /// The `index`th command (from 0) of a recording, with what came out
-  /// of it, as text.
-  Future<String> logCommandText({required String id, required int index});
+  /// of it, as text to copy. Null from 8 MiB on: it is to be exported.
+  Future<String?> logCommandText({required String id, required int index});
 
   /// The lines around a moment (a search's match): `before` lines that
   /// began earlier and `after` from it on.
@@ -374,8 +396,9 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// The last `lines` lines of a recording and its markers.
   Future<LogPreview> logPreview({required String id, required int lines});
 
-  /// What was seen as plain text, to copy.
-  Future<String> logText({required String id});
+  /// What was seen as plain text, to copy. Null from 8 MiB on: it is to be
+  /// exported.
+  Future<String?> logText({required String id});
 
   /// Every session, the newest first.
   List<LogEntry> logs();
@@ -583,7 +606,7 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Looks for `query` (ignoring case) in what was seen, the newest
   /// sessions first; each one with matches comes on the stream as it is
   /// found, and the stream ends with the search.
-  Stream<LogFound> searchLogs({required String query});
+  Stream<LogFound> searchLogs({required int number, required String query});
 
   void securityActivity();
 
@@ -597,8 +620,8 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Makes a host a favorite (the last one) or not.
   Future<void> setFavorite({required String id, required bool favorite});
 
-  /// From Ajustes; the limits apply at once and are kept for the next
-  /// start.
+  /// From Ajustes, for what begins from now on. The limits delete, and all
+  /// is kept for the next start, with [`Self::apply_logs_config`].
   void setLogsConfig({required LogsConfig config});
 
   /// Reads `/etc/os-release` after connecting to the hosts that do not
@@ -609,6 +632,10 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// of addresses typed by hand, on this device; from Ajustes, at start
   /// and on change.
   void setSessionLogEverywhere({required bool enabled});
+
+  /// Waits until the recordings of what was just closed are whole on disk:
+  /// the app quits then.
+  Future<void> settleLogs();
 
   /// A new SFTP browser, not connected yet.
   SftpBrowser sftp();
@@ -653,9 +680,10 @@ abstract class OpenWard implements RustOpaqueInterface {
     required bool interactive,
   });
 
-  /// Every transfer, oldest first, with its progress now. `None` while
-  /// the vault is locked: they go on, and this is not an empty queue.
-  List<TransferView>? transfers();
+  /// What changed of the transfers since `revision`, which an earlier
+  /// answer gave; all of them, since 0. `None` while the vault is locked:
+  /// they go on, and this is not an empty queue.
+  TransferChanges? transfersSince({required BigInt revision});
 
   /// Trusts a key the user checked, replacing the old one of its type
   /// (after a changed host key).
@@ -748,9 +776,9 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// and has nothing in it.
   bool vaultTakesARestore();
 
-  /// An event each time sessions begin, end, change or go: read them
-  /// again then.
-  Stream<bool> watchLogs();
+  /// The id of each session that begins, ends, changes or goes, to read it
+  /// again then; none when any of them may have.
+  Stream<String?> watchLogs();
 
   Stream<SecurityView> watchSecurity();
 
@@ -766,6 +794,9 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// Every workspace, by name.
   List<WorkspaceView> workspaces();
 
+  /// Returns with it on its way to the disk, sealed if the vault is
+  /// encrypted; [`flush_local_document`](Self::flush_local_document) waits
+  /// for it to be there.
   void writeLocalDocument({required LocalDocument kind, required String json});
 }
 

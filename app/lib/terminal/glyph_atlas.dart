@@ -28,7 +28,7 @@ final class GlyphAtlas {
   int _height = 256;
   double _x = 0;
   double _y = 0;
-  final _slots = <String, ui.Rect>{};
+  final _slots = <Object, ui.Rect>{};
   final _pending = <(String, int, ui.Rect)>[];
 
   int get glyphCount => _slots.length;
@@ -38,7 +38,18 @@ final class GlyphAtlas {
   double _slotWidth(int cells) =>
       (metrics.width * cells * devicePixelRatio).ceilToDouble();
 
-  static String _key(String text, int style, int cells) => '$style$cells$text';
+  /// Strings made to look a glyph up: what the tests count.
+  int keysMade = 0;
+
+  /// A number for one of a single unit, as all of ASCII: it is looked up
+  /// for each cell of each frame.
+  Object _key(String text, int style, int cells) {
+    if (text.length == 1 && cells < 4) {
+      return text.codeUnitAt(0) << 4 | style << 2 | cells;
+    }
+    keysMade++;
+    return '$style$cells$text';
+  }
 
   /// Where the glyph lives in [image], once [flush] has run after [ensure].
   ui.Rect? slot(String text, int style, int cells) =>

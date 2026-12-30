@@ -27,18 +27,19 @@ pub(crate) use sink::LogSink;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flate2::read::MultiGzDecoder;
 use serde::{Deserialize, Serialize};
 
 use crate::protected::{self, Damage};
 use crate::terminal::Waker;
-use cast::{Header, Mark, Recording};
+use cast::{Events, Header, Mark, Recording};
 use openward_crypto::local::LocalKey;
 use openward_ghostty::ScreenState;
 use recorder::Recorder;
@@ -95,7 +96,15 @@ pub enum Stop {
     Failed,
     /// It took all that a recording may.
     Full,
+    /// It could not begin, with the vault being encrypted. Never in an entry:
+    /// such a session has none.
+    Encrypting,
 }
+
+/// Why no session begins for a while ([`Encrypting`]).
+#[derive(Debug, thiserror::Error)]
+#[error("the vault is being encrypted")]
+struct BeingEncrypted;
 
 /// A recording stopped before its session did.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +113,22 @@ pub struct Stopped {
     /// What the system said, if it was an error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+}
+
+impl Stopped {
+    /// Of one that could not begin.
+    fn before_it_began(error: &std::io::Error) -> Self {
+        if error.get_ref().is_some_and(|e| e.is::<BeingEncrypted>()) {
+            return Self {
+                stop: Stop::Encrypting,
+                why: None,
+            };
+        }
+        Self {
+            stop: Stop::NotStarted,
+            why: Some(error.to_string()),
+        }
+    }
 }
 
 /// A session, recorded or not.
@@ -236,8 +261,22 @@ pub struct Preview {
     pub full_screen: bool,
 }
 
+/// Text this long or longer is not copied: whoever pastes it, and the system
+/// that keeps it meanwhile, take it whole. It goes to a file instead.
+pub const COPY_LIMIT: usize = 8 * 1024 * 1024;
+
 /// Matches shown per session; the rest are counted.
 const HITS_SHOWN: usize = 20;
+
+/// A search looks whether it is still wanted once in this many lines.
+const LINES_AT_ONCE: usize = 1024;
+
+/// Entries the limits delete before letting in whoever waits for the files.
+const DELETED_AT_ONCE: usize = 50;
+
+/// Called (from any thread) when the entry it names comes, changes or goes;
+/// with none, when any may have.
+pub type Changed = Arc<dyn Fn(Option<&str>) + Send + Sync>;
 
 /// Where [`Config`] is kept, in the logs' folder.
 const CONFIG_FILE: &str = "config.json";
@@ -271,11 +310,52 @@ pub struct Logs {
     /// sweep cannot see a session between file creation and registration.
     files: Mutex<()>,
     inner: Mutex<Inner>,
-    waker: Mutex<Option<Waker>>,
+    waker: Mutex<Option<Changed>>,
+    /// The number of the last search that began.
+    searches: AtomicU32,
+    /// The sessions ending now, by id, and who waits for them.
+    ending: Mutex<Vec<String>>,
+    ended: Condvar,
+    watched: Mutex<Watched>,
+    /// The vault is being encrypted ([`Encrypting`]).
+    encrypting: AtomicBool,
+    #[cfg(test)]
+    counts: Counts,
+}
+
+/// While it is there no session begins, unless its files would be encrypted
+/// already.
+pub(crate) struct Encrypting(Arc<Logs>);
+
+impl Drop for Encrypting {
+    fn drop(&mut self) {
+        self.0.encrypting.store(false, Ordering::Relaxed);
+    }
+}
+
+/// The recordings open to be watched, each with its file and its key.
+#[derive(Default)]
+struct Watched {
+    players: Vec<Weak<Player>>,
+    /// Those that are still being opened: set, they give up.
+    opening: Vec<Weak<AtomicBool>>,
+}
+
+/// What the tests count.
+#[cfg(test)]
+#[derive(Default)]
+struct Counts {
+    /// Recordings opened to be read.
+    opened: std::sync::atomic::AtomicUsize,
+    /// The most entries that the limits deleted without letting go of the
+    /// files.
+    deleted: std::sync::atomic::AtomicUsize,
 }
 
 struct Inner {
     config: Config,
+    /// It was chosen, and nobody has saved it yet.
+    unsaved: bool,
     entries: BTreeMap<String, Entry>,
     /// Sessions going on now.
     open: HashMap<String, Live>,
@@ -368,6 +448,7 @@ impl Logs {
             files: Mutex::new(()),
             inner: Mutex::new(Inner {
                 config,
+                unsaved: false,
                 entries,
                 open: HashMap::new(),
                 aside: BTreeMap::new(),
@@ -375,44 +456,97 @@ impl Logs {
                 unwritten: HashMap::new(),
             }),
             waker: Mutex::new(None),
+            searches: AtomicU32::new(0),
+            ending: Mutex::default(),
+            ended: Condvar::new(),
+            watched: Mutex::default(),
+            encrypting: AtomicBool::new(false),
+            #[cfg(test)]
+            counts: Counts::default(),
         });
         logs.prune();
         Ok(logs)
+    }
+
+    /// Waits for the sessions that are ending ([`Session::end_later`]): until
+    /// then their recordings have no end, and they still count as open. The
+    /// limits just chosen are on disk too: if [`Self::apply_config`] has not
+    /// come to it, this saves them, so there is nobody to wait for.
+    pub fn settle(&self) {
+        // First: it is little, and whoever quits does not wait for ever.
+        self.save_config();
+        let ending = lock(&self.ending);
+        drop(self.ended.wait_while(ending, |ids| !ids.is_empty()));
+    }
+
+    /// Waits for the sessions that are ending, for `limit` at most. For them
+    /// alone: writing the limits chosen has no limit of its own.
+    pub(crate) fn settle_within(&self, limit: Duration) {
+        let ending = lock(&self.ending);
+        drop(
+            self.ended
+                .wait_timeout_while(ending, limit, |ids| !ids.is_empty()),
+        );
     }
 
     /// Whether some session is being recorded now.
     pub(crate) fn recording(&self) -> bool {
         !lock(&self.inner).open.is_empty()
     }
-    pub(crate) fn lock_private(&self) {
+    /// The vault begins to be encrypted. One that was beginning by then is
+    /// among those [`Self::recording`].
+    pub(crate) fn begin_encrypting(self: &Arc<Self>) -> Encrypting {
+        self.encrypting.store(true, Ordering::Relaxed);
+        // Whoever has the files did not see it; the next one does.
+        drop(lock(&self.files));
+        Encrypting(Arc::clone(self))
+    }
+    /// Clears the entries, and `drop_key` lets go of the key
+    /// ([`protected::Files::lock`]): what is still to be written goes with
+    /// each recording's own.
+    pub(crate) fn lock_private(&self, drop_key: impl FnOnce()) {
+        self.close_players();
         let files = lock(&self.files);
+        // With the files held: whoever was sealing old recordings, or adding
+        // an entry, had the key until the end, and nobody does without it.
+        drop_key();
         self.write_late(&files);
         let active: Vec<_> = {
             let inner = lock(&self.inner);
             inner
-                .entries
-                .values()
-                .filter(|e| inner.open.contains_key(&e.id))
-                .map(|e| self.now(&inner, e))
+                .open
+                .iter()
+                .filter_map(|(id, live)| {
+                    let entry = inner.entries.get(id)?;
+                    Some((self.now(&inner, entry), live.key.clone()))
+                })
                 .collect()
         };
-        for entry in active {
-            if let Ok(key) = self.cipher.recording_key(&self.dir, &entry.id) {
-                let _ = self.write_entry(&entry, key.as_deref());
-            }
+        for (entry, key) in active {
+            let _ = self.write_entry(&entry, key.as_deref());
         }
         let mut inner = lock(&self.inner);
         inner.entries.clear();
         inner.aside.clear();
         inner.folder = None;
         drop(inner);
-        self.changed();
+        // Whoever is told that they changed may ask for them.
+        drop(files);
+        // One that began to open since the first time had its entry still. From
+        // here on none does.
+        self.close_players();
+        self.changed(None);
     }
     /// Loads the entries, encrypting the recordings from before the vault
     /// was. A recording that does not open is set aside, whole, and the
-    /// rest go on.
-    pub(crate) fn unlock_private(&self) {
+    /// rest go on. `take_key` gets the key ([`protected::Files::bind`]) with
+    /// the files held: a lock that comes from then on waits for all of them.
+    pub(crate) fn unlock_private(&self, take_key: impl FnOnce()) {
+        // One from before the vault was encrypted has a file that is about to
+        // be replaced, which Windows refuses while it is open.
+        self.close_players();
         let files = lock(&self.files);
+        take_key();
         self.write_late(&files);
         let (ids, damage) = self.managed_ids();
         {
@@ -424,7 +558,23 @@ impl Logs {
         self.load(ids);
         drop(files);
         self.prune();
-        self.changed();
+        self.changed(None);
+    }
+
+    /// What is being watched, or opened for that, lets go of its recording
+    /// and its key.
+    fn close_players(&self) {
+        let players = {
+            let mut watched = lock(&self.watched);
+            // Before letting go of the lock: [`Self::player`] looks under it.
+            for stop in watched.opening.drain(..).filter_map(|o| o.upgrade()) {
+                stop.store(true, Ordering::Relaxed);
+            }
+            std::mem::take(&mut watched.players)
+        };
+        for player in players.iter().filter_map(Weak::upgrade) {
+            player.close();
+        }
     }
 
     /// Reads again what was set aside.
@@ -444,7 +594,7 @@ impl Logs {
         }
         self.load(ids);
         drop(files);
-        self.changed();
+        self.changed(None);
     }
 
     /// The recordings set aside, by id, and why.
@@ -563,6 +713,8 @@ impl Logs {
             };
             let bytes = Zeroizing::new(bytes);
             let clear = if bytes.starts_with(b"OWLD") {
+                #[cfg(test)]
+                protected::opened::piece();
                 key.open(label.as_bytes(), &bytes)
                     .map_err(|_| Damage::Unauthenticated)?
             } else {
@@ -693,10 +845,16 @@ impl Logs {
         let clear = key.open(name.as_bytes(), &bytes).ok()?;
         serde_json::from_slice(&clear).ok()
     }
-    fn reader(&self, id: &str, cast: bool) -> std::io::Result<Box<dyn std::io::Read>> {
+    /// It gives up as soon as `stop` is set.
+    fn source(
+        &self,
+        id: &str,
+        cast: bool,
+        stop: &AtomicBool,
+    ) -> std::io::Result<protected::Source> {
         let entry = self.recorded(id)?;
         let key = self.cipher.recording_key(&self.dir, id)?;
-        protected::reader(
+        let source = protected::Source::open(
             &if cast {
                 self.cast_path(id)
             } else {
@@ -704,7 +862,22 @@ impl Logs {
             },
             key,
             entry.cut_short(),
-        )
+            stop,
+        )?;
+        #[cfg(test)]
+        self.counts.opened.fetch_add(1, Ordering::Relaxed);
+        Ok(source)
+    }
+    /// A recording once it is whole, if its session is ending
+    /// ([`Self::settled`]), open to be read as many times as it takes: neither
+    /// a lock nor deleting it cuts what goes on with it.
+    fn whole(&self, id: &str, cast: bool) -> std::io::Result<(Entry, protected::Source)> {
+        let entry = self.settled(id)?;
+        let source = self.source(id, cast, &AtomicBool::new(false))?;
+        Ok((entry, source))
+    }
+    fn reader(&self, id: &str, cast: bool) -> std::io::Result<Box<dyn std::io::Read + Send>> {
+        self.source(id, cast, &AtomicBool::new(false))?.start()
     }
     /// Its text, up to where it can be read.
     fn for_each_line(&self, id: &str, f: impl FnMut(f64, &str) -> bool) -> std::io::Result<()> {
@@ -717,13 +890,15 @@ impl Logs {
     }
 
     /// Called (from any thread) when entries come, change or go.
-    pub fn watch(&self, wake: Waker) {
+    pub fn watch(&self, wake: Changed) {
         *lock(&self.waker) = Some(wake);
     }
 
-    fn changed(&self) {
-        if let Some(wake) = lock(&self.waker).clone() {
-            wake();
+    fn changed(&self, id: Option<&str>) {
+        // Not with the lock taken: what is told may change something else.
+        let wake = lock(&self.waker).clone();
+        if let Some(wake) = wake {
+            wake(id);
         }
     }
 
@@ -734,9 +909,38 @@ impl Logs {
     /// New limits apply at once, and from the next start. Kept for this
     /// run even if they cannot be saved.
     pub fn set_config(&self, config: Config) {
-        lock(&self.inner).config = config;
-        let _ = write_json(&self.dir, CONFIG_FILE, &config);
+        self.choose_config(config);
+        self.apply_config();
+    }
+
+    /// The first half of [`Self::set_config`], that waits for nothing: it
+    /// holds for the sessions that begin from now on.
+    pub fn choose_config(&self, config: Config) {
+        let mut inner = lock(&self.inner);
+        inner.config = config;
+        inner.unsaved = true;
+    }
+
+    /// The other half: saves the last ones chosen, and deletes what is past
+    /// them.
+    pub fn apply_config(&self) {
+        self.save_config();
         self.prune();
+    }
+
+    /// Writes the last limits chosen, unless that is done. Once, though it
+    /// fails: they are for this run then.
+    fn save_config(&self) {
+        // Whoever comes while another one writes them waits here until it has.
+        let _files = lock(&self.files);
+        let config = {
+            let mut inner = lock(&self.inner);
+            if !std::mem::take(&mut inner.unsaved) {
+                return;
+            }
+            inner.config
+        };
+        let _ = write_json(&self.dir, CONFIG_FILE, &config);
     }
 
     /// What going by the limits of `config` would delete, and how much it
@@ -775,7 +979,7 @@ impl Logs {
     /// recording takes so far.
     fn now(&self, inner: &Inner, entry: &Entry) -> Entry {
         let mut entry = entry.clone();
-        if let Some(recording) = inner.open.get(&entry.id).and_then(|l| l.recording.as_ref()) {
+        if let Some(recording) = going(inner, &entry.id) {
             entry.bytes = files_size(&self.dir, &entry.id);
             entry.stopped = recording.stopped();
         }
@@ -787,7 +991,11 @@ impl Logs {
         let mut usage = Usage::default();
         for e in inner.entries.values() {
             usage.entries += 1;
-            usage.bytes += self.now(&inner, e).bytes;
+            // As in `now`, without copying every entry to add them up.
+            usage.bytes += match going(&inner, &e.id) {
+                Some(_) => files_size(&self.dir, &e.id),
+                None => e.bytes,
+            };
             usage.recorded += u32::from(e.recorded);
             usage.saved += u32::from(e.saved.is_some());
         }
@@ -827,6 +1035,11 @@ impl Logs {
         stopped: Option<Stopped>,
     ) -> std::io::Result<Arc<Session>> {
         let files = lock(&self.files);
+        // It does not wait for that: who begins may be the interface, and it
+        // takes as long as there is to encrypt.
+        if self.encrypting.load(Ordering::Relaxed) && !self.cipher.encrypted() {
+            return Err(std::io::Error::other(BeingEncrypted));
+        }
         let key = self.cipher.new_recording(&self.dir, &id)?;
         let started_ms = now_ms();
         let entry = Entry {
@@ -879,6 +1092,7 @@ impl Logs {
         }
         let session = Arc::new(Session {
             logs: Arc::clone(self),
+            id: id.clone(),
             recorder,
             key: Mutex::new(key.clone()),
             plain: AtomicBool::new(!entry.tmux),
@@ -896,10 +1110,10 @@ impl Logs {
             };
             let mut inner = lock(&self.inner);
             inner.open.insert(id.clone(), live);
-            inner.entries.insert(id, entry);
+            inner.entries.insert(id.clone(), entry);
         }
         drop(files);
-        self.changed();
+        self.changed(Some(&id));
         Ok(session)
     }
 
@@ -946,7 +1160,7 @@ impl Logs {
             }
         }
         drop(files);
-        self.changed();
+        self.changed(Some(id));
         Ok(())
     }
 
@@ -964,7 +1178,7 @@ impl Logs {
         lock(&self.inner).entries.remove(id);
         self.write_late(&files);
         drop(files);
-        self.changed();
+        self.changed(Some(id));
         Ok(true)
     }
 
@@ -995,6 +1209,8 @@ impl Logs {
     /// so do the ones set aside, that are discarded on their own.
     /// Returns sessions removed (an orphan's files count as one session).
     pub fn delete_all(&self) -> std::io::Result<u32> {
+        // One whose tab was just closed is over for whoever asks.
+        self.settle();
         let files = lock(&self.files);
         let (keep, mut ids) = {
             let inner = lock(&self.inner);
@@ -1047,7 +1263,7 @@ impl Logs {
         }
         self.write_late(&files);
         drop(files);
-        self.changed();
+        self.changed(None);
         match error {
             Some(error) => Err(error),
             None => Ok(removed),
@@ -1075,23 +1291,39 @@ impl Logs {
     /// then the oldest until the space fits. Never a saved one, nor one
     /// going on.
     pub fn prune(&self) {
-        let files = lock(&self.files);
-        let doomed: Vec<String> = {
-            let inner = lock(&self.inner);
-            past_limits(&inner, inner.config)
-                .iter()
-                .map(|e| e.id.clone())
-                .collect()
-        };
-        for id in &doomed {
-            if self.remove_files(id).is_ok() {
-                lock(&self.inner).entries.remove(id);
+        // One whose files do not go is not tried again this time.
+        let mut tried = HashSet::new();
+        loop {
+            let files = lock(&self.files);
+            // Again each time: one may have got a note meanwhile.
+            let doomed: Vec<String> = {
+                let inner = lock(&self.inner);
+                past_limits(&inner, inner.config)
+                    .iter()
+                    .filter(|e| !tried.contains(&e.id))
+                    .take(DELETED_AT_ONCE)
+                    .map(|e| e.id.clone())
+                    .collect()
+            };
+            #[cfg(test)]
+            (self.counts.deleted).fetch_max(doomed.len(), Ordering::Relaxed);
+            for id in &doomed {
+                if self.remove_files(id).is_ok() {
+                    lock(&self.inner).entries.remove(id);
+                }
             }
+            self.write_late(&files);
+            drop(files);
+            let more = doomed.len() == DELETED_AT_ONCE;
+            tried.extend(doomed);
+            if !more {
+                break;
+            }
+            // Taken again at once, whoever waits for it would not get it.
+            thread::sleep(Duration::from_millis(1));
         }
-        self.write_late(&files);
-        drop(files);
-        if !doomed.is_empty() {
-            self.changed();
+        if !tried.is_empty() {
+            self.changed(None);
         }
     }
 
@@ -1113,96 +1345,157 @@ impl Logs {
         }
     }
 
-    /// A recording, as far as it is written.
+    /// The same, once it is whole if its session is ending: its tab was just
+    /// closed, and there may be much left to write. One that goes on is not
+    /// waited for. Never on the interface's thread, nor with a lock taken.
+    fn settled(&self, id: &str) -> std::io::Result<Entry> {
+        let ending = lock(&self.ending);
+        let this = |ids: &mut Vec<String>| ids.iter().any(|e| e == id);
+        drop(self.ended.wait_while(ending, this));
+        self.recorded(id)
+    }
+
+    /// A recording, as far as it is written, all of it in memory.
     pub fn read(&self, id: &str) -> std::io::Result<Recording> {
-        self.recorded(id)?;
+        self.settled(id)?;
         let file = self.reader(id, true)?;
         cast::read(BufReader::new(MultiGzDecoder::new(file)))
     }
 
-    /// Its text lines, `(seconds, line)`, as far as they are written.
+    /// Its text lines, `(seconds, line)`, as far as they are written, all of
+    /// them in memory.
     pub fn text(&self, id: &str) -> std::io::Result<Vec<(f64, String)>> {
-        let entry = self.recorded(id)?;
         let mut lines = Vec::new();
-        let read = for_each_input(self.reader(id, false)?, |t, line| {
+        let (entry, source) = self.whole(id, false)?;
+        text_lines(&source, &entry, |t, line| {
             lines.push((t, line.to_owned()));
             true
-        });
-        // Half of it does not go out as if it were all.
-        match read {
-            Err(e) if !entry.cut_short() => Err(e),
-            _ => Ok(lines),
-        }
+        })?;
+        Ok(lines)
+    }
+
+    /// Another search begins, or the last one is not wanted any more: the
+    /// ones before stop where they are. Its number, for [`Self::search`].
+    pub fn begin_search(&self) -> u32 {
+        self.searches
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1)
     }
 
     /// Looks for `query` (ignoring case) in the recordings' text, the
     /// newest first; `found` gets each session with matches, and stops the
-    /// search by returning false.
-    pub fn search(&self, query: &str, mut found: impl FnMut(Found) -> bool) {
+    /// search by returning false. So does another search, that began after
+    /// this one, `number` ([`Self::begin_search`]).
+    pub fn search(&self, number: u32, query: &str, mut found: impl FnMut(Found) -> bool) {
         let needle = query.trim().to_lowercase();
         if needle.is_empty() {
             return;
         }
+        let wanted = || self.searches.load(Ordering::Relaxed) == number;
         for entry in self.list().into_iter().filter(|e| e.recorded) {
-            let mut hits = Vec::new();
-            let mut total = 0;
-            let _ = self.for_each_line(&entry.id, |t, line| {
-                if line.to_lowercase().contains(&needle) {
-                    total += 1;
-                    if hits.len() < HITS_SHOWN {
-                        hits.push(Hit {
-                            at: t,
-                            line: line.to_owned(),
-                        });
-                    }
-                }
-                true
-            });
+            let Some((hits, total)) = self.matches(&entry.id, &needle, wanted) else {
+                return;
+            };
             if total > 0 && !found(Found { entry, hits, total }) {
                 return;
             }
         }
     }
 
+    /// The lines of a recording that have `needle`, in lower case: the first
+    /// ones, and how many. None as soon as they are not `wanted`.
+    fn matches(
+        &self,
+        id: &str,
+        needle: &str,
+        mut wanted: impl FnMut() -> bool,
+    ) -> Option<(Vec<Hit>, usize)> {
+        if !wanted() {
+            return None;
+        }
+        let (mut hits, mut total) = (Vec::new(), 0);
+        let (mut lines, mut left) = (0_usize, false);
+        let _ = self.for_each_line(id, |t, line| {
+            lines += 1;
+            left = lines.is_multiple_of(LINES_AT_ONCE) && !wanted();
+            if !left && line.to_lowercase().contains(needle) {
+                total += 1;
+                if hits.len() < HITS_SHOWN {
+                    hits.push(Hit {
+                        at: t,
+                        line: line.to_owned(),
+                    });
+                }
+            }
+            !left
+        });
+        (!left).then_some((hits, total))
+    }
+
     /// Writes the recording as it is, an asciicast v2 file that asciinema
     /// plays.
     pub fn export_cast(&self, id: &str, to: &Path) -> std::io::Result<()> {
-        let entry = self.recorded(id)?;
-        let mut from = MultiGzDecoder::new(self.reader(id, true)?);
-        let mut whole = Vec::new();
-        if let Err(e) = std::io::Read::read_to_end(&mut from, &mut whole)
-            && !entry.cut_short()
-        {
-            return Err(e);
-        }
-        // A recording cut short ends at its last whole line.
-        match whole.iter().rposition(|&b| b == b'\n') {
-            Some(last) => export(to, &whole[..=last]),
-            None => Err(nothing_written()),
-        }
+        let (entry, source) = self.whole(id, true)?;
+        export(to, &|out| {
+            let mut from = BufReader::new(MultiGzDecoder::new(source.start()?));
+            let mut line = Vec::new();
+            let mut any = false;
+            loop {
+                line.clear();
+                match from.read_until(b'\n', &mut line) {
+                    Err(e) if !entry.cut_short() => return Err(e),
+                    Ok(_) if line.ends_with(b"\n") => out.write_all(&line)?,
+                    // A recording cut short ends at its last whole line.
+                    _ => break,
+                }
+                any = true;
+            }
+            if any { Ok(()) } else { Err(nothing_written()) }
+        })
     }
 
     /// Writes what was seen as plain text, a line per line.
     pub fn export_text(&self, id: &str, to: &Path) -> std::io::Result<()> {
-        let text = self.plain_text(id)?;
-        if text.is_empty() && self.recorded(id)?.cut_short() {
-            // Nothing was written, or all of it went by in full screen.
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "this recording has no text",
-            ));
-        }
-        export(to, text.as_bytes())
+        let (entry, source) = self.whole(id, false)?;
+        export(to, &|out| {
+            let mut any = false;
+            write_lines(out, |f| {
+                text_lines(&source, &entry, |_, line| {
+                    any = true;
+                    f(line)
+                })
+            })?;
+            if !any && entry.cut_short() {
+                // Nothing was written, or all of it went by in full screen.
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "this recording has no text",
+                ));
+            }
+            Ok(())
+        })
     }
 
-    /// What was seen as plain text, a line per line: to copy it.
+    /// Writes what [`Self::command_text`] gives, however long.
+    pub fn export_command(&self, id: &str, index: usize, to: &Path) -> std::io::Result<()> {
+        let (_, source) = self.whole(id, true)?;
+        export(to, &|out| {
+            write_lines(out, |f| command_lines(&source, index, f))
+        })
+    }
+
+    /// What was seen as plain text, a line per line, however long.
     pub fn plain_text(&self, id: &str) -> std::io::Result<String> {
-        let mut out = String::new();
-        for (_, line) in self.text(id)? {
-            out.push_str(&line);
-            out.push('\n');
-        }
-        Ok(out)
+        let (entry, source) = self.whole(id, false)?;
+        let mut out = Vec::new();
+        write_lines(&mut out, |f| text_lines(&source, &entry, |_, line| f(line)))?;
+        String::from_utf8(out).map_err(std::io::Error::other)
+    }
+
+    /// The same, to copy it: none from [`COPY_LIMIT`] on.
+    pub fn copy_text(&self, id: &str) -> std::io::Result<Option<String>> {
+        let (entry, source) = self.whole(id, false)?;
+        short_text(|f| text_lines(&source, &entry, |_, line| f(line)))
     }
 
     /// The text lines around a moment: up to `before` that began before
@@ -1214,7 +1507,7 @@ impl Logs {
         before: usize,
         after: usize,
     ) -> std::io::Result<Vec<(f64, String)>> {
-        self.recorded(id)?;
+        self.settled(id)?;
         let mut earlier = std::collections::VecDeque::with_capacity(before + 1);
         let mut later = Vec::new();
         self.for_each_line(id, |t, line| {
@@ -1235,7 +1528,7 @@ impl Logs {
     /// What the page shows of a session: its last text lines and its
     /// markers (commands and OpenWard's own), without replaying it.
     pub fn preview(&self, id: &str, lines: usize) -> std::io::Result<Preview> {
-        let entry = self.recorded(id)?;
+        let entry = self.settled(id)?;
         let mut last = std::collections::VecDeque::with_capacity(lines + 1);
         self.for_each_line(id, |t, line| {
             last.push_back((t, line.to_owned()));
@@ -1255,7 +1548,7 @@ impl Logs {
 
     /// A recording's markers, `(seconds, label)`, reading only those.
     pub fn markers(&self, id: &str) -> std::io::Result<Vec<(f64, String)>> {
-        self.recorded(id)?;
+        self.settled(id)?;
         Ok(self.skim(id, false)?.0)
     }
 
@@ -1294,56 +1587,42 @@ impl Logs {
         Ok((markers, look && filter.full_screen(false)))
     }
 
-    /// The `index`th command (from 0), its line and what came out after
-    /// it: what «only the chosen command» exports. Its marker comes at
-    /// Enter, so the lines completed from there to the next marker are the
-    /// command's; the line being written at the next one (the next prompt)
-    /// is not.
-    pub fn command_text(&self, id: &str, index: usize) -> std::io::Result<String> {
-        let rec = self.read(id)?;
-        let mut filter = text::TextFilter::default();
-        let mut seen = 0;
-        let mut found = false;
-        let mut out = String::new();
-        for (t, event) in &rec.events {
-            match event {
-                cast::Event::Output(s) => {
-                    let keep = found;
-                    filter.feed(*t, s, &mut |_, line| {
-                        if keep {
-                            out.push_str(line);
-                            out.push('\n');
-                        }
-                    });
-                }
-                cast::Event::Marker(label) if cast::command_of(label).is_some() => {
-                    if found {
-                        return Ok(out);
-                    }
-                    found = seen == index;
-                    seen += 1;
-                }
-                _ => {}
-            }
-        }
-        if found {
-            Ok(out)
-        } else {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("no command {index}"),
-            ))
-        }
+    /// The `index`th command (from 0), its line and what came out after it,
+    /// to copy it: none from [`COPY_LIMIT`] on.
+    pub fn command_text(&self, id: &str, index: usize) -> std::io::Result<Option<String>> {
+        let (_, source) = self.whole(id, true)?;
+        short_text(|f| command_lines(&source, index, f))
     }
 
-    /// A player for a recording, with a terminal of its own.
+    /// A player for a recording, with a terminal of its own. It has the
+    /// recording and its key until it is gone or the vault locks.
     pub fn player(&self, id: &str, scrollback: usize) -> std::io::Result<Arc<Player>> {
-        let entry = self.recorded(id)?;
-        let rec = self.read(id)?;
-        let full_screen = entry
-            .full_screen
-            .unwrap_or_else(|| entry.commands == 0 && full_screen(&rec));
-        Ok(Player::new(rec, full_screen, scrollback))
+        // Known before it has the key: it goes over the whole recording, and
+        // the vault may lock meanwhile.
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut watched = lock(&self.watched);
+            watched.opening.retain(|o| o.strong_count() > 0);
+            watched.opening.push(Arc::downgrade(&stop));
+        }
+        let entry = self.settled(id)?;
+        let file = self.source(id, true, &stop)?;
+        let source = move || -> std::io::Result<player::Input> {
+            Ok(Box::new(BufReader::new(MultiGzDecoder::new(file.start()?))))
+        };
+        let full_screen = match entry.full_screen {
+            // A command that ran is text.
+            None if entry.commands > 0 => Some(false),
+            known => known,
+        };
+        let player = Player::open(Box::new(source), full_screen, scrollback, &stop)?;
+        let mut watched = lock(&self.watched);
+        if stop.load(Ordering::Relaxed) {
+            return Err(protected::given_up());
+        }
+        watched.players.retain(|p| p.strong_count() > 0);
+        watched.players.push(Arc::downgrade(&player));
+        Ok(player)
     }
 
     /// A session going on ran one more command: its entry says so.
@@ -1351,10 +1630,11 @@ impl Logs {
         if let Some(entry) = lock(&self.inner).entries.get_mut(id) {
             entry.commands += 1;
         }
-        self.changed();
+        self.changed(Some(id));
     }
 
     fn finished(&self, mut entry: Entry, key: Option<Arc<LocalKey>>) {
+        let id = entry.id.clone();
         {
             let _files = lock(&self.files);
             let aside = {
@@ -1380,8 +1660,13 @@ impl Logs {
             }
         }
         self.prune();
-        self.changed();
+        self.changed(Some(&id));
     }
+}
+
+/// What is recorded of a session, while it goes on.
+fn going<'a>(inner: &'a Inner, id: &str) -> Option<&'a Arc<recorder::Shared>> {
+    inner.open.get(id)?.recording.as_ref()
 }
 
 /// The entries past the limits of `config`: those older than the days
@@ -1415,9 +1700,102 @@ fn nothing_written() -> std::io::Error {
     )
 }
 
+/// What goes to a file the user chose. It may be asked for more than once, and
+/// has to be the same each time: from a recording that is already open.
+type Contents<'a> = &'a dyn Fn(&mut dyn Write) -> std::io::Result<()>;
+
+/// Goes over some lines, one at a time, until it is told to stop with false.
+/// [`write_lines`] and [`short_text`] say what to do with each.
+type EachLine<'a> = &'a mut dyn FnMut(&str) -> bool;
+
+/// Writes `lines`, one per line.
+fn write_lines(
+    out: &mut dyn Write,
+    lines: impl FnOnce(EachLine<'_>) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let mut wrote = Ok(());
+    lines(&mut |line| {
+        wrote = writeln!(out, "{line}");
+        wrote.is_ok()
+    })?;
+    wrote
+}
+
+/// `lines`, one per line; none from [`COPY_LIMIT`] on, without reading the
+/// rest.
+fn short_text(
+    lines: impl FnOnce(EachLine<'_>) -> std::io::Result<()>,
+) -> std::io::Result<Option<String>> {
+    let mut out = String::new();
+    let mut fits = true;
+    lines(&mut |line| {
+        fits = out.len() + line.len() + 1 < COPY_LIMIT;
+        if fits {
+            out.push_str(line);
+            out.push('\n');
+        }
+        fits
+    })?;
+    Ok(fits.then_some(out))
+}
+
+/// A recording's text, a line at a time until `f` returns false. Half of it
+/// does not go out as if it were all: that is an error, unless it is known to
+/// end short.
+fn text_lines(
+    source: &protected::Source,
+    entry: &Entry,
+    f: impl FnMut(f64, &str) -> bool,
+) -> std::io::Result<()> {
+    match for_each_input(source.start()?, f) {
+        Err(_) if entry.cut_short() => Ok(()),
+        read => read,
+    }
+}
+
+/// The lines of a command, until `f` returns false. Its marker comes at
+/// Enter, so the lines completed from there to the next marker are the
+/// command's; the line being written at the next one (the next prompt)
+/// is not.
+fn command_lines(source: &protected::Source, index: usize, f: EachLine<'_>) -> std::io::Result<()> {
+    let events = Events::new(BufReader::new(MultiGzDecoder::new(source.start()?)))?;
+    let mut filter = text::TextFilter::default();
+    let mut seen = 0;
+    let mut found = false;
+    let mut more = true;
+    for (t, event) in events {
+        match event {
+            cast::Event::Output(s) => {
+                filter.feed(t, &s, &mut |_, line| {
+                    more = more && (!found || f(line));
+                });
+                if !more {
+                    return Ok(());
+                }
+            }
+            cast::Event::Marker(label) if cast::command_of(&label).is_some() => {
+                if found {
+                    return Ok(());
+                }
+                found = seen == index;
+                seen += 1;
+            }
+            _ => {}
+        }
+    }
+    if found {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("no command {index}"),
+        ))
+    }
+}
+
 /// Writes a file the user chose, whole: what was there is not lost to a
 /// recording that cannot be read, nor to a disk without room for it.
-fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn export(to: &Path, contents: Contents<'_>) -> std::io::Result<()> {
     let link = fs::symlink_metadata(to).is_ok_and(|m| m.is_symlink());
     // Where a link leads: it stays. None if that cannot be told, as when
     // nothing is there yet: it is followed by writing on it.
@@ -1439,12 +1817,15 @@ fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
             // One that cannot be written is not to be replaced either.
             fs::OpenOptions::new().write(true).open(&place)?;
         }
-        if replace(&place, old.as_ref(), bytes)? {
+        if replace(&place, old.as_ref(), contents)? {
             return Ok(());
         }
     }
-    let mut file = create(to)?;
-    file.write_all(bytes)
+    // Here it is written over as it comes: only once it is known to come
+    // whole.
+    contents(&mut std::io::sink())?;
+    let mut file = BufWriter::new(create(to)?);
+    contents(&mut file)
         .and_then(|()| file.flush())
         .inspect_err(|_| {
             if new && let Some(place) = place() {
@@ -1453,10 +1834,10 @@ fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
         })
 }
 
-/// Writes `bytes` beside `to` and then puts them in its place. Whoever
+/// Writes `contents` beside `to` and then puts them in its place. Whoever
 /// could read the one there was (`old`) still can; a new one is only the
 /// user's. False if that place takes no other file, only that one.
-fn replace(to: &Path, old: Option<&fs::Metadata>, bytes: &[u8]) -> std::io::Result<bool> {
+fn replace(to: &Path, old: Option<&fs::Metadata>, contents: Contents<'_>) -> std::io::Result<bool> {
     use std::io::ErrorKind;
     let folder = to.parent().ok_or(ErrorKind::InvalidInput)?;
     let mut file = match tempfile::NamedTempFile::new_in(folder) {
@@ -1472,8 +1853,11 @@ fn replace(to: &Path, old: Option<&fs::Metadata>, bytes: &[u8]) -> std::io::Resu
         }
         file => file?,
     };
-    file.write_all(bytes)?;
-    file.flush()?;
+    {
+        let mut out = BufWriter::new(&mut file);
+        contents(&mut out)?;
+        out.flush()?;
+    }
     #[cfg(unix)]
     if let Some(old) = old {
         use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
@@ -1502,21 +1886,6 @@ fn replace(to: &Path, old: Option<&fs::Metadata>, bytes: &[u8]) -> std::io::Resu
         // Another program may have it open.
         Err(_) => Ok(false),
     }
-}
-
-/// Whether all of a recording went by in full screen.
-fn full_screen(rec: &Recording) -> bool {
-    let mut filter = text::TextFilter::default();
-    for (t, event) in &rec.events {
-        if let cast::Event::Output(s) = event {
-            filter.feed(*t, s, &mut |_, _| {});
-            if filter.has_text() {
-                break;
-            }
-        }
-    }
-    filter.finish(&mut |_, _| {});
-    filter.full_screen(false)
 }
 
 /// Deletes a file; one that is not there is deleted already.
@@ -1603,6 +1972,8 @@ fn for_each_input(
 /// recording.
 pub struct Session {
     logs: Arc<Logs>,
+    /// Its entry's, that is out of reach while it ends.
+    id: String,
     recorder: Option<Recorder>,
     key: Mutex<Option<Arc<LocalKey>>>,
     entry: Mutex<Entry>,
@@ -1617,7 +1988,7 @@ pub struct Session {
 
 impl Session {
     pub fn id(&self) -> String {
-        lock(&self.entry).id.clone()
+        self.id.clone()
     }
 
     /// It has a recording, even if nothing more goes into it.
@@ -1738,20 +2109,57 @@ impl Session {
         self.recorder.as_ref().unwrap().fail();
     }
 
+    /// What is left to write waits until it is let go, as with a disk that
+    /// takes its time ([`Recorder::hold`]).
+    #[cfg(test)]
+    pub(crate) fn hold_writing(&self, held: bool) {
+        self.recorder.as_ref().unwrap().hold(held);
+    }
+
     /// Ends the session: the recording is closed and the entry says how
     /// it ended. Once; later calls only wait until it has.
     pub(crate) fn finish(&self, end: End) {
+        let _ending = Ending::new(&self.logs, &self.id);
+        self.finish_at(end, now_ms());
+    }
+
+    /// Ends it now, as [`Self::finish`], on a thread of its own: the last
+    /// write waits for the disk, and neither who closes a tab nor the network
+    /// are to wait for it. [`Logs::settle`] does.
+    pub(crate) fn end_later(self: Arc<Self>, end: End) {
+        let at = now_ms();
+        let ending = Ending::new(&self.logs, &self.id);
+        let session = Arc::clone(&self);
+        let started = thread::Builder::new()
+            .name("openward-ending".into())
+            .spawn(move || {
+                let _ending = ending;
+                session.finish_at(end, at);
+            });
+        if started.is_err() {
+            // Late is better than never.
+            self.finish_at(end, at);
+        }
+    }
+
+    fn finish_at(&self, end: End, at_ms: i64) {
         let _ending = lock(&self.ending);
+        if lock(&self.entry).end != End::Open {
+            return;
+        }
+        // Without the entry, that the interface and the network ask for: the
+        // last write takes as long as the disk does.
+        let written = self.recorder.as_ref().map(|r| {
+            let inside = !self.plain.load(Ordering::Relaxed);
+            let full = r.finish().map(|seen| seen.full_screen(inside));
+            (full, r.shared().stopped())
+        });
+        let bytes = files_size(&self.logs.dir, &self.id);
         let entry = {
             let mut entry = lock(&self.entry);
-            if entry.end != End::Open {
-                return;
-            }
-            if let Some(r) = &self.recorder {
-                let inside = !self.plain.load(Ordering::Relaxed);
-                let full = r.finish().map(|seen| seen.full_screen(inside));
+            if let Some((full, stopped)) = written {
                 entry.full_screen = full.map(|full| full && entry.commands == 0);
-                entry.stopped = r.shared().stopped();
+                entry.stopped = stopped;
                 if full.is_none() && entry.stopped.is_none() {
                     // Its writer did not get to the end.
                     entry.stopped = Some(Stopped {
@@ -1761,12 +2169,40 @@ impl Session {
                 }
             }
             entry.end = end;
-            entry.ended_ms = Some(now_ms().max(entry.started_ms));
-            entry.bytes = files_size(&self.logs.dir, &entry.id);
+            entry.ended_ms = Some(at_ms.max(entry.started_ms));
+            entry.bytes = bytes;
             entry.clone()
         };
         let key = lock(&self.key).take();
         self.logs.finished(entry, key);
+    }
+}
+
+/// The session `id` counts as ending ([`Logs::settle`]) while it is there.
+struct Ending {
+    logs: Arc<Logs>,
+    id: String,
+}
+
+impl Ending {
+    fn new(logs: &Arc<Logs>, id: &str) -> Self {
+        lock(&logs.ending).push(id.to_owned());
+        Self {
+            logs: Arc::clone(logs),
+            id: id.to_owned(),
+        }
+    }
+}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        let mut ending = lock(&self.logs.ending);
+        // One of them: it may be told to end twice.
+        if let Some(at) = ending.iter().position(|id| *id == self.id) {
+            ending.swap_remove(at);
+        }
+        drop(ending);
+        self.logs.ended.notify_all();
     }
 }
 

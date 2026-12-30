@@ -144,6 +144,16 @@ Any other value is passed over. Up to 0.4.0-beta.7 only the first kind was
 known: those versions pass over the second, and drop it when they next write the
 document, which leaves the session on the server as they always did.
 
+A document is sealed as soon as it is saved, and a thread writes it: whoever
+saves it and a lock do not wait for the disk. Of what is waiting only the newest
+of each document is written, and reading one gives what is waiting. Before the
+documents are migrated or read again after being set aside, everything waiting
+is on disk, so nothing saved in the clear lands after the vault was encrypted
+and nothing waits for a file that is set aside. A write that fails is told to
+whoever asks whether that document is on disk. Quitting asks, for four seconds
+at most: with a disk that does not answer, or if the app is killed, what was
+waiting is lost and the file stays as it was.
+
 ## OWLF1 streaming recordings
 
 Cast/text gzip bytes are streamed into `OWLF || 01 || random_stream_id16`.
@@ -163,6 +173,17 @@ those legacy parsers can tolerate parse errors. Migrated ciphertext is verified
 before replacing the original; later unlocks authenticate metadata and defer
 large recording validation to reading/search/export.
 
+While the vault is being encrypted for the first time no session begins a log,
+from the check that none is recording until the key is there or the setup fails:
+such a session goes on without one and says why. The key comes and goes with the
+store of the logs held, so a lock meanwhile waits until every older recording is
+sealed.
+
+A recording opened to be watched is authenticated whole once, and nothing of it
+is kept in memory. Every jump back reads its frames again from the same open
+file, and each one is authenticated again before its data is used: one that no
+longer passes ends the playback there.
+
 An active recorder retains only its recording key, not the vault/local master
 key. Lock clears local-document keys and the visible log index. Existing
 recorders can write ciphertext and finish without repopulating that index;
@@ -171,6 +192,8 @@ Metadata of a recording that stops by itself is rewritten at once with that
 key, locked or not. If it cannot be written as the session ends (a full disk),
 its ciphertext waits in memory for the next change of the store; if OpenWard
 stops before that, the file stays as it was.
+A recording being watched keeps its key and its open file; lock drops both, and
+so does closing it.
 Session close drops its key. Delete/prune removes metadata and streams first and
 the wrapper last, only if all of them went: a stream that could not be deleted
 keeps the key that opens it, and deleting it can be tried again.
@@ -183,6 +206,7 @@ one. Pruning never touches it.
 Tests cover wrong vault/device/label, byte tampering, nonce uniqueness, truncated
 and reordered/named streams, locked access, continued recording after lock,
 a writer that fails half way, missing wrappers, malformed JSON quarantine, symlink refusal, migration aliases,
+documents saved with a disk that does not answer, before and after a lock,
 unlocking with damaged documents and recordings set aside, their unchanged bytes,
 retry, discard and a deletion that fails half way,
 transaction failure preserving a key source and references, phrase changes,

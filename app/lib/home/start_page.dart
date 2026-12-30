@@ -17,7 +17,7 @@ import '../hosts/sidebar.dart' show HostStatusDot;
 import '../import/import_dialog.dart';
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
-import '../logs/logs.dart' show latestLog, logsProvider;
+import '../logs/logs.dart' show latestLogProvider;
 import '../palette/command_palette.dart';
 import '../src/rust/api/tunnels.dart' show TunnelStateKind;
 import '../src/rust/api/vault.dart';
@@ -315,13 +315,14 @@ class _StartPageState extends ConsumerState<StartPage> {
       letterSpacing: 0.6,
     );
     Text t(String s) => Text(s.toUpperCase(), style: style, maxLines: 1);
+    final shown = recent.take(12).toList();
+    final logs = [for (final r in shown) ref.watch(latestLogProvider(r.where))];
     return LayoutBuilder(
       builder: (context, box) {
-        final logs = ref.watch(logsProvider);
         final cols = _Columns(
           box.maxWidth,
           MediaQuery.textScalerOf(context),
-          log: recent.take(12).any((r) => latestLog(logs, r.where) != null),
+          log: logs.any((log) => log != null),
         );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -354,8 +355,8 @@ class _StartPageState extends ConsumerState<StartPage> {
               ),
             ),
             const SizedBox(height: 4),
-            for (final r in recent.take(12))
-              ?_recentRow(context, r, library, cols),
+            for (final (i, r) in shown.indexed)
+              ?_recentRow(context, r, library, cols, logs[i]),
           ],
         );
       },
@@ -456,6 +457,9 @@ class _StartPageState extends ConsumerState<StartPage> {
     RecentConnection r,
     Library library,
     _Columns cols,
+
+    /// Its last recording, by id.
+    String? log,
   ) {
     final l = context.l10n;
     final ow = context.ow;
@@ -467,7 +471,6 @@ class _StartPageState extends ConsumerState<StartPage> {
     final tabs = ref.read(tabsProvider.notifier);
     final env = host?.environment;
     final length = r.length;
-    final log = latestLog(ref.watch(logsProvider), r.where);
     final muted = TextStyle(fontSize: OwText.small, color: c.textMuted);
     return FocusOutline(
       radius: ow.shape.radius + 2,
@@ -548,7 +551,7 @@ class _StartPageState extends ConsumerState<StartPage> {
                         key: ValueKey('recent.log.${r.where}'),
                         tooltip: l.logSeeIt,
                         visualDensity: OwSize.density,
-                        onPressed: () => openLogById(context, ref, log.id),
+                        onPressed: () => openLogById(context, ref, log),
                         icon: Icon(Icons.subject, size: 16, color: c.textMuted),
                       ),
               ),

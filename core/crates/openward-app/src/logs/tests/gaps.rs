@@ -230,6 +230,7 @@ impl Up {
             signal: None,
             failure: None,
         });
+        self.logs.settle();
     }
 }
 
@@ -256,6 +257,27 @@ fn output_too_fast_for_the_disk_is_told_and_the_screen_drawn_again() {
     // Drawn, not said again: its text goes by lines.
     assert_eq!(s.text, ["antes", "nea", "sigue"]);
     assert_eq!(s.entry.stopped, None, "it went on");
+}
+
+/// A long read goes into the terminal by pieces, and into the recording with
+/// it: all of it or, when some does not fit, what draws the same screen.
+#[test]
+fn a_long_read_leaves_the_recording_as_the_terminal() {
+    let long: String = (0..10_000).map(|i| format!("línea {i}\r\n")).collect();
+    for fits in [true, false] {
+        let up = Up::new();
+        if !fits {
+            up.recorder(|r| r.limit(40 * 1024, 1 << 30));
+        }
+        up.term.feed(long.as_bytes());
+        up.close();
+        let s = seen(&up.logs, &up.term, &up.id);
+        assert_eq!(s.live[22], "línea 9999");
+        assert_eq!(s.played, s.live);
+        if fits {
+            assert_eq!(s.out, long);
+        }
+    }
 }
 
 /// Once a pause is over, what it hid may still be on screen: that one is

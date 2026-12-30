@@ -91,7 +91,7 @@ class _UiPolishCore extends FakeOpenWard {
   List<LogEntry> logs() => const [];
 
   @override
-  Stream<bool> watchLogs() => const Stream.empty();
+  Stream<String?> watchLogs() => const Stream.empty();
 
   @override
   LogsConfig logsConfig() => LogsConfig(

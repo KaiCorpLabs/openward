@@ -106,7 +106,7 @@ class PhoneCore extends FakeOpenWard {
   @override
   List<LogEntry> logs() => const [];
   @override
-  Stream<bool> watchLogs() => const Stream.empty();
+  Stream<String?> watchLogs() => const Stream.empty();
   @override
   int unreadableItems() => 0;
 }

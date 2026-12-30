@@ -1234,6 +1234,13 @@ impl TerminalSession {
         .unwrap_or_default()
     }
 
+    /// Whether something is selected, without going through its text.
+    #[frb(sync)]
+    pub fn has_selection(&self) -> bool {
+        self.with_access(|| self.term.has_selection())
+            .unwrap_or_default()
+    }
+
     /// The selected text, for the clipboard; `None` without a selection.
     #[frb(sync)]
     pub fn selection_text(&self) -> Option<String> {

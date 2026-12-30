@@ -1984,7 +1984,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'Los colores son los del terminal: cambian con su tema.';
 
   @override
+  String get highlightCostly =>
+      'Apagada hasta que cierres la app: tardaba demasiado y frenaba el terminal. Para probarla otra vez, apágala y enciéndela, o cámbiala.';
+
+  @override
   String get highlightEdit => 'Cambiar';
+
+  @override
+  String get highlightEmpty => 'No se usa: no resaltaría nada.';
 
   @override
   String get highlightError => 'Errores (error, failed, denied…)';
@@ -2019,6 +2026,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se lee como expresión regular, o no resaltaría nada.';
 
   @override
+  String get highlightPatternBig =>
+      'Es demasiado grande: pide demasiadas repeticiones.';
+
+  @override
   String get highlightPatternHelp =>
       'Una palabra o una expresión regular. \\b marca el borde de una palabra.';
 
@@ -2027,6 +2038,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get highlightReset => 'Volver a las de la app';
+
+  @override
+  String get highlightTooBig =>
+      'No se usa: es demasiado grande. Cámbiala para que pida menos repeticiones.';
+
+  @override
+  String highlightUnreadable(String message) {
+    return 'No se usa: la app no sabe leer esta expresión regular ($message).';
+  }
 
   @override
   String get highlightWarning => 'Avisos (warning, deprecated, timeout)';
@@ -3002,6 +3022,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logCopyCommand => 'Copiar el comando elegido y su salida';
 
   @override
+  String get logCopyLongCommand =>
+      'La salida de este comando pasa de 8 MB y no se ha copiado nada. Puedes exportarla a un archivo.';
+
+  @override
+  String get logCopyLongText =>
+      'El texto de esta sesión pasa de 8 MB y no se ha copiado nada. Puedes exportarlo a un archivo.';
+
+  @override
+  String get logCopyLongTitle => 'Es demasiado texto para copiarlo';
+
+  @override
   String get logCopyText => 'Copiar como texto';
 
   @override
@@ -3131,6 +3162,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logOpenThis => 'Abrir el registro de esta sesión';
 
   @override
+  String get logOpening => 'Abriendo el registro…';
+
+  @override
   String get logPause => 'Pausar el registro';
 
   @override
@@ -3204,6 +3238,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String logStopFromGroup(String group) {
     return 'Lo hereda de $group; se cambia en su editor';
   }
+
+  @override
+  String get logStopEncryptingText =>
+      'Se estaba cifrando el vault por primera vez. No hay grabación de esta sesión; la próxima sí se grabará.';
 
   @override
   String get logStopFull => 'El registro está lleno';
@@ -6287,6 +6325,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String startupNewerBody(String folder) {
     return 'Tus datos los guardó una versión más nueva de OpenWard. Vuelve a abrirlos con esa versión: no se ha borrado ni cambiado nada en $folder.';
   }
+
+  @override
+  String get startupNoFolderBody =>
+      'OpenWard no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.';
 
   @override
   String get startupQuit => 'Salir';

@@ -322,7 +322,11 @@ impl GhosttyEngine {
             return None;
         }
         let text = Formatter::new(self.term)?.text(&selection, true)?;
-        Some(String::from_utf8_lossy(&text).into_owned())
+        // As it is, without another copy: it always should be UTF-8.
+        Some(
+            String::from_utf8(text)
+                .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        )
     }
 
     /// The selected range of each visible row that has one.
@@ -358,9 +362,12 @@ impl GhosttyEngine {
 
 #[cfg(test)]
 mod tests {
+    use super::super::format::PASSES;
     use super::SelectedRow;
     use crate::GhosttyEngine;
+    use openward_measure::measured;
     use openward_term::{Size, TermEngine};
+    use std::time::Instant;
 
     /// 20×5 cells of 10×20 logical pixels.
     fn engine(text: &[u8]) -> GhosttyEngine {
@@ -454,5 +461,60 @@ mod tests {
         e.feed(b"3\r\n4\r\n5\r\n6\r\n");
         assert_eq!(e.selection_text().as_deref(), Some("keep"));
         assert!(e.selected_rows().is_empty());
+    }
+
+    /// TM-115: how many times the selected cells are gone over to copy them,
+    /// and only to know whether there are any.
+    #[test]
+    fn the_selection_is_gone_over_only_to_copy_it() {
+        let mut e = engine(b"hello world\r\nsecond line");
+        e.select_all();
+        let passes = |ask: &dyn Fn()| {
+            let before = PASSES.get();
+            ask();
+            PASSES.get() - before
+        };
+        let copy = passes(&|| {
+            let text = e.selection_text();
+            assert_eq!(text.as_deref(), Some("hello world\nsecond line"));
+        });
+        let ask = passes(&|| assert!(e.has_selection()));
+        measured(
+            "TM-115",
+            "times the selection is formatted to copy it",
+            copy,
+        );
+        measured("TM-115", "times it is to know whether there is one", ask);
+        assert_eq!(copy, 1);
+        assert_eq!(ask, 0);
+    }
+
+    /// TM-115: how long the UI stops to copy a long history. A measurement:
+    /// `cargo test --release -p openward-ghostty copying_a_long_selection -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement: run it in release"]
+    fn copying_a_long_selection() {
+        for lines in [10_000, 100_000] {
+            let mut e = GhosttyEngine::new(Size::new(120, 40), lines);
+            for i in 0..lines {
+                e.feed(format!("web-1 app[2231]: GET /api/orders/{i} 200 OK\r\n").as_bytes());
+            }
+            e.select_all();
+            // The best of five: the machine does other things.
+            let (took, bytes) = (0..5)
+                .map(|_| {
+                    let start = Instant::now();
+                    let text = e.selection_text().unwrap();
+                    (start.elapsed(), text.len())
+                })
+                .min()
+                .unwrap();
+            assert!(bytes > lines * 40, "{bytes}");
+            measured(
+                "TM-115",
+                &format!("µs to copy {lines} lines, {bytes} bytes"),
+                took.as_micros(),
+            );
+        }
     }
 }

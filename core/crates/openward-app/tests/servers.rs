@@ -5,7 +5,7 @@
 #[cfg(unix)]
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -1453,6 +1453,7 @@ fn a_mosh_session_over_udp() {
     assert_eq!(ups, 1);
     // Its log has all of it to watch, from the first byte, and no text.
     let logs = f.app.logs();
+    logs.settle();
     let [entry] = logs.list().try_into().unwrap();
     assert!(recorded_output(logs, &entry.id).contains("\x1b[?1049h"));
     assert_eq!(entry.full_screen, Some(true));
@@ -1498,6 +1499,7 @@ fn mosh_without_udp_goes_on_over_ssh() {
     term.text("exit\n");
     closed(&rx);
     // Only a plain shell leaves text in its log.
+    f.app.logs().settle();
     let [entry] = f.app.logs().list().try_into().unwrap();
     assert_eq!(entry.full_screen, Some(entry.tmux));
 }
@@ -1531,6 +1533,7 @@ fn the_log_of_a_persistent_session_says_that_it_has_no_text() {
     term.text("exit\n");
     closed(&rx);
     let logs = f.app.logs();
+    logs.settle();
     let [entry] = logs.list().try_into().unwrap();
     assert!(entry.tmux);
     assert_eq!(entry.full_screen, Some(true));
@@ -3130,12 +3133,19 @@ impl Fixture {
     }
 }
 
+/// A port that nobody has, nor will be given: it is below those that the
+/// system hands out, to a connection or to who asks for any (from 32768 on
+/// Linux, from 49152 on the others). One of those may be taken by another test
+/// before the one that asked for it listens there.
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    static NEXT: AtomicU16 = AtomicU16::new(24_000);
+    loop {
+        let port = NEXT.fetch_add(1, Ordering::Relaxed);
+        assert!(port < 32_768, "no port left");
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 /// The first bytes a server sends on `port`: an SSH banner, say.
@@ -5055,6 +5065,7 @@ fn a_session_log_keeps_what_was_seen_never_a_hidden_password() {
     assert!(term.log_state().is_none());
 
     let logs = f.app.logs();
+    logs.settle();
     let [entry] = logs.list().try_into().unwrap();
     assert_eq!(Some(&entry.id), state.id.as_ref());
     assert_eq!(entry.end, openward_app::logs::End::Closed);
@@ -5103,6 +5114,7 @@ fn a_host_records_when_its_settings_say_so() {
         let id = term.log_state().unwrap().id.unwrap();
         term.text("echo hola-$((2+3)); exit\n");
         assert_eq!(closed(&rx).1, None);
+        f.app.logs().settle();
         f.app.logs().entry(&id).unwrap()
     };
     assert!(!session(plain).recorded);
@@ -5165,6 +5177,7 @@ fn a_cut_keeps_the_log_whole_on_both_sides() {
     assert_eq!(closed(&rx).1, None);
 
     let logs = f.app.logs();
+    logs.settle();
     let [entry] = logs.list().try_into().unwrap();
     assert_eq!(Some(&entry.id), state.id.as_ref());
     assert!(entry.recorded);
@@ -5206,6 +5219,7 @@ fn a_local_shell_is_recorded_when_asked() {
         let id = term.log_state().unwrap().id.unwrap();
         term.text(&format!("echo {echo}-$((40+2)); exit 3\n"));
         assert_eq!(closed(&rx), (Some(3), None));
+        app.logs().settle();
         app.logs().entry(&id).unwrap()
     };
     let entry = run("off");

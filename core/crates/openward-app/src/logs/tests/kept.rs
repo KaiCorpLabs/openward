@@ -167,6 +167,97 @@ fn an_export_takes_the_place_of_the_file_chosen() {
     assert!(dir.path().is_dir());
 }
 
+/// A pipe is written as it comes, and stays one. What cannot be read whole
+/// does not get to it.
+#[cfg(unix)]
+#[test]
+fn a_pipe_takes_an_export() {
+    use std::os::unix::fs::FileTypeExt;
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(&dir.path().join("logs"));
+    let s = logs.begin(begin(true)).unwrap();
+    s.output(b"uno\r\n");
+    s.finish(End::Closed);
+    let id = s.id();
+    let pipe = dir.path().join("pipe");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let reader = std::thread::spawn({
+        let pipe = pipe.clone();
+        move || fs::read(pipe).unwrap()
+    });
+    logs.export_text(&id, &pipe).unwrap();
+    assert_eq!(reader.join().unwrap(), b"uno\n");
+    let text = logs.text_path(&id);
+    let whole = fs::read(&text).unwrap();
+    fs::write(&text, &whole[..whole.len() - 6]).unwrap();
+    // Nobody reads at the other end: it would wait there if it opened it.
+    assert!(logs.export_text(&id, &pipe).is_err());
+    assert!(fs::metadata(&pipe).unwrap().file_type().is_fifo());
+}
+
+/// What is written as it comes is read twice, the first time to know that it
+/// comes whole. If the vault locks in between, or the recording is deleted, it
+/// still does.
+#[cfg(unix)]
+#[test]
+fn an_export_that_began_is_whole_whatever_happens_to_the_recording() {
+    use std::io::Read as _;
+    type Export = fn(&Logs, &str, &Path) -> std::io::Result<()>;
+    let master = || LocalKey::from_secret(Zeroizing::new([7; 32]));
+    let dir = tempfile::tempdir().unwrap();
+    let files = protected::Files::new(dir.path(), true);
+    files.bind(master());
+    let logs = Logs::open_protected(
+        &dir.path().join("logs"),
+        Config::default(),
+        Arc::clone(&files),
+    )
+    .unwrap();
+    let s = logs.begin(begin(true)).unwrap();
+    s.output(b"$ ");
+    s.command("ls");
+    s.output(b"ls\r\nuno\r\n");
+    s.finish(End::Closed);
+    let id = s.id();
+    let pipe = dir.path().join("pipe");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let through_the_pipe = |export: Export, between: &dyn Fn()| {
+        let file = dir.path().join("whole");
+        export(&logs, &id, &file).unwrap();
+        let whole = fs::read(&file).unwrap();
+        let opened = || logs.counts.opened.load(Ordering::Relaxed);
+        let before = opened();
+        let exporting = std::thread::spawn({
+            let (logs, id, pipe) = (Arc::clone(&logs), id.clone(), pipe.clone());
+            move || export(&logs, &id, &pipe)
+        });
+        until("it to be opened", || opened() > before);
+        between();
+        // Until now there was nobody at the other end: none of it was written.
+        // Open for both, it does not wait if the export gave up.
+        let mut other_end = File::options().read(true).write(true).open(&pipe).unwrap();
+        exporting.join().unwrap().unwrap();
+        let mut out = vec![0; whole.len()];
+        other_end.read_exact(&mut out).unwrap();
+        assert_eq!(out, whole);
+    };
+    let exports: [Export; 3] = [
+        |l, id, to| l.export_cast(id, to),
+        |l, id, to| l.export_text(id, to),
+        |l, id, to| l.export_command(id, 0, to),
+    ];
+    for export in exports {
+        through_the_pipe(export, &|| {
+            logs.lock_private(|| files.lock());
+        });
+        assert!(logs.plain_text(&id).is_err());
+        logs.unlock_private(|| files.bind(master()));
+    }
+    through_the_pipe(exports[1], &|| assert!(logs.delete(&id).unwrap()));
+}
+
 /// With the disk full there is no room for the entry either: it is written
 /// once there is.
 #[test]
@@ -222,11 +313,11 @@ fn a_stop_there_was_no_room_to_note_is_noted_later() {
 #[test]
 fn a_recording_in_full_screen_opens_before_its_goodbye() {
     let opens = |full, events: Vec<(f64, &str)>| {
-        let events = events
+        let events: Vec<_> = events
             .into_iter()
             .map(|(t, s)| (t, Event::Output(s.into())))
             .collect();
-        Player::new(recording(events), full, 100).opens_at()
+        play(&events, full).opens_at()
     };
     let bye = "\x1b[?1049l[exited]\r\n";
     let at = opens(true, vec![(0.0, "\x1b[?1049h"), (4.0, "$ ls"), (5.0, bye)]);

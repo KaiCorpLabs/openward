@@ -618,6 +618,8 @@ class TerminalController extends ConnectionController {
     }
     renderer.highlighter = f.altScreen ? null : highlighter;
     renderer.apply(frame);
+    // Rows left without the user's colors: the next frame goes on with them.
+    if (renderer.highlighter?.unfinished ?? false) session.redraw();
     renderer.setSelection([
       for (final r in f.selection) (row: r.row, start: r.start, end: r.end),
     ]);

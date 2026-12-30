@@ -66,16 +66,46 @@ class FakePlayer extends Fake implements LogPlayer {
   bool complete() => whole;
   @override
   TerminalSession session() => terminal;
+
+  /// Times it was asked where it is, or whether it plays.
+  int asked = 0;
   @override
-  double position() => at;
+  double position() {
+    asked++;
+    return at;
+  }
+
   @override
-  bool playing() => going;
+  bool playing() {
+    asked++;
+    return going;
+  }
+
   @override
   void play({required double speed}) => going = true;
   @override
   void pause() => going = false;
+
+  /// Where it was told to go, in order.
+  final seeks = <double>[];
+
+  /// What going there waits for: a long recording takes its time.
+  Completer<void>? seeking;
   @override
-  Future<void> seek({required double at}) async => this.at = at;
+  Future<void> seek({required double at}) async {
+    seeks.add(at);
+    await seeking?.future;
+    this.at = at;
+  }
+
+  /// It let go of the recording.
+  bool closed = false;
+  @override
+  void close() {
+    closed = true;
+    going = false;
+  }
+
   @override
   void dispose() => disposed = true;
   @override
@@ -148,7 +178,7 @@ class LockCore extends FakeOpenWard {
   // ignore: close_sinks
   final vaultEvents = StreamController<bool>.broadcast();
   // ignore: close_sinks
-  final logEvents = StreamController<bool>.broadcast();
+  final logEvents = StreamController<String?>.broadcast();
 
   List<LogEntry> logList = [];
   List<SshKey> keyList = [];
@@ -193,7 +223,7 @@ class LockCore extends FakeOpenWard {
   @override
   Stream<bool> watchVault() => vaultEvents.stream;
   @override
-  Stream<bool> watchLogs() => logEvents.stream;
+  Stream<String?> watchLogs() => logEvents.stream;
   @override
   Stream<bool> watchTunnels() => const Stream.empty();
   @override
@@ -222,13 +252,17 @@ class LockCore extends FakeOpenWard {
   }
 
   @override
-  LogEntry? log({required String id}) =>
-      locked ? null : logList.where((e) => e.id == id).firstOrNull;
+  LogEntry? log({required String id}) {
+    count('log');
+    return locked ? null : logList.where((e) => e.id == id).firstOrNull;
+  }
+
   @override
   Future<LogPreview> logPreview({
     required String id,
     required int lines,
   }) async {
+    count('logPreview');
     _gate();
     return LogPreview(lines: const [], markers: const [], fullScreen: full);
   }
@@ -239,17 +273,46 @@ class LockCore extends FakeOpenWard {
     required double at,
     required int before,
     required int after,
-  }) async => [LogLine(at: at, text: 'around $at in $id')];
+  }) async {
+    count('logLinesAround');
+    return [LogLine(at: at, text: 'around $at in $id')];
+  }
 
+  /// The matches of each session that a search finds.
+  int matches = 1;
   @override
-  Stream<LogFound> searchLogs({required String query}) => Stream.fromIterable([
+  int beginLogSearch() {
+    count('beginLogSearch');
+    return ++searches;
+  }
+
+  /// The number of the last search.
+  int searches = 0;
+
+  /// What a search is still going over, after what it found; none.
+  Completer<void>? looking;
+  @override
+  Stream<LogFound> searchLogs({
+    required int number,
+    required String query,
+  }) async* {
+    for (final found in _found(query)) {
+      yield found;
+    }
+    await looking?.future;
+  }
+
+  List<LogFound> _found(String query) => [
     for (final e in _logs)
       LogFound(
         entry: e,
-        hits: [LogHit(at: 1, line: 'found $query here')],
-        total: 1,
+        hits: [
+          for (var i = 1; i <= matches; i++)
+            LogHit(at: i.toDouble(), line: 'found $query here'),
+        ],
+        total: matches,
       ),
-  ]);
+  ];
 
   /// What opening a recording waits for: a long one takes its time.
   Completer<void>? opening;
@@ -267,6 +330,31 @@ class LockCore extends FakeOpenWard {
     players.add(p);
     return p;
   }
+
+  /// What copying gives: nothing if it is too long.
+  String? text = 'uptime';
+  @override
+  Future<String?> logText({required String id}) async => text;
+  @override
+  Future<String?> logCommandText({
+    required String id,
+    required int index,
+  }) async => text;
+
+  /// What was exported, and where to.
+  final exported = <String>[];
+  @override
+  Future<void> exportLog({
+    required String id,
+    required String path,
+    required LogFormat format,
+  }) async => exported.add('$id ${format.name} $path');
+  @override
+  Future<void> exportLogCommand({
+    required String id,
+    required int index,
+    required String path,
+  }) async => exported.add('$id command $index $path');
 
   LogEntry _noted(LogEntry e, String? note) => LogEntry(
     id: e.id,
@@ -321,6 +409,14 @@ class LockCore extends FakeOpenWard {
   LogsConfig logsConfig() => limits;
   @override
   void setLogsConfig({required LogsConfig config}) => limits = config;
+
+  /// What deleting past the limits waits for, as a slow disk; none.
+  Completer<void>? applying;
+  @override
+  Future<void> applyLogsConfig() async {
+    count('applyLogsConfig');
+    await applying?.future;
+  }
 
   /// What any other limits would delete.
   LogsDoomed doomed = LogsDoomed(entries: 0, bytes: BigInt.zero);

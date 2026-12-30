@@ -676,7 +676,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   }
 
   Future<void> _contextMenu(Offset at) async {
-    final hasSelection = _session.selectionText()?.isNotEmpty ?? false;
+    final hasSelection = _session.hasSelection();
     final l = context.l10n;
     final key = macShortcuts ? '⌘' : l.ctrlShiftPrefix;
     final action = await showMenu<VoidCallback>(
@@ -1243,7 +1243,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
       unawaited(showLinkSheet(context, link));
       return;
     }
-    if (_session.selectionText()?.isNotEmpty ?? false) {
+    if (_session.hasSelection()) {
       _session.clearSelection();
       return;
     }

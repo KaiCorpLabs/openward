@@ -1,5 +1,5 @@
-// Session logs as the app holds them: every session's entry, read again
-// when the core says they changed, and how a day, a session and its moment
+// Session logs as the app holds them: every session's entry, each read
+// again when the core says it changed, and how a day, a session and its moment
 // are told (docs/plan/registros.md).
 
 import 'dart:async';
@@ -15,32 +15,83 @@ import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
 
 class LogsNotifier extends Notifier<List<LogEntry>> {
-  StreamSubscription<bool>? _changes;
+  StreamSubscription<String?>? _changes;
 
   /// A burst of changes (a session ending prunes others) reads once.
   Timer? _pending;
 
+  /// Those that changed in it; none for all of them.
+  final _changed = <String?>{};
+
+  /// The vault locked: nothing goes back in until they are all read again.
+  bool _cleared = false;
+
   @override
   List<LogEntry> build() {
     final app = ref.read(openWardProvider);
-    _changes = app.watchLogs().listen((_) {
-      _pending ??= Timer(const Duration(milliseconds: 50), () {
-        _pending = null;
-        refresh();
-      });
+    _cleared = false;
+    _changes = app.watchLogs().listen((id) {
+      if (_cleared) return;
+      _changed.add(id);
+      _pending ??= Timer(const Duration(milliseconds: 50), _read);
     });
     ref.onDispose(() {
       unawaited(_changes?.cancel());
-      _pending?.cancel();
+      _forget();
     });
     return app.logs();
   }
 
-  /// Reads them again now.
-  void refresh() => state = ref.read(openWardProvider).logs();
+  void _forget() {
+    _pending?.cancel();
+    _pending = null;
+    _changed.clear();
+  }
+
+  /// Reads again what changed: with thousands of them, each command of a
+  /// session is one entry, not all.
+  void _read() {
+    final ids = _changed.nonNulls.toList();
+    if (ids.length < _changed.length) return refresh();
+    _forget();
+    final app = ref.read(openWardProvider);
+    state = withChanges(state, {for (final id in ids) id: app.log(id: id)});
+  }
+
+  /// Reads them all again now.
+  void refresh() {
+    _forget();
+    _cleared = false;
+    state = ref.read(openWardProvider).logs();
+  }
 
   /// Lets go of them: the vault locked.
-  void clear() => state = const [];
+  void clear() {
+    _forget();
+    _cleared = true;
+    state = const [];
+  }
+}
+
+/// [all] of them, the newest first, with those that changed as they are now:
+/// none for one that is gone.
+List<LogEntry> withChanges(List<LogEntry> all, Map<String, LogEntry?> changed) {
+  final left = {...changed};
+  final out = [
+    for (final e in all)
+      if (left.containsKey(e.id)) ?left.remove(e.id) else e,
+  ];
+  // Those that just began go where the core has them.
+  for (final e in left.values.nonNulls) {
+    final after = out.indexWhere((o) => _newestFirst(e, o) < 0);
+    out.insert(after < 0 ? out.length : after, e);
+  }
+  return out;
+}
+
+int _newestFirst(LogEntry a, LogEntry b) {
+  final began = b.startedMs.compareTo(a.startedMs);
+  return began != 0 ? began : b.id.compareTo(a.id);
 }
 
 /// Every session, the newest first.
@@ -67,15 +118,17 @@ class LogsConfigNotifier extends Notifier<LogsConfig> {
         config: _with(keepDays: keepDays, maxBytes: maxBytes),
       );
 
-  /// Changes what is given; the limits apply at once.
-  void set({bool? recordLocal, int? keepDays, int? maxBytes}) {
+  /// Changes what is given, at once. It is done when it is saved and the
+  /// limits have deleted what is past them: maybe thousands of files.
+  Future<void> set({bool? recordLocal, int? keepDays, int? maxBytes}) {
     final next = _with(
       recordLocal: recordLocal,
       keepDays: keepDays,
       maxBytes: maxBytes,
     );
-    ref.read(openWardProvider).setLogsConfig(config: next);
+    final app = ref.read(openWardProvider)..setLogsConfig(config: next);
     state = next;
+    return app.applyLogsConfig();
   }
 }
 
@@ -94,6 +147,12 @@ LogEntry? latestLog(List<LogEntry> entries, String where) {
   };
   return entries.where((e) => e.recorded && at(e)).firstOrNull;
 }
+
+/// The id of [latestLog]: who offers to open it need not hear of each command
+/// that runs in it.
+final latestLogProvider = Provider.autoDispose.family<String?, String>(
+  (ref, where) => latestLog(ref.watch(logsProvider), where)?.id,
+);
 
 DateTime started(LogEntry e) =>
     DateTime.fromMillisecondsSinceEpoch(e.startedMs.toInt());
@@ -123,7 +182,7 @@ String? logSystem(LogEntry e) =>
 
 /// What kept a recording from holding all of its session.
 String logStopTitle(AppLocalizations l, LogStop stop) => switch (stop) {
-  LogStop.notStarted => l.logStopNotStarted,
+  LogStop.notStarted || LogStop.encrypting => l.logStopNotStarted,
   LogStop.failed => l.logStopFailed,
   LogStop.full => l.logStopFull,
 };
@@ -133,6 +192,7 @@ String logStopText(AppLocalizations l, LogStop stop) => switch (stop) {
   LogStop.notStarted => l.logStopNotStartedText,
   LogStop.failed => l.logStopFailedText,
   LogStop.full => l.logStopFullText,
+  LogStop.encrypting => l.logStopEncryptingText,
 };
 
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);

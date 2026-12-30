@@ -17,6 +17,8 @@ cap-std = "=4.0.3"
 cap-fs-ext = "=4.0.3"
 
 [dev-dependencies]
+# What each look at the queue copies.
+openward-measure = { path = "../openward-measure" }
 openward-ssh = { path = "../openward-ssh", features = ["test-auth"] }
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }

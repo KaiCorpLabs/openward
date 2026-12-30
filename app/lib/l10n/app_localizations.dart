@@ -3025,11 +3025,23 @@ abstract class AppLocalizations {
   /// **'Los colores son los del terminal: cambian con su tema.'**
   String get highlightColorNote;
 
+  /// No description provided for @highlightCostly.
+  ///
+  /// In es, this message translates to:
+  /// **'Apagada hasta que cierres la app: tardaba demasiado y frenaba el terminal. Para probarla otra vez, apágala y enciéndela, o cámbiala.'**
+  String get highlightCostly;
+
   /// No description provided for @highlightEdit.
   ///
   /// In es, this message translates to:
   /// **'Cambiar'**
   String get highlightEdit;
+
+  /// No description provided for @highlightEmpty.
+  ///
+  /// In es, this message translates to:
+  /// **'No se usa: no resaltaría nada.'**
+  String get highlightEmpty;
 
   /// No description provided for @highlightError.
   ///
@@ -3091,6 +3103,12 @@ abstract class AppLocalizations {
   /// **'No se lee como expresión regular, o no resaltaría nada.'**
   String get highlightPatternBad;
 
+  /// No description provided for @highlightPatternBig.
+  ///
+  /// In es, this message translates to:
+  /// **'Es demasiado grande: pide demasiadas repeticiones.'**
+  String get highlightPatternBig;
+
   /// No description provided for @highlightPatternHelp.
   ///
   /// In es, this message translates to:
@@ -3108,6 +3126,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Volver a las de la app'**
   String get highlightReset;
+
+  /// No description provided for @highlightTooBig.
+  ///
+  /// In es, this message translates to:
+  /// **'No se usa: es demasiado grande. Cámbiala para que pida menos repeticiones.'**
+  String get highlightTooBig;
+
+  /// No description provided for @highlightUnreadable.
+  ///
+  /// In es, this message translates to:
+  /// **'No se usa: la app no sabe leer esta expresión regular ({message}).'**
+  String highlightUnreadable(String message);
 
   /// No description provided for @highlightWarning.
   ///
@@ -4495,6 +4525,24 @@ abstract class AppLocalizations {
   /// **'Copiar el comando elegido y su salida'**
   String get logCopyCommand;
 
+  /// No description provided for @logCopyLongCommand.
+  ///
+  /// In es, this message translates to:
+  /// **'La salida de este comando pasa de 8 MB y no se ha copiado nada. Puedes exportarla a un archivo.'**
+  String get logCopyLongCommand;
+
+  /// No description provided for @logCopyLongText.
+  ///
+  /// In es, this message translates to:
+  /// **'El texto de esta sesión pasa de 8 MB y no se ha copiado nada. Puedes exportarlo a un archivo.'**
+  String get logCopyLongText;
+
+  /// No description provided for @logCopyLongTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Es demasiado texto para copiarlo'**
+  String get logCopyLongTitle;
+
   /// No description provided for @logCopyText.
   ///
   /// In es, this message translates to:
@@ -4729,6 +4777,12 @@ abstract class AppLocalizations {
   /// **'Abrir el registro de esta sesión'**
   String get logOpenThis;
 
+  /// No description provided for @logOpening.
+  ///
+  /// In es, this message translates to:
+  /// **'Abriendo el registro…'**
+  String get logOpening;
+
   /// No description provided for @logPause.
   ///
   /// In es, this message translates to:
@@ -4854,6 +4908,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Lo hereda de {group}; se cambia en su editor'**
   String logStopFromGroup(String group);
+
+  /// No description provided for @logStopEncryptingText.
+  ///
+  /// In es, this message translates to:
+  /// **'Se estaba cifrando el vault por primera vez. No hay grabación de esta sesión; la próxima sí se grabará.'**
+  String get logStopEncryptingText;
 
   /// No description provided for @logStopFull.
   ///
@@ -9540,6 +9600,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Tus datos los guardó una versión más nueva de OpenWard. Vuelve a abrirlos con esa versión: no se ha borrado ni cambiado nada en {folder}.'**
   String startupNewerBody(String folder);
+
+  /// No description provided for @startupNoFolderBody.
+  ///
+  /// In es, this message translates to:
+  /// **'OpenWard no ha podido encontrar ni crear la carpeta donde guarda sus datos. Puede que falten permisos en tu carpeta personal. No se ha borrado ni cambiado nada.'**
+  String get startupNoFolderBody;
 
   /// No description provided for @startupQuit.
   ///

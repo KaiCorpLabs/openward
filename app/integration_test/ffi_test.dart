@@ -8,6 +8,7 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,6 +18,7 @@ import 'package:openward/core/rust_init.dart';
 import 'package:openward/core/version.dart';
 import 'package:openward/src/rust/api/app.dart';
 import 'package:openward/src/rust/api/backups.dart';
+import 'package:openward/src/rust/api/highlight.dart';
 import 'package:openward/src/rust/api/identities.dart';
 import 'package:openward/src/rust/api/keychain.dart';
 import 'package:openward/src/rust/api/known_hosts.dart';
@@ -29,6 +31,9 @@ import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/src/rust/api/workspaces.dart';
+import 'package:openward/terminal/rule_engine.dart';
+
+import '../test/measure.dart' show measured;
 
 /// A [VaultError] of `kind`: the app tells errors by kind, never by text.
 Matcher isVault(VaultErrorKind kind) =>
@@ -380,7 +385,9 @@ void main() {
           kind: LocalDocument.recent,
           json: '{"connections":["private-host-D6"]}',
         );
-        for (final name in ['history', 'recent']) {
+        for (final kind in [LocalDocument.history, LocalDocument.recent]) {
+          await app.flushLocalDocument(kind: kind);
+          final name = kind.name;
           final bytes = await File('${dir.path}/data/$name.json').readAsBytes();
           expect(bytes.take(5), [79, 87, 76, 68, 1]);
           expect(String.fromCharCodes(bytes), isNot(contains('private-')));
@@ -425,6 +432,7 @@ void main() {
         expect(await app.deleteKey(path: key.path), isNull);
         expect((await app.keys()).any((k) => k.path == key.path), isFalse);
         app.eraseLocalDocument(kind: LocalDocument.history);
+        await app.flushLocalDocument(kind: LocalDocument.history);
         expect(File('${dir.path}/data/history.json').existsSync(), isFalse);
       } finally {
         app.dispose();
@@ -794,6 +802,57 @@ Host db
     ]);
   });
 
+  /// UI-148: the interface waits for this read after each change. The core
+  /// and Dart are not optimized here, so in the app it takes much less.
+  test('how long reading many hosts takes', () async {
+    var made = 0;
+    for (final n in [1000, 5000, 10000]) {
+      final config = File('${dir.path}/config');
+      final more = StringBuffer();
+      for (; made < n; made++) {
+        more.writeln('Host web-$made\n    HostName web-$made.example.com');
+      }
+      config.writeAsStringSync('$more');
+      await app.importSshConfig(file: config.path);
+      final watch = Stopwatch();
+      var best = const Duration(days: 1);
+      for (var i = 0; i < 5; i++) {
+        watch
+          ..reset()
+          ..start();
+        final (hosts, groups) = (app.hosts(), app.groups());
+        watch.stop();
+        expect((hosts.length, groups.length), (n, 1));
+        if (watch.elapsed < best) best = watch.elapsed;
+      }
+      measured('UI-148', 'reading $n hosts, debug, ms', best.inMilliseconds);
+    }
+  });
+
+  /// UI-148: that is how the app knows, once it has the answer, that it
+  /// read the change already (`LibraryNotifier`).
+  test('a change is told before it is answered', () async {
+    var told = 0;
+    final changes = app.watchVault().listen((_) => told++);
+    // Not waited for: it ends with the next change, and none may come.
+    addTearDown(() => unawaited(changes.cancel()));
+    Future<void> change() => app.createHost(
+      spec: const HostSpec(label: 'web', address: 'web.example.com'),
+    );
+    // Until the core has who to tell.
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (told == 0) {
+      if (DateTime.now().isAfter(deadline)) fail('no change was told');
+      await change();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    for (var i = 0; i < 5; i++) {
+      told = 0;
+      await change();
+      expect(told, isPositive);
+    }
+  });
+
   test('an identity on a group, where values come from, and its use', () async {
     final id = await app.createIdentity(
       spec: const IdentitySpec(
@@ -978,6 +1037,33 @@ Host db
     await until(() => session.screenText().contains('ssh-42'), 'the echo');
     session.close();
     await sub.cancel();
+  });
+
+  test('highlighting rules: read, run over the rows, and given up', () {
+    final engine = CoreRules();
+    RuleProblemKind? kind(String pattern) =>
+        engine.problem(pattern, caseSensitive: false)?.kind;
+    expect(kind('('), RuleProblemKind.unreadable);
+    expect(engine.problem('(', caseSensitive: false)!.message, isNotEmpty);
+    expect(kind('x*'), RuleProblemKind.empty);
+    expect(kind('x{99999}'), RuleProblemKind.tooBig);
+    expect(kind(r'(a+)+$'), isNull);
+
+    RulePattern rule(String pattern) =>
+        RulePattern(pattern: pattern, caseSensitive: false);
+    final find = engine.load([
+      rule('ok'),
+      // The second stops any other engine on this row.
+      rule(r'(a+)+$'),
+      rule(r'(a|b|ab)*(?!d)c'),
+    ]);
+    final row = 'ab' * 40;
+    final rows = ['é 😀 OK', '${'a' * 1000}!', row];
+    // A slow machine may leave rows for the next frame.
+    find(0, rows);
+    final matches = find(0, rows);
+    expect(matches.found, [0, 0, 5, 7]);
+    expect(matches.costly, [2]);
   });
 
   test('snippets: saved, what they ask, and filled in', () async {

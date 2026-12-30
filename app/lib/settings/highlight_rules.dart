@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
+import '../src/rust/api/highlight.dart';
 import '../terminal/highlight.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -20,6 +21,17 @@ String highlightName(AppLocalizations l, HighlightRule r) => switch (r.id) {
   'mac' => l.highlightMac,
   _ => r.name.isEmpty ? r.pattern : r.name,
 };
+
+/// Why a rule colors nothing though it is there: it cannot be used, or it
+/// cost too much; null if it is as its switch says.
+String? highlightNotice(AppLocalizations l, HighlightRule r) =>
+    switch (r.problem) {
+      RuleProblem(kind: RuleProblemKind.unreadable, :final message) =>
+        l.highlightUnreadable(message),
+      RuleProblem(kind: RuleProblemKind.empty) => l.highlightEmpty,
+      RuleProblem(kind: RuleProblemKind.tooBig) => l.highlightTooBig,
+      null => r.enabled && stoppedRules.contains(r) ? l.highlightCostly : null,
+    };
 
 /// The palette colors a rule can take, by name: the normal six and their
 /// bright ones.
@@ -57,6 +69,8 @@ class HighlightRules extends ConsumerWidget {
         builder: (_) => _RuleDialog(rule: rule),
       );
       if (made == null) return;
+      // Changed, it is tried again.
+      if (rule != null && made != rule) stoppedRules.retry(rule);
       save([
         for (final r in rules) r.id == made.id ? made : r,
         if (!rules.any((r) => r.id == made.id)) made,
@@ -91,6 +105,21 @@ class HighlightRules extends ConsumerWidget {
                               color: ow.colors.textSubtle,
                             ),
                           ),
+                        ListenableBuilder(
+                          listenable: stoppedRules,
+                          builder: (context, _) =>
+                              switch (highlightNotice(l, r)) {
+                                final notice? => Text(
+                                  notice,
+                                  key: ValueKey('highlight.${r.id}.notice'),
+                                  style: TextStyle(
+                                    fontSize: OwText.small,
+                                    color: ow.colors.warn,
+                                  ),
+                                ),
+                                null => const SizedBox.shrink(),
+                              },
+                        ),
                       ],
                     ),
                   ),
@@ -122,10 +151,14 @@ class HighlightRules extends ConsumerWidget {
                         key: ValueKey('highlight.${r.id}.on'),
                         value: r.enabled,
                         onChanged: s.highlight
-                            ? (v) => save([
-                                for (final x in rules)
-                                  x.id == r.id ? x.copyWith(enabled: v) : x,
-                              ])
+                            ? (v) {
+                                // Off and on is how the user tries it again.
+                                stoppedRules.retry(r);
+                                save([
+                                  for (final x in rules)
+                                    x.id == r.id ? x.copyWith(enabled: v) : x,
+                                ]);
+                              }
                             : null,
                       ),
                     ),
@@ -197,6 +230,10 @@ class _RuleDialogState extends State<_RuleDialog> {
 
   bool get _builtIn => widget.rule?.builtIn ?? false;
 
+  /// Why it cannot be saved. The app's rules keep their expression.
+  RuleProblem? _problem(String pattern) =>
+      _builtIn ? null : HighlightRule.problemOf(pattern, caseSensitive: _case);
+
   @override
   void dispose() {
     _name.dispose();
@@ -206,7 +243,7 @@ class _RuleDialogState extends State<_RuleDialog> {
 
   void _save() {
     final pattern = _pattern.text.trim();
-    if (!_builtIn && !HighlightRule.valid(pattern)) return;
+    if (_problem(pattern) != null) return;
     final old = widget.rule;
     Navigator.of(context).pop(
       old == null
@@ -231,7 +268,7 @@ class _RuleDialogState extends State<_RuleDialog> {
     final l = context.l10n;
     final ow = context.ow;
     final pattern = _pattern.text.trim();
-    final bad = pattern.isNotEmpty && !HighlightRule.valid(pattern);
+    final problem = _problem(pattern);
     final dialog = AlertDialog(
       title: Text(
         widget.rule == null
@@ -263,7 +300,12 @@ class _RuleDialogState extends State<_RuleDialog> {
                   hintText: r'\b(timeout|retry)\b',
                   helperText: l.highlightPatternHelp,
                   helperMaxLines: 3,
-                  errorText: bad ? l.highlightPatternBad : null,
+                  errorText: switch (problem?.kind) {
+                    _ when pattern.isEmpty => null,
+                    null => null,
+                    RuleProblemKind.tooBig => l.highlightPatternBig,
+                    _ => l.highlightPatternBad,
+                  },
                 ),
               ),
               CheckboxListTile(
@@ -341,7 +383,7 @@ class _RuleDialogState extends State<_RuleDialog> {
         ),
         FilledButton(
           key: const ValueKey('highlight.save'),
-          onPressed: _builtIn || HighlightRule.valid(pattern) ? _save : null,
+          onPressed: problem == null ? _save : null,
           child: Text(l.save),
         ),
       ],

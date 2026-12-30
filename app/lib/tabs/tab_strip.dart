@@ -589,11 +589,22 @@ class _Tab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final library = ref.watch(libraryProvider);
+    // Of the hosts, only how those of its panes are marked: one that
+    // changes elsewhere is nothing to it.
+    ref.watch(
+      libraryProvider.select(
+        (l) => Object.hashAll([
+          for (final id in _hostIds) l.host(id)?.environment,
+        ]),
+      ),
+    );
     // Its title is the recording's.
     if (tab case PageTab(page: PageKind.log)) ref.watch(logViewerProvider);
-    EnvironmentView? env(String? hostId) =>
-        hostId == null ? null : library.host(hostId)?.environment;
+    // Read as it is drawn: another pane comes to the front without this
+    // being built again.
+    EnvironmentView? env(String? hostId) => hostId == null
+        ? null
+        : ref.read(libraryProvider).host(hostId)?.environment;
     return switch (tab) {
       SessionTab(:final panes) => ListenableBuilder(
         listenable: Listenable.merge([panes, ...panes.controllers]),
@@ -675,6 +686,13 @@ class _Tab extends ConsumerWidget {
       ),
     };
   }
+
+  /// The saved hosts it goes to, as it is now.
+  Iterable<String> get _hostIds => switch (tab) {
+    SessionTab(:final panes) => panes.controllers.map((c) => c.hostId).nonNulls,
+    SftpTab(:final controller) => [?controller.hostId],
+    PageTab() => const [],
+  };
 
   /// What the tab's hover says about a session: where it goes and how
   /// fast it answers.

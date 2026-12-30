@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,8 +37,9 @@ import 'logs.dart';
 
 /// A recording being watched, and where it is.
 class LogViewer extends ChangeNotifier {
-  LogViewer._(this.app, this.entry, this.player, this.terminal)
-    : markers = player.markers(),
+  LogViewer._(this.app, LogEntry entry, this.player, this.terminal)
+    : about = ValueNotifier(entry),
+      markers = player.markers(),
       duration = player.duration(),
       complete = player.complete(),
       fullScreen = player.fullScreen();
@@ -69,15 +71,32 @@ class LogViewer extends ChangeNotifier {
   /// All of it went by in full screen, as in tmux: it left no text.
   final bool fullScreen;
 
-  /// Its entry as last read (the note changes it).
-  LogEntry entry;
+  /// Its entry as last read (the note changes it). Apart from the rest,
+  /// that changes ten times a second while it plays.
+  final ValueNotifier<LogEntry> about;
+  LogEntry get entry => about.value;
 
+  /// [currentCommand], for whoever shows only that.
+  final current = ValueNotifier<int?>(null);
+
+  /// Where it is or, during a jump, where it goes.
   double position = 0;
+
+  /// It plays, or will once it gets where it goes.
   bool playing = false;
   double speed = 1;
 
   /// The command chosen in the list, while the position stays on it.
   int? _chosen;
+
+  /// Where to go next, once the player is done with the jump it is at.
+  double? _target;
+
+  /// The jump the player is at, and those it was told to make meanwhile.
+  Future<void>? _seeking;
+
+  /// Goes up with each jump: whoever keeps it knows if there was one since.
+  int _jumps = 0;
 
   Timer? _tick;
   bool _disposed = false;
@@ -90,11 +109,22 @@ class LogViewer extends ChangeNotifier {
   /// The command on screen: the one chosen, or the last before here.
   int? get currentCommand {
     if (_chosen case final i?) return i;
-    int? at;
-    for (var i = 0; i < commands.length; i++) {
-      if (commands[i].at <= position) at = i;
+    var (from, to) = (0, commands.length);
+    while (from < to) {
+      final half = (from + to) ~/ 2;
+      if (commands[half].at <= position) {
+        from = half + 1;
+      } else {
+        to = half;
+      }
     }
-    return at;
+    return from == 0 ? null : from - 1;
+  }
+
+  @override
+  void notifyListeners() {
+    current.value = currentCommand;
+    super.notifyListeners();
   }
 
   /// The moment just before the next command: the screen with what this
@@ -104,40 +134,75 @@ class LogViewer extends ChangeNotifier {
       ? math.max(commands[i].at, commands[i + 1].at - 1e-3)
       : duration;
 
-  Future<void> seek(double at) async {
-    final resume = playing;
-    if (resume) player.pause();
-    await player.seek(at: at.clamp(0, duration));
-    if (_disposed) return;
-    position = player.position();
-    _chosen = null;
-    if (resume) player.play(speed: speed);
-    notifyListeners();
-  }
+  Future<void> seek(double at) => _go(at);
 
   Future<void> jumpTo(int command) async {
     if (command < 0 || command >= commands.length) return;
-    await seek(_endOf(command));
+    await _go(_endOf(command), command);
+  }
+
+  /// One jump at a time, and of those asked for meanwhile only the last: a
+  /// long recording takes its time for each.
+  Future<void> _go(double at, [int? command]) {
+    if (_disposed) return Future.value();
+    position = _target = at.clamp(0.0, duration);
     _chosen = command;
+    _jumps++;
     notifyListeners();
+    return _seeking ??= Future.microtask(_follow);
+  }
+
+  Future<void> _follow() async {
+    _tick?.cancel();
+    try {
+      if (playing) player.pause();
+      while (!_disposed) {
+        final at = _target;
+        if (at == null) break;
+        _target = null;
+        await player.seek(at: at);
+      }
+    } catch (_) {
+      // Let go of meanwhile, there is nobody to tell.
+      if (_disposed) return;
+      playing = false;
+      notifyListeners();
+      rethrow;
+    } finally {
+      _target = null;
+      _seeking = null;
+    }
+    if (playing && !_disposed) _play();
+  }
+
+  void _play() {
+    player.play(speed: speed);
+    _tick?.cancel();
+    _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      // In this order: once it does not play, its position is the last one.
+      playing = player.playing();
+      position = player.position();
+      _chosen = null;
+      if (!playing) _tick?.cancel();
+      notifyListeners();
+    });
   }
 
   void togglePlay() {
+    playing = !playing;
     if (playing) {
-      player.pause();
-      playing = false;
-      _tick?.cancel();
-    } else {
-      player.play(speed: speed);
-      playing = true;
       _chosen = null;
-      _tick?.cancel();
-      _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
-        position = player.position();
-        playing = player.playing();
-        if (!playing) _tick?.cancel();
-        notifyListeners();
-      });
+      // From its end it starts again.
+      if (position >= duration) position = 0;
+    }
+    // During a jump it is for when it gets there.
+    if (_seeking == null) {
+      if (playing) {
+        _play();
+      } else {
+        player.pause();
+        _tick?.cancel();
+      }
     }
     notifyListeners();
   }
@@ -146,12 +211,14 @@ class LogViewer extends ChangeNotifier {
 
   void nextSpeed() {
     speed = speeds[(speeds.indexOf(speed) + 1) % speeds.length];
-    if (playing) player.play(speed: speed);
+    if (playing && _seeking == null) player.play(speed: speed);
     notifyListeners();
   }
 
   /// The stretches paused while recording, `(from, to)`.
-  List<(double, double)> get pauses {
+  late final List<(double, double)> pauses = _pauses();
+
+  List<(double, double)> _pauses() {
     final out = <(double, double)>[];
     double? from;
     for (final m in markers) {
@@ -165,19 +232,16 @@ class LogViewer extends ChangeNotifier {
     return out;
   }
 
-  /// Its entry changed (a note).
-  void changed(LogEntry fresh) {
-    entry = fresh;
-    notifyListeners();
-  }
-
   @override
   void dispose() {
     _disposed = true;
     _tick?.cancel();
-    player.pause();
+    // A jump it is at gives up.
+    player.close();
     terminal.dispose();
     player.dispose();
+    about.dispose();
+    current.dispose();
     super.dispose();
   }
 }
@@ -187,38 +251,62 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
   /// notifier is disposed.
   LogViewer? _shown;
 
-  /// The recording that locking took away, and where it was.
-  (LogEntry, double)? _away;
+  /// The recording that locking took away, and where it was. No place if
+  /// it was still being read.
+  (LogEntry, double?)? _away;
 
-  /// How many times it locked: what was being read then is not shown.
-  int _locks = 0;
+  /// The one being read, and where it is to be shown.
+  (LogEntry, double?)? _reading;
+
+  /// Goes up with each one asked for, and when it locks or its tab is
+  /// closed: one read for a turn that is past is not shown.
+  int _turn = 0;
+
+  /// One is being read, and it takes a while: its tab says so.
+  final opening = ValueNotifier(false);
+
+  static bool _hasTab(TabsState? tabs) =>
+      tabs?.tabs.any((t) => t is PageTab && t.page == PageKind.log) ?? false;
 
   @override
   LogViewer? build() {
     // Closing its tab lets it go.
-    ref.listen(tabsProvider, (_, tabs) {
-      final open = tabs.tabs.any((t) => t is PageTab && t.page == PageKind.log);
-      if (open) return;
+    ref.listen(tabsProvider, (before, tabs) {
+      if (_hasTab(tabs)) return;
       _away = null;
+      if (_hasTab(before)) _stopReading();
       if (_shown != null) _replace(null);
     });
-    ref.onDispose(() => _shown?.dispose());
+    ref.onDispose(() {
+      _turn++;
+      _shown?.dispose();
+    });
     return null;
   }
 
-  /// Opens a recording in its tab, at `at` seconds, or at what was last
-  /// seen in it.
-  Future<void> open(LogEntry entry, {double? at}) async {
-    final tabs = ref.read(tabsProvider.notifier);
-    if (await _show(entry, at: at)) tabs.openPage(PageKind.log);
+  void _stopReading() {
+    _turn++;
+    _reading = null;
+    opening.value = false;
   }
+
+  /// Opens a recording in its tab, at `at` seconds, or at what was last
+  /// seen in it. The last one asked for is the one shown.
+  Future<void> open(LogEntry entry, {double? at}) =>
+      _show(entry, at: at, tab: true);
 
   /// The vault locked: nothing decrypted stays, player included.
   void lock() {
-    _locks++;
+    // One whose tab is not there yet is not to come back by itself.
+    final reading = _hasTab(ref.read(tabsProvider)) ? _reading : null;
+    _stopReading();
     final v = _shown;
+    if (reading != null) {
+      _away = reading;
+    } else if (v != null) {
+      _away = (v.entry, v.position);
+    }
     if (v == null) return;
-    _away = (v.entry, v.position);
     v.terminal.redact();
     _replace(null);
   }
@@ -238,45 +326,66 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
     }
   }
 
-  /// Reads a recording and shows it. False if the vault locked meanwhile.
-  Future<bool> _show(LogEntry entry, {double? at}) async {
+  /// Reads a recording and shows it, unless it is not to be shown any more:
+  /// the vault locked meanwhile, or another one was asked for. With [tab],
+  /// its tab comes to the front, once: when it is read or, if it takes its
+  /// time, from a moment on, to say so. By the end of a long one the user
+  /// may be typing in another tab.
+  Future<void> _show(LogEntry entry, {double? at, bool tab = false}) async {
     final app = ref.read(openWardProvider);
-    final locks = _locks;
-    final viewer = await LogViewer.open(
-      app,
-      // As it is now: a session going on has grown since the list was read.
-      app.log(id: entry.id) ?? entry,
-      scrollback: ref.read(settingsProvider).scrollback,
-    );
+    final scrollback = ref.read(settingsProvider).scrollback;
+    final tabs = ref.read(tabsProvider.notifier);
+    _stopReading();
+    final turn = _turn;
+    _reading = (entry, at);
+    var (opened, inFront) = (false, false);
+    final slow = Timer(OwMotion.showAfter, () {
+      if (turn != _turn) return;
+      opening.value = true;
+      if (!tab) return;
+      opened = !_hasTab(ref.read(tabsProvider));
+      inFront = true;
+      tabs.openPage(PageKind.log);
+    });
+    LogViewer? viewer;
     try {
-      final command = at == null ? viewer.commands.length - 1 : null;
-      if (command != null && command >= 0) {
-        await viewer.jumpTo(command);
+      final read = viewer = await LogViewer.open(
+        app,
+        // As it is now: a session going on has grown since the list was read.
+        app.log(id: entry.id) ?? entry,
+        scrollback: scrollback,
+      );
+      if (turn != _turn) return;
+      if (at == null && read.commands.isNotEmpty) {
+        await read.jumpTo(read.commands.length - 1);
       } else {
-        await viewer.seek(at ?? viewer.player.opensAt());
+        await read.seek(at ?? read.player.opensAt());
       }
-    } catch (_) {
-      viewer.dispose();
-      rethrow;
+      if (turn != _turn) return;
+      // It may have been deleted, or got a note, while it was read.
+      final now = app.log(id: entry.id);
+      if (now == null) return;
+      read.about.value = now;
+      _replace(read);
+      viewer = null;
+      if (tab && !inFront) tabs.openPage(PageKind.log);
+    } finally {
+      slow.cancel();
+      viewer?.dispose();
+      if (turn == _turn) {
+        _stopReading();
+        // There is nothing for the tab that was opened to say so.
+        if (opened && _shown == null) _closeTab();
+      }
     }
-    if (locks != _locks) {
-      viewer.dispose();
-      return false;
-    }
-    // It may have been deleted, or got a note, while it was read.
-    final now = app.log(id: entry.id);
-    if (now == null) {
-      viewer.dispose();
-      return false;
-    }
-    viewer.entry = now;
-    _replace(viewer);
-    return true;
   }
 
   /// It was deleted: its tab goes, if it was the one shown.
   void gone(String id) {
-    if (_shown?.entry.id != id) return;
+    if (_shown?.entry.id == id) _closeTab();
+  }
+
+  void _closeTab() {
     final at = ref
         .read(tabsProvider)
         .tabs
@@ -288,7 +397,7 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
   void refreshEntry(LogEntry entry) {
     final v = state;
     if (v == null || v.entry.id != entry.id) return;
-    v.changed(entry);
+    v.about.value = entry;
   }
 
   void _replace(LogViewer? next) {
@@ -417,18 +526,20 @@ Future<void> deleteLog(
   if (done && app.log(id: e.id) == null) viewer.gone(e.id);
 }
 
-/// Saves a recording as a file of its own.
+/// Saves a recording as a file of its own or, with [command], only what that
+/// one answered.
 Future<void> exportLog(
   BuildContext context,
   WidgetRef ref,
   LogEntry e,
-  LogFormat format,
-) async {
+  LogFormat format, {
+  int? command,
+}) async {
   final l = context.l10n;
   final app = ref.read(openWardProvider);
   final messenger = ScaffoldMessenger.of(context);
   // With its session going on, or cut short, its entry does not say it.
-  if (format == LogFormat.text && e.fullScreen == null) {
+  if (format == LogFormat.text && e.fullScreen == null && command == null) {
     var none = false;
     final read = await runAction(context, () async {
       final seen = await app.logPreview(id: e.id, lines: 1);
@@ -446,7 +557,9 @@ Future<void> exportLog(
   if (!context.mounted) return to.cancel();
   final done = await runAction(
     context,
-    () => app.exportLog(id: e.id, path: to.path, format: format),
+    () => command == null
+        ? app.exportLog(id: e.id, path: to.path, format: format)
+        : app.exportLogCommand(id: e.id, index: command, path: to.path),
   );
   if (!done) return to.cancel();
   if (await to.finish()) {
@@ -471,19 +584,36 @@ class LogViewPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final viewer = ref.watch(logViewerProvider);
+    return ValueListenableBuilder(
+      valueListenable: ref.watch(logViewerProvider.notifier).opening,
+      builder: (context, opening, _) => viewer == null || opening
+          ? _nothing(context, opening)
+          : _LogView(key: ObjectKey(viewer), viewer: viewer),
+    );
+  }
+
+  /// There is nothing to watch, or not yet.
+  Widget _nothing(BuildContext context, bool opening) {
+    final l = context.l10n;
     final c = context.ow.colors;
-    if (viewer == null) {
-      return ColoredBox(
-        color: c.surface,
-        child: Center(
-          child: Text(
-            context.l10n.logViewerEmpty,
-            style: TextStyle(color: c.textMuted),
-          ),
+    return ColoredBox(
+      color: c.surface,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (opening) ...[
+              const CircularProgressIndicator(key: ValueKey('log.opening')),
+              const SizedBox(height: OwSpace.s7),
+            ],
+            Text(
+              opening ? l.logOpening : l.logViewerEmpty,
+              style: TextStyle(color: c.textMuted),
+            ),
+          ],
         ),
-      );
-    }
-    return _LogView(key: ObjectKey(viewer), viewer: viewer);
+      ),
+    );
   }
 }
 
@@ -495,7 +625,6 @@ class _LogView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.ow.colors;
-    final live = viewer.entry.end == LogEnd.open;
     final find = macShortcuts
         ? const SingleActivator(LogicalKeyboardKey.keyF, meta: true)
         : const SingleActivator(
@@ -513,28 +642,30 @@ class _LogView extends ConsumerWidget {
       bindings: {find: viewer.terminal.openFind},
       child: ColoredBox(
         color: c.surface,
-        child: ListenableBuilder(
-          listenable: Listenable.merge([viewer, viewer.terminal]),
-          builder: (context, _) => Column(
+        // Each part hears only what it shows: the terminal and the clock
+        // change many times a second.
+        child: ValueListenableBuilder(
+          valueListenable: viewer.about,
+          builder: (context, entry, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Bar(viewer: viewer),
-              if (viewer.entry.saved) _NoteStrip(viewer: viewer),
-              if (viewer.entry.stopped case final stop?)
+              if (entry.saved) _NoteStrip(viewer: viewer),
+              if (entry.stopped case final stop?)
                 _Strip(
                   '${logStopTitle(context.l10n, stop)}. '
                   '${logStopText(context.l10n, stop)}',
                   key: const ValueKey('log.stopped'),
                   warn: true,
-                  why: viewer.entry.stopReason,
+                  why: entry.stopReason,
                 )
               // Cut short: a session still going on, or a sudden exit.
               else if (!viewer.complete)
                 _Strip(
-                  live
+                  entry.end == LogEnd.open
                       ? context.l10n.logStillRecording
                       : context.l10n.logIncomplete,
-                  warn: !live,
+                  warn: entry.end != LogEnd.open,
                 ),
               if (viewer.fullScreen)
                 _Strip(
@@ -548,7 +679,7 @@ class _LogView extends ConsumerWidget {
                   children: [
                     if (viewer.markers.isNotEmpty) ...[
                       SizedBox(
-                        width: 248,
+                        width: _Commands.width,
                         child: CallbackShortcuts(
                           bindings: step,
                           child: _Commands(viewer: viewer),
@@ -557,36 +688,43 @@ class _LogView extends ConsumerWidget {
                       VerticalDivider(width: 1, color: c.border),
                     ],
                     Expanded(
-                      child: Stack(
-                        children: [
-                          // Not around the find bar, that types them, nor
-                          // the buttons, that a space presses.
-                          Positioned.fill(
-                            child: CallbackShortcuts(
-                              bindings: {
-                                ...step,
-                                const SingleActivator(LogicalKeyboardKey.space):
-                                    viewer.togglePlay,
-                              },
-                              child: _PlaybackTerminal(
-                                controller: viewer.terminal,
+                      child: ListenableBuilder(
+                        listenable: viewer.terminal,
+                        builder: (context, _) => Stack(
+                          children: [
+                            // Not around the find bar, that types them, nor
+                            // the buttons, that a space presses.
+                            Positioned.fill(
+                              child: CallbackShortcuts(
+                                bindings: {
+                                  ...step,
+                                  const SingleActivator(
+                                    LogicalKeyboardKey.space,
+                                  ): viewer.togglePlay,
+                                },
+                                child: _PlaybackTerminal(
+                                  controller: viewer.terminal,
+                                ),
                               ),
                             ),
-                          ),
-                          if (viewer.terminal.findOpen)
-                            Positioned(
-                              top: 8,
-                              right: 12,
-                              child: FindBar(controller: viewer.terminal),
-                            ),
-                        ],
+                            if (viewer.terminal.findOpen)
+                              Positioned(
+                                top: 8,
+                                right: 12,
+                                child: FindBar(controller: viewer.terminal),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               Divider(height: 1, color: c.border),
-              _Timeline(viewer: viewer),
+              ListenableBuilder(
+                listenable: viewer,
+                builder: (context, _) => _Timeline(viewer: viewer),
+              ),
             ],
           ),
         ),
@@ -807,27 +945,45 @@ class _ExportMenu extends ConsumerWidget {
   final LogViewer viewer;
   final bool narrow;
 
+  /// Copies the text of the recording, or of one [command]. If it is too
+  /// long, it offers to save it as a file.
   Future<void> _copy(
     BuildContext context,
-    Future<String> Function() text,
-  ) async {
+    WidgetRef ref, {
+    int? command,
+  }) async {
     final l = context.l10n;
+    final app = ref.read(openWardProvider);
+    final e = viewer.entry;
+    var long = false;
     final done = await runAction(context, () async {
-      await Clipboard.setData(ClipboardData(text: await text()));
+      final text = command == null
+          ? await app.logText(id: e.id)
+          : await app.logCommandText(id: e.id, index: command);
+      long = text == null;
+      if (text != null) await Clipboard.setData(ClipboardData(text: text));
     });
-    if (done && context.mounted) {
+    if (!done || !context.mounted) return;
+    if (!long) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l.logCopied)));
+      return;
     }
+    final export = await confirmAction(
+      context,
+      title: l.logCopyLongTitle,
+      body: command == null ? l.logCopyLongText : l.logCopyLongCommand,
+      action: l.logExportTextNamed,
+      actionKey: const ValueKey('log.copy.export'),
+    );
+    if (!export || !context.mounted) return;
+    await exportLog(context, ref, e, LogFormat.text, command: command);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final c = context.ow.colors;
-    final app = ref.read(openWardProvider);
-    final id = viewer.entry.id;
-    final command = viewer.currentCommand;
     final text = !viewer.fullScreen;
     PopupMenuItem<VoidCallback> item(
       String key,
@@ -867,44 +1023,44 @@ class _ExportMenu extends ConsumerWidget {
       key: const ValueKey('log.export'),
       tooltip: l.exportEllipsis,
       onSelected: (f) => f(),
-      itemBuilder: (context) => [
-        item(
-          'log.export.cast',
-          Icons.smart_display_outlined,
-          l.logExportCast,
-          l.logExportCastHelp,
-          () => exportLog(context, ref, viewer.entry, LogFormat.cast),
-        ),
-        item(
-          'log.export.text',
-          Icons.notes,
-          l.logExportText,
-          text ? l.logExportTextHelp : l.logExportNoText,
-          text
-              ? () => exportLog(context, ref, viewer.entry, LogFormat.text)
-              : null,
-        ),
-        const PopupMenuDivider(),
-        item(
-          'log.copy.text',
-          Icons.copy,
-          l.logCopyText,
-          text ? null : l.logExportNoText,
-          text ? () => _copy(context, () => app.logText(id: id)) : null,
-        ),
-        item(
-          'log.copy.command',
-          Icons.terminal,
-          l.logCopyCommand,
-          command == null ? null : '\$ ${viewer.commands[command].command}',
-          command == null
-              ? null
-              : () => _copy(
-                  context,
-                  () => app.logCommandText(id: id, index: command),
-                ),
-        ),
-      ],
+      itemBuilder: (context) {
+        final command = viewer.currentCommand;
+        return [
+          item(
+            'log.export.cast',
+            Icons.smart_display_outlined,
+            l.logExportCast,
+            l.logExportCastHelp,
+            () => exportLog(context, ref, viewer.entry, LogFormat.cast),
+          ),
+          item(
+            'log.export.text',
+            Icons.notes,
+            l.logExportText,
+            text ? l.logExportTextHelp : l.logExportNoText,
+            text
+                ? () => exportLog(context, ref, viewer.entry, LogFormat.text)
+                : null,
+          ),
+          const PopupMenuDivider(),
+          item(
+            'log.copy.text',
+            Icons.copy,
+            l.logCopyText,
+            text ? null : l.logExportNoText,
+            text ? () => _copy(context, ref) : null,
+          ),
+          item(
+            'log.copy.command',
+            Icons.terminal,
+            l.logCopyCommand,
+            command == null ? null : '\$ ${viewer.commands[command].command}',
+            command == null
+                ? null
+                : () => _copy(context, ref, command: command),
+          ),
+        ];
+      },
       icon: narrow ? const Icon(Icons.ios_share, size: 18) : null,
       // Only its look: the menu's button is the one a screen reader uses.
       child: narrow
@@ -1004,117 +1160,332 @@ class _NoteStrip extends ConsumerWidget {
   }
 }
 
-class _Commands extends StatelessWidget {
+/// What was marked, in order: the commands, to jump to what each one
+/// answered, and the cuts and pauses. It goes along with the current one.
+class _Commands extends StatefulWidget {
   const _Commands({required this.viewer});
+
+  static const width = 248.0;
 
   final LogViewer viewer;
 
   @override
-  Widget build(BuildContext context) {
+  State<_Commands> createState() => _CommandsState();
+}
+
+class _CommandsState extends State<_Commands> {
+  /// How long it stays where the user scrolled it to while it plays.
+  static const _look = Duration(seconds: 4);
+
+  final _scroll = ScrollController();
+  final _focus = FocusNode(debugLabel: 'log.commands', skipTraversal: true);
+  final _list = GlobalKey();
+  Timer? _looking;
+
+  /// The command whose row the keyboard last went to, and the jumps made by
+  /// then. Coming back to the same one (from a menu, from another window) is
+  /// not moving to it.
+  (int, int)? _reached;
+
+  /// The user is at a row they moved to with the keyboard, and has not
+  /// jumped since: pressing it is a jump, to go along from there.
+  bool get _atRow =>
+      _reached?.$2 == _v._jumps && _focus.hasFocus && !_focus.hasPrimaryFocus;
+
+  /// The rows: each marker that shows, with its number if it is a command.
+  late final List<(LogMarker, int?)> _rows = _markers();
+
+  /// The row of each command.
+  final _rowOf = <int>[];
+
+  /// Where each row begins, and where the last one ends. Known beforehand,
+  /// to go to one that is not built.
+  List<double> _tops = const [0];
+  StrutStyle? _strut;
+
+  LogViewer get _v => widget.viewer;
+
+  List<(LogMarker, int?)> _markers() {
+    final rows = <(LogMarker, int?)>[];
+    for (final m in _v.markers) {
+      switch (m.kind) {
+        case LogMarkerKind.command:
+          rows.add((m, _rowOf.length));
+          _rowOf.add(rows.length - 1);
+        case LogMarkerKind.resume || LogMarkerKind.other:
+          break;
+        default:
+          rows.add((m, null));
+      }
+    }
+    return rows;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _v.current.addListener(_moved);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _follow(animate: false);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _measure();
+  }
+
+  @override
+  void dispose() {
+    _v.current.removeListener(_moved);
+    _looking?.cancel();
+    _scroll.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _moved() {
+    setState(() {});
+    // Not while the user looks at another part, unless they jump. Nor as it
+    // gets to its end, when it does not play any more.
+    if ((_looking != null || _atRow) && _v._target == null) return;
+    _follow();
+  }
+
+  /// Brings the current command into view, if it is not.
+  void _follow({bool animate = true}) {
+    final list = _list.currentContext?.findRenderObject();
+    if (list is! RenderSliver || !_scroll.hasClients) return;
+    final p = _scroll.position;
+    if (!p.hasContentDimensions) return;
+    var (top, bottom) = (0.0, 0.0);
+    if (_v.currentCommand case final i?) {
+      final before = list.constraints.precedingScrollExtent;
+      top = before + _tops[_rowOf[i]];
+      bottom = before + _tops[_rowOf[i] + 1];
+    }
+    if (top >= p.pixels && bottom <= p.pixels + p.viewportDimension) return;
+    // The row that has the keyboard may go: the list keeps it.
+    if (_focus.hasFocus) {
+      _focus.requestFocus();
+      _reached = null;
+    }
+    final to = ((top + bottom - p.viewportDimension) / 2).clamp(
+      p.minScrollExtent,
+      p.maxScrollExtent,
+    );
+    // With an arrow held down, each step would start the animation again,
+    // and the list would hardly move.
+    final moving = p.isScrollingNotifier.value;
+    if (animate && !moving && !MediaQuery.disableAnimationsOf(context)) {
+      unawaited(
+        p.animateTo(to, duration: OwMotion.normal, curve: Curves.easeOut),
+      );
+    } else {
+      p.jumpTo(to);
+    }
+  }
+
+  bool _scrolled(UserScrollNotification n) {
+    if (n.direction != ScrollDirection.idle) {
+      _looking?.cancel();
+      _looking = Timer(_look, () => _looking = null);
+    }
+    return false;
+  }
+
+  void _measure() {
+    double height(String text, TextStyle style, {double? width}) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: MediaQuery.boldTextOf(context)
+              ? style.merge(const TextStyle(fontWeight: FontWeight.bold))
+              : style,
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+        strutStyle: width == null ? _strut : null,
+      )..layout(maxWidth: width ?? double.infinity);
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
     final l = context.l10n;
+    // Two lines of the same height, whatever letters there are in them.
+    final mono = Theme.of(context).textTheme.bodyMedium!
+        .merge(monoStyle(context, size: OwText.small));
+    _strut = StrutStyle.fromTextStyle(mono, forceStrutHeight: true);
+    final command = 2 * height('0', mono) + 2 * OwSpace.s3;
+    final mark = DefaultTextStyle.of(context).style.merge(_markStyle);
+    const room =
+        _Commands.width -
+        2 * OwSpace.s4 -
+        2 * OwSpace.s5 -
+        _markIcon -
+        OwSpace.s3;
+    var top = 0.0;
+    _tops = [
+      top,
+      for (final (m, i) in _rows)
+        top += i != null
+            ? command
+            : 2 * OwSpace.s2 +
+                  math.max(
+                    _markIcon,
+                    height(_markText(l, m), mark, width: room),
+                  ),
+    ];
+  }
+
+  static const _markIcon = 14.0;
+  static const _markStyle = TextStyle(fontSize: OwText.small);
+
+  static String _markText(AppLocalizations l, LogMarker m) {
+    final text = switch (m.kind) {
+      LogMarkerKind.pause => l.logMarkPause,
+      LogMarkerKind.lost => l.logMarkLost,
+      LogMarkerKind.back => l.logMarkBack,
+      LogMarkerKind.omitted => l.logMarkOmitted,
+      LogMarkerKind.full => l.logMarkFull,
+      // The rest have no row like these.
+      _ => '',
+    };
+    return '${clockText(m.at)} · $text';
+  }
+
+  Widget _mark(BuildContext context, LogMarker m) {
     final c = context.ow.colors;
-    final current = viewer.currentCommand;
-    var command = -1;
-    final rows = <Widget>[];
-    for (final m in viewer.markers) {
-      if (m.kind == LogMarkerKind.command) {
-        final i = ++command;
-        final on = i == current;
-        rows.add(
-          Semantics(
-            selected: on,
-            child: Material(
-              color: on ? c.selected : Colors.transparent,
-              borderRadius: BorderRadius.circular(context.ow.shape.radius),
-              child: InkWell(
-                key: ValueKey('log.command.$i'),
-                borderRadius: BorderRadius.circular(context.ow.shape.radius),
-                onTap: () => viewer.jumpTo(i),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: OwSpace.s5,
-                    vertical: OwSpace.s3,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        clockText(m.at),
-                        style: monoStyle(
-                          context,
-                          size: OwText.small,
-                          color: on ? c.accentText : c.textMuted,
-                        ),
-                      ),
-                      Text(
-                        m.command,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: monoStyle(
-                          context,
-                          size: OwText.small,
-                          color: c.text,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: OwSpace.s5,
+        vertical: OwSpace.s2,
+      ),
+      child: Row(
+        children: [
+          Icon(
+            switch (m.kind) {
+              LogMarkerKind.pause => Icons.pause,
+              LogMarkerKind.lost => Icons.link_off,
+              LogMarkerKind.back => Icons.link,
+              LogMarkerKind.full => Icons.block,
+              _ => Icons.more_horiz,
+            },
+            size: _markIcon,
+            color: c.warn,
+          ),
+          const SizedBox(width: OwSpace.s3),
+          Expanded(
+            child: Text(
+              _markText(context.l10n, m),
+              style: _markStyle.copyWith(color: c.text),
             ),
           ),
-        );
-        continue;
-      }
-      final (icon, text) = switch (m.kind) {
-        LogMarkerKind.pause => (Icons.pause, l.logMarkPause),
-        LogMarkerKind.lost => (Icons.link_off, l.logMarkLost),
-        LogMarkerKind.back => (Icons.link, l.logMarkBack),
-        LogMarkerKind.omitted => (Icons.more_horiz, l.logMarkOmitted),
-        LogMarkerKind.full => (Icons.block, l.logMarkFull),
-        _ => (null, null),
-      };
-      if (icon == null || text == null) continue;
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: OwSpace.s5,
-            vertical: OwSpace.s2,
+        ],
+      ),
+    );
+  }
+
+  Widget _command(BuildContext context, LogMarker m, int i) {
+    final c = context.ow.colors;
+    final on = i == _v.currentCommand;
+    return Semantics(
+      selected: on,
+      child: Material(
+        color: on ? c.selected : Colors.transparent,
+        borderRadius: BorderRadius.circular(context.ow.shape.radius),
+        child: InkWell(
+          key: ValueKey('log.command.$i'),
+          borderRadius: BorderRadius.circular(context.ow.shape.radius),
+          onTap: () => _v.jumpTo(i),
+          onFocusChange: (on) {
+            if (on && i != _reached?.$1) _reached = (i, _v._jumps);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: OwSpace.s5,
+              vertical: OwSpace.s3,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  clockText(m.at),
+                  maxLines: 1,
+                  strutStyle: _strut,
+                  style: monoStyle(
+                    context,
+                    size: OwText.small,
+                    color: on ? c.accentText : c.textMuted,
+                  ),
+                ),
+                Text(
+                  m.command,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  strutStyle: _strut,
+                  style: monoStyle(context, size: OwText.small, color: c.text),
+                ),
+              ],
+            ),
           ),
-          child: Row(
-            children: [
-              Icon(icon, size: 14, color: c.warn),
-              const SizedBox(width: OwSpace.s3),
-              Expanded(
-                child: Text(
-                  '${clockText(m.at)} · $text',
-                  style: TextStyle(fontSize: OwText.small, color: c.text),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // In full screen there are none: only its cuts and its pauses.
+    final heading = !_v.fullScreen;
+    return ColoredBox(
+      color: context.ow.colors.window,
+      child: Focus(
+        focusNode: _focus,
+        includeSemantics: false,
+        child: NotificationListener<UserScrollNotification>(
+          onNotification: _scrolled,
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              if (heading)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    OwSpace.s4 + OwSpace.s5,
+                    OwSpace.s4 + OwSpace.s1,
+                    OwSpace.s4 + OwSpace.s5,
+                    OwSpace.s3,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: SectionLabel(
+                      '${context.l10n.logCommands} · ${_v.commands.length}',
+                    ),
+                  ),
+                ),
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  left: OwSpace.s4,
+                  top: heading ? 0 : OwSpace.s4,
+                  right: OwSpace.s4,
+                  bottom: OwSpace.s4,
+                ),
+                sliver: SliverVariedExtentList.builder(
+                  key: _list,
+                  itemCount: _rows.length,
+                  itemExtentBuilder: (row, _) =>
+                      row < _rows.length ? _tops[row + 1] - _tops[row] : null,
+                  itemBuilder: (context, row) => switch (_rows[row]) {
+                    (final m, final i?) => _command(context, m, i),
+                    (final m, null) => _mark(context, m),
+                  },
                 ),
               ),
             ],
           ),
         ),
-      );
-    }
-    return ColoredBox(
-      color: c.window,
-      child: ListView(
-        padding: const EdgeInsets.all(OwSpace.s4),
-        children: [
-          // In full screen there are none: only its cuts and its pauses.
-          if (!viewer.fullScreen)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OwSpace.s5,
-                OwSpace.s1,
-                OwSpace.s5,
-                OwSpace.s3,
-              ),
-              child: SectionLabel(
-                '${l.logCommands} · ${viewer.commands.length}',
-              ),
-            ),
-          ...rows,
-        ],
       ),
     );
   }

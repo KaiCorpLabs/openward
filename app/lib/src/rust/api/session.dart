@@ -47,6 +47,9 @@ abstract class TerminalSession implements RustOpaqueInterface {
 
   void focus({required bool gained});
 
+  /// Whether something is selected, without going through its text.
+  bool hasSelection();
+
   /// A key; returns whether it produced any bytes.
   bool key({
     required int hidUsage,

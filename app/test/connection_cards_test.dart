@@ -36,6 +36,9 @@ class _Session extends PhoneSession {
   void selectPress({required double x, required double y}) => presses++;
 
   @override
+  bool hasSelection() => true;
+
+  @override
   String? selectionText() => 'the output';
 
   @override

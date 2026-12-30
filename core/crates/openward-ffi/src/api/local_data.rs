@@ -24,6 +24,9 @@ impl OpenWard {
                 .map(|s| s.to_string()),
         )
     }
+    /// Returns with it on its way to the disk, sealed if the vault is
+    /// encrypted; [`flush_local_document`](Self::flush_local_document) waits
+    /// for it to be there.
     #[frb(sync)]
     pub fn write_local_document(
         &self,
@@ -44,5 +47,12 @@ impl OpenWard {
             self.app.protected().erase_document(name(kind))
         })??;
         Ok(())
+    }
+    /// Waits until the document is on disk as it was last written, or erased;
+    /// fails if it could not be. It answers with the vault locked too: it
+    /// says nothing of what the document holds, and quitting asks from the
+    /// lock screen.
+    pub fn flush_local_document(&self, kind: LocalDocument) -> Result<(), VaultError> {
+        Ok(self.app.protected().flush_document(name(kind))?)
     }
 }

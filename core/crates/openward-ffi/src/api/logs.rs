@@ -39,6 +39,8 @@ pub enum LogStop {
     Failed,
     /// It took all that a recording may.
     Full,
+    /// It could not begin: the vault was being encrypted.
+    Encrypting,
 }
 
 /// Which, and what the system said (in English, for «Detalles»).
@@ -50,6 +52,7 @@ pub(crate) fn stop_view(s: Option<Stopped>) -> (Option<LogStop>, Option<String>)
         Stop::NotStarted => LogStop::NotStarted,
         Stop::Failed => LogStop::Failed,
         Stop::Full => LogStop::Full,
+        Stop::Encrypting => LogStop::Encrypting,
     };
     (Some(stop), why)
 }
@@ -311,12 +314,18 @@ impl OpenWard {
             .unwrap_or_default()
     }
 
-    /// An event each time sessions begin, end, change or go: read them
-    /// again then.
-    pub fn watch_logs(&self, changes: StreamSink<bool>) {
-        self.app.logs().watch(Arc::new(move || {
-            let _ = changes.add(true);
+    /// The id of each session that begins, ends, changes or goes, to read it
+    /// again then; none when any of them may have.
+    pub fn watch_logs(&self, changes: StreamSink<Option<String>>) {
+        self.app.logs().watch(Arc::new(move |id: Option<&str>| {
+            let _ = changes.add(id.map(str::to_owned));
         }));
+    }
+
+    /// Waits until the recordings of what was just closed are whole on disk:
+    /// the app quits then.
+    pub fn settle_logs(&self) {
+        self.app.logs().settle();
     }
 
     /// What they take; nothing while the vault is locked.
@@ -347,15 +356,21 @@ impl OpenWard {
         }
     }
 
-    /// From Ajustes; the limits apply at once and are kept for the next
-    /// start.
+    /// From Ajustes, for what begins from now on. The limits delete, and all
+    /// is kept for the next start, with [`Self::apply_logs_config`].
     #[frb(sync)]
     pub fn set_logs_config(&self, config: LogsConfig) {
         let gate = self.app.security().gate();
         super::security::access(&gate, true, || {
-            self.app.logs().set_config(config.into());
+            self.app.logs().choose_config(config.into());
         })
         .unwrap_or_default()
+    }
+
+    /// Off the interface: it may delete thousands of files. If the vault
+    /// locks meanwhile it is done all the same, as it was asked before.
+    pub fn apply_logs_config(&self) {
+        self.app.logs().apply_config();
     }
 
     /// What going by the limits of `config` would delete, to ask first:
@@ -406,13 +421,21 @@ impl OpenWard {
         .unwrap_or_default()
     }
 
+    /// The number for the next [`Self::search_logs`]. Whatever search was
+    /// going on stops here: Dart leaving its stream does not reach it until
+    /// it finds something.
+    #[frb(sync)]
+    pub fn begin_log_search(&self) -> u32 {
+        self.app.logs().begin_search()
+    }
+
     /// Looks for `query` (ignoring case) in what was seen, the newest
     /// sessions first; each one with matches comes on the stream as it is
     /// found, and the stream ends with the search.
-    pub fn search_logs(&self, query: String, found: StreamSink<LogFound>) {
+    pub fn search_logs(&self, number: u32, query: String, found: StreamSink<LogFound>) {
         let gate = self.app.security().gate();
         let Ok(ticket) = gate.ticket() else { return };
-        self.app.logs().search(&query, |f| {
+        self.app.logs().search(number, &query, |f| {
             let Ok(permission) = gate.read() else {
                 return false;
             };
@@ -480,9 +503,23 @@ impl OpenWard {
         })?
     }
 
+    /// Exports as text what [`Self::log_command_text`] gives, however long.
+    pub fn export_log_command(
+        &self,
+        id: String,
+        index: u32,
+        path: String,
+    ) -> Result<(), VaultError> {
+        let gate = self.app.security().gate();
+        super::security::access(&gate, false, || {
+            let logs = self.app.logs();
+            Ok(logs.export_command(&id, index as usize, Path::new(&path))?)
+        })?
+    }
+
     /// The `index`th command (from 0) of a recording, with what came out
-    /// of it, as text.
-    pub fn log_command_text(&self, id: String, index: u32) -> Result<String, VaultError> {
+    /// of it, as text to copy. Null from 8 MiB on: it is to be exported.
+    pub fn log_command_text(&self, id: String, index: u32) -> Result<Option<String>, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             Ok(self.app.logs().command_text(&id, index as usize)?)
@@ -521,10 +558,11 @@ impl OpenWard {
         })?
     }
 
-    /// What was seen as plain text, to copy.
-    pub fn log_text(&self, id: String) -> Result<String, VaultError> {
+    /// What was seen as plain text, to copy. Null from 8 MiB on: it is to be
+    /// exported.
+    pub fn log_text(&self, id: String) -> Result<Option<String>, VaultError> {
         let gate = self.app.security().gate();
-        super::security::access(&gate, false, || Ok(self.app.logs().plain_text(&id)?))?
+        super::security::access(&gate, false, || Ok(self.app.logs().copy_text(&id)?))?
     }
 
     /// A player for a recording, at its start.
@@ -607,7 +645,8 @@ impl LogPlayer {
     }
 
     /// The screen as it was at `at` seconds. Off the UI thread: going back
-    /// plays everything before again.
+    /// plays everything before again. Meanwhile, the rest of what there is
+    /// here answers at once.
     pub fn seek(&self, at: f64) {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::access(&gate, false, || {
@@ -629,5 +668,11 @@ impl LogPlayer {
     #[frb(sync)]
     pub fn pause(&self) {
         self.player.pause();
+    }
+
+    /// Lets go of the recording, for good: a jump going on gives up.
+    #[frb(sync)]
+    pub fn close(&self) {
+        self.player.close();
     }
 }

@@ -7,6 +7,12 @@ use std::ptr;
 use super::ok;
 use crate::sys;
 
+#[cfg(test)]
+thread_local! {
+    /// Times that some cells were asked for as text, in this thread.
+    pub(super) static PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(super) struct Formatter(sys::GhosttyFormatter);
 
 impl Drop for Formatter {
@@ -64,27 +70,26 @@ impl Formatter {
             self.set(sys::GHOSTTY_FORMATTER_OPT_SELECTION, cells);
             self.set(sys::GHOSTTY_FORMATTER_OPT_EXTRAS, &extras);
         }
+        #[cfg(test)]
+        PASSES.set(PASSES.get() + 1);
+        let mut out: *mut u8 = ptr::null_mut();
         let mut len = 0usize;
-        // SAFETY: valid formatter; a NULL buffer asks for the required length.
-        let first =
-            unsafe { sys::ghostty_formatter_format_buf(self.0, ptr::null_mut(), 0, &mut len) };
-        if first == sys::GHOSTTY_SUCCESS && len == 0 {
+        // SAFETY: valid formatter and out-pointers; NULL is the default
+        // allocator.
+        let done =
+            unsafe { sys::ghostty_formatter_format_alloc(self.0, ptr::null(), &mut out, &mut len) };
+        if done != sys::GHOSTTY_SUCCESS {
+            return None;
+        }
+        // Nothing to say: it allocates nothing.
+        if out.is_null() {
             return Some(Vec::new());
         }
-        if first != sys::GHOSTTY_OUT_OF_SPACE && first != sys::GHOSTTY_SUCCESS {
-            return None;
-        }
-        let mut buf = vec![0u8; len];
-        let mut written = 0usize;
-        // SAFETY: the buffer holds `len` bytes.
-        let second = unsafe {
-            sys::ghostty_formatter_format_buf(self.0, buf.as_mut_ptr(), buf.len(), &mut written)
-        };
-        if second != sys::GHOSTTY_SUCCESS {
-            return None;
-        }
-        buf.truncate(written);
-        Some(buf)
+        // SAFETY: it wrote `len` bytes there, ours until they are freed.
+        let bytes = unsafe { std::slice::from_raw_parts(out, len) }.to_vec();
+        // SAFETY: from the same allocator, with its length, freed once.
+        unsafe { sys::ghostty_free(ptr::null(), out, len) };
+        Some(bytes)
     }
 
     /// # Safety
