@@ -417,14 +417,19 @@ fn known_hosts(
 ) -> Result<KnownTexts, Failure> {
     let gate = security.gate();
     let _permission = gate.read().map_err(|e| Failure::Other(e.to_string()))?;
-    // It may pass, as when too many files are open: what was connected tries
-    // again, as when the network fails, and reads them again.
-    let openssh = read_known_files(&hop.known_hosts).map_err(|message| Failure::Network {
+    let openssh = read_known_files(&hop.known_hosts).map_err(|why| unread(hop, why))?;
+    Ok(KnownTexts::of(&lock(vault), openssh))
+}
+
+/// The known hosts of `hop` could not be read. It may pass, as when too many
+/// files are open: what was connected tries again, as when the network
+/// fails, and reads them again.
+fn unread(hop: &Hop, message: String) -> Failure {
+    Failure::Network {
         label: hop.label.clone(),
         message,
         cause: NetCause::KnownHosts,
-    })?;
-    Ok(KnownTexts::of(&lock(vault), openssh))
+    }
 }
 
 /// Finds a reusable connection only after checking the full profile and
@@ -501,6 +506,8 @@ fn read_known_files(files: &[PathBuf]) -> Result<String, String> {
 enum KeyRefusal {
     Query(Box<HostKeyQuery>),
     Changed(Box<HostKeyQuery>, Vec<PreviousKey>),
+    /// What is known by now could not be read.
+    Unread(String),
     Save(String),
 }
 
@@ -775,7 +782,7 @@ fn host_key_hook(
             };
             if accept {
                 let learnt = read_known_files(&files)
-                    .map_err(KeyRefusal::Save)
+                    .map_err(KeyRefusal::Unread)
                     .and_then(|openssh| learn_key(&mut lock(&ctx.vault), &openssh, q));
                 if let Err(why) = learnt {
                     *lock(&refused) = Some(why);
@@ -822,6 +829,7 @@ fn open_failure(
         return Failure::network(label, error);
     };
     let (query, previous) = match lock(refused).take() {
+        Some(KeyRefusal::Unread(why)) => return unread(hop, why),
         Some(KeyRefusal::Save(why)) => {
             return Failure::Other(format!("{label}: could not save the host key: {why}"));
         }
@@ -3398,6 +3406,13 @@ mod trust_tests {
             }) => assert!(message.contains(&*file.to_string_lossy()), "{message}"),
             _ => panic!("it is not known what they say"),
         }
+        // The same right after the key was accepted, when they are read again.
+        let refused = Mutex::new(Some(KeyRefusal::Unread("os error 24".into())));
+        let error = anyhow::Error::new(UntrustedHost(Verdict::Unknown));
+        assert!(matches!(
+            open_failure(&hop, &error, &refused, &KnownTexts::default()),
+            Failure::Network { cause: NetCause::KnownHosts, message, .. } if message == "os error 24"
+        ));
     }
 
     #[test]

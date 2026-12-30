@@ -3856,8 +3856,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get netKnownHosts =>
-      'no se ha podido leer known_hosts (más en «Detalles»).';
+  String get netKnownHosts => 'no se ha podido leer known_hosts.';
 
   @override
   String get netLost => 'se ha perdido la conexión.';

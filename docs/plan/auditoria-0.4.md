@@ -865,8 +865,8 @@ Salió al cerrar Q5 y no es uno de los 378 hallazgos. Una app abierta desde el F
 **Lo que salió al revisarlo, antes de la beta 10:**
 - **Un solo byte que no es UTF-8 vaciaba `known_hosts` entero.** Bastaba un comentario con un acento en Latin-1. Una clave cambiada se preguntaba como la de un host nuevo, y una línea `@revoked` no contaba. Venía de antes de Q5. Ahora ese byte no estropea nada más, la pantalla de claves enseña todas las líneas y olvidar una deja las demás byte a byte.
 - **Cualquier otro fallo al leerlo** (un disco que falla, un archivo bloqueado por otro programa) hace fallar la conexión, como la falta de archivos. Solo cuenta como vacío lo que no existe, no es un archivo o no tiene permiso.
-- **Quedarse sin archivos al reconectar ya no es el final.** La pestaña, el SFTP o el túnel lo vuelven a intentar, como cuando falla la red. El mensaje dice «no se ha podido leer known_hosts», no que haya fallado la red.
-- **Un túnel remoto sin archivos** espera a que haya sitio y lo dice. Antes echaba la culpa al destino.
+- **Quedarse sin archivos al reconectar ya no es el final.** La pestaña, el SFTP o el túnel lo vuelven a intentar, como cuando falla la red. El mensaje dice «no se ha podido leer known_hosts», no que haya fallado la red ni que el servidor no responda, y «Detalles» dice qué archivo es.
+- **Un túnel remoto sin archivos** espera a que haya sitio y lo dice. Antes echaba la culpa al destino. También con un destino por nombre, como el `localhost` que propone el editor: en macOS, sin sitio, un nombre no se resuelve y el error no habla de archivos.
 - **Un túnel que escucha en IPv4 e IPv6** ya no deja de decir que no hay sitio cuando solo uno de los dos lo ha encontrado.
 - **Los fallos sueltos al aceptar, separados en el tiempo,** ya no se suman hasta cerrar el túnel.
 
@@ -879,7 +879,7 @@ Salió al cerrar Q5 y no es uno de los 378 hallazgos. Una app abierta desde el F
 
 La prueba abre ahora las 300 de 100 en 100, las tiene todas abiertas a la vez y les pide destino a todas juntas.
 
-**Pruebas:** `openward-limits` (el límite, el duro y lo que reciben los programas), una más en `openward-pty`, en `openward-ssh` (ProxyCommand) y en `openward-app` (GNU Screen) con lo que recibe cada uno, `the_app_starts_with_room_for_more_files`, `a_tunnel_says_that_there_is_no_room_for_more_files`, `accepting_waits_for_room_for_more_files`, `known_hosts_that_could_not_be_opened_are_not_empty_ones` y, en la app, `tunnels_test`. De la revisión: `a_byte_that_is_not_utf8_costs_no_line`, `only_what_is_not_there_reads_as_empty`, `a_changed_key_is_one_whatever_the_comments_say`, `known_hosts_that_cannot_be_read_are_a_passing_failure`, `a_remote_tunnel_waits_for_room_for_more_files`, `waiting_for_room_is_said_each_time_it_looks`, `failures_far_apart_are_not_in_a_row` y, en la app, `messages_test`.
+**Pruebas:** `openward-limits` (el límite, el duro y lo que reciben los programas), una más en `openward-pty`, en `openward-ssh` (ProxyCommand) y en `openward-app` (GNU Screen) con lo que recibe cada uno, `the_app_starts_with_room_for_more_files`, `a_tunnel_says_that_there_is_no_room_for_more_files`, `accepting_waits_for_room_for_more_files`, `known_hosts_that_could_not_be_opened_are_not_empty_ones` y, en la app, `tunnels_test`. De la revisión: `a_byte_that_is_not_utf8_costs_no_line`, `only_what_is_not_there_reads_as_empty`, `a_changed_key_is_one_whatever_the_comments_say`, `known_hosts_that_cannot_be_read_are_a_passing_failure`, `a_remote_tunnel_waits_for_room_for_more_files`, `waiting_for_room_is_said_each_time_it_looks`, `failures_far_apart_are_not_in_a_row`, `an_address_that_was_not_tried_says_more_than_a_refusal` y, en la app, `messages_test` y `connection_cards_test`.
 
 **Límites:**
 - Solo se sube en macOS. Linux da 1024 y no se ha medido allí; iOS tampoco.

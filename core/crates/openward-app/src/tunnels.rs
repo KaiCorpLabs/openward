@@ -1854,36 +1854,39 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let app = app_in(dir.path());
-        app.runtime.block_on(async {
-            let mut over = Over::new(&app, vec![]).await;
-            let id = ItemId::new();
-            let service = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let dest = service.local_addr().unwrap().port();
-            let remote = leads_to(ForwardKind::Remote, "127.0.0.1", dest);
-            let port = u32::from(remote.listen_port);
-            over.tunnels.autostart(&over.live, vec![(id, remote)]);
-            let (_, server) = in_time(over.asked.recv()).await.unwrap();
-            over.listens.notify_one();
-            over.until(id, is_fine).await;
+        // By name, as the editor offers, it has to be looked up first.
+        for host in ["127.0.0.1", "localhost"] {
+            app.runtime.block_on(async {
+                let mut over = Over::new(&app, vec![]).await;
+                let id = ItemId::new();
+                let service = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let dest = service.local_addr().unwrap().port();
+                let remote = leads_to(ForwardKind::Remote, host, dest);
+                let port = u32::from(remote.listen_port);
+                over.tunnels.autostart(&over.live, vec![(id, remote)]);
+                let (_, server) = in_time(over.asked.recv()).await.unwrap();
+                over.listens.notify_one();
+                over.until(id, is_fine).await;
 
-            let full = |s: &TunnelState| {
-                assert_eq!(last_refused(s), None);
-                matches!(s, TunnelState::Open { out_of_files, .. } if *out_of_files)
-            };
-            let before = getrlimit(Resource::Nofile);
-            let none = Rlimit {
-                current: Some(3),
-                maximum: before.maximum,
-            };
-            setrlimit(Resource::Nofile, none).unwrap();
-            let come = server.channel_open_forwarded_tcpip("localhost", port, "10.0.0.7", 5000);
-            let (through, ()) = tokio::join!(in_time(come), async {
-                over.until(id, full).await;
-                setrlimit(Resource::Nofile, before).unwrap();
+                let full = |s: &TunnelState| {
+                    assert_eq!(last_refused(s), None);
+                    matches!(s, TunnelState::Open { out_of_files, .. } if *out_of_files)
+                };
+                let before = getrlimit(Resource::Nofile);
+                let none = Rlimit {
+                    current: Some(3),
+                    maximum: before.maximum,
+                };
+                setrlimit(Resource::Nofile, none).unwrap();
+                let come = server.channel_open_forwarded_tcpip("localhost", port, "10.0.0.7", 5000);
+                let (through, ()) = tokio::join!(in_time(come), async {
+                    over.until(id, full).await;
+                    setrlimit(Resource::Nofile, before).unwrap();
+                });
+                through.unwrap();
+                over.until(id, |s| !full(s)).await;
             });
-            through.unwrap();
-            over.until(id, |s| !full(s)).await;
-        });
+        }
     }
 
     /// With no room for more files, an open tunnel says so and waits: what it

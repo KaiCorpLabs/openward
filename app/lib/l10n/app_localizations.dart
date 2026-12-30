@@ -5746,7 +5746,7 @@ abstract class AppLocalizations {
   /// No description provided for @netKnownHosts.
   ///
   /// In es, this message translates to:
-  /// **'no se ha podido leer known_hosts (más en «Detalles»).'**
+  /// **'no se ha podido leer known_hosts.'**
   String get netKnownHosts;
 
   /// No description provided for @netLost.

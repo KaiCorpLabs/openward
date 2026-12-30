@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart' show DetailsButton;
 import '../home/start_page.dart' show durationText;
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
@@ -513,6 +514,7 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
       _ => false,
     };
     final why = r == null ? '' : _why(l, r.reason);
+    final net = r?.reason.net;
     final graphic = trying
         ? RouteGraphic(
             nodes: [
@@ -524,7 +526,12 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
         : RouteGraphic(
             nodes: [
               RouteNode(l.thisComputer, server: false, tone: NodeTone.warn),
-              RouteNode(s.label, sub: l.noResponse, tone: NodeTone.gone),
+              RouteNode(
+                s.label,
+                // It was not asked, if what is known of it was not read.
+                sub: net == NetKind.knownHosts ? null : l.noResponse,
+                tone: NodeTone.gone,
+              ),
             ],
             links: const [LinkState.broken],
           );
@@ -652,6 +659,9 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
                   runSpacing: 8,
                   alignment: WrapAlignment.end,
                   children: [
+                    // Which file it was, or what no words were found for.
+                    if (net == NetKind.knownHosts || net == NetKind.other)
+                      DetailsButton(r!.reason),
                     OutlinedButton(
                       key: const ValueKey('reconnect.close'),
                       onPressed: () =>

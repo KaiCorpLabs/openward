@@ -95,9 +95,12 @@ where
 }
 
 /// How much an error says about the server: that it refused, that nothing
-/// came back, or only that from here there is no way to that address.
+/// came back, or only that from here there is no way to that address. Before
+/// any of those, that an address was not tried, with no room for another
+/// file: it may be the one that answers.
 fn says(e: &Error) -> u8 {
     match e.kind() {
+        _ if crate::forward::out_of_files(e) => 3,
         ErrorKind::ConnectionRefused => 2,
         ErrorKind::NetworkUnreachable | ErrorKind::NetworkDown | ErrorKind::AddrNotAvailable => 0,
         _ => 1,
@@ -202,6 +205,14 @@ mod tests {
         let silent = &[(V6, 0, Err(NetworkUnreachable)), (V4, 5, Err(TimedOut))];
         assert_eq!(dialed(silent).await.0, Err(TimedOut));
         assert_eq!(dialed(&[]).await.0, Err(ErrorKind::NotFound));
+    }
+
+    /// `localhost` is two addresses, and what listens may do so on one: that
+    /// the other refused does not say that it is not there.
+    #[test]
+    fn an_address_that_was_not_tried_says_more_than_a_refusal() {
+        let emfile = Error::from_raw_os_error(if cfg!(windows) { 10024 } else { 24 });
+        assert!(says(&emfile) > says(&ErrorKind::ConnectionRefused.into()));
     }
 
     /// The server is there and nothing listens: it is said, without waiting

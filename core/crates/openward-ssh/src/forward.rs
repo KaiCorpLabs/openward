@@ -299,7 +299,9 @@ impl Incoming {
         let mut pause = Pause::default();
         let connected = loop {
             match crate::net::connect(host, port).await {
-                Err(e) if out_of_files(&e) => {
+                // Without room a name does not resolve either, and that says
+                // nothing of files.
+                Err(e) if out_of_files(&e) || !has_room() => {
                     wait_for_room(&mut pause, &mut full, &mut has_room).await;
                 }
                 tried => break tried,

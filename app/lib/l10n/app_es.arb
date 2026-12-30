@@ -3077,7 +3077,7 @@
       }
     }
   },
-  "netKnownHosts": "no se ha podido leer known_hosts (más en «Detalles»).",
+  "netKnownHosts": "no se ha podido leer known_hosts.",
   "netLost": "se ha perdido la conexión.",
   "netNoAnswer": "no responde ({seconds} s sin respuesta).",
   "@netNoAnswer": {
