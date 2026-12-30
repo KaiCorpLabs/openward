@@ -1,6 +1,6 @@
-# Guía de pruebas · 0.4.0-beta.8
+# Guía de pruebas · 0.4.0-beta.9
 
-Candidata build 38. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build 39. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -11,14 +11,105 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 1. Instalar el artefacto de la CI del commit de la PR, comprobando su procedencia
    en el trabajo App de cada sistema. En macOS el snapshot incluye el commit
    en su nombre y `.commit`; Linux/Windows quedan ligados al artefacto y run.
-   Para actualizar desde la beta.7 instalada con el tap en macOS, ejecutar
+   Para actualizar desde la beta.8 instalada con el tap en macOS, ejecutar
    `brew update` y `brew upgrade --cask kaicorplabs/tap/openward`. Comprobar
-   con `brew list --cask --versions openward` que figura `0.4.0-beta.8`.
+   con `brew list --cask --versions openward` que figura `0.4.0-beta.9`.
 2. Crear una copia externa privada del perfil 0.3 y un perfil de prueba separado.
    `OPENWARD_DATA` permite elegir este último al arrancar la app. Usar solo una
    instancia por perfil. No compartir un perfil entre versiones.
 3. Preparar un host de pruebas. Anotar recuentos y contenido de hosts, grupos,
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
+
+## Lo nuevo de la beta 9
+
+Con el perfil de prueba y servidores de prueba. Nada de esto se ha hecho todavía a mano.
+Para empezar por lo que más importa: un registro de cientos de megas, en macOS y en
+Windows, un programa que escriba sin parar y salir con un disco que no contesta. Los
+programas de medida del sistema (Monitor de Actividad, Administrador de tareas, `top`) dicen la memoria y el
+consumo.
+
+**Registros grandes**
+
+- Con **Ajustes → Registros → Guardar el registro en todos los hosts** activado (y
+  **También los terminales locales**, si se prueba en uno), sacar unos cientos de megas en
+  un servidor Linux o macOS y cerrar la pestaña mientras aún escribe: se cierra en el
+  acto, y las demás siguen. Sirve `yes "una línea de prueba" | head -n 20000000`, que en
+  PowerShell no existe.
+- Abrir ese registro nada más cerrarla: dice «Abriendo el registro…» si tarda, llega
+  hasta donde se cerró la pestaña, y la memoria de la app no sube con su tamaño. Si salió
+  más deprisa de lo que el disco escribe, lo que falta está marcado como «Salida
+  omitida».
+- Arrastrar por la línea de tiempo de punta a punta, y pulsar varios comandos seguidos:
+  la ventana responde, acaba en lo último que se pidió, y el botón de reproducir dice lo
+  que pasa.
+- Reproducir uno con muchos comandos: la lista acompaña. Moverla con la rueda: espera
+  unos cuatro segundos. Entrar en ella con el teclado: se queda quieta hasta que el
+  teclado sale o se salta a otro sitio.
+- En el registro de cientos de megas, **Exportar… → Copiar como texto**: no copia nada,
+  lo dice y ofrece exportarlo. Exportarlo como texto y como `.cast`: los dos archivos
+  están enteros.
+- Buscar algo en todos los registros y cambiar la búsqueda a mitad: sale lo de la última.
+- Bloquear el vault con un registro abierto y con otro en marcha: al desbloquear, el
+  abierto vuelve a su pestaña, en pausa y donde estaba, y el otro ha seguido y se abre
+  entero después.
+
+**Cifrar el vault por primera vez**
+
+- En un perfil sin cifrar con grabaciones que ocupen varios cientos de megas en disco (la
+  salida de `yes` se comprime casi entera; sirve
+  `base64 < /dev/urandom | head -c 800000000`), cerrar las sesiones y activar el cifrado
+  en **Ajustes → Seguridad → Cifrar este vault**: al terminar, todas se abren.
+- Repetirlo en otra copia del perfil con un host que tarde en entrar, por ejemplo con un
+  ProxyCommand que espere unos segundos: conectar y terminar el cifrado antes de que
+  entre, porque mientras cifra la ventana está tapada. Si entra al principio, su panel
+  dice «Registro detenido» y, en su menú, que no hay grabación de esta sesión. Si entra
+  más tarde, se graba ya cifrada.
+- En Windows, empezar a exportar una grabación grande a un disco lento, como un USB, y
+  activar el cifrado sin esperar a que acabe. Es el límite conocido: puede quedar
+  apartada, con un aviso; en **Revisar** está **Reintentar**, que la recupera cuando la
+  exportación ha terminado.
+
+**Terminal**
+
+- Con `yes` en un panel, escribir en otro, cambiar de pestaña, seleccionar texto y
+  cambiar el tamaño de la ventana: no se atasca, y Ctrl+C para `yes` a la primera.
+- Las reglas de resaltado que uses de verdad: colorean lo mismo que en la beta 8, salvo
+  alguna poco común; la que no se puede leer lo dice en **Ajustes → Terminal →
+  Resaltado**.
+- Añadir la regla `(a+)+$` y escribir una fila larga de aes acabada en `!`: la ventana no
+  se para. Añadir `(a|b|ab)*(?!d)c` y escribir `ab` cuarenta veces seguidas: la ventana
+  tampoco se para, y la regla se apaga y lo dice en Ajustes. Apagarla y encenderla la
+  prueba otra vez.
+- Con `cat > pegado.txt` en marcha, pegar un texto de varios megas con saltos de línea: la
+  pregunta sale enseguida, se puede recorrer y, tras Ctrl+D, el archivo está entero. En
+  el prompt de zsh, de fish o de un bash reciente no se pregunta.
+- `vim`, `htop` y `tmux` con el cursor parpadeando y con varios temas: el cursor y los
+  colores son los de siempre.
+- Con VoiceOver, Narrador u Orca y mucha salida: al recorrer las filas se lee lo último
+  que ha salido, y la app no se frena. La salida nueva no se lee sola todavía.
+
+**Arrancar y salir**
+
+- Abrir la app con el equipo recién encendido: la ventana sale con el fondo del tema, sin
+  un destello de otro color.
+- Con el perfil de prueba en un disco de red o en un USB, desconectarlo y salir: se
+  cierra en cuatro segundos como mucho.
+- Escribir comandos, conectar a un host y salir enseguida: al volver, el historial y las
+  conexiones recientes lo tienen.
+
+**Claves, conexiones y reposo**
+
+- Una clave con frase de paso y muchas rondas
+  (`ssh-keygen -t ed25519 -a 500 -f clave-de-prueba`; sin frase, las rondas no cuentan),
+  sin guardar la frase: al conectar con ella, los demás terminales no se paran. Lo mismo
+  al crear una RSA de 4096 en el vault.
+- Con un terminal, un SFTP y un túnel del mismo host, cortar la red y recuperarla: los
+  tres vuelven, y el SFTP y el túnel van por la conexión nueva del terminal si este
+  vuelve antes. En el servidor, `who` y `ss -tnp` enseñan una sola.
+- Dejar la app una hora con un registro y un túnel abiertos y sin actividad: el consumo
+  de energía es menor que con la beta 8, y el bloqueo automático salta a su hora.
+- Con más de 300 hosts en tarjetas: buscar, bajar hasta el final y moverse con el
+  teclado.
 
 ## Lo nuevo de la beta 8
 
