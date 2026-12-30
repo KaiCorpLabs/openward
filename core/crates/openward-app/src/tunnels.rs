@@ -26,7 +26,7 @@ use openward_ssh::forward::{NotReached, RemoteForward};
 use openward_ssh::russh;
 use openward_vault::Vault;
 use openward_vault::proto::{ForwardKind, ItemId, PortForward};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, OwnedMutexGuard};
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
@@ -142,6 +142,11 @@ pub enum TunnelError {
         port: u16,
         remote: bool,
     },
+    /// The system does not let this one be listened on here: below 1024
+    /// without the rights for it, or one that Windows keeps for itself.
+    PortNotAllowed {
+        port: u16,
+    },
     /// The address to listen on does not exist here.
     BadAddress(String),
     /// No connection to its host.
@@ -161,11 +166,27 @@ impl std::fmt::Display for TunnelError {
             Self::PortInUse { port, remote: true } => {
                 write!(f, "the server did not open port {port}")
             }
+            Self::PortNotAllowed { port } => {
+                write!(f, "the system does not allow listening on port {port}")
+            }
             Self::BadAddress(a) => write!(f, "cannot listen on {a}"),
             Self::Connection(failure) => write!(f, "{failure}"),
             Self::Lost => write!(f, "the connection was lost"),
             Self::Other(m) => write!(f, "{m}"),
         }
+    }
+}
+
+/// Why `port` cannot be listened on at `address`, here.
+fn cannot_listen(e: &std::io::Error, address: &str, port: u16) -> TunnelError {
+    match e.kind() {
+        ErrorKind::AddrInUse => TunnelError::PortInUse {
+            port,
+            remote: false,
+        },
+        ErrorKind::PermissionDenied => TunnelError::PortNotAllowed { port },
+        ErrorKind::AddrNotAvailable => TunnelError::BadAddress(address.to_owned()),
+        _ => TunnelError::Other(e.to_string()),
     }
 }
 
@@ -291,9 +312,13 @@ pub(crate) struct Tunnels {
     changes: Changes,
 }
 
-/// Where to listen: loopback unless the tunnel says otherwise.
+/// Where `spec` listens: loopback unless it says otherwise.
 fn listen_address(spec: &PortForward, remote: bool) -> String {
-    let address = spec.listen_address.as_deref().unwrap_or_default().trim();
+    listen_at(spec.listen_address.as_deref(), remote)
+}
+
+fn listen_at(address: Option<&str>, remote: bool) -> String {
+    let address = address.unwrap_or_default().trim();
     if address.is_empty() || address.eq_ignore_ascii_case("localhost") {
         return if remote { "localhost" } else { "127.0.0.1" }.into();
     }
@@ -659,16 +684,7 @@ impl Tunnels {
                         // Loopback's IPv6 is a bonus: no IPv6, or taken.
                         Err(_) if i > 0 => {}
                         Err(e) => {
-                            return Err(match e.kind() {
-                                ErrorKind::AddrInUse | ErrorKind::PermissionDenied => {
-                                    TunnelError::PortInUse {
-                                        port: spec.listen_port,
-                                        remote: false,
-                                    }
-                                }
-                                ErrorKind::AddrNotAvailable => TunnelError::BadAddress(address),
-                                _ => TunnelError::Other(e.to_string()),
-                            });
+                            return Err(cannot_listen(&e, &address, spec.listen_port));
                         }
                     }
                 }
@@ -1182,11 +1198,47 @@ async fn socks_connection(socket: TcpStream, live: Arc<Live>, counted: Counted) 
     }
 }
 
-/// A port near `port` that is free here, to suggest when it is taken.
-pub fn free_port_near(port: u16) -> Option<u16> {
-    (1..=100u16)
-        .filter_map(|d| port.checked_add(d))
-        .find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok())
+/// What would keep a tunnel from listening at `address` on `port` right now,
+/// if anything.
+pub fn listen_problem(address: Option<&str>, port: u16) -> Option<TunnelError> {
+    // The first one, as opening does: loopback's IPv6 is a bonus.
+    let address = listen_at(address, false);
+    let Ok(ip) = address.parse::<IpAddr>() else {
+        return Some(TunnelError::BadAddress(address));
+    };
+    let tried = take_and_leave(SocketAddr::new(ip, port));
+    tried.err().map(|e| cannot_listen(&e, &address, port))
+}
+
+/// Takes the address and leaves it, without listening: on more than loopback,
+/// that would have the system's firewall ask about it.
+fn take_and_leave(at: SocketAddr) -> std::io::Result<()> {
+    let socket = if at.is_ipv4() {
+        TcpSocket::new_v4()?
+    } else {
+        TcpSocket::new_v6()?
+    };
+    // As a listener takes it. On Windows this would take it from who has it.
+    #[cfg(not(windows))]
+    socket.set_reuseaddr(true)?;
+    socket.bind(at)
+}
+
+/// The ports to offer instead of `port`, the best first: those that follow,
+/// or 8080 for 80, whose neighbours are not allowed either.
+fn ports_near(port: u16) -> impl Iterator<Item = u16> {
+    let from = if port < 1024 {
+        Some(port + 8000)
+    } else {
+        port.checked_add(1)
+    };
+    from.into_iter().flat_map(|from| from..=u16::MAX).take(100)
+}
+
+/// A port near `port` that is free here at `address`, to offer when it
+/// cannot be that one.
+pub fn free_port_near(address: Option<&str>, port: u16) -> Option<u16> {
+    ports_near(port).find(|p| listen_problem(address, *p).is_none())
 }
 
 #[cfg(test)]
@@ -1743,8 +1795,68 @@ mod tests {
     fn a_free_port_after_a_taken_one() {
         let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = taken.local_addr().unwrap().port();
-        let free = free_port_near(port).unwrap();
+        let free = free_port_near(None, port).unwrap();
         assert!(free > port);
         assert!(std::net::TcpListener::bind(("127.0.0.1", free)).is_ok());
+    }
+
+    #[test]
+    fn the_ports_to_offer_are_ones_that_may_be_used() {
+        let first = |port| ports_near(port).next();
+        assert_eq!(first(80), Some(8080));
+        assert_eq!(first(443), Some(8443));
+        assert_eq!(first(5433), Some(5434));
+        assert_eq!(first(65535), None);
+        assert_eq!(ports_near(65500).last(), Some(65535));
+        assert_eq!(ports_near(5433).count(), 100);
+    }
+
+    /// UI-161: a port that the system does not allow is not a taken one.
+    #[test]
+    fn why_a_port_cannot_be_listened_on() {
+        let why = |kind: ErrorKind| cannot_listen(&kind.into(), "10.0.0.9", 80);
+        assert_eq!(
+            why(ErrorKind::AddrInUse),
+            TunnelError::PortInUse {
+                port: 80,
+                remote: false
+            }
+        );
+        assert_eq!(
+            why(ErrorKind::PermissionDenied),
+            TunnelError::PortNotAllowed { port: 80 }
+        );
+        assert_eq!(
+            why(ErrorKind::AddrNotAvailable),
+            TunnelError::BadAddress("10.0.0.9".into())
+        );
+        assert!(matches!(why(ErrorKind::OutOfMemory), TunnelError::Other(_)));
+    }
+
+    /// Without a runtime: the interface asks from any thread.
+    #[test]
+    fn a_port_is_looked_at_where_the_tunnel_will_listen() {
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let busy = Some(TunnelError::PortInUse {
+            port,
+            remote: false,
+        });
+        for here in [None, Some(""), Some("localhost"), Some("127.0.0.1")] {
+            assert_eq!(listen_problem(here, port), busy, "{here:?}");
+        }
+        drop(taken);
+        for here in [None, Some("*"), Some("0.0.0.0")] {
+            assert_eq!(listen_problem(here, port), None, "{here:?}");
+            // It does not keep it: asked again, it is free.
+            assert_eq!(listen_problem(here, port), None, "{here:?}");
+        }
+        // An address for documentation (RFC 5737): no computer has it.
+        for elsewhere in ["192.0.2.7", "not an address"] {
+            assert_eq!(
+                listen_problem(Some(elsewhere), port),
+                Some(TunnelError::BadAddress(elsewhere.into()))
+            );
+        }
     }
 }

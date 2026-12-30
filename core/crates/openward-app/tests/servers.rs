@@ -3221,7 +3221,7 @@ fn local_and_dynamic_tunnels() {
             on_connect: false
         }
     );
-    assert!(f.app.free_port_near(port).is_some_and(|p| p > port));
+    assert!(f.app.free_port_near(None, port).is_some_and(|p| p > port));
 
     // Closed, the port is free again.
     f.app.close_tunnel(local);
