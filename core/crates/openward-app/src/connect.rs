@@ -416,7 +416,7 @@ fn known_hosts(
 ) -> Result<KnownTexts, Failure> {
     let gate = security.gate();
     let _permission = gate.read().map_err(|e| Failure::Other(e.to_string()))?;
-    let openssh = read_known_files(files);
+    let openssh = read_known_files(files).map_err(Failure::Other)?;
     Ok(KnownTexts::of(&lock(vault), openssh))
 }
 
@@ -477,12 +477,21 @@ fn server_key_is_trusted(
     known.check(host, port, &plain).trusted()
 }
 
-fn read_known_files(files: &[PathBuf]) -> String {
-    files
-        .iter()
-        .filter_map(|f| std::fs::read_to_string(f).ok())
-        .collect::<Vec<_>>()
-        .join("\n")
+/// What OpenSSH's `files` hold. One that is not there, or not for us, has no
+/// keys, as for OpenSSH. One that could not be opened because too many are is
+/// another matter: without it a key that changed would pass for a new one.
+fn read_known_files(files: &[PathBuf]) -> Result<String, String> {
+    let mut texts = Vec::new();
+    for file in files {
+        match std::fs::read_to_string(file) {
+            Ok(text) => texts.push(text),
+            Err(e) if openward_ssh::forward::out_of_files(&e) => {
+                return Err(format!("{}: {e}", file.display()));
+            }
+            Err(_) => {}
+        }
+    }
+    Ok(texts.join("\n"))
 }
 
 #[derive(Debug)]
@@ -762,8 +771,10 @@ fn host_key_hook(
                 },
             };
             if accept {
-                let openssh = read_known_files(&files);
-                if let Err(why) = learn_key(&mut lock(&ctx.vault), &openssh, q) {
+                let learnt = read_known_files(&files)
+                    .map_err(KeyRefusal::Save)
+                    .and_then(|openssh| learn_key(&mut lock(&ctx.vault), &openssh, q));
+                if let Err(why) = learnt {
                     *lock(&refused) = Some(why);
                     return false;
                 }
@@ -3295,6 +3306,47 @@ mod trust_tests {
         ));
     }
 
+    /// With no room for more files, what OpenSSH's say is not known, and that
+    /// is not the same as their saying nothing. A missing one does say nothing.
+    #[cfg(unix)]
+    #[test]
+    fn known_hosts_that_could_not_be_opened_are_not_empty_ones() {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        const KNOWN: &str = "OPENWARD_TEST_KNOWN_FILES";
+        if std::env::var_os(KNOWN).is_none() {
+            // In a process of its own: the limit is of all of it.
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "connect::trust_tests::known_hosts_that_could_not_be_opened_are_not_empty_ones",
+                    "--nocapture",
+                ])
+                .env(KNOWN, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("known_hosts");
+        std::fs::write(&file, "host.example ssh-ed25519 AAAA").unwrap();
+        let files = [temp.path().join("missing"), file];
+        let before = getrlimit(Resource::Nofile);
+        let none = Rlimit {
+            current: Some(3),
+            maximum: before.maximum,
+        };
+        setrlimit(Resource::Nofile, none).unwrap();
+        let read = read_known_files(&files);
+        setrlimit(Resource::Nofile, before).unwrap();
+        assert!(read.is_err(), "{read:?}");
+        assert_eq!(
+            read_known_files(&files).unwrap(),
+            "host.example ssh-ed25519 AAAA"
+        );
+    }
+
     #[test]
     fn rotation_carries_custom_file_keys_and_is_atomic_on_failure() {
         let temp = tempfile::tempdir().unwrap();
@@ -3306,7 +3358,8 @@ mod trust_tests {
         );
         let file = temp.path().join("custom_known_hosts");
         std::fs::write(&file, &line).unwrap();
-        let texts = KnownTexts::of(&app.vault(), read_known_files(std::slice::from_ref(&file)));
+        let files = read_known_files(std::slice::from_ref(&file)).unwrap();
+        let texts = KnownTexts::of(&app.vault(), files);
         let previous = texts.previous("host.example", 2222, &new);
         assert_eq!(previous[0].source, KeySource::OpenSsh);
         app.rotate_host_key(
