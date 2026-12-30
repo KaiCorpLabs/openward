@@ -21,7 +21,7 @@ members = [
 exclude = ["crates/openward-ghostty/bindgen-gen"]
 
 [workspace.package]
-version = "0.4.0-beta.8"
+version = "0.4.0-beta.9"
 edition = "2024"
 rust-version = "1.99"
 license = "LicenseRef-OpenWard-Proprietary"

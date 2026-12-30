@@ -7828,6 +7828,27 @@ class AppLocalizationsEs extends AppLocalizations {
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
 
   @override
+  String get newsNoWaitTitle => 'La ventana ya no espera';
+
+  @override
+  String get newsNoWaitBody =>
+      'Aparece antes de abrir tus datos, y con un programa que escribe sin parar las teclas van primero. En reposo, los registros, los túneles y el SFTP ya no despiertan al equipo.';
+
+  @override
+  String get newsHugeLogsTitle => 'Registros enormes, sin cargarlos enteros';
+
+  @override
+  String get newsHugeLogsBody =>
+      'Se abren, se recorren y se exportan sin llenar la memoria, y la lista de comandos sigue lo que suena. Copiar 8 MB o más ofrece exportarlo a un archivo.';
+
+  @override
+  String get newsRulesTitle => 'Reglas de resaltado con un límite';
+
+  @override
+  String get newsRulesBody =>
+      'Una regla tuya que tarda demasiado se apaga hasta que cierres la app, y lo dice en Ajustes. Algunas poco comunes pueden colorear distinto.';
+
+  @override
   String get newsRoomTitle => 'Más sitio en la barra lateral';
 
   @override

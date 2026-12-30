@@ -681,7 +681,7 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 
 ### Q5 · Rendimiento, medido (~30 jornadas)
 
-24 de los 34 hallazgos van «(a comprobar)»: aquí se mide antes de tocar.
+24 de los 34 hallazgos van «(a comprobar)»: aquí se mide antes de tocar. Sale entero en la 0.4.0-beta.9; quedan sus pruebas a mano ([lo nuevo de la beta 9](prueba-v0.4.md#lo-nuevo-de-la-beta-9)).
 - **Fuera del hilo de la interfaz:** terminar un registro al cerrar la sesión ([RG-113](auditoria-0.4-hallazgos.md#rg-113)), los saltos del visor ([RG-114](auditoria-0.4-hallazgos.md#rg-114)), el índice de registros que se relee entero con cada comando ([RG-116](auditoria-0.4-hallazgos.md#rg-116)), el borrado por retención ([RG-117](auditoria-0.4-hallazgos.md#rg-117)), el cifrado y la escritura de historial, recientes y sesiones ([DT-114](auditoria-0.4-hallazgos.md#dt-114)), la cola de transferencias copiada entera cuatro veces por segundo ([DT-133](auditoria-0.4-hallazgos.md#dt-133)) y el arranque, que no pinta nada hasta que el núcleo abre ([UI-133](auditoria-0.4-hallazgos.md#ui-133)).
 - **Lo que puede congelar:** una expresión de resaltado sin tope de coste ([TM-102](auditoria-0.4-hallazgos.md#tm-102)) y el mutex del terminal, que no es justo y puede dejar esperando a la interfaz ([TM-110](auditoria-0.4-hallazgos.md#tm-110)).
 - **Registros a escala:** abrir, exportar y copiar sin cargar la grabación entera, que puede llegar a 1 GiB ([RG-111](auditoria-0.4-hallazgos.md#rg-111)); un desbloqueo que no recorra todos los registros dos veces ([RG-112](auditoria-0.4-hallazgos.md#rg-112)); y una búsqueda que se cancela cuando llega otra ([RG-115](auditoria-0.4-hallazgos.md#rg-115)).

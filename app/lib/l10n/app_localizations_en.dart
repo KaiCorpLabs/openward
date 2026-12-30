@@ -7800,6 +7800,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsNoWaitTitle => 'The window no longer waits';
+
+  @override
+  String get newsNoWaitBody =>
+      'It shows before your data opens, and with a program that writes nonstop your keys go first. At rest, logs, tunnels and SFTP no longer wake the computer.';
+
+  @override
+  String get newsHugeLogsTitle => 'Huge logs, without loading them whole';
+
+  @override
+  String get newsHugeLogsBody =>
+      'They open, play and export without filling the memory, and the list of commands follows what is playing. Copying 8 MB or more offers to export it to a file.';
+
+  @override
+  String get newsRulesTitle => 'Highlighting rules with a limit';
+
+  @override
+  String get newsRulesBody =>
+      'A rule of yours that takes too long is turned off until you quit the app, and Settings says so. A few uncommon ones may color differently.';
+
+  @override
   String get newsRoomTitle => 'More room in the sidebar';
 
   @override
