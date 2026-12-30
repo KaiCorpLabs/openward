@@ -11815,6 +11815,72 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsRoomTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Más sitio en la barra lateral'**
+  String get newsRoomTitle;
+
+  /// No description provided for @newsRoomBody.
+  ///
+  /// In es, this message translates to:
+  /// **'La Biblioteca se pliega desde su título y deja sitio a lo abierto y a los favoritos.'**
+  String get newsRoomBody;
+
+  /// No description provided for @newsRoomLocal.
+  ///
+  /// In es, this message translates to:
+  /// **'«+» abre Hosts, y allí hay un botón para un terminal local, que también se abre con {keys}.'**
+  String newsRoomLocal(String keys);
+
+  /// No description provided for @newsReturnTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Tras un corte vuelve todo, también los túneles'**
+  String get newsReturnTitle;
+
+  /// No description provided for @newsReturnBody.
+  ///
+  /// In es, this message translates to:
+  /// **'OpenWard lo intenta durante horas mientras no haya red, y enseguida cuando vuelve. Un host que pregunta algo al entrar lo pregunta una sola vez para todos sus paneles; si solo tenías un túnel, espera a que conectes con él.'**
+  String get newsReturnBody;
+
+  /// No description provided for @newsRsaTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Claves RSA, sin SHA-1'**
+  String get newsRsaTitle;
+
+  /// No description provided for @newsRsaBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Si un servidor antiguo deja de aceptar tu clave RSA, activa «{setting}» en ese host.'**
+  String newsRsaBody(String setting);
+
+  /// No description provided for @newsScrollTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Lo que ya pasó, desde el teclado'**
+  String get newsScrollTitle;
+
+  /// No description provided for @newsScrollBody.
+  ///
+  /// In es, this message translates to:
+  /// **'{keys} sube una página en el historial del terminal. En Mac y en Linux funciona también en los terminales locales persistentes, y ahí también con la rueda. En tmux y por Mosh, la tecla va al programa.'**
+  String newsScrollBody(String keys);
+
+  /// No description provided for @newsLogGapsTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Registros que dicen lo que les falta'**
+  String get newsLogGapsTitle;
+
+  /// No description provided for @newsLogGapsBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Si un registro se detiene o pierde una parte, dice por qué. Borrar uno en marcha lo borra de verdad, y pausarlo ya no descoloca lo que se reproduce después.'**
+  String get newsLogGapsBody;
+
   /// No description provided for @newsTransfersTitle.
   ///
   /// In es, this message translates to:

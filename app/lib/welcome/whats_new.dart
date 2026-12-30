@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform.dart';
 import '../core/settings.dart';
 import '../core/version.dart';
 import '../l10n/l10n.dart';
@@ -29,8 +30,10 @@ import '../window/shortcuts.dart';
 /// 0.4.0-beta.6 editors that outlive a lock, a password any keyboard opens (in
 /// vaults earlier versions do not), backups only the kit opens, the kit's sheet
 /// and stored keys, 0.4.0-beta.7 copies that go on after a cut, huge folders,
-/// SFTP from the keyboard and importing again.
-const newsVersion = '0.4.0-beta.7';
+/// SFTP from the keyboard and importing again, 0.4.0-beta.8 the library that
+/// folds, everything back after a cut, RSA without SHA-1, the history from the
+/// keyboard and logs that say what they lack.
+const newsVersion = '0.4.0-beta.8';
 
 /// Who updated and has not seen this release's news yet.
 bool shouldShowNews(Settings s) => s.welcomed && s.seenNews != newsVersion;
@@ -55,26 +58,51 @@ class _WhatsNew extends StatelessWidget {
     String keys(String apple, String other) => macShortcuts ? apple : other;
     // Marked new: what came after who saw the news before.
     final items = [
-      (Icons.sync, l.newsTransfersTitle, l.newsTransfersBody, true),
+      (
+        Icons.view_sidebar_outlined,
+        l.newsRoomTitle,
+        // A phone has neither the «+» nor a terminal of its own.
+        [
+          l.newsRoomBody,
+          if (Device.localTerminal) l.newsRoomLocal(localKeys(l)),
+        ].join(' '),
+        true,
+      ),
+      (Icons.wifi_tethering, l.newsReturnTitle, l.newsReturnBody, true),
+      (
+        Icons.key_outlined,
+        l.newsRsaTitle,
+        l.newsRsaBody(l.legacyHostKeys),
+        true,
+      ),
+      if (!touchFirst)
+        (
+          Icons.keyboard_outlined,
+          l.newsScrollTitle,
+          l.newsScrollBody(keys('⇧⇞', '${l.shiftPrefix}${l.keyBarPageUp}')),
+          true,
+        ),
+      (Icons.subject, l.newsLogGapsTitle, l.newsLogGapsBody, true),
+      (Icons.sync, l.newsTransfersTitle, l.newsTransfersBody, false),
       (
         Icons.folder_open_outlined,
         l.newsBigFoldersTitle,
         l.newsBigFoldersBody,
-        true,
+        false,
       ),
       (
         Icons.keyboard_outlined,
         l.newsSftpKeysTitle,
         l.newsSftpKeysBody(keys('⌘⇧G', 'Ctrl+L')),
-        true,
+        false,
       ),
       (
         Icons.file_download_outlined,
         l.newsReimportTitle,
         l.newsReimportBody,
-        true,
+        false,
       ),
-      (Icons.tune, l.newsImportedTitle, l.newsImportedBody, true),
+      (Icons.tune, l.newsImportedTitle, l.newsImportedBody, false),
       (Icons.lock_clock, l.newsLockTitle, l.newsLockBody, false),
       (Icons.password, l.newsPasswordTitle, l.newsPasswordBody, false),
       (Icons.save_outlined, l.newsKitCopyTitle, l.newsKitCopyBody, false),

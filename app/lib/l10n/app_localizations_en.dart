@@ -7758,6 +7758,49 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsRoomTitle => 'More room in the sidebar';
+
+  @override
+  String get newsRoomBody =>
+      'The Library folds from its title and leaves its room to what is open and to your favorites.';
+
+  @override
+  String newsRoomLocal(String keys) {
+    return '“+” opens Hosts, with a button there for a local terminal, which also opens with $keys.';
+  }
+
+  @override
+  String get newsReturnTitle =>
+      'After a cut everything comes back, tunnels too';
+
+  @override
+  String get newsReturnBody =>
+      'OpenWard keeps trying for hours while there is no network, and at once when it returns. A host that asks something to log in asks once for all its panes; if you only had a tunnel, it waits until you connect to it.';
+
+  @override
+  String get newsRsaTitle => 'RSA keys, without SHA-1';
+
+  @override
+  String newsRsaBody(String setting) {
+    return 'If an old server no longer takes your RSA key, turn on “$setting” in that host.';
+  }
+
+  @override
+  String get newsScrollTitle => 'What went by, from the keyboard';
+
+  @override
+  String newsScrollBody(String keys) {
+    return '$keys goes up a page in the terminal\'s history. On Mac and Linux it works in persistent local terminals too, and there with the wheel as well. In tmux and over Mosh the key goes to the program.';
+  }
+
+  @override
+  String get newsLogGapsTitle => 'Logs that say what they lack';
+
+  @override
+  String get newsLogGapsBody =>
+      'If a log stops or loses a part, it says why. Deleting one that is running really deletes it, and pausing it no longer garbles what is played after.';
+
+  @override
   String get newsTransfersTitle => 'Copies go on by themselves after a cut';
 
   @override
