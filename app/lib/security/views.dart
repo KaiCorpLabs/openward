@@ -13,9 +13,11 @@ import '../workspaces/workspaces.dart';
 
 /// Everything that shows what the vault holds reads it again: it changed,
 /// or it is open again and may have changed while it was locked. What
-/// nobody has asked for yet is read when it is.
-void refreshVaultViews(WidgetRef ref) {
-  ref.read(libraryProvider.notifier).refresh();
+/// nobody has asked for yet is read when it is. After a change the core
+/// [told] of, the hosts may be read already.
+void refreshVaultViews(WidgetRef ref, {bool told = false}) {
+  final library = ref.read(libraryProvider.notifier);
+  told ? library.catchUp() : library.refresh();
   ref.read(tabsProvider.notifier).relabel(ref.read(libraryProvider));
   if (ref.read(tunnelBoardProvider.exists)) {
     ref.read(tunnelBoardProvider).refresh();

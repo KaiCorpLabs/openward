@@ -68,9 +68,10 @@ class Library {
       UnmodifiableListView(_groupsIn[parentId] ?? const <GroupView>[]);
 
   /// The favorites, in their order.
-  List<HostView> get favorites =>
-      hosts.where((h) => h.favorite != null).toList()
-        ..sort((a, b) => a.favorite!.compareTo(b.favorite!));
+  late final List<HostView> favorites = List.unmodifiable(
+    hosts.where((h) => h.favorite != null).toList()
+      ..sort((a, b) => a.favorite!.compareTo(b.favorite!)),
+  );
 
   /// Hosts in the group and everything under it.
   int countUnder(String groupId) => _under[groupId] ??=
@@ -82,6 +83,9 @@ class Library {
 }
 
 class LibraryNotifier extends Notifier<Library> {
+  /// The core told of a change that has not been read.
+  bool _behind = false;
+
   @override
   Library build() {
     // The core changed hosts by itself (a connection told their system).
@@ -92,12 +96,23 @@ class LibraryNotifier extends Notifier<Library> {
 
   Library _load() {
     final app = ref.read(openWardProvider);
+    _behind = false;
     return Library(hosts: app.hosts(), groups: app.groups());
   }
 
   /// After anything that changes the vault.
   void refresh() {
     if (vaultOpen(ref.read(openWardProvider))) state = _load();
+  }
+
+  /// The core told of a change: [catchUp] will read it.
+  void changed() => _behind = true;
+
+  /// Reads what changed, unless it was read since the core told of it. It
+  /// tells before it answers, so who refreshes after a change of its own
+  /// has it already: the read holds the interface, and grows with the vault.
+  void catchUp() {
+    if (_behind) refresh();
   }
 }
 

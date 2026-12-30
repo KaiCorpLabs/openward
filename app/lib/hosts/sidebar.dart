@@ -1088,10 +1088,12 @@ class _HostsEntry extends ConsumerWidget {
     final ow = context.ow;
     final c = ow.colors;
     final l = context.l10n;
-    final library = ref.watch(libraryProvider);
+    final (hosts, groups) = ref.watch(
+      libraryProvider.select((l) => (l.hosts.length, l.groups.length)),
+    );
     final current = ref.watch(tabsProvider.select((s) => s.current));
     final here = current is PageTab && current.page == PageKind.hosts;
-    final summary = l.hostsSummary(library.hosts.length, library.groups.length);
+    final summary = l.hostsSummary(hosts, groups);
     final radius = BorderRadius.circular(ow.shape.radiusLarge);
     return Padding(
       padding: const EdgeInsets.fromLTRB(

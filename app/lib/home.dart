@@ -116,6 +116,7 @@ class _HomeState extends ConsumerState<Home> {
       },
     );
     _vault = ref.read(openWardProvider).watchVault().listen((_) {
+      ref.read(libraryProvider.notifier).changed();
       // A burst of writes (an import, a drag of favorites) is read once.
       _vaultRead ??= Timer(const Duration(milliseconds: 30), _vaultChanged);
     });
@@ -152,7 +153,9 @@ class _HomeState extends ConsumerState<Home> {
     _vaultRead = null;
     if (!mounted) return;
     // Locked, there is nothing to read; opening reads everything again.
-    if (vaultVisible(ref.read(securityProvider))) refreshVaultViews(ref);
+    if (vaultVisible(ref.read(securityProvider))) {
+      refreshVaultViews(ref, told: true);
+    }
   }
 
   /// A connection found a host that does not tell its system: one click
