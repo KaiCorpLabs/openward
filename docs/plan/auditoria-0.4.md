@@ -696,7 +696,7 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 - una regla de resaltado como `(a+)+$` sobre una línea larga no congela la ventana;
 - con 1000 hosts, la vista de tarjetas construye solo las visibles;
 - la ventana pinta su primer frame antes de que el núcleo termine de abrir;
-- con una grabación y un túnel abiertos y sin actividad, el núcleo no despierta;
+- con una grabación y un túnel abiertos y sin actividad, el núcleo no despierta más que para dos cosas que tiene que hacer: el ping que mantiene la conexión y, con el vault abierto, mirar si toca bloquearlo;
 - la CI falla si el paquete crece más de lo fijado.
 
 **Qué deja hecho, con qué medir** ([BR-115](auditoria-0.4-hallazgos.md#br-115) y las herramientas para los demás). No cambia nada de la app:
@@ -727,7 +727,48 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 - El tamaño para iOS no se mide, porque la CI no enlaza esa app.
 - Falta saber qué parte del núcleo es cada biblioteca, que es lo que diría si conviene quitar alguna de las de cifrado.
 
-**Qué queda de los hallazgos.** Releídos los 34 en el código de la 0.4.0-beta.8, 27 siguen igual y 7 están resueltos en parte por lo hecho en Q2 a Q4: BR-115, DT-133, RG-112, RG-120, SG-124, UI-148 y UI-165.
+**Qué deja hecho, listas, terminal, claves y reposo** (UI-119, UI-149, UI-165, UI-166, TM-111, TM-124, TM-125, TM-126, DT-113, DT-147, DT-160, CX-120 y CX-132):
+- **La vista de tarjetas de Hosts monta solo las que se ven** ([UI-119](auditoria-0.4-hallazgos.md#ui-119)), también al buscar y al llegar al final. Las tarjetas miden y se ordenan igual que antes, y la que tiene el teclado no lo pierde cuando cambia el ancho de la ventana.
+- **El editor de hosts pregunta lo justo** ([UI-149](auditoria-0.4-hallazgos.md#ui-149)): lo que hereda se lee una vez por cambio, y no una por cada campo. **Cambiar un ajuste rehace solo lo que lo usa** ([UI-166](auditoria-0.4-hallazgos.md#ui-166)).
+- **Con el vault bloqueado, lo que está tapado se para** ([UI-165](auditoria-0.4-hallazgos.md#ui-165)): cuentas atrás, animaciones y parpadeos. Siguen donde estarían al desbloquear, y las conexiones no se tocan.
+- **El cursor parpadea sin volver a dibujar el texto** ([TM-124](auditoria-0.4-hallazgos.md#tm-124)), y solo hay temporizador mientras parpadea. **Un programa que cambia los colores no rehace las letras** ([TM-126](auditoria-0.4-hallazgos.md#tm-126)).
+- **Un pegado muy largo se dibuja por partes** ([TM-125](auditoria-0.4-hallazgos.md#tm-125)), según se recorre. Lo que se pega es el texto entero, como antes.
+- **El lector de pantalla recibe el texto nuevo cinco veces por segundo** ([TM-111](auditoria-0.4-hallazgos.md#tm-111)), y no en cada fotograma. Lo último que sale se dice siempre.
+- **Crear, importar o cambiar la frase de una clave no detiene la app** ([DT-113](auditoria-0.4-hallazgos.md#dt-113)): el vault se toma solo para guardar, y si la clave cambió mientras tanto no se pisa. **Abrir una clave al conectar no frena las demás sesiones** ([CX-120](auditoria-0.4-hallazgos.md#cx-120)). El nombre del equipo para una clave nueva se lee sin lanzar otro programa ([DT-147](auditoria-0.4-hallazgos.md#dt-147)).
+- **Borrar un grupo, una identidad o una clave copia solo las fichas que cambian** ([DT-160](auditoria-0.4-hallazgos.md#dt-160)), y elegir la identidad que ya estaba no recarga las listas.
+- **En reposo, el núcleo no se despierta para mirar** ([CX-132](auditoria-0.4-hallazgos.md#cx-132)): las grabaciones, los túneles y el SFTP esperan un aviso, y el bloqueo automático también cuando no tiene nada que contar (con el vault bloqueado o sin límite puesto). Los túneles y el SFTP notan un corte en el momento, y no hasta un segundo después.
+
+**Medidas, antes y después** (antes, en [Linux](https://github.com/KaiCorpLabs/openward/actions/runs/52770277490); después, en [Linux y Windows](https://github.com/KaiCorpLabs/openward/actions/runs/52775126533), con las mismas cifras. Ahora son el límite de cada prueba, con algo de margen):
+
+| Hallazgo | Qué se mide | Antes | Después |
+|---|---|---|---|
+| [UI-119](auditoria-0.4-hallazgos.md#ui-119) | Tarjetas montadas con 1000 hosts, al abrir, al buscar y al final de la lista | 1000 | 40, también con 2000 hosts |
+| [UI-149](auditoria-0.4-hallazgos.md#ui-149) | Lecturas de la herencia por cada cambio en el editor; entre paréntesis, si el host usa una identidad | 26 (51) | 3 (5) |
+| [UI-165](auditoria-0.4-hallazgos.md#ui-165) | Partes de la app que se rehacen en 10 s con el vault bloqueado, con una reconexión en marcha | 1520 | 0 |
+| [UI-166](auditoria-0.4-hallazgos.md#ui-166) | Veces que se reconstruye `MaterialApp` al cambiar diez veces un ajuste que no usa | 10 | 0 |
+| [TM-111](auditoria-0.4-hallazgos.md#tm-111) | Veces que se rehace el texto para el lector de pantalla en un segundo de salida | 60 | 5 |
+| [TM-124](auditoria-0.4-hallazgos.md#tm-124) | Filas dibujadas en diez parpadeos, con 24 filas | 240 | 0 |
+| [TM-125](auditoria-0.4-hallazgos.md#tm-125) | Letras maquetadas al preguntar por un pegado de 198.889 | 198.889 | 1998 |
+| [TM-126](auditoria-0.4-hallazgos.md#tm-126) | Veces que se rehacen las letras en diez cambios de color | 10 | 0 |
+| [DT-113](auditoria-0.4-hallazgos.md#dt-113) | De cinco pasos lentos con una clave del vault, cuántos lo retienen | 5 | 0 |
+| [DT-147](auditoria-0.4-hallazgos.md#dt-147) | Programas lanzados para el comentario de una clave nueva (en Linux) | 1 | 0 |
+| [DT-160](auditoria-0.4-hallazgos.md#dt-160) | Reservas de memoria al borrar un grupo que nadie usa, con 1000 hosts | 2007 | 2 |
+| [CX-120](auditoria-0.4-hallazgos.md#cx-120) | De las cuatro lecturas de una clave en dos conexiones, cuántas ocupan el hilo de la red | 4 | 0 |
+| [CX-132](auditoria-0.4-hallazgos.md#cx-132) | Veces que se despiertan un túnel o un SFTP en 60 s, y una grabación en 1,2 s, sin nada que hacer | 59 y 4 | 0 |
+
+**Límites, listas, terminal, claves y reposo:**
+- Con el vault abierto y un tiempo de bloqueo puesto, se sigue mirando cada segundo si toca. No se duerme hasta la hora porque ese reloj puede pararse con el equipo suspendido, y ese tiempo cuenta. Los pings de cada conexión también siguen.
+- Tras un corte, el SFTP y los túneles hacen su primer intento a los dos segundos, y no a uno. Así la terminal del mismo host llega antes y van por su conexión, en vez de abrir otra. Si llega antes, no esperan más.
+- Una conexión cancelada mientras se abre su clave deja ese trabajo acabando por detrás, y cerrar la app lo espera.
+- En Windows, el nombre del equipo en el comentario de una clave puede salir en mayúsculas y con 15 letras como mucho. En iOS sigue siendo `openward`, porque el sistema no dice el nombre a las apps.
+- Los diálogos abiertos siguen animándose con el vault bloqueado: los que el bloqueo cierra tienen que acabar de cerrarse.
+- Con Tab no se llega a una tarjeta que está muy lejos de lo que se ve, como ya pasaba en la vista de lista.
+- Arrastrar hasta el final de un pegado muy largo maqueta lo que hay por el camino.
+- Para saber de un corte en el momento, el russh que va en el repositorio gana una función más, apuntada en [`OPENWARD_PATCH.md`](../../vendor/russh-0.64.1/OPENWARD_PATCH.md).
+
+**Sin probar, listas, terminal, claves y reposo:** nada a mano. Faltan un lector de pantalla de verdad con mucha salida, el consumo de batería en reposo, claves con muchas rondas (`ssh-keygen -a 100`) y un corte de red con una terminal y un SFTP del mismo host.
+
+**Qué queda de los hallazgos.** Hechos, 14: BR-115 y los 13 de arriba. Releídos los 34 en el código de la 0.4.0-beta.8, 27 siguen igual y 7 están resueltos en parte por lo hecho en Q2 a Q4: BR-115, DT-133, RG-112, RG-120, SG-124, UI-148 y UI-165.
 
 Todos los hallazgos del hito: BR-115, CX-120, CX-132, SG-124, DT-113, DT-114, DT-133, DT-147, DT-159, DT-160, TM-102, TM-109, TM-110, TM-111, TM-115, TM-124, TM-125, TM-126, TM-127, RG-111, RG-112, RG-113, RG-114, RG-115, RG-116, RG-117, RG-120, RG-121, UI-119, UI-133, UI-148, UI-149, UI-165, UI-166.
 
@@ -798,6 +839,9 @@ Cada una bloquea el hito que se indica. La primera opción es la que se propone.
 | Teléfono en horizontal ([MV-108](auditoria-0.4-hallazgos.md#mv-108)) | **Aprobada el 2026-12-23:** decidir la estructura por el lado corto y mantener la barra de teclas. Descartada: bloquear la orientación | Q2 |
 | Una conexión SSH por host o por panel ([CX-108](auditoria-0.4-hallazgos.md#cx-108)) | **Aprobada el 2026-12-26:** compartir la conexión solo en los hosts que preguntan algo al entrar (contraseña, código, PIN…), al abrir y al volver de un corte; los que entran solos siguen con una por panel. Con ella se acepta que un panel nuevo en un host ya conectado no vuelva a pedir el segundo factor, como ya pasa con SFTP y los túneles. Descartadas: una por panel con las preguntas en fila, que sigue pidiendo un código por panel, y compartirla siempre | Q4 |
 | Texto buscable en sesiones tmux ([RG-105](auditoria-0.4-hallazgos.md#rg-105)) | **Aprobada el 2026-12-26:** avisar ahora en la ayuda, en la fila y en el visor, también de que en tmux no hay historial, sugerencias ni resaltado; sacar el texto queda para después. Los avisos están hechos. Descartada: hacerlo ahora | Q4 |
+| Qué hace la app al salir si el disco no contesta ([DT-114](auditoria-0.4-hallazgos.md#dt-114)) | **Aprobada el 2026-12-30:** esperar cuatro segundos como mucho y cerrar, como ya se hace con los registros. Se pierde como mucho el último medio segundo del historial y la hora de cierre de las conexiones recientes. Hasta ahora esperaba sin límite | Q5 |
+| Copiar el texto de un registro muy grande ([RG-111](auditoria-0.4-hallazgos.md#rg-111)) | **Aprobada el 2026-12-30:** a partir de 8 MiB no se copia nada y se ofrece exportarlo a un archivo | Q5 |
+| Reglas de resaltado que cuestan demasiado ([TM-102](auditoria-0.4-hallazgos.md#tm-102)) | **Aprobada el 2026-12-30:** las del usuario pasan a otro motor (`fancy-regex`, en el núcleo) con un tope de coste. La que llega a él queda apagada hasta cerrar la app, con un aviso en Ajustes, y no se borra nunca. Se acepta que alguna regla poco común se comporte distinto con el motor nuevo | Q5 |
 | Protección de `main` y alertas ([BR-104](auditoria-0.4-hallazgos.md#br-104), [BR-103](auditoria-0.4-hallazgos.md#br-103)) | Exigir las comprobaciones de Linux y dejar macOS y Windows como informativas hasta arreglar la cola · exigir PR con todo | Q0 |
 | Base del paquete de Linux ([BR-109](auditoria-0.4-hallazgos.md#br-109)) | Medir y compilar sobre la LTS anterior · declarar el mínimo actual | Q7 |
 | Qué se hace con el russh vendorizado ([BR-101](auditoria-0.4-hallazgos.md#br-101)) | Parche como archivo, comprobado en la CI, y proponerlo upstream con criterio de salida escrito · mantenerlo como está | Q7 |
