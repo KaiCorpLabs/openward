@@ -1,6 +1,7 @@
 // Remote files opened here: what goes up when they are saved, what is
 // asked, and what closing does with changes the server does not have.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
@@ -26,6 +27,7 @@ import 'package:openward/tabs/tabs.dart';
 import 'package:path/path.dart' as p;
 
 import 'fakes.dart';
+import 'measure.dart';
 import 'sftp_fakes.dart';
 
 const _remote = '/home/demo/notes.txt';
@@ -38,6 +40,51 @@ Matcher _fails(EditFailureKind kind, {String program = ''}) => throwsA(
       .having((f) => f.kind, 'kind', kind)
       .having((f) => f.program, 'program', program),
 );
+
+/// How often the disk is asked for a file's date or size.
+class _Looks {
+  /// With the app waiting for the answer.
+  int waited = 0;
+
+  /// With the answer coming when it comes.
+  int later = 0;
+
+  /// Counts those of [work].
+  Future<void> during(Future<void> Function() work) => IOOverrides.runZoned(
+    work,
+    createFile: (path) => _LookedAt(_disk(() => File(path)), this),
+    statSync: (path) {
+      waited++;
+      return _disk(() => FileStat.statSync(path));
+    },
+    stat: (path) {
+      later++;
+      return _disk(() => FileStat.stat(path));
+    },
+  );
+
+  /// The disk itself, where nothing is counted.
+  static T _disk<T>(T Function() ask) => Zone.root.run(ask);
+}
+
+class _LookedAt extends Fake implements File {
+  _LookedAt(this.file, this.looks);
+
+  final File file;
+  final _Looks looks;
+
+  @override
+  DateTime lastModifiedSync() {
+    looks.waited++;
+    return file.lastModifiedSync();
+  }
+
+  @override
+  int lengthSync() {
+    looks.waited++;
+    return file.lengthSync();
+  }
+}
 
 void main() {
   setUpAll(() => RustLib.initMock(api: LocalSideApi()));
@@ -72,6 +119,54 @@ void main() {
       await edits.check();
       expect(app.server.text(_remote), 'mine, longer');
       expect(e.uploaded, isNotNull);
+    });
+
+    test('DT-159: with five files open, each look at whether they were '
+        'saved', () async {
+      for (var i = 0; i < 5; i++) {
+        final path = '/home/demo/$i.txt';
+        app.server.write(path, 'one');
+        final entry = await app.server.stat(server: _server, path: path);
+        await edits.open(path, entry!, (_) async {}, server: _server);
+      }
+      final looks = _Looks();
+      await looks.during(edits.check);
+      measured(
+        'DT-159',
+        'answers of the disk that the app waits for, each second with 5 files',
+        looks.waited,
+      );
+      expect(looks.waited, lessThanOrEqualTo(10));
+      expect(looks.waited + looks.later, greaterThan(0));
+    });
+
+    testWidgets('DT-133: how often the queue is asked for while one goes up', (
+      tester,
+    ) async {
+      final e = (await tester.runAsync(open))!;
+      app
+        ..ends = TransferState.running
+        ..counts.clear();
+      var over = false;
+      final going = edits.upload(e).whenComplete(() => over = true);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      final asked = app.counts['transfers'] ?? 0;
+      measured(
+        'DT-133',
+        'times the queue is asked for in 10 s with one file going up',
+        asked,
+      );
+      expect(asked, inInclusiveRange(1, 100));
+      expect(over, isFalse);
+      // It ends, and that is known.
+      app.transferList = manyTransfers(app.transferList.length + 1);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(over, isTrue);
+      await going;
+      expect(e.failure, isNull);
     });
 
     test('asks again after a cancelled conflict, and never uploads over the '

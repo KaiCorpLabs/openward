@@ -1,6 +1,7 @@
 //! What deleting an item and choosing an identity cost when they change
-//! little or nothing (DT-160). In a binary of its own: the allocator that
-//! counts is for all of it.
+//! little or nothing (DT-160), and how many times a change of password
+//! derives a key (SG-124). In a binary of its own: the allocator that counts
+//! is for all of it.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -147,4 +148,44 @@ fn choosing_the_identity_that_is_chosen_already() {
     assert_eq!(v.get(web).unwrap().rev, 2);
     // It is still looked at: this is no identity.
     assert!(v.use_identity(web, &choosers).is_err());
+}
+
+/// SG-124: a derivation is slow on purpose, and the only thing here that asks
+/// for its 64 MiB. Four are what a change of password needs: to open what
+/// there is, to seal the vault's header, to seal the account package, and to
+/// open that one again as whoever recovers the account will, which is not
+/// given up to save one. Nobody waits for them: they are made on a copy of
+/// the credentials, with the vault free.
+#[test]
+fn a_change_of_password_derives_four_keys() {
+    use openward_crypto::{password::KdfParams, unlock::RecoveryKit};
+    const MEMORY_KIB: u32 = 65536;
+    const OLD: &[u8] = b"old public password";
+    const NEW: &[u8] = b"new public password";
+    let params = KdfParams::new(MEMORY_KIB, 1).unwrap();
+    let kit = RecoveryKit::generate().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.db");
+    drop(Vault::open(&path).unwrap());
+    drop(Vault::migrate_with_recovery(&path, OLD, params, &kit).unwrap());
+    let mut v = Vault::open_session(&path).unwrap();
+    v.unlock_in_place(OLD).unwrap();
+
+    let text = kit.text();
+    for (with, authorization, use_kit, most) in [
+        ("the password", OLD, false, 4),
+        ("the kit", text.as_bytes(), true, 3),
+    ] {
+        let credentials = v.credentials().unwrap();
+        let (update, stats) =
+            measure(|| credentials.password_change(authorization, use_kit, NEW, params));
+        update.unwrap();
+        let derived = stats.bytes / (u64::from(MEMORY_KIB) * 1024);
+        measured(
+            "SG-124",
+            &format!("keys derived to change the password with {with}"),
+            derived,
+        );
+        assert_eq!(derived, most, "{with}: {stats:?}");
+    }
 }

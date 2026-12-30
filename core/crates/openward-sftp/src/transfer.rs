@@ -2949,6 +2949,47 @@ mod tests {
         assert_eq!(t.at_stake(), 4);
     }
 
+    /// `finished` copies that ended, each with `left_out` things that it did
+    /// not copy, and one that goes on.
+    fn long_queue(finished: u64, left_out: usize) -> Transfers {
+        let t = Transfers::new(Handle::current());
+        let link = Link::new("not connected");
+        for id in 1..=finished + 1 {
+            let path = format!("/not-there/{id}");
+            let request = Request::one(Direction::Upload, path, "/tmp", OnConflict::Replace);
+            let mut job = Job::new(id, Arc::clone(&link), request);
+            if id <= finished {
+                job.view.state = JobState::Done;
+                job.view.uncopied_why = vec![Error::Denied("/a".into()); left_out];
+            } else {
+                job.view.state = JobState::Running;
+            }
+            lock(&t.inner.jobs).push(job);
+        }
+        t
+    }
+
+    /// DT-133: the interface looks four times a second, and pays for what a
+    /// look copies.
+    #[tokio::test]
+    async fn what_a_look_at_a_long_queue_copies() {
+        for (finished, left_out) in [(2999, 0), (20, UNCOPIED_SHOWN)] {
+            let t = long_queue(finished, left_out);
+            let all = finished as usize + 1;
+            assert_eq!(t.jobs().len(), all);
+            with_job(&t.inner, finished + 1, |j| {
+                j.progress.fetch_add(1000, Ordering::Relaxed);
+            });
+            let copied = t.jobs().len();
+            openward_measure::measured(
+                "DT-133",
+                &format!("transfers that a look copies, of {all} with one moving"),
+                copied,
+            );
+            assert!(copied <= all);
+        }
+    }
+
     /// What one job left half written is whole once another copied it there.
     #[tokio::test]
     async fn a_file_another_copy_finished_is_no_longer_half_written() {

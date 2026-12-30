@@ -392,6 +392,8 @@ pub(crate) fn read_optional(path: &Path, max: usize) -> io::Result<Option<Vec<u8
 fn sync_parent(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
+        #[cfg(test)]
+        disk::syncing(path);
         File::open(path.parent().ok_or_else(|| err("missing parent"))?)?.sync_all()
     }
     #[cfg(not(unix))]
@@ -404,6 +406,8 @@ pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut f =
         tempfile::NamedTempFile::new_in(path.parent().ok_or_else(|| err("missing parent"))?)?;
     f.write_all(bytes)?;
+    #[cfg(test)]
+    disk::syncing(path);
     f.as_file().sync_all()?;
     f.persist(path).map_err(|e| e.error)?;
     sync_parent(path)
@@ -415,6 +419,33 @@ fn atomic_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     f.as_file().sync_all()?;
     f.persist_noclobber(path).map_err(|e| e.error)?;
     sync_parent(path)
+}
+
+/// The syncs of what is written, for the tests that count who waits for them.
+#[cfg(test)]
+mod disk {
+    use std::{
+        path::{Path, PathBuf},
+        sync::{Mutex, MutexGuard},
+        thread::{self, ThreadId},
+    };
+
+    static SYNCS: Mutex<Vec<(PathBuf, ThreadId)>> = Mutex::new(Vec::new());
+    fn all() -> MutexGuard<'static, Vec<(PathBuf, ThreadId)>> {
+        SYNCS.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// The file at `path`, or its folder for it, is about to be synced.
+    pub fn syncing(path: &Path) {
+        all().push((path.to_owned(), thread::current().id()));
+    }
+    /// The thread of each sync in `folder` so far.
+    pub fn syncs(folder: &Path) -> Vec<ThreadId> {
+        all()
+            .iter()
+            .filter(|(path, _)| path.parent() == Some(folder))
+            .map(|(_, thread)| *thread)
+            .collect()
+    }
 }
 
 const CHUNK: usize = 64 * 1024;
@@ -764,6 +795,24 @@ mod tests {
         wait("no lock", &|| {
             security.status().phase == crate::security::Phase::Locked
         });
+    }
+    /// Local documents with a key and no vault behind them.
+    fn documents() -> (tempfile::TempDir, Arc<Files>) {
+        let d = tempfile::tempdir().unwrap();
+        let files = Files::new(d.path(), true);
+        files.bind(LocalKey::generate().unwrap());
+        (d, files)
+    }
+    /// DT-114: the interface saves these, and the disk may take its time.
+    #[test]
+    fn saving_a_document_and_who_waits_for_the_disk() {
+        let (d, files) = documents();
+        files.write_document("history", "{}").unwrap();
+        let here = std::thread::current().id();
+        let syncs = disk::syncs(d.path());
+        let waited = syncs.iter().filter(|thread| **thread == here).count();
+        openward_measure::measured("DT-114", "syncs that saving a document waits for", waited);
+        assert!(waited <= 2);
     }
     fn begin() -> Begin {
         Begin {
