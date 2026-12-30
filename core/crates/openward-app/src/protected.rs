@@ -733,6 +733,18 @@ mod tests {
         .unwrap();
         (d, app)
     }
+    /// CX-132: a locked vault is looked at every second to see whether it is
+    /// time to lock it.
+    #[test]
+    fn a_locked_vault_is_looked_at() {
+        let (_d, app) = fixture();
+        let before = app.security().looks();
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        let looks = app.security().looks() - before;
+        openward_measure::measured("CX-132", "locked vault for 2.5 s, looks", looks);
+        // Today's figure, 2 or 3. The fix of CX-132 turns it into zero.
+        assert!(looks >= 1, "{looks} looks");
+    }
     fn begin() -> Begin {
         Begin {
             place: Place::Address("private.example".into()),

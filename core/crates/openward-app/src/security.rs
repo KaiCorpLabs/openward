@@ -298,6 +298,9 @@ pub struct VaultSession {
     wake: Mutex<Option<Waker>>,
     vault_wake: Mutex<Option<Waker>>,
     protected: Mutex<Vec<Arc<dyn Protected>>>,
+    /// Times that it was looked at, to lock it if nobody uses it.
+    #[cfg(test)]
+    looks: AtomicU64,
 }
 impl VaultSession {
     pub fn open(path: &Path) -> Result<Self> {
@@ -340,6 +343,8 @@ impl VaultSession {
             wake: Mutex::new(None),
             vault_wake: Mutex::new(None),
             protected: Mutex::new(Vec::new()),
+            #[cfg(test)]
+            looks: AtomicU64::new(0),
         })
     }
     /// Must be set before exposing the production FFI handle.
@@ -1067,6 +1072,8 @@ impl VaultSession {
     /// every second, and by a phone as it comes back to the front: until
     /// then it neither waits for a read nor holds one up.
     pub fn enforce_idle(&self) -> Result<bool> {
+        #[cfg(test)]
+        self.looks.fetch_add(1, Ordering::Relaxed);
         self.enforce_idle_at(Moment::now())
     }
     fn enforce_idle_at(&self, now: Moment) -> Result<bool> {
@@ -1083,6 +1090,10 @@ impl VaultSession {
         }
         self.lock_closed()?;
         Ok(true)
+    }
+    #[cfg(test)]
+    pub(crate) fn looks(&self) -> u64 {
+        self.looks.load(Ordering::Relaxed)
     }
     pub fn path(&self) -> &Path {
         &self.path

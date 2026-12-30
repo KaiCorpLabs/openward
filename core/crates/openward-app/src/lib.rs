@@ -39,6 +39,8 @@ mod mosh;
 mod private_file;
 mod screen_history;
 mod system;
+#[cfg(test)]
+mod test_host;
 mod tmux;
 mod way_out;
 
