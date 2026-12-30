@@ -686,8 +686,8 @@ class _Logs extends ConsumerWidget {
       );
       if (!sure || !context.mounted) return;
     }
-    config.set(keepDays: keepDays, maxBytes: maxBytes);
-    ref.read(logsProvider.notifier).refresh();
+    await config.set(keepDays: keepDays, maxBytes: maxBytes);
+    if (context.mounted) ref.read(logsProvider.notifier).refresh();
   }
 
   @override
@@ -735,7 +735,7 @@ class _Logs extends ConsumerWidget {
           control: Switch(
             key: const ValueKey('settings.logLocal'),
             value: config.recordLocal,
-            onChanged: (v) => logs.set(recordLocal: v),
+            onChanged: (v) => unawaited(logs.set(recordLocal: v)),
           ),
         ),
         SettingRow(

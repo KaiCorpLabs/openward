@@ -127,6 +127,14 @@ class FakeOpenWard extends Fake implements OpenWard {
   void eraseLocalDocument({required LocalDocument kind}) =>
       _localDocuments.remove(kind);
 
+  /// What [settleLogs] waits for: a recording still being written; none.
+  Completer<void>? settling;
+  @override
+  Future<void> settleLogs() async {
+    count('settleLogs');
+    await settling?.future;
+  }
+
   /// What did not open with the vault.
   List<QuarantineView> damaged = [];
   @override

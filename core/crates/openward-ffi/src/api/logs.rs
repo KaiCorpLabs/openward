@@ -311,12 +311,18 @@ impl OpenWard {
             .unwrap_or_default()
     }
 
-    /// An event each time sessions begin, end, change or go: read them
-    /// again then.
-    pub fn watch_logs(&self, changes: StreamSink<bool>) {
-        self.app.logs().watch(Arc::new(move || {
-            let _ = changes.add(true);
+    /// The id of each session that begins, ends, changes or goes, to read it
+    /// again then; none when any of them may have.
+    pub fn watch_logs(&self, changes: StreamSink<Option<String>>) {
+        self.app.logs().watch(Arc::new(move |id: Option<&str>| {
+            let _ = changes.add(id.map(str::to_owned));
         }));
+    }
+
+    /// Waits until the recordings of what was just closed are whole on disk:
+    /// the app quits then.
+    pub fn settle_logs(&self) {
+        self.app.logs().settle();
     }
 
     /// What they take; nothing while the vault is locked.
@@ -347,15 +353,21 @@ impl OpenWard {
         }
     }
 
-    /// From Ajustes; the limits apply at once and are kept for the next
-    /// start.
+    /// From Ajustes, for what begins from now on. The limits delete, and all
+    /// is kept for the next start, with [`Self::apply_logs_config`].
     #[frb(sync)]
     pub fn set_logs_config(&self, config: LogsConfig) {
         let gate = self.app.security().gate();
         super::security::access(&gate, true, || {
-            self.app.logs().set_config(config.into());
+            self.app.logs().choose_config(config.into());
         })
         .unwrap_or_default()
+    }
+
+    /// Off the interface: it may delete thousands of files. If the vault
+    /// locks meanwhile it is done all the same, as it was asked before.
+    pub fn apply_logs_config(&self) {
+        self.app.logs().apply_config();
     }
 
     /// What going by the limits of `config` would delete, to ask first:
@@ -406,13 +418,21 @@ impl OpenWard {
         .unwrap_or_default()
     }
 
+    /// The number for the next [`Self::search_logs`]. Whatever search was
+    /// going on stops here: Dart leaving its stream does not reach it until
+    /// it finds something.
+    #[frb(sync)]
+    pub fn begin_log_search(&self) -> u32 {
+        self.app.logs().begin_search()
+    }
+
     /// Looks for `query` (ignoring case) in what was seen, the newest
     /// sessions first; each one with matches comes on the stream as it is
     /// found, and the stream ends with the search.
-    pub fn search_logs(&self, query: String, found: StreamSink<LogFound>) {
+    pub fn search_logs(&self, number: u32, query: String, found: StreamSink<LogFound>) {
         let gate = self.app.security().gate();
         let Ok(ticket) = gate.ticket() else { return };
-        self.app.logs().search(&query, |f| {
+        self.app.logs().search(number, &query, |f| {
             let Ok(permission) = gate.read() else {
                 return false;
             };

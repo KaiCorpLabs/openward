@@ -29,9 +29,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use flate2::read::MultiGzDecoder;
 use serde::{Deserialize, Serialize};
@@ -239,6 +240,16 @@ pub struct Preview {
 /// Matches shown per session; the rest are counted.
 const HITS_SHOWN: usize = 20;
 
+/// A search looks whether it is still wanted once in this many lines.
+const LINES_AT_ONCE: usize = 1024;
+
+/// Entries the limits delete before letting in whoever waits for the files.
+const DELETED_AT_ONCE: usize = 50;
+
+/// Called (from any thread) when the entry it names comes, changes or goes;
+/// with none, when any may have.
+pub type Changed = Arc<dyn Fn(Option<&str>) + Send + Sync>;
+
 /// Where [`Config`] is kept, in the logs' folder.
 const CONFIG_FILE: &str = "config.json";
 
@@ -271,7 +282,12 @@ pub struct Logs {
     /// sweep cannot see a session between file creation and registration.
     files: Mutex<()>,
     inner: Mutex<Inner>,
-    waker: Mutex<Option<Waker>>,
+    waker: Mutex<Option<Changed>>,
+    /// The number of the last search that began.
+    searches: AtomicU32,
+    /// Sessions ending on a thread of their own, and who waits for them.
+    ending: Mutex<usize>,
+    ended: Condvar,
     #[cfg(test)]
     counts: Counts,
 }
@@ -388,11 +404,21 @@ impl Logs {
                 unwritten: HashMap::new(),
             }),
             waker: Mutex::new(None),
+            searches: AtomicU32::new(0),
+            ending: Mutex::new(0),
+            ended: Condvar::new(),
             #[cfg(test)]
             counts: Counts::default(),
         });
         logs.prune();
         Ok(logs)
+    }
+
+    /// Waits for the sessions that are ending ([`Session::end_later`]): until
+    /// then their recordings have no end, and they still count as open.
+    pub fn settle(&self) {
+        let ending = lock(&self.ending);
+        drop(self.ended.wait_while(ending, |n| *n > 0));
     }
 
     /// Whether some session is being recorded now.
@@ -421,7 +447,7 @@ impl Logs {
         inner.aside.clear();
         inner.folder = None;
         drop(inner);
-        self.changed();
+        self.changed(None);
     }
     /// Loads the entries, encrypting the recordings from before the vault
     /// was. A recording that does not open is set aside, whole, and the
@@ -439,7 +465,7 @@ impl Logs {
         self.load(ids);
         drop(files);
         self.prune();
-        self.changed();
+        self.changed(None);
     }
 
     /// Reads again what was set aside.
@@ -459,7 +485,7 @@ impl Logs {
         }
         self.load(ids);
         drop(files);
-        self.changed();
+        self.changed(None);
     }
 
     /// The recordings set aside, by id, and why.
@@ -736,13 +762,13 @@ impl Logs {
     }
 
     /// Called (from any thread) when entries come, change or go.
-    pub fn watch(&self, wake: Waker) {
+    pub fn watch(&self, wake: Changed) {
         *lock(&self.waker) = Some(wake);
     }
 
-    fn changed(&self) {
+    fn changed(&self, id: Option<&str>) {
         if let Some(wake) = lock(&self.waker).clone() {
-            wake();
+            wake(id);
         }
     }
 
@@ -753,8 +779,24 @@ impl Logs {
     /// New limits apply at once, and from the next start. Kept for this
     /// run even if they cannot be saved.
     pub fn set_config(&self, config: Config) {
+        self.choose_config(config);
+        self.apply_config();
+    }
+
+    /// The first half of [`Self::set_config`], that waits for nothing: it
+    /// holds for the sessions that begin from now on.
+    pub fn choose_config(&self, config: Config) {
         lock(&self.inner).config = config;
-        let _ = write_json(&self.dir, CONFIG_FILE, &config);
+    }
+
+    /// The other half: saves the last ones chosen, and deletes what is past
+    /// them.
+    pub fn apply_config(&self) {
+        {
+            // Two at once write one after the other, and both the last ones.
+            let _files = lock(&self.files);
+            let _ = write_json(&self.dir, CONFIG_FILE, &self.config());
+        }
         self.prune();
     }
 
@@ -794,7 +836,7 @@ impl Logs {
     /// recording takes so far.
     fn now(&self, inner: &Inner, entry: &Entry) -> Entry {
         let mut entry = entry.clone();
-        if let Some(recording) = inner.open.get(&entry.id).and_then(|l| l.recording.as_ref()) {
+        if let Some(recording) = going(inner, &entry.id) {
             entry.bytes = files_size(&self.dir, &entry.id);
             entry.stopped = recording.stopped();
         }
@@ -806,7 +848,11 @@ impl Logs {
         let mut usage = Usage::default();
         for e in inner.entries.values() {
             usage.entries += 1;
-            usage.bytes += self.now(&inner, e).bytes;
+            // As in `now`, without copying every entry to add them up.
+            usage.bytes += match going(&inner, &e.id) {
+                Some(_) => files_size(&self.dir, &e.id),
+                None => e.bytes,
+            };
             usage.recorded += u32::from(e.recorded);
             usage.saved += u32::from(e.saved.is_some());
         }
@@ -915,10 +961,10 @@ impl Logs {
             };
             let mut inner = lock(&self.inner);
             inner.open.insert(id.clone(), live);
-            inner.entries.insert(id, entry);
+            inner.entries.insert(id.clone(), entry);
         }
         drop(files);
-        self.changed();
+        self.changed(Some(&id));
         Ok(session)
     }
 
@@ -965,7 +1011,7 @@ impl Logs {
             }
         }
         drop(files);
-        self.changed();
+        self.changed(Some(id));
         Ok(())
     }
 
@@ -983,7 +1029,7 @@ impl Logs {
         lock(&self.inner).entries.remove(id);
         self.write_late(&files);
         drop(files);
-        self.changed();
+        self.changed(Some(id));
         Ok(true)
     }
 
@@ -1014,6 +1060,8 @@ impl Logs {
     /// so do the ones set aside, that are discarded on their own.
     /// Returns sessions removed (an orphan's files count as one session).
     pub fn delete_all(&self) -> std::io::Result<u32> {
+        // One whose tab was just closed is over for whoever asks.
+        self.settle();
         let files = lock(&self.files);
         let (keep, mut ids) = {
             let inner = lock(&self.inner);
@@ -1066,7 +1114,7 @@ impl Logs {
         }
         self.write_late(&files);
         drop(files);
-        self.changed();
+        self.changed(None);
         match error {
             Some(error) => Err(error),
             None => Ok(removed),
@@ -1094,25 +1142,39 @@ impl Logs {
     /// then the oldest until the space fits. Never a saved one, nor one
     /// going on.
     pub fn prune(&self) {
-        let files = lock(&self.files);
-        let doomed: Vec<String> = {
-            let inner = lock(&self.inner);
-            past_limits(&inner, inner.config)
-                .iter()
-                .map(|e| e.id.clone())
-                .collect()
-        };
-        #[cfg(test)]
-        (self.counts.deleted).fetch_max(doomed.len(), Ordering::Relaxed);
-        for id in &doomed {
-            if self.remove_files(id).is_ok() {
-                lock(&self.inner).entries.remove(id);
+        // One whose files do not go is not tried again this time.
+        let mut tried = HashSet::new();
+        loop {
+            let files = lock(&self.files);
+            // Again each time: one may have got a note meanwhile.
+            let doomed: Vec<String> = {
+                let inner = lock(&self.inner);
+                past_limits(&inner, inner.config)
+                    .iter()
+                    .filter(|e| !tried.contains(&e.id))
+                    .take(DELETED_AT_ONCE)
+                    .map(|e| e.id.clone())
+                    .collect()
+            };
+            #[cfg(test)]
+            (self.counts.deleted).fetch_max(doomed.len(), Ordering::Relaxed);
+            for id in &doomed {
+                if self.remove_files(id).is_ok() {
+                    lock(&self.inner).entries.remove(id);
+                }
             }
+            self.write_late(&files);
+            drop(files);
+            let more = doomed.len() == DELETED_AT_ONCE;
+            tried.extend(doomed);
+            if !more {
+                break;
+            }
+            // Taken again at once, whoever waits for it would not get it.
+            thread::sleep(Duration::from_millis(1));
         }
-        self.write_late(&files);
-        drop(files);
-        if !doomed.is_empty() {
-            self.changed();
+        if !tried.is_empty() {
+            self.changed(None);
         }
     }
 
@@ -1156,33 +1218,62 @@ impl Logs {
         }
     }
 
+    /// Another search begins, or the last one is not wanted any more: the
+    /// ones before stop where they are. Its number, for [`Self::search`].
+    pub fn begin_search(&self) -> u32 {
+        self.searches
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1)
+    }
+
     /// Looks for `query` (ignoring case) in the recordings' text, the
     /// newest first; `found` gets each session with matches, and stops the
-    /// search by returning false.
-    pub fn search(&self, query: &str, mut found: impl FnMut(Found) -> bool) {
+    /// search by returning false. So does another search, that began after
+    /// this one, `number` ([`Self::begin_search`]).
+    pub fn search(&self, number: u32, query: &str, mut found: impl FnMut(Found) -> bool) {
         let needle = query.trim().to_lowercase();
         if needle.is_empty() {
             return;
         }
+        let wanted = || self.searches.load(Ordering::Relaxed) == number;
         for entry in self.list().into_iter().filter(|e| e.recorded) {
-            let mut hits = Vec::new();
-            let mut total = 0;
-            let _ = self.for_each_line(&entry.id, |t, line| {
-                if line.to_lowercase().contains(&needle) {
-                    total += 1;
-                    if hits.len() < HITS_SHOWN {
-                        hits.push(Hit {
-                            at: t,
-                            line: line.to_owned(),
-                        });
-                    }
-                }
-                true
-            });
+            let Some((hits, total)) = self.matches(&entry.id, &needle, wanted) else {
+                return;
+            };
             if total > 0 && !found(Found { entry, hits, total }) {
                 return;
             }
         }
+    }
+
+    /// The lines of a recording that have `needle`, in lower case: the first
+    /// ones, and how many. None as soon as they are not `wanted`.
+    fn matches(
+        &self,
+        id: &str,
+        needle: &str,
+        mut wanted: impl FnMut() -> bool,
+    ) -> Option<(Vec<Hit>, usize)> {
+        if !wanted() {
+            return None;
+        }
+        let (mut hits, mut total) = (Vec::new(), 0);
+        let (mut lines, mut left) = (0_usize, false);
+        let _ = self.for_each_line(id, |t, line| {
+            lines += 1;
+            left = lines.is_multiple_of(LINES_AT_ONCE) && !wanted();
+            if !left && line.to_lowercase().contains(needle) {
+                total += 1;
+                if hits.len() < HITS_SHOWN {
+                    hits.push(Hit {
+                        at: t,
+                        line: line.to_owned(),
+                    });
+                }
+            }
+            !left
+        });
+        (!left).then_some((hits, total))
     }
 
     /// Writes the recording as it is, an asciicast v2 file that asciinema
@@ -1372,10 +1463,11 @@ impl Logs {
         if let Some(entry) = lock(&self.inner).entries.get_mut(id) {
             entry.commands += 1;
         }
-        self.changed();
+        self.changed(Some(id));
     }
 
     fn finished(&self, mut entry: Entry, key: Option<Arc<LocalKey>>) {
+        let id = entry.id.clone();
         {
             let _files = lock(&self.files);
             let aside = {
@@ -1401,8 +1493,13 @@ impl Logs {
             }
         }
         self.prune();
-        self.changed();
+        self.changed(Some(&id));
     }
+}
+
+/// What is recorded of a session, while it goes on.
+fn going<'a>(inner: &'a Inner, id: &str) -> Option<&'a Arc<recorder::Shared>> {
+    inner.open.get(id)?.recording.as_ref()
 }
 
 /// The entries past the limits of `config`: those older than the days
@@ -1759,9 +1856,39 @@ impl Session {
         self.recorder.as_ref().unwrap().fail();
     }
 
+    /// What is left to write waits until it is let go, as with a disk that
+    /// takes its time ([`Recorder::hold`]).
+    #[cfg(test)]
+    pub(crate) fn hold_writing(&self, held: bool) {
+        self.recorder.as_ref().unwrap().hold(held);
+    }
+
     /// Ends the session: the recording is closed and the entry says how
     /// it ended. Once; later calls only wait until it has.
     pub(crate) fn finish(&self, end: End) {
+        self.finish_at(end, now_ms());
+    }
+
+    /// Ends it now, as [`Self::finish`], on a thread of its own: the last
+    /// write waits for the disk, and neither who closes a tab nor the network
+    /// are to wait for it. [`Logs::settle`] does.
+    pub(crate) fn end_later(self: Arc<Self>, end: End) {
+        let at = now_ms();
+        let ending = Ending::new(&self.logs);
+        let session = Arc::clone(&self);
+        let started = thread::Builder::new()
+            .name("openward-ending".into())
+            .spawn(move || {
+                let _ending = ending;
+                session.finish_at(end, at);
+            });
+        if started.is_err() {
+            // Late is better than never.
+            self.finish_at(end, at);
+        }
+    }
+
+    fn finish_at(&self, end: End, at_ms: i64) {
         let _ending = lock(&self.ending);
         let entry = {
             let mut entry = lock(&self.entry);
@@ -1782,12 +1909,29 @@ impl Session {
                 }
             }
             entry.end = end;
-            entry.ended_ms = Some(now_ms().max(entry.started_ms));
+            entry.ended_ms = Some(at_ms.max(entry.started_ms));
             entry.bytes = files_size(&self.logs.dir, &entry.id);
             entry.clone()
         };
         let key = lock(&self.key).take();
         self.logs.finished(entry, key);
+    }
+}
+
+/// Counts as ending ([`Logs::settle`]) while it is there.
+struct Ending(Arc<Logs>);
+
+impl Ending {
+    fn new(logs: &Arc<Logs>) -> Self {
+        *lock(&logs.ending) += 1;
+        Self(Arc::clone(logs))
+    }
+}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        *lock(&self.0.ending) -= 1;
+        self.0.ended.notify_all();
     }
 }
 

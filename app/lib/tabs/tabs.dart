@@ -604,6 +604,23 @@ class TabsNotifier extends Notifier<TabsState> {
   /// Until what was closed has ended, its tmux session on the server too.
   Future<void> finishTerminalClosures() => Future.wait(_closingTerminals);
 
+  /// Closed too, and still there until the frame that takes their pane.
+  final Set<TerminalController> _unmounting = {};
+
+  /// Until the recordings of what was closed are whole.
+  Future<void> _settleLogs() async {
+    try {
+      // That frame may not come any more.
+      for (final c in _unmounting) {
+        c.session.close();
+      }
+      await finishTerminalClosures();
+      await ref.read(openWardProvider).settleLogs();
+    } catch (e, stack) {
+      reportUncaught(e, stack);
+    }
+  }
+
   Future<void>? _leaving;
 
   /// [leaveApp] was asked, and there is no way back.
@@ -635,7 +652,7 @@ class TabsNotifier extends Notifier<TabsState> {
       }
     }
 
-    await Future.wait([..._closingTerminals, ...open.map(leave)])
+    await Future.wait([..._closingTerminals, _settleLogs(), ...open.map(leave)])
         .timeout(leavingLimit, onTimeout: () => const []);
   }
 
@@ -654,12 +671,15 @@ class TabsNotifier extends Notifier<TabsState> {
     if (ended != null) {
       _closingTerminals.add(ended);
       unawaited(ended.whenComplete(() => _closingTerminals.remove(ended)));
+    } else if (c is TerminalController) {
+      _unmounting.add(c);
     }
     _live.remove(c);
     if (_up.remove(c)) ref.read(recentProvider.notifier).ended(c);
     // After the frame that unmounts its pane, which may still poll it.
     SchedulerBinding.instance.addPostFrameCallback((_) async {
       if (ended != null) await ended;
+      _unmounting.remove(c);
       c.dispose();
     });
   }

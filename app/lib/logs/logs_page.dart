@@ -19,6 +19,7 @@ import '../l10n/l10n.dart';
 import '../security/state.dart';
 import '../settings/settings_page.dart' show SettingsSection, openSettings;
 import '../sftp/format.dart' show formatSize;
+import '../src/rust/api/app.dart' show OpenWard;
 import '../src/rust/api/logs.dart';
 import '../src/rust/api/vault.dart' show EnvironmentView;
 import '../terminal/keys.dart';
@@ -29,6 +30,12 @@ import 'log_viewer.dart';
 import 'logs.dart';
 
 enum _Show { all, recorded, saved, local }
+
+const _rowKey = 'logs.row.';
+
+/// What the list shows, a [DateTime] for a day or a [LogEntry], where each
+/// session is in it by its id, and what it was made of.
+typedef _Rows = ({Object of, List<Object> rows, Map<String, int> at});
 
 class LogsPage extends ConsumerStatefulWidget {
   const LogsPage({super.key});
@@ -53,11 +60,15 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   String _searched = '';
   List<LogFound> _found = const [];
   bool _searching = false;
+  late final OpenWard _app = ref.read(openWardProvider);
+
+  /// The days, and the sessions of each, as the list has them.
+  _Rows? _rows;
 
   @override
   void dispose() {
     _typing?.cancel();
-    unawaited(_search?.cancel());
+    _stopSearch();
     _query.dispose();
     super.dispose();
   }
@@ -69,10 +80,16 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     setState(() {});
   }
 
+  /// The core goes on with it otherwise, recording after recording.
+  void _stopSearch() {
+    if (_searching) _app.beginLogSearch();
+    unawaited(_search?.cancel());
+  }
+
   void _runSearch() {
     final q = _query.text.trim();
     if (q == _searched) return;
-    unawaited(_search?.cancel());
+    _stopSearch();
     _searched = q;
     _hit = null;
     if (q.isEmpty) {
@@ -86,9 +103,8 @@ class _LogsPageState extends ConsumerState<LogsPage> {
       _found = [];
       _searching = true;
     });
-    final app = ref.read(openWardProvider);
-    _search = app
-        .searchLogs(query: q)
+    _search = _app
+        .searchLogs(number: _app.beginLogSearch(), query: q)
         .listen(
           (f) => setState(() => _found = [..._found, f]),
           onDone: () {
@@ -101,12 +117,13 @@ class _LogsPageState extends ConsumerState<LogsPage> {
   /// stays behind it.
   void _forget() {
     _typing?.cancel();
-    unawaited(_search?.cancel());
+    _stopSearch();
     setState(() {
       _query.clear();
       _searched = '';
       _found = const [];
       _searching = false;
+      _rows = null;
       _selected = null;
       _hit = null;
     });
@@ -210,7 +227,10 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     final searching = _query.text.trim().isNotEmpty;
     // What was found, as it is now: one may have been deleted since, or
     // have got a note.
-    final now = {for (final e in entries) e.id: e};
+    final now = {
+      if (_found.isNotEmpty)
+        for (final e in entries) e.id: e,
+    };
     final found = [
       for (final f in _found)
         if (now.containsKey(f.entry.id)) f,
@@ -502,6 +522,24 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     );
   }
 
+  /// The rows for [shown], made again only when what it comes from changes:
+  /// not each time one is chosen.
+  _Rows _rowsFor(List<LogEntry> shown) {
+    final of = (ref.read(logsProvider), _show, _env, _found, _query.text);
+    if (_rows case final rows? when rows.of == of) return rows;
+    final rows = <Object>[
+      for (final (day, entries) in byDay(shown)) ...[day, ...entries],
+    ];
+    return _rows = (
+      of: of,
+      rows: rows,
+      at: {
+        for (final (i, row) in rows.indexed)
+          if (row is LogEntry) row.id: i,
+      },
+    );
+  }
+
   Widget _list(
     BuildContext context,
     List<LogEntry> shown,
@@ -532,48 +570,59 @@ class _LogsPageState extends ConsumerState<LogsPage> {
           ? nothing
           : ListView(children: [...top, nothing, if (note) _searchNote()]);
     }
-    final rows = <Widget>[...top];
-    for (final (day, entries) in byDay(shown)) {
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            OwSpace.s6,
-            OwSpace.s6,
-            OwSpace.s6,
-            OwSpace.s2,
-          ),
-          child: SectionLabel(dayTitle(l, day)),
-        ),
-      );
-      for (final e in entries) {
-        rows.add(
-          _Row(
-            key: ValueKey('logs.row.${e.id}'),
-            entry: e,
-            selected: e.id == selected?.id,
-            found: hits[e.id],
-            chosenHit: e.id == selected?.id ? hit : null,
-            // Narrow, without the preview, a row opens its log, or says
-            // what there is to do with it.
-            onTap: !narrow
-                ? () => _select(e)
-                : e.recorded
-                ? () => _open(e)
-                : null,
-            onHit: narrow ? (h) => _open(e, at: h.at) : (h) => _select(e, h),
-            onOpen: () => _open(e, at: e.id == selected?.id ? hit?.at : null),
-            onMenu: (at) => unawaited(_menu(e, at)),
-            onDelete: () {
-              // The keyboard may be on another than the one chosen.
-              _select(e, e.id == _selected ? _hit : null);
-              unawaited(deleteLog(context, ref, e));
-            },
-          ),
-        );
-      }
-    }
-    if (searching) rows.add(_searchNote());
-    return ListView(children: rows);
+    Widget day(DateTime day) => Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OwSpace.s6,
+        OwSpace.s6,
+        OwSpace.s6,
+        OwSpace.s2,
+      ),
+      child: SectionLabel(dayTitle(l, day)),
+    );
+    Widget row(LogEntry e) => _Row(
+      key: ValueKey('$_rowKey${e.id}'),
+      entry: e,
+      selected: e.id == selected?.id,
+      found: hits[e.id],
+      chosenHit: e.id == selected?.id ? hit : null,
+      // Narrow, without the preview, a row opens its log, or says
+      // what there is to do with it.
+      onTap: !narrow
+          ? () => _select(e)
+          : e.recorded
+          ? () => _open(e)
+          : null,
+      onHit: narrow ? (h) => _open(e, at: h.at) : (h) => _select(e, h),
+      onOpen: () => _open(e, at: e.id == selected?.id ? hit?.at : null),
+      onMenu: (at) => unawaited(_menu(e, at)),
+      onDelete: () {
+        // The keyboard may be on another than the one chosen.
+        _select(e, e.id == _selected ? _hit : null);
+        unawaited(deleteLog(context, ref, e));
+      },
+    );
+    final (of: _, :rows, :at) = _rowsFor(shown);
+    return ListView.builder(
+      itemCount: top.length + rows.length + (searching ? 1 : 0),
+      // A session that begins moves the others: each keeps what it had, the
+      // keyboard too.
+      findChildIndexCallback: (key) => switch (key) {
+        ValueKey(:final String value) when value.startsWith(_rowKey) =>
+          switch (at[value.substring(_rowKey.length)]) {
+            final i? => top.length + i,
+            null => null,
+          },
+        _ => null,
+      },
+      itemBuilder: (context, i) {
+        if (i < top.length) return top[i];
+        if (i == top.length + rows.length) return _searchNote();
+        return switch (rows[i - top.length]) {
+          final LogEntry e => row(e),
+          final row => day(row as DateTime),
+        };
+      },
+    );
   }
 
   /// What a search does not look in, under what it found or did not find.
@@ -973,16 +1022,17 @@ class _PreviewState extends ConsumerState<_Preview> {
     super.initState();
     final app = ref.read(openWardProvider);
     final e = widget.entry;
-    if (e.recorded) {
+    if (!e.recorded) return;
+    // One of the two: each goes over the whole recording.
+    if (widget.hit case final hit?) {
+      _around = app
+          .logLinesAround(id: e.id, at: hit.at, before: 2, after: 5)
+          .catchError((_) => <LogLine>[]);
+    } else {
       _preview = app
           .logPreview(id: e.id, lines: 10)
           .then<LogPreview?>((p) => p)
           .catchError((_) => null);
-      if (widget.hit case final hit?) {
-        _around = app
-            .logLinesAround(id: e.id, at: hit.at, before: 2, after: 5)
-            .catchError((_) => <LogLine>[]);
-      }
     }
   }
 

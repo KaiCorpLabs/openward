@@ -762,7 +762,9 @@ void main() {
       await lock(tester, core);
       // One that ended meanwhile says so while there is nothing to read.
       core.logList = [logEntry('b', label: 'db-1'), logEntry('a')];
-      core.logEvents.add(true);
+      core.logEvents
+        ..add('b')
+        ..add(null);
       await tester.pump(const Duration(milliseconds: 60));
       expect(container.read(logsProvider), isEmpty);
       await unlock(tester);

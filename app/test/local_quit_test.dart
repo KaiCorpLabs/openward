@@ -143,6 +143,27 @@ void main() {
       ]);
     });
 
+    // RG-113: closing does not wait for the recording, and quitting does.
+    testWidgets('waits for the recording of a tab just closed', (tester) async {
+      tabs.openLocal();
+      final closed = core.sessions.single;
+      final writing = core.settling = Completer();
+      tabs.close(0);
+      expect(core.counts['settleLogs'], isNull);
+      var gone = false;
+      unawaited(tabs.leaveApp().then((_) => gone = true));
+      // Before the frame that takes its pane: it may not come.
+      expect(closed.closed || closed.endedLocal, isTrue);
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(core.counts['settleLogs'], 1);
+      expect(gone, isFalse);
+      writing.complete();
+      await tester.pump();
+      expect(gone, isTrue);
+    });
+
     testWidgets('does not wait for a disk that does not answer', (
       tester,
     ) async {

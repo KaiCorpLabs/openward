@@ -337,6 +337,7 @@ fn what_comes_out_while_paused_is_not_kept() {
     term.log_command("ls");
     term.feed(b"despues\r\n");
     term.close();
+    logs.settle();
     let id = session.id();
     let rec = logs.read(&id).unwrap();
     let out = outputs(&rec);
@@ -570,7 +571,7 @@ fn search_finds_lines_ignoring_case_newest_first() {
     second.output(b"\x1b[?1049hvim: 8081\x1b[?1049l");
     second.finish(End::Closed);
     let mut found = Vec::new();
-    logs.search("  PORT 8081 ", |f| {
+    logs.search(logs.begin_search(), "  PORT 8081 ", |f| {
         found.push(f);
         true
     });
@@ -581,14 +582,14 @@ fn search_finds_lines_ignoring_case_newest_first() {
     assert_eq!(found[0].hits[0].line, "line 0 port 8081");
 
     let mut ids = Vec::new();
-    logs.search("8081", |f| {
+    logs.search(logs.begin_search(), "8081", |f| {
         ids.push(f.entry.id.clone());
         true
     });
     assert_eq!(ids, [second.id(), first.id()]);
     // Stopping after the first.
     let mut n = 0;
-    logs.search("8081", |_| {
+    logs.search(logs.begin_search(), "8081", |_| {
         n += 1;
         false
     });
@@ -750,6 +751,7 @@ fn a_terminal_feeds_its_log() {
     assert!(term.pause_log(false));
     term.close();
     assert!(term.log_state().is_none());
+    logs.settle();
     let rec = logs.read(&session.id()).unwrap();
     let out = outputs(&rec);
     assert!(out.starts_with("$ echo hola\r\nhola\r\n") && !out.contains("oculto"));
@@ -903,6 +905,7 @@ fn a_connection_s_events_begin_mark_and_end_its_log() {
         failure: Some(Failure::lost("web-1".into())),
     });
     assert!(term.log_state().is_none());
+    logs.settle();
     let entry = logs.entry(&id).unwrap();
     assert_eq!(entry.end, End::Lost);
     assert!(entry.tmux);
@@ -994,6 +997,7 @@ fn a_log_knows_whether_its_shells_were_all_in_tmux_or_over_mosh() {
             signal: None,
             failure: None,
         });
+        logs.settle();
         logs.entry(&id.unwrap()).unwrap()
     };
     let full_screen = |steps: Vec<Step>| entry(steps).full_screen;
@@ -1156,6 +1160,7 @@ fn recording_costs_little() {
         with = with.min(feed(&term));
         let drain = Instant::now();
         term.close();
+        logs.settle();
         drained = drain.elapsed();
     }
     let entry = logs.entry(&id).unwrap();

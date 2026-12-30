@@ -30,6 +30,18 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Runs what waits for the disk. On one of the two threads of the network,
+/// the rest of the sessions go on in another meanwhile.
+fn off_the_network<T>(work: impl FnOnce() -> T) -> T {
+    use tokio::runtime::{Handle, RuntimeFlavor::MultiThread};
+    // A test may have a runtime of one thread, that cannot.
+    if Handle::try_current().is_ok_and(|h| h.runtime_flavor() == MultiThread) {
+        tokio::task::block_in_place(work)
+    } else {
+        work()
+    }
+}
+
 impl LogSink {
     pub(crate) fn new(
         inner: Arc<dyn EventSink>,
@@ -87,13 +99,16 @@ impl LogSink {
                 // If the recording cannot start, the entry alone, and it
                 // says why.
                 let mut lost = None;
-                let session = self.logs.begin(begin.clone()).or_else(|e| {
-                    if !begin.record {
-                        return Err(e);
-                    }
-                    let why = e.to_string();
-                    lost = Some(why.clone());
-                    self.logs.begin_unrecorded(begin, why)
+                // Here and now: what comes out next goes in it.
+                let session = off_the_network(|| {
+                    self.logs.begin(begin.clone()).or_else(|e| {
+                        if !begin.record {
+                            return Err(e);
+                        }
+                        let why = e.to_string();
+                        lost = Some(why.clone());
+                        self.logs.begin_unrecorded(begin, why)
+                    })
                 });
                 match session {
                     Ok(session) => {
@@ -103,7 +118,7 @@ impl LogSink {
                         session.watch(Arc::new(move || {
                             if let Some(logs) = logs.upgrade() {
                                 logs.note_stop(&id);
-                                logs.changed();
+                                logs.changed(Some(&id));
                             }
                             ui.send(Event::LogChanged);
                         }));
@@ -128,7 +143,7 @@ impl LogSink {
                     if let Some(term) = self.term.upgrade() {
                         term.release_log(&session);
                     }
-                    session.finish(if failure.is_some() {
+                    session.end_later(if failure.is_some() {
                         End::Lost
                     } else {
                         End::Closed

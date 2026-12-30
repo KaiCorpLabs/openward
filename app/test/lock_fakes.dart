@@ -170,7 +170,7 @@ class LockCore extends FakeOpenWard {
   // ignore: close_sinks
   final vaultEvents = StreamController<bool>.broadcast();
   // ignore: close_sinks
-  final logEvents = StreamController<bool>.broadcast();
+  final logEvents = StreamController<String?>.broadcast();
 
   List<LogEntry> logList = [];
   List<SshKey> keyList = [];
@@ -215,7 +215,7 @@ class LockCore extends FakeOpenWard {
   @override
   Stream<bool> watchVault() => vaultEvents.stream;
   @override
-  Stream<bool> watchLogs() => logEvents.stream;
+  Stream<String?> watchLogs() => logEvents.stream;
   @override
   Stream<bool> watchTunnels() => const Stream.empty();
   @override
@@ -273,7 +273,28 @@ class LockCore extends FakeOpenWard {
   /// The matches of each session that a search finds.
   int matches = 1;
   @override
-  Stream<LogFound> searchLogs({required String query}) => Stream.fromIterable([
+  int beginLogSearch() {
+    count('beginLogSearch');
+    return ++searches;
+  }
+
+  /// The number of the last search.
+  int searches = 0;
+
+  /// What a search is still going over, after what it found; none.
+  Completer<void>? looking;
+  @override
+  Stream<LogFound> searchLogs({
+    required int number,
+    required String query,
+  }) async* {
+    for (final found in _found(query)) {
+      yield found;
+    }
+    await looking?.future;
+  }
+
+  List<LogFound> _found(String query) => [
     for (final e in _logs)
       LogFound(
         entry: e,
@@ -283,7 +304,7 @@ class LockCore extends FakeOpenWard {
         ],
         total: matches,
       ),
-  ]);
+  ];
 
   /// What opening a recording waits for: a long one takes its time.
   Completer<void>? opening;
@@ -355,6 +376,14 @@ class LockCore extends FakeOpenWard {
   LogsConfig logsConfig() => limits;
   @override
   void setLogsConfig({required LogsConfig config}) => limits = config;
+
+  /// What deleting past the limits waits for, as a slow disk; none.
+  Completer<void>? applying;
+  @override
+  Future<void> applyLogsConfig() async {
+    count('applyLogsConfig');
+    await applying?.future;
+  }
 
   /// What any other limits would delete.
   LogsDoomed doomed = LogsDoomed(entries: 0, bytes: BigInt.zero);

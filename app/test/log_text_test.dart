@@ -16,7 +16,8 @@ import 'phone.dart';
 /// Its searches find nothing.
 class _NothingFound extends LockCore {
   @override
-  Stream<LogFound> searchLogs({required String query}) => const Stream.empty();
+  Stream<LogFound> searchLogs({required int number, required String query}) =>
+      const Stream.empty();
 }
 
 void main() {

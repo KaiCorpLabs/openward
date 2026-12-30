@@ -563,21 +563,30 @@ impl Terminal {
             s.log.replace(log)
         };
         if let Some(old) = old {
-            old.finish(End::Closed);
+            old.end_later(End::Closed);
         }
     }
 
-    /// Ends the session log, if one is kept, saying how.
+    /// Ends the session log, if one is kept, saying how. It is all written
+    /// when this returns.
     pub(crate) fn end_log(&self, end: End) {
         // Outside the lock: finishing waits for the last write.
-        let log = {
-            let mut s = lock(&self.state);
-            s.catch_up(true);
-            s.log.take()
-        };
-        if let Some(log) = log {
+        if let Some(log) = self.take_log() {
             log.finish(end);
         }
+    }
+
+    /// As [`Self::end_log`], without waiting for what is left to write.
+    pub(crate) fn end_log_later(&self, end: End) {
+        if let Some(log) = self.take_log() {
+            log.end_later(end);
+        }
+    }
+
+    fn take_log(&self) -> Option<Arc<logs::Session>> {
+        let mut s = lock(&self.state);
+        s.catch_up(true);
+        s.log.take()
     }
 
     /// Stops feeding `log`, if it is the one kept, without ending it.
@@ -937,7 +946,9 @@ impl Terminal {
 
     fn start_close(&self) -> Option<JoinHandle<bool>> {
         let cleanup = lock(&self.closer).take().and_then(|close| close());
-        self.detach_on_exit();
+        // The interface asks for this: its recording may have much to write.
+        self.end_log_later(End::Closed);
+        self.detach();
         cleanup
     }
 
@@ -953,6 +964,7 @@ impl Terminal {
     }
 
     /// App exit releases the SSH client while its tmux server keeps running.
+    /// Its log has ended when this returns: the process goes next.
     pub fn detach_on_exit(&self) {
         self.end_log(End::Closed);
         self.detach();
@@ -1801,7 +1813,8 @@ fn parser(
 
 impl Drop for Terminal {
     fn drop(&mut self) {
-        self.detach_on_exit();
+        self.end_log_later(End::Closed);
+        self.detach();
     }
 }
 

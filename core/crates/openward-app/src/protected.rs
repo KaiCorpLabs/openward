@@ -876,7 +876,8 @@ mod tests {
         app.logs().begin(begin()).unwrap().finish(End::Closed);
         let told = Arc::new(AtomicUsize::new(0));
         let count = Arc::clone(&told);
-        app.logs().watch(Arc::new(move || {
+        app.logs().watch(Arc::new(move |id: Option<&str>| {
+            assert_eq!(id, None, "all of them");
             count.fetch_add(1, Ordering::Relaxed);
         }));
         app.lock_vault().unwrap();
@@ -1523,5 +1524,70 @@ mod tests {
             measured("UI-133", &what, with.as_millis());
             assert!(with < MOST, "{with:?}");
         }
+    }
+
+    /// RG-113: a tab that was just closed is not an open one, and what was
+    /// left to write of its recording does not stay in the clear.
+    #[test]
+    fn enabling_encryption_waits_for_the_tabs_just_closed() {
+        let d = tempfile::tempdir().unwrap();
+        let app = App::open_as(
+            d.path(),
+            Local {
+                home: d.path().into(),
+                user: "fixture".into(),
+                ssh_dir: d.path().join("ssh"),
+                system_ssh_dir: d.path().join("system"),
+                agent: None,
+            },
+        )
+        .unwrap();
+        let session = app.logs().begin(begin()).unwrap();
+        let id = session.id();
+        let term = app.terminal(80, 24, 100);
+        term.attach_log(Arc::clone(&session));
+        term.feed(b"the last of it TEST\r\n");
+        session.hold_writing(true);
+        term.close();
+        let disk = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            session.hold_writing(false);
+        });
+        let setup = app.security().prepare_setup(Zeroizing::new(
+            "Meteor-7-Parchment-Unfurl-Quartz-92!".into(),
+        ));
+        disk.join().unwrap();
+        let kit = setup.unwrap().kit;
+        let groups: Vec<_> = kit.split('-').collect();
+        app.security()
+            .complete_setup(groups[3], groups[12])
+            .unwrap();
+        assert_eq!(app.logs().entry(&id).unwrap().end, End::Closed);
+        assert_eq!(app.logs().plain_text(&id).unwrap(), "the last of it TEST\n");
+        for suffix in ["json", "cast.gz", "txt.gz"] {
+            let file = d.path().join("logs").join(format!("{id}.{suffix}"));
+            assert!(encrypted_prefix(&file).unwrap(), "{suffix}");
+        }
+    }
+
+    /// RG-113: nor does a lock lose the end of one.
+    #[test]
+    fn a_tab_closed_just_before_the_lock_is_whole_after_it() {
+        let (_d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        let session = app.logs().begin(begin()).unwrap();
+        let id = session.id();
+        let term = app.terminal(80, 24, 100);
+        term.attach_log(Arc::clone(&session));
+        term.feed(b"the last of it TEST\r\n");
+        session.hold_writing(true);
+        term.close();
+        app.lock_vault().unwrap();
+        session.hold_writing(false);
+        app.logs().settle();
+        assert!(app.logs().list().is_empty());
+        app.security().unlock(b"public password").unwrap();
+        assert_eq!(app.logs().entry(&id).unwrap().end, End::Closed);
+        assert_eq!(app.logs().plain_text(&id).unwrap(), "the last of it TEST\n");
     }
 }

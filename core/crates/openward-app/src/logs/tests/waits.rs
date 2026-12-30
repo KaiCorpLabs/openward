@@ -7,18 +7,21 @@ use openward_measure::measured;
 
 use super::*;
 
-/// What does not wait is over by then.
-const LIMIT: Duration = Duration::from_millis(500);
+/// What does not wait is over by then, however busy the machine.
+const LIMIT: Duration = Duration::from_secs(10);
 
-/// Whether `act` is still going on after [`LIMIT`], and only ends once let
-/// go of.
-fn waits(act: impl FnOnce() + Send + 'static, let_go: impl FnOnce()) -> bool {
+/// Long enough to see that something does wait.
+const A_WHILE: Duration = Duration::from_millis(300);
+
+/// Whether `act` is still going on after `limit`, and only ends once let go
+/// of.
+fn waits(limit: Duration, act: impl FnOnce() + Send + 'static, let_go: impl FnOnce()) -> bool {
     let (tx, rx) = channel();
     let acting = std::thread::spawn(move || {
         act();
         let _ = tx.send(());
     });
-    let waited = rx.recv_timeout(LIMIT).is_err();
+    let waited = rx.recv_timeout(limit).is_err();
     let_go();
     acting.join().unwrap();
     waited
@@ -100,29 +103,50 @@ impl Connection {
     }
 }
 
-fn hold(session: &Session, held: bool) {
-    session.recorder.as_ref().unwrap().hold(held);
-}
-
 /// RG-113: what is left to write of a recording is not waited for by who
-/// closes its tab.
+/// closes its tab, and nothing of it is lost.
 #[test]
-fn closing_a_tab_while_its_recording_is_written() {
+fn closing_a_tab_does_not_wait_for_its_recording() {
     let dir = tempfile::tempdir().unwrap();
     let logs = open(dir.path());
     let tab = Connection::up(&logs);
     let session = tab.session(&logs);
     tab.term.feed(b"lo ultimo\r\n");
-    hold(&session, true);
+    session.hold_writing(true);
     let term = Arc::clone(&tab.term);
-    let waited = waits(move || term.close(), || hold(&session, false));
+    let (theirs, id) = (Arc::clone(&logs), session.id());
+    let mut let_go = 0;
+    let waited = waits(
+        LIMIT,
+        move || {
+            term.close();
+            assert!(term.log_state().is_none());
+            assert_eq!(theirs.entry(&id).unwrap().end, End::Open, "not yet");
+        },
+        || {
+            // Whoever needs it whole does wait: the app as it quits.
+            let theirs = Arc::clone(&logs);
+            let settling = waits(
+                A_WHILE,
+                move || theirs.settle(),
+                || {
+                    let_go = now_ms();
+                    session.hold_writing(false);
+                },
+            );
+            assert!(settling);
+        },
+    );
     measured(
         "RG-113",
         "tabs that wait for their recording to close, of 1",
         u8::from(waited),
     );
+    assert!(!waited);
     let entry = logs.entry(&session.id()).unwrap();
     assert_eq!(entry.end, End::Closed);
+    // When its tab was closed, not when it was all written.
+    assert!(entry.ended_ms.unwrap() < let_go);
     let rec = logs.read(&entry.id).unwrap();
     assert!(rec.complete);
     assert_eq!(outputs(&rec), "lo ultimo\r\n");
@@ -130,17 +154,17 @@ fn closing_a_tab_while_its_recording_is_written() {
 
 /// RG-113: nor by the other connections, when two end at once.
 #[test]
-fn connections_that_end_while_their_recordings_are_written() {
+fn recordings_that_end_leave_the_network_free() {
     let dir = tempfile::tempdir().unwrap();
     let logs = open(dir.path());
     let both = [Connection::up(&logs), Connection::up(&logs)];
     let sessions = [&both[0], &both[1]].map(|c| c.session(&logs));
     for s in &sessions {
-        hold(s, true);
+        s.hold_writing(true);
     }
     let held = hold_the_network([both[0].closed(), both[1].closed()], || {
         for s in &sessions {
-            hold(s, false);
+            s.hold_writing(false);
         }
     });
     measured(
@@ -148,6 +172,8 @@ fn connections_that_end_while_their_recordings_are_written() {
         "network threads busy while 2 recordings end, of 2",
         2 * u8::from(held),
     );
+    assert!(!held);
+    logs.settle();
     for s in &sessions {
         assert_eq!(logs.entry(&s.id()).unwrap().end, End::Lost);
     }
@@ -155,7 +181,7 @@ fn connections_that_end_while_their_recordings_are_written() {
 
 /// RG-113: nor when two begin, and the disk is busy.
 #[test]
-fn connections_that_begin_while_the_disk_is_busy() {
+fn recordings_that_begin_leave_the_network_free() {
     let dir = tempfile::tempdir().unwrap();
     let logs = open(dir.path());
     let both = [Connection::new(&logs), Connection::new(&logs)];
@@ -166,11 +192,31 @@ fn connections_that_begin_while_the_disk_is_busy() {
         "network threads busy while 2 recordings begin, of 2",
         2 * u8::from(held),
     );
+    assert!(!held);
     for c in &both {
         // What comes out goes in from the start.
         assert!(c.term.log_state().unwrap().recording);
         c.closed()();
     }
+}
+
+/// RG-113: one whose tab was just closed goes with the rest.
+#[test]
+fn deleting_all_takes_the_one_just_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let tab = Connection::up(&logs);
+    let session = tab.session(&logs);
+    session.hold_writing(true);
+    tab.term.close();
+    let theirs = Arc::clone(&logs);
+    let waited = waits(
+        A_WHILE,
+        move || assert_eq!(theirs.delete_all().unwrap(), 1),
+        || session.hold_writing(false),
+    );
+    assert!(waited);
+    assert!(logs.list().is_empty());
 }
 
 /// `n` sessions of ten days ago, that take 100 bytes each.
@@ -185,7 +231,7 @@ fn crowd(logs: &Logs, n: usize) {
 /// RG-117: what the limits delete, others wait for: a session that begins
 /// or ends, a note.
 #[test]
-fn the_limits_delete_many() {
+fn the_limits_let_others_in_as_they_delete() {
     let dir = tempfile::tempdir().unwrap();
     let logs = open(dir.path());
     crowd(&logs, 300);
@@ -202,12 +248,79 @@ fn the_limits_delete_many() {
         "entries of 300 deleted without letting others in",
         deleted,
     );
-    assert!(deleted <= 300);
+    assert_eq!(deleted, DELETED_AT_ONCE);
 }
 
-/// RG-115: a search goes on when what it looked for is no longer wanted.
+/// One whose files do not go stays, and does not keep the limits trying.
 #[test]
-fn a_search_when_another_one_comes() {
+fn an_entry_that_cannot_be_deleted_does_not_stop_the_limits() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    crowd(&logs, 2 * DELETED_AT_ONCE);
+    // A folder in the place of its recording.
+    fs::create_dir(logs.cast_path("old-0003")).unwrap();
+    logs.set_config(Config {
+        keep_days: 7,
+        ..Config::default()
+    });
+    let left: Vec<String> = logs.list().into_iter().map(|e| e.id).collect();
+    assert_eq!(left, ["old-0003"]);
+}
+
+/// What is chosen holds at once, and nothing goes until it is applied.
+#[test]
+fn choosing_the_limits_does_not_touch_the_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    crowd(&logs, 3);
+    let chosen = Config {
+        record_local: true,
+        keep_days: 7,
+        ..Config::default()
+    };
+    // Another one has the files, and it does not wait for them.
+    let files = lock(&logs.files);
+    logs.choose_config(chosen);
+    drop(files);
+    assert_eq!(logs.config(), chosen);
+    assert_eq!(logs.list().len(), 3);
+    assert!(!dir.path().join(CONFIG_FILE).exists());
+    logs.apply_config();
+    assert!(logs.list().is_empty());
+    assert_eq!(open(dir.path()).config(), chosen);
+}
+
+/// RG-116: who shows the logs reads again only what changed.
+#[test]
+fn each_change_says_which_entry_it_is_of() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let told: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+    let changes = Arc::clone(&told);
+    logs.watch(Arc::new(move |id: Option<&str>| {
+        lock(&changes).push(id.map(str::to_owned));
+    }));
+    let session = logs.begin(begin(true)).unwrap();
+    let id = session.id();
+    session.command("ls");
+    logs.save(&id, "nota").unwrap();
+    session.finish(End::Closed);
+    assert!(logs.delete(&id).unwrap());
+    let mine = Some(id);
+    assert_eq!(std::mem::take(&mut *lock(&told)), vec![mine; 5]);
+    // Many at once: all of them.
+    crowd(&logs, 3);
+    logs.set_config(Config {
+        keep_days: 7,
+        ..Config::default()
+    });
+    logs.delete_all().unwrap();
+    assert_eq!(*lock(&told), [None, None]);
+}
+
+/// RG-115: a search stops when what it looked for is no longer wanted.
+#[test]
+fn a_search_stops_when_another_one_comes() {
     let dir = tempfile::tempdir().unwrap();
     let logs = open(dir.path());
     for _ in 0..20 {
@@ -216,19 +329,51 @@ fn a_search_when_another_one_comes() {
         session.finish(End::Closed);
     }
     let opened = || logs.counts.opened.load(Ordering::Relaxed);
-    let mut then = None;
-    logs.search("uptime", |_| {
+    let mut found = 0;
+    let mut then = 0;
+    let first = logs.begin_search();
+    logs.search(first, "uptime", |_| {
+        found += 1;
+        then = opened();
         // Here comes the other one.
-        then.get_or_insert_with(opened);
+        logs.begin_search();
         true
     });
-    let after = opened() - then.unwrap();
+    let after = opened() - then;
     measured(
         "RG-115",
         "recordings of 20 opened after another search came",
         after,
     );
-    assert!(after <= 19);
+    assert_eq!((found, after), (1, 0));
+    // One that comes to run late finds nothing, nor stops the last one.
+    let last = logs.begin_search();
+    logs.search(first, "uptime", |_| panic!("not wanted"));
+    let mut found = 0;
+    logs.search(last, "uptime", |_| {
+        found += 1;
+        true
+    });
+    assert_eq!(found, 20);
+}
+
+/// RG-115: nor does it go on to the end of a long recording, or tell half of
+/// what it has.
+#[test]
+fn a_search_stops_in_the_middle_of_a_recording() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let session = logs.begin(begin(true)).unwrap();
+    session.output("uptime\r\n".repeat(10 * LINES_AT_ONCE).as_bytes());
+    session.finish(End::Closed);
+    let mut asked = 0;
+    let found = logs.matches(&session.id(), "uptime", || {
+        asked += 1;
+        asked < 3
+    });
+    assert_eq!((found, asked), (None, 3));
+    let (hits, total) = logs.matches(&session.id(), "uptime", || true).unwrap();
+    assert_eq!((hits.len(), total), (HITS_SHOWN, 10 * LINES_AT_ONCE));
 }
 
 /// RG-115: each encrypted recording is gone over once to authenticate it,

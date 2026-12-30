@@ -1453,6 +1453,7 @@ fn a_mosh_session_over_udp() {
     assert_eq!(ups, 1);
     // Its log has all of it to watch, from the first byte, and no text.
     let logs = f.app.logs();
+    logs.settle();
     let [entry] = logs.list().try_into().unwrap();
     assert!(recorded_output(logs, &entry.id).contains("\x1b[?1049h"));
     assert_eq!(entry.full_screen, Some(true));
@@ -1498,6 +1499,7 @@ fn mosh_without_udp_goes_on_over_ssh() {
     term.text("exit\n");
     closed(&rx);
     // Only a plain shell leaves text in its log.
+    f.app.logs().settle();
     let [entry] = f.app.logs().list().try_into().unwrap();
     assert_eq!(entry.full_screen, Some(entry.tmux));
 }
@@ -1531,6 +1533,7 @@ fn the_log_of_a_persistent_session_says_that_it_has_no_text() {
     term.text("exit\n");
     closed(&rx);
     let logs = f.app.logs();
+    logs.settle();
     let [entry] = logs.list().try_into().unwrap();
     assert!(entry.tmux);
     assert_eq!(entry.full_screen, Some(true));
@@ -5055,6 +5058,7 @@ fn a_session_log_keeps_what_was_seen_never_a_hidden_password() {
     assert!(term.log_state().is_none());
 
     let logs = f.app.logs();
+    logs.settle();
     let [entry] = logs.list().try_into().unwrap();
     assert_eq!(Some(&entry.id), state.id.as_ref());
     assert_eq!(entry.end, openward_app::logs::End::Closed);
@@ -5103,6 +5107,7 @@ fn a_host_records_when_its_settings_say_so() {
         let id = term.log_state().unwrap().id.unwrap();
         term.text("echo hola-$((2+3)); exit\n");
         assert_eq!(closed(&rx).1, None);
+        f.app.logs().settle();
         f.app.logs().entry(&id).unwrap()
     };
     assert!(!session(plain).recorded);
@@ -5165,6 +5170,7 @@ fn a_cut_keeps_the_log_whole_on_both_sides() {
     assert_eq!(closed(&rx).1, None);
 
     let logs = f.app.logs();
+    logs.settle();
     let [entry] = logs.list().try_into().unwrap();
     assert_eq!(Some(&entry.id), state.id.as_ref());
     assert!(entry.recorded);
@@ -5206,6 +5212,7 @@ fn a_local_shell_is_recorded_when_asked() {
         let id = term.log_state().unwrap().id.unwrap();
         term.text(&format!("echo {echo}-$((40+2)); exit 3\n"));
         assert_eq!(closed(&rx), (Some(3), None));
+        app.logs().settle();
         app.logs().entry(&id).unwrap()
     };
     let entry = run("off");

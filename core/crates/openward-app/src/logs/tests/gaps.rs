@@ -230,6 +230,7 @@ impl Up {
             signal: None,
             failure: None,
         });
+        self.logs.settle();
     }
 }
 

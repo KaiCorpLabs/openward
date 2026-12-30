@@ -103,6 +103,8 @@ struct ProtectedResources {
 }
 impl security::Protected for ProtectedResources {
     fn before_encrypt(&self) -> vault::Result<()> {
+        // Those of the tabs just closed are about to end.
+        self.logs.settle();
         // What they are writing would stay in the clear.
         if self.logs.recording() {
             return Err(vault::Refusal::SessionsOpen.into());
@@ -340,7 +342,7 @@ impl App {
         let plan = target.plan(&self.vault(), &self.local)?;
         // A reconnection (by hand, too) leaves the tmux session there to
         // find it again under the same name. Its log is a new one.
-        terminal.end_log(logs::End::Closed);
+        terminal.end_log_later(logs::End::Closed);
         terminal.detach();
         let hop = plan.hops.last().expect("a plan ends with its target");
         let address = match plan.protocol {
@@ -424,7 +426,7 @@ impl App {
         serial: SerialTarget,
         sink: Arc<dyn EventSink>,
     ) {
-        terminal.end_log(logs::End::Closed);
+        terminal.end_log_later(logs::End::Closed);
         terminal.detach();
         terminal.set_coding(serial.coding);
         // A saved host's log names its port; one picked by hand says what

@@ -1376,7 +1376,15 @@ List<LibraryEntry> libraryEntries(BuildContext context, WidgetRef ref) {
   final l = context.l10n;
   final board = ref.watch(tunnelBoardProvider);
   final known = ref.watch(knownHostCountProvider).value ?? 0;
-  final logs = ref.watch(logsProvider);
+  // Not each command that runs in one.
+  final (logs, recording) = ref.watch(
+    logsProvider.select(
+      (all) => (
+        all.length,
+        all.where((e) => e.end == LogEnd.open && e.recorded).length,
+      ),
+    ),
+  );
   return [
     (
       page: PageKind.tunnels,
@@ -1424,8 +1432,8 @@ List<LibraryEntry> libraryEntries(BuildContext context, WidgetRef ref) {
       page: PageKind.logs,
       icon: pageIcon(PageKind.logs),
       label: l.logs,
-      count: logs.length,
-      open: logs.where((e) => e.end == LogEnd.open && e.recorded).length,
+      count: logs,
+      open: recording,
     ),
   ];
 }
