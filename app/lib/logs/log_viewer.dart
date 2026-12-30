@@ -1256,7 +1256,10 @@ class _CommandsState extends State<_Commands> {
       p.minScrollExtent,
       p.maxScrollExtent,
     );
-    if (animate && !MediaQuery.disableAnimationsOf(context)) {
+    // With an arrow held down, each step would start the animation again,
+    // and the list would hardly move.
+    final moving = p.isScrollingNotifier.value;
+    if (animate && !moving && !MediaQuery.disableAnimationsOf(context)) {
       unawaited(
         p.animateTo(to, duration: OwMotion.normal, curve: Curves.easeOut),
       );

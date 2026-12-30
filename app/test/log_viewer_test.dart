@@ -390,14 +390,19 @@ void main() {
       viewer.togglePlay();
     });
 
-    testWidgets('the arrows go on past what is on the screen', (tester) async {
+    testWidgets('an arrow held down goes on past what is on the screen', (
+      tester,
+    ) async {
       final (viewer, _) = await watch(tester, commands: 400);
       Focus.of(tester.element(find.text('echo 399'))).requestFocus();
       await tester.pump();
       for (var i = 0; i < 60; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        // One frame for each: an animation that starts now has not moved.
         await tester.pump(OwMotion.slow);
+        expect(inView(tester, viewer.currentCommand! + 1), isTrue);
       }
+      await tester.pump(OwMotion.slow);
       expect(viewer.currentCommand, 339);
       expect(inView(tester, 339), isTrue);
     });

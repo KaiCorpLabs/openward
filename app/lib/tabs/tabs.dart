@@ -625,13 +625,14 @@ class TabsNotifier extends Notifier<TabsState> {
 
   /// Until the recordings of what was closed are whole.
   Future<void> _settleLogs() async {
+    final app = ref.read(openWardProvider);
     try {
       // That frame may not come any more.
       for (final c in _unmounting) {
         c.session.close();
       }
       await finishTerminalClosures();
-      await ref.read(openWardProvider).settleLogs();
+      await app.settleLogs();
     } catch (e, stack) {
       reportUncaught(e, stack);
     }
