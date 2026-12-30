@@ -14,6 +14,7 @@ openward-ghostty = { path = "../openward-ghostty" }
 # which nothing here speaks yet (docs/plan/movil.md).
 openward-fido = { path = "../openward-fido", default-features = false }
 openward-import = { path = "../openward-import" }
+openward-limits = { path = "../openward-limits" }
 openward-pty = { path = "../openward-pty" }
 openward-serial = { path = "../openward-serial" }
 openward-sftp = { path = "../openward-sftp" }

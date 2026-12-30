@@ -7,6 +7,7 @@ members = [
     "crates/openward-fido",
     "crates/openward-ghostty",
     "crates/openward-import",
+    "crates/openward-limits",
     "crates/openward-measure",
     "crates/openward-proto",
     "crates/openward-pty",

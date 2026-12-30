@@ -605,8 +605,9 @@ async fn connect_agent(
 
 #[cfg(not(windows))]
 fn platform_shell(command: &str) -> Command {
-    let mut c = Command::new("sh");
-    c.arg("-c").arg(command);
+    let (shell, first) = openward_limits::launch("sh");
+    let mut c = Command::new(shell);
+    c.args(first).arg("-c").arg(command);
     c
 }
 
@@ -698,7 +699,10 @@ async fn ask_path(shell: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
     use tokio::io::AsyncReadExt;
     const MARK: &str = "__openward_path__";
     // Between marks: a profile may print things of its own.
+    // A profile may leave something running.
+    let (shell, first) = openward_limits::launch(shell);
     let mut asked = Command::new(shell)
+        .args(first)
         .args(["-l", "-c", &format!("printf '{MARK}%s{MARK}' \"$PATH\"")])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -2363,6 +2367,35 @@ pub async fn send(channel: &Channel<client::Msg>, data: &[u8]) -> anyhow::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the app raises for itself, a ProxyCommand does not see.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_proxy_command_has_the_limit_of_open_files_it_always_had() {
+        const TOLD: &str = "OPENWARD_TEST_PROXY_LIMIT";
+        if std::env::var_os(TOLD).is_none() {
+            // As the Finder opens the app, and in a process of its own: the
+            // limit is of all of it.
+            let out = std::process::Command::new("/bin/sh")
+                .args(["-c", "ulimit -S -n 256; exec \"$@\"", "sh"])
+                .arg(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "client::tests::a_proxy_command_has_the_limit_of_open_files_it_always_had",
+                    "--nocapture",
+                ])
+                .env(TOLD, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
+            return;
+        }
+        openward_limits::raise_open_files();
+        let command = "echo \"$(ulimit -Sn) 'as it is' $((6*7))\"";
+        let out = platform_shell(command).output().await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "256 'as it is' 42\n");
+    }
 
     #[test]
     fn rsa_certificates_go_by_their_old_name_up_to_openssh_7_7() {
