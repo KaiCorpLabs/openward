@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use openward_ssh::forward::{NotReached, RemoteForward, accept_telling, out_of_files};
+use openward_ssh::forward::{NotReached, RemoteForward, accept_telling};
 use openward_ssh::russh;
 use openward_vault::Vault;
 use openward_vault::proto::{ForwardKind, ItemId, PortForward};
@@ -76,8 +76,8 @@ pub enum TunnelState {
         /// The last one that did not get to where the tunnel leads, until
         /// one does. For a dynamic one, where each goes elsewhere, it stays.
         refused: Option<Refused>,
-        /// No more files can be open here, and a connection is one: those
-        /// that come wait until something closes.
+        /// It listens here and no more files can be open, and a connection is
+        /// one: those that come wait until something closes, or are cut.
         out_of_files: bool,
     },
     /// Its connection went away, and it opens again by itself.
@@ -1094,7 +1094,7 @@ impl Counted {
         }
     }
 
-    /// Whether the last connection that came found no room for another file.
+    /// Whether there is no room to take another connection.
     fn out_of_files(&self, out: bool) {
         if self.out_of_files.swap(out, Ordering::Relaxed) != out {
             self.changes.tell();
@@ -1155,14 +1155,10 @@ where
 {
     let mut connections = Connections::new(counted);
     loop {
-        let counted = &connections.counted;
-        let failed = |e: &std::io::Error| counted.out_of_files(out_of_files(e));
-        let accepted = accept_telling(|| listener.accept(), failed).await;
+        let full = |out| connections.counted.out_of_files(out);
+        let accepted = accept_telling(|| listener.accept(), full).await;
         match accepted {
-            Ok((socket, peer)) => {
-                counted.out_of_files(false);
-                connections.add(handle(socket, peer));
-            }
+            Ok((socket, peer)) => connections.add(handle(socket, peer)),
             Err(e) => return e,
         }
     }
@@ -1176,12 +1172,8 @@ async fn serve_remote(mut forward: RemoteForward, counted: Counted, host: String
     while let Some(incoming) = forward.next().await {
         let (host, told) = (Arc::clone(&host), connections.counted.clone());
         connections.add(async move {
-            let carried = incoming.relay_telling(&host, port, || {
-                told.out_of_files(false);
-                told.reached();
-            });
-            if let Err(e) = carried.await {
-                told.out_of_files(out_of_files(&e));
+            let carried = incoming.relay_telling(&host, port, || told.reached());
+            if carried.await.is_err() {
                 told.refuse(RefusedWhy::Unreachable, destination(&host, port));
             }
         });
@@ -1832,8 +1824,8 @@ mod tests {
         });
     }
 
-    /// With no room for more files, an open tunnel says that what comes
-    /// waits. Once there is, it goes on, and so does what it was carrying.
+    /// With no room for more files, an open tunnel says so and waits: what it
+    /// carries goes on, and what came meanwhile gets through once there is.
     #[cfg(unix)]
     #[test]
     fn a_tunnel_says_that_there_is_no_room_for_more_files() {
@@ -1854,12 +1846,6 @@ mod tests {
             assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
             return;
         }
-        let carries = |count, out| {
-            move |s: &TunnelState| {
-                matches!(s, TunnelState::Open { connections, out_of_files, .. }
-                    if (*connections, *out_of_files) == (count, out))
-            }
-        };
         let dir = tempfile::tempdir().unwrap();
         let app = app_in(dir.path());
         app.runtime.block_on(async {
@@ -1869,23 +1855,37 @@ mod tests {
             let at = SocketAddr::from(([127, 0, 0, 1], local.listen_port));
             over.tunnels.autostart(&over.live, vec![(id, local)]);
             over.until(id, is_fine).await;
+            let carries = |least: u32, out: bool| {
+                move |s: &TunnelState| {
+                    matches!(s, TunnelState::Open { connections, out_of_files, .. }
+                        if *connections >= least && *out_of_files == out)
+                }
+            };
             let _first = TcpStream::connect(at).await.unwrap();
             over.until(id, carries(1, false)).await;
 
-            // The client's own is there from before. With a limit under what
+            // The clients' own are there from before. With a limit under what
             // is already open nothing opens, whatever closes meanwhile.
-            let second = TcpSocket::new_v4().unwrap();
+            let clients: Vec<_> = (0..10).map(|_| TcpSocket::new_v4().unwrap()).collect();
             let before = getrlimit(Resource::Nofile);
             let none = Rlimit {
                 current: Some(3),
                 maximum: before.maximum,
             };
             setrlimit(Resource::Nofile, none).unwrap();
-            let _second = second.connect(at).await.unwrap();
+            let mut waiting = Vec::new();
+            for client in clients {
+                waiting.push(client.connect(at).await);
+            }
             over.until(id, carries(1, true)).await;
+            // Time to look for room a few times.
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            assert!(carries(1, true)(&over.tunnels.states()[&id]));
 
             setrlimit(Resource::Nofile, before).unwrap();
-            over.until(id, carries(2, false)).await;
+            // macOS cuts the one that it had no descriptor for, and no more.
+            let kept = if cfg!(target_os = "macos") { 9 } else { 10 };
+            over.until(id, carries(1 + kept, false)).await;
         });
     }
 

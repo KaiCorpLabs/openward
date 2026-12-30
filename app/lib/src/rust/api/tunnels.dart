@@ -219,8 +219,8 @@ class TunnelView {
   /// Until a connection gets through; for a dynamic one, while it is open.
   final TunnelRefusalView? refused;
 
-  /// While open: no more files can be open here, and the connections that
-  /// come wait until something closes.
+  /// While open: it listens here and no more files can be open. What comes
+  /// waits until something closes, or is cut.
   final bool outOfFiles;
   final TunnelErrorView? error;
 

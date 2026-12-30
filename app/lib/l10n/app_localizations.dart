@@ -10348,7 +10348,7 @@ abstract class AppLocalizations {
   /// No description provided for @tunnelOutOfFiles.
   ///
   /// In es, this message translates to:
-  /// **'OpenWard no puede tener más archivos ni conexiones abiertos, y las que llegan esperan. Cierra algo de lo que tienes abierto.'**
+  /// **'OpenWard no puede tener abiertos más archivos ni conexiones: las que lleguen ahora esperan o se cortan. Cierra algo de lo que tienes abierto.'**
   String get tunnelOutOfFiles;
 
   /// No description provided for @tunnelPortBusy.

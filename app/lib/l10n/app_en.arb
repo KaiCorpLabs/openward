@@ -2105,7 +2105,7 @@
   "tunnelOpen": "Open",
   "tunnelOpenWith": "{count, plural, =1{Open · 1 connection} other{Open · {count} connections}}",
   "tunnelOpening": "Opening…",
-  "tunnelOutOfFiles": "OpenWard cannot have any more files or connections open, so new ones wait. Close something you have open.",
+  "tunnelOutOfFiles": "OpenWard cannot have any more files or connections open: new ones wait or are cut off. Close something you have open.",
   "tunnelPortBusy": "port {port} on this computer is taken.",
   "tunnelPortNeedsAdmin": "port {port} needs administrator rights; use one above 1023.",
   "tunnelPortNotAllowed": "the system does not allow port {port}: it is reserved, or another program has it. Try another one.",

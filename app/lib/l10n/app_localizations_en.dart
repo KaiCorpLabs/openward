@@ -6747,7 +6747,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tunnelOutOfFiles =>
-      'OpenWard cannot have any more files or connections open, so new ones wait. Close something you have open.';
+      'OpenWard cannot have any more files or connections open: new ones wait or are cut off. Close something you have open.';
 
   @override
   String tunnelPortBusy(int port) {

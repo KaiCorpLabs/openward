@@ -122,8 +122,8 @@ pub struct TunnelView {
     pub connections: u32,
     /// Until a connection gets through; for a dynamic one, while it is open.
     pub refused: Option<TunnelRefusalView>,
-    /// While open: no more files can be open here, and the connections that
-    /// come wait until something closes.
+    /// While open: it listens here and no more files can be open. What comes
+    /// waits until something closes, or is cut.
     pub out_of_files: bool,
     pub error: Option<TunnelErrorView>,
     /// The failure happened as its host connected.
