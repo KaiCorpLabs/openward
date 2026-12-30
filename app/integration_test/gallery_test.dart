@@ -39,6 +39,8 @@ import 'package:openward/terminal/controller.dart';
 import 'package:openward/welcome/whats_new.dart';
 import 'package:openward/window/sidebar_state.dart';
 
+import '../test/core_folder.dart';
+
 final _frame = GlobalKey();
 
 /// The repository, found up from the test app's executable.
@@ -91,9 +93,7 @@ void main() {
     tester,
   ) async {
     final dir = await Directory.systemTemp.createTemp('openward-gallery-');
-    addTearDown(() async {
-      if (dir.existsSync()) await dir.delete(recursive: true);
-    });
+    addTearDown(() => deleteCoreFolder(dir));
     final ssh = Directory('${dir.path}/ssh')..createSync();
     final app = await OpenWard.openWithSshDir(
       dataDir: '${dir.path}/data',
@@ -383,6 +383,6 @@ void main() {
     beta.dispose();
     // Cleanup failures must happen inside the test body: some desktop
     // integration bindings do not include tearDown failures in driver results.
-    await dir.delete(recursive: true);
+    await deleteCoreFolder(dir);
   });
 }

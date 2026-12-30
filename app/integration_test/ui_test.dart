@@ -71,6 +71,8 @@ import 'package:openward/welcome/whats_new.dart';
 import 'package:openward/window/sidebar_state.dart';
 import 'package:openward/workspaces/workspaces.dart';
 
+import '../test/core_folder.dart';
+
 /// Where screenshots go: `--dart-define=OPENWARD_SHOTS=…` (the CI), or the
 /// temporary folder. A define, because the test app does not see the
 /// environment of `flutter test`.
@@ -304,7 +306,7 @@ void main() {
       requireOnboarding: false,
     );
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteCoreFolder(dir, core: app));
 
   /// The window, in Spanish whatever the machine's language, past the
   /// first-run guide unless `welcomed` is false.

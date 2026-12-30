@@ -33,6 +33,7 @@ import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/src/rust/api/workspaces.dart';
 import 'package:openward/terminal/rule_engine.dart';
 
+import '../test/core_folder.dart';
 import '../test/measure.dart' show measured;
 
 /// A [VaultError] of `kind`: the app tells errors by kind, never by text.
@@ -48,7 +49,8 @@ void main() {
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('openward-ffi-');
-    addTearDown(() => dir.delete(recursive: true));
+    // Last: every core the test opened in it was disposed before.
+    addTearDown(() => deleteCoreFolder(dir));
     app = await OpenWard.open(
       dataDir: '${dir.path}/data',
       requireOnboarding: false,
@@ -147,7 +149,7 @@ void main() {
       expect(target.host(id: id).spec.label, 'D8 protected');
     } finally {
       target.dispose();
-      await targetDir.delete(recursive: true);
+      await deleteCoreFolder(targetDir);
     }
   });
 
