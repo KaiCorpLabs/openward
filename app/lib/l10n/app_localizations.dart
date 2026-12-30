@@ -7234,7 +7234,7 @@ abstract class AppLocalizations {
   /// No description provided for @portNotAllowedNow.
   ///
   /// In es, this message translates to:
-  /// **'el sistema no lo permite'**
+  /// **'el sistema no lo permite: reservado, o de otro programa'**
   String get portNotAllowedNow;
 
   /// No description provided for @portRange.
@@ -10294,7 +10294,7 @@ abstract class AppLocalizations {
   /// No description provided for @tunnelPortNotAllowed.
   ///
   /// In es, this message translates to:
-  /// **'el sistema no deja usar el puerto {port}; prueba con otro.'**
+  /// **'el sistema no deja usar el puerto {port}: está reservado o lo tiene otro programa. Prueba con otro.'**
   String tunnelPortNotAllowed(int port);
 
   /// No description provided for @tunnelRefusedHere.

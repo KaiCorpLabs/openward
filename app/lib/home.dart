@@ -105,7 +105,10 @@ class _HomeState extends ConsumerState<Home> {
         if (!mounted) return AppExitResponse.exit;
         final tabs = ref.read(tabsProvider.notifier);
         final history = ref.read(historyProvider.notifier);
-        if (!await guard.confirmQuit(context)) return AppExitResponse.cancel;
+        // Already answered, and on its way: asked again, it is not a question.
+        if (!tabs.leaving && !await guard.confirmQuit(context)) {
+          return AppExitResponse.cancel;
+        }
         // Now or never: once this says so, the process just ends.
         history.flush();
         await tabs.leaveApp();

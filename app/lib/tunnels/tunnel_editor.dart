@@ -92,8 +92,12 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
       final now = widget.tunnel == null
           ? null
           : ref.read(tunnelBoardProvider).byId(widget.tunnel!.id);
-      // Its own, while it is open: it lets go of it to be saved.
-      if (now?.state == TunnelStateKind.open && now?.port == port) return;
+      // Its own, while it is open here: it lets go of it to be saved.
+      if (now?.state == TunnelStateKind.open &&
+          now?.spec.kind != TunnelKind.remote &&
+          now?.port == port) {
+        return;
+      }
       TunnelErrorView? problem;
       try {
         problem = await ref

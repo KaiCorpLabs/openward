@@ -19,6 +19,16 @@ import 'fakes.dart';
 import 'phone.dart';
 import 'sftp_fakes.dart';
 
+/// Keeps which documents are written.
+class _Counts extends FakeOpenWard {
+  final writes = <LocalDocument>[];
+  @override
+  void writeLocalDocument({required LocalDocument kind, required String json}) {
+    writes.add(kind);
+    super.writeLocalDocument(kind: kind, json: json);
+  }
+}
+
 void main() {
   setUpAll(() => RustLib.initMock(api: LocalSideApi()));
 
@@ -114,6 +124,25 @@ void main() {
       await first;
     });
 
+    test('writes the recent connections once', () async {
+      final core = _Counts()
+        ..hostList = [phoneHost('h', 'web-1'), phoneHost('i', 'db-1')];
+      final ref = fakeContainer(core);
+      final tabs = ref.read(tabsProvider.notifier);
+      core.hostList.forEach(tabs.openHost);
+      for (final s in core.sessions) {
+        core.events[s]!.add(sftpConnected);
+      }
+      await pumpEventQueue();
+      core.writes.clear();
+      await tabs.leaveApp();
+      expect(core.writes, [LocalDocument.recent]);
+      expect(ref.read(recentProvider).connections.map((e) => e.ended), [
+        isNotNull,
+        isNotNull,
+      ]);
+    });
+
     testWidgets('does not wait for a disk that does not answer', (
       tester,
     ) async {
@@ -147,6 +176,31 @@ void main() {
       expect(await answer, AppExitResponse.exit);
       expect(kept(), contains('make deploy'));
       expect(core.sessions.single.detached, isTrue);
+      await endPhone(tester);
+    });
+
+    testWidgets('asked again meanwhile, it does not ask', (tester) async {
+      final core = PhoneCore()..hostList = [phoneHost('h', 'web-1')];
+      final ref = phoneContainer(core);
+      Device.debugMobile = false;
+      await startPhone(tester, ref, size: const Size(1200, 800));
+      ref.read(tabsProvider.notifier).openHost(core.hostList.single);
+      core.lastEvents.add(sftpConnected);
+      await tester.pump(const Duration(milliseconds: 100));
+      final slow = core.sessions.single.leaving = Completer();
+      final es = lookupAppLocalizations(const Locale('es'));
+      final first = tester.binding.handleRequestAppExit();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.widgetWithText(FilledButton, es.quit));
+      await tester.pump(const Duration(milliseconds: 300));
+      final second = tester.binding.handleRequestAppExit();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(es.quitTitle), findsNothing);
+      slow.complete();
+      await tester.pump();
+      expect(await first, AppExitResponse.exit);
+      expect(await second, AppExitResponse.exit);
       await endPhone(tester);
     });
 

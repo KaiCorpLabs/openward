@@ -166,6 +166,16 @@ void main() {
     await send(tester, _silent);
     expect(hint(), contains(es.statusNotAnswering));
     expect(hint(), isNot(contains(es.hostsOpenNow)));
+    // In the list of what is open, where there is only its mark.
+    await tester.tap(find.byKey(const ValueKey('rail.open')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester
+          .getSemantics(find.byKey(const ValueKey('rail.open.web-1')))
+          .getSemanticsData()
+          .label,
+      contains(es.statusNotAnswering),
+    );
     await end(tester);
   });
 

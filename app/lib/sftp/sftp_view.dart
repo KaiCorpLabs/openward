@@ -260,8 +260,7 @@ class _SftpViewState extends State<SftpView> {
             _queue,
             child: QueueView(open: _queueOpen, onToggle: _toggleQueue),
           ),
-          // A phone on its side leaves its height for the files.
-          if (!shortLayout(context)) _SftpStatusBar(controller: c),
+          _SftpStatusBar(controller: c),
         ],
       ),
     );
@@ -2272,6 +2271,8 @@ class _DragBadge extends StatelessWidget {
   }
 }
 
+/// How the connection is doing. A phone on its side leaves its height for
+/// the files, unless something is wrong that nothing else tells.
 class _SftpStatusBar extends ConsumerWidget {
   const _SftpStatusBar({required this.controller});
 
@@ -2291,9 +2292,15 @@ class _SftpStatusBar extends ConsumerWidget {
         final pq = k?.postQuantum ?? false;
         final failure = s.phase == Phase.closed ? s.closed?.failure : null;
         final failed = failure != null;
+        // One that had connected before has no card to say it.
+        if (shortLayout(context) && !stalled && !(failed && s.everConnected)) {
+          return const SizedBox.shrink();
+        }
+        final review = failure?.kind == FailureKind.hostKeyChanged;
         final hint = TextStyle(fontSize: OwText.small, color: c.textSubtle);
         return Container(
-          height: heightForText(context, 30),
+          // For a finger, its button's height and the border.
+          height: heightForText(context, review ? OwSize.control(29) + 1 : 30),
           padding: const EdgeInsets.symmetric(horizontal: OwSpace.s6),
           decoration: BoxDecoration(
             color: c.sunken,
@@ -2338,14 +2345,13 @@ class _SftpStatusBar extends ConsumerWidget {
                         ),
                       ),
               ),
-              // One that had connected before has no card to say it.
-              if (failure?.kind == FailureKind.hostKeyChanged)
+              if (review)
                 TextButton(
                   onPressed: () => showHostKeyChanged(context, ref, s),
                   child: Text(l.reviewKey),
-                ),
+                )
               // Keys a phone does not have.
-              if (!compactLayout(context))
+              else if (!compactLayout(context))
                 Text(keysFor(l.sftpKeysApple, l.sftpKeysOther), style: hint),
             ],
           ),

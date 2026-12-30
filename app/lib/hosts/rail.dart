@@ -319,7 +319,10 @@ class _OpenItem extends StatelessWidget {
           ),
           if (status != null) ...[
             const SizedBox(width: 8),
-            StatusDot(status, size: 7),
+            Semantics(
+              label: hostStatusText(context.l10n, status),
+              child: StatusDot(status, size: 7),
+            ),
           ],
         ],
       ),

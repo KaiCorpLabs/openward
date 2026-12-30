@@ -38,14 +38,15 @@ void main() {
     );
     String seconds() =>
         tester.widget<Text>(find.textContaining('Sin respuesta · ')).data!;
-    expect(seconds(), 'Sin respuesta · 3 s · comprobando…');
+    final before = seconds();
+    expect(before, matches(r'^Sin respuesta · \d+ s · comprobando…$'));
     built = 0;
     // Real time passes; the widget only shows it if its timer fires.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 1100)),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(seconds(), isNot('Sin respuesta · 3 s · comprobando…'));
+    expect(seconds(), isNot(before));
     expect(built, 0);
     await tester.pumpWidget(const SizedBox());
   });

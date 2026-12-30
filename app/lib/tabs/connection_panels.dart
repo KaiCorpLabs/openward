@@ -783,6 +783,12 @@ Future<void> showConnectionInfo(BuildContext context, ConnectionController c) {
                 ListenableBuilder(
                   listenable: c,
                   builder: (context, _) => switch (c.rttMs) {
+                    _ when c.phase != Phase.connected =>
+                      const SizedBox.shrink(),
+                    _ when c.stalledSince != null => row(
+                      l.latency,
+                      l.statusNotAnswering,
+                    ),
                     final ms? => row(l.latency, l.milliseconds(ms)),
                     null => const SizedBox.shrink(),
                   },

@@ -606,9 +606,12 @@ class TabsNotifier extends Notifier<TabsState> {
 
   Future<void>? _leaving;
 
-  /// How long the app waits before it quits: for the disk, to end what is
-  /// being recorded, and for a server to end the tmux session of a tab that
-  /// was just closed. It quits all the same.
+  /// [leaveApp] was asked, and there is no way back.
+  bool get leaving => _leaving != null;
+
+  /// How long the app waits before it quits: for what is being recorded to
+  /// end, and for a server to end the tmux session of a tab that was just
+  /// closed. It quits all the same.
   static const leavingLimit = Duration(seconds: 4);
 
   /// Quitting leaves what is open. What is recorded ends as it should, the
@@ -618,8 +621,7 @@ class TabsNotifier extends Notifier<TabsState> {
   Future<void> leaveApp() => _leaving ??= _leave();
 
   Future<void> _leave() async {
-    final recent = ref.read(recentProvider.notifier);
-    _up.toList().forEach(recent.ended);
+    ref.read(recentProvider.notifier).left(_up);
     _up.clear();
     final open = _live.whereType<TerminalController>().toList();
     // Without its client, a pane would close, and with it what goes on.

@@ -640,6 +640,7 @@ void main() {
                   for (final (i, name) in machines.indexed)
                     RouteNode(
                       name,
+                      server: i > 0,
                       sub: i == machines.length - 1 ? 'sin respuesta' : null,
                     ),
                 ],
@@ -799,7 +800,6 @@ void main() {
     ) async {
       await show(tester);
       await send(tester, sftpConnected);
-      await send(tester, event(SessionEventKind.started));
       expect(find.byType(StalledBar), findsNothing);
       await send(tester, health(stalled: true));
       expect(find.byType(StalledBar), findsOneWidget);
@@ -812,6 +812,61 @@ void main() {
       await send(tester, health(stalled: false));
       expect(find.byType(StalledBar), findsNothing);
       expect(said, findsNothing);
+      await end(tester);
+    });
+
+    testWidgets('on a phone on its side, typing, over the terminal', (
+      tester,
+    ) async {
+      Device.debugMobile = true;
+      c.start();
+      await startPhone(
+        tester,
+        ref,
+        size: landscape,
+        home: Scaffold(body: TabView(tab: SessionTab(c))),
+      );
+      await raiseKeyboard(tester, 210);
+      await send(tester, sftpConnected);
+      expect(find.byType(StatusBar), findsNothing);
+      final said = find.textContaining(es.statusNotAnswering);
+      expect(said, findsNothing);
+      await send(tester, health(stalled: true));
+      expect(said, findsOneWidget);
+      expect(said.hitTestable(), findsNothing, reason: 'the terminal is');
+      // With the keyboard away, the status line says it.
+      await raiseKeyboard(tester, 0);
+      expect(find.byType(StatusBar), findsOneWidget);
+      expect(said, findsOneWidget);
+      await send(tester, health(stalled: false));
+      expect(said, findsNothing);
+      expect(tester.takeException(), isNull);
+      await end(tester);
+    });
+
+    testWidgets('in a pane with no room, by its mark', (tester) async {
+      final other = TerminalController(
+        app: core,
+        label: 'db-1',
+        target: const QuickTarget(address: '10.0.0.2'),
+      )..start();
+      final first = Pane(c);
+      final tab = SessionTab.withPanes(
+        Panes.of(PaneSplit(Axis.horizontal, first, Pane(other), 0.85)),
+      );
+      tab.panes.focus(first);
+      c.start();
+      await startPhone(
+        tester,
+        ref,
+        size: const Size(640, 480),
+        home: Scaffold(body: TabView(tab: tab)),
+      );
+      await send(tester, sftpConnected, to: other);
+      await send(tester, health(stalled: true), to: other);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      other.dispose();
       await end(tester);
     });
 
@@ -830,7 +885,6 @@ void main() {
       await show(tester, tab: tab);
       for (final to in [c, other]) {
         await send(tester, sftpConnected, to: to);
-        await send(tester, event(SessionEventKind.started), to: to);
       }
       final header = key('pane.noResponse');
       // The active one, in the status line.

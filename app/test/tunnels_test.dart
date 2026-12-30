@@ -417,7 +417,7 @@ void main() {
     expect(
       es.tunnelDidNotOpen('pgAdmin', tunnelErrorText(es, refused(50100))),
       'No se abrió «pgAdmin» al conectar: el sistema no deja usar el puerto '
-      '50100; prueba con otro.',
+      '50100: está reservado o lo tiene otro programa. Prueba con otro.',
     );
   });
 

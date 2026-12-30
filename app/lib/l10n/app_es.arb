@@ -3606,7 +3606,7 @@
     }
   },
   "portNeedsAdminNow": "necesita permisos de administrador",
-  "portNotAllowedNow": "el sistema no lo permite",
+  "portNotAllowedNow": "el sistema no lo permite: reservado, o de otro programa",
   "portRange": "El puerto va de 1 a 65535.",
   "postQuantum": "poscuántico",
   "postQuantumKex": "{kex} (poscuántico)",
@@ -4989,7 +4989,7 @@
       }
     }
   },
-  "tunnelPortNotAllowed": "el sistema no deja usar el puerto {port}; prueba con otro.",
+  "tunnelPortNotAllowed": "el sistema no deja usar el puerto {port}: está reservado o lo tiene otro programa. Prueba con otro.",
   "@tunnelPortNotAllowed": {
     "placeholders": {
       "port": {

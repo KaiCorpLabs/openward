@@ -669,6 +669,7 @@ class _Bar extends ConsumerWidget {
     final e = viewer.entry;
     final env = logEnv(e);
     final meta = [
+      if (narrow) l.logReadOnly,
       '${whenText(l, e)} – ${timeRange(l, e).split(' – ').last}',
       lengthText(l, e),
       if (e.place != LogPlace.local) e.address,
@@ -700,10 +701,12 @@ class _Bar extends ConsumerWidget {
                   ),
                   if (env != null) ...[
                     const SizedBox(width: OwSpace.s4),
-                    EnvChip(env),
+                    if (narrow) Flexible(child: EnvChip(env)) else EnvChip(env),
                   ],
-                  const SizedBox(width: OwSpace.s4),
-                  Pill(l.logReadOnly, tone: PillTone.warm),
+                  if (!narrow) ...[
+                    const SizedBox(width: OwSpace.s4),
+                    Pill(l.logReadOnly, tone: PillTone.warm),
+                  ],
                 ],
               ),
               const SizedBox(height: 2),

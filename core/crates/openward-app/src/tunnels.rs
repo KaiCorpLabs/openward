@@ -143,7 +143,8 @@ pub enum TunnelError {
         remote: bool,
     },
     /// The system does not let this one be listened on here: below 1024
-    /// without the rights for it, or one that Windows keeps for itself.
+    /// without the rights for it. On Windows, one that it keeps for itself,
+    /// or that a program has for it alone: it does not say which.
     PortNotAllowed {
         port: u16,
     },
@@ -1225,14 +1226,21 @@ fn take_and_leave(at: SocketAddr) -> std::io::Result<()> {
 }
 
 /// The ports to offer instead of `port`, the best first: those that follow,
-/// or 8080 for 80, whose neighbours are not allowed either.
+/// or 8080 for 80, whose neighbours are not allowed either. Windows sets
+/// ports aside a hundred at a time, and often several hundreds together:
+/// after the nearest, one of each hundred.
 fn ports_near(port: u16) -> impl Iterator<Item = u16> {
     let from = if port < 1024 {
         Some(port + 8000)
     } else {
         port.checked_add(1)
     };
-    from.into_iter().flat_map(|from| from..=u16::MAX).take(100)
+    let near = from.into_iter().flat_map(|from| from..=u16::MAX).take(100);
+    let next = from.and_then(|from| from.checked_add(100));
+    let far = next
+        .into_iter()
+        .flat_map(|from| (from..=u16::MAX).step_by(100));
+    near.chain(far.take(20))
 }
 
 /// A port near `port` that is free here at `address`, to offer when it
@@ -1808,7 +1816,12 @@ mod tests {
         assert_eq!(first(5433), Some(5434));
         assert_eq!(first(65535), None);
         assert_eq!(ports_near(65500).last(), Some(65535));
-        assert_eq!(ports_near(5433).count(), 100);
+        // As those of Windows: 50000 to 50299.
+        let set_aside = 50_000..50_300;
+        let free = ports_near(50_000).find(|p| !set_aside.contains(p));
+        assert_eq!(free, Some(50_301));
+        // Each one is tried, while the page is drawn.
+        assert_eq!(ports_near(5433).count(), 120);
     }
 
     /// UI-161: a port that the system does not allow is not a taken one.

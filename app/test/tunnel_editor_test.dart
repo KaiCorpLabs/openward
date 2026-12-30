@@ -266,21 +266,22 @@ void main() {
       expect(core.looked, [(null, 5433)]);
       expect(find.text(es.portBusyNow), findsOneWidget);
       await type(tester, '443');
-      await tester.pumpAndSettle();
+      await wait(tester, 300);
       final admin = Platform.isWindows
           ? es.portNotAllowedNow
           : es.portNeedsAdminNow;
       expect(find.text(admin), findsOneWidget);
       expect(find.text(es.portBusyNow), findsNothing);
       await type(tester, '50100');
-      await tester.pumpAndSettle();
+      await wait(tester, 300);
       expect(find.text(es.portNotAllowedNow), findsOneWidget);
       await type(tester, '8080');
-      await tester.pumpAndSettle();
+      await wait(tester, 300);
+      expect(core.looked.last, (null, 8080));
       expect(find.text(es.portNotAllowedNow), findsNothing);
       // Only told: it is saved all the same.
       await type(tester, '443');
-      await tester.pumpAndSettle();
+      await wait(tester, 300);
       await _save(tester);
       expect(core.written!.listenPort, 443);
     });
@@ -302,11 +303,11 @@ void main() {
         find.byKey(const ValueKey('tunnel.dest')),
         'db.internal',
       );
-      await tester.pumpAndSettle();
+      await wait(tester, 300);
       expect(core.looked, hasLength(1));
       // Of an empty one there is nothing to say.
       await type(tester, '');
-      await tester.pumpAndSettle();
+      await wait(tester, 300);
       expect(core.looked, hasLength(1));
     });
 
@@ -364,8 +365,30 @@ void main() {
       expect(core.looked, isEmpty);
       expect(find.text(es.portBusyNow), findsNothing);
       await type(tester, '5434');
-      await tester.pumpAndSettle();
+      await wait(tester, 300);
       expect(core.looked, [(null, 5434)]);
+      expect(find.text(es.portBusyNow), findsOneWidget);
+    });
+
+    testWidgets('the one it has on the server is not of this computer', (
+      tester,
+    ) async {
+      final core = await _edit(
+        tester,
+        null,
+        TunnelScope.loopback,
+        tunnel: _tunnel(
+          null,
+          TunnelScope.loopback,
+          kind: TunnelKind.remote,
+          state: TunnelStateKind.open,
+        ),
+        before: (core) => core.problems = {5433: TunnelErrorKind.portInUse},
+      );
+      expect(core.looked, isEmpty);
+      await tester.tap(find.text(es.kindLocal));
+      await tester.pumpAndSettle();
+      expect(core.looked, [(null, 5433)]);
       expect(find.text(es.portBusyNow), findsOneWidget);
     });
 

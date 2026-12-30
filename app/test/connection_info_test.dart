@@ -45,11 +45,23 @@ class _Live extends Fake with ChangeNotifier implements ConnectionController {
        );
 
   @override
+  Phase phase = Phase.connected;
+  @override
+  DateTime? stalledSince;
+  @override
   int? rttMs;
 
   /// A check answered.
   void answers(int ms) {
     rttMs = ms;
+    stalledSince = null;
+    notifyListeners();
+  }
+
+  /// None did in time, or the connection is another thing by now.
+  void turns({DateTime? stalled, Phase to = Phase.connected}) {
+    stalledSince = stalled;
+    phase = to;
     notifyListeners();
   }
 
@@ -172,6 +184,14 @@ void main() {
       await tester.pump();
       expect(find.text(es.milliseconds(80)), findsOneWidget);
       expect(find.text(es.milliseconds(12)), findsNothing);
+      // What it took before is not what it takes now.
+      live.turns(stalled: DateTime.now());
+      await tester.pump();
+      expect(find.text(es.statusNotAnswering), findsOneWidget);
+      expect(find.text(es.milliseconds(80)), findsNothing);
+      live.turns(to: Phase.reconnecting);
+      await tester.pump();
+      expect(find.text(es.latency), findsNothing);
       // Its tab closed, under the dialog.
       live.dispose();
       await close(tester);

@@ -4738,7 +4738,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get portNeedsAdminNow => 'necesita permisos de administrador';
 
   @override
-  String get portNotAllowedNow => 'el sistema no lo permite';
+  String get portNotAllowedNow =>
+      'el sistema no lo permite: reservado, o de otro programa';
 
   @override
   String get portRange => 'El puerto va de 1 a 65535.';
@@ -6729,7 +6730,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String tunnelPortNotAllowed(int port) {
-    return 'el sistema no deja usar el puerto $port; prueba con otro.';
+    return 'el sistema no deja usar el puerto $port: está reservado o lo tiene otro programa. Prueba con otro.';
   }
 
   @override

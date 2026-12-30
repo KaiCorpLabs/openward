@@ -168,16 +168,27 @@ class RecentNotifier extends Notifier<Recent> {
   }
 
   /// The open connection to `where` closed.
-  void end(String where, {DateTime? now, bool tmux = false}) {
+  void end(String where, {DateTime? now, bool tmux = false}) =>
+      _end({where: tmux}, now: now);
+
+  /// The app leaves all of these at once: written once.
+  void left(Iterable<ConnectionController> open) => _end({
+    for (final c in open)
+      if (!c.isLocal) historyPlace(c): c.persistent?.inTmux ?? false,
+  });
+
+  /// Those open to each place, and whether they go on in tmux.
+  void _end(Map<String, bool> places, {DateTime? now}) {
     if (!_store.visible) return;
-    final at = state.connections.indexWhere(
-      (e) => e.where == where && e.ended == null,
-    );
-    if (at < 0) return;
+    bool open(RecentConnection e) =>
+        e.ended == null && places.containsKey(e.where);
+    if (!state.connections.any(open)) return;
     final ms = (now ?? DateTime.now()).millisecondsSinceEpoch;
     state = Recent(
-      connections: [...state.connections]
-        ..[at] = state.connections[at].endedAt(ms, tmux: tmux),
+      connections: [
+        for (final e in state.connections)
+          open(e) ? e.endedAt(ms, tmux: places[e.where]!) : e,
+      ],
       actions: state.actions,
     );
     _save();
