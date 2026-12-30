@@ -3,8 +3,15 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/terminal/palette.dart';
 import 'package:openward/terminal/scheme_import.dart';
+import 'package:openward/terminal/schemes.dart';
 
 String _hex(Color c) => TermPalette.toHex(c);
+
+TerminalScheme? parse(
+  String file,
+  String content, {
+  List<TerminalScheme> others = const [],
+}) => parseScheme(file, content, unnamed: 'Sin nombre', others: others);
 
 void main() {
   test('an iTerm2 preset', () {
@@ -33,7 +40,7 @@ ${color('Foreground Color', 1, 1, 1)}
 ${color('Cursor Color', 0, 1, 0)}
 </dict>
 </plist>''';
-    final s = parseScheme('/Users/ana/Downloads/Mi Tema.itermcolors', xml)!;
+    final s = parse('/Users/ana/Downloads/Mi Tema.itermcolors', xml)!;
     expect(s.name, 'Mi Tema');
     expect(s.id, 'custom:mi-tema');
     expect(_hex(s.palette.background), '#0a0d0b');
@@ -56,7 +63,7 @@ foreground = #657b83
 cursor-color = #586e75
 selection-background = #eee8d5
 ''';
-    final s = parseScheme('solar-ish', text)!;
+    final s = parse('solar-ish', text)!;
     expect(s.name, 'solar-ish');
     expect(_hex(s.palette.background), '#fdf6e3');
     expect(_hex(s.palette.ansi16[0]), '#1d1f21');
@@ -65,10 +72,37 @@ selection-background = #eee8d5
   });
 
   test('anything else is not a scheme', () {
-    expect(parseScheme('notes.txt', 'hello = world'), isNull);
-    expect(
-      parseScheme('x.itermcolors', '<plist><dict></dict></plist>'),
-      isNull,
-    );
+    expect(parse('notes.txt', 'hello = world'), isNull);
+    expect(parse('x.itermcolors', '<plist><dict></dict></plist>'), isNull);
+  });
+
+  test('each name is its own scheme, in any alphabet', () {
+    const text = 'background = #000000\nforeground = #ffffff\n';
+    final kept = <TerminalScheme>[];
+    String add(String file) {
+      final s = parse(file, text, others: kept)!;
+      kept
+        ..removeWhere((x) => x.id == s.id)
+        ..add(s);
+      return s.id;
+    }
+
+    expect(add('Тёмная'), 'custom:тёмная');
+    expect(add('明亮'), 'custom:明亮');
+    expect(add('★'), 'custom:-');
+    expect(add('☆'), 'custom:--2');
+    // Not the one of a name that only looks like it.
+    expect(add('Mi Tema'), 'custom:mi-tema');
+    expect(add('mi-tema'), 'custom:mi-tema-2');
+    expect(kept, hasLength(6));
+    // The same name again takes the place of the one before, with the id
+    // its hosts have: from here or from a version that made it otherwise.
+    expect(add('Mi Tema'), 'custom:mi-tema');
+    expect(add('明亮'), 'custom:明亮');
+    kept.add(TerminalScheme('custom:caf-', 'Café', kept.first.palette));
+    expect(add('Café'), 'custom:caf-');
+    expect(kept, hasLength(7));
+    // A file with no name of its own.
+    expect(parse(' ', text)!.name, 'Sin nombre');
   });
 }

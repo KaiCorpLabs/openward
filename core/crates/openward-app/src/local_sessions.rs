@@ -11,7 +11,7 @@ use openward_pty::{Pty, Spawn};
 use openward_vault::proto::ItemId;
 use sha2::{Digest, Sha256};
 
-use crate::{App, EventSink, Terminal, create_private_dir, lock};
+use crate::{App, EventSink, Terminal, create_private_dir, lock, screen_history};
 
 fn screen() -> Option<&'static str> {
     if !cfg!(any(target_os = "macos", target_os = "linux")) {
@@ -167,6 +167,31 @@ impl LocalServer {
         Ok(ids)
     }
 
+    /// The programs in the foreground of its shell; none if it cannot be
+    /// told.
+    pub(crate) fn foreground(&self) -> Vec<String> {
+        let server = std::fs::read_dir(&self.sockets)
+            .into_iter()
+            .flatten()
+            .find_map(|entry| {
+                let name = entry.ok()?.file_name().into_string().ok()?;
+                let (pid, id) = name.split_once('.')?;
+                (id == self.id).then(|| pid.to_owned())
+            });
+        let Some(server) = server else {
+            return Vec::new();
+        };
+        let mut ps = Command::new("ps");
+        ps.arg("-A").stdin(Stdio::null());
+        for column in ["pid=", "ppid=", "pgid=", "tpgid=", "comm="] {
+            ps.args(["-o", column]);
+        }
+        ps.output().map_or_else(
+            |_| Vec::new(),
+            |out| screen_history::foreground(&String::from_utf8_lossy(&out.stdout), &server),
+        )
+    }
+
     fn client(&self) -> Spawn {
         Spawn {
             program: Some(self.executable.into()),
@@ -241,6 +266,15 @@ impl LocalServer {
 fn valid_id(id: &str) -> bool {
     id.parse::<ItemId>()
         .is_ok_and(|uuid| uuid.to_string() == id)
+}
+
+/// A shell that GNU Screen keeps, for a terminal to join it.
+pub(crate) struct Kept {
+    pub(crate) server: Arc<LocalServer>,
+    /// The lines of history that it was asked to keep.
+    pub(crate) history: usize,
+    /// It was there before the terminal.
+    pub(crate) resumed: bool,
 }
 
 #[derive(Default)]
@@ -351,10 +385,14 @@ impl App {
                 "This local session has ended or is already attached"
             );
         }
-        let attached = gate
-            .check(ticket)
-            .map_err(Into::into)
-            .and_then(|()| self.attach_local(term, server.client(), sink, Some(&server)));
+        let attached = gate.check(ticket).map_err(Into::into).and_then(|()| {
+            let kept = Kept {
+                server: Arc::clone(&server),
+                history: scrollback.max(1),
+                resumed: !create,
+            };
+            self.attach_local(term, server.client(), sink, Some(kept))
+        });
         if let Err(e) = attached {
             if create {
                 let _ = server.end();
@@ -524,6 +562,199 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// What scrolled away is in Screen, not in the terminal: the wheel shows
+    /// it, typing goes back, and it can be forgotten.
+    #[test]
+    fn what_screen_keeps_can_be_seen_and_forgotten() {
+        if screen().is_none() {
+            return;
+        }
+        // In a process of its own, for a login shell that reads nothing.
+        const CHILD: &str = "OPENWARD_TEST_SCREEN_HISTORY";
+        if std::env::var_os(CHILD).is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "local_sessions::tests::what_screen_keeps_can_be_seen_and_forgotten",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .env("HOME", home.path())
+                .env("SHELL", "/bin/sh")
+                .status()
+                .unwrap();
+            assert!(status.success(), "{status}");
+            return;
+        }
+
+        fn wait(term: &Terminal, what: &str, done: impl Fn(&[&str]) -> bool) {
+            let deadline = Instant::now() + TIMEOUT;
+            loop {
+                let display = term.screen_text();
+                let lines: Vec<_> = display.lines().map(str::trim).collect();
+                if done(&lines) {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "waiting for {what}:\n{display}");
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+        /// Waits for the screen to be `first` … `last`, without the blank
+        /// rows around.
+        fn shows(term: &Terminal, first: &str, last: &str) {
+            wait(term, &format!("{first} … {last}"), |lines| {
+                let mut lines = lines.iter().filter(|l| !l.is_empty());
+                (lines.next(), lines.next_back()) == (Some(&first), Some(&last))
+            });
+        }
+        /// Shift with a movement key.
+        fn shift(term: &Terminal, key: u32) {
+            let shift = openward_ghostty::mods::SHIFT;
+            let down = crate::terminal::KeyKind::Down;
+            assert!(term.key(0x0007_0000 | key, down, shift, String::new(), 0));
+        }
+        const HOME: u32 = 0x4a;
+        const PAGE_UP: u32 = 0x4b;
+        const END: u32 = 0x4d;
+        const PAGE_DOWN: u32 = 0x4e;
+
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::open(dir.path()).unwrap();
+        let term = app.terminal(80, 24, 1000);
+        app.open_persistent_local(&term, None, 1000, Arc::new(Sink))
+            .unwrap();
+        let wheel = |lines| term.wheel(lines, 1.0, 1.0, 0);
+        let first = |line: &str| wait(&term, line, |lines| lines.first() == Some(&line));
+
+        // What `clear` takes away is kept too: from an empty one, once the
+        // shell is there.
+        term.text("PS1='$ '; echo; echo ready-$((6*7))\n");
+        wait_for_line(&term, "ready-42");
+        term.text("clear\n");
+        first("$");
+        term.clear_history();
+
+        // Nothing went by yet: the wheel holds nothing of what comes.
+        const FIRST: &str = "$ ( (sleep 2; echo; echo late) & )";
+        term.text(&format!("{}\n", &FIRST[2..]));
+        shows(&term, FIRST, "$");
+        wheel(3);
+        wait_for_line(&term, "late");
+
+        term.text("seq 1 200\n");
+        shows(&term, "178", "$");
+        // Nothing below, and no command of before at the prompt. What was
+        // selected is not there any more.
+        wheel(-2);
+        std::thread::sleep(Duration::from_millis(500));
+        shows(&term, "178", "$");
+        term.select_all();
+        assert!(term.selection_text().is_some());
+        wheel(5);
+        shows(&term, "173", "196");
+        assert_eq!(term.selection_text(), None);
+        wheel(2);
+        shows(&term, "171", "194");
+        wheel(-3);
+        shows(&term, "174", "197");
+        // Back where it was, without Screen's notice over the prompt.
+        wheel(-4);
+        shows(&term, "178", "$");
+
+        // Typing goes back, whole.
+        wheel(5);
+        shows(&term, "173", "196");
+        term.text("echo typed-$((6*7))\n");
+        shows(&term, "180", "$");
+        wait_for_line(&term, "typed-42");
+
+        // As far as there is, and no farther: as many lines down are enough
+        // to be back, and what comes shows.
+        for _ in 0..12 {
+            wheel(50);
+        }
+        first(FIRST);
+        std::thread::sleep(Duration::from_secs(1));
+        for _ in 0..5 {
+            wheel(-50);
+        }
+        shows(&term, "180", "$");
+        term.text("echo more-$((6*7))\n");
+        wait_for_line(&term, "more-42");
+
+        // With the keys: a page, and each end.
+        shift(&term, PAGE_UP);
+        shows(&term, "159", "182");
+        shift(&term, PAGE_DOWN);
+        shows(&term, "182", "$");
+        shift(&term, HOME);
+        first(FIRST);
+        wheel(-1);
+        first("$");
+        shift(&term, END);
+        shows(&term, "182", "$");
+
+        // Another size, looking at it.
+        wheel(5);
+        shows(&term, "177", "200");
+        term.resize(80, 20);
+        term.text("echo sized-$((6*7))\n");
+        wait_for_line(&term, "sized-42");
+        term.resize(80, 24);
+
+        // A program of the whole screen gets arrows, and those keys.
+        term.text("clear; seq 1 300 > page; less page\n");
+        shows(&term, "1", "page");
+        wheel(-3);
+        wait_for_line(&term, "26");
+        wheel(1);
+        first("3");
+        term.text("q");
+        wait(&term, "the prompt", |lines| {
+            lines.iter().rfind(|l| !l.is_empty()) == Some(&"$")
+        });
+        term.text("clear; seq 1 200\n");
+        shows(&term, "178", "$");
+        wheel(1);
+        shows(&term, "177", "200");
+
+        // Forgotten, with the live screen as it is; what comes later is kept
+        // again.
+        term.clear_history();
+        shows(&term, "178", "$");
+        shift(&term, HOME);
+        std::thread::sleep(Duration::from_secs(2));
+        shows(&term, "178", "$");
+        term.text("seq 1001 1100\n");
+        shows(&term, "1078", "$");
+        shift(&term, HOME);
+        first("178");
+
+        // Left there, the next one finds its prompt.
+        let id = lock(&term.local_attachment)
+            .server
+            .as_ref()
+            .unwrap()
+            .id
+            .clone();
+        term.close();
+        drop(term);
+        let deadline = Instant::now() + TIMEOUT;
+        while app.detached_local_sessions().unwrap().is_empty() {
+            assert!(Instant::now() < deadline, "Screen did not detach");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let term = app.terminal(80, 24, 1000);
+        app.open_persistent_local(&term, Some(id), 1000, Arc::new(Sink))
+            .unwrap();
+        term.text("echo again-$((6*7))\n");
+        wait_for_line(&term, "again-42");
+        let sockets = app.local_server(String::new()).unwrap().sockets;
+        term.end_persistent_local().unwrap();
+        let _ = std::fs::remove_dir(sockets);
     }
 
     /// SG-104: starting a shell and listing those there are take seconds,

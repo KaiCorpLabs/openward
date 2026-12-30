@@ -73,6 +73,47 @@ void main() {
     });
   }
 
+  // Whoever pastes to run it presses Enter without reading: not over what
+  // they could not see when they copied it.
+  for (final (text, pastes) in [
+    ('echo one\necho two', true),
+    ('echo one\u00adtwo', false),
+    ('echo one\necho \u{e0041}two', false),
+  ]) {
+    testWidgets('Enter ${pastes ? 'pastes' : 'does not paste'} '
+        '${text.runes.toList()}', (tester) async {
+      bool? answer;
+      await tester.pumpWidget(
+        _app(
+          (context) => TextButton(
+            onPressed: () async => answer = await confirmPaste(context, text),
+            child: const Text('open'),
+          ),
+        ),
+      );
+      final paste = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(FilledButton),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<FilledButton>(paste).style?.backgroundColor?.resolve({}),
+        pastes ? isNull : OwThemes.grafito.colors.warn,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(answer, pastes);
+      // On purpose, always.
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(paste);
+      await tester.pumpAndSettle();
+      expect(answer, isTrue);
+    });
+  }
+
   testWidgets('broadcast keeps cancel, only here and all choices', (
     tester,
   ) async {
@@ -106,5 +147,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(answer, all);
     }
+  });
+
+  testWidgets('broadcast: Enter pastes nowhere what hides characters', (
+    tester,
+  ) async {
+    bool? answer = true;
+    await tester.pumpWidget(
+      _app(
+        (context) => TextButton(
+          onPressed: () async => answer = await confirmBroadcastPaste(
+            context,
+            'echo one\u00adtwo',
+            here: 'local',
+            names: ['local', 'server'],
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(answer, isNull);
   });
 }

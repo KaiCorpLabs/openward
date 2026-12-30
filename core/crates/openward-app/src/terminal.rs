@@ -12,12 +12,12 @@
 pub use openward_ghostty::OptionAsAlt;
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread;
 
 use openward_ghostty::{
     GhosttyEngine, KeyAction, KeyInput, Link, MouseAction, MouseButton, MouseInput, Paste,
-    SearchState, SelectedRow,
+    SearchState, SelectedRow, mods,
 };
 use openward_pty::{Pty, Spawn};
 use openward_ssh::client::{Held, HeldReader, HeldWriter};
@@ -32,7 +32,9 @@ use tokio::task::JoinHandle;
 use crate::alive::Activity;
 use crate::charset::{Coding, Decoder};
 use crate::events::{Connected, Event, EventSink, Failure, SerialProblem};
+use crate::local_sessions::{Kept, LocalServer};
 use crate::logs::{self, End, Gap};
+use crate::screen_history::{self, Client, ScreenHistory};
 
 /// Turns off what a program that was cut may have left on (see
 /// [`Terminal::new_shell`]): half an escape sequence, a link, the kitty
@@ -125,6 +127,9 @@ struct State {
     engine: GhosttyEngine,
     enc: FrameEncoder,
     dirty: bool,
+    /// What comes is not to be drawn yet: GNU Screen is being asked where it
+    /// is, and says so over the screen.
+    hold: bool,
     /// The waker was called and the UI has not polled since: one call per
     /// look, however much output comes in between.
     notified: bool,
@@ -168,11 +173,62 @@ impl State {
     }
 }
 
-enum Io {
+/// GNU Screen's client in a terminal, until that goes.
+struct ScreenClient {
+    server: Arc<LocalServer>,
+    state: Weak<Mutex<State>>,
+    io: Weak<Mutex<Io>>,
+}
+
+impl Client for ScreenClient {
+    fn with(&self, act: &mut dyn FnMut(&mut ScreenHistory) -> Vec<u8>) -> Option<()> {
+        let io = self.io.upgrade()?;
+        let mut io = lock(&io);
+        let Io::Pty {
+            input,
+            between: Between::Screen(history),
+            ..
+        } = &mut *io
+        else {
+            return None;
+        };
+        let keys = act(history);
+        if !keys.is_empty() {
+            input.send(keys);
+        }
+        Some(())
+    }
+
+    fn text(&self) -> Option<String> {
+        let state = self.state.upgrade()?;
+        let text = lock(&state).engine.screen_text();
+        Some(text)
+    }
+
+    fn hold(&self, on: bool) {
+        if let Some(state) = self.state.upgrade() {
+            let mut s = lock(&state);
+            s.hold = on;
+            if !on {
+                s.touch();
+            }
+        }
+    }
+
+    fn programs(&self) -> Vec<String> {
+        self.server.foreground()
+    }
+}
+
+pub(crate) enum Io {
     /// Not connected (yet, or any more): input goes nowhere.
     None,
     /// A local program: input queued for its writing thread.
-    Pty { pty: Arc<Pty>, input: PtyInput },
+    Pty {
+        pty: Arc<Pty>,
+        input: PtyInput,
+        between: Between,
+    },
     /// SSH or Telnet: input queued for the task that sends it.
     Remote {
         tx: mpsc::Sender<RemoteCmd>,
@@ -184,6 +240,15 @@ enum Io {
         tx: mpsc::Sender<RemoteCmd>,
         stop: Arc<AtomicBool>,
     },
+}
+
+/// What a local program stands for: one that keeps the whole screen to
+/// itself and shows there that of another, whose history is not here.
+pub(crate) enum Between {
+    Nothing,
+    /// Only the screen travels: there is no history anywhere.
+    Mosh,
+    Screen(ScreenHistory),
 }
 
 /// Chunks of output waiting for the parse thread.
@@ -207,7 +272,7 @@ const PTY_ANSWERS: usize = 1 << 20;
 
 /// What became of some input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sent {
+pub(crate) enum Sent {
     Queued,
     /// Too much waits already: it went nowhere.
     Full,
@@ -221,7 +286,7 @@ enum Sent {
 /// the UI's nor the one that reads its output. The thread ends with the
 /// program, or when the last of these goes.
 #[derive(Clone)]
-struct PtyInput {
+pub(crate) struct PtyInput {
     tx: std::sync::mpsc::Sender<Vec<u8>>,
     /// Bytes sent and not written yet.
     waiting: Arc<AtomicUsize>,
@@ -245,7 +310,7 @@ impl PtyInput {
         Ok(Self { tx, waiting })
     }
 
-    fn send(&self, bytes: Vec<u8>) -> Sent {
+    pub(crate) fn send(&self, bytes: Vec<u8>) -> Sent {
         self.queue(bytes, PTY_QUEUE)
     }
 
@@ -271,13 +336,13 @@ impl PtyInput {
 }
 
 #[derive(Clone)]
-struct WindowChange {
+pub(crate) struct WindowChange {
     size: Size,
     /// The engine's in-band size report, if the program requested one.
     report: Vec<u8>,
 }
 
-enum RemoteCmd {
+pub(crate) enum RemoteCmd {
     /// Typed, pasted or the terminal's answers.
     Data(Vec<u8>),
     Resize(WindowChange),
@@ -323,6 +388,8 @@ pub struct Terminal {
     /// Run when the terminal is closed on purpose: ending a persistent
     /// session on the server.
     closer: Mutex<Option<RemoteCloser>>,
+    /// Forgets the history that a persistent session keeps on the server.
+    forget: Mutex<Option<Box<dyn Fn() + Send>>>,
     /// The tmux session of a persistent shell: the same for every
     /// connection of this terminal, so that reconnecting finds it again.
     tmux: Mutex<Option<String>>,
@@ -334,6 +401,24 @@ pub struct Terminal {
 
 /// Backspace's USB HID usage (keyboard page 7), as the UI gives it.
 const BACKSPACE: u32 = 0x0007_002a;
+
+/// How far Shift with a movement key goes in the history, up if positive:
+/// a page (a line stays, to see where it was) or all of it. The UI does the
+/// same where the history is the terminal's own.
+fn history_lines(key: &KeyInput, rows: u16) -> Option<i32> {
+    const HELD: u16 = mods::SHIFT | mods::CTRL | mods::ALT | mods::SUPER;
+    if key.mods & HELD != mods::SHIFT {
+        return None;
+    }
+    let page = i32::from(rows.max(2)) - 1;
+    match key.hid_usage {
+        0x0007_004b => Some(page),
+        0x0007_004e => Some(-page),
+        0x0007_004a => Some(screen_history::ALL),
+        0x0007_004d => Some(-screen_history::ALL),
+        _ => None,
+    }
+}
 
 /// A host that wants `^H` for Backspace: DEL and `^H` change places,
 /// alone or after Alt's ESC (Ctrl+Backspace gives the other). What the
@@ -358,6 +443,7 @@ impl Terminal {
                 engine: GhosttyEngine::new(Size::new(cols, rows), scrollback),
                 enc: FrameEncoder::new(),
                 dirty: true,
+                hold: false,
                 notified: false,
                 waker: None,
                 log: None,
@@ -369,6 +455,7 @@ impl Terminal {
             task: Mutex::new(None),
             activity: Arc::default(),
             closer: Mutex::new(None),
+            forget: Mutex::new(None),
             tmux: Mutex::new(None),
             coding: Mutex::new(Coding::default()),
             hurry: Arc::default(),
@@ -549,9 +636,22 @@ impl Terminal {
         pty: Pty,
         mut reader: Box<dyn Read + Send>,
         sink: Arc<dyn EventSink>,
+        kept: Option<Kept>,
     ) -> anyhow::Result<()> {
         let pty = Arc::new(pty);
-        let input = self.install_pty(&pty, &spawn)?;
+        let between = match kept {
+            Some(kept) => Between::Screen(ScreenHistory::start(
+                kept.history,
+                kept.resumed,
+                ScreenClient {
+                    server: kept.server,
+                    state: Arc::downgrade(&self.state),
+                    io: Arc::downgrade(&self.io),
+                },
+            )?),
+            None => Between::Nothing,
+        };
+        let input = self.install_pty(&pty, &spawn, between)?;
         sink.send(Event::Started {
             program: spawn
                 .program
@@ -602,7 +702,7 @@ impl Terminal {
     ) -> anyhow::Result<Program> {
         let (pty, mut reader) = Pty::spawn(&spawn)?;
         let pty = Arc::new(pty);
-        let input = self.install_pty(&pty, &spawn)?;
+        let input = self.install_pty(&pty, &spawn, Between::Mosh)?;
         running();
         let (saw, seen) = tokio::sync::oneshot::channel();
         let (heard, up) = tokio::sync::oneshot::channel();
@@ -662,9 +762,17 @@ impl Terminal {
         s.engine.input_modes().alt_screen && crate::mosh::heard(&s.engine.screen_text())
     }
 
-    fn install_pty(&self, pty: &Arc<Pty>, spawn: &Spawn) -> std::io::Result<PtyInput> {
+    fn install_pty(
+        &self,
+        pty: &Arc<Pty>,
+        spawn: &Spawn,
+        mut between: Between,
+    ) -> std::io::Result<PtyInput> {
         let input = PtyInput::start(Arc::clone(pty))?;
         let mut io = lock(&self.io);
+        if let Between::Screen(history) = &mut between {
+            input.send(history.joined());
+        }
         let size = self.size();
         if size != Size::new(spawn.cols, spawn.rows) {
             let _ = pty.resize(size.cols, size.rows);
@@ -672,6 +780,7 @@ impl Terminal {
         *io = Io::Pty {
             pty: Arc::clone(pty),
             input: input.clone(),
+            between,
         };
         Ok(input)
     }
@@ -779,6 +888,11 @@ impl Terminal {
         *lock(&self.closer) = Some(Box::new(closer));
     }
 
+    /// What forgetting the history also does, while it is connected.
+    pub(crate) fn set_forget(&self, forget: impl Fn() + Send + 'static) {
+        *lock(&self.forget) = Some(Box::new(forget));
+    }
+
     pub(crate) fn in_tmux(&self) -> bool {
         lock(&self.closer).is_some()
     }
@@ -863,11 +977,27 @@ impl Terminal {
     /// session on the server to be found again: what reconnecting does.
     pub(crate) fn detach(&self) {
         lock(&self.closer).take();
+        lock(&self.forget).take();
         if let Some(task) = lock(&self.task).take() {
             task.abort();
         }
-        match std::mem::replace(&mut *lock(&self.io), Io::None) {
-            Io::Pty { pty, .. } => pty.kill(),
+        let io = std::mem::replace(&mut *lock(&self.io), Io::None);
+        match io {
+            Io::Pty {
+                pty,
+                input,
+                mut between,
+            } => {
+                if let Between::Screen(history) = &mut between {
+                    let keys = history.left();
+                    if !keys.is_empty() {
+                        input.send(keys);
+                        // Its client goes next: Screen has them by then.
+                        thread::sleep(std::time::Duration::from_millis(30));
+                    }
+                }
+                pty.kill();
+            }
             Io::Serial { stop, .. } => stop.store(true, Ordering::Relaxed),
             Io::None | Io::Remote { .. } => {}
         }
@@ -897,23 +1027,17 @@ impl Terminal {
         if bytes.is_empty() {
             return Sent::Nowhere;
         }
-        {
-            // Typing goes back to the live screen and drops the selection,
-            // as in Ghostty.
-            let mut s = lock(&self.state);
-            s.engine.scroll_to_bottom();
-            if s.engine.has_selection() {
-                s.engine.clear_selection();
-                s.touch();
-            }
-        }
+        self.to_live();
         let charset = lock(&self.coding).charset;
         let bytes = match charset {
             Some(c) => c.encode(&bytes),
             None => bytes,
         };
-        match &*lock(&self.io) {
-            Io::Pty { input, .. } => input.send(bytes),
+        match &mut *lock(&self.io) {
+            Io::Pty { input, between, .. } => input.send(match between {
+                Between::Screen(history) => history.typed(bytes),
+                Between::Nothing | Between::Mosh => bytes,
+            }),
             Io::Remote { tx, .. } | Io::Serial { tx, .. } => {
                 match tx.try_send(RemoteCmd::Data(bytes)) {
                     Ok(()) => Sent::Queued,
@@ -925,21 +1049,35 @@ impl Terminal {
         }
     }
 
+    /// Typing goes back to the live screen and drops the selection, as in
+    /// Ghostty.
+    fn to_live(&self) {
+        let mut s = lock(&self.state);
+        s.engine.scroll_to_bottom();
+        if s.engine.has_selection() {
+            s.engine.clear_selection();
+            s.touch();
+        }
+    }
+
     /// Everything that changed since the last call, or `None` if nothing did.
     pub fn poll(&self) -> Option<Frame> {
         let mut s = lock(&self.state);
         s.notified = false;
-        if !s.dirty {
+        if !s.dirty || s.hold {
             return None;
         }
-        s.dirty = false;
         let State { engine, enc, .. } = &mut *s;
+        // Asked before the frame: this could end between the two.
+        let holding = engine.holding();
         engine.encode_damage(enc);
         let modes = engine.input_modes();
         let search = engine.search_state();
         // A search still going through the history goes on with the next
-        // frame: the UI keeps polling while there is something to draw.
-        s.dirty = search.as_ref().is_some_and(|st| st.searching);
+        // frame, and so does a program's that waits to be shown whole, which
+        // may never say it is done: the UI keeps polling while there is
+        // something to draw.
+        s.dirty = holding || search.as_ref().is_some_and(|st| st.searching);
         let input_lost = std::mem::take(&mut s.input_lost);
         let State { engine, enc, .. } = &mut *s;
         Some(Frame {
@@ -999,7 +1137,16 @@ impl Terminal {
             text,
             unshifted,
         };
-        let mut bytes = lock(&self.state).engine.encode_key(&key);
+        let (mut bytes, rows) = {
+            let mut s = lock(&self.state);
+            (s.engine.encode_key(&key), s.engine.size().rows)
+        };
+        if let Some(lines) = history_lines(&key, rows)
+            && !bytes.is_empty()
+            && self.scroll_screen(lines, bytes.clone())
+        {
+            return true;
+        }
         if hid_usage == BACKSPACE && lock(&self.coding).backspace_h {
             swap_backspace(&mut bytes);
         }
@@ -1051,16 +1198,64 @@ impl Terminal {
     /// program if it wants it, otherwise scrolls the history.
     pub fn wheel(&self, lines: i32, x: f32, y: f32, mods: u16) {
         let mut s = lock(&self.state);
-        match s.engine.wheel(lines, x, y, mods) {
-            Some(bytes) => {
-                drop(s);
-                self.send(bytes);
+        let modes = s.engine.input_modes();
+        let Some(bytes) = s.engine.wheel(lines, x, y, mods) else {
+            s.engine.scroll_display(lines);
+            s.touch();
+            return;
+        };
+        drop(s);
+        // Arrow keys, for a program that has the whole screen. When that is
+        // Mosh or GNU Screen, the one inside may be a shell, where they go
+        // through the commands of before.
+        if !modes.mouse_tracking {
+            if self.scroll_screen(lines, bytes.clone()) {
+                return;
             }
-            None => {
-                s.engine.scroll_display(lines);
-                s.touch();
+            // Shells ask for marked pastes and turn it off for what they run.
+            // Of the programs that ask too, Vim wants to know of the focus as
+            // well; nano does not, and goes without the wheel. So does all
+            // that runs in a tmux from 3.4 on, which always asks, unless its
+            // mouse is on.
+            let mosh = matches!(
+                &*lock(&self.io),
+                Io::Pty {
+                    between: Between::Mosh,
+                    ..
+                }
+            );
+            if mosh && modes.bracketed_paste && !modes.focus_events {
+                return;
             }
         }
+        self.send(bytes);
+    }
+
+    /// Moves the history that GNU Screen keeps, or gives `keys` to a program
+    /// of the whole screen in it; false where there is no Screen.
+    fn scroll_screen(&self, lines: i32, keys: Vec<u8>) -> bool {
+        let screen = |io: &Io| {
+            matches!(
+                io,
+                Io::Pty {
+                    between: Between::Screen(_),
+                    ..
+                }
+            )
+        };
+        if !screen(&lock(&self.io)) {
+            return false;
+        }
+        // Another text comes where the selected one is.
+        self.to_live();
+        if let Io::Pty {
+            between: Between::Screen(history),
+            ..
+        } = &*lock(&self.io)
+        {
+            history.scroll(lines, keys);
+        }
+        true
     }
 
     /// Scrolls the history, whatever the program wants of the wheel: for
@@ -1071,11 +1266,25 @@ impl Terminal {
         s.touch();
     }
 
-    /// Forgets what scrolled above the screen; the program is not told.
+    /// Forgets what scrolled above the screen; the program is not told. In a
+    /// persistent session, what tmux or GNU Screen keeps of it too.
     pub fn clear_history(&self) {
-        let mut s = lock(&self.state);
-        s.engine.clear_history();
-        s.touch();
+        {
+            let mut s = lock(&self.state);
+            s.engine.clear_history();
+            s.touch();
+        }
+        if let Io::Pty {
+            input,
+            between: Between::Screen(history),
+            ..
+        } = &mut *lock(&self.io)
+        {
+            input.send(history.forget());
+        }
+        if let Some(forget) = &*lock(&self.forget) {
+            forget();
+        }
     }
 
     pub fn focus(&self, gained: bool) {
@@ -1085,7 +1294,7 @@ impl Terminal {
 
     pub fn resize(&self, cols: u16, rows: u16) {
         let size = Size::new(cols, rows);
-        let io = lock(&self.io);
+        let mut io = lock(&self.io);
         let report = {
             let mut s = lock(&self.state);
             if s.engine.size() == size {
@@ -1098,8 +1307,16 @@ impl Terminal {
             s.touch();
             s.engine.take_host_writes()
         };
-        match &*io {
-            Io::Pty { pty, input } => {
+        match &mut *io {
+            Io::Pty {
+                pty,
+                input,
+                between,
+            } => {
+                // Screen's history is not laid out again.
+                if let Between::Screen(history) = between {
+                    input.send(history.typed(Vec::new()));
+                }
                 let _ = pty.resize(size.cols, size.rows);
                 input.answer(report);
             }
@@ -1598,7 +1815,7 @@ mod tests {
         let (pty, reader) = Pty::spawn(&spawn).unwrap();
         let term = Terminal::new(80, 24, 1000);
         let (tx, rx) = std::sync::mpsc::channel();
-        term.attach_pty(spawn, pty, reader, Arc::new(Sink(tx)))
+        term.attach_pty(spawn, pty, reader, Arc::new(Sink(tx)), None)
             .unwrap();
         (term, rx)
     }
@@ -1663,6 +1880,41 @@ mod tests {
         assert_eq!(lock(&term.state).engine.cursor_cell(), Some((1, 3)));
         term.feed(b"!");
         assert!(term.screen_text().contains("one\ntwo!"));
+    }
+
+    /// Mosh has the whole screen, whatever runs inside: at a prompt, the
+    /// wheel would go through the commands of before.
+    #[cfg(unix)]
+    #[test]
+    fn the_wheel_through_mosh_is_only_for_programs() {
+        let term = Terminal::new(40, 6, 100);
+        let spawn = Spawn {
+            program: Some("/bin/sh".into()),
+            args: vec![
+                "-c".into(),
+                "stty -echo; printf '\\033[?1049h\\033[?2004hready'; exec cat -v".into(),
+            ],
+            cols: 40,
+            rows: 6,
+            ..Spawn::default()
+        };
+        let _run = term.run_program(spawn, "never", || {}).unwrap();
+        let shows = |text: &str| {
+            wait_for(text, Duration::from_secs(5), || {
+                term.screen_text().lines().any(|l| l.ends_with(text))
+            });
+        };
+        shows("ready");
+        term.wheel(1, 0.0, 0.0, 0);
+        term.text("prompt\n");
+        shows("readyprompt");
+        // `less` and Vim.
+        for (modes, line) in [("\x1b[?2004l", "less"), ("\x1b[?2004;1004h", "vim")] {
+            term.note(modes);
+            term.wheel(1, 0.0, 0.0, 0);
+            term.text(&format!("{line}\n"));
+            shows(&format!("^[[A{line}"));
+        }
     }
 
     /// `sleep` reads nothing: a paste past what the kernel holds (1 KiB on
@@ -1872,6 +2124,40 @@ mod tests {
         assert!(term.poll().is_some());
         assert!(term.poll().is_none());
         assert_eq!(calls.load(Ordering::Relaxed), 3);
+    }
+
+    /// A program that starts a frame to be shown whole and says nothing more
+    /// (it died, or it waits): the UI goes on looking until it shows, and
+    /// stops then.
+    #[test]
+    fn nothing_is_drawn_while_screen_is_asked() {
+        let term = Terminal::new(10, 2, 0);
+        assert!(term.poll().is_some());
+        lock(&term.state).hold = true;
+        lock(&term.state).touch();
+        assert!(term.poll().is_none());
+        lock(&term.state).hold = false;
+        assert!(term.poll().is_some(), "it was lost");
+    }
+
+    #[test]
+    fn a_frame_never_ended_shows_without_more_output() {
+        let term = Terminal::new(40, 4, 100);
+        assert!(term.poll().is_some());
+        term.note("\x1b[?2026hstuck");
+        let started = std::time::Instant::now();
+        let mut shown = false;
+        while let Some(f) = term.poll() {
+            assert!(started.elapsed().as_secs() < 10, "it never stops looking");
+            shown |= openward_term::frame::decode(&f.frame)
+                .unwrap()
+                .lines
+                .iter()
+                .any(|l| l.spans.iter().any(|s| s.text == "stuck"));
+            thread::sleep(std::time::Duration::from_millis(16));
+        }
+        assert!(shown, "after {:?}", started.elapsed());
+        assert!(started.elapsed().as_millis() >= 900, "it was not held");
     }
 
     /// A Latin-1 host: its bytes reach the screen as their letters, and

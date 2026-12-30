@@ -215,7 +215,7 @@ Las seis PR se revisaron juntas antes de fusionarlas. Lo que sigue es menor, no 
 | SFTP | El tamaño de «Hecho, con N sin copiar» incluye lo que no se ha copiado. | `openward-sftp/src/transfer.rs` (`settle`), `app/lib/sftp/queue_view.dart` | Q3 |
 | SFTP | «A medias en el servidor», y la pregunta al salir, siguen ahí aunque otra copia haya terminado ese archivo. | `openward-sftp/src/transfer.rs`, `app/lib/tabs/close_guard.dart` | Q3 |
 | Importadores | Con dos perfiles de Tabby con el mismo id, los túneles del segundo acaban en el primero. | `openward-import/src/bundle.rs` (`normalize`), `tabby.rs` | Q3 |
-| Terminal | En iOS, una letra coreana escrita con un vaciado del campo aún en camino no compone la sílaba. | `app/lib/terminal/terminal_pane.dart` | Q4 |
+| Terminal | En iOS, una letra coreana escrita con un vaciado del campo aún en camino no compone la sílaba. | `app/lib/terminal/terminal_pane.dart` | Se queda: ver Q4 |
 | Avisos | Un error de la interfaz que se repite antes de 5 segundos no vuelve a avisar, aunque venga de otra acción. Sí se cuenta en el informe. | `app/lib/core/recent_errors.dart` | Q6 |
 | Release | Si la consulta a GitHub falla, el guion cree que no hay borrador y crea otro para el mismo tag. | `.github/scripts/draft-release.sh` | Q7 |
 | Pruebas | `a_socks_tunnel_takes_a_browser_s_load` falla en macOS cerca de una de cada diez veces (4 de 40 en `main`), con «Connection reset by peer». Sin confirmar si es el túnel o el límite de 128 conexiones en espera del sistema. En Actions solo corre en Linux. | `openward-app/tests/servers.rs` | Q7 |
@@ -612,6 +612,31 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Sin probar, Conexión:** nada a mano. Faltan un servidor con un aviso de verdad y uno que retenga el inicio de sesión, un ProxyCommand en Windows con una ruta con espacios, un agente que se queda colgado y 1Password bloqueado, un certificado de host con comodines de una CA de verdad, una clave RSA en un servidor anterior a OpenSSH 7.2 y en uno con la 7.4, y Mosh con el UDP cortado.
 
+**Qué deja hecho, terminal y pegado** (TM-114, TM-116 a TM-123, SG-112, SG-115 y SG-116, y las dos filas de la rueda y del búfer de la tabla de abajo):
+- **Una pantalla retenida siempre se acaba viendo** ([TM-114](auditoria-0.4-hallazgos.md#tm-114)). Un programa puede pedir que su siguiente pantalla salga entera (modo 2026). Si muere sin terminarla, sale al segundo, sin esperar a que llegue nada más; y leer la pantalla mientras tanto (el cursor, la selección, una búsqueda) ya no enseña la mitad.
+- **Cada símbolo, en su celda y con su color.** Uno que la fuente no tiene (⚠, ✓) se pinta solo, en su sitio, y no desplaza lo que va detrás ([TM-116](auditoria-0.4-hallazgos.md#tm-116)). Si es más ancho que su celda, se encoge en vez de cortarse. ⭐, ⏳, ⬛ y los demás emoji de fuera del bloque habitual salen en color, no teñidos como el texto ([TM-117](auditoria-0.4-hallazgos.md#tm-117)). Una bandera o un emoji con tono de piel es un solo carácter, también bajo el cursor.
+- **Cinco subrayados distintos** ([TM-118](auditoria-0.4-hallazgos.md#tm-118)): simple, doble, ondulado, de puntos y de rayas, en píxeles enteros para que no salgan borrosos.
+- **⌘ o Ctrl enseña el enlace que hay bajo el ratón sin moverlo** ([TM-119](auditoria-0.4-hallazgos.md#tm-119)), y lo que se abre es lo que está subrayado. No se queda marcado al cambiar de aplicación con la tecla pulsada. Un `file://` del servidor deja de marcarse como enlace, porque nunca se abría ([TM-120](auditoria-0.4-hallazgos.md#tm-120)).
+- **Lo que se está componiendo** (tildes, japonés, chino, coreano) tiene el tamaño de la rejilla, no el del texto de la app ([TM-121](auditoria-0.4-hallazgos.md#tm-121)). El zoom ya no acumula pulsaciones de más al llegar a un extremo ([TM-122](auditoria-0.4-hallazgos.md#tm-122)).
+- **Pegar lo que esconde algo** ([SG-115](auditoria-0.4-hallazgos.md#sg-115), [SG-116](auditoria-0.4-hallazgos.md#sg-116)): si el texto lleva caracteres invisibles, Intro cancela en vez de pegar, también al pegar en varios paneles a la vez, y el botón de pegar va en ámbar. Los finales de línea de Windows no cuentan como invisibles. Se marcan muchos más: el guion opcional, los rellenos del hangul, los operadores matemáticos invisibles y las etiquetas (U+E0000 a U+E007F) con las que se puede esconder una frase entera.
+- **Las imágenes en el terminal quedan apagadas** ([SG-112](auditoria-0.4-hallazgos.md#sg-112)). La app no las dibuja, y aun así el motor guardaba hasta 10 MB por terminal y respondía a los programas que sí. Ya no guarda ninguna ni contesta.
+- **Esquemas de color importados** ([TM-123](auditoria-0.4-hallazgos.md#tm-123)): los nombres que no usan letras latinas ya no se pisan unos a otros, y el nombre de uno que no trae ninguno sale en el idioma de la app.
+- **Volver a lo que ya pasó en una shell local persistente** (la fila de la rueda): la rueda y Mayús con RePág, AvPág, Inicio y Fin enseñan el historial de GNU Screen, y teclear vuelve al presente. Al llegar abajo del todo se sale del historial sin hacer nada más, y si no hay historial no se entra. A `less`, `man`, Vim, nano y otros programas de pantalla completa les siguen llegando sus teclas, también con `sudo` delante. Por Mosh no hay historial que enseñar, pero la rueda ya no recorre los comandos de antes en la shell.
+- **«Limpiar el búfer»** (la otra fila) llega al historial de tmux y al de GNU Screen. En Mosh está apagado.
+
+**Límites, terminal y pegado:**
+- La rueda de una shell local persistente reconoce los programas de pantalla completa por su nombre. Uno que no esté en la lista, o que corra al otro lado de un `ssh` abierto desde ahí, recibe el historial en vez de flechas.
+- Mientras se mira ese historial, Screen retiene lo que sigue saliendo: aparece al volver. Al cerrar la app se sale antes de él, para que lo que sigue en marcha no se quede esperando, y al volver a una sesión que se quedó en él también.
+- En Mosh, lo que dice si hay una shell delante es que pida el pegado entre corchetes. Con una que no lo pide (bash anterior a la 5.1) la rueda sigue recorriendo comandos. `nano`, que también lo pide, no recibe la rueda. Tampoco la recibe nada de lo que corra en un tmux 3.4 o posterior abierto dentro de Mosh, que lo pide siempre, salvo con `set -g mouse on` en tmux.
+- Un GNU Screen abierto por uno mismo en un servidor sigue como estaba: OpenWard no sabe que está ahí.
+- «Limpiar el búfer» en tmux olvida el panel activo, no los demás.
+- Un enlace que el programa marca como `file://` (OSC 8) se sigue subrayando, y al abrirlo la app dice que no puede.
+- La onda del subrayado va difuminada, como toda curva.
+- Los selectores de variación (los de ⚠️) no se marcan al pegar: van en casi todos los emoji.
+- **Se queda como está** la fila del coreano en iOS de [«Lo que dejó la revisión de Q0 y Q1»](#lo-que-dejó-la-revisión-de-q0-y-q1). Hace falta teclear la letra dentro del mismo fotograma en que se vacía el campo, y volver a poner la letra abriría otra carrera con la siguiente. Se mirará con un teléfono de verdad.
+
+**Sin probar, terminal y pegado:** nada a mano. Faltan los emoji y los símbolos con las fuentes de cada sistema, el subrayado en una pantalla al 125 % o al 150 %, un teclado japonés, chino o coreano con el texto de la app grande, un Mac con el GNU Screen de Apple y sesiones largas, y Mosh con shells antiguas.
+
 **Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Salvo donde se dice, está leído en el código, sin una prueba que lo reproduzca.
 
 | Área | Qué pasa | Dónde | Hito |
@@ -619,8 +644,8 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 | Registros | La nota o la estrella que se pone a un registro que sigue grabando se pierde al cerrar la sesión. | `openward-app/src/logs/mod.rs` (`finished`) | Q4, hecho |
 | Registros | El visor abre al final: en una sesión de tmux se ve solo la despedida, y hay que volver atrás para ver algo. | `app/lib/logs/log_viewer.dart` (`_show`) | Q4, hecho |
 | Registros | Con la letra al doble, «Abrir el registro» no cabe en la vista previa junto a «Conectar otra vez». Salió en una prueba, con una letra el doble de ancha. | `app/lib/logs/logs_page.dart` (`_Preview`) | Q4, hecho |
-| Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4 |
-| Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4 |
+| Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4, hecho |
+| Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4, hecho |
 | Terminal | En un tramo de texto con tailandés, hindi u otra escritura con marcas que la app no conoce, el resaltado no colorea palabras sueltas: solo todo o nada. | `app/lib/terminal/highlight.dart` (`_combining`) | Q5, con TM-109 |
 | Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4, hecho |
 | Conexión | En ese mismo caso, el comando de «Ejecutar en hosts» se escribe en la sesión de Mosh que no llegó a abrirse, y se pierde. | `app/lib/terminal/controller.dart` (`sendWhenUp`) | Q4, hecho |

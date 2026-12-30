@@ -131,7 +131,7 @@ void main() {
         RowUpdate(0, [_span(0, 'a'), _span(1, '漢', width: 2)]),
       ], col: 1),
     );
-    expect(r.cellAt(0, 1), (text: '漢', col: 1, cells: 2, attrs: 0));
+    expect(r.cellAt(0, 1), (text: '漢', col: 1, cells: 2, room: 2, attrs: 0));
     expect(r.cellAt(0, 2)?.col, 1, reason: 'its second half too');
     expect(r.cellAt(0, 0)?.cells, 1);
     expect(r.cellAt(0, 5), isNull, reason: 'an empty cell');
@@ -145,6 +145,167 @@ void main() {
     expect(r.rowText(0), 'a漢');
     r.dispose();
   });
+
+  test('emoji and symbols of other fonts are drawn alone, in their cells', () {
+    final r = renderer();
+    addTearDown(r.dispose);
+    int drawn(List<Span> spans) {
+      final before = r.paragraphFallbacks;
+      r.apply(_frame([RowUpdate(0, spans)]));
+      return r.paragraphFallbacks - before;
+    }
+
+    expect(drawn([_span(0, 'sin nada raro')]), 0);
+    // Only the sign, not the text that goes with it.
+    expect(drawn([_span(0, '⚠ disco')]), 1);
+    expect(drawn([_span(0, '✓ a ✗ b')]), 2);
+    // In color, whatever block of Unicode they are in.
+    for (final emoji in ['⭐', '⏳', '⌛', '⬛', '⭕', '😀']) {
+      expect(drawn([_span(0, emoji, width: 2)]), 1, reason: emoji);
+    }
+    // One character of several, in two cells: one drawing, and the cursor
+    // takes it whole.
+    for (final one in ['🇪🇸', '👍🏽', '👩‍💻']) {
+      expect(drawn([_span(0, one, width: 2)]), 1, reason: one);
+      expect(r.cellAt(0, 1), (text: one, col: 0, cells: 2, room: 3, attrs: 0));
+    }
+    // The cursor draws it as large as its row does: over the next cell too
+    // while it is free.
+    for (final (text, room) in [('⚠ a', 2), ('⚠a', 1), ('⚠', 2), ('a b', 1)]) {
+      drawn([_span(0, text)]);
+      expect(r.cellAt(0, 0)?.room, room, reason: text);
+    }
+    drawn([_span(19, '⚠')]);
+    expect(r.cellAt(0, 19)?.room, 1, reason: 'the last column');
+    drawn([_span(0, '⚠'), _span(1, 'a')]);
+    expect(r.cellAt(0, 0)?.room, 1, reason: 'taken by another color');
+    // Marks go with their letter, of any alphabet, and none with boxes.
+    for (final text in ['ที่นี่', 'שָׁלוֹם', '┌─┐█', 'e\u0301a']) {
+      final cells = text.characters.length;
+      expect(drawn([_span(0, text, width: cells)]), 0, reason: text);
+      expect(r.cellAt(0, cells - 1)?.text, text.characters.last);
+    }
+  });
+
+  // At whole and fractional densities: the lines are on device pixels, so
+  // nothing but a wave is in between two colors.
+  for (final dpr in [1.0, 1.5, 2.0]) {
+    testWidgets('each kind of underline is another, at $dpr', (tester) async {
+      final p = TermPalette.grafito;
+      final metrics = CellMetrics.measure(devicePixelRatio: dpr);
+      final w = (metrics.width * dpr).round();
+      final h = (metrics.height * dpr).round();
+      final line = dpr.floor();
+
+      /// Each row of pixels of four cells with [attrs] and no text: `#` for
+      /// the text's color, `.` for the background's and `~` in between.
+      Future<List<String>> lines(int attrs) async {
+        final r = TerminalRenderer(
+          metrics: metrics,
+          palette: p,
+          devicePixelRatio: dpr,
+        );
+        r.apply(
+          _frame([
+            RowUpdate(0, [_span(0, '  ', attrs: attrs)]),
+            // Split, as a highlighted word does.
+            RowUpdate(1, [
+              _span(0, ' ', attrs: attrs),
+              _span(1, ' ', attrs: attrs),
+            ]),
+          ], row: 2),
+        );
+        final data = await tester.runAsync(() async {
+          final recorder = PictureRecorder();
+          r.paint(
+            Canvas(recorder)..scale(dpr),
+            Size(metrics.width * 2, metrics.height * 2),
+          );
+          final image = await recorder.endRecording().toImage(w * 2, h * 2);
+          final data = await image.toByteData();
+          image.dispose();
+          return data!;
+        });
+        r.dispose();
+        String at(int x, int y) {
+          final i = (y * w * 2 + x) * 4;
+          final c = Color.fromARGB(
+            255,
+            data!.getUint8(i),
+            data.getUint8(i + 1),
+            data.getUint8(i + 2),
+          );
+          return c == p.foreground
+              ? '#'
+              : c == p.background
+              ? '.'
+              : '~';
+        }
+
+        final all = [
+          for (var y = 0; y < h * 2; y++)
+            [for (var x = 0; x < w * 2; x++) at(x, y)].join(),
+        ];
+        // The edges of a wave are the engine's affair, and another's in two
+        // drawings: only how high it goes.
+        List<Object> drawn(int from) => [
+          for (final row in all.sublist(from, from + h))
+            attrs == Attr.undercurl ? row.contains(RegExp('[#~]')) : row,
+        ];
+        expect(drawn(h), drawn(0), reason: 'split in two');
+        return all.sublist(0, h);
+      }
+
+      final full = '#' * (w * 2);
+      final none = '.' * (w * 2);
+      List<int> where(List<String> rows, String what) => [
+        for (final (y, row) in rows.indexed)
+          if (row == what) y,
+      ];
+      List<int> range(int from, int count) => [
+        for (var i = 0; i < count; i++) from + i,
+      ];
+
+      expect(where(await lines(0), none), range(0, h));
+
+      final single = await lines(Attr.underline);
+      expect(where(single, full), range(h - line * 2, line));
+      expect(where(single, none).length, h - line);
+
+      final double = await lines(Attr.doubleUnderline);
+      expect(where(double, full), [
+        ...range(h - line * 3, line),
+        ...range(h - line, line),
+      ]);
+      expect(where(double, none).length, h - line * 2);
+
+      for (final attr in [Attr.dottedUnderline, Attr.dashedUnderline]) {
+        final rows = await lines(attr);
+        final marked = rows.sublist(h - line * 2, h - line);
+        for (final row in marked) {
+          expect(row, matches(RegExp(r'^[#.]+$')), reason: 'not blurred');
+          expect(row, startsWith('#' * line));
+          expect(
+            row.split('.').where((x) => x.isNotEmpty).length,
+            greaterThan(1),
+          );
+        }
+        expect(where(rows, none).length, h - line);
+      }
+
+      final wave = await lines(Attr.undercurl);
+      final waved = [
+        for (final (y, row) in wave.indexed)
+          if (row != none) y,
+      ];
+      expect(waved.length, greaterThan(line));
+      expect(waved.first, greaterThanOrEqualTo(h - line * 4 - 1));
+      expect(where(wave, full), isEmpty);
+
+      final struck = await lines(Attr.strikeout);
+      expect(where(struck, full), range((h / 2).round(), line));
+    });
+  }
 
   testWidgets('painted: backgrounds, inverse, hidden text, glyphs and the '
       'cursor, in their cells', (tester) async {

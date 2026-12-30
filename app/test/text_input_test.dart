@@ -18,6 +18,7 @@ import 'package:openward/core/platform.dart';
 import 'package:openward/l10n/l10n.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/terminal/controller.dart';
+import 'package:openward/terminal/frame.dart' as frame;
 import 'package:openward/terminal/keys.dart';
 import 'package:openward/terminal/terminal_pane.dart';
 import 'package:openward/ui/themes.dart';
@@ -324,6 +325,59 @@ void main() {
       expect(sent, ['a', '你', 'á']);
       await engine.rest();
     }
+  });
+
+  // The app's text is twice as big here, and the grid is not.
+  testWidgets('a composition is as big as the cells it goes in', (
+    tester,
+  ) async {
+    Device.debugMobile = true;
+    final core = _Core();
+    final c = TerminalController(app: core, label: 'web-1');
+    final engine = _Engine(tester);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: fakeContainer(core),
+        child: MaterialApp(
+          theme: materialTheme(OwThemes.grafito),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(body: TerminalPane(controller: c, autofocus: true)),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await engine.rest();
+    final r = c.currentRenderer!;
+    r.apply(
+      frame.TermFrame(
+        full: true,
+        cols: 20,
+        rows: 3,
+        cursor: const frame.TermCursor(
+          row: 0,
+          col: 0,
+          shape: frame.CursorShape.beam,
+          visible: true,
+        ),
+        displayOffset: 0,
+        lines: const [],
+      ),
+    );
+    await engine.compose('ni');
+    await tester.pump();
+    expect(
+      tester.getSize(find.text('ni')).width,
+      moreOrLessEquals(r.metrics.width * 2, epsilon: 0.01),
+    );
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+    await tester.pump(const Duration(minutes: 2));
   });
 
   keyboardTest('whole words, as from dictation', (engine, sent) async {

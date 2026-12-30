@@ -47,6 +47,13 @@ pub(crate) async fn end_session(target: &Session, name: &str) -> bool {
     matches!(status, Some(0 | 1))
 }
 
+/// Forgets what scrolled away in the pane that the session `name` shows. If
+/// it was on view, tmux goes back to the live screen.
+pub(crate) async fn clear_history(target: &Session, name: &str) {
+    let command = format!("sh -c 'exec tmux clear-history -t ={name}:'");
+    let _ = tokio::time::timeout(END, target.exec_short(&command)).await;
+}
+
 impl App {
     /// Ends on `host` the tmux sessions `names`, left there by terminals
     /// closed without a connection. Goes over the connection to it that is

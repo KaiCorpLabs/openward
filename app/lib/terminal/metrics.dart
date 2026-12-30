@@ -12,7 +12,7 @@ final class CellMetrics {
     this.width,
     this.height,
     this.paragraphStyle,
-    this._letterSpacing,
+    this.letterSpacing,
   );
 
   /// Cells are snapped to whole device pixels, as terminals do: glyphs and
@@ -84,7 +84,9 @@ final class CellMetrics {
   final double width;
   final double height;
   final ui.ParagraphStyle paragraphStyle;
-  final double _letterSpacing;
+
+  /// What a text needs between its characters to keep to the cells.
+  final double letterSpacing;
 
   /// A one-line paragraph in this font, laid out and ready to draw.
   ui.Paragraph paragraph(
@@ -92,7 +94,6 @@ final class CellMetrics {
     required ui.Color color,
     bool bold = false,
     bool italic = false,
-    ui.TextDecoration? decoration,
   }) {
     final builder = ui.ParagraphBuilder(paragraphStyle)
       ..pushStyle(
@@ -101,15 +102,41 @@ final class CellMetrics {
           fontFamily: fontFamily,
           fontFamilyFallback: fallback,
           fontSize: fontSize,
-          letterSpacing: _letterSpacing,
+          letterSpacing: letterSpacing,
           fontWeight: bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
           fontStyle: italic ? ui.FontStyle.italic : ui.FontStyle.normal,
-          decoration: decoration,
-          decorationColor: color,
         ),
       )
       ..addText(text);
     return builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
+  }
+
+  /// Draws `text` at `at`, smaller if it does not fit in `room`: those of a
+  /// font that stands in for this one may be wider than a cell.
+  void draw(
+    ui.Canvas canvas,
+    String text,
+    ui.Offset at, {
+    required ui.Color color,
+    bool bold = false,
+    bool italic = false,
+    double room = double.infinity,
+  }) {
+    final p = paragraph(text, color: color, bold: bold, italic: italic);
+    final width = p.maxIntrinsicWidth;
+    // Half a pixel over is the font's rounding, not a wider glyph.
+    if (width <= room + 0.5) {
+      canvas.drawParagraph(p, at);
+    } else {
+      final fit = room / width;
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy + height * (1 - fit) / 2)
+        ..scale(fit)
+        ..drawParagraph(p, ui.Offset.zero)
+        ..restore();
+    }
+    p.dispose();
   }
 }

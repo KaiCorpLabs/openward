@@ -37,6 +37,7 @@ mod local_sessions;
 mod login;
 mod mosh;
 mod private_file;
+mod screen_history;
 mod system;
 mod tmux;
 mod way_out;
@@ -831,7 +832,7 @@ impl App {
         terminal: &Arc<Terminal>,
         spawn: Spawn,
         sink: Arc<dyn EventSink>,
-        screen: Option<&local_sessions::LocalServer>,
+        kept: Option<local_sessions::Kept>,
     ) -> anyhow::Result<()> {
         let size = terminal.size();
         let spawn = Spawn {
@@ -840,8 +841,8 @@ impl App {
             cwd: Some(self.local.home.clone()),
             ..spawn
         };
-        let (pty, reader) = match screen {
-            Some(server) => server.attach(&spawn)?,
+        let (pty, reader) = match &kept {
+            Some(kept) => kept.server.attach(&spawn)?,
             None => Pty::spawn(&spawn)?,
         };
         let begin = logs::Begin {
@@ -858,7 +859,7 @@ impl App {
         };
         let sink = logs::LogSink::new(sink, &self.logs, terminal, begin);
         terminal.new_shell();
-        terminal.attach_pty(spawn, pty, reader, sink)
+        terminal.attach_pty(spawn, pty, reader, sink, kept)
     }
 
     /// Answers a [`Prompt`]; false if nothing waits for it any more.
@@ -1600,6 +1601,16 @@ async fn shell(
     };
     // Closing the tab ends the tmux session too; a cut does not.
     if in_tmux && let Some(t) = term.upgrade() {
+        let weak = Arc::downgrade(&live);
+        let name = tmux.to_owned();
+        t.set_forget(move || {
+            if let Some(live) = weak.upgrade() {
+                let name = name.clone();
+                live.runtime()
+                    .clone()
+                    .spawn(async move { tmux::clear_history(live.target(), &name).await });
+            }
+        });
         let weak = Arc::downgrade(&live);
         let name = tmux.to_owned();
         t.set_closer(move || {

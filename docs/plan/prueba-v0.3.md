@@ -249,6 +249,15 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - **túneles:** uno local a un puerto donde no escuche nadie: al conectarte a él, su página debe decir que el servidor no pudo llegar al destino, y dejar de decirlo cuando lo consiga;
    - **SFTP:** copia algo grande, pausa la copia y cierra la pestaña: `who` o `ss -tnp` en el servidor ya no debe mostrar la conexión. Al abrir ese host en SFTP, la copia debe poder seguir;
    - **en Windows,** un ProxyCommand con comillas y espacios (`"C:\Program Files\Git\usr\bin\ssh.exe" -W %h:%p bastion`): debe conectar, sin que aparezca una ventana de consola.
+34. **Terminal y pegado** (Q4 de la [auditoría de la 0.4](auditoria-0.4.md#q4--conexión-terminal-y-registros-43-jornadas)):
+   - **símbolos:** `echo '⚠ aviso ✓ bien ⭐ ⏳ ⬛ 🇪🇸 👍🏽 fin'`: cada uno en su sitio, los emoji en color, y «fin» sin desplazar. Pasa el cursor por encima con las flechas: debe cubrir el carácter entero;
+   - **subrayados:** `for i in 1 2 3 4 5; do printf "\e[4:${i}msubrayado $i\e[0m\n"; done`: simple, doble, ondulado, de puntos y de rayas. Repítelo con la pantalla al 125 % o al 150 %;
+   - **enlaces:** `echo https://example.com`, deja el ratón quieto encima y pulsa ⌘ (o Ctrl): debe subrayarse al momento, y dejar de estarlo al soltar. `echo file:///etc/passwd` no debe marcarse;
+   - **pegar con trampa:** copia lo que da `printf 'echo hola\302\255 mundo'` y pégalo: debe preguntar, enseñar `⟨SHY⟩`, y cancelar si pulsas Intro. En Windows, dos líneas copiadas del Bloc de notas deben preguntar sin avisar de nada escondido, y pegarse con Intro;
+   - **composición:** con «Tamaño del texto» de la app al máximo, escribe una tilde muerta o en japonés: el texto a medio componer debe medir lo mismo que el del terminal;
+   - **zoom:** ⌘+ (o Ctrl+) hasta el tope y unas cuantas veces más; un solo ⌘− debe notarse;
+   - **shell local persistente** (macOS y Linux): `seq 1 200` y sube con la rueda hasta pasarte del principio: deben verse las líneas de antes. Baja del todo: la salida de un `ping` debe seguir corriendo. Mayús+RePág también sube. Teclea: vuelve al final, con la tecla escrita. En `less`, la rueda debe mover el texto. «Limpiar el búfer» y sube otra vez: no debe quedar nada de antes;
+   - **tmux y Mosh:** en una sesión persistente de un servidor, «Limpiar el búfer» y la rueda: nada de antes. Por Mosh, la rueda en la shell no debe escribir comandos, en `less` debe moverse, y «Limpiar el búfer» debe salir apagado.
 
 ## Cómo informar
 

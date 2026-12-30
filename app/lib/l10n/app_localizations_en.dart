@@ -2335,6 +2335,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'That file is not an iTerm2 (.itermcolors) or Ghostty theme.';
 
   @override
+  String get importSchemeUnnamed => 'Imported';
+
+  @override
   String get importTitle => 'Import ~/.ssh/config';
 
   @override
@@ -3745,7 +3748,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get moshNote =>
-      'It needs mosh-server on the server and mosh-client on this computer (macOS: brew install mosh; Linux: apt or dnf install mosh). UDP goes straight there: jumps only start it. If it does not get through, the session goes on over SSH, and in tmux if the server has it. Mosh takes over the whole terminal: what you type is not kept in the command history, and there are no suggestions or highlighting. If you keep the log, it can be played back, but not searched or exported as text.';
+      'It needs mosh-server on the server and mosh-client on this computer (macOS: brew install mosh; Linux: apt or dnf install mosh). UDP goes straight there: jumps only start it. If it does not get through, the session goes on over SSH, and in tmux if the server has it. Mosh takes over the whole terminal and brings only what is on view: you cannot go back to what scrolled away, what you type is not kept in the command history, and there are no suggestions or highlighting. If you keep the log, it can be played back, but not searched or exported as text.';
 
   @override
   String get moshOff => 'Off: SSH';
@@ -3762,7 +3765,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get moshTip =>
-      'The session goes over Mosh: it goes on even if you change networks. What you type is not kept in the command history, and there are no suggestions or highlighting.';
+      'The session goes over Mosh: it goes on even if you change networks. You cannot go back to what scrolled away; what you type is not kept in the command history, and there are no suggestions or highlighting.';
 
   @override
   String get moveEarlier => 'Move earlier';

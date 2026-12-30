@@ -7,18 +7,42 @@ import 'palette.dart';
 import 'schemes.dart';
 
 /// The scheme in a file of either kind, or null if it is neither (or has
-/// no background and foreground). `name` is what the user will see.
-TerminalScheme? parseScheme(String fileName, String content) {
+/// no background and foreground). It is called as the file, or [unnamed] if
+/// that says nothing. One of [others] with the same name is what it was
+/// before, and it takes its place.
+TerminalScheme? parseScheme(
+  String fileName,
+  String content, {
+  required String unnamed,
+  Iterable<TerminalScheme> others = const [],
+}) {
   final base = fileName.split(RegExp(r'[\\/]')).last;
   final dot = base.lastIndexOf('.');
-  final name = (dot > 0 ? base.substring(0, dot) : base).trim();
+  final stem = (dot > 0 ? base.substring(0, dot) : base).trim();
+  final name = stem.isEmpty ? unnamed : stem;
   final palette = content.contains('<plist') || base.endsWith('.itermcolors')
       ? parseItermColors(content)
       : parseGhosttyTheme(content);
   if (palette == null) return null;
-  final id =
-      'custom:${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}';
-  return TerminalScheme(id, name.isEmpty ? 'Importado' : name, palette);
+  return TerminalScheme(_idFor(name, others), name, palette);
+}
+
+/// What the hosts and themes that use it call a scheme: what the one of the
+/// same name had, or else its name with only letters and digits, of any
+/// alphabet. Another name that comes to the same gets a number: it would
+/// take the place, and the hosts, of one that has nothing to do with it.
+String _idFor(String name, Iterable<TerminalScheme> others) {
+  final lower = name.toLowerCase();
+  for (final s in others) {
+    if (s.name.toLowerCase() == lower) return s.id;
+  }
+  final base =
+      'custom:${lower.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '-')}';
+  var id = base;
+  for (var n = 2; others.any((s) => s.id == id); n++) {
+    id = '$base-$n';
+  }
+  return id;
 }
 
 /// xterm's colors, for entries a file leaves out.

@@ -16,7 +16,8 @@ export 'metrics.dart' show CellMetrics;
 /// Turns damage frames into one cached [ui.Picture] per visible row, so a
 /// frame only re-records the rows that changed. Glyphs come from an atlas
 /// and each row is one `drawRawAtlas`; paragraphs only for emoji and text
-/// the atlas cannot place (spike S1.4, docs/spikes/S1-terminal-resultados.md).
+/// the atlas cannot place (spike S1.4, docs/spikes/S1-terminal-resultados.md),
+/// each in its own cell.
 class TerminalRenderer extends ChangeNotifier {
   TerminalRenderer({
     required this.metrics,
@@ -102,7 +103,7 @@ class TerminalRenderer extends ChangeNotifier {
   final Paint _paint = Paint();
   final Paint _atlasPaint = Paint()..filterQuality = FilterQuality.low;
 
-  /// Spans drawn with a paragraph in atlas mode (emoji, odd clusters).
+  /// Paragraphs drawn instead of glyphs of the atlas (emoji, odd clusters).
   int paragraphFallbacks = 0;
   int get atlasGlyphs => _atlas?.glyphCount ?? 0;
   int get atlasHeightPx => _atlas?.heightPx ?? 0;
@@ -180,10 +181,13 @@ class TerminalRenderer extends ChangeNotifier {
       // Reserve every glyph first so the atlas is rasterized once per frame.
       for (final line in frame.lines) {
         for (final s in line.spans) {
-          final glyphs = _atlasGlyphs(s);
-          if (glyphs == null) continue;
-          for (final g in glyphs.clusters) {
-            atlas.ensure(g, glyphs.style, glyphs.cells);
+          if (s.attrs & Attr.hidden != 0) continue;
+          final cells = _cells(s);
+          if (cells == null) continue;
+          final style = _atlasStyle(s);
+          for (final text in cells.clusters) {
+            if (_mayHaveColor(text)) continue;
+            atlas.ensure(text, style, cells.each);
           }
         }
       }
@@ -219,7 +223,9 @@ class TerminalRenderer extends ChangeNotifier {
     _transforms.clear();
     _rects.clear();
     _colors.clear();
-    for (final s in spans) {
+    final scale = 1 / devicePixelRatio;
+    for (var at = 0; at < spans.length; at++) {
+      final s = spans[at];
       var fg = palette.resolve(s.fg, foreground: true);
       var bg = palette.resolve(s.bg, foreground: false);
       if (s.attrs & Attr.inverse != 0) {
@@ -237,39 +243,41 @@ class TerminalRenderer extends ChangeNotifier {
       fg = _readable(fg, bg);
       if (s.attrs & Attr.dim != 0) fg = fg.withValues(alpha: 0.6);
 
-      final glyphs = atlas == null ? null : _atlasGlyphs(s);
-      final slots = glyphs == null || image == null
-          ? null
-          : [
-              for (final g in glyphs.clusters)
-                atlas!.slot(g, glyphs.style, glyphs.cells),
-            ];
-      if (glyphs == null || slots == null || slots.contains(null)) {
-        _drawParagraph(canvas, s, fg);
-        if (atlas != null) paragraphFallbacks++;
-        continue;
+      final cells = _cells(s);
+      if (cells == null) {
+        // Its text does not say what goes in each cell: all of it, from the
+        // first one.
+        _drawAlone(canvas, s.text, s.attrs, fg, Offset(s.col * cw, 0));
+      } else {
+        final style = _atlasStyle(s);
+        final argb = fg.toARGB32();
+        var x = s.col * cw;
+        for (var i = 0; i < cells.clusters.length; i++) {
+          final text = cells.clusters[i];
+          final slot = image == null || _mayHaveColor(text)
+              ? null
+              : atlas!.slot(text, style, cells.each);
+          if (slot == null) {
+            // On its own, so that a glyph of another font, wider than its
+            // cell, moves nothing after it.
+            final free = _nextIsFree(spans, at, cells.clusters, i);
+            _drawAlone(
+              canvas,
+              text,
+              s.attrs,
+              fg,
+              Offset(x, 0),
+              room: (cells.each + (free ? 1 : 0)) * cw,
+            );
+          } else {
+            _transforms.addAll([scale, 0, x, 0]);
+            _rects.addAll([slot.left, slot.top, slot.right, slot.bottom]);
+            _colors.add(argb);
+          }
+          x += cells.each * cw;
+        }
       }
-      final scale = 1 / atlas!.devicePixelRatio;
-      final argb = fg.toARGB32();
-      var x = s.col * cw;
-      for (final slot in slots) {
-        _transforms.addAll([scale, 0, x, 0]);
-        _rects.addAll([slot!.left, slot.top, slot.right, slot.bottom]);
-        _colors.add(argb);
-        x += glyphs.cells * cw;
-      }
-      if (s.attrs & Attr.anyUnderline != 0) {
-        canvas.drawRect(
-          Rect.fromLTWH(s.col * cw, ch - 2, s.width * cw, 1),
-          _paint..color = fg,
-        );
-      }
-      if (s.attrs & Attr.strikeout != 0) {
-        canvas.drawRect(
-          Rect.fromLTWH(s.col * cw, ch / 2, s.width * cw, 1),
-          _paint..color = fg,
-        );
-      }
+      _drawLines(canvas, s, fg);
     }
     if (_transforms.isNotEmpty) {
       canvas.drawRawAtlas(
@@ -285,43 +293,116 @@ class TerminalRenderer extends ChangeNotifier {
     return recorder.endRecording();
   }
 
-  void _drawParagraph(Canvas canvas, Span s, Color fg) {
-    final decorations = <ui.TextDecoration>[
-      if (s.attrs & Attr.anyUnderline != 0) ui.TextDecoration.underline,
-      if (s.attrs & Attr.strikeout != 0) ui.TextDecoration.lineThrough,
-    ];
-    final p = metrics.paragraph(
-      s.text,
+  void _drawAlone(
+    Canvas canvas,
+    String text,
+    int attrs,
+    Color fg,
+    Offset at, {
+    double room = double.infinity,
+  }) {
+    paragraphFallbacks++;
+    metrics.draw(
+      canvas,
+      text,
+      at,
       color: fg,
-      bold: s.attrs & Attr.bold != 0,
-      italic: s.attrs & Attr.italic != 0,
-      decoration: decorations.isEmpty
-          ? null
-          : ui.TextDecoration.combine(decorations),
+      bold: attrs & Attr.bold != 0,
+      italic: attrs & Attr.italic != 0,
+      room: room,
     );
-    canvas.drawParagraph(p, Offset(s.col * cw, 0));
-    p.dispose();
+  }
+
+  /// Whether nothing is after the character `i` of the span `at`: one drawn
+  /// on its own may lean over there.
+  bool _nextIsFree(List<Span> spans, int at, List<String> clusters, int i) {
+    if (i + 1 < clusters.length) return clusters[i + 1] == ' ';
+    final end = spans[at].col + spans[at].width;
+    return end < cols && (at + 1 == spans.length || spans[at + 1].col > end);
+  }
+
+  /// The lines under and through a span's text, as thick as whole device
+  /// pixels allow and on them, so they are never blurred.
+  void _drawLines(Canvas canvas, Span s, Color fg) {
+    if (s.attrs & (Attr.anyUnderline | Attr.strikeout) == 0) return;
+    final dpr = devicePixelRatio;
+    final line = math.max(1, dpr.floor()) / dpr;
+    final left = s.col * cw;
+    final right = left + s.width * cw;
+    final bottom = metrics.height;
+    final paint = _paint..color = fg;
+    void across(double top) =>
+        canvas.drawRect(Rect.fromLTRB(left, top, right, top + line), paint);
+
+    if (s.attrs & Attr.strikeout != 0) {
+      across((bottom / 2 * dpr).round() / dpr);
+    }
+    if (s.attrs & Attr.doubleUnderline != 0) {
+      across(bottom - line * 3);
+      across(bottom - line);
+    } else if (s.attrs & Attr.undercurl != 0) {
+      // A wave per cell, which goes on in the next one.
+      final middle = bottom - line * 2.5;
+      final wave = Path()..moveTo(left, middle);
+      for (var x = left; x < right - cw / 2; x += cw) {
+        wave
+          ..quadraticBezierTo(x + cw / 4, middle - line * 2, x + cw / 2, middle)
+          ..quadraticBezierTo(
+            x + cw * 3 / 4,
+            middle + line * 2,
+            x + cw,
+            middle,
+          );
+      }
+      canvas.drawPath(
+        wave,
+        Paint()
+          ..color = fg
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = line,
+      );
+    } else if (s.attrs & (Attr.dottedUnderline | Attr.dashedUnderline) != 0) {
+      // Dots from the row's start, dashes from each cell's: whatever the
+      // text is split into, they keep their step.
+      final dots = s.attrs & Attr.dottedUnderline != 0;
+      final step = dots ? line * 3 : cw;
+      final mark = dots ? line : (cw / 2 * dpr).round() / dpr;
+      final marks = Path();
+      for (var i = (left / step - 0.001).ceil(); i * step < right - 0.01; i++) {
+        marks.addRect(
+          Rect.fromLTWH(
+            i * step,
+            bottom - line * 2,
+            math.min(mark, right - i * step),
+            line,
+          ),
+        );
+      }
+      canvas.drawPath(marks, paint);
+    } else if (s.attrs & Attr.underline != 0) {
+      across(bottom - line * 2);
+    }
   }
 
   double get cw => metrics.width;
 
-  /// How a span maps onto atlas glyphs, or null if it must be shaped as a
-  /// paragraph (color emoji, or clusters that do not match the cell count).
-  static ({List<String> clusters, int style, int cells})? _atlasGlyphs(Span s) {
-    if (s.attrs & Attr.hidden != 0 || _hasColorGlyph(s.text)) return null;
-    final clusters = _clusters(s.text);
-    final int cells;
-    if (s.width > 1 && clusters.length == 1) {
-      cells = s.width;
-    } else if (clusters.length == s.width) {
-      cells = 1;
-    } else {
-      return null;
+  static int _atlasStyle(Span s) =>
+      (s.attrs & Attr.bold != 0 ? GlyphAtlas.bold : 0) |
+      (s.attrs & Attr.italic != 0 ? GlyphAtlas.italic : 0);
+
+  /// What each of a span's cells holds, and how many of them one takes: one
+  /// each, or all of them for a wide character. Null when its text cannot
+  /// be told apart into them.
+  static ({List<String> clusters, int each})? _cells(Span s) {
+    var clusters = _clusters(s.text);
+    // Two cells may be one character of several (a flag, a skin tone); and
+    // there are marks [_isCombining] does not know (Thai, Hebrew, Hindi).
+    if (s.width == 2 && clusters.length == 2 ||
+        clusters.length != 1 && clusters.length != s.width) {
+      clusters = s.text.characters.toList();
     }
-    final style =
-        (s.attrs & Attr.bold != 0 ? GlyphAtlas.bold : 0) |
-        (s.attrs & Attr.italic != 0 ? GlyphAtlas.italic : 0);
-    return (clusters: clusters, style: style, cells: cells);
+    if (clusters.length == 1) return (clusters: clusters, each: s.width);
+    return clusters.length == s.width ? (clusters: clusters, each: 1) : null;
   }
 
   /// Splits text into one string per cell: a base character plus any
@@ -349,13 +430,29 @@ class TerminalRenderer extends ChangeNotifier {
       (r >= 0xFE20 && r <= 0xFE2F) ||
       r == 0x200D;
 
-  /// Emoji and other color glyphs cannot be tinted from a white atlas.
-  static bool _hasColorGlyph(String text) {
+  /// Emoji below U+2600 and between U+27C0 and U+1F000, both those that are
+  /// in color by themselves (⌚ ⏳ ⭐) and those some font may bring in color
+  /// (▶ ⬅ ℹ).
+  static const _emoji = {
+    0x203C, 0x2049, 0x2122, 0x2139, 0x2194, 0x2195, 0x2196, 0x2197, 0x2198, //
+    0x2199, 0x21A9, 0x21AA, 0x231A, 0x231B, 0x2328, 0x23CF, 0x23E9, 0x23EA,
+    0x23EB, 0x23EC, 0x23ED, 0x23EE, 0x23EF, 0x23F0, 0x23F1, 0x23F2, 0x23F3,
+    0x23F8, 0x23F9, 0x23FA, 0x24C2, 0x25AA, 0x25AB, 0x25B6, 0x25C0, 0x25FB,
+    0x25FC, 0x25FD, 0x25FE, 0x2934, 0x2935, 0x2B05, 0x2B06, 0x2B07, 0x2B1B,
+    0x2B1C, 0x2B50, 0x2B55, 0x3030, 0x303D, 0x3297, 0x3299,
+  };
+
+  /// Whether some glyph of `text` may be in color (emoji): those cannot be
+  /// tinted from a white atlas.
+  static bool _mayHaveColor(String text) {
     for (final r in text.runes) {
+      if (r < 0x200D) continue;
       if (r >= 0x1F000 ||
           (r >= 0x2600 && r <= 0x27BF) ||
           r == 0xFE0F ||
-          r == 0x200D) {
+          r == 0x200D ||
+          // Boxes and blocks, whole screens of them, are none.
+          ((r < 0x2500 || r > 0x259F) && _emoji.contains(r))) {
         return true;
       }
     }
@@ -450,14 +547,15 @@ class TerminalRenderer extends ChangeNotifier {
         case CursorShape.block when focused:
           canvas.drawRect(rect, paint);
           if (cell != null) {
-            final p = metrics.paragraph(
+            metrics.draw(
+              canvas,
               cell.text,
+              rect.topLeft,
               color: palette.background,
               bold: cell.attrs & Attr.bold != 0,
               italic: cell.attrs & Attr.italic != 0,
+              room: cell.room * cw,
             );
-            canvas.drawParagraph(p, rect.topLeft);
-            p.dispose();
           }
         case CursorShape.block || CursorShape.hollowBlock:
           canvas.drawRect(
@@ -500,23 +598,31 @@ class TerminalRenderer extends ChangeNotifier {
   /// The character under (`row`, `col`): where its cell starts, how many
   /// it takes and how it is drawn; null on an empty cell.
   @visibleForTesting
-  ({String text, int col, int cells, int attrs})? cellAt(int row, int col) {
+  /// `room` is how many cells its row lets it be drawn over.
+  ({String text, int col, int cells, int room, int attrs})? cellAt(
+    int row,
+    int col,
+  ) {
     if (row >= _spans.length) return null;
-    for (final s in _spans[row] ?? const <Span>[]) {
+    final spans = _spans[row] ?? const <Span>[];
+    for (final (at, s) in spans.indexed) {
       if (col < s.col || col >= s.col + s.width) continue;
       if (s.attrs & Attr.hidden != 0) return null;
-      final clusters = _clusters(s.text);
-      if (s.width > 1 && clusters.length == 1) {
-        return (
-          text: clusters.single,
-          col: s.col,
-          cells: s.width,
-          attrs: s.attrs,
-        );
-      }
-      final i = col - s.col;
-      if (i >= clusters.length || clusters[i].trim().isEmpty) return null;
-      return (text: clusters[i], col: col, cells: 1, attrs: s.attrs);
+      final cells = _cells(s);
+      if (cells == null) return null;
+      final i = (col - s.col) ~/ cells.each;
+      final text = cells.clusters[i];
+      if (text.trim().isEmpty) return null;
+      final leans =
+          _atlas?.slot(text, _atlasStyle(s), cells.each) == null &&
+          _nextIsFree(spans, at, cells.clusters, i);
+      return (
+        text: text,
+        col: s.col + i * cells.each,
+        cells: cells.each,
+        room: cells.each + (leans ? 1 : 0),
+        attrs: s.attrs,
+      );
     }
     return null;
   }

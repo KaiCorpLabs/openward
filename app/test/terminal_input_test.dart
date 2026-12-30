@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/terminal/controller.dart';
 import 'package:openward/terminal/keys.dart';
@@ -28,6 +29,16 @@ class _Session extends PhoneSession {
   /// Lines that went to the program as a wheel.
   final wheels = <int>[];
   final selecting = <String>[];
+
+  /// What was pasted: as the core does, several lines only once accepted.
+  final pastes = <String>[];
+
+  @override
+  bool paste({required String text, required bool allowUnsafe}) {
+    if (!allowUnsafe && text.contains(RegExp('[\r\n]'))) return false;
+    pastes.add(text);
+    return true;
+  }
 
   /// As the core does: past an end there is nothing, and the frame says
   /// where it is.
@@ -139,6 +150,62 @@ void main() {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(key);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  }
+
+  // As Windows puts it on its clipboard, in every program.
+  for (final broadcast in [false, true]) {
+    testWidgets('lines that end as in Windows hide nothing, and Enter pastes '
+        'them, broadcast=$broadcast', (tester) async {
+      late TerminalController other;
+      final (c, session) = await open(
+        tester,
+        mirrors: !broadcast
+            ? null
+            : (core) {
+                other = TerminalController(app: core, label: 'web-2')
+                  ..phase = Phase.running;
+                (other.session as _Session).pane = other;
+                return [other];
+              },
+      );
+      // Nothing is pasted where nothing runs.
+      c.phase = Phase.running;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        return call.method == 'Clipboard.getData'
+            ? {'text': 'echo one\r\necho two'}
+            : null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final held = isApple
+          ? [LogicalKeyboardKey.metaLeft]
+          : [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.shiftLeft];
+      for (final key in held) {
+        await tester.sendKeyDownEvent(key);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      for (final key in held) {
+        await tester.sendKeyUpEvent(key);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(session.pastes, isEmpty, reason: 'it asks first');
+      expect(find.textContaining('␍', findRichText: true), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(session.pastes, ['echo one\necho two']);
+      if (broadcast) {
+        expect(
+          (other.session as _Session).pastes,
+          isEmpty,
+          reason: 'only here',
+        );
+        other.dispose();
+      }
+      await endPhone(tester);
+    });
   }
 
   group('keys', () {
@@ -481,6 +548,73 @@ void main() {
       expect(session.wheels, isEmpty, reason: 'a pinch scrolls nothing');
       expect(session.moves, isEmpty);
       expect(session.selecting, isEmpty);
+      await endPhone(tester);
+    });
+
+    testWidgets('at an end of the text sizes, one step back is one size', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      // As with the setting at its biggest and at its smallest.
+      for (final (base, step, end) in [(40.0, 1.0, 48.0), (8.0, -1.0, 6.0)]) {
+        c
+          ..baseFontSize = base
+          ..resetZoom();
+        expect(c.fontSize, base);
+        for (var i = 0; i < 30; i++) {
+          c.zoomBy(step);
+        }
+        expect(c.fontSize, end);
+        c.zoomBy(-step);
+        expect(c.fontSize, end - step);
+        c.resetZoom();
+        expect(c.fontSize, base);
+      }
+      await endPhone(tester);
+    });
+
+    testWidgets('the scrollback cannot be cleared where there is none', (
+      tester,
+    ) async {
+      final (c, _) = await open(tester);
+      final clear = find.byKey(const ValueKey('terminal.clearScrollback'));
+      for (final (phase, mosh, there) in [
+        (Phase.connected, false, true),
+        (Phase.connected, true, false),
+        // What was before Mosh is back on the screen, and its history.
+        (Phase.closed, true, true),
+      ]) {
+        c
+          ..phase = phase
+          ..connected = ConnectedView(
+            protocol: ProtocolKind.ssh,
+            mosh: mosh,
+            host: 'web.example.com',
+            port: 22,
+            kex: 'mlkem768x25519-sha256',
+            postQuantum: true,
+            cipher: 'chacha20-poly1305',
+            hostKeyAlgorithm: 'ssh-ed25519',
+            fingerprint: 'SHA256:abc',
+            trust: TrustKind.known,
+            ca: '',
+            hops: 1,
+            connectMs: 42,
+          );
+        await tester.tapAt(
+          at,
+          buttons: kSecondaryButton,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<PopupMenuItem<VoidCallback>>(clear).enabled,
+          there,
+          reason: '$phase, Mosh: $mosh',
+        );
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+      }
       await endPhone(tester);
     });
 
