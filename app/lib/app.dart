@@ -35,9 +35,17 @@ class OpenWardApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final choice = settings.theme;
-    final language = settings.language;
+    // Only what is used here: any other setting would build the window again.
+    final settings = ref.watch(
+      settingsProvider.select(
+        (s) => (
+          theme: s.theme,
+          language: s.language,
+          textScale: s.textScale,
+          motion: s.motion,
+        ),
+      ),
+    );
     final themes = ref.watch(materialThemesProvider);
     return MaterialApp(
       title: 'OpenWard',
@@ -67,7 +75,7 @@ class OpenWardApp extends ConsumerWidget {
           child: VaultBoundary(child: child!),
         );
       },
-      themeMode: switch (choice) {
+      themeMode: switch (settings.theme) {
         ThemeChoice.system => ThemeMode.system,
         ThemeChoice.dark => ThemeMode.dark,
         ThemeChoice.light => ThemeMode.light,
@@ -80,7 +88,7 @@ class OpenWardApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      locale: switch (language) {
+      locale: switch (settings.language) {
         Language.system => null,
         Language.es => const Locale('es'),
         Language.en => const Locale('en'),

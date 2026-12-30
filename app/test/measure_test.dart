@@ -1,5 +1,5 @@
-// The measuring tools do count, and the first figures taken with them: how
-// things are before their findings are fixed.
+// The measuring tools do count, and the figures taken with them, each with
+// the limit that its fix left it.
 
 import 'dart:async';
 
@@ -155,14 +155,20 @@ void main() {
     });
   });
 
-  group('before', () {
-    /// The page of [hosts] as cards, measured; [how] they are in the figures.
-    Future<void> cards(
+  group('the figures', () {
+    /// The page of [hosts], as cards or as rows, measured; [how] they are
+    /// in the figures. Only those that fit are there, whatever the hosts.
+    Future<void> page(
       WidgetTester tester,
       List<HostView> hosts, {
       List<GroupView> groups = const [],
       String how = '',
+      bool cards = true,
     }) async {
+      final (view, one) = cards ? ('cards', 'card') : ('list', 'row');
+      // At 1400 by 900 there is room for some 45 cards or 20 rows, with
+      // those about to come into view.
+      const most = 80;
       Device.debugMobile = false;
       final core = LockCore()
         ..groupList = groups
@@ -174,11 +180,11 @@ void main() {
         size: const Size(1400, 900),
         home: const Scaffold(body: HostsPage()),
       );
-      await tester.tap(find.byKey(const ValueKey('hosts.view.cards')));
+      await tester.tap(find.byKey(ValueKey('hosts.view.$view')));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const ValueKey('hosts.card.host0-1')), findsOneWidget);
+      expect(find.byKey(ValueKey('hosts.$one.host0-1')), findsOneWidget);
       final there = mounted('_HostItem');
-      measured('UI-119', 'cards mounted with $n hosts$how', there);
+      measured('UI-119', '${one}s mounted with $n hosts$how', there);
       final builds = countBuilds();
       // Every host has it.
       await tester.enterText(
@@ -187,7 +193,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
       final typed = builds['_HostItem'] ?? 0;
-      measured('UI-119', 'cards built by a search with $n hosts$how', typed);
+      measured('UI-119', '${one}s built by a search with $n hosts$how', typed);
       // To the end, however far it turns out to be.
       final list = tester
           .state<ScrollableState>(
@@ -202,15 +208,18 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(
-        find.byKey(ValueKey('hosts.card.host${n - 1}-1')).hitTestable(),
+        find.byKey(ValueKey('hosts.$one.host${n - 1}-1')).hitTestable(),
         findsOneWidget,
       );
       final atTheEnd = mounted('_HostItem');
-      measured('UI-119', 'cards mounted at the end of $n hosts$how', atTheEnd);
-      // UI-119 will ask for only those that fit, whatever the hosts.
-      expect(there, inInclusiveRange(1, n));
-      expect(typed, inInclusiveRange(1, 2 * n));
-      expect(atTheEnd, inInclusiveRange(1, n));
+      measured(
+        'UI-119',
+        '${one}s mounted at the end of $n hosts$how',
+        atTheEnd,
+      );
+      expect(there, inInclusiveRange(1, most));
+      expect(typed, inInclusiveRange(1, most));
+      expect(atTheEnd, inInclusiveRange(1, most));
       // The choice outlives the page.
       await tester.tap(find.byKey(const ValueKey('hosts.view.list')));
       await tester.pump(const Duration(milliseconds: 100));
@@ -218,15 +227,23 @@ void main() {
     }
 
     // Semantics are not measured, and a thousand cards take their time.
-    testWidgets(
-      'UI-119: the cards there are with 1000 hosts',
-      (tester) => cards(tester, manyHosts(1000)),
-      semanticsEnabled: false,
-    );
+    for (final n in [1000, 2000]) {
+      testWidgets(
+        'UI-119: the cards there are with $n hosts',
+        (tester) => page(tester, manyHosts(n)),
+        semanticsEnabled: false,
+      );
+
+      testWidgets(
+        'UI-119: the rows there are with $n hosts',
+        (tester) => page(tester, manyHosts(n), cards: false),
+        semanticsEnabled: false,
+      );
+    }
 
     testWidgets(
       'UI-119: the cards there are with 1000 hosts in groups',
-      (tester) => cards(
+      (tester) => page(
         tester,
         [
           for (var i = 0; i < 1000; i++)
@@ -265,19 +282,21 @@ void main() {
       measured('UI-166', 'MaterialApp builds in $changes changes', material);
       // The changes did arrive.
       expect(container.read(settingsProvider).terminalPadding, changes - 1);
-      // UI-166 will ask for none.
-      expect(app, inInclusiveRange(1, 2 * changes));
-      expect(material, inInclusiveRange(1, 2 * changes));
+      expect(app, 0);
+      expect(material, 0);
     });
 
     /// The editor of a host with [settings], and one [change] of its form;
-    /// [how] the host is in the figures. [row] is of «Advanced».
+    /// [how] the host is in the figures. [row] is of «Advanced». It asks
+    /// three times, for what to unfold, the fields and the address, and
+    /// reads what it inherits [most] times at the most.
     Future<void> oneChange(
       WidgetTester tester,
       SettingsSpec settings, {
       required String row,
       required void Function(SettingsForm form) change,
       String how = '',
+      int most = 3,
     }) async {
       Device.debugMobile = false;
       final core = _EditorCore(settings);
@@ -314,9 +333,8 @@ void main() {
       final security = core.counts['securityState'] ?? 0;
       measured('UI-149', 'inherited() for one change$how', inherited);
       measured('UI-149', 'securityState() for one change$how', security);
-      // UI-149 will ask for a few of each.
-      expect(inherited, inInclusiveRange(1, 100));
-      expect(security, inInclusiveRange(1, 100));
+      expect(inherited, inInclusiveRange(1, most));
+      expect(security, inInclusiveRange(1, 3));
       await endPhone(tester);
     }
 
@@ -342,6 +360,8 @@ void main() {
         row: 'settings.keepalive',
         change: (form) => form.keepalive = 30,
         how: ' with an identity',
+        // The fields read it without the identity too, for its own row.
+        most: 5,
       ),
     );
 
