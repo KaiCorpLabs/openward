@@ -273,7 +273,10 @@ class _HostsPageState extends ConsumerState<HostsPage> {
                 fontWeight: FontWeight.w600,
               ),
             );
-        final icon = touchFirst ? kMinInteractiveDimension : 40.0;
+        final icon = switch (Theme.of(context).materialTapTargetSize) {
+          MaterialTapTargetSize.padded => kMinInteractiveDimension,
+          MaterialTapTargetSize.shrinkWrap => OwSize.control(36),
+        };
         final here = Device.localTerminal;
         final fixed =
             textWidth(context, l.hosts, title ?? const TextStyle()) +

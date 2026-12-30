@@ -10,23 +10,31 @@ import 'package:openward/core/settings.dart';
 import 'package:openward/hosts/hosts_page.dart';
 import 'package:openward/hosts/sidebar.dart';
 import 'package:openward/l10n/app_localizations.dart';
+import 'package:openward/src/rust/api/logs.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/tabs/tabs.dart';
 import 'package:openward/ui/tokens.dart' show OwSize;
 
+import 'lock_fakes.dart' show logEntry;
 import 'phone.dart';
 import 'tunnels_test.dart' show tunnel;
+
+class _Core extends PhoneCore {
+  List<LogEntry> logList = const [];
+  @override
+  List<LogEntry> logs() => logList;
+}
 
 void main() {
   setUpAll(initPhone);
   final es = lookupAppLocalizations(const Locale('es'));
   Finder key(String k) => find.byKey(ValueKey(k));
 
-  late PhoneCore core;
+  late _Core core;
   late ProviderContainer ref;
   setUp(() {
     Device.debugMobile = false;
-    core = PhoneCore()..hostList = [phoneHost('h1', 'web-1')];
+    core = _Core()..hostList = [phoneHost('h1', 'web-1')];
     ref = phoneContainer(core);
   });
 
@@ -95,6 +103,67 @@ void main() {
       await tester.tap(key('sidebar.library'));
       await tester.pump();
       expect(find.text(es.openCount(1)), findsOneWidget);
+      await endPhone(tester);
+    });
+
+    testWidgets('folded, what is being recorded does not pass for a tunnel', (
+      tester,
+    ) async {
+      core.logList = [logEntry('1', end: LogEnd.open)];
+      await show(tester);
+      await tester.tap(key('sidebar.library'));
+      await tester.pump();
+      expect(find.text(es.openCount(1)), findsNothing);
+      await endPhone(tester);
+    });
+
+    // The smallest window, with the text twice as large (the test font is
+    // twice as wide as a real one).
+    testWidgets('in a low window it scrolls with the rest', (tester) async {
+      await startPhone(
+        tester,
+        ref,
+        size: const Size(760, 480),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(width: 420, child: Sidebar(searchFocus: focus)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.dragUntilVisible(
+        key('library.logs'),
+        find.byType(ListView),
+        const Offset(0, -60),
+      );
+      expect(key('sidebar.fold'), findsOneWidget);
+      await endPhone(tester);
+    });
+
+    testWidgets('in the drawer of a very small phone too', (tester) async {
+      Device.debugMobile = true;
+      // Under its status bar.
+      tester.view.padding = const FakeViewPadding(top: 20);
+      await startPhone(tester, ref, size: const Size(320, 568));
+      await tester.tap(key('mobile.menu'));
+      await tester.pumpAndSettle();
+      final drawer = find.descendant(
+        of: key('mobile.drawer'),
+        matching: find.byType(ListView),
+      );
+      // What is open and the favorites have more than half of it.
+      expect(tester.getSize(drawer).height, greaterThan(568 / 2));
+      await tester.dragUntilVisible(
+        key('library.logs'),
+        drawer,
+        const Offset(0, -60),
+      );
       await endPhone(tester);
     });
 

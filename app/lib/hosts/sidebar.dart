@@ -126,18 +126,22 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final l = context.l10n;
     final actions = _actions;
     final empty = library.hosts.isEmpty && library.groups.isEmpty;
-    // A phone on its side: the library scrolls with the rest.
-    final short = widget.inDrawer && shortLayout(context);
-    final Widget body;
+    // With this little height, what is always in sight would leave none to
+    // the list: the hosts and the library scroll with the rest. A phone on
+    // its side, a very small one, or a low window with large text.
+    final onItsSide = widget.inDrawer && shortLayout(context);
+    final least = heightForText(context, widget.inDrawer ? 640 : 440);
+    final Widget Function(bool short) body;
     if (empty) {
       final none = _Empty(
         onNew: () => actions.editHost(),
         onImport: actions.import,
       );
-      body = short ? ListView(children: [none, const _Library()]) : none;
+      body = (short) =>
+          short ? ListView(children: [none, const _Library()]) : none;
     } else if (results != null && results.isEmpty) {
       final target = _typed(_search.text);
-      body = Padding(
+      body = (_) => Padding(
         padding: const EdgeInsets.fromLTRB(
           OwSpace.s4,
           OwSpace.s4,
@@ -168,37 +172,54 @@ class _SidebarState extends ConsumerState<Sidebar> {
           ],
         ),
       );
+    } else if (results != null) {
+      // A search can find hundreds: rows are made as they show.
+      body = (_) => ListView.builder(
+        padding: const EdgeInsets.fromLTRB(
+          OwSpace.s4,
+          0,
+          OwSpace.s4,
+          OwSpace.s4,
+        ),
+        itemCount: results.length,
+        itemBuilder: (context, i) => _hostRow(results[i], sessions),
+      );
     } else {
-      body = results != null
-          // A search can find hundreds: rows are made as they show.
-          ? ListView.builder(
-              padding: const EdgeInsets.fromLTRB(
-                OwSpace.s4,
-                0,
-                OwSpace.s4,
-                OwSpace.s4,
-              ),
-              itemCount: results.length,
-              itemBuilder: (context, i) => _hostRow(results[i], sessions),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(
-                OwSpace.s4,
-                0,
-                OwSpace.s4,
-                OwSpace.s4,
-              ),
-              children: [
-                _OpenTabs(
-                  shown: _openShown ?? true,
-                  onToggle: (shown) => setState(() => _openShown = !shown),
-                ),
-                ..._favorites(library, sessions, start),
-                ..._recent(library, sessions, start),
-                if (short) ...const [_HostsEntry(), _Library()],
-              ],
-            );
+      final rows = [
+        _OpenTabs(
+          shown: _openShown ?? true,
+          onToggle: (shown) => setState(() => _openShown = !shown),
+        ),
+        ..._favorites(library, sessions, start),
+        ..._recent(library, sessions, start),
+      ];
+      body = (short) => ListView(
+        padding: const EdgeInsets.fromLTRB(
+          OwSpace.s4,
+          0,
+          OwSpace.s4,
+          OwSpace.s4,
+        ),
+        children: [
+          ...rows,
+          if (short) ...const [_HostsEntry(), _Library()],
+        ],
+      );
     }
+    return LayoutBuilder(
+      builder: (context, box) =>
+          _around(body, onItsSide || box.maxHeight < least, empty),
+    );
+  }
+
+  /// What is always in sight around `body`: the search over it, and under it
+  /// the hosts, the library (unless they are `short` of height, and in it)
+  /// and the buttons.
+  Widget _around(Widget Function(bool short) body, bool short, bool empty) {
+    final results = ref.read(searchResultsProvider);
+    final ow = context.ow;
+    final l = context.l10n;
+    final actions = _actions;
     return ColoredBox(
       color: ow.colors.window,
       child: Column(
@@ -219,7 +240,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               onSubmitted: () => _submit(results),
             ),
           ),
-          Expanded(child: body),
+          Expanded(child: body(short)),
           if (!short) ...[if (!empty) const _HostsEntry(), const _Library()],
           Container(
             padding: const EdgeInsets.all(OwSpace.s6),
@@ -738,6 +759,7 @@ class _SectionHeader extends StatelessWidget {
     required this.shown,
     required this.onToggle,
     this.trailing,
+    this.hint,
     this.lead,
     this.top = OwSpace.s6,
   });
@@ -746,8 +768,10 @@ class _SectionHeader extends StatelessWidget {
   final bool shown;
   final VoidCallback onToggle;
 
-  /// How many there are in it, or what is going on in it.
+  /// How many there are in it, or what is going on in it, and `hint` in
+  /// more words.
   final String? trailing;
+  final String? hint;
   final Widget? lead;
 
   /// The room over it, after another section's rows.
@@ -756,6 +780,22 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ow = context.ow;
+    final title = Container(
+      constraints: BoxConstraints(minHeight: OwSize.control(0)),
+      padding: EdgeInsets.fromLTRB(OwSpace.s4, top, OwSpace.s4, OwSpace.s3),
+      child: Row(
+        children: [
+          if (lead != null) ...[lead!, const SizedBox(width: 6)],
+          Expanded(child: SectionLabel(label, trailing: trailing)),
+          const SizedBox(width: 4),
+          Icon(
+            shown ? Icons.expand_more : Icons.chevron_right,
+            size: 14,
+            color: ow.colors.textSubtle,
+          ),
+        ],
+      ),
+    );
     return FocusOutline(
       radius: ow.shape.radius,
       child: Semantics(
@@ -764,27 +804,14 @@ class _SectionHeader extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(ow.shape.radius),
           onTap: onToggle,
-          child: Container(
-            constraints: BoxConstraints(minHeight: OwSize.control(0)),
-            padding: EdgeInsets.fromLTRB(
-              OwSpace.s4,
-              top,
-              OwSpace.s4,
-              OwSpace.s3,
-            ),
-            child: Row(
-              children: [
-                if (lead != null) ...[lead!, const SizedBox(width: 6)],
-                Expanded(child: SectionLabel(label, trailing: trailing)),
-                const SizedBox(width: 4),
-                Icon(
-                  shown ? Icons.expand_more : Icons.chevron_right,
-                  size: 14,
-                  color: ow.colors.textSubtle,
+          // Inside, for the keyboard to stay on the title as it folds.
+          child: hint == null
+              ? title
+              : Tooltip(
+                  message: hint,
+                  waitDuration: OwMotion.hint,
+                  child: title,
                 ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -1442,29 +1469,32 @@ class _Library extends ConsumerWidget {
       // Again as tunnels open and close.
       child: ListenableBuilder(
         listenable: board,
-        builder: (context, _) => Consumer(
-          builder: (context, ref, _) {
-            final entries = libraryEntries(context, ref);
-            final open = entries.fold(0, (n, e) => n + e.open);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SectionHeader(
-                  key: const ValueKey('sidebar.library'),
-                  label: l.library,
-                  shown: !folded,
-                  // An open tunnel is not to be forgotten with its row.
-                  trailing: folded && open > 0 ? l.openCount(open) : null,
-                  top: OwSpace.s3,
-                  onToggle: () => ref
-                      .read(settingsProvider.notifier)
-                      .update((s) => s.copyWith(libraryFolded: !folded)),
+        builder: (context, _) {
+          // An open tunnel is not to be forgotten with its row. What is
+          // being recorded is in sight already, among what is open.
+          final open = folded ? board.open : 0;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SectionHeader(
+                key: const ValueKey('sidebar.library'),
+                label: l.library,
+                shown: !folded,
+                trailing: open > 0 ? l.openCount(open) : null,
+                hint: open > 0 ? '${l.tunnels} · ${l.openCount(open)}' : null,
+                top: OwSpace.s3,
+                onToggle: () => ref
+                    .read(settingsProvider.notifier)
+                    .update((s) => s.copyWith(libraryFolded: !folded)),
+              ),
+              if (!folded)
+                Consumer(
+                  builder: (context, ref, _) =>
+                      _rows(context, ref, libraryEntries(context, ref)),
                 ),
-                if (!folded) _rows(context, ref, entries),
-              ],
-            );
-          },
-        ),
+            ],
+          );
+        },
       ),
     );
   }
