@@ -13,6 +13,9 @@ class DartRules implements RuleEngine {
   final costly = <String>{};
   final tooBig = <String>{};
 
+  /// Rows that there is no time for.
+  final late = <String>{};
+
   @override
   RuleProblem? problem(String pattern, {required bool caseSensitive}) {
     if (tooBig.contains(pattern)) {
@@ -33,13 +36,16 @@ class DartRules implements RuleEngine {
         calls.add(rows);
         return RuleMatches(
           found: Uint32List.fromList([
+            for (final (row, text) in rows.indexed)
+              if (late.contains(text)) ...[row, 0, 0, 0],
             for (final (rule, r) in rules.indexed)
               if (!costly.contains(r.pattern))
                 for (final (row, text) in rows.indexed)
-                  for (final m in RegExp(
-                    r.pattern,
-                    caseSensitive: r.caseSensitive,
-                  ).allMatches(text)) ...[row, rule, m.start, m.end],
+                  if (!late.contains(text))
+                    for (final m in RegExp(
+                      r.pattern,
+                      caseSensitive: r.caseSensitive,
+                    ).allMatches(text)) ...[row, rule, m.start, m.end],
           ]),
           costly: Uint32List.fromList([
             for (final (rule, r) in rules.indexed)

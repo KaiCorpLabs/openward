@@ -8,7 +8,9 @@ abstract interface class RuleEngine {
   /// Why a rule with this pattern cannot be used; null if it can.
   RuleProblem? problem(String pattern, {required bool caseSensitive});
 
-  /// Gets the rules ready to run over all the rows of a frame at once.
+  /// Gets the rules ready to run over all the rows of a frame at once. A
+  /// match of no width is a row that there was no time for: to be asked
+  /// again, with the ones already read costing nothing.
   RuleMatches Function(List<String> rows) load(List<RulePattern> rules);
 }
 

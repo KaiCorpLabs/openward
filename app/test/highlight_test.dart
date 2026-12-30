@@ -270,6 +270,22 @@ void main() {
       expect(stoppedRules.contains(costly.copyWith(pattern: 'b')), isFalse);
     });
 
+    test('rows there was no time for are asked again until they are read', () {
+      final own = Highlighter(const [...defaultHighlights, other]);
+      final screen = rows(['at error', 'look at it']);
+      engine.late.add('at error');
+      // The app's own rules color it meanwhile.
+      expect(colors(own.applyAll(screen)), [
+        [('error', 1)],
+        [('at', 6)],
+      ]);
+      expect(own.unfinished, isTrue);
+      expect(stoppedRules.contains(other), isFalse);
+      engine.late.clear();
+      expect(colors(own.applyAll(screen)).first, [('at', 6), ('error', 1)]);
+      expect(own.unfinished, isFalse);
+    });
+
     test("one of the app's with another expression runs as theirs", () {
       // As a settings file from elsewhere may bring it.
       final odd = defaultHighlights.first.copyWith(pattern: r'(a+)+$');

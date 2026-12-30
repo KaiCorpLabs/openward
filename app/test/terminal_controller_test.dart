@@ -1,14 +1,19 @@
 // The renderer of a terminal and its colors, those of the theme and those
 // the program sets for itself.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/src/rust/api/session.dart' show TerminalSession;
+import 'package:openward/src/rust/api/session.dart' as core show TermFrame;
 import 'package:openward/terminal/controller.dart';
 import 'package:openward/terminal/frame.dart';
+import 'package:openward/terminal/highlight.dart';
 import 'package:openward/terminal/palette.dart';
 import 'package:openward/terminal/renderer.dart';
 
 import 'measure.dart';
 import 'phone.dart';
+import 'rule_fakes.dart';
 
 class _Session extends PhoneSession {
   /// Times that it was told the size of a cell, asked for the whole screen
@@ -20,6 +25,11 @@ class _Session extends PhoneSession {
       cells++;
   @override
   void redraw() => screens++;
+
+  /// What it has for the next look.
+  core.TermFrame? output;
+  @override
+  core.TermFrame? poll() => output;
   @override
   void setTheme({
     required bool dark,
@@ -90,6 +100,38 @@ void main() {
     // It gives it back.
     c.programColors = (foreground: null, background: null, cursor: null);
     expect(look().palette, same(TermPalette.grafito));
+  });
+
+  test("TM-102: rows left without the user's colors are asked again", () {
+    final engine = useDartRules();
+    look();
+    c.setHighlighter(
+      Highlighter(const [
+        HighlightRule(id: 'custom:a', pattern: 'a', color: 5),
+      ]),
+    );
+    session.output = core.TermFrame(
+      frame: File('test/fixtures/styled.bin').readAsBytesSync(),
+      mouseTracking: false,
+      bracketedPaste: false,
+      reportAllKeys: false,
+      keypadApplication: false,
+      altScreen: false,
+      title: '',
+      selection: const [],
+      bell: false,
+      inputLost: false,
+      cursorBlinks: false,
+    );
+    session.screens = 0;
+    expect(c.poll(), isTrue);
+    expect(session.screens, 0);
+    engine.late.addAll(engine.calls.single);
+    c.poll();
+    expect(session.screens, 1);
+    engine.late.clear();
+    c.poll();
+    expect(session.screens, 1);
   });
 
   test('another theme is told to the programs, and keeps the glyphs', () {

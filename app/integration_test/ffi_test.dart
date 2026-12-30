@@ -1056,7 +1056,10 @@ Host db
       rule(r'(a|b|ab)*(?!d)c'),
     ]);
     final row = 'ab' * 40;
-    final matches = find(['é 😀 OK', '${'a' * 1000}!', row]);
+    final rows = ['é 😀 OK', '${'a' * 1000}!', row];
+    // A slow machine may leave rows for the next frame.
+    find(rows);
+    final matches = find(rows);
     expect(matches.found, [0, 0, 5, 7]);
     expect(matches.costly, [2]);
   });

@@ -206,6 +206,12 @@ class Highlighter {
 
   bool get isEmpty => _rules.isEmpty;
 
+  /// Whether the last frame had rows that the user's rules had no time for:
+  /// the screen is to be drawn again. It ends, since a rule that is late in
+  /// several frames in a row is given up.
+  bool get unfinished => _unfinished;
+  bool _unfinished = false;
+
   void _load() {
     final rules = <({int color, RegExp? re, int own})>[];
     final own = <HighlightRule>[];
@@ -248,6 +254,7 @@ class Highlighter {
   /// finds its end. A cell takes the color of the first rule that matches
   /// it: a wider one colors what is left around it.
   List<List<CellSpan>> applyAll(List<List<CellSpan>> rows) {
+    _unfinished = false;
     if (_rules.isEmpty) return rows;
     // As they are now: one that costs too much leaves for the next frame.
     final rules = _rules;
@@ -289,6 +296,10 @@ class Highlighter {
     final out = <(int, int), List<(int, int)>>{};
     final found = matches.found;
     for (var i = 0; i + 3 < found.length; i += 4) {
+      if (found[i + 2] == found[i + 3]) {
+        _unfinished = true;
+        continue;
+      }
       (out[(at[found[i]], found[i + 1])] ??= []).add((
         found[i + 2],
         found[i + 3],
