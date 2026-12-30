@@ -2,14 +2,14 @@
 
 **Cliente SSH con SFTP, túneles y terminales persistentes. Funciona en local y sin cuenta.**
 
-## Beta de escritorio 0.4.0-beta.8
+## Beta de escritorio 0.4.0-beta.9
 
-La [build 38](docs/notas/v0.4.md) se centra en la conexión, el terminal y los registros. Es el hito Q4 de la [auditoría de la 0.4](docs/plan/auditoria-0.4.md). Mira antes qué cambia [si vienes de la beta 7](docs/notas/v0.4.md#si-vienes-de-la-beta-7), a la que se puede volver: una clave RSA puede dejar de entrar en un servidor antiguo, y las claves de llave de seguridad que piden el PIN hay que hacerlas de nuevo. [No se puede volver a la beta 5](docs/notas/v0.4.md#no-se-puede-volver-a-la-beta-5): un vault que protejas con esta versión, o al que le crees o cambies aquí la contraseña, no se abre con ella ni con las anteriores. Si usaste la beta 4 o una anterior, [revisa tus túneles](docs/notas/v0.4.md#revisa-tus-túneles): editar uno importado podía abrirlo a la red, y actualizar no corrige los que ya quedaron así. Consulta la [guía de prueba](docs/plan/prueba-v0.4.md) antes de migrar un perfil.
+La [build 39](docs/notas/v0.4.md) se centra en no hacer esperar: la ventana, el terminal y los registros siguen respondiendo mientras la app lee, escribe, cifra o busca. Es el hito Q5 de la [auditoría de la 0.4](docs/plan/auditoria-0.4.md) y no trae funciones nuevas. Mira antes qué cambia [si vienes de la beta 8](docs/notas/v0.4.md#si-vienes-de-la-beta-8), a la que se puede volver: tus propias reglas de resaltado las lee ahora otro motor, y un registro de 8 MB o más ya no se copia como texto: la app ofrece exportarlo a un archivo. Si vienes de la beta 7 o de una anterior, mira también [qué cambió en la beta 8](docs/notas/v0.4.md#si-vienes-de-la-beta-7): una clave RSA puede dejar de entrar en un servidor antiguo, y las claves de llave de seguridad que piden el PIN hay que hacerlas de nuevo. [No se puede volver a la beta 5](docs/notas/v0.4.md#no-se-puede-volver-a-la-beta-5): un vault que protejas con esta versión, o al que le crees o cambies aquí la contraseña, no se abre con ella ni con las anteriores. Si usaste la beta 4 o una anterior, [revisa tus túneles](docs/notas/v0.4.md#revisa-tus-túneles): editar uno importado podía abrirlo a la red, y actualizar no corrige los que ya quedaron así. Consulta la [guía de prueba](docs/plan/prueba-v0.4.md) antes de migrar un perfil.
 
 | Plataforma | Disponibilidad al 30 de diciembre de 2026 |
 |---|---|
-| macOS | [Tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap#openward), o el DMG de la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.8). Vale para Apple Silicon e Intel. Va firmada ad hoc: macOS bloquea la primera apertura de cada versión. |
-| Linux y Windows | En la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.8): `.tar.gz` para Linux (x86_64 y arm64) y `.zip` para Windows x64. No llevan firma de desarrollador; se comprueban con `SHA256SUMS`. En Linux también se pueden compilar con `make package-linux`. |
+| macOS | [Tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap#openward), o el DMG de la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.9). Vale para Apple Silicon e Intel. Va firmada ad hoc: macOS bloquea la primera apertura de cada versión. |
+| Linux y Windows | En la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.9): `.tar.gz` para Linux (x86_64 y arm64) y `.zip` para Windows x64. No llevan firma de desarrollador; se comprueban con `SHA256SUMS`. En Linux también se pueden compilar con `make package-linux`. |
 | Android e iOS | El [cliente móvil](docs/plan/movil.md) está integrado. Faltan pruebas en dispositivos físicos, firma y distribución en tiendas. |
 
 > [!WARNING]
