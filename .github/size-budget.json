@@ -5,9 +5,9 @@
     "core": 27995784
   },
   "macOS": {
-    "why": "Not measured yet: from the first run on GitHub",
-    "package": null,
-    "core": null
+    "why": "0.4.0-beta.8",
+    "package": 60733115,
+    "core": 74763312
   },
   "Windows": {
     "why": "0.4.0-beta.8",
@@ -15,9 +15,9 @@
     "core": 27282944
   },
   "Android-arm64": {
-    "why": "Not measured yet: from the first run on GitHub",
-    "package": null,
-    "core": null
+    "why": "0.4.0-beta.8, from the first run that measured it",
+    "package": 45911404,
+    "core": 19512952
   },
   "container-Linux-x86_64": {
     "why": "0.4.0-beta.8",
