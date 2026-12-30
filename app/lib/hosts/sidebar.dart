@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/address.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/settings.dart';
 import '../home/recent.dart';
 import '../l10n/l10n.dart';
 import '../palette/command_palette.dart' show agoText;
@@ -125,79 +126,94 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final l = context.l10n;
     final actions = _actions;
     final empty = library.hosts.isEmpty && library.groups.isEmpty;
-    // A phone on its side: the library scrolls with the rest.
-    final short = widget.inDrawer && shortLayout(context);
-    final Widget body;
+    // With this little height, what is always in sight (some 560 for
+    // fingers, 430 for a mouse) would leave hardly any to the list: the
+    // hosts and the library scroll with the rest. A phone on its side or a
+    // very small one, a tablet with its keyboard up, a low window.
+    final onItsSide = widget.inDrawer && shortLayout(context);
+    final least = heightForText(context, touchFirst ? 700 : 580);
+    const under = [_HostsEntry(), _Library()];
+    final Widget Function(bool short) body;
     if (empty) {
       final none = _Empty(
         onNew: () => actions.editHost(),
         onImport: actions.import,
       );
-      body = short ? ListView(children: [none, const _Library()]) : none;
+      body = (short) =>
+          short ? ListView(children: [none, const _Library()]) : none;
     } else if (results != null && results.isEmpty) {
       final target = _typed(_search.text);
-      body = Padding(
+      body = (short) => ListView(
+        padding: const EdgeInsets.all(OwSpace.s4),
+        children: [
+          if (target != null)
+            _addressRow(
+              target,
+              key: 'sidebar.connectTyped',
+              title: l.connectToAddress(target.label),
+              subtitle: l.notSaved,
+              trailing: const KeyCap('↩'),
+              clearAfter: true,
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.all(OwSpace.s6),
+              child: Text(
+                l.noResults,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: ow.colors.textSubtle),
+              ),
+            ),
+          if (short) ...under,
+        ],
+      );
+    } else if (results != null) {
+      // A search can find hundreds: rows are made as they show.
+      body = (short) => ListView.builder(
         padding: const EdgeInsets.fromLTRB(
           OwSpace.s4,
-          OwSpace.s4,
+          0,
           OwSpace.s4,
           OwSpace.s4,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (target != null)
-              _addressRow(
-                target,
-                key: 'sidebar.connectTyped',
-                title: l.connectToAddress(target.label),
-                subtitle: l.notSaved,
-                trailing: const KeyCap('↩'),
-                clearAfter: true,
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.all(OwSpace.s6),
-                child: Text(
-                  l.noResults,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: ow.colors.textSubtle),
-                ),
-              ),
-          ],
-        ),
+        itemCount: results.length + (short ? under.length : 0),
+        itemBuilder: (context, i) => i < results.length
+            ? _hostRow(results[i], sessions)
+            : under[i - results.length],
       );
     } else {
-      body = results != null
-          // A search can find hundreds: rows are made as they show.
-          ? ListView.builder(
-              padding: const EdgeInsets.fromLTRB(
-                OwSpace.s4,
-                0,
-                OwSpace.s4,
-                OwSpace.s4,
-              ),
-              itemCount: results.length,
-              itemBuilder: (context, i) => _hostRow(results[i], sessions),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(
-                OwSpace.s4,
-                0,
-                OwSpace.s4,
-                OwSpace.s4,
-              ),
-              children: [
-                _OpenTabs(
-                  shown: _openShown ?? true,
-                  onToggle: (shown) => setState(() => _openShown = !shown),
-                ),
-                ..._favorites(library, sessions, start),
-                ..._recent(library, sessions, start),
-                if (short) ...const [_HostsEntry(), _Library()],
-              ],
-            );
+      final rows = [
+        _OpenTabs(
+          shown: _openShown ?? true,
+          onToggle: (shown) => setState(() => _openShown = !shown),
+        ),
+        ..._favorites(library, sessions, start),
+        ..._recent(library, sessions, start),
+      ];
+      body = (short) => ListView(
+        padding: const EdgeInsets.fromLTRB(
+          OwSpace.s4,
+          0,
+          OwSpace.s4,
+          OwSpace.s4,
+        ),
+        children: [...rows, if (short) ...under],
+      );
     }
+    return LayoutBuilder(
+      builder: (context, box) =>
+          _around(body, onItsSide || box.maxHeight < least, empty),
+    );
+  }
+
+  /// What is always in sight around `body`: the search over it, and under it
+  /// the hosts, the library (unless they are `short` of height, and in it)
+  /// and the buttons.
+  Widget _around(Widget Function(bool short) body, bool short, bool empty) {
+    final results = ref.read(searchResultsProvider);
+    final ow = context.ow;
+    final l = context.l10n;
+    final actions = _actions;
     return ColoredBox(
       color: ow.colors.window,
       child: Column(
@@ -218,7 +234,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               onSubmitted: () => _submit(results),
             ),
           ),
-          Expanded(child: body),
+          Expanded(child: body(short)),
           if (!short) ...[if (!empty) const _HostsEntry(), const _Library()],
           Container(
             padding: const EdgeInsets.all(OwSpace.s6),
@@ -353,7 +369,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       _SectionHeader(
         key: const ValueKey('sidebar.favorites'),
         label: l.favorites,
-        count: favorites.length,
+        trailing: '${favorites.length}',
         shown: shown,
         lead: Icon(Icons.star_rounded, size: 14, color: ow.colors.warn),
         onToggle: () => setState(() => _favoritesShown = !shown),
@@ -417,7 +433,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       _SectionHeader(
         key: const ValueKey('sidebar.recent'),
         label: l.paletteRecent,
-        count: rows.length,
+        trailing: '${rows.length}',
         shown: shown,
         onToggle: () => setState(() => _recentShown = !shown),
       ),
@@ -734,21 +750,46 @@ class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     super.key,
     required this.label,
-    required this.count,
     required this.shown,
     required this.onToggle,
+    this.trailing,
+    this.hint,
     this.lead,
+    this.top = OwSpace.s6,
   });
 
   final String label;
-  final int count;
   final bool shown;
   final VoidCallback onToggle;
+
+  /// How many there are in it, or what is going on in it, and `hint` in
+  /// more words.
+  final String? trailing;
+  final String? hint;
   final Widget? lead;
+
+  /// The room over it, after another section's rows.
+  final double top;
 
   @override
   Widget build(BuildContext context) {
     final ow = context.ow;
+    final title = Container(
+      constraints: BoxConstraints(minHeight: OwSize.control(0)),
+      padding: EdgeInsets.fromLTRB(OwSpace.s4, top, OwSpace.s4, OwSpace.s3),
+      child: Row(
+        children: [
+          if (lead != null) ...[lead!, const SizedBox(width: 6)],
+          Expanded(child: SectionLabel(label, trailing: trailing)),
+          const SizedBox(width: 4),
+          Icon(
+            shown ? Icons.expand_more : Icons.chevron_right,
+            size: 14,
+            color: ow.colors.textSubtle,
+          ),
+        ],
+      ),
+    );
     return FocusOutline(
       radius: ow.shape.radius,
       child: Semantics(
@@ -757,27 +798,14 @@ class _SectionHeader extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(ow.shape.radius),
           onTap: onToggle,
-          child: Container(
-            constraints: BoxConstraints(minHeight: OwSize.control(0)),
-            padding: const EdgeInsets.fromLTRB(
-              OwSpace.s4,
-              OwSpace.s6,
-              OwSpace.s4,
-              OwSpace.s3,
-            ),
-            child: Row(
-              children: [
-                if (lead != null) ...[lead!, const SizedBox(width: 6)],
-                Expanded(child: SectionLabel(label, trailing: '$count')),
-                const SizedBox(width: 4),
-                Icon(
-                  shown ? Icons.expand_more : Icons.chevron_right,
-                  size: 14,
-                  color: ow.colors.textSubtle,
+          // Inside, for the keyboard to stay on the title as it folds.
+          child: hint == null
+              ? title
+              : Tooltip(
+                  message: hint,
+                  waitDuration: OwMotion.hint,
+                  child: title,
                 ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -832,7 +860,7 @@ class _OpenTabs extends ConsumerWidget {
             _SectionHeader(
               key: const ValueKey('sidebar.open'),
               label: l.openSection,
-              count: count,
+              trailing: '$count',
               shown: shown,
               onToggle: () => onToggle(shown),
             ),
@@ -1411,18 +1439,17 @@ String libraryEntryText(BuildContext context, LibraryEntry e) => [
 
 /// What is kept besides hosts, by name, in two columns: tunnels,
 /// identities, keys, snippets, workspaces and trusted host keys, each with
-/// how many.
+/// how many. It folds to its title, and stays so the next time: it is under
+/// the list of what is open and the favorites, and takes its room.
 class _Library extends ConsumerWidget {
   const _Library();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ow = context.ow;
-    final c = ow.colors;
     final l = context.l10n;
     final board = ref.watch(tunnelBoardProvider);
-    final current = ref.watch(tabsProvider.select((s) => s.current));
-    bool here(PageKind page) => current is PageTab && current.page == page;
+    final folded = ref.watch(settingsProvider.select((s) => s.libraryFolded));
     return Container(
       padding: const EdgeInsets.fromLTRB(
         OwSpace.s4,
@@ -1431,95 +1458,99 @@ class _Library extends ConsumerWidget {
         OwSpace.s3,
       ),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: c.border)),
+        border: Border(top: BorderSide(color: ow.colors.border)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OwSpace.s4,
-              OwSpace.s3,
-              OwSpace.s4,
-              OwSpace.s2,
-            ),
-            child: SectionLabel(l.library),
-          ),
-          // Again as tunnels open and close. Two columns, each with its
-          // name: six icons alone said little.
-          ListenableBuilder(
-            listenable: board,
-            builder: (context, _) => Consumer(
-              builder: (context, ref, _) {
-                final entries = libraryEntries(context, ref);
-                Widget button(LibraryEntry e, {required bool allowWrap}) =>
-                    _LibraryButton(
-                      entry: e,
-                      selected: here(e.page),
-                      allowWrap: allowWrap,
-                      onPressed: () =>
-                          ref.read(tabsProvider.notifier).openPage(e.page),
-                    );
-                return LayoutBuilder(
-                  builder: (context, box) {
-                    final colWidth = (box.maxWidth - 2) / 2;
-                    final twoColumns = entries.every((e) {
-                      final selected = here(e.page);
-                      final labelStyle = TextStyle(
-                        fontSize: OwText.body,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                      );
-                      final countWidth = e.count > 0
-                          ? 4 +
-                                textWidth(
-                                  context,
-                                  '${e.count}',
-                                  monoStyle(context, size: 12),
-                                )
-                          : 0.0;
-                      final needed =
-                          OwSpace.s4 * 2 +
-                          16 +
-                          8 +
-                          textWidth(context, e.label, labelStyle) +
-                          countWidth +
-                          2;
-                      return needed <= colWidth;
-                    });
-                    if (!twoColumns) {
-                      return Column(
-                        children: [
-                          for (final e in entries) button(e, allowWrap: true),
-                        ],
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (var i = 0; i < entries.length; i += 2)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: button(entries[i], allowWrap: false),
-                              ),
-                              const SizedBox(width: 2),
-                              Expanded(
-                                child: i + 1 < entries.length
-                                    ? button(entries[i + 1], allowWrap: false)
-                                    : const SizedBox.shrink(),
-                              ),
-                            ],
-                          ),
-                      ],
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+      // Again as tunnels open and close.
+      child: ListenableBuilder(
+        listenable: board,
+        builder: (context, _) {
+          // An open tunnel is not to be forgotten with its row. What is
+          // being recorded is in sight already, among what is open.
+          final open = folded ? board.open : 0;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SectionHeader(
+                key: const ValueKey('sidebar.library'),
+                label: l.library,
+                shown: !folded,
+                trailing: open > 0 ? l.openCount(open) : null,
+                hint: open > 0 ? '${l.tunnels} · ${l.openCount(open)}' : null,
+                top: OwSpace.s3,
+                onToggle: () => ref
+                    .read(settingsProvider.notifier)
+                    .update((s) => s.copyWith(libraryFolded: !folded)),
+              ),
+              if (!folded)
+                Consumer(
+                  builder: (context, ref, _) =>
+                      _rows(context, ref, libraryEntries(context, ref)),
+                ),
+            ],
+          );
+        },
       ),
+    );
+  }
+
+  /// Two columns, each entry with its name: six icons alone said little.
+  Widget _rows(BuildContext context, WidgetRef ref, List<LibraryEntry> all) {
+    final current = ref.watch(tabsProvider.select((s) => s.current));
+    bool here(PageKind page) => current is PageTab && current.page == page;
+    Widget button(LibraryEntry e, {required bool allowWrap}) => _LibraryButton(
+      entry: e,
+      selected: here(e.page),
+      allowWrap: allowWrap,
+      onPressed: () => ref.read(tabsProvider.notifier).openPage(e.page),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final colWidth = (box.maxWidth - 2) / 2;
+        final twoColumns = all.every((e) {
+          final selected = here(e.page);
+          final labelStyle = TextStyle(
+            fontSize: OwText.body,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+          );
+          final countWidth = e.count > 0
+              ? 4 +
+                    textWidth(
+                      context,
+                      '${e.count}',
+                      monoStyle(context, size: 12),
+                    )
+              : 0.0;
+          final needed =
+              OwSpace.s4 * 2 +
+              16 +
+              8 +
+              textWidth(context, e.label, labelStyle) +
+              countWidth +
+              2;
+          return needed <= colWidth;
+        });
+        if (!twoColumns) {
+          return Column(
+            children: [for (final e in all) button(e, allowWrap: true)],
+          );
+        }
+        return Column(
+          children: [
+            for (var i = 0; i < all.length; i += 2)
+              Row(
+                children: [
+                  Expanded(child: button(all[i], allowWrap: false)),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: i + 1 < all.length
+                        ? button(all[i + 1], allowWrap: false)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 }

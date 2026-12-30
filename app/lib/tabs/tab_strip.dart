@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart' show hostAndPort;
-import '../core/platform.dart';
 import '../core/providers.dart';
 import '../hosts/sidebar.dart' show tabStatus;
 import '../l10n/l10n.dart';
@@ -98,22 +97,21 @@ class TabStrip extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    if (Device.localTerminal)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          left: OwSpace.s1,
-                          bottom: style == TabStyle.folder ? OwSpace.s1 : 0,
-                          top: style == TabStyle.block ? OwSpace.s2 : 0,
-                        ),
-                        child: IconButton(
-                          tooltip: withKeys(
-                            l.newLocalTerminal,
-                            keysFor('⌘T', '${l.ctrlShiftPrefix}T'),
-                          ),
-                          icon: const Icon(Icons.add, size: 16),
-                          onPressed: tabs.openLocal,
-                        ),
+                    // Somewhere to go: the hosts, where the local terminal
+                    // is too.
+                    Padding(
+                      padding: EdgeInsets.only(
+                        left: OwSpace.s1,
+                        bottom: style == TabStyle.folder ? OwSpace.s1 : 0,
+                        top: style == TabStyle.block ? OwSpace.s2 : 0,
                       ),
+                      child: IconButton(
+                        key: const ValueKey('tabs.new'),
+                        tooltip: withKeys(l.openHosts, hostsKeys(l)),
+                        icon: const Icon(Icons.add, size: 16),
+                        onPressed: () => tabs.openPage(PageKind.hosts),
+                      ),
+                    ),
                     // Empty, it moves the window; while something is
                     // dragged, it takes it as a tab of its own.
                     const Expanded(

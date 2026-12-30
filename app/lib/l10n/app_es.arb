@@ -2983,7 +2983,6 @@
   "menuFile": "Archivo",
   "menuHelp": "Ayuda",
   "menuLockVault": "Bloquear vault",
-  "menuNewTab": "Nueva pestaña",
   "menuPreferences": "Ajustes…",
   "menuView": "Ver",
   "menuWindow": "Ventana",
@@ -3368,6 +3367,7 @@
       }
     }
   },
+  "openHosts": "Abrir Hosts",
   "openLocal": "Abrir un terminal local",
   "openOnConnect": "Abrir al conectar a {host}",
   "@openOnConnect": {
@@ -5776,6 +5776,38 @@
   "vaultDeviceUnlock": "Desbloquear con esta cuenta del sistema",
   "vaultDeviceError": "Clave del equipo no disponible. Desbloquea el llavero original del sistema y reinténtalo. La configuración no ha terminado; tus datos no se muestran.",
   "vaultProtectedStatus": "Cifrado · contraseña y kit configurados",
+  "newsRoomTitle": "Más sitio en la barra lateral",
+  "newsRoomBody": "La Biblioteca se pliega desde su título y deja sitio a lo abierto y a los favoritos.",
+  "newsRoomLocal": "«+» abre Hosts, y allí hay un botón para un terminal local, que también se abre con {keys}.",
+  "@newsRoomLocal": {
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "newsReturnTitle": "Tras un corte vuelve todo, también los túneles",
+  "newsReturnBody": "OpenWard lo intenta durante horas mientras no haya red, y enseguida cuando vuelve. Un host que pregunta algo al entrar lo pregunta una sola vez para todos sus paneles; si solo tenías un túnel, espera a que conectes con él.",
+  "newsRsaTitle": "Claves RSA, sin SHA-1",
+  "newsRsaBody": "Si un servidor antiguo deja de aceptar tu clave RSA, activa «{setting}» en ese host.",
+  "@newsRsaBody": {
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "newsScrollTitle": "Lo que ya pasó, desde el teclado",
+  "newsScrollBody": "{keys} sube una página en el historial del terminal. En Mac y en Linux funciona también en los terminales locales persistentes, y ahí también con la rueda. En tmux y por Mosh, la tecla va al programa.",
+  "@newsScrollBody": {
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "newsLogGapsTitle": "Registros que dicen lo que les falta",
+  "newsLogGapsBody": "Si un registro se detiene o pierde una parte, dice por qué. Borrar uno en marcha lo borra de verdad, y pausarlo ya no descoloca lo que se reproduce después.",
   "newsTransfersTitle": "Las copias siguen solas tras un corte",
   "newsTransfersBody": "Cuando vuelve la conexión, lo que se cortó sigue donde iba. Abrir una carpeta mientras se copia algo grande ya no se atasca, y un servidor lento no frena a los demás.",
   "newsBigFoldersTitle": "Carpetas enormes, según llegan",

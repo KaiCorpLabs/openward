@@ -163,6 +163,7 @@ class Settings {
     this.sidebar = SidebarMode.open,
     this.sidebarOnSession = SidebarOnSession.keep,
     this.sidebarWidth = defaultSidebarWidth,
+    this.libraryFolded = false,
     this.terminalPadding = 12,
     this.recentConnections = true,
     this.readOsRelease = false,
@@ -235,6 +236,10 @@ class Settings {
   /// The open sidebar's width, between [minSidebarWidth] and
   /// [maxSidebarWidth].
   final double sidebarWidth;
+
+  /// The sidebar's library shows only its title: more room above it for
+  /// what is open and the favorites.
+  final bool libraryFolded;
 
   /// Room around a terminal's text, in logical pixels (0 to 24).
   final double terminalPadding;
@@ -324,6 +329,7 @@ class Settings {
     SidebarMode? sidebar,
     SidebarOnSession? sidebarOnSession,
     double? sidebarWidth,
+    bool? libraryFolded,
     double? terminalPadding,
     bool? recentConnections,
     bool? readOsRelease,
@@ -361,6 +367,7 @@ class Settings {
     sidebar: sidebar ?? this.sidebar,
     sidebarOnSession: sidebarOnSession ?? this.sidebarOnSession,
     sidebarWidth: sidebarWidth ?? this.sidebarWidth,
+    libraryFolded: libraryFolded ?? this.libraryFolded,
     terminalPadding: terminalPadding ?? this.terminalPadding,
     recentConnections: recentConnections ?? this.recentConnections,
     readOsRelease: readOsRelease ?? this.readOsRelease,
@@ -420,6 +427,7 @@ class Settings {
     'sidebar': sidebar.name,
     'sidebar_on_session': sidebarOnSession.name,
     'sidebar_width': sidebarWidth,
+    'library_folded': libraryFolded,
     'terminal_padding': terminalPadding,
     'recent_connections': recentConnections,
     'read_os_release': readOsRelease,
@@ -501,6 +509,7 @@ class Settings {
         maxSidebarWidth,
         d.sidebarWidth,
       ),
+      libraryFolded: flag('library_folded', d.libraryFolded),
       terminalPadding: number('terminal_padding', 0, 24, d.terminalPadding),
       recentConnections: flag('recent_connections', d.recentConnections),
       readOsRelease: flag('read_os_release', d.readOsRelease),

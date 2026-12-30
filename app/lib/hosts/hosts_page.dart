@@ -23,6 +23,7 @@ import '../terminal/keys.dart';
 import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../window/shortcuts.dart' show localKeys, withKeys;
 import 'host_actions.dart';
 import 'sidebar.dart' show hostStatus, hostStatusText;
 
@@ -246,71 +247,145 @@ class _HostsPageState extends ConsumerState<HostsPage> {
 
   Widget _header(BuildContext context, Library library, HostActions actions) {
     final l = context.l10n;
-    final c = context.ow.colors;
+    final ow = context.ow;
+    final title = Theme.of(context).textTheme.titleLarge;
+    final countStyle = monoStyle(
+      context,
+      size: 13,
+      color: ow.colors.textSubtle,
+    );
+    final count = '${library.hosts.length}';
     return LayoutBuilder(
       builder: (context, box) {
-        // Narrow: the lesser buttons keep only their icon.
-        final narrow = box.maxWidth < 620;
-        Widget lesser(String key, IconData icon, String text, VoidCallback f) =>
-            narrow
-            ? IconButton(
-                key: ValueKey(key),
-                tooltip: text,
-                onPressed: f,
-                icon: Icon(icon, size: 18),
-              )
-            : OutlinedButton.icon(
-                key: ValueKey(key),
-                onPressed: f,
-                icon: Icon(icon, size: 16),
-                label: Text(text),
-              );
-        return Row(
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                l.hosts,
-                style: Theme.of(context).textTheme.titleLarge,
+        // How wide a button with its icon and its text is, and one with its
+        // icon alone.
+        double labelled(String text, {double padding = 14}) =>
+            2 * padding +
+            16 +
+            8 +
+            2 +
+            textWidth(
+              context,
+              text,
+              TextStyle(
+                fontFamily: ow.fonts.ui,
+                fontSize: OwText.body,
+                fontWeight: FontWeight.w600,
               ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              '${library.hosts.length}',
-              style: monoStyle(context, size: 13, color: c.textSubtle),
-            ),
-            const Spacer(),
-            lesser(
-              'hosts.import',
-              Icons.file_download_outlined,
-              l.importEllipsis,
-              actions.import,
+            );
+        final icon = switch (Theme.of(context).materialTapTargetSize) {
+          MaterialTapTargetSize.padded => kMinInteractiveDimension,
+          MaterialTapTargetSize.shrinkWrap => OwSize.control(36),
+        };
+        final here = Device.localTerminal;
+        final fixed =
+            textWidth(context, l.hosts, title ?? const TextStyle()) +
+            10 +
+            textWidth(context, count, countStyle) +
+            8.0 * (here ? 4 : 3) +
+            (here ? icon : 0) +
+            2 * icon;
+        final main = labelled(l.newHost, padding: 16);
+        // As the room goes, the texts go: the lesser buttons' first, then
+        // the local terminal's, and the main one's the last.
+        final showMain = fixed + main <= box.maxWidth;
+        final withLocal = fixed + main - icon + labelled(l.localTerminal);
+        final showLocal = here && withLocal <= box.maxWidth;
+        final lesserTexts = labelled(l.importEllipsis) + labelled(l.newGroup);
+        final showLesser =
+            (here ? withLocal : fixed + main) - 2 * icon + lesserTexts <=
+            box.maxWidth;
+        Widget button(
+          String key,
+          IconData icon,
+          String text,
+          VoidCallback f, {
+          required bool label,
+          String? hint,
+        }) {
+          if (!label) {
+            return IconButton(
+              key: ValueKey(key),
+              tooltip: hint ?? text,
+              onPressed: f,
+              icon: Icon(icon, size: 18),
+            );
+          }
+          final button = OutlinedButton.icon(
+            key: ValueKey(key),
+            onPressed: f,
+            icon: Icon(icon, size: 16),
+            label: Text(text),
+          );
+          if (hint == null) return button;
+          return Tooltip(
+            message: hint,
+            waitDuration: OwMotion.hint,
+            child: button,
+          );
+        }
+
+        final name = [
+          Semantics(header: true, child: Text(l.hosts, style: title)),
+          const SizedBox(width: 10),
+          Text(count, style: countStyle),
+        ];
+        final buttons = [
+          if (here) ...[
+            button(
+              'hosts.local',
+              Icons.terminal,
+              l.localTerminal,
+              ref.read(tabsProvider.notifier).openLocal,
+              label: showLocal,
+              hint: withKeys(l.openLocal, localKeys(l)),
             ),
             const SizedBox(width: 8),
-            lesser(
-              'hosts.newGroup',
-              Icons.create_new_folder_outlined,
-              l.newGroup,
-              () => actions.editGroup(),
-            ),
-            const SizedBox(width: 8),
-            // In 320 not even this one keeps its text.
-            if (box.maxWidth < 320)
-              IconButton.filled(
-                key: const ValueKey('hosts.new'),
-                tooltip: l.newHost,
-                onPressed: () => actions.editHost(),
-                icon: const Icon(Icons.add, size: 18),
-              )
-            else
-              FilledButton.icon(
-                key: const ValueKey('hosts.new'),
-                onPressed: () => actions.editHost(),
-                icon: const Icon(Icons.add, size: 16),
-                label: Text(l.newHost),
-              ),
           ],
-        );
+          button(
+            'hosts.import',
+            Icons.file_download_outlined,
+            l.importEllipsis,
+            actions.import,
+            label: showLesser,
+          ),
+          const SizedBox(width: 8),
+          button(
+            'hosts.newGroup',
+            Icons.create_new_folder_outlined,
+            l.newGroup,
+            () => actions.editGroup(),
+            label: showLesser,
+          ),
+          const SizedBox(width: 8),
+          if (!showMain)
+            IconButton.filled(
+              key: const ValueKey('hosts.new'),
+              tooltip: l.newHost,
+              onPressed: () => actions.editHost(),
+              icon: const Icon(Icons.add, size: 18),
+            )
+          else
+            FilledButton.icon(
+              key: const ValueKey('hosts.new'),
+              onPressed: () => actions.editHost(),
+              icon: const Icon(Icons.add, size: 16),
+              label: Text(l.newHost),
+            ),
+        ];
+        // The smallest window with large text: not even the icons fit
+        // beside the name.
+        if (fixed + icon > box.maxWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: name),
+              const SizedBox(height: OwSpace.s3),
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: buttons),
+            ],
+          );
+        }
+        return Row(children: [...name, const Spacer(), ...buttons]);
       },
     );
   }

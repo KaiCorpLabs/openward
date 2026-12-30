@@ -427,7 +427,7 @@ Todos los hallazgos del hito: SG-113, SG-114, DT-105, DT-107, DT-108, DT-109, DT
 
 ### Q4 · Conexión, terminal y registros (~43 jornadas)
 
-Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar registro.
+Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar registro. Sale entero en la 0.4.0-beta.8; quedan sus pruebas a mano ([lo nuevo de la beta 8](prueba-v0.4.md#lo-nuevo-de-la-beta-8)).
 - **Volver solo:** la reconexión sigue mientras no haya red y se entera de cuándo vuelve, con una señal del sistema al despertar o al cambiar de red ([CX-103](auditoria-0.4-hallazgos.md#cx-103)); los túneles recuerdan que deben estar abiertos y se suman a la reconexión del host ([CX-104](auditoria-0.4-hallazgos.md#cx-104)); un corte entre la autenticación y el shell se reintenta ([CX-107](auditoria-0.4-hallazgos.md#cx-107)); y cerrar una pestaña persistente sin conexión no deja la sesión tmux huérfana ([CX-102](auditoria-0.4-hallazgos.md#cx-102)).
 - **Una conexión por host o una por panel:** cada panel abría la suya, con N preguntas a la vez tras un corte ([CX-108](auditoria-0.4-hallazgos.md#cx-108)). Se comparte solo en los hosts que preguntan algo al entrar; está en [decisiones](#decisiones-que-hacen-falta).
 - **Autenticación:** los certificados que ofrece el agente ([CX-105](auditoria-0.4-hallazgos.md#cx-105)), las claves cifradas en PEM antiguo, PKCS#8 y PPK ([CX-112](auditoria-0.4-hallazgos.md#cx-112)) y el PIN de las claves FIDO `verify-required` ([CX-106](auditoria-0.4-hallazgos.md#cx-106)).

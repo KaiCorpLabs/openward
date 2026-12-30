@@ -3701,9 +3701,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get menuLockVault => 'Bloquear vault';
 
   @override
-  String get menuNewTab => 'Nueva pestaña';
-
-  @override
   String get menuPreferences => 'Ajustes…';
 
   @override
@@ -4354,6 +4351,9 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get openHosts => 'Abrir Hosts';
 
   @override
   String get openLocal => 'Abrir un terminal local';
@@ -7784,6 +7784,49 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get vaultProtectedStatus => 'Cifrado · contraseña y kit configurados';
+
+  @override
+  String get newsRoomTitle => 'Más sitio en la barra lateral';
+
+  @override
+  String get newsRoomBody =>
+      'La Biblioteca se pliega desde su título y deja sitio a lo abierto y a los favoritos.';
+
+  @override
+  String newsRoomLocal(String keys) {
+    return '«+» abre Hosts, y allí hay un botón para un terminal local, que también se abre con $keys.';
+  }
+
+  @override
+  String get newsReturnTitle =>
+      'Tras un corte vuelve todo, también los túneles';
+
+  @override
+  String get newsReturnBody =>
+      'OpenWard lo intenta durante horas mientras no haya red, y enseguida cuando vuelve. Un host que pregunta algo al entrar lo pregunta una sola vez para todos sus paneles; si solo tenías un túnel, espera a que conectes con él.';
+
+  @override
+  String get newsRsaTitle => 'Claves RSA, sin SHA-1';
+
+  @override
+  String newsRsaBody(String setting) {
+    return 'Si un servidor antiguo deja de aceptar tu clave RSA, activa «$setting» en ese host.';
+  }
+
+  @override
+  String get newsScrollTitle => 'Lo que ya pasó, desde el teclado';
+
+  @override
+  String newsScrollBody(String keys) {
+    return '$keys sube una página en el historial del terminal. En Mac y en Linux funciona también en los terminales locales persistentes, y ahí también con la rueda. En tmux y por Mosh, la tecla va al programa.';
+  }
+
+  @override
+  String get newsLogGapsTitle => 'Registros que dicen lo que les falta';
+
+  @override
+  String get newsLogGapsBody =>
+      'Si un registro se detiene o pierde una parte, dice por qué. Borrar uno en marcha lo borra de verdad, y pausarlo ya no descoloca lo que se reproduce después.';
 
   @override
   String get newsTransfersTitle => 'Las copias siguen solas tras un corte';

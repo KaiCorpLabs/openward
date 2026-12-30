@@ -1,6 +1,6 @@
-# Guía de pruebas · 0.4.0-beta.7
+# Guía de pruebas · 0.4.0-beta.8
 
-Candidata build 37. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build 38. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -11,14 +11,65 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 1. Instalar el artefacto de la CI del commit de la PR, comprobando su procedencia
    en el trabajo App de cada sistema. En macOS el snapshot incluye el commit
    en su nombre y `.commit`; Linux/Windows quedan ligados al artefacto y run.
-   Para actualizar desde la beta.6 instalada con el tap en macOS, ejecutar
+   Para actualizar desde la beta.7 instalada con el tap en macOS, ejecutar
    `brew update` y `brew upgrade --cask kaicorplabs/tap/openward`. Comprobar
-   con `brew list --cask --versions openward` que figura `0.4.0-beta.7`.
+   con `brew list --cask --versions openward` que figura `0.4.0-beta.8`.
 2. Crear una copia externa privada del perfil 0.3 y un perfil de prueba separado.
    `OPENWARD_DATA` permite elegir este último al arrancar la app. Usar solo una
    instancia por perfil. No compartir un perfil entre versiones.
 3. Preparar un host de pruebas. Anotar recuentos y contenido de hosts, grupos,
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
+
+## Lo nuevo de la beta 8
+
+Con el perfil de prueba y servidores de prueba. Nada de esto se ha hecho todavía a mano.
+Para empezar por lo que más importa: un corte de red de varios minutos con de todo
+abierto, un host que pregunta al entrar con varios paneles, y un servidor antiguo con una
+clave RSA. Los pasos de conexión, terminal, pantallas y barra lateral están en los puntos
+33 a 36 de la [guía de la 0.3](prueba-v0.3.md); Mosh, Telnet, las llaves de seguridad y
+el resaltado, en los suyos. Aquí va lo demás.
+
+**Volver tras un corte**
+
+- Con un terminal, un SFTP y un túnel del mismo host, cortar la red tres minutos y
+  recuperarla: los tres vuelven solos, y el túnel vuelve a llevar a su sitio.
+- Cerrar la tapa del portátil con sesiones abiertas y abrirla en otra red.
+- Con la red caída, **Reintentar ahora**: la sesión no se cierra. Plegar la tarjeta de
+  conexión perdida y copiar lo que hay debajo.
+- Con `vim` abierto, cortar y volver: la shell nueva empieza limpia, y el ratón no
+  escribe nada raro.
+- Con **Sesión persistente**, cerrar una pestaña con la red caída y volver a conectar con
+  ese host: `tmux ls` en el servidor ya no la enseña.
+
+**Una pregunta para todos los paneles**
+
+- Un host con contraseña o con código, sin guardar nada: dividir en tres paneles, cortar
+  y volver. La pregunta sale en los tres, dice cuántos esperan y una respuesta vale para
+  todos. Cancelar en uno solo cierra ese.
+- Abrir después su SFTP y un túnel: entran sin preguntar. Los detalles de la conexión
+  dicen que es compartida.
+- Un host que entra con una clave sin frase: una conexión por panel, como antes.
+
+**Claves**
+
+- Un certificado en el agente (`ssh-add` de una clave con su `-cert.pub` al lado), y otro
+  en un archivo con la clave solo en el agente, puesto en «Certificados» del host: se
+  entra con los dos.
+- Una clave cifrada de cada tipo que se tenga (PEM antiguo, PKCS#8, PuTTY): pide su frase
+  y, con una mala, lo dice y vuelve a pedirla.
+
+**Registros**
+
+- Pausar un registro dentro de `vim`, seguir y reproducirlo: lo que salió en la pausa no
+  está, y lo de después se ve en su sitio.
+- Borrar uno en marcha con **Detener y borrar**: desaparece de la lista y la sesión
+  sigue, sin registro.
+- Llenar un disco pequeño donde esté el perfil de prueba con un registro en marcha: el
+  panel dice «Registro detenido» y, en su menú, por qué; la fila pone «Incompleto»; la
+  vista previa y el visor dicen el motivo, y lo anterior se abre.
+- Una sesión persistente con tmux y con registro, ya cerrada: la fila dice «Sin texto», y
+  exportar como texto está desactivado. Mientras está abierta, la fila dice «Grabando», y
+  lo explican la vista previa y el visor.
 
 ## Lo nuevo de la beta 7
 

@@ -81,6 +81,7 @@ void main() {
       sidebar: SidebarMode.rail,
       sidebarOnSession: SidebarOnSession.hide,
       sidebarWidth: 320,
+      libraryFolded: true,
       terminalPadding: 8,
       recentConnections: false,
     );
@@ -90,6 +91,7 @@ void main() {
     expect(old.sidebar, SidebarMode.open);
     expect(old.sidebarOnSession, SidebarOnSession.keep);
     expect(old.sidebarWidth, Settings.defaultSidebarWidth);
+    expect(old.libraryFolded, isFalse);
     expect(old.terminalPadding, 12);
     expect(old.recentConnections, isTrue);
     // Out of range: the default.
