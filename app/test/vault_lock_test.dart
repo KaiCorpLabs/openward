@@ -31,6 +31,7 @@ import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/prompt_card.dart';
 import 'package:openward/tabs/tabs.dart';
 import 'package:openward/terminal/controller.dart';
+import 'package:openward/terminal/terminal_pane.dart';
 import 'package:openward/welcome/first_run.dart';
 
 import 'fakes.dart';
@@ -468,6 +469,45 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(builds.keys, containsAll(['ReconnectCard', 'LogChip']));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+  testWidgets('a shell that ends with the vault locked goes when it opens', (
+    tester,
+  ) async {
+    window(tester);
+    final core = LockCore();
+    final container = await pumpApp(tester, core);
+    container
+        .read(tabsProvider.notifier)
+        .openHost(container.read(libraryProvider).host('web')!);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final pane = find.byType(TerminalPane, skipOffstage: false);
+    expect(pane, findsOneWidget);
+
+    await lock(tester, core);
+    core.lastEvents.add(
+      event(SessionEventKind.closed, closed: const ClosedView(exitCode: 0)),
+    );
+    for (var i = 0; i < 4; i++) {
+      tester.binding.scheduleFrame();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(container.read(tabsProvider).tabs, isEmpty);
+    // The window goes to a screen with twice the pixels: the pane, still
+    // there, is built over a session that is gone.
+    tester.view.physicalSize = const Size(2800, 1800);
+    tester.view.devicePixelRatio = 2;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    core.phase(VaultPhase.unlocked);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(pane, findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 2));
   });

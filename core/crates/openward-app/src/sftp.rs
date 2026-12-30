@@ -386,7 +386,7 @@ pub(crate) fn start(
 ) {
     ctx.hurry = Arc::clone(&sftp.hurry);
     let task = sftp.runtime.spawn(async move {
-        let mut reconnect = Reconnect::new(false);
+        let mut reconnect = Reconnect::behind(false);
         let mut made = ctx.live.watch();
         loop {
             made.mark_unchanged();

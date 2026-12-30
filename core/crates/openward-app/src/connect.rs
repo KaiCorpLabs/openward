@@ -1684,7 +1684,12 @@ async fn load_alone(path: &Path, hop: &Hop, ctx: &Ctx) -> Result<PrivateKey, Not
         return read;
     };
     let opened = load_material(path, hop, ctx, Some(&secret)).await;
-    opened.map_err(|_| NotLoaded::Encrypted)
+    opened.map_err(|e| match e {
+        // The vault was locked meanwhile: that ends the login.
+        NotLoaded::Stop(failure) => NotLoaded::Stop(failure),
+        // The saved one is no longer right: it is asked for.
+        _ => NotLoaded::Encrypted,
+    })
 }
 
 /// The key at `path`, which was `read` with [`load_alone`]; if it could not
@@ -2926,6 +2931,42 @@ mod trust_tests {
         let (failure, asked, shown) = log_in(&app, &public, &[&key.path]);
         assert!(matches!(failure, Some(Failure::Cancelled)), "{failure:?}");
         assert_eq!((asked, shown), (vec![], 0));
+    }
+
+    /// The same while it is opened with its saved passphrase, the second
+    /// time that it is read and the one that takes long.
+    #[test]
+    fn a_lock_while_a_key_is_opened_with_its_saved_phrase_ends_the_login() {
+        use std::sync::atomic::AtomicUsize;
+        let temp = tempfile::tempdir().unwrap();
+        let app = unlocked(temp.path());
+        let kind = crate::keychain::NewKey::Ed25519;
+        let phrase = Some("a phrase");
+        let key = crate::vault_keys::generate(app.security(), "x", kind, "", phrase).unwrap();
+        let public = crate::vault_keys::public(&app.vault(), Path::new(&key.path)).unwrap();
+        app.vault()
+            .save_secret(
+                openward_vault::SecretKind::Passphrase,
+                "x",
+                &format!("key:{}", public.trim()),
+                "a phrase",
+            )
+            .unwrap();
+        let public = PublicKey::from_openssh(&public).unwrap();
+        let session = Arc::clone(app.security());
+        let reads = Arc::new(AtomicUsize::new(0));
+        crate::vault_keys::slow::watch(&key.path, {
+            let reads = Arc::clone(&reads);
+            move || {
+                if reads.fetch_add(1, Ordering::SeqCst) == 1 {
+                    session.lock().unwrap();
+                }
+            }
+        });
+        let (failure, asked, shown) = log_in(&app, &public, &[&key.path]);
+        assert!(matches!(failure, Some(Failure::Cancelled)), "{failure:?}");
+        assert_eq!((asked, shown), (vec![], 0));
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
     }
 
     /// The app on a vault of `dir` that keeps keys, made if there is none,

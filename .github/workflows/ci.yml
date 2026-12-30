@@ -448,6 +448,15 @@ jobs:
         if: runner.os != 'Linux'
         working-directory: app
         run: ../.github/scripts/run-gallery.sh "$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')"
+      # An app that goes away says nothing of why: Windows writes it down.
+      - name: What Windows says of an app that crashed
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $crashes = @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting'; StartTime = (Get-Date).AddHours(-2) }
+          Get-WinEvent -FilterHashtable $crashes -MaxEvents 20 -ErrorAction SilentlyContinue |
+            Format-List TimeCreated, ProviderName, Message
+          exit 0
       - name: List screenshots
         if: always()
         run: ls -R "$OPENWARD_SHOTS" 2>/dev/null | head -50 || echo "no screenshots"

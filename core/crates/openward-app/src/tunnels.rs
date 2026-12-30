@@ -961,7 +961,7 @@ impl Keeper {
         ctx.sink = Arc::new(Nobody);
         ctx.unattended = Some(Arc::clone(&asked));
         let (id, ticket) = (self.id, self.ticket);
-        let mut reconnect = Reconnect::new(true);
+        let mut reconnect = Reconnect::behind(true);
         let mut connected = false;
         // The login takes an answer: only over someone else's connection.
         let mut waiting = false;

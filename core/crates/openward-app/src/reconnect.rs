@@ -92,11 +92,19 @@ fn delay(attempt: u32) -> Duration {
     Duration::from_secs((1u64 << attempt.saturating_sub(1).min(5)).min(30))
 }
 
+/// How much later than a terminal the others make their first try. All hear
+/// of a cut at once: this gives the terminal's login time to end, and they
+/// go over its connection instead of making another.
+const BEHIND: Duration = Duration::from_secs(1);
+
 pub(crate) struct Reconnect {
     tries: Tries,
     way_out: WayOut,
     /// It has been connected: only then a cut is not the end.
     was_up: bool,
+    /// It would rather go over a terminal's connection: an SFTP browser or
+    /// a tunnel.
+    behind: bool,
 }
 
 impl Reconnect {
@@ -105,7 +113,23 @@ impl Reconnect {
             tries: Tries::default(),
             way_out: WayOut::now(),
             was_up,
+            behind: false,
         }
+    }
+
+    /// The same, for what goes over a terminal's connection if there is one.
+    pub fn behind(was_up: bool) -> Self {
+        Self {
+            behind: true,
+            ..Self::new(was_up)
+        }
+    }
+
+    /// How long to wait for the next try, as [`Tries::next`] says.
+    fn wait(&mut self, noticed: bool) -> Option<Duration> {
+        let delay = self.tries.next(noticed)?;
+        let first = self.behind && self.tries.made == 1;
+        Some(if first { delay + BEHIND } else { delay })
     }
 
     /// The plan of the next attempt and the access it is made with, when it
@@ -139,7 +163,7 @@ impl Reconnect {
             Failure::Network { .. } if gate.read().is_err() => {}
             Failure::Network { ref cause, .. } => {
                 let noticed = !worked && noticed(cause, got, WayOut::now().any());
-                let Some(delay) = self.tries.next(noticed) else {
+                let Some(delay) = self.wait(noticed) else {
                     return Err(Some(failure));
                 };
                 // Listening before it is said: asked for right then, it is
@@ -301,6 +325,14 @@ mod tests {
         assert_eq!(tries.made, 8);
         let more = std::iter::from_fn(|| tries.next(true)).count();
         assert_eq!(more, 7);
+    }
+
+    /// An SFTP browser and a tunnel leave the first try to the terminal.
+    #[test]
+    fn what_goes_over_a_terminal_s_connection_tries_after_it() {
+        let waits = |mut r: Reconnect| [(); 3].map(|()| r.wait(false).map(|delay| delay.as_secs()));
+        assert_eq!(waits(Reconnect::new(true)), [Some(1), Some(2), Some(4)]);
+        assert_eq!(waits(Reconnect::behind(true)), [Some(2), Some(2), Some(4)]);
     }
 
     /// Asked for by hand it goes now, and the server's count stays.

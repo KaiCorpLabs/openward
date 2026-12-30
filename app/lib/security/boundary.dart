@@ -50,8 +50,10 @@ class _VaultHomeState extends ConsumerState<VaultHome> {
         !ref.watch(quarantineSeenProvider);
     return opened
         // Locked, nothing of it is seen: its animations and its seconds
-        // stop, and go on where they would be. Not around the navigator:
-        // what the lock closes there has to finish closing.
+        // stop, and go on where they would be. So does what it watches of
+        // the providers: a tab closed meanwhile goes when the vault opens.
+        // Not around the navigator: what the lock closes there has to
+        // finish closing.
         ? TickerMode(
             enabled: vaultVisible(view),
             child: Column(

@@ -1555,6 +1555,9 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   @override
   Widget build(BuildContext context) {
+    // Its shell ended with the vault locked, and what would take the pane
+    // away is paused until it opens.
+    if (_c.isDisposed) return const SizedBox.shrink();
     ref.listen(settingsProvider.select((s) => s.optionAsAlt), (_, which) {
       _optionAsAlt = which;
       _session.setOptionAsAlt(which: _optionAlt(which));
