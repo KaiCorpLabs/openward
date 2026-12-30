@@ -163,6 +163,11 @@ those legacy parsers can tolerate parse errors. Migrated ciphertext is verified
 before replacing the original; later unlocks authenticate metadata and defer
 large recording validation to reading/search/export.
 
+A recording opened to be watched is authenticated whole once, and nothing of it
+is kept in memory. Every jump back reads its frames again from the same open
+file, and each one is authenticated again before its data is used: one that no
+longer passes ends the playback there.
+
 An active recorder retains only its recording key, not the vault/local master
 key. Lock clears local-document keys and the visible log index. Existing
 recorders can write ciphertext and finish without repopulating that index;
@@ -171,6 +176,8 @@ Metadata of a recording that stops by itself is rewritten at once with that
 key, locked or not. If it cannot be written as the session ends (a full disk),
 its ciphertext waits in memory for the next change of the store; if OpenWard
 stops before that, the file stays as it was.
+A recording being watched keeps its key and its open file; lock drops both, and
+so does closing it.
 Session close drops its key. Delete/prune removes metadata and streams first and
 the wrapper last, only if all of them went: a stream that could not be deleted
 keeps the key that opens it, and deleting it can be tried again.

@@ -167,6 +167,35 @@ fn an_export_takes_the_place_of_the_file_chosen() {
     assert!(dir.path().is_dir());
 }
 
+/// A pipe is written as it comes, and stays one. What cannot be read whole
+/// does not get to it.
+#[cfg(unix)]
+#[test]
+fn a_pipe_takes_an_export() {
+    use std::os::unix::fs::FileTypeExt;
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(&dir.path().join("logs"));
+    let s = logs.begin(begin(true)).unwrap();
+    s.output(b"uno\r\n");
+    s.finish(End::Closed);
+    let id = s.id();
+    let pipe = dir.path().join("pipe");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let reader = std::thread::spawn({
+        let pipe = pipe.clone();
+        move || fs::read(pipe).unwrap()
+    });
+    logs.export_text(&id, &pipe).unwrap();
+    assert_eq!(reader.join().unwrap(), b"uno\n");
+    let text = logs.text_path(&id);
+    let whole = fs::read(&text).unwrap();
+    fs::write(&text, &whole[..whole.len() - 6]).unwrap();
+    // Nobody reads at the other end: it would wait there if it opened it.
+    assert!(logs.export_text(&id, &pipe).is_err());
+    assert!(fs::metadata(&pipe).unwrap().file_type().is_fifo());
+}
+
 /// With the disk full there is no room for the entry either: it is written
 /// once there is.
 #[test]
@@ -222,11 +251,11 @@ fn a_stop_there_was_no_room_to_note_is_noted_later() {
 #[test]
 fn a_recording_in_full_screen_opens_before_its_goodbye() {
     let opens = |full, events: Vec<(f64, &str)>| {
-        let events = events
+        let events: Vec<_> = events
             .into_iter()
             .map(|(t, s)| (t, Event::Output(s.into())))
             .collect();
-        Player::new(recording(events), full, 100).opens_at()
+        play(&events, full).opens_at()
     };
     let bye = "\x1b[?1049l[exited]\r\n";
     let at = opens(true, vec![(0.0, "\x1b[?1049h"), (4.0, "$ ls"), (5.0, bye)]);

@@ -689,35 +689,60 @@ impl Read for StreamReader {
         Ok(n)
     }
 }
+/// A recording's file, open and authenticated whole, to be read as many
+/// times as it takes. It keeps its key: whoever has one lets it go when the
+/// vault locks.
+pub(crate) struct Source {
+    file: File,
+    key: Option<Arc<LocalKey>>,
+    label: Vec<u8>,
+    partial: bool,
+}
+impl Source {
+    pub fn open(path: &Path, key: Option<Arc<LocalKey>>, partial: bool) -> io::Result<Self> {
+        let md = fs::symlink_metadata(path)?;
+        if !md.is_file() {
+            return Err(err("invalid recording"));
+        }
+        #[cfg(test)]
+        opened::file();
+        let source = Self {
+            file: File::open(path)?,
+            key,
+            label: label(path)?,
+            partial,
+        };
+        if source.key.is_some() {
+            // Validate every available authenticated frame before parsers that
+            // deliberately tolerate a cut gzip/JSON line can consume any plaintext.
+            io::copy(&mut source.start()?, &mut io::sink())?;
+        }
+        Ok(source)
+    }
+    /// Reads it from its start; each frame is authenticated again on the way.
+    /// One at a time: they share the file's position.
+    pub fn start(&self) -> io::Result<Box<dyn Read + Send>> {
+        let mut file = self.file.try_clone()?;
+        file.seek(SeekFrom::Start(0))?;
+        let Some(key) = &self.key else {
+            return Ok(Box::new(file));
+        };
+        Ok(Box::new(StreamReader::new(
+            file,
+            Arc::clone(key),
+            self.label.clone(),
+            self.partial,
+        )?))
+    }
+}
+/// The same, to be read once.
+#[cfg(test)]
 pub(crate) fn reader(
     path: &Path,
     key: Option<Arc<LocalKey>>,
     partial: bool,
-) -> io::Result<Box<dyn Read>> {
-    let md = fs::symlink_metadata(path)?;
-    if !md.is_file() {
-        return Err(err("invalid recording"));
-    }
-    #[cfg(test)]
-    opened::file();
-    let mut file = File::open(path)?;
-    match key {
-        None => Ok(Box::new(file)),
-        Some(key) => {
-            // Validate every available authenticated frame before parsers that
-            // deliberately tolerate a cut gzip/JSON line can consume any plaintext.
-            let mut check =
-                StreamReader::new(file.try_clone()?, Arc::clone(&key), label(path)?, partial)?;
-            io::copy(&mut check, &mut io::sink())?;
-            file.seek(SeekFrom::Start(0))?;
-            Ok(Box::new(StreamReader::new(
-                file,
-                key,
-                label(path)?,
-                partial,
-            )?))
-        }
-    }
+) -> io::Result<Box<dyn Read + Send>> {
+    Source::open(path, key, partial)?.start()
 }
 pub(crate) fn seal_file(path: &Path, key: Arc<LocalKey>) -> io::Result<()> {
     let md = fs::symlink_metadata(path)?;
@@ -937,6 +962,47 @@ mod tests {
         }
         assert!(app.logs().delete(&id).unwrap());
         assert!(!d.path().join("logs").join(format!("{id}.key")).exists());
+    }
+    /// RG-111: a recording being watched is read again for each jump. Locking
+    /// takes it away with its key, and one altered meanwhile shows nothing of
+    /// what does not authenticate.
+    #[test]
+    fn a_recording_being_watched_is_authenticated_again_and_goes_with_the_lock() {
+        let (d, app) = fixture();
+        app.security().unlock(b"public password").unwrap();
+        let log = app.logs().begin(begin()).unwrap();
+        let id = log.id();
+        // Not at its very start: there is a moment before to go back to.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        log.output(b"private-output-TEST\r\n");
+        log.finish(End::Closed);
+        let watch = || app.logs().player(&id, 100).unwrap();
+        let shows = |player: &crate::logs::Player| {
+            player.seek(player.duration());
+            player.terminal().screen_text().contains("private-output")
+        };
+        let player = watch();
+        assert!(shows(&player));
+        app.lock_vault().unwrap();
+        // From its start: there is nothing to read it from.
+        player.seek(0.0);
+        assert!(!shows(&player));
+        assert!(app.logs().player(&id, 100).is_err());
+
+        app.security().unlock(b"public password").unwrap();
+        let player = watch();
+        let path = d.path().join("logs").join(format!("{id}.cast.gz"));
+        let mut bytes = fs::read(&path).unwrap();
+        bytes[60] ^= 1;
+        fs::write(&path, bytes).unwrap();
+        assert!(!shows(&player));
+        assert!(app.logs().player(&id, 100).is_err());
+        assert!(
+            app.logs()
+                .export_cast(&id, &d.path().join("out.cast"))
+                .is_err()
+        );
+        assert!(!d.path().join("out.cast").exists());
     }
     #[test]
     fn migration_encrypts_legacy_documents_aliases_and_recordings_before_unlock_is_published() {

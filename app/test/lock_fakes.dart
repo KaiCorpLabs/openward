@@ -98,6 +98,14 @@ class FakePlayer extends Fake implements LogPlayer {
     this.at = at;
   }
 
+  /// It let go of the recording.
+  bool closed = false;
+  @override
+  void close() {
+    closed = true;
+    going = false;
+  }
+
   @override
   void dispose() => disposed = true;
   @override
@@ -322,6 +330,31 @@ class LockCore extends FakeOpenWard {
     players.add(p);
     return p;
   }
+
+  /// What copying gives: nothing if it is too long.
+  String? text = 'uptime';
+  @override
+  Future<String?> logText({required String id}) async => text;
+  @override
+  Future<String?> logCommandText({
+    required String id,
+    required int index,
+  }) async => text;
+
+  /// What was exported, and where to.
+  final exported = <String>[];
+  @override
+  Future<void> exportLog({
+    required String id,
+    required String path,
+    required LogFormat format,
+  }) async => exported.add('$id ${format.name} $path');
+  @override
+  Future<void> exportLogCommand({
+    required String id,
+    required int index,
+    required String path,
+  }) async => exported.add('$id command $index $path');
 
   LogEntry _noted(LogEntry e, String? note) => LogEntry(
     id: e.id,

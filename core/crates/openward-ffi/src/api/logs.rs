@@ -500,9 +500,23 @@ impl OpenWard {
         })?
     }
 
+    /// Exports as text what [`Self::log_command_text`] gives, however long.
+    pub fn export_log_command(
+        &self,
+        id: String,
+        index: u32,
+        path: String,
+    ) -> Result<(), VaultError> {
+        let gate = self.app.security().gate();
+        super::security::access(&gate, false, || {
+            let logs = self.app.logs();
+            Ok(logs.export_command(&id, index as usize, Path::new(&path))?)
+        })?
+    }
+
     /// The `index`th command (from 0) of a recording, with what came out
-    /// of it, as text.
-    pub fn log_command_text(&self, id: String, index: u32) -> Result<String, VaultError> {
+    /// of it, as text to copy. Null from 8 MiB on: it is to be exported.
+    pub fn log_command_text(&self, id: String, index: u32) -> Result<Option<String>, VaultError> {
         let gate = self.app.security().gate();
         super::security::access(&gate, false, || {
             Ok(self.app.logs().command_text(&id, index as usize)?)
@@ -541,10 +555,11 @@ impl OpenWard {
         })?
     }
 
-    /// What was seen as plain text, to copy.
-    pub fn log_text(&self, id: String) -> Result<String, VaultError> {
+    /// What was seen as plain text, to copy. Null from 8 MiB on: it is to be
+    /// exported.
+    pub fn log_text(&self, id: String) -> Result<Option<String>, VaultError> {
         let gate = self.app.security().gate();
-        super::security::access(&gate, false, || Ok(self.app.logs().plain_text(&id)?))?
+        super::security::access(&gate, false, || Ok(self.app.logs().copy_text(&id)?))?
     }
 
     /// A player for a recording, at its start.
@@ -627,7 +642,8 @@ impl LogPlayer {
     }
 
     /// The screen as it was at `at` seconds. Off the UI thread: going back
-    /// plays everything before again.
+    /// plays everything before again. Meanwhile, the rest of what there is
+    /// here answers at once.
     pub fn seek(&self, at: f64) {
         let gate = std::sync::Arc::clone(&self.access);
         super::security::access(&gate, false, || {
@@ -649,5 +665,11 @@ impl LogPlayer {
     #[frb(sync)]
     pub fn pause(&self) {
         self.player.pause();
+    }
+
+    /// Lets go of the recording, for good: a jump going on gives up.
+    #[frb(sync)]
+    pub fn close(&self) {
+        self.player.close();
     }
 }

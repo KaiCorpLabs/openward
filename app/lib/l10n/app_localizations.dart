@@ -4495,6 +4495,24 @@ abstract class AppLocalizations {
   /// **'Copiar el comando elegido y su salida'**
   String get logCopyCommand;
 
+  /// No description provided for @logCopyLongCommand.
+  ///
+  /// In es, this message translates to:
+  /// **'La salida de este comando pasa de 8 MB y no se ha copiado nada. Puedes exportarla a un archivo.'**
+  String get logCopyLongCommand;
+
+  /// No description provided for @logCopyLongText.
+  ///
+  /// In es, this message translates to:
+  /// **'El texto de esta sesión pasa de 8 MB y no se ha copiado nada. Puedes exportarlo a un archivo.'**
+  String get logCopyLongText;
+
+  /// No description provided for @logCopyLongTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Es demasiado texto para copiarlo'**
+  String get logCopyLongTitle;
+
   /// No description provided for @logCopyText.
   ///
   /// In es, this message translates to:
@@ -4728,6 +4746,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Abrir el registro de esta sesión'**
   String get logOpenThis;
+
+  /// No description provided for @logOpening.
+  ///
+  /// In es, this message translates to:
+  /// **'Abriendo el registro…'**
+  String get logOpening;
 
   /// No description provided for @logPause.
   ///

@@ -11,13 +11,19 @@ use std::time::Instant;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use openward_app::logs::cast::Header;
-use openward_app::logs::{Config, End, Entry, Logs, Place};
+use openward_app::logs::{COPY_LIMIT, Config, End, Entry, Logs, Place};
 use openward_measure::{Counting, measure, measured};
 
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
 const MIB: usize = 1024 * 1024;
+
+/// The most that going through a recording takes, however long it is: what is
+/// read at a time, and the gzip window.
+const READING: u64 = MIB as u64;
+/// And copying: the text, that doubles its room as it grows.
+const COPYING: u64 = 2 * COPY_LIMIT as u64 + READING;
 
 fn id(mib: usize) -> String {
     format!("0190f0f0-0000-7000-8000-{mib:012}")
@@ -97,65 +103,67 @@ fn write_recording(dir: &Path, mib: usize) {
     write_entry(dir, &id, 2);
 }
 
-/// What `work` left, and the most it had at once, which is noted.
-fn peak<T>(what: &str, mib: usize, work: impl FnOnce() -> T) -> (T, u64) {
+/// What `work` gives. The most it had at once is noted, and is no more than
+/// `limit`.
+fn within<T>(limit: u64, what: &str, mib: usize, work: impl FnOnce() -> T) -> T {
     let (value, stats) = measure(work);
     let what = format!("{what} with {mib} MiB of output, peak bytes");
     measured("RG-111", &what, stats.peak);
-    (value, stats.peak)
+    assert!(stats.peak <= limit, "{what}: {}", stats.peak);
+    value
 }
 
-/// All in one test, so that the recordings are written once.
+/// The same limits for both sizes. All in one test, so that the recordings
+/// are written once.
 #[test]
-fn a_long_recording_takes_memory() {
+fn a_long_recording_takes_no_more_memory_than_a_short_one() {
     let dir = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
+    // The text of the first is just under what is copied, and that of the
+    // second is well over.
     let sizes = [8, 32];
     for mib in sizes {
         write_recording(dir.path(), mib);
     }
     let logs = open(dir.path());
 
-    let [small, large] = sizes.map(|mib| {
+    for mib in sizes {
         let id = id(mib);
         let to = out.path().join(mib.to_string());
+        let written = || std::fs::metadata(&to).unwrap().len();
 
-        let (done, cast) = peak("export_cast", mib, || logs.export_cast(&id, &to));
+        let done = within(READING, "export_cast", mib, || logs.export_cast(&id, &to));
         done.unwrap();
-        let (done, text) = peak("export_text", mib, || logs.export_text(&id, &to));
+        assert!(written() > (mib * MIB) as u64);
+        let done = within(READING, "export_text", mib, || logs.export_text(&id, &to));
         done.unwrap();
-        let (copied, plain) = peak("plain_text", mib, || logs.plain_text(&id));
-        assert!(copied.unwrap().ends_with("up 3 days\n"));
-        let (copied, command) = peak("command_text of one line", mib, || {
+        let text = written();
+        let done = within(READING, "export_command", mib, || {
+            logs.export_command(&id, 0, &to)
+        });
+        done.unwrap();
+        assert!(written() > text - 100, "all but the last command");
+
+        let copied = within(COPYING, "copy_text", mib, || logs.copy_text(&id));
+        let copied = copied.unwrap().map(|text| text.len() as u64);
+        assert_eq!(copied, (mib == 8).then_some(text));
+        let copied = within(COPYING, "command_text", mib, || logs.command_text(&id, 0));
+        assert_eq!(copied.unwrap().is_some(), mib == 8);
+        let copied = within(READING, "command_text of one line", mib, || {
             logs.command_text(&id, 1)
         });
-        assert_eq!(copied.unwrap(), "up 3 days\n");
+        assert_eq!(copied.unwrap().as_deref(), Some("up 3 days\n"));
 
         // The terminal's own memory does not count here: its history has a
         // limit.
-        let (player, opening) = peak("opening", mib, || logs.player(&id, 1000));
-        let player = player.unwrap();
+        let player = within(READING, "opening", mib, || logs.player(&id, 1000)).unwrap();
         assert_eq!(player.markers().len(), 2);
-        let ((), jumping) = peak("jumping to the end and back", mib, || {
+        within(READING, "jumping to the end and back", mib, || {
             player.seek(player.duration());
             assert!(player.terminal().screen_text().contains("up 3 days"));
             player.seek(player.duration() / 2.0);
         });
-        // What it plays is all in memory by then.
-        assert!(jumping < MIB as u64, "jumping: {jumping} bytes");
-
-        [
-            ("export_cast", cast),
-            ("export_text", text),
-            ("plain_text", plain),
-            ("command_text", command),
-            ("opening", opening),
-        ]
-    });
-    // Today they grow with the recording. The fix of RG-111 turns this into
-    // a fixed bound, the same for both sizes.
-    for ((what, small), (_, large)) in small.into_iter().zip(large) {
-        assert!(large > small, "{what}: {small} and {large} bytes");
+        assert!(!player.terminal().screen_text().contains("up 3 days"));
     }
 }
 
@@ -190,10 +198,8 @@ fn a_gibibyte_of_output_opens() {
     write_long(dir.path(), 1024);
     let logs = open(dir.path());
 
-    let (player, opening) = peak("opening", 1024, || logs.player(&id(1024), 1000));
+    let player = within(READING, "opening", 1024, || logs.player(&id(1024), 1000));
     assert_eq!(player.unwrap().duration(), 2.0);
-    // Today, all of it.
-    assert!(opening > 1024 * MIB as u64, "{opening} bytes");
 
     let player = logs.player(&id(100), 1000).unwrap();
     player.seek(2.0);

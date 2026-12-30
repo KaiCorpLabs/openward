@@ -3002,6 +3002,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logCopyCommand => 'Copiar el comando elegido y su salida';
 
   @override
+  String get logCopyLongCommand =>
+      'La salida de este comando pasa de 8 MB y no se ha copiado nada. Puedes exportarla a un archivo.';
+
+  @override
+  String get logCopyLongText =>
+      'El texto de esta sesión pasa de 8 MB y no se ha copiado nada. Puedes exportarlo a un archivo.';
+
+  @override
+  String get logCopyLongTitle => 'Es demasiado texto para copiarlo';
+
+  @override
   String get logCopyText => 'Copiar como texto';
 
   @override
@@ -3129,6 +3140,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get logOpenThis => 'Abrir el registro de esta sesión';
+
+  @override
+  String get logOpening => 'Abriendo el registro…';
 
   @override
   String get logPause => 'Pausar el registro';

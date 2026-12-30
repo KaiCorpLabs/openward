@@ -171,51 +171,85 @@ fn push_json_str(out: &mut String, s: &str) {
     out.push('"');
 }
 
-/// Reads a recording, keeping what is whole: a file cut short (by a
-/// sudden exit, or one still being written) gives every complete line
-/// before the cut.
-pub fn read(mut input: impl BufRead) -> std::io::Result<Recording> {
-    let mut line = String::new();
-    input.read_line(&mut line)?;
-    let header: Header = serde_json::from_str(line.trim_end())
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    let mut events = Vec::new();
-    let mut complete = true;
-    loop {
-        line.clear();
-        match input.read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) if !line.ends_with('\n') => {
-                complete = false;
-                break;
-            }
-            Ok(_) => {}
-            // A gzip stream cut short: everything before is good.
-            Err(_) => {
-                complete = false;
-                break;
+/// A recording read an event at a time, as far as it is whole: a file cut
+/// short (by a sudden exit, or one still being written) gives every complete
+/// line before the cut. Its events may be a gibibyte: it keeps none.
+pub(crate) struct Events<R> {
+    pub(crate) header: Header,
+    input: R,
+    line: String,
+    /// There are no more.
+    over: bool,
+    /// [`Recording::complete`], once they are over.
+    pub(crate) complete: bool,
+}
+
+impl<R: BufRead> Events<R> {
+    pub(crate) fn new(mut input: R) -> std::io::Result<Self> {
+        let mut line = String::new();
+        input.read_line(&mut line)?;
+        let header = serde_json::from_str(line.trim_end())
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        Ok(Self {
+            header,
+            input,
+            line,
+            over: false,
+            complete: true,
+        })
+    }
+
+    /// The next whole line, in `line`; false if there is none.
+    fn read_line(&mut self) -> bool {
+        self.line.clear();
+        match self.input.read_line(&mut self.line) {
+            Ok(0) => false,
+            Ok(_) if self.line.ends_with('\n') => true,
+            // A gzip stream cut short, too: everything before is good.
+            Ok(_) | Err(_) => {
+                self.complete = false;
+                false
             }
         }
-        let Ok((t, code, data)) = serde_json::from_str::<(f64, String, String)>(&line) else {
-            complete = false;
-            break;
-        };
-        let event = match code.as_str() {
-            "o" => Event::Output(data),
-            "r" => match parse_size(&data) {
-                Some((cols, rows)) => Event::Resize(cols, rows),
-                None => continue,
-            },
-            "m" => Event::Marker(data),
-            // Input, or something newer: not ours to replay.
-            _ => continue,
-        };
-        events.push((t, event));
     }
+}
+
+impl<R: BufRead> Iterator for Events<R> {
+    /// In seconds from the start.
+    type Item = (f64, Event);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while !self.over && self.read_line() {
+            let Ok((t, code, data)) = serde_json::from_str::<(f64, String, String)>(&self.line)
+            else {
+                self.complete = false;
+                break;
+            };
+            let event = match code.as_str() {
+                "o" => Event::Output(data),
+                "r" => match parse_size(&data) {
+                    Some((cols, rows)) => Event::Resize(cols, rows),
+                    None => continue,
+                },
+                "m" => Event::Marker(data),
+                // Input, or something newer: not ours to replay.
+                _ => continue,
+            };
+            return Some((t, event));
+        }
+        self.over = true;
+        None
+    }
+}
+
+/// Reads a whole recording into memory, as far as [`Events`] goes.
+pub fn read(input: impl BufRead) -> std::io::Result<Recording> {
+    let mut read = Events::new(input)?;
+    let events = read.by_ref().collect();
     Ok(Recording {
-        header,
+        header: read.header,
         events,
-        complete,
+        complete: read.complete,
     })
 }
 

@@ -27,7 +27,7 @@ pub(crate) use sink::LogSink;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::protected::{self, Damage};
 use crate::terminal::Waker;
-use cast::{Header, Mark, Recording};
+use cast::{Events, Header, Mark, Recording};
 use openward_crypto::local::LocalKey;
 use openward_ghostty::ScreenState;
 use recorder::Recorder;
@@ -237,6 +237,10 @@ pub struct Preview {
     pub full_screen: bool,
 }
 
+/// Text this long or longer is not copied: whoever pastes it, and the system
+/// that keeps it meanwhile, take it whole. It goes to a file instead.
+pub const COPY_LIMIT: usize = 8 * 1024 * 1024;
+
 /// Matches shown per session; the rest are counted.
 const HITS_SHOWN: usize = 20;
 
@@ -288,6 +292,8 @@ pub struct Logs {
     /// Sessions ending on a thread of their own, and who waits for them.
     ending: Mutex<usize>,
     ended: Condvar,
+    /// The recordings open to be watched, each with its file and its key.
+    players: Mutex<Vec<Weak<Player>>>,
     #[cfg(test)]
     counts: Counts,
 }
@@ -407,6 +413,7 @@ impl Logs {
             searches: AtomicU32::new(0),
             ending: Mutex::new(0),
             ended: Condvar::new(),
+            players: Mutex::default(),
             #[cfg(test)]
             counts: Counts::default(),
         });
@@ -426,6 +433,7 @@ impl Logs {
         !lock(&self.inner).open.is_empty()
     }
     pub(crate) fn lock_private(&self) {
+        self.close_players();
         let files = lock(&self.files);
         self.write_late(&files);
         let active: Vec<_> = {
@@ -453,6 +461,9 @@ impl Logs {
     /// was. A recording that does not open is set aside, whole, and the
     /// rest go on.
     pub(crate) fn unlock_private(&self) {
+        // One from before the vault was encrypted has a file that is about to
+        // be replaced, which Windows refuses while it is open.
+        self.close_players();
         let files = lock(&self.files);
         self.write_late(&files);
         let (ids, damage) = self.managed_ids();
@@ -466,6 +477,14 @@ impl Logs {
         drop(files);
         self.prune();
         self.changed(None);
+    }
+
+    /// What is being watched lets go of its recording and its key.
+    fn close_players(&self) {
+        let players = std::mem::take(&mut *lock(&self.players));
+        for player in players.iter().filter_map(Weak::upgrade) {
+            player.close();
+        }
     }
 
     /// Reads again what was set aside.
@@ -736,12 +755,12 @@ impl Logs {
         let clear = key.open(name.as_bytes(), &bytes).ok()?;
         serde_json::from_slice(&clear).ok()
     }
-    fn reader(&self, id: &str, cast: bool) -> std::io::Result<Box<dyn std::io::Read>> {
+    fn source(&self, id: &str, cast: bool) -> std::io::Result<protected::Source> {
         let entry = self.recorded(id)?;
         #[cfg(test)]
         self.counts.opened.fetch_add(1, Ordering::Relaxed);
         let key = self.cipher.recording_key(&self.dir, id)?;
-        protected::reader(
+        protected::Source::open(
             &if cast {
                 self.cast_path(id)
             } else {
@@ -750,6 +769,22 @@ impl Logs {
             key,
             entry.cut_short(),
         )
+    }
+    fn reader(&self, id: &str, cast: bool) -> std::io::Result<Box<dyn std::io::Read + Send>> {
+        self.source(id, cast)?.start()
+    }
+    /// A recording, an event at a time.
+    fn events(&self, id: &str) -> std::io::Result<Events<impl BufRead>> {
+        Events::new(BufReader::new(MultiGzDecoder::new(self.reader(id, true)?)))
+    }
+    /// Its text, a line at a time until `f` returns false. Half of it does
+    /// not go out as if it were all: that is an error, unless it is known to
+    /// end short.
+    fn text_lines(&self, entry: &Entry, f: impl FnMut(f64, &str) -> bool) -> std::io::Result<()> {
+        match for_each_input(self.reader(&entry.id, false)?, f) {
+            Err(_) if entry.cut_short() => Ok(()),
+            read => read,
+        }
     }
     /// Its text, up to where it can be read.
     fn for_each_line(&self, id: &str, f: impl FnMut(f64, &str) -> bool) -> std::io::Result<()> {
@@ -1196,26 +1231,21 @@ impl Logs {
         }
     }
 
-    /// A recording, as far as it is written.
+    /// A recording, as far as it is written, all of it in memory.
     pub fn read(&self, id: &str) -> std::io::Result<Recording> {
-        self.recorded(id)?;
         let file = self.reader(id, true)?;
         cast::read(BufReader::new(MultiGzDecoder::new(file)))
     }
 
-    /// Its text lines, `(seconds, line)`, as far as they are written.
+    /// Its text lines, `(seconds, line)`, as far as they are written, all of
+    /// them in memory.
     pub fn text(&self, id: &str) -> std::io::Result<Vec<(f64, String)>> {
-        let entry = self.recorded(id)?;
         let mut lines = Vec::new();
-        let read = for_each_input(self.reader(id, false)?, |t, line| {
+        self.text_lines(&self.recorded(id)?, |t, line| {
             lines.push((t, line.to_owned()));
             true
-        });
-        // Half of it does not go out as if it were all.
-        match read {
-            Err(e) if !entry.cut_short() => Err(e),
-            _ => Ok(lines),
-        }
+        })?;
+        Ok(lines)
     }
 
     /// Another search begins, or the last one is not wanted any more: the
@@ -1280,41 +1310,66 @@ impl Logs {
     /// plays.
     pub fn export_cast(&self, id: &str, to: &Path) -> std::io::Result<()> {
         let entry = self.recorded(id)?;
-        let mut from = MultiGzDecoder::new(self.reader(id, true)?);
-        let mut whole = Vec::new();
-        if let Err(e) = std::io::Read::read_to_end(&mut from, &mut whole)
-            && !entry.cut_short()
-        {
-            return Err(e);
-        }
-        // A recording cut short ends at its last whole line.
-        match whole.iter().rposition(|&b| b == b'\n') {
-            Some(last) => export(to, &whole[..=last]),
-            None => Err(nothing_written()),
-        }
+        export(to, &|out| {
+            let mut from = BufReader::new(MultiGzDecoder::new(self.reader(id, true)?));
+            let mut line = Vec::new();
+            let mut any = false;
+            loop {
+                line.clear();
+                match from.read_until(b'\n', &mut line) {
+                    Err(e) if !entry.cut_short() => return Err(e),
+                    Ok(_) if line.ends_with(b"\n") => out.write_all(&line)?,
+                    // A recording cut short ends at its last whole line.
+                    _ => break,
+                }
+                any = true;
+            }
+            if any { Ok(()) } else { Err(nothing_written()) }
+        })
     }
 
     /// Writes what was seen as plain text, a line per line.
     pub fn export_text(&self, id: &str, to: &Path) -> std::io::Result<()> {
-        let text = self.plain_text(id)?;
-        if text.is_empty() && self.recorded(id)?.cut_short() {
-            // Nothing was written, or all of it went by in full screen.
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "this recording has no text",
-            ));
-        }
-        export(to, text.as_bytes())
+        let entry = self.recorded(id)?;
+        export(to, &|out| {
+            let mut any = false;
+            write_lines(out, |f| {
+                self.text_lines(&entry, |_, line| {
+                    any = true;
+                    f(line)
+                })
+            })?;
+            if !any && entry.cut_short() {
+                // Nothing was written, or all of it went by in full screen.
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "this recording has no text",
+                ));
+            }
+            Ok(())
+        })
     }
 
-    /// What was seen as plain text, a line per line: to copy it.
+    /// Writes what [`Self::command_text`] gives, however long.
+    pub fn export_command(&self, id: &str, index: usize, to: &Path) -> std::io::Result<()> {
+        export(to, &|out| {
+            write_lines(out, |f| self.command_lines(id, index, f))
+        })
+    }
+
+    /// What was seen as plain text, a line per line, however long.
     pub fn plain_text(&self, id: &str) -> std::io::Result<String> {
-        let mut out = String::new();
-        for (_, line) in self.text(id)? {
-            out.push_str(&line);
-            out.push('\n');
-        }
-        Ok(out)
+        let mut out = Vec::new();
+        write_lines(&mut out, |f| {
+            self.text_lines(&self.recorded(id)?, |_, line| f(line))
+        })?;
+        String::from_utf8(out).map_err(std::io::Error::other)
+    }
+
+    /// The same, to copy it: none from [`COPY_LIMIT`] on.
+    pub fn copy_text(&self, id: &str) -> std::io::Result<Option<String>> {
+        let entry = self.recorded(id)?;
+        short_text(|f| self.text_lines(&entry, |_, line| f(line)))
     }
 
     /// The text lines around a moment: up to `before` that began before
@@ -1406,31 +1461,39 @@ impl Logs {
         Ok((markers, look && filter.full_screen(false)))
     }
 
-    /// The `index`th command (from 0), its line and what came out after
-    /// it: what «only the chosen command» exports. Its marker comes at
+    /// The `index`th command (from 0), its line and what came out after it,
+    /// to copy it: none from [`COPY_LIMIT`] on.
+    pub fn command_text(&self, id: &str, index: usize) -> std::io::Result<Option<String>> {
+        short_text(|f| self.command_lines(id, index, f))
+    }
+
+    /// The lines of a command, until `f` returns false. Its marker comes at
     /// Enter, so the lines completed from there to the next marker are the
     /// command's; the line being written at the next one (the next prompt)
     /// is not.
-    pub fn command_text(&self, id: &str, index: usize) -> std::io::Result<String> {
-        let rec = self.read(id)?;
+    fn command_lines(
+        &self,
+        id: &str,
+        index: usize,
+        f: &mut dyn FnMut(&str) -> bool,
+    ) -> std::io::Result<()> {
         let mut filter = text::TextFilter::default();
         let mut seen = 0;
         let mut found = false;
-        let mut out = String::new();
-        for (t, event) in &rec.events {
+        let mut more = true;
+        for (t, event) in self.events(id)? {
             match event {
                 cast::Event::Output(s) => {
-                    let keep = found;
-                    filter.feed(*t, s, &mut |_, line| {
-                        if keep {
-                            out.push_str(line);
-                            out.push('\n');
-                        }
+                    filter.feed(t, &s, &mut |_, line| {
+                        more = more && (!found || f(line));
                     });
+                    if !more {
+                        return Ok(());
+                    }
                 }
-                cast::Event::Marker(label) if cast::command_of(label).is_some() => {
+                cast::Event::Marker(label) if cast::command_of(&label).is_some() => {
                     if found {
-                        return Ok(out);
+                        return Ok(());
                     }
                     found = seen == index;
                     seen += 1;
@@ -1439,7 +1502,7 @@ impl Logs {
             }
         }
         if found {
-            Ok(out)
+            Ok(())
         } else {
             Err(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
@@ -1448,14 +1511,24 @@ impl Logs {
         }
     }
 
-    /// A player for a recording, with a terminal of its own.
+    /// A player for a recording, with a terminal of its own. It has the
+    /// recording and its key until it is gone or the vault locks.
     pub fn player(&self, id: &str, scrollback: usize) -> std::io::Result<Arc<Player>> {
         let entry = self.recorded(id)?;
-        let rec = self.read(id)?;
-        let full_screen = entry
-            .full_screen
-            .unwrap_or_else(|| entry.commands == 0 && full_screen(&rec));
-        Ok(Player::new(rec, full_screen, scrollback))
+        let file = self.source(id, true)?;
+        let source = move || -> std::io::Result<player::Input> {
+            Ok(Box::new(BufReader::new(MultiGzDecoder::new(file.start()?))))
+        };
+        let full_screen = match entry.full_screen {
+            // A command that ran is text.
+            None if entry.commands > 0 => Some(false),
+            known => known,
+        };
+        let player = Player::open(Box::new(source), full_screen, scrollback)?;
+        let mut players = lock(&self.players);
+        players.retain(|p| p.strong_count() > 0);
+        players.push(Arc::downgrade(&player));
+        Ok(player)
     }
 
     /// A session going on ran one more command: its entry says so.
@@ -1533,9 +1606,47 @@ fn nothing_written() -> std::io::Error {
     )
 }
 
+/// What goes to a file the user chose. It may be asked for more than once.
+type Contents<'a> = &'a dyn Fn(&mut dyn Write) -> std::io::Result<()>;
+
+/// Goes over some lines, one at a time, until it is told to stop with false.
+/// [`write_lines`] and [`short_text`] say what to do with each.
+type EachLine<'a> = &'a mut dyn FnMut(&str) -> bool;
+
+/// Writes `lines`, one per line.
+fn write_lines(
+    out: &mut dyn Write,
+    lines: impl FnOnce(EachLine<'_>) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let mut wrote = Ok(());
+    lines(&mut |line| {
+        wrote = writeln!(out, "{line}");
+        wrote.is_ok()
+    })?;
+    wrote
+}
+
+/// `lines`, one per line; none from [`COPY_LIMIT`] on, without reading the
+/// rest.
+fn short_text(
+    lines: impl FnOnce(EachLine<'_>) -> std::io::Result<()>,
+) -> std::io::Result<Option<String>> {
+    let mut out = String::new();
+    let mut fits = true;
+    lines(&mut |line| {
+        fits = out.len() + line.len() + 1 < COPY_LIMIT;
+        if fits {
+            out.push_str(line);
+            out.push('\n');
+        }
+        fits
+    })?;
+    Ok(fits.then_some(out))
+}
+
 /// Writes a file the user chose, whole: what was there is not lost to a
 /// recording that cannot be read, nor to a disk without room for it.
-fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn export(to: &Path, contents: Contents<'_>) -> std::io::Result<()> {
     let link = fs::symlink_metadata(to).is_ok_and(|m| m.is_symlink());
     // Where a link leads: it stays. None if that cannot be told, as when
     // nothing is there yet: it is followed by writing on it.
@@ -1557,12 +1668,15 @@ fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
             // One that cannot be written is not to be replaced either.
             fs::OpenOptions::new().write(true).open(&place)?;
         }
-        if replace(&place, old.as_ref(), bytes)? {
+        if replace(&place, old.as_ref(), contents)? {
             return Ok(());
         }
     }
-    let mut file = create(to)?;
-    file.write_all(bytes)
+    // Here it is written over as it comes: only once it is known to come
+    // whole.
+    contents(&mut std::io::sink())?;
+    let mut file = BufWriter::new(create(to)?);
+    contents(&mut file)
         .and_then(|()| file.flush())
         .inspect_err(|_| {
             if new && let Some(place) = place() {
@@ -1571,10 +1685,10 @@ fn export(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
         })
 }
 
-/// Writes `bytes` beside `to` and then puts them in its place. Whoever
+/// Writes `contents` beside `to` and then puts them in its place. Whoever
 /// could read the one there was (`old`) still can; a new one is only the
 /// user's. False if that place takes no other file, only that one.
-fn replace(to: &Path, old: Option<&fs::Metadata>, bytes: &[u8]) -> std::io::Result<bool> {
+fn replace(to: &Path, old: Option<&fs::Metadata>, contents: Contents<'_>) -> std::io::Result<bool> {
     use std::io::ErrorKind;
     let folder = to.parent().ok_or(ErrorKind::InvalidInput)?;
     let mut file = match tempfile::NamedTempFile::new_in(folder) {
@@ -1590,8 +1704,11 @@ fn replace(to: &Path, old: Option<&fs::Metadata>, bytes: &[u8]) -> std::io::Resu
         }
         file => file?,
     };
-    file.write_all(bytes)?;
-    file.flush()?;
+    {
+        let mut out = BufWriter::new(&mut file);
+        contents(&mut out)?;
+        out.flush()?;
+    }
     #[cfg(unix)]
     if let Some(old) = old {
         use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
@@ -1620,21 +1737,6 @@ fn replace(to: &Path, old: Option<&fs::Metadata>, bytes: &[u8]) -> std::io::Resu
         // Another program may have it open.
         Err(_) => Ok(false),
     }
-}
-
-/// Whether all of a recording went by in full screen.
-fn full_screen(rec: &Recording) -> bool {
-    let mut filter = text::TextFilter::default();
-    for (t, event) in &rec.events {
-        if let cast::Event::Output(s) = event {
-            filter.feed(*t, s, &mut |_, _| {});
-            if filter.has_text() {
-                break;
-            }
-        }
-    }
-    filter.finish(&mut |_, _| {});
-    filter.full_screen(false)
 }
 
 /// Deletes a file; one that is not there is deleted already.

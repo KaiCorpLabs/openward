@@ -5025,7 +5025,7 @@ Host db
     var written = '';
     unawaited(
       Future.doWhile(() async {
-        written = await app.logText(id: a.logId!);
+        written = await app.logText(id: a.logId!) ?? '';
         return !written.contains('after-4');
       }),
     );

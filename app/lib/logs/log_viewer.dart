@@ -72,12 +72,21 @@ class LogViewer extends ChangeNotifier {
   /// Its entry as last read (the note changes it).
   LogEntry entry;
 
+  /// Where it is or, during a jump, where it goes.
   double position = 0;
+
+  /// It plays, or will once it gets where it goes.
   bool playing = false;
   double speed = 1;
 
   /// The command chosen in the list, while the position stays on it.
   int? _chosen;
+
+  /// Where to go next, once the player is done with the jump it is at.
+  double? _target;
+
+  /// The jump the player is at, and those it was told to make meanwhile.
+  Future<void>? _seeking;
 
   Timer? _tick;
   bool _disposed = false;
@@ -104,40 +113,74 @@ class LogViewer extends ChangeNotifier {
       ? math.max(commands[i].at, commands[i + 1].at - 1e-3)
       : duration;
 
-  Future<void> seek(double at) async {
-    final resume = playing;
-    if (resume) player.pause();
-    await player.seek(at: at.clamp(0, duration));
-    if (_disposed) return;
-    position = player.position();
-    _chosen = null;
-    if (resume) player.play(speed: speed);
-    notifyListeners();
-  }
+  Future<void> seek(double at) => _go(at);
 
   Future<void> jumpTo(int command) async {
     if (command < 0 || command >= commands.length) return;
-    await seek(_endOf(command));
+    await _go(_endOf(command), command);
+  }
+
+  /// One jump at a time, and of those asked for meanwhile only the last: a
+  /// long recording takes its time for each.
+  Future<void> _go(double at, [int? command]) {
+    if (_disposed) return Future.value();
+    position = _target = at.clamp(0.0, duration);
     _chosen = command;
     notifyListeners();
+    return _seeking ??= Future.microtask(_follow);
+  }
+
+  Future<void> _follow() async {
+    _tick?.cancel();
+    try {
+      if (playing) player.pause();
+      while (!_disposed) {
+        final at = _target;
+        if (at == null) break;
+        _target = null;
+        await player.seek(at: at);
+      }
+    } catch (_) {
+      // Let go of meanwhile, there is nobody to tell.
+      if (_disposed) return;
+      playing = false;
+      notifyListeners();
+      rethrow;
+    } finally {
+      _target = null;
+      _seeking = null;
+    }
+    if (playing && !_disposed) _play();
+  }
+
+  void _play() {
+    player.play(speed: speed);
+    _tick?.cancel();
+    _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      // In this order: once it does not play, its position is the last one.
+      playing = player.playing();
+      position = player.position();
+      _chosen = null;
+      if (!playing) _tick?.cancel();
+      notifyListeners();
+    });
   }
 
   void togglePlay() {
+    playing = !playing;
     if (playing) {
-      player.pause();
-      playing = false;
-      _tick?.cancel();
-    } else {
-      player.play(speed: speed);
-      playing = true;
       _chosen = null;
-      _tick?.cancel();
-      _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
-        position = player.position();
-        playing = player.playing();
-        if (!playing) _tick?.cancel();
-        notifyListeners();
-      });
+      // From its end it starts again.
+      if (position >= duration) position = 0;
+    }
+    // During a jump it is for when it gets there.
+    if (_seeking == null) {
+      if (playing) {
+        _play();
+      } else {
+        player.pause();
+        _tick?.cancel();
+      }
     }
     notifyListeners();
   }
@@ -146,7 +189,7 @@ class LogViewer extends ChangeNotifier {
 
   void nextSpeed() {
     speed = speeds[(speeds.indexOf(speed) + 1) % speeds.length];
-    if (playing) player.play(speed: speed);
+    if (playing && _seeking == null) player.play(speed: speed);
     notifyListeners();
   }
 
@@ -175,7 +218,8 @@ class LogViewer extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _tick?.cancel();
-    player.pause();
+    // A jump it is at gives up.
+    player.close();
     terminal.dispose();
     player.dispose();
     super.dispose();
@@ -187,38 +231,64 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
   /// notifier is disposed.
   LogViewer? _shown;
 
-  /// The recording that locking took away, and where it was.
-  (LogEntry, double)? _away;
+  /// The recording that locking took away, and where it was. No place if
+  /// it was still being read.
+  (LogEntry, double?)? _away;
 
-  /// How many times it locked: what was being read then is not shown.
-  int _locks = 0;
+  /// The one being read, and where it is to be shown.
+  (LogEntry, double?)? _reading;
+
+  /// Goes up with each one asked for, and when it locks or its tab is
+  /// closed: one read for a turn that is past is not shown.
+  int _turn = 0;
+
+  /// One is being read, and it takes a while: its tab says so.
+  final opening = ValueNotifier(false);
+
+  static bool _hasTab(TabsState? tabs) =>
+      tabs?.tabs.any((t) => t is PageTab && t.page == PageKind.log) ?? false;
 
   @override
   LogViewer? build() {
     // Closing its tab lets it go.
-    ref.listen(tabsProvider, (_, tabs) {
-      final open = tabs.tabs.any((t) => t is PageTab && t.page == PageKind.log);
-      if (open) return;
+    ref.listen(tabsProvider, (before, tabs) {
+      if (_hasTab(tabs)) return;
       _away = null;
+      if (_hasTab(before)) _stopReading();
       if (_shown != null) _replace(null);
     });
-    ref.onDispose(() => _shown?.dispose());
+    ref.onDispose(() {
+      _turn++;
+      _shown?.dispose();
+    });
     return null;
   }
 
+  void _stopReading() {
+    _turn++;
+    _reading = null;
+    opening.value = false;
+  }
+
   /// Opens a recording in its tab, at `at` seconds, or at what was last
-  /// seen in it.
+  /// seen in it. The last one asked for is the one shown.
   Future<void> open(LogEntry entry, {double? at}) async {
     final tabs = ref.read(tabsProvider.notifier);
-    if (await _show(entry, at: at)) tabs.openPage(PageKind.log);
+    if (await _show(entry, at: at, tab: true)) tabs.openPage(PageKind.log);
   }
 
   /// The vault locked: nothing decrypted stays, player included.
   void lock() {
-    _locks++;
+    // One whose tab is not there yet is not to come back by itself.
+    final reading = _hasTab(ref.read(tabsProvider)) ? _reading : null;
+    _stopReading();
     final v = _shown;
+    if (reading != null) {
+      _away = reading;
+    } else if (v != null) {
+      _away = (v.entry, v.position);
+    }
     if (v == null) return;
-    _away = (v.entry, v.position);
     v.terminal.redact();
     _replace(null);
   }
@@ -238,45 +308,63 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
     }
   }
 
-  /// Reads a recording and shows it. False if the vault locked meanwhile.
-  Future<bool> _show(LogEntry entry, {double? at}) async {
+  /// Reads a recording and shows it. False if it is not to be shown any
+  /// more: the vault locked meanwhile, or another one was asked for. A long
+  /// one takes its time: from a moment on, its tab says so, opened for it if
+  /// [tab].
+  Future<bool> _show(LogEntry entry, {double? at, bool tab = false}) async {
     final app = ref.read(openWardProvider);
-    final locks = _locks;
-    final viewer = await LogViewer.open(
-      app,
-      // As it is now: a session going on has grown since the list was read.
-      app.log(id: entry.id) ?? entry,
-      scrollback: ref.read(settingsProvider).scrollback,
-    );
+    final scrollback = ref.read(settingsProvider).scrollback;
+    _stopReading();
+    final turn = _turn;
+    _reading = (entry, at);
+    var opened = false;
+    final slow = Timer(OwMotion.showAfter, () {
+      if (turn != _turn) return;
+      opening.value = true;
+      if (!tab) return;
+      opened = !_hasTab(ref.read(tabsProvider));
+      ref.read(tabsProvider.notifier).openPage(PageKind.log);
+    });
+    LogViewer? viewer;
     try {
-      final command = at == null ? viewer.commands.length - 1 : null;
-      if (command != null && command >= 0) {
-        await viewer.jumpTo(command);
+      final read = viewer = await LogViewer.open(
+        app,
+        // As it is now: a session going on has grown since the list was read.
+        app.log(id: entry.id) ?? entry,
+        scrollback: scrollback,
+      );
+      if (turn != _turn) return false;
+      if (at == null && read.commands.isNotEmpty) {
+        await read.jumpTo(read.commands.length - 1);
       } else {
-        await viewer.seek(at ?? viewer.player.opensAt());
+        await read.seek(at ?? read.player.opensAt());
       }
-    } catch (_) {
-      viewer.dispose();
-      rethrow;
+      if (turn != _turn) return false;
+      // It may have been deleted, or got a note, while it was read.
+      final now = app.log(id: entry.id);
+      if (now == null) return false;
+      read.entry = now;
+      _replace(read);
+      viewer = null;
+      return true;
+    } finally {
+      slow.cancel();
+      viewer?.dispose();
+      if (turn == _turn) {
+        _stopReading();
+        // There is nothing for the tab that was opened to say so.
+        if (opened && _shown == null) _closeTab();
+      }
     }
-    if (locks != _locks) {
-      viewer.dispose();
-      return false;
-    }
-    // It may have been deleted, or got a note, while it was read.
-    final now = app.log(id: entry.id);
-    if (now == null) {
-      viewer.dispose();
-      return false;
-    }
-    viewer.entry = now;
-    _replace(viewer);
-    return true;
   }
 
   /// It was deleted: its tab goes, if it was the one shown.
   void gone(String id) {
-    if (_shown?.entry.id != id) return;
+    if (_shown?.entry.id == id) _closeTab();
+  }
+
+  void _closeTab() {
     final at = ref
         .read(tabsProvider)
         .tabs
@@ -417,18 +505,20 @@ Future<void> deleteLog(
   if (done && app.log(id: e.id) == null) viewer.gone(e.id);
 }
 
-/// Saves a recording as a file of its own.
+/// Saves a recording as a file of its own or, with [command], only what that
+/// one answered.
 Future<void> exportLog(
   BuildContext context,
   WidgetRef ref,
   LogEntry e,
-  LogFormat format,
-) async {
+  LogFormat format, {
+  int? command,
+}) async {
   final l = context.l10n;
   final app = ref.read(openWardProvider);
   final messenger = ScaffoldMessenger.of(context);
   // With its session going on, or cut short, its entry does not say it.
-  if (format == LogFormat.text && e.fullScreen == null) {
+  if (format == LogFormat.text && e.fullScreen == null && command == null) {
     var none = false;
     final read = await runAction(context, () async {
       final seen = await app.logPreview(id: e.id, lines: 1);
@@ -446,7 +536,9 @@ Future<void> exportLog(
   if (!context.mounted) return to.cancel();
   final done = await runAction(
     context,
-    () => app.exportLog(id: e.id, path: to.path, format: format),
+    () => command == null
+        ? app.exportLog(id: e.id, path: to.path, format: format)
+        : app.exportLogCommand(id: e.id, index: command, path: to.path),
   );
   if (!done) return to.cancel();
   if (await to.finish()) {
@@ -471,19 +563,36 @@ class LogViewPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final viewer = ref.watch(logViewerProvider);
+    return ValueListenableBuilder(
+      valueListenable: ref.watch(logViewerProvider.notifier).opening,
+      builder: (context, opening, _) => viewer == null || opening
+          ? _nothing(context, opening)
+          : _LogView(key: ObjectKey(viewer), viewer: viewer),
+    );
+  }
+
+  /// There is nothing to watch, or not yet.
+  Widget _nothing(BuildContext context, bool opening) {
+    final l = context.l10n;
     final c = context.ow.colors;
-    if (viewer == null) {
-      return ColoredBox(
-        color: c.surface,
-        child: Center(
-          child: Text(
-            context.l10n.logViewerEmpty,
-            style: TextStyle(color: c.textMuted),
-          ),
+    return ColoredBox(
+      color: c.surface,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (opening) ...[
+              const CircularProgressIndicator(key: ValueKey('log.opening')),
+              const SizedBox(height: OwSpace.s7),
+            ],
+            Text(
+              opening ? l.logOpening : l.logViewerEmpty,
+              style: TextStyle(color: c.textMuted),
+            ),
+          ],
         ),
-      );
-    }
-    return _LogView(key: ObjectKey(viewer), viewer: viewer);
+      ),
+    );
   }
 }
 
@@ -807,26 +916,45 @@ class _ExportMenu extends ConsumerWidget {
   final LogViewer viewer;
   final bool narrow;
 
+  /// Copies the text of the recording, or of one [command]. If it is too
+  /// long, it offers to save it as a file.
   Future<void> _copy(
     BuildContext context,
-    Future<String> Function() text,
-  ) async {
+    WidgetRef ref, {
+    int? command,
+  }) async {
     final l = context.l10n;
+    final app = ref.read(openWardProvider);
+    final e = viewer.entry;
+    var long = false;
     final done = await runAction(context, () async {
-      await Clipboard.setData(ClipboardData(text: await text()));
+      final text = command == null
+          ? await app.logText(id: e.id)
+          : await app.logCommandText(id: e.id, index: command);
+      long = text == null;
+      if (text != null) await Clipboard.setData(ClipboardData(text: text));
     });
-    if (done && context.mounted) {
+    if (!done || !context.mounted) return;
+    if (!long) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l.logCopied)));
+      return;
     }
+    final export = await confirmAction(
+      context,
+      title: l.logCopyLongTitle,
+      body: command == null ? l.logCopyLongText : l.logCopyLongCommand,
+      action: l.logExportTextNamed,
+      actionKey: const ValueKey('log.copy.export'),
+    );
+    if (!export || !context.mounted) return;
+    await exportLog(context, ref, e, LogFormat.text, command: command);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final c = context.ow.colors;
-    final app = ref.read(openWardProvider);
-    final id = viewer.entry.id;
     final command = viewer.currentCommand;
     final text = !viewer.fullScreen;
     PopupMenuItem<VoidCallback> item(
@@ -890,19 +1018,14 @@ class _ExportMenu extends ConsumerWidget {
           Icons.copy,
           l.logCopyText,
           text ? null : l.logExportNoText,
-          text ? () => _copy(context, () => app.logText(id: id)) : null,
+          text ? () => _copy(context, ref) : null,
         ),
         item(
           'log.copy.command',
           Icons.terminal,
           l.logCopyCommand,
           command == null ? null : '\$ ${viewer.commands[command].command}',
-          command == null
-              ? null
-              : () => _copy(
-                  context,
-                  () => app.logCommandText(id: id, index: command),
-                ),
+          command == null ? null : () => _copy(context, ref, command: command),
         ),
       ],
       icon: narrow ? const Icon(Icons.ios_share, size: 18) : null,

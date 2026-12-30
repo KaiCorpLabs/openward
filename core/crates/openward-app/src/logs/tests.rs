@@ -1,3 +1,5 @@
+use std::sync::atomic::AtomicUsize;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use super::cast::{self, Event, Mark};
@@ -622,37 +624,57 @@ fn exports_are_asciicast_and_plain_text() {
         "$ sudo nginx -t\nsyntax is ok\ntest is successful\n$ sudo systemctl reload nginx\n$\n"
     );
 
-    assert_eq!(
-        logs.command_text(&id, 0).unwrap(),
-        "$ sudo nginx -t\nsyntax is ok\ntest is successful\n"
-    );
-    assert_eq!(
-        logs.command_text(&id, 1).unwrap(),
-        "$ sudo systemctl reload nginx\n"
-    );
+    for (index, text) in [
+        "$ sudo nginx -t\nsyntax is ok\ntest is successful\n",
+        "$ sudo systemctl reload nginx\n",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let copied = logs.command_text(&id, index).unwrap();
+        assert_eq!(copied.as_deref(), Some(text));
+        logs.export_command(&id, index, &text_file).unwrap();
+        assert_eq!(fs::read_to_string(&text_file).unwrap(), text);
+    }
     assert!(logs.command_text(&id, 2).is_err());
+    assert!(logs.export_command(&id, 2, &text_file).is_err());
 }
 
-fn recording(events: Vec<(f64, Event)>) -> Recording {
-    Recording {
-        header: Header::new(20, 4, 0, "", ""),
-        events,
-        complete: true,
+/// What a recording with these events has.
+fn asciicast(events: &[(f64, Event)]) -> String {
+    let mut out = Header::new(20, 4, 0, "", "").line();
+    for (t, event) in events {
+        match event {
+            Event::Output(text) => cast::push_event(&mut out, *t, 'o', text),
+            Event::Resize(cols, rows) => {
+                cast::push_event(&mut out, *t, 'r', &cast::size_data(*cols, *rows));
+            }
+            Event::Marker(label) => cast::push_event(&mut out, *t, 'm', label),
+        }
     }
+    out
+}
+
+/// A player of these events.
+fn play(events: &[(f64, Event)], full_screen: bool) -> Arc<Player> {
+    let text = asciicast(events);
+    let source = move || -> std::io::Result<player::Input> {
+        Ok(Box::new(std::io::Cursor::new(text.clone())))
+    };
+    Player::open(Box::new(source), Some(full_screen), 100).unwrap()
 }
 
 #[test]
 fn the_player_shows_the_screen_of_any_moment() {
-    let p = Player::new(
-        recording(vec![
+    let p = play(
+        &[
             (0.0, Event::Output("uno\r\n".into())),
             (1.0, Event::Output("dos\r\n".into())),
             (1.5, Event::Marker("$ clear".into())),
             (2.0, Event::Output("\x1b[H\x1b[2Jtres".into())),
             (3.0, Event::Resize(30, 5)),
-        ]),
+        ],
         false,
-        100,
     );
     let screen = || p.terminal().screen_text();
     assert_eq!(p.duration(), 3.0);
@@ -674,13 +696,12 @@ fn the_player_shows_the_screen_of_any_moment() {
 
 #[test]
 fn playing_moves_on_and_long_silences_go_short() {
-    let p = Player::new(
-        recording(vec![
+    let p = play(
+        &[
             (0.0, Event::Output("uno\r\n".into())),
             (60.0, Event::Output("fin".into())),
-        ]),
+        ],
         false,
-        100,
     );
     let started = Instant::now();
     p.play(8.0);
@@ -697,15 +718,32 @@ fn playing_moves_on_and_long_silences_go_short() {
     assert!(p.position() < 60.0);
 }
 
+/// Told to play at its end and to stop at once, it is at its start.
+#[test]
+fn playing_from_the_end_starts_again_though_it_stops_at_once() {
+    let p = play(
+        &[
+            (0.5, Event::Output("uno\r\n".into())),
+            (60.0, Event::Output("fin".into())),
+        ],
+        false,
+    );
+    let shows = |text: &str| p.terminal().screen_text().contains(text);
+    p.seek(60.0);
+    assert!(shows("fin"));
+    p.play(1.0);
+    p.pause();
+    assert_eq!(p.position(), 0.0);
+    until("the screen of its start", || !shows("fin") && !shows("uno"));
+    p.seek(1.0);
+    assert!(shows("uno") && !shows("fin"));
+}
+
 /// RG-114: what the interface asks of a player, on its own thread, while a
 /// long replay goes on.
 #[test]
-fn a_replay_keeps_whoever_asks_waiting() {
-    let p = Player::new(
-        recording(vec![(1.0, Event::Output("uno".into()))]),
-        false,
-        100,
-    );
+fn a_replay_keeps_nobody_who_asks_waiting() {
+    let p = play(&[(1.0, Event::Output("uno".into()))], false);
     let asks: [fn(&Arc<Player>); 4] = [
         |p| {
             p.position();
@@ -716,7 +754,7 @@ fn a_replay_keeps_whoever_asks_waiting() {
         |p| p.pause(),
         |p| p.play(1.0),
     ];
-    let (answers, answered) = std::sync::mpsc::channel();
+    let (answers, answered) = channel();
     let waiting = p.replaying(|| {
         for ask in asks {
             let (p, answers) = (Arc::clone(&p), answers.clone());
@@ -725,11 +763,117 @@ fn a_replay_keeps_whoever_asks_waiting() {
                 let _ = answers.send(());
             });
         }
-        std::thread::sleep(Duration::from_millis(500));
-        asks.len() - answered.try_iter().count()
+        // Long only if one of them does wait.
+        (0..asks.len())
+            .filter(|_| answered.recv_timeout(Duration::from_secs(20)).is_err())
+            .count()
     });
     openward_measure::measured("RG-114", "questions that wait for a replay, of 4", waiting);
-    assert!(waiting > 0);
+    assert_eq!(waiting, 0);
+}
+
+/// A recording read from memory, that at its tenth line may say so and wait.
+struct Gated {
+    text: std::io::Cursor<String>,
+    lines: Arc<AtomicUsize>,
+    gate: Option<(Sender<()>, Receiver<()>)>,
+}
+
+impl std::io::Read for Gated {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        std::io::Read::read(&mut self.text, buf)
+    }
+}
+
+impl BufRead for Gated {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        if self.lines.load(Ordering::Relaxed) == 10
+            && let Some((here, go)) = self.gate.take()
+        {
+            here.send(()).unwrap();
+            go.recv().unwrap();
+        }
+        self.text.fill_buf()
+    }
+
+    /// Once per line, all the text being at hand.
+    fn consume(&mut self, n: usize) {
+        self.lines.fetch_add(1, Ordering::Relaxed);
+        self.text.consume(n);
+    }
+}
+
+/// RG-111, RG-114: closed in the middle of a long replay (its tab, or the
+/// vault), it gives up and lets go of the recording.
+#[test]
+fn a_closed_player_gives_up_and_lets_go() {
+    let events: Vec<_> = (0..1000)
+        .map(|n| (f64::from(n), Event::Output("uno\r\n".into())))
+        .collect();
+    let text = asciicast(&events);
+    let lines = Arc::new(AtomicUsize::new(0));
+    let (here, reached) = channel();
+    let (go_on, go) = channel();
+    // Not as it opens, but the first time it plays.
+    let gates = Mutex::new(vec![Some((here, go)), None]);
+    let source = {
+        let lines = Arc::clone(&lines);
+        move || -> std::io::Result<player::Input> {
+            Ok(Box::new(Gated {
+                text: std::io::Cursor::new(text.clone()),
+                lines: Arc::clone(&lines),
+                gate: lock(&gates).pop().flatten(),
+            }))
+        }
+    };
+    let p = Player::open(Box::new(source), Some(false), 100).unwrap();
+    assert!(lines.swap(0, Ordering::Relaxed) > 1000);
+    let on_a_thread = |work: fn(&Player)| {
+        let p = Arc::clone(&p);
+        std::thread::spawn(move || work(&p))
+    };
+    let seeking = on_a_thread(|p| p.seek(p.duration()));
+    reached.recv().unwrap();
+    let closing = on_a_thread(Player::close);
+    until("it to be told", || p.closed());
+    go_on.send(()).unwrap();
+    seeking.join().unwrap();
+    closing.join().unwrap();
+    let read = lines.load(Ordering::Relaxed);
+    assert!(read < 20, "{read} lines of 1000");
+    assert_eq!(Arc::strong_count(&lines), 1, "the recording is let go");
+    p.play(1.0);
+    assert!(!p.playing());
+}
+
+/// Of a session that goes on, it plays what there was when it was opened,
+/// however many times it is read again.
+#[test]
+fn a_player_ends_where_the_recording_did_when_it_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let session = logs.begin(begin(true)).unwrap();
+    let id = session.id();
+    let written = |text: &str| logs.plain_text(&id).is_ok_and(|all| all.contains(text));
+    session.output(b"uno\r\n");
+    until("the first flush", || written("uno"));
+    let p = logs.player(&id, 100).unwrap();
+    session.output(b"dos\r\n");
+    until("the second flush", || written("dos"));
+    p.seek(p.duration());
+    p.seek(0.0);
+    p.play(64.0);
+    until("the end", || !p.playing());
+    assert_eq!(p.position(), p.duration());
+    let screen = p.terminal().screen_text();
+    assert!(screen.contains("uno") && !screen.contains("dos"));
+    assert!(!p.complete());
+    // Deleted meanwhile, it is still there to watch, or it ends where it
+    // cannot be read: never a panic.
+    logs.stop_and_delete(&id).unwrap();
+    p.seek(0.0);
+    p.seek(p.duration());
+    assert_eq!(p.position(), p.duration());
 }
 
 #[test]
