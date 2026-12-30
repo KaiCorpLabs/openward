@@ -3667,8 +3667,16 @@ fn a_dead_connection_does_not_keep_a_tunnel_from_opening_with_the_next() {
 /// the tunnel answers them all and is still there after. (To a closed port
 /// of the server: hundreds at its sshd would make it drop the other
 /// tests' connections, `MaxStartups`.)
+///
+/// They come a hundred at a time, and are all open before any asks for
+/// anything. macOS keeps 128 waiting for a program to accept them
+/// (`kern.ipc.somaxconn`), whatever the program asks for, and resets some of
+/// those that come when there is no room: 300 in the same instant were lost
+/// there before the tunnel knew, once in every ten runs. Those are the
+/// system's to lose; a hundred always fit.
 #[test]
 fn a_socks_tunnel_takes_a_browser_s_load() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let f = Fixture::new(servers!());
     let host = f.bastion();
     let port = free_port();
@@ -3680,19 +3688,47 @@ fn a_socks_tunnel_takes_a_browser_s_load() {
         .enable_all()
         .build()
         .unwrap();
-    let answered = rt.block_on(async {
+    let open = rt.block_on(async {
+        let room = Arc::new(tokio::sync::Semaphore::new(100));
         let mut all = tokio::task::JoinSet::new();
         for _ in 0..300 {
-            all.spawn(openward_ssh::forward::socks5_connect(port, "127.0.0.1", 9));
+            let room = Arc::clone(&room);
+            all.spawn(async move {
+                let _waiting = room.acquire().await.unwrap();
+                let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+                s.write_all(&[5, 1, 0]).await?;
+                let mut hello = [0; 2];
+                // Whoever is answered has been accepted.
+                s.read_exact(&mut hello).await?;
+                std::io::Result::Ok((s, hello))
+            });
         }
-        let mut answered = 0;
-        while let Some(done) = all.join_next().await {
-            let refused = done.unwrap().err().map(|e| e.to_string());
-            if refused.is_some_and(|e| e.starts_with("SOCKS5 CONNECT failed")) {
-                answered += 1;
+        all.join_all().await
+    });
+    let open: Vec<_> = open.into_iter().map(Result::unwrap).collect();
+    assert!(open.iter().all(|(_, hello)| *hello == [5, 0]));
+    f.wait_state(socks, |s| {
+        matches!(
+            s,
+            TunnelState::Open {
+                connections: 300,
+                ..
             }
+        )
+    });
+    let answered = rt.block_on(async {
+        let mut all = tokio::task::JoinSet::new();
+        for (mut s, _) in open {
+            all.spawn(async move {
+                s.write_all(&[5, 1, 0, 1, 127, 0, 0, 1, 0, 9]).await?;
+                let mut answer = [0; 10];
+                s.read_exact(&mut answer).await?;
+                std::io::Result::Ok(answer)
+            });
         }
-        answered
+        let answers = all.join_all().await.into_iter().map(Result::unwrap);
+        // Each gets its own: that it could not be reached.
+        answers.filter(|a| a[0] == 5 && a[1] != 0).count()
     });
     assert_eq!(answered, 300);
     let ended = f.wait_state(socks, |s| {
