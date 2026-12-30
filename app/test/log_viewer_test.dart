@@ -216,6 +216,39 @@ void main() {
       expect(core.players.every((p) => p.closed && p.disposed), isTrue);
     });
 
+    testWidgets('its tab comes to the front only once', (tester) async {
+      final core = await start(tester);
+      final tabs = container.read(tabsProvider.notifier);
+      PageKind? front() => switch (container.read(tabsProvider)) {
+        TabsState(:final tabs, :final active) when active >= 0 =>
+          switch (tabs[active]) {
+            PageTab(:final page) => page,
+            _ => null,
+          },
+        _ => null,
+      };
+      final opening = core.opening = Completer();
+      final asked = container
+          .read(logViewerProvider.notifier)
+          .open(core.logList.first);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(front(), PageKind.log);
+      // The user goes on with something else while it is read.
+      tabs.openPage(PageKind.hosts);
+      await tester.pump();
+      opening.complete();
+      await asked;
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(container.read(logViewerProvider)!.entry.id, 'a');
+      expect(front(), PageKind.hosts);
+
+      // One that opens at once is shown, its tab there or not.
+      core.opening = null;
+      await container.read(logViewerProvider.notifier).open(core.logList.last);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(front(), PageKind.log);
+    });
+
     testWidgets('if it cannot be opened, its tab does not stay', (
       tester,
     ) async {
@@ -405,6 +438,68 @@ void main() {
       await tester.pump(OwMotion.slow);
       expect(viewer.currentCommand, 339);
       expect(inView(tester, 339), isTrue);
+    });
+
+    testWidgets('a row reached with the keyboard keeps its place', (
+      tester,
+    ) async {
+      final (viewer, player) = await watch(tester, commands: 400);
+      FocusNode row(int i) => Focus.of(tester.element(find.text('echo $i')));
+      int? keyboard() =>
+          rows().where((i) => row(i).hasPrimaryFocus).firstOrNull;
+      Future<void> goOn(double at) async {
+        player.at = at;
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(OwMotion.slow);
+      }
+
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+      }
+
+      viewer.togglePlay();
+      await goOn(50.1);
+      expect(inView(tester, 200), isTrue);
+      row(205).requestFocus();
+      await tester.pump();
+      await press(LogicalKeyboardKey.tab);
+      expect(keyboard(), 206);
+      await goOn(60.1);
+      expect(viewer.currentCommand, 240);
+      expect((keyboard(), inView(tester, 240)), (206, false));
+
+      // A jump is gone to, and gone along with from there.
+      await press(LogicalKeyboardKey.arrowDown);
+      await tester.pump(OwMotion.slow);
+      expect(viewer.currentCommand, 241);
+      expect(inView(tester, 241), isTrue);
+      await goOn(70.1);
+      expect(viewer.currentCommand, 280);
+      expect(inView(tester, 280), isTrue);
+
+      // So is pressing a row, though it keeps the keyboard.
+      row(283).requestFocus();
+      await tester.pump();
+      await press(LogicalKeyboardKey.enter);
+      await tester.pump(OwMotion.slow);
+      expect((viewer.currentCommand, keyboard()), (283, 283));
+      await goOn(82.6);
+      expect(viewer.currentCommand, 330);
+      expect(inView(tester, 330), isTrue);
+
+      // The list waits at a row until the keyboard leaves it.
+      row(333).requestFocus();
+      await tester.pump();
+      await goOn(92.6);
+      expect(viewer.currentCommand, 370);
+      expect((keyboard(), inView(tester, 370)), (333, false));
+      row(333).unfocus();
+      await tester.pump();
+      await goOn(97.6);
+      expect(viewer.currentCommand, 390);
+      expect(inView(tester, 390), isTrue);
+      viewer.togglePlay();
     });
 
     testWidgets('the cuts and the pauses keep their place among them', (

@@ -95,6 +95,9 @@ class LogViewer extends ChangeNotifier {
   /// The jump the player is at, and those it was told to make meanwhile.
   Future<void>? _seeking;
 
+  /// Goes up with each jump: whoever keeps it knows if there was one since.
+  int _jumps = 0;
+
   Timer? _tick;
   bool _disposed = false;
 
@@ -144,6 +147,7 @@ class LogViewer extends ChangeNotifier {
     if (_disposed) return Future.value();
     position = _target = at.clamp(0.0, duration);
     _chosen = command;
+    _jumps++;
     notifyListeners();
     return _seeking ??= Future.microtask(_follow);
   }
@@ -288,10 +292,8 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
 
   /// Opens a recording in its tab, at `at` seconds, or at what was last
   /// seen in it. The last one asked for is the one shown.
-  Future<void> open(LogEntry entry, {double? at}) async {
-    final tabs = ref.read(tabsProvider.notifier);
-    if (await _show(entry, at: at, tab: true)) tabs.openPage(PageKind.log);
-  }
+  Future<void> open(LogEntry entry, {double? at}) =>
+      _show(entry, at: at, tab: true);
 
   /// The vault locked: nothing decrypted stays, player included.
   void lock() {
@@ -324,22 +326,24 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
     }
   }
 
-  /// Reads a recording and shows it. False if it is not to be shown any
-  /// more: the vault locked meanwhile, or another one was asked for. A long
-  /// one takes its time: from a moment on, its tab says so, opened for it if
-  /// [tab].
-  Future<bool> _show(LogEntry entry, {double? at, bool tab = false}) async {
+  /// Reads a recording and shows it, unless it is not to be shown any more:
+  /// the vault locked meanwhile, or another one was asked for. With [tab],
+  /// its tab comes to the front, once: when it is read or, if it takes its
+  /// time, from a moment on, to say so. By the end of a long one the user
+  /// may be typing in another tab.
+  Future<void> _show(LogEntry entry, {double? at, bool tab = false}) async {
     final app = ref.read(openWardProvider);
     final scrollback = ref.read(settingsProvider).scrollback;
     _stopReading();
     final turn = _turn;
     _reading = (entry, at);
-    var opened = false;
+    var (opened, inFront) = (false, false);
     final slow = Timer(OwMotion.showAfter, () {
       if (turn != _turn) return;
       opening.value = true;
       if (!tab) return;
       opened = !_hasTab(ref.read(tabsProvider));
+      inFront = true;
       ref.read(tabsProvider.notifier).openPage(PageKind.log);
     });
     LogViewer? viewer;
@@ -350,20 +354,22 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
         app.log(id: entry.id) ?? entry,
         scrollback: scrollback,
       );
-      if (turn != _turn) return false;
+      if (turn != _turn) return;
       if (at == null && read.commands.isNotEmpty) {
         await read.jumpTo(read.commands.length - 1);
       } else {
         await read.seek(at ?? read.player.opensAt());
       }
-      if (turn != _turn) return false;
+      if (turn != _turn) return;
       // It may have been deleted, or got a note, while it was read.
       final now = app.log(id: entry.id);
-      if (now == null) return false;
+      if (now == null) return;
       read.about.value = now;
       _replace(read);
       viewer = null;
-      return true;
+      if (tab && !inFront) {
+        ref.read(tabsProvider.notifier).openPage(PageKind.log);
+      }
     } finally {
       slow.cancel();
       viewer?.dispose();
@@ -1177,6 +1183,16 @@ class _CommandsState extends State<_Commands> {
   final _list = GlobalKey();
   Timer? _looking;
 
+  /// The command whose row the keyboard last went to, and the jumps made by
+  /// then. Coming back to the same one (from a menu, from another window) is
+  /// not moving to it.
+  (int, int)? _reached;
+
+  /// The user is at a row they moved to with the keyboard, and has not
+  /// jumped since: pressing it is a jump, to go along from there.
+  bool get _atRow =>
+      _reached?.$2 == _v._jumps && _focus.hasFocus && !_focus.hasPrimaryFocus;
+
   /// The rows: each marker that shows, with its number if it is a command.
   late final List<(LogMarker, int?)> _rows = _markers();
 
@@ -1232,8 +1248,9 @@ class _CommandsState extends State<_Commands> {
 
   void _moved() {
     setState(() {});
-    // Not while the user looks at another part, unless they jump.
-    if (_looking != null && _v.playing && _v._target == null) return;
+    // Not while the user looks at another part, unless they jump. Nor as it
+    // gets to its end, when it does not play any more.
+    if ((_looking != null || _atRow) && _v._target == null) return;
     _follow();
   }
 
@@ -1251,7 +1268,10 @@ class _CommandsState extends State<_Commands> {
     }
     if (top >= p.pixels && bottom <= p.pixels + p.viewportDimension) return;
     // The row that has the keyboard may go: the list keeps it.
-    if (_focus.hasFocus) _focus.requestFocus();
+    if (_focus.hasFocus) {
+      _focus.requestFocus();
+      _reached = null;
+    }
     final to = ((top + bottom - p.viewportDimension) / 2).clamp(
       p.minScrollExtent,
       p.maxScrollExtent,
@@ -1382,6 +1402,9 @@ class _CommandsState extends State<_Commands> {
           key: ValueKey('log.command.$i'),
           borderRadius: BorderRadius.circular(context.ow.shape.radius),
           onTap: () => _v.jumpTo(i),
+          onFocusChange: (on) {
+            if (on && i != _reached?.$1) _reached = (i, _v._jumps);
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: OwSpace.s5,

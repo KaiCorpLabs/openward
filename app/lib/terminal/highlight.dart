@@ -208,7 +208,7 @@ class Highlighter {
 
   /// Whether the last frame had rows that the user's rules had no time for:
   /// the screen is to be drawn again. It ends, since a rule that is late in
-  /// several frames in a row is given up.
+  /// too many frames is given up.
   bool get unfinished => _unfinished;
   bool _unfinished = false;
 

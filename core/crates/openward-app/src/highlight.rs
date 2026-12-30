@@ -34,9 +34,14 @@ const BUDGET: Duration = Duration::from_millis(50);
 /// the rest of the frame goes with the one that runs in linear time.
 const EXACT_SHARE: u32 = 5;
 
-/// Frames in a row out of time before the rule that took the most pays for
-/// it: a busy machine is late in one or two with any rule.
-const LATE: u32 = 5;
+/// What a frame out of time adds to the count, from which one on time takes
+/// one off. Not only those in a row: all the panes share the rules, and the
+/// short frames of one come between the slow ones of another.
+const LATE: u32 = 2;
+
+/// The count at which the rule that took the most pays for it: a busy
+/// machine is late now and then with any rule.
+const TOO_LATE: u32 = 10;
 
 /// Rows remembered, those of a few screens; past that it starts over.
 const SEEN: usize = 512;
@@ -204,14 +209,16 @@ struct Run {
     /// What its exact form took in this frame; the most there is if it did
     /// not end.
     exact: Duration,
-    /// What it took in the last frames in a row that ran out of time.
+    /// What it took in this frame.
+    spent: Duration,
+    /// What it took in the late frames that still count.
     cost: Duration,
 }
 
 struct State {
     /// One for each rule.
     runs: Vec<Run>,
-    /// Frames in a row that ran out of time.
+    /// The count of late frames: see [`LATE`].
     late: u32,
     /// What was found in the last rows read. By their hash: once the app is
     /// locked, nothing of the screen may be left here.
@@ -220,21 +227,33 @@ struct State {
 
 impl State {
     /// Counts a frame, and gives up the rule that takes the most when too
-    /// many in a row are late: only its exact form, if that was in use.
+    /// many are late: only its exact form, if that was in use.
     fn close(&mut self, late: bool) {
-        self.late = if late { self.late + 1 } else { 0 };
-        if late && self.late < LATE {
+        let before = self.late;
+        if !late {
+            self.late = before.saturating_sub(1);
+            if before > 0 {
+                // What the late ones took fades with their count.
+                for run in &mut self.runs {
+                    run.cost = run.cost * self.late / before;
+                }
+            }
             return;
         }
-        if late {
-            self.late = 0;
-            let running = self.runs.iter_mut().filter(|run| !run.off);
-            if let Some(run) = running.max_by_key(|run| run.cost) {
-                if !run.linear && run.exact > Duration::ZERO {
-                    run.linear = true;
-                } else {
-                    run.off = true;
-                }
+        self.late = before + LATE;
+        for run in &mut self.runs {
+            run.cost += run.spent;
+        }
+        if self.late < TOO_LATE {
+            return;
+        }
+        self.late = 0;
+        let running = self.runs.iter_mut().filter(|run| !run.off);
+        if let Some(run) = running.max_by_key(|run| run.cost) {
+            if !run.linear && run.exact > Duration::ZERO {
+                run.linear = true;
+            } else {
+                run.off = true;
             }
         }
         for run in &mut self.runs {
@@ -283,16 +302,19 @@ impl Rules {
         }
         for run in &mut state.runs {
             run.exact = Duration::ZERO;
+            run.spent = Duration::ZERO;
         }
         let until = Instant::now() + budget;
         let share = budget / EXACT_SHARE;
         let mut found = Vec::new();
+        let mut read = false;
         let mut late = false;
         for (row, text) in (0..).zip(rows) {
             let hits = match state.seen.entry(self.hasher.hash_one(text)) {
                 Entry::Occupied(seen) => Some(&*seen.into_mut()),
                 Entry::Vacant(_) if late => None,
                 Entry::Vacant(new) => {
+                    read = true;
                     let hits = self.read_row(text, &mut state.runs, until, share);
                     late = hits.is_none();
                     hits.map(|hits| &*new.insert(hits))
@@ -308,7 +330,10 @@ impl Rules {
                 }),
             }
         }
-        state.close(late);
+        // One with nothing new to read says nothing of the rules.
+        if read {
+            state.close(late);
+        }
         // Nothing of one given up, not even from the rows before.
         found.retain(|m| m.start == m.end || !state.runs[m.rule as usize].off);
         let costly = (0..)
@@ -335,7 +360,7 @@ impl Rules {
             }
             let began = Instant::now();
             let done = rule.find(index, text, run, until, share, &mut hits);
-            run.cost += began.elapsed();
+            run.spent += began.elapsed();
             if matches!(done, Err(Stop::Steps)) {
                 run.off = true;
             }
@@ -546,10 +571,10 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_late_in_several_frames_in_a_row_is_given_up() {
+    fn a_rule_late_in_too_many_frames_is_given_up() {
         let rules = Rules::new([("a", false)]);
         let rows = ["banana".to_string()];
-        for _ in 1..LATE {
+        for _ in 1..TOO_LATE / LATE {
             // The row is said to be left, for it to be asked again.
             let matches = rules.find_within(&rows, Duration::ZERO);
             assert_eq!(matches.found, [left(0)]);
@@ -564,15 +589,75 @@ mod tests {
     }
 
     #[test]
+    fn short_frames_between_the_late_ones_do_not_save_a_rule() {
+        let rules = Rules::new([("a", false)]);
+        // Each pair leaves one more in the count.
+        for i in 1..TOO_LATE - 1 {
+            let late = rules.find_within(&[format!("late {i}")], Duration::ZERO);
+            let short = rules.find_within(&[format!("a {i}")], PLENTY);
+            assert!(late.costly.is_empty() && short.costly.is_empty(), "{i}");
+        }
+        let late = rules.find_within(&["late".to_string()], Duration::ZERO);
+        assert_eq!(late.costly, [0]);
+    }
+
+    #[test]
+    fn frames_with_nothing_new_do_not_count() {
+        let rules = Rules::new([("a", false)]);
+        let seen = ["seen".to_string()];
+        rules.find_within(&seen, PLENTY);
+        for i in 1..TOO_LATE / LATE {
+            rules.find_within(&[format!("late {i}")], Duration::ZERO);
+            for _ in 0..LATE {
+                assert!(rules.find_within(&seen, PLENTY).costly.is_empty());
+            }
+        }
+        let late = rules.find_within(&["late".to_string()], Duration::ZERO);
+        assert_eq!(late.costly, [0]);
+    }
+
+    #[test]
     fn a_late_frame_now_and_then_gives_nothing_up() {
         let rules = Rules::new([("a", false)]);
-        for i in 0..LATE * 2 {
+        for i in 0..TOO_LATE * 2 {
             let late = rules.find_within(&[format!("late {i}")], Duration::ZERO);
             assert_eq!(late.found, [left(0)]);
-            let matches = rules.find_within(&[format!("a {i}")], PLENTY);
-            assert_eq!(matches.found.len(), 1);
-            assert!(late.costly.is_empty() && matches.costly.is_empty());
+            assert!(late.costly.is_empty());
+            for j in 0..LATE {
+                let matches = rules.find_within(&[format!("a {i} {j}")], PLENTY);
+                assert_eq!(matches.found.len(), 1);
+                assert!(matches.costly.is_empty());
+            }
         }
+    }
+
+    /// Frames as told: whether each is late, and the ms each rule takes.
+    fn given_up(frames: impl IntoIterator<Item = (bool, [u64; 2])>) -> Vec<bool> {
+        let mut state = State {
+            runs: vec![Run::default(), Run::default()],
+            late: 0,
+            seen: HashMap::new(),
+        };
+        for (late, spent) in frames {
+            for (run, ms) in state.runs.iter_mut().zip(spent) {
+                run.spent = Duration::from_millis(ms);
+            }
+            state.close(late);
+        }
+        state.runs.iter().map(|run| run.off).collect()
+    }
+
+    #[test]
+    fn the_rule_blamed_is_the_one_of_the_late_frames() {
+        // The first one takes more in all, but never too long.
+        let frames = (1..TOO_LATE).flat_map(|_| [(true, [10, 40]), (false, [45, 0])]);
+        assert_eq!(given_up(frames), [false, true]);
+        // Two late ones that were made up for long ago do not count.
+        let before = [(true, [900, 0]); 2];
+        let on_time = [(false, [1, 1]); 2 * LATE as usize];
+        let since = [(true, [10, 40]); (TOO_LATE / LATE) as usize];
+        let frames = before.into_iter().chain(on_time).chain(since);
+        assert_eq!(given_up(frames), [false, true]);
     }
 
     #[test]
@@ -595,7 +680,7 @@ mod tests {
         let rules = Rules::new([("a", false), ("b", false), ("c", false)]);
         {
             let mut state = rules.state.lock().unwrap();
-            state.late = LATE - 1;
+            state.late = TOO_LATE - 1;
             state.runs[0].cost = Duration::from_secs(1);
             state.runs[1].cost = Duration::from_secs(1000);
         }
@@ -630,7 +715,7 @@ mod tests {
     #[test]
     fn late_frames_take_the_exact_form_before_the_rule() {
         let rules = Rules::new([(r"\bn\b", false)]);
-        for _ in 0..LATE {
+        for _ in 0..TOO_LATE / LATE {
             let matches = rules.find_within(&["ñ n".to_string()], Duration::ZERO);
             assert!(matches.costly.is_empty());
         }
