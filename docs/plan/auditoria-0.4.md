@@ -668,7 +668,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 | Registros | Con la letra al doble, «Abrir el registro» no cabe en la vista previa junto a «Conectar otra vez». Salió en una prueba, con una letra el doble de ancha. | `app/lib/logs/logs_page.dart` (`_Preview`) | Q4, hecho |
 | Terminal | En GNU Screen y en Mosh, la rueda manda flechas: en la shell recorre los comandos anteriores, y no hay otra forma de volver a lo que ya pasó. | `openward-ghostty/src/engine/input.rs` | Q4, hecho |
 | Terminal | «Limpiar el búfer» no hace nada en tmux, GNU Screen ni Mosh. | `openward-app/src/terminal.rs` | Q4, hecho |
-| Terminal | En un tramo de texto con tailandés, hindi u otra escritura con marcas que la app no conoce, el resaltado no colorea palabras sueltas: solo todo o nada. | `app/lib/terminal/highlight.dart` (`_combining`) | Q5, con TM-109 |
+| Terminal | En un tramo de texto con tailandés, hindi u otra escritura con marcas que la app no conoce, el resaltado no colorea palabras sueltas: solo todo o nada. | `app/lib/terminal/highlight.dart` (`_combining`) | Q5, hecho con TM-109, menos algunas letras del hindi |
 | Conexión | Si Mosh no recibe el UDP y sigue por SSH, el snippet de inicio se envía dos veces. | `openward-app/src/lib.rs` | Q4, hecho |
 | Conexión | En ese mismo caso, el comando de «Ejecutar en hosts» se escribe en la sesión de Mosh que no llegó a abrirse, y se pierde. | `app/lib/terminal/controller.dart` (`sendWhenUp`) | Q4, hecho |
 | Conexión | Si Mosh entra después de haber seguido por SSH en tmux, la insignia de tmux se queda. | `openward-app/src/logs/sink.rs`, `app/lib/core/connection.dart` | Q4, hecho |
@@ -768,7 +768,70 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 
 **Sin probar, listas, terminal, claves y reposo:** nada a mano. Faltan un lector de pantalla de verdad con mucha salida, el consumo de batería en reposo, claves con muchas rondas (`ssh-keygen -a 100`) y un corte de red con una terminal y un SFTP del mismo host.
 
-**Qué queda de los hallazgos.** Hechos, 14: BR-115 y los 13 de arriba. Releídos los 34 en el código de la 0.4.0-beta.8, 27 siguen igual y 7 están resueltos en parte por lo hecho en Q2 a Q4: BR-115, DT-133, RG-112, RG-120, SG-124, UI-148 y UI-165.
+**Qué deja hecho, registros, salida y arranque** (RG-111, RG-113, RG-114, RG-115, RG-116, RG-117, RG-120, RG-121, TM-102, TM-109, TM-110, TM-115, TM-127, DT-114, DT-133, DT-159, UI-133 y UI-148):
+- **Un registro se abre, se recorre y se exporta sin tenerlo entero en memoria** ([RG-111](auditoria-0.4-hallazgos.md#rg-111)). El que tarda en abrirse lo dice en su pestaña («Abriendo el registro…»). Copiar 8 MiB de texto o más no copia nada y ofrece exportarlo, también si es de un solo comando.
+- **Los saltos del visor no detienen la ventana** ([RG-114](auditoria-0.4-hallazgos.md#rg-114)): hay uno cada vez y, de los que se piden mientras tanto, solo cuenta el último. El botón de reproducir dice siempre lo que pasa. **La lista de comandos va con la reproducción** ([RG-120](auditoria-0.4-hallazgos.md#rg-120)) y espera cuatro segundos si alguien la está mirando.
+- **Cerrar una pestaña no espera a que se escriba su grabación** ([RG-113](auditoria-0.4-hallazgos.md#rg-113)), y la red tampoco. Quien la abre, la exporta o la copia justo después sí espera a que esté entera.
+- **Con cada comando se lee solo el registro que cambia** ([RG-116](auditoria-0.4-hallazgos.md#rg-116)), y la lista de Registros hace solo las filas que se ven. Cambiar cuánto se guardan borra por tandas y por detrás ([RG-117](auditoria-0.4-hallazgos.md#rg-117)). La vista previa lee solo lo que rodea a la coincidencia ([RG-121](auditoria-0.4-hallazgos.md#rg-121)).
+- **Una búsqueda se para en cuanto llega otra** ([RG-115](auditoria-0.4-hallazgos.md#rg-115)). Cada grabación cifrada se sigue comprobando entera antes de leerla, porque lo pide la especificación y cuesta menos de una décima parte de la búsqueda.
+- **Una regla de resaltado propia ya no puede congelar la ventana** ([TM-102](auditoria-0.4-hallazgos.md#tm-102)): corren en el núcleo, con 50 ms por fotograma para todas. La que tarda demasiado se apaga hasta cerrar la app y lo dice en Ajustes; se puede probar otra vez ahí mismo. La que el motor nuevo no sabe leer dice por qué. Ninguna se borra.
+- **Cada tramo de texto se parte en celdas una vez por fotograma** ([TM-109](auditoria-0.4-hallazgos.md#tm-109)). De paso, una palabra junto a texto tailandés ya toma su color.
+- **La interfaz pasa antes que la salida del terminal** ([TM-110](auditoria-0.4-hallazgos.md#tm-110)): con un programa que escribe sin parar, las teclas y el dibujo no esperan. Copiar una selección la recorre una vez ([TM-115](auditoria-0.4-hallazgos.md#tm-115)) y el fotograma no se copia dentro del núcleo ([TM-127](auditoria-0.4-hallazgos.md#tm-127)).
+- **Guardar el historial, las conexiones recientes y las sesiones de tmux no espera al disco** ([DT-114](auditoria-0.4-hallazgos.md#dt-114)). Al salir se espera cuatro segundos como mucho.
+- **La cola de transferencias cuenta solo lo que cambia** ([DT-133](auditoria-0.4-hallazgos.md#dt-133)), y los archivos remotos abiertos se vigilan sin que la app espere al disco ([DT-159](auditoria-0.4-hallazgos.md#dt-159)).
+- **La ventana se pinta antes de abrir los datos** ([UI-133](auditoria-0.4-hallazgos.md#ui-133)): sale el fondo del tema y, si tarda más de 300 ms, el nombre de la app y una línea fina. Si no hay carpeta de datos, lo dice en vez de quedarse vacía. **Los hosts se leen una vez por cambio** ([UI-148](auditoria-0.4-hallazgos.md#ui-148)).
+- **Nada se graba en claro mientras se cifra el vault por primera vez.** Salió al revisar y venía de antes. Una sesión que empieza en ese momento no se graba, y lo dice.
+
+**Cerrados con su medida, sin tocar la app:**
+- [RG-112](auditoria-0.4-hallazgos.md#rg-112): abrir el vault con 2000 grabaciones tarda 94 ms, sin contar la contraseña. Lo grabado antes de poner la contraseña maestra se cifra a 112 MiB por segundo, una sola vez.
+- [SG-124](auditoria-0.4-hallazgos.md#sg-124): cambiar la contraseña deriva la clave cuatro veces, y tres con el kit de recuperación. Nadie las espera, porque se hacen con el vault libre, y la que se podría quitar es la que comprueba que la cuenta se va a poder recuperar.
+
+**Medidas, antes y después** (antes, en [Linux](https://github.com/KaiCorpLabs/openward/actions/runs/52782357230); después, en [Linux y Windows](https://github.com/KaiCorpLabs/openward/actions/runs/52789703757). Las cuentas son el límite de cada prueba. Los tiempos son de la máquina de la CI, en Linux, y sus límites son amplios):
+
+| Hallazgo | Qué se mide | Antes | Después |
+|---|---|---|---|
+| [RG-111](auditoria-0.4-hallazgos.md#rg-111) | Memoria máxima al abrir un registro con 1 GiB de salida | 1035 MiB | 0,1 MiB |
+| [RG-111](auditoria-0.4-hallazgos.md#rg-111) | Memoria máxima al exportar 32 MiB de salida, como texto y como `.cast` | 84 y 64 MiB | 0,1 MiB |
+| [RG-113](auditoria-0.4-hallazgos.md#rg-113) | Pestañas que esperan a su grabación al cerrarse, con el disco parado a propósito | 1 de 1 | 0 |
+| [RG-113](auditoria-0.4-hallazgos.md#rg-113) | Hilos de la red ocupados mientras empiezan o acaban dos grabaciones | 2 de 2 | 0 |
+| [RG-114](auditoria-0.4-hallazgos.md#rg-114) | De cuatro preguntas de la interfaz durante un salto, las que esperan | 4 | 0 |
+| [RG-114](auditoria-0.4-hallazgos.md#rg-114) | Saltos al arrastrar 50 pasos por la línea de tiempo | 50 | 2 |
+| [RG-115](auditoria-0.4-hallazgos.md#rg-115) | Grabaciones, de 20, que abre una búsqueda después de llegar otra | 19 | 0 |
+| [RG-116](auditoria-0.4-hallazgos.md#rg-116) | Filas hechas con 5000 registros | 5001 | 20 |
+| [RG-116](auditoria-0.4-hallazgos.md#rg-116) | Veces que se lee el índice entero en 20 comandos | 20 | 0 |
+| [RG-117](auditoria-0.4-hallazgos.md#rg-117) | Registros borrados seguidos, de 300, sin dejar pasar a nadie | 300 | 50 |
+| [RG-120](auditoria-0.4-hallazgos.md#rg-120) | Comandos entre el que suena y lo que se ve, al abrir uno con 400 | 376 | 0 |
+| [RG-120](auditoria-0.4-hallazgos.md#rg-120) | Filas de comandos rehechas en un segundo de reproducción | 320 | 0 |
+| [RG-121](auditoria-0.4-hallazgos.md#rg-121) | Grabaciones leídas enteras al mirar tres coincidencias | 3 | 0 |
+| [TM-102](auditoria-0.4-hallazgos.md#tm-102) | `(a+)+$`: antes, en una fila de 20 letras; después, en 60 filas de 1000 | 189 ms, y el doble por cada letra más | 3 ms como mucho |
+| [TM-109](auditoria-0.4-hallazgos.md#tm-109) | Claves de letra hechas para una pantalla de 200x60 | 24.000 | 0 |
+| [TM-110](auditoria-0.4-hallazgos.md#tm-110) | Lo que espera la interfaz con salida continua, en 99 de cada 100 veces | 101 ms | 0,3 ms |
+| [TM-115](auditoria-0.4-hallazgos.md#tm-115) | Copiar 100.000 líneas | 46 ms | 22 ms |
+| [TM-127](auditoria-0.4-hallazgos.md#tm-127) | Bytes copiados en el núcleo de un fotograma de 6805 | 6805 | 0 |
+| [DT-114](auditoria-0.4-hallazgos.md#dt-114) | Sincronizaciones a disco que espera quien guarda un documento | 2 | 0 |
+| [DT-133](auditoria-0.4-hallazgos.md#dt-133) | Transferencias copiadas en cada mirada, con 3000 en la cola y una en marcha | 3000 | 1 |
+| [DT-159](auditoria-0.4-hallazgos.md#dt-159) | Respuestas del disco que espera la app cada segundo, con cinco archivos abiertos | 10 | 0 |
+| [UI-148](auditoria-0.4-hallazgos.md#ui-148) | Lecturas de los hosts al marcar un favorito, y pestañas rehechas | 2 y 2 | 1 y 0 |
+
+[UI-133](auditoria-0.4-hallazgos.md#ui-133) no se podía medir antes, porque la app no se montaba hasta tener el núcleo. Ahora una prueba comprueba que ya hay algo en pantalla cuando empieza a abrirse; con 5000 registros, abrirlo tarda 50 ms.
+
+**Dos cosas van más despacio, a propósito:**
+- Un salto hacia atrás sobre 100 MiB de grabación tarda 237 ms, y antes 148: ahora vuelve a leer el archivo en vez de tenerlo en memoria. La ventana no lo espera.
+- El terminal traga 322 MiB por segundo de salida seguida, y antes 418: deja paso a la interfaz cada 16 KiB. Sigue muy por encima de lo que llega por la red.
+
+**Límites, registros, salida y arranque:**
+- Cerrar la pestaña de un registro mientras se abre no detiene esa lectura, aunque su resultado se descarta. Bloquear el vault sí la detiene.
+- Una búsqueda no espera a la sesión que se acaba de cerrar: puede no ver sus últimas líneas si se busca en ese mismo momento.
+- En una fila con letras fuera del inglés, una regla con `\b` puede dejar de ver una palabra pegada a ellas si ese fotograma va justo de tiempo.
+- Algunas reglas poco comunes se comportan distinto con el motor nuevo. Las diferencias están apuntadas en `openward-app/src/highlight.rs`.
+- Las letras que no se pueden partir en celdas, como algunas del hindi, siguen con el tramo entero o nada.
+- Por SSH y Telnet, un cambio de tamaño de la ventana se adelanta a las respuestas que aún esperan para salir.
+- La primera vez que se cifra el vault no se dice cuánto falta: 1 GiB de grabaciones son unos nueve segundos.
+- En Windows, exportar una grabación grande justo durante ese primer cifrado puede dejarla sin cifrar. La app la aparta, lo dice y deja reintentarlo. Sale de leer el código, sin probar.
+
+**Sin probar, registros, salida y arranque:** nada a mano. Faltan un registro de verdad de cientos de MB en macOS y Windows, el arranque con el disco frío o lento, reglas de resaltado de verdad y salir con un disco de red que no contesta.
+
+**Qué queda de los hallazgos.** Ninguno: 32 hechos y 2 cerrados con la medida que dice que no hacía falta, RG-112 y SG-124.
 
 Todos los hallazgos del hito: BR-115, CX-120, CX-132, SG-124, DT-113, DT-114, DT-133, DT-147, DT-159, DT-160, TM-102, TM-109, TM-110, TM-111, TM-115, TM-124, TM-125, TM-126, TM-127, RG-111, RG-112, RG-113, RG-114, RG-115, RG-116, RG-117, RG-120, RG-121, UI-119, UI-133, UI-148, UI-149, UI-165, UI-166.
 

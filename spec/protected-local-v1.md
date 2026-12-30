@@ -173,6 +173,12 @@ those legacy parsers can tolerate parse errors. Migrated ciphertext is verified
 before replacing the original; later unlocks authenticate metadata and defer
 large recording validation to reading/search/export.
 
+While the vault is being encrypted for the first time no session begins a log,
+from the check that none is recording until the key is there or the setup fails:
+such a session goes on without one and says why. The key comes and goes with the
+store of the logs held, so a lock meanwhile waits until every older recording is
+sealed.
+
 A recording opened to be watched is authenticated whole once, and nothing of it
 is kept in memory. Every jump back reads its frames again from the same open
 file, and each one is authenticated again before its data is used: one that no
