@@ -11890,7 +11890,7 @@ abstract class AppLocalizations {
   /// No description provided for @newsNoWaitBody.
   ///
   /// In es, this message translates to:
-  /// **'Aparece antes de abrir tus datos, y con un programa que escribe sin parar las teclas van primero. En reposo, los registros, los túneles y el SFTP ya no despiertan al equipo.'**
+  /// **'Aparece antes de abrir tus datos, y con un programa que escribe sin parar las teclas van primero. En reposo, los registros, los túneles y el SFTP ya no despiertan al equipo a cada momento para mirar si hay algo.'**
   String get newsNoWaitBody;
 
   /// No description provided for @newsHugeLogsTitle.

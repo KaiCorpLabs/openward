@@ -23,51 +23,70 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 ## Lo nuevo de la beta 9
 
 Con el perfil de prueba y servidores de prueba. Nada de esto se ha hecho todavía a mano.
-Para empezar por lo que más importa: un registro de cientos de megas, un programa que
-escriba sin parar y salir con un disco que no contesta. Los programas de medida del
-sistema (Monitor de Actividad, Administrador de tareas, `top`) dicen la memoria y el
+Para empezar por lo que más importa: un registro de cientos de megas, en macOS y en
+Windows, un programa que escriba sin parar y salir con un disco que no contesta. Los
+programas de medida del sistema (Monitor de Actividad, Administrador de tareas, `top`) dicen la memoria y el
 consumo.
 
 **Registros grandes**
 
-- Con el registro activado, sacar unos cientos de megas (`yes "una línea de prueba" |
-  head -n 20000000`) y cerrar la pestaña mientras aún escribe: se cierra en el acto, y
-  las demás siguen.
-- Abrir ese registro nada más cerrarla: dice «Abriendo el registro…» si tarda, está
-  entero, y la memoria de la app no sube con su tamaño.
+- Con **Ajustes → Registros → Guardar el registro en todos los hosts** activado (y
+  **También los terminales locales**, si se prueba en uno), sacar unos cientos de megas en
+  un servidor Linux o macOS y cerrar la pestaña mientras aún escribe: se cierra en el
+  acto, y las demás siguen. Sirve `yes "una línea de prueba" | head -n 20000000`, que en
+  PowerShell no existe.
+- Abrir ese registro nada más cerrarla: dice «Abriendo el registro…» si tarda, llega
+  hasta donde se cerró la pestaña, y la memoria de la app no sube con su tamaño. Si salió
+  más deprisa de lo que el disco escribe, lo que falta está marcado como «Salida
+  omitida».
 - Arrastrar por la línea de tiempo de punta a punta, y pulsar varios comandos seguidos:
   la ventana responde, acaba en lo último que se pidió, y el botón de reproducir dice lo
   que pasa.
-- Reproducir uno con muchos comandos: la lista acompaña. Moverla con la rueda, o entrar
-  en ella con el teclado: se queda quieta mientras se mira.
-- **Copiar como texto** en ese: no copia nada, lo dice y ofrece exportarlo. Exportarlo
-  como texto y como `.cast`: los dos archivos están enteros.
+- Reproducir uno con muchos comandos: la lista acompaña. Moverla con la rueda: espera
+  unos cuatro segundos. Entrar en ella con el teclado: se queda quieta hasta que el
+  teclado sale o se salta a otro sitio.
+- En el registro de cientos de megas, **Exportar… → Copiar como texto**: no copia nada,
+  lo dice y ofrece exportarlo. Exportarlo como texto y como `.cast`: los dos archivos
+  están enteros.
 - Buscar algo en todos los registros y cambiar la búsqueda a mitad: sale lo de la última.
-- Bloquear el vault con un registro abierto y con otro en marcha: el abierto se cierra, y
-  el otro sigue y se abre entero después.
+- Bloquear el vault con un registro abierto y con otro en marcha: al desbloquear, el
+  abierto vuelve a su pestaña, en pausa y donde estaba, y el otro ha seguido y se abre
+  entero después.
 
 **Cifrar el vault por primera vez**
 
-- En un perfil sin cifrar con grabaciones de varios cientos de megas, activar el cifrado
-  en **Ajustes → Seguridad**. Conectar una sesión mientras tanto: dice que no hay
-  grabación de esa sesión, y la siguiente sí se graba.
-- Repetirlo en otra copia del perfil y bloquear a mitad: al volver a abrir, las
-  grabaciones antiguas se abren y ninguna ha quedado sin cifrar.
-- En Windows, exportar una grabación grande justo durante ese cifrado. Es el límite
-  conocido: puede quedar apartada, con un aviso y la opción de reintentarlo.
+- En un perfil sin cifrar con grabaciones que ocupen varios cientos de megas en disco (la
+  salida de `yes` se comprime casi entera; sirve
+  `base64 < /dev/urandom | head -c 800000000`), cerrar las sesiones y activar el cifrado
+  en **Ajustes → Seguridad → Cifrar este vault**: al terminar, todas se abren.
+- Repetirlo en otra copia del perfil con un host que tarde en entrar, por ejemplo con un
+  ProxyCommand que espere unos segundos: conectar y terminar el cifrado antes de que
+  entre, porque mientras cifra la ventana está tapada. Si entra al principio, su panel
+  dice «Registro detenido» y, en su menú, que no hay grabación de esta sesión. Si entra
+  más tarde, se graba ya cifrada.
+- En Windows, empezar a exportar una grabación grande a un disco lento, como un USB, y
+  activar el cifrado sin esperar a que acabe. Es el límite conocido: puede quedar
+  apartada, con un aviso; en **Revisar** está **Reintentar**, que la recupera cuando la
+  exportación ha terminado.
 
 **Terminal**
 
 - Con `yes` en un panel, escribir en otro, cambiar de pestaña, seleccionar texto y
   cambiar el tamaño de la ventana: no se atasca, y Ctrl+C para `yes` a la primera.
-- Las reglas de resaltado que uses de verdad: colorean lo mismo que en la beta 8. Añadir
-  `(a+)+$` y escribir una fila larga de aes: la ventana no se para, y si la regla se
-  apaga, lo dice en **Ajustes → Terminal**. Apagarla y encenderla la prueba otra vez.
-- Pegar un texto de varios megas con saltos de línea: la pregunta sale enseguida, se
-  puede recorrer y se pega entero.
+- Las reglas de resaltado que uses de verdad: colorean lo mismo que en la beta 8, salvo
+  alguna poco común; la que no se puede leer lo dice en **Ajustes → Terminal →
+  Resaltado**.
+- Añadir la regla `(a+)+$` y escribir una fila larga de aes acabada en `!`: la ventana no
+  se para. Añadir `(a|b|ab)*(?!d)c` y escribir `ab` cuarenta veces seguidas: la ventana
+  tampoco se para, y la regla se apaga y lo dice en Ajustes. Apagarla y encenderla la
+  prueba otra vez.
+- Con `cat > pegado.txt` en marcha, pegar un texto de varios megas con saltos de línea: la
+  pregunta sale enseguida, se puede recorrer y, tras Ctrl+D, el archivo está entero. En
+  el prompt de zsh, de fish o de un bash reciente no se pregunta.
 - `vim`, `htop` y `tmux` con el cursor parpadeando y con varios temas: el cursor y los
   colores son los de siempre.
-- Con VoiceOver, Narrador u Orca y mucha salida: se oye lo último, y la app no se frena.
+- Con VoiceOver, Narrador u Orca y mucha salida: al recorrer las filas se lee lo último
+  que ha salido, y la app no se frena. La salida nueva no se lee sola todavía.
 
 **Arrancar y salir**
 
@@ -80,11 +99,13 @@ consumo.
 
 **Claves, conexiones y reposo**
 
-- Una clave con muchas rondas (`ssh-keygen -a 500`): al conectar con ella, los demás
-  terminales no se paran. Lo mismo al crear una RSA de 4096 en el vault.
+- Una clave con frase de paso y muchas rondas
+  (`ssh-keygen -t ed25519 -a 500 -f clave-de-prueba`; sin frase, las rondas no cuentan),
+  sin guardar la frase: al conectar con ella, los demás terminales no se paran. Lo mismo
+  al crear una RSA de 4096 en el vault.
 - Con un terminal, un SFTP y un túnel del mismo host, cortar la red y recuperarla: los
-  tres vuelven y, en los detalles de la conexión, comparten la que había si el host
-  pregunta algo al entrar.
+  tres vuelven, y el SFTP y el túnel van por la conexión nueva del terminal si este
+  vuelve antes. En el servidor, `who` y `ss -tnp` enseñan una sola.
 - Dejar la app una hora con un registro y un túnel abiertos y sin actividad: el consumo
   de energía es menor que con la beta 8, y el bloqueo automático salta a su hora.
 - Con más de 300 hosts en tarjetas: buscar, bajar hasta el final y moverse con el

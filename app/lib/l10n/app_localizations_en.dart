@@ -7804,7 +7804,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsNoWaitBody =>
-      'It shows before your data opens, and with a program that writes nonstop your keys go first. At rest, logs, tunnels and SFTP no longer wake the computer.';
+      'It shows before your data opens, and with a program that writes nonstop your keys go first. At rest, logs, tunnels and SFTP no longer keep waking the device to check whether there is anything to do.';
 
   @override
   String get newsHugeLogsTitle => 'Huge logs, without loading them whole';

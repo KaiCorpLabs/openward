@@ -2438,7 +2438,7 @@
   "vaultDeviceError": "Device key unavailable. Unlock the original OS keyring and try again. Setup has not completed; your data is not shown.",
   "vaultProtectedStatus": "Encrypted · password and recovery kit configured",
   "newsNoWaitTitle": "The window no longer waits",
-  "newsNoWaitBody": "It shows before your data opens, and with a program that writes nonstop your keys go first. At rest, logs, tunnels and SFTP no longer wake the computer.",
+  "newsNoWaitBody": "It shows before your data opens, and with a program that writes nonstop your keys go first. At rest, logs, tunnels and SFTP no longer keep waking the device to check whether there is anything to do.",
   "newsHugeLogsTitle": "Huge logs, without loading them whole",
   "newsHugeLogsBody": "They open, play and export without filling the memory, and the list of commands follows what is playing. Copying 8 MB or more offers to export it to a file.",
   "newsRulesTitle": "Highlighting rules with a limit",

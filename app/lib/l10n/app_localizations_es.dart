@@ -7832,7 +7832,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get newsNoWaitBody =>
-      'Aparece antes de abrir tus datos, y con un programa que escribe sin parar las teclas van primero. En reposo, los registros, los túneles y el SFTP ya no despiertan al equipo.';
+      'Aparece antes de abrir tus datos, y con un programa que escribe sin parar las teclas van primero. En reposo, los registros, los túneles y el SFTP ya no despiertan al equipo a cada momento para mirar si hay algo.';
 
   @override
   String get newsHugeLogsTitle => 'Registros enormes, sin cargarlos enteros';
