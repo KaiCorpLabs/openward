@@ -32,8 +32,9 @@ import '../window/shortcuts.dart';
 /// and stored keys, 0.4.0-beta.7 copies that go on after a cut, huge folders,
 /// SFTP from the keyboard and importing again, 0.4.0-beta.8 the library that
 /// folds, everything back after a cut, RSA without SHA-1, the history from the
-/// keyboard and logs that say what they lack.
-const newsVersion = '0.4.0-beta.8';
+/// keyboard and logs that say what they lack, 0.4.0-beta.9 a window that does
+/// not wait, huge logs and highlighting rules with a limit.
+const newsVersion = '0.4.0-beta.9';
 
 /// Who updated and has not seen this release's news yet.
 bool shouldShowNews(Settings s) => s.welcomed && s.seenNews != newsVersion;
@@ -58,6 +59,9 @@ class _WhatsNew extends StatelessWidget {
     String keys(String apple, String other) => macShortcuts ? apple : other;
     // Marked new: what came after who saw the news before.
     final items = [
+      (Icons.speed, l.newsNoWaitTitle, l.newsNoWaitBody, true),
+      (Icons.subject, l.newsHugeLogsTitle, l.newsHugeLogsBody, true),
+      (Icons.format_color_text, l.newsRulesTitle, l.newsRulesBody, true),
       (
         Icons.view_sidebar_outlined,
         l.newsRoomTitle,
@@ -66,23 +70,23 @@ class _WhatsNew extends StatelessWidget {
           l.newsRoomBody,
           if (Device.localTerminal) l.newsRoomLocal(localKeys(l)),
         ].join(' '),
-        true,
+        false,
       ),
-      (Icons.wifi_tethering, l.newsReturnTitle, l.newsReturnBody, true),
+      (Icons.wifi_tethering, l.newsReturnTitle, l.newsReturnBody, false),
       (
         Icons.key_outlined,
         l.newsRsaTitle,
         l.newsRsaBody(l.legacyHostKeys),
-        true,
+        false,
       ),
       if (!touchFirst)
         (
           Icons.keyboard_outlined,
           l.newsScrollTitle,
           l.newsScrollBody(keys('⇧⇞', '${l.shiftPrefix}${l.keyBarPageUp}')),
-          true,
+          false,
         ),
-      (Icons.subject, l.newsLogGapsTitle, l.newsLogGapsBody, true),
+      (Icons.subject, l.newsLogGapsTitle, l.newsLogGapsBody, false),
       (Icons.sync, l.newsTransfersTitle, l.newsTransfersBody, false),
       (
         Icons.folder_open_outlined,

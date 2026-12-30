@@ -11887,6 +11887,42 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsNoWaitTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'La ventana ya no espera'**
+  String get newsNoWaitTitle;
+
+  /// No description provided for @newsNoWaitBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Aparece antes de abrir tus datos, y con un programa que escribe sin parar las teclas van primero. En reposo, los registros, los túneles y el SFTP ya no despiertan al equipo a cada momento para mirar si hay algo.'**
+  String get newsNoWaitBody;
+
+  /// No description provided for @newsHugeLogsTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Registros enormes, sin cargarlos enteros'**
+  String get newsHugeLogsTitle;
+
+  /// No description provided for @newsHugeLogsBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se abren, se recorren y se exportan sin llenar la memoria, y la lista de comandos sigue lo que suena. Copiar 8 MB o más ofrece exportarlo a un archivo.'**
+  String get newsHugeLogsBody;
+
+  /// No description provided for @newsRulesTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Reglas de resaltado con un límite'**
+  String get newsRulesTitle;
+
+  /// No description provided for @newsRulesBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Una regla tuya que tarda demasiado se apaga hasta que cierres la app, y lo dice en Ajustes. Algunas poco comunes pueden colorear distinto.'**
+  String get newsRulesBody;
+
   /// No description provided for @newsRoomTitle.
   ///
   /// In es, this message translates to:
