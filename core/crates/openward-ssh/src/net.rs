@@ -58,6 +58,7 @@ where
     let mut addresses = addresses.into_iter();
     let mut tries = JoinSet::new();
     let mut failed: Option<Error> = None;
+    let mut refused = false;
     let mut give_up: Option<Instant> = None;
     loop {
         match addresses.next() {
@@ -72,8 +73,7 @@ where
             None => {}
         }
         let more = addresses.len() > 0;
-        let refused = |e: &Error| e.kind() == ErrorKind::ConnectionRefused;
-        if !more && failed.as_ref().is_some_and(refused) {
+        if !more && refused {
             give_up.get_or_insert_with(|| Instant::now() + AFTER_REFUSAL);
         }
         // One that fails makes room for the next at once.
@@ -81,6 +81,7 @@ where
             Some(done) = tries.join_next() => match done.unwrap_or_else(|e| Err(Error::other(e))) {
                 Ok(connected) => return Ok(connected),
                 Err(e) => {
+                    refused |= e.kind() == ErrorKind::ConnectionRefused;
                     if failed.as_ref().is_none_or(|f| says(&e) > says(f)) {
                         failed = Some(e);
                     }

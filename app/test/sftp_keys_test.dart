@@ -2009,6 +2009,30 @@ void main() {
     expect(find.byType(ReconnectBanner), findsNothing);
   });
 
+  testWidgets('the banner of a cut has the details that it speaks of', (
+    tester,
+  ) async {
+    await open(tester);
+    await ready(tester);
+    final details = find.descendant(
+      of: find.byType(ReconnectBanner),
+      matching: find.text('Detalles'),
+    );
+    for (final (net, says) in [
+      (NetKind.lost, false),
+      (NetKind.other, true),
+      (NetKind.knownHosts, true),
+    ]) {
+      app.sftpEvents.add(sftpCutBy(net));
+      await tester.pump();
+      await tester.pump();
+      expect(details, says ? findsOneWidget : findsNothing, reason: '$net');
+      expect(find.text('Reintentar ahora'), findsOneWidget);
+    }
+    app.sftpEvents.add(sftpConnected);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the queue hears of a cut, and of its end', (tester) async {
     TransferView copy(TransferState state, [TransferWait? waits]) =>
         TransferView(

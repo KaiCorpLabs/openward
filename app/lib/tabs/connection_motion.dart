@@ -513,8 +513,9 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
       PersistenceKind.new_ || PersistenceKind.resumed => true,
       _ => false,
     };
-    final why = r == null ? '' : _why(l, r.reason);
-    final net = r?.reason.net;
+    // Locked in the middle of a try, what failed is that: it is said below.
+    final locked = waiting && r?.reason.kind != FailureKind.network;
+    final why = r == null || locked ? '' : _why(l, r.reason);
     final graphic = trying
         ? RouteGraphic(
             nodes: [
@@ -529,7 +530,7 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
               RouteNode(
                 s.label,
                 // It was not asked, if what is known of it was not read.
-                sub: net == NetKind.knownHosts ? null : l.noResponse,
+                sub: r?.reason.net == NetKind.knownHosts ? null : l.noResponse,
                 tone: NodeTone.gone,
               ),
             ],
@@ -659,9 +660,8 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
                   runSpacing: 8,
                   alignment: WrapAlignment.end,
                   children: [
-                    // Which file it was, or what no words were found for.
-                    if (net == NetKind.knownHosts || net == NetKind.other)
-                      DetailsButton(r!.reason),
+                    if (r != null && moreInDetails(r.reason))
+                      DetailsButton(r.reason),
                     OutlinedButton(
                       key: const ValueKey('reconnect.close'),
                       onPressed: () =>

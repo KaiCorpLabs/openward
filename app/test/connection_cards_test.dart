@@ -98,10 +98,20 @@ SessionEvent _cut(int attempt, {FailureView? reason}) => event(
 );
 
 /// What the core says when it could not read what is known of the host.
-const _unread = FailureView(
-  kind: FailureKind.network,
+final _unread = _failure(
+  FailureKind.network,
   net: NetKind.knownHosts,
   message: 'web-1: /home/ana/.ssh/known_hosts: Too many open files',
+);
+
+FailureView _failure(
+  FailureKind kind, {
+  NetKind? net,
+  required String message,
+}) => FailureView(
+  kind: kind,
+  net: net,
+  message: message,
   label: 'web-1',
   host: '',
   port: 0,
@@ -109,9 +119,9 @@ const _unread = FailureView(
   algorithm: '',
   fingerprint: '',
   key: '',
-  methods: [],
-  reason: '/home/ana/.ssh/known_hosts: Too many open files',
-  previous: [],
+  methods: const [],
+  reason: '',
+  previous: const [],
   seconds: 0,
   expiredCertificate: '',
 );
@@ -428,7 +438,50 @@ void main() {
     await tester.tap(details);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('.ssh/known_hosts: Too many'), findsOneWidget);
+    final path = find.textContaining('.ssh/known_hosts: Too many');
+    expect(path, findsOneWidget);
+
+    // It comes back under the dialog, which keeps the keyboard: its Enter is
+    // not for the shell. The terminal has it once the dialog is gone.
+    await send(tester, sftpConnected);
+    await tester.pump();
+    expect(card, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
+    expect(path, findsNothing);
+    expect(session.sent, isEmpty);
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<TerminalPane>(),
+      isNotNull,
+    );
+    await end(tester);
+  });
+
+  testWidgets('a vault locked in the middle of a try says only that', (
+    tester,
+  ) async {
+    final es = lookupAppLocalizations(const Locale('es'));
+    await show(tester);
+    await send(tester, sftpConnected);
+    await send(
+      tester,
+      event(
+        SessionEventKind.reconnecting,
+        reconnecting: ReconnectingView(
+          attempt: 1,
+          delayMs: BigInt.zero,
+          reason: _failure(FailureKind.other, message: 'the vault is locked'),
+          awaitingUnlock: true,
+        ),
+      ),
+    );
+    expect(card, findsOneWidget);
+    expect(find.text(es.awaitingUnlock), findsOneWidget);
+    expect(find.textContaining(es.details), findsNothing);
     await end(tester);
   });
 

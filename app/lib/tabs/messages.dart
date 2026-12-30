@@ -102,6 +102,12 @@ String networkReason(AppLocalizations l, FailureView f) => switch (f.net) {
   NetKind.other || null => l.netOther,
 };
 
+/// Whether [networkReason] leaves the rest to «Detalles»: which file it was,
+/// or what there are no words for.
+bool moreInDetails(FailureView f) =>
+    f.kind == FailureKind.network &&
+    (f.net == NetKind.knownHosts || f.net == NetKind.other);
+
 /// Why a security key did not sign or make a key, in words.
 String securityKeyReason(AppLocalizations l, SecurityKeyKind k) => switch (k) {
   SecurityKeyKind.noKey => l.skNoKey,
