@@ -265,6 +265,10 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - **puertos:** un túnel local en el 80. En macOS y Linux, el editor debe hablar de permisos de administrador; al abrirlo falla y debe ofrecer el 8080. En algunos sistemas ese puerto está permitido: entonces se abre. En Windows, prueba con uno de los que da `netsh int ipv4 show excludedportrange protocol=tcp`;
    - **salir:** con un registro en marcha, ejecuta un comando y sal enseguida con ⌘Q (o cerrando la ventana). Al volver, el comando debe estar en el historial, y el registro no debe decir que se cortó;
    - **ruta:** conecta a un host con dos saltos con la ventana a su ancho mínimo: los nombres no deben pisarse.
+36. **Barra lateral, «+» y terminal local** (0.4.0-beta.8):
+   - **Biblioteca:** pulsa su título en la barra lateral: debe quedarse en una línea, y Abiertas y Favoritos, con el sitio que deja. Cierra la app y ábrela: sigue plegada. Con un túnel abierto, plegada debe decir «1 abierto»;
+   - **«+»:** el botón que va tras las pestañas debe llevar a Hosts, y no abrir otra pestaña de Hosts si ya hay una. ⌘T (o Ctrl+Mayús+T) sigue abriendo un terminal local, y en el menú Archivo de macOS se llama «Terminal local nuevo»;
+   - **terminal local desde Hosts:** el botón «Terminal local», arriba, abre uno. Estrecha la ventana: los textos de los botones se van de uno en uno, y ninguno debe cortarse ni desaparecer.
 
 ## Cómo informar
 

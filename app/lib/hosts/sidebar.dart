@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/address.dart';
 import '../core/platform.dart';
 import '../core/providers.dart';
+import '../core/settings.dart';
 import '../home/recent.dart';
 import '../l10n/l10n.dart';
 import '../palette/command_palette.dart' show agoText;
@@ -353,7 +354,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       _SectionHeader(
         key: const ValueKey('sidebar.favorites'),
         label: l.favorites,
-        count: favorites.length,
+        trailing: '${favorites.length}',
         shown: shown,
         lead: Icon(Icons.star_rounded, size: 14, color: ow.colors.warn),
         onToggle: () => setState(() => _favoritesShown = !shown),
@@ -417,7 +418,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       _SectionHeader(
         key: const ValueKey('sidebar.recent'),
         label: l.paletteRecent,
-        count: rows.length,
+        trailing: '${rows.length}',
         shown: shown,
         onToggle: () => setState(() => _recentShown = !shown),
       ),
@@ -734,17 +735,23 @@ class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     super.key,
     required this.label,
-    required this.count,
     required this.shown,
     required this.onToggle,
+    this.trailing,
     this.lead,
+    this.top = OwSpace.s6,
   });
 
   final String label;
-  final int count;
   final bool shown;
   final VoidCallback onToggle;
+
+  /// How many there are in it, or what is going on in it.
+  final String? trailing;
   final Widget? lead;
+
+  /// The room over it, after another section's rows.
+  final double top;
 
   @override
   Widget build(BuildContext context) {
@@ -759,16 +766,16 @@ class _SectionHeader extends StatelessWidget {
           onTap: onToggle,
           child: Container(
             constraints: BoxConstraints(minHeight: OwSize.control(0)),
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               OwSpace.s4,
-              OwSpace.s6,
+              top,
               OwSpace.s4,
               OwSpace.s3,
             ),
             child: Row(
               children: [
                 if (lead != null) ...[lead!, const SizedBox(width: 6)],
-                Expanded(child: SectionLabel(label, trailing: '$count')),
+                Expanded(child: SectionLabel(label, trailing: trailing)),
                 const SizedBox(width: 4),
                 Icon(
                   shown ? Icons.expand_more : Icons.chevron_right,
@@ -832,7 +839,7 @@ class _OpenTabs extends ConsumerWidget {
             _SectionHeader(
               key: const ValueKey('sidebar.open'),
               label: l.openSection,
-              count: count,
+              trailing: '$count',
               shown: shown,
               onToggle: () => onToggle(shown),
             ),
@@ -1411,18 +1418,17 @@ String libraryEntryText(BuildContext context, LibraryEntry e) => [
 
 /// What is kept besides hosts, by name, in two columns: tunnels,
 /// identities, keys, snippets, workspaces and trusted host keys, each with
-/// how many.
+/// how many. It folds to its title, and stays so the next time: it is under
+/// the list of what is open and the favorites, and takes its room.
 class _Library extends ConsumerWidget {
   const _Library();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ow = context.ow;
-    final c = ow.colors;
     final l = context.l10n;
     final board = ref.watch(tunnelBoardProvider);
-    final current = ref.watch(tabsProvider.select((s) => s.current));
-    bool here(PageKind page) => current is PageTab && current.page == page;
+    final folded = ref.watch(settingsProvider.select((s) => s.libraryFolded));
     return Container(
       padding: const EdgeInsets.fromLTRB(
         OwSpace.s4,
@@ -1431,95 +1437,96 @@ class _Library extends ConsumerWidget {
         OwSpace.s3,
       ),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: c.border)),
+        border: Border(top: BorderSide(color: ow.colors.border)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OwSpace.s4,
-              OwSpace.s3,
-              OwSpace.s4,
-              OwSpace.s2,
-            ),
-            child: SectionLabel(l.library),
-          ),
-          // Again as tunnels open and close. Two columns, each with its
-          // name: six icons alone said little.
-          ListenableBuilder(
-            listenable: board,
-            builder: (context, _) => Consumer(
-              builder: (context, ref, _) {
-                final entries = libraryEntries(context, ref);
-                Widget button(LibraryEntry e, {required bool allowWrap}) =>
-                    _LibraryButton(
-                      entry: e,
-                      selected: here(e.page),
-                      allowWrap: allowWrap,
-                      onPressed: () =>
-                          ref.read(tabsProvider.notifier).openPage(e.page),
-                    );
-                return LayoutBuilder(
-                  builder: (context, box) {
-                    final colWidth = (box.maxWidth - 2) / 2;
-                    final twoColumns = entries.every((e) {
-                      final selected = here(e.page);
-                      final labelStyle = TextStyle(
-                        fontSize: OwText.body,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                      );
-                      final countWidth = e.count > 0
-                          ? 4 +
-                                textWidth(
-                                  context,
-                                  '${e.count}',
-                                  monoStyle(context, size: 12),
-                                )
-                          : 0.0;
-                      final needed =
-                          OwSpace.s4 * 2 +
-                          16 +
-                          8 +
-                          textWidth(context, e.label, labelStyle) +
-                          countWidth +
-                          2;
-                      return needed <= colWidth;
-                    });
-                    if (!twoColumns) {
-                      return Column(
-                        children: [
-                          for (final e in entries) button(e, allowWrap: true),
-                        ],
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (var i = 0; i < entries.length; i += 2)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: button(entries[i], allowWrap: false),
-                              ),
-                              const SizedBox(width: 2),
-                              Expanded(
-                                child: i + 1 < entries.length
-                                    ? button(entries[i + 1], allowWrap: false)
-                                    : const SizedBox.shrink(),
-                              ),
-                            ],
-                          ),
-                      ],
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+      // Again as tunnels open and close.
+      child: ListenableBuilder(
+        listenable: board,
+        builder: (context, _) => Consumer(
+          builder: (context, ref, _) {
+            final entries = libraryEntries(context, ref);
+            final open = entries.fold(0, (n, e) => n + e.open);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SectionHeader(
+                  key: const ValueKey('sidebar.library'),
+                  label: l.library,
+                  shown: !folded,
+                  // An open tunnel is not to be forgotten with its row.
+                  trailing: folded && open > 0 ? l.openCount(open) : null,
+                  top: OwSpace.s3,
+                  onToggle: () => ref
+                      .read(settingsProvider.notifier)
+                      .update((s) => s.copyWith(libraryFolded: !folded)),
+                ),
+                if (!folded) _rows(context, ref, entries),
+              ],
+            );
+          },
+        ),
       ),
+    );
+  }
+
+  /// Two columns, each entry with its name: six icons alone said little.
+  Widget _rows(BuildContext context, WidgetRef ref, List<LibraryEntry> all) {
+    final current = ref.watch(tabsProvider.select((s) => s.current));
+    bool here(PageKind page) => current is PageTab && current.page == page;
+    Widget button(LibraryEntry e, {required bool allowWrap}) => _LibraryButton(
+      entry: e,
+      selected: here(e.page),
+      allowWrap: allowWrap,
+      onPressed: () => ref.read(tabsProvider.notifier).openPage(e.page),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final colWidth = (box.maxWidth - 2) / 2;
+        final twoColumns = all.every((e) {
+          final selected = here(e.page);
+          final labelStyle = TextStyle(
+            fontSize: OwText.body,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+          );
+          final countWidth = e.count > 0
+              ? 4 +
+                    textWidth(
+                      context,
+                      '${e.count}',
+                      monoStyle(context, size: 12),
+                    )
+              : 0.0;
+          final needed =
+              OwSpace.s4 * 2 +
+              16 +
+              8 +
+              textWidth(context, e.label, labelStyle) +
+              countWidth +
+              2;
+          return needed <= colWidth;
+        });
+        if (!twoColumns) {
+          return Column(
+            children: [for (final e in all) button(e, allowWrap: true)],
+          );
+        }
+        return Column(
+          children: [
+            for (var i = 0; i < all.length; i += 2)
+              Row(
+                children: [
+                  Expanded(child: button(all[i], allowWrap: false)),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: i + 1 < all.length
+                        ? button(all[i + 1], allowWrap: false)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 }

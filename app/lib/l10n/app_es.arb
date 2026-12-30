@@ -2983,7 +2983,6 @@
   "menuFile": "Archivo",
   "menuHelp": "Ayuda",
   "menuLockVault": "Bloquear vault",
-  "menuNewTab": "Nueva pestaña",
   "menuPreferences": "Ajustes…",
   "menuView": "Ver",
   "menuWindow": "Ventana",
@@ -3368,6 +3367,7 @@
       }
     }
   },
+  "openHosts": "Abrir Hosts",
   "openLocal": "Abrir un terminal local",
   "openOnConnect": "Abrir al conectar a {host}",
   "@openOnConnect": {

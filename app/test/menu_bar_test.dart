@@ -115,7 +115,7 @@ void main() {
         labels,
         containsAll([
           'Ajustes…',
-          'Nueva pestaña',
+          'Terminal local nuevo',
           'Cerrar la pestaña',
           'Dividir a la derecha',
           'Dividir abajo',

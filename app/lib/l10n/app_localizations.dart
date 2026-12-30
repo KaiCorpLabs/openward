@@ -5485,12 +5485,6 @@ abstract class AppLocalizations {
   /// **'Bloquear vault'**
   String get menuLockVault;
 
-  /// No description provided for @menuNewTab.
-  ///
-  /// In es, this message translates to:
-  /// **'Nueva pestaña'**
-  String get menuNewTab;
-
   /// No description provided for @menuPreferences.
   ///
   /// In es, this message translates to:
@@ -6594,6 +6588,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, =1{1 abierto} other{{count} abiertos}}'**
   String openCount(int count);
+
+  /// No description provided for @openHosts.
+  ///
+  /// In es, this message translates to:
+  /// **'Abrir Hosts'**
+  String get openHosts;
 
   /// No description provided for @openLocal.
   ///

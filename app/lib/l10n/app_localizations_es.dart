@@ -3701,9 +3701,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get menuLockVault => 'Bloquear vault';
 
   @override
-  String get menuNewTab => 'Nueva pestaña';
-
-  @override
   String get menuPreferences => 'Ajustes…';
 
   @override
@@ -4354,6 +4351,9 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get openHosts => 'Abrir Hosts';
 
   @override
   String get openLocal => 'Abrir un terminal local';

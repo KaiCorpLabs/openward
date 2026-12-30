@@ -3694,9 +3694,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get menuLockVault => 'Lock vault';
 
   @override
-  String get menuNewTab => 'New tab';
-
-  @override
   String get menuPreferences => 'Settings…';
 
   @override
@@ -4341,6 +4338,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String openCount(int count) {
     return '$count open';
   }
+
+  @override
+  String get openHosts => 'Open Hosts';
 
   @override
   String get openLocal => 'Open a local terminal';

@@ -161,7 +161,7 @@ class OwMenuBar extends ConsumerWidget {
               members: [
                 if (Device.localTerminal)
                   PlatformMenuItem(
-                    label: l.menuNewTab,
+                    label: l.newLocalTerminal,
                     shortcut: macShortcuts
                         ? const SingleActivator(
                             LogicalKeyboardKey.keyT,

@@ -23,6 +23,9 @@ String sidebarKeys(AppLocalizations l) =>
 /// What opens the Hosts page.
 String hostsKeys(AppLocalizations l) => keysFor('⌘⇧H', '${l.ctrlShiftPrefix}H');
 
+/// The local terminal's shortcut.
+String localKeys(AppLocalizations l) => keysFor('⌘T', '${l.ctrlShiftPrefix}T');
+
 /// What opens the session logs.
 String logsKeys(AppLocalizations l) => keysFor('⌘⇧R', '${l.ctrlShiftPrefix}R');
 
