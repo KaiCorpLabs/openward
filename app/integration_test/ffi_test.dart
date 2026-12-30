@@ -8,6 +8,7 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -833,7 +834,8 @@ Host db
   test('a change is told before it is answered', () async {
     var told = 0;
     final changes = app.watchVault().listen((_) => told++);
-    addTearDown(changes.cancel);
+    // Not waited for: it ends with the next change, and none may come.
+    addTearDown(() => unawaited(changes.cancel()));
     Future<void> change() => app.createHost(
       spec: const HostSpec(label: 'web', address: 'web.example.com'),
     );
