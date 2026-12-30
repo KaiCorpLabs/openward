@@ -92,6 +92,7 @@ TunnelView _tunnel(
   state: state,
   port: state == TunnelStateKind.open ? 5433 : 0,
   connections: 0,
+  outOfFiles: false,
   onConnect: false,
 );
 

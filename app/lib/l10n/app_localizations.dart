@@ -10345,6 +10345,12 @@ abstract class AppLocalizations {
   /// **'Abriendo…'**
   String get tunnelOpening;
 
+  /// No description provided for @tunnelOutOfFiles.
+  ///
+  /// In es, this message translates to:
+  /// **'OpenWard no puede tener más archivos ni conexiones abiertos, y las que llegan esperan. Cierra algo de lo que tienes abierto.'**
+  String get tunnelOutOfFiles;
+
   /// No description provided for @tunnelPortBusy.
   ///
   /// In es, this message translates to:

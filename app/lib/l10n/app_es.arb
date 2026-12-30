@@ -5012,6 +5012,7 @@
     }
   },
   "tunnelOpening": "Abriendo…",
+  "tunnelOutOfFiles": "OpenWard no puede tener más archivos ni conexiones abiertos, y las que llegan esperan. Cierra algo de lo que tienes abierto.",
   "tunnelPortBusy": "el puerto {port} de este equipo está ocupado.",
   "@tunnelPortBusy": {
     "placeholders": {

@@ -452,6 +452,21 @@ class _TunnelsPageState extends ConsumerState<TunnelsPage> {
                   ),
                 ),
               ],
+              if (t.outOfFiles) ...[
+                const SizedBox(height: 8),
+                Callout(
+                  tone: Tone.warn,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OwSpace.s6,
+                    vertical: OwSpace.s3,
+                  ),
+                  child: Text(
+                    l.tunnelOutOfFiles,
+                    key: ValueKey('tunnel.files.${t.spec.label}'),
+                    style: const TextStyle(fontSize: OwText.small),
+                  ),
+                ),
+              ],
               if (t.refused != null) ...[
                 const SizedBox(height: 8),
                 _refused(context, t),

@@ -297,5 +297,6 @@ TunnelView _tunnel(TunnelStateKind state) => TunnelView(
   state: state,
   port: 5433,
   connections: 0,
+  outOfFiles: false,
   onConnect: false,
 );

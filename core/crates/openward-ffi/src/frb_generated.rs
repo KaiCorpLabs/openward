@@ -18175,6 +18175,7 @@ impl SseDecode for crate::api::tunnels::TunnelView {
         let mut var_connections = <u32>::sse_decode(deserializer);
         let mut var_refused =
             <Option<crate::api::tunnels::TunnelRefusalView>>::sse_decode(deserializer);
+        let mut var_outOfFiles = <bool>::sse_decode(deserializer);
         let mut var_error =
             <Option<crate::api::tunnels::TunnelErrorView>>::sse_decode(deserializer);
         let mut var_onConnect = <bool>::sse_decode(deserializer);
@@ -18189,6 +18190,7 @@ impl SseDecode for crate::api::tunnels::TunnelView {
             port: var_port,
             connections: var_connections,
             refused: var_refused,
+            out_of_files: var_outOfFiles,
             error: var_error,
             on_connect: var_onConnect,
         };
@@ -23056,6 +23058,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::tunnels::TunnelView {
             self.port.into_into_dart().into_dart(),
             self.connections.into_into_dart().into_dart(),
             self.refused.into_into_dart().into_dart(),
+            self.out_of_files.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
             self.on_connect.into_into_dart().into_dart(),
         ]
@@ -27134,6 +27137,7 @@ impl SseEncode for crate::api::tunnels::TunnelView {
         <u16>::sse_encode(self.port, serializer);
         <u32>::sse_encode(self.connections, serializer);
         <Option<crate::api::tunnels::TunnelRefusalView>>::sse_encode(self.refused, serializer);
+        <bool>::sse_encode(self.out_of_files, serializer);
         <Option<crate::api::tunnels::TunnelErrorView>>::sse_encode(self.error, serializer);
         <bool>::sse_encode(self.on_connect, serializer);
     }

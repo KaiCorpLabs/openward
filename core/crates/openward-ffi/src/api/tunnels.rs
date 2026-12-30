@@ -122,6 +122,9 @@ pub struct TunnelView {
     pub connections: u32,
     /// Until a connection gets through; for a dynamic one, while it is open.
     pub refused: Option<TunnelRefusalView>,
+    /// While open: no more files can be open here, and the connections that
+    /// come wait until something closes.
+    pub out_of_files: bool,
     pub error: Option<TunnelErrorView>,
     /// The failure happened as its host connected.
     pub on_connect: bool,
@@ -249,6 +252,13 @@ fn view(t: TunnelInfo) -> TunnelView {
         TunnelState::Open { refused, .. } => refused.as_ref().map(refusal_view),
         _ => None,
     };
+    let out_of_files = matches!(
+        &t.state,
+        TunnelState::Open {
+            out_of_files: true,
+            ..
+        }
+    );
     let (state, port, connections, error, on_connect) = match &t.state {
         TunnelState::Closed => (TunnelStateKind::Closed, 0, 0, None, false),
         TunnelState::Opening => (TunnelStateKind::Opening, 0, 0, None, false),
@@ -280,6 +290,7 @@ fn view(t: TunnelInfo) -> TunnelView {
         port,
         connections,
         refused,
+        out_of_files,
         error,
         on_connect,
     }

@@ -3178,7 +3178,8 @@ fn local_and_dynamic_tunnels() {
         TunnelState::Open {
             port,
             connections: 0,
-            refused: None
+            refused: None,
+            out_of_files: false
         }
     );
     let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
