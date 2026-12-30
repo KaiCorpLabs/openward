@@ -637,6 +637,25 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 
 **Sin probar, terminal y pegado:** nada a mano. Faltan los emoji y los símbolos con las fuentes de cada sistema, el subrayado en una pantalla al 125 % o al 150 %, un teclado japonés, chino o coreano con el texto de la app grande, un Mac con el GNU Screen de Apple y sesiones largas, y Mosh con shells antiguas.
 
+**Qué deja hecho, pantallas** (UI-141, UI-161, UI-164, DS-137, DS-148, DS-149, DS-150 y DS-153):
+- **Un host que no responde lo dice en todas partes** ([UI-141](auditoria-0.4-hallazgos.md#ui-141)): en la barra lateral, el raíl, la página de Hosts y el inicio, con el mismo punto y las mismas palabras. Con varias sesiones cuenta la que mejor está. El lector de pantalla lee también el estado de las pestañas abiertas.
+- **Que el servidor no contesta se dice una vez, y sin tapar nada** ([DS-150](auditoria-0.4-hallazgos.md#ds-150)): en la barra de estado con los segundos o, si el panel no es el activo, en su cabecera. Encima del terminal queda una línea fina. El lector de pantalla lo dice una vez, y otra cuando vuelve a responder. El SFTP, que no decía nada, también lo enseña.
+- **Una clave de host cambiada** ([DS-149](auditoria-0.4-hallazgos.md#ds-149)): las huellas están en su tarjeta, no en la barra de estado ni en voz alta. Al revisarla, las tarjetas de detrás se quitan de la vista y vuelven en su sitio. Si la pestaña se cierra mientras tanto, no se conecta. El SFTP ofrece revisarla también cuando ya había conectado antes.
+- **El detalle de la conexión** ([DS-148](auditoria-0.4-hallazgos.md#ds-148)) dice el nombre guardado, con qué usuario y a qué puerto, la latencia de ahora y cuánto tardó en conectar. Ese tiempo no contaba los saltos, y ya los cuenta.
+- **Un puerto que el sistema no deja usar no está «ocupado»** ([UI-161](auditoria-0.4-hallazgos.md#ui-161)). Se dice que hacen falta permisos de administrador, o que el sistema no lo permite, y se ofrece otro que sí se pueda usar: del 80, el 8080. En el editor se mira al dejar de teclear y en la dirección en la que va a escuchar el túnel, no en cada dibujo de la pantalla.
+- **Salir de la app cierra lo que estaba a medias** ([UI-164](auditoria-0.4-hallazgos.md#ui-164)): el historial pendiente se escribe, los registros en marcha acaban como es debido y los recientes dicen hasta cuándo duró cada conexión. Lo que sigue en tmux o en GNU Screen sigue. Si el disco no contesta, sale a los cuatro segundos. En el iPhone y el iPad, el historial se escribe al pasar a segundo plano.
+- **El dibujo de la ruta** ([DS-137](auditoria-0.4-hallazgos.md#ds-137)) reparte el ancho entre los equipos y no corta los nombres cortos ni las notas. Si no caben ni así, queda la lista de debajo.
+- **Registros** ([DS-153](auditoria-0.4-hallazgos.md#ds-153)): «Guardado» es una marca, y no un botón; la nota se cambia en su línea. La cabecera de la lista es una frase, con los ajustes al final.
+
+**Límites, pantallas:**
+- Solo se cierra con orden lo que pasa por «Salir» o por cerrar la ventana. Una salida forzada, `kill`, cerrar la sesión de Windows o que el teléfono quite la app pierden, como antes, hasta medio segundo de historial y dos segundos de registro.
+- El tiempo que tardó en conectar incluye lo que se tarda en contestar a una contraseña o a una clave nueva.
+- El lector de pantalla no anuncia que un SFTP ha dejado de responder: está en su barra.
+- El editor solo avisa del puerto. Se puede guardar igual, porque más tarde puede quedar libre.
+- En los puertos reservados de Windows no se dice quién los reserva: el sistema no lo cuenta.
+
+**Sin probar, pantallas:** nada a mano. Faltan un corte de red de verdad con varios paneles, salir con una grabación en marcha en los tres sistemas, un puerto por debajo de 1024 en Linux y en macOS, uno reservado en Windows (`netsh int ipv4 show excludedportrange protocol=tcp`), una ruta con dos saltos en una ventana estrecha y un lector de pantalla.
+
 **Lo que salió al mirarlas.** No cuenta en los 378 hallazgos. Salvo donde se dice, está leído en el código, sin una prueba que lo reproduzca.
 
 | Área | Qué pasa | Dónde | Hito |
@@ -651,6 +670,8 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 | Conexión | En ese mismo caso, el comando de «Ejecutar en hosts» se escribe en la sesión de Mosh que no llegó a abrirse, y se pierde. | `app/lib/terminal/controller.dart` (`sendWhenUp`) | Q4, hecho |
 | Conexión | Si Mosh entra después de haber seguido por SSH en tmux, la insignia de tmux se queda. | `openward-app/src/logs/sink.rs`, `app/lib/core/connection.dart` | Q4, hecho |
 | Conexión | «tmux no está en este servidor» sale también cuando está y no contestó a tiempo o es demasiado antiguo. | `app/lib/tabs/connection_motion.dart` | Q4, hecho |
+| Conexión | «Conectado en…» no cuenta lo que se tardó en los saltos. | `openward-app/src/live.rs` (`connect_ms`) | Q4, hecho |
+| SFTP | Si el servidor deja de contestar, la pestaña del SFTP no lo dice; y si cambia de clave después de haber conectado, no ofrece revisarla. | `app/lib/sftp/sftp_view.dart` (`_SftpStatusBar`) | Q4, hecho |
 
 Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX-108, CX-109, CX-110, CX-111, CX-112, CX-113, CX-114, CX-115, CX-116, CX-117, CX-118, CX-119, CX-121, CX-122, CX-123, CX-124, CX-125, CX-126, CX-127, CX-128, CX-129, CX-130, CX-131, SG-112, SG-115, SG-116, TM-103, TM-104, TM-105, TM-106, TM-107, TM-108, TM-113, TM-114, TM-116, TM-117, TM-118, TM-119, TM-120, TM-121, TM-122, TM-123, RG-101, RG-102, RG-103, RG-105, RG-106, RG-107, RG-108, RG-109, RG-110, RG-118, RG-122, RG-123, UI-125, UI-141, UI-161, UI-164, DS-117, DS-137, DS-148, DS-149, DS-150, DS-153, PR-108, PR-112.
 
