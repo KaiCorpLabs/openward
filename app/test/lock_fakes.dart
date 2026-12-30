@@ -92,6 +92,7 @@ LogEntry logEntry(
   LogStop? stopped,
   String? stopReason,
   LogPlace place = LogPlace.host,
+  bool saved = false,
 }) => LogEntry(
   id: id,
   place: place,
@@ -108,7 +109,7 @@ LogEntry logEntry(
   bytes: BigInt.from(2048),
   commands: commands,
   fullScreen: fullScreen,
-  saved: false,
+  saved: saved,
   note: '',
 );
 

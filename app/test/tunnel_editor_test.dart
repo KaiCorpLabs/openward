@@ -1,5 +1,9 @@
 // The tunnel editor over a core that is not there: which address each edit
-// saves, and what the list says about who a tunnel lets in.
+// saves, what the list says about who a tunnel lets in, and what it says of
+// a port that could not be used (UI-161).
+
+import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -25,7 +29,27 @@ class _Core extends FakeOpenWard {
   Stream<bool> watchTunnels() => const Stream.empty();
 
   @override
-  int? freePortNear({required int port}) => port + 1;
+  int? freePortNear({String? listenAddress, required int port}) => port + 1;
+
+  /// What was asked of each port, and the answers that are still to come.
+  final looked = <(String?, int)>[];
+  final answers = <int, Completer<TunnelErrorView?>>{};
+
+  /// What keeps a port from being used, but for those in [answers].
+  Map<int, TunnelErrorKind> problems = {};
+
+  @override
+  Future<TunnelErrorView?> listenProblem({
+    String? listenAddress,
+    required int port,
+  }) async {
+    looked.add((listenAddress, port));
+    if (answers[port] case final answer?) return answer.future;
+    return switch (problems[port]) {
+      final kind? => problem(kind, port),
+      null => null,
+    };
+  }
 
   /// What the last save wrote.
   TunnelSpec? written;
@@ -41,13 +65,21 @@ class _Core extends FakeOpenWard {
   }
 }
 
-TunnelView _tunnel(String? listenAddress, TunnelScope scope) => TunnelView(
+TunnelErrorView problem(TunnelErrorKind kind, int port) =>
+    TunnelErrorView(kind: kind, port: port, remote: false, message: 'm');
+
+TunnelView _tunnel(
+  String? listenAddress,
+  TunnelScope scope, {
+  TunnelKind kind = TunnelKind.local,
+  TunnelStateKind state = TunnelStateKind.closed,
+}) => TunnelView(
   id: 't',
   rev: BigInt.one,
   spec: TunnelSpec(
     label: 'Postgres',
     hostId: 'h',
-    kind: TunnelKind.local,
+    kind: kind,
     listenPort: 5433,
     listenAddress: listenAddress,
     destHost: 'db',
@@ -57,8 +89,8 @@ TunnelView _tunnel(String? listenAddress, TunnelScope scope) => TunnelView(
   scope: scope,
   hostLabel: 'bastion',
   imported: true,
-  state: TunnelStateKind.closed,
-  port: 0,
+  state: state,
+  port: state == TunnelStateKind.open ? 5433 : 0,
   connections: 0,
   onConnect: false,
 );
@@ -103,12 +135,15 @@ Widget _app(ProviderContainer container, Widget child) =>
 Future<_Core> _edit(
   WidgetTester tester,
   String? address,
-  TunnelScope scope,
-) async {
+  TunnelScope scope, {
+  TunnelView? tunnel,
+  void Function(_Core)? before,
+}) async {
   tester.view.physicalSize = const Size(1000, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final core = _Core(_tunnel(address, scope))..hostList = [_host];
+  final core = _Core(tunnel ?? _tunnel(address, scope))..hostList = [_host];
+  before?.call(core);
   await tester.pumpWidget(
     _app(
       fakeContainer(core),
@@ -205,5 +240,177 @@ void main() {
     await _pick(tester, '192.168.1.20');
     await _save(tester);
     expect(core.written!.listenAddress, '192.168.1.20');
+  });
+
+  group('UI-161: the port it would listen on', () {
+    Future<void> type(WidgetTester tester, String port) =>
+        tester.enterText(find.byKey(const ValueKey('tunnel.listen')), port);
+    Future<void> wait(WidgetTester tester, int ms) async {
+      await tester.pump(Duration(milliseconds: ms));
+      await tester.pump();
+    }
+
+    testWidgets('says that it is taken, or that it may not be used', (
+      tester,
+    ) async {
+      final core = await _edit(
+        tester,
+        null,
+        TunnelScope.loopback,
+        before: (core) => core.problems = {
+          5433: TunnelErrorKind.portInUse,
+          443: TunnelErrorKind.portNotAllowed,
+          50100: TunnelErrorKind.portNotAllowed,
+        },
+      );
+      expect(core.looked, [(null, 5433)]);
+      expect(find.text(es.portBusyNow(5433)), findsOneWidget);
+      await type(tester, '443');
+      await wait(tester, 300);
+      final admin = Platform.isWindows
+          ? es.portNotAllowedNow(443)
+          : es.portNeedsAdminNow(443);
+      expect(find.text(admin), findsOneWidget);
+      expect(find.text(es.portBusyNow(5433)), findsNothing);
+      await type(tester, '50100');
+      await wait(tester, 300);
+      expect(find.text(es.portNotAllowedNow(50100)), findsOneWidget);
+      await type(tester, '8080');
+      await wait(tester, 300);
+      expect(core.looked.last, (null, 8080));
+      expect(find.text(es.portNotAllowedNow(50100)), findsNothing);
+      // Only told: it is saved all the same.
+      await type(tester, '443');
+      await wait(tester, 300);
+      await _save(tester);
+      expect(core.written!.listenPort, 443);
+    });
+
+    testWidgets('is looked at once it is typed, and not for anything else', (
+      tester,
+    ) async {
+      final core = await _edit(tester, null, TunnelScope.loopback);
+      core.looked.clear();
+      for (final port in ['8', '80', '808', '8080']) {
+        await type(tester, port);
+        await wait(tester, 100);
+      }
+      expect(core.looked, isEmpty);
+      await wait(tester, 200);
+      expect(core.looked, [(null, 8080)]);
+      await _rename(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('tunnel.dest')),
+        'db.internal',
+      );
+      await wait(tester, 300);
+      expect(core.looked, hasLength(1));
+      // Of an empty one there is nothing to say.
+      await type(tester, '');
+      await wait(tester, 300);
+      expect(core.looked, hasLength(1));
+    });
+
+    testWidgets('an answer that comes late is of another port', (tester) async {
+      final core = await _edit(
+        tester,
+        null,
+        TunnelScope.loopback,
+        before: (core) => core.answers[8080] = Completer(),
+      );
+      await type(tester, '8080');
+      await wait(tester, 300);
+      await type(tester, '8081');
+      await wait(tester, 300);
+      core.answers[8080]!.complete(problem(TunnelErrorKind.portInUse, 8080));
+      await wait(tester, 0);
+      expect(core.looked.last, (null, 8081));
+      expect(find.text(es.portBusyNow(8080)), findsNothing);
+    });
+
+    testWidgets('is looked at where the tunnel will listen', (tester) async {
+      final core = await _edit(tester, null, TunnelScope.loopback);
+      await _pick(tester, es.theLocalNetwork);
+      expect(core.looked.last, ('0.0.0.0', 5433));
+      // On the server, this computer's ports say nothing.
+      final looked = core.looked.length;
+      core.problems = {5433: TunnelErrorKind.portInUse};
+      await tester.tap(find.text(es.kindRemote));
+      await tester.pumpAndSettle();
+      expect(core.looked, hasLength(looked));
+      expect(find.text(es.portBusyNow(5433)), findsNothing);
+      await tester.tap(find.text(es.kindDynamic));
+      await tester.pumpAndSettle();
+      expect(core.looked, hasLength(looked + 1));
+      expect(find.text(es.portBusyNow(5433)), findsOneWidget);
+    });
+
+    testWidgets('its own, while it is open, is not somebody else\'s', (
+      tester,
+    ) async {
+      final core = await _edit(
+        tester,
+        null,
+        TunnelScope.loopback,
+        tunnel: _tunnel(
+          null,
+          TunnelScope.loopback,
+          state: TunnelStateKind.open,
+        ),
+        before: (core) => core.problems = {
+          5433: TunnelErrorKind.portInUse,
+          5434: TunnelErrorKind.portInUse,
+        },
+      );
+      expect(core.looked, isEmpty);
+      expect(find.text(es.portBusyNow(5433)), findsNothing);
+      await type(tester, '5434');
+      await wait(tester, 300);
+      expect(core.looked, [(null, 5434)]);
+      expect(find.text(es.portBusyNow(5434)), findsOneWidget);
+    });
+
+    testWidgets('the one it has on the server is not of this computer', (
+      tester,
+    ) async {
+      final core = await _edit(
+        tester,
+        null,
+        TunnelScope.loopback,
+        tunnel: _tunnel(
+          null,
+          TunnelScope.loopback,
+          kind: TunnelKind.remote,
+          state: TunnelStateKind.open,
+        ),
+        before: (core) => core.problems = {5433: TunnelErrorKind.portInUse},
+      );
+      expect(core.looked, isEmpty);
+      await tester.tap(find.text(es.kindLocal));
+      await tester.pumpAndSettle();
+      expect(core.looked, [(null, 5433)]);
+      expect(find.text(es.portBusyNow(5433)), findsOneWidget);
+    });
+
+    testWidgets('closing the editor leaves nothing behind', (tester) async {
+      final core = await _edit(
+        tester,
+        null,
+        TunnelScope.loopback,
+        before: (core) => core.answers[8080] = Completer(),
+      );
+      await type(tester, '8080');
+      await wait(tester, 300);
+      await tester.pumpWidget(const SizedBox());
+      core.answers[8080]!.complete(problem(TunnelErrorKind.portInUse, 8080));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      // And with the wait for the typing still going.
+      final other = await _edit(tester, null, TunnelScope.loopback);
+      await type(tester, '8081');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+      expect(other.looked, hasLength(1));
+    });
   });
 }

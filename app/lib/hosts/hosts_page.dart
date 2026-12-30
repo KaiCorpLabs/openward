@@ -24,7 +24,7 @@ import '../ui/environment.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'host_actions.dart';
-import 'sidebar.dart' show hostStatus;
+import 'sidebar.dart' show hostStatus, hostStatusText;
 
 class HostsPage extends ConsumerStatefulWidget {
   const HostsPage({super.key});
@@ -1229,11 +1229,13 @@ class _HostItemState extends State<_HostItem> {
     return ListenableBuilder(
       listenable: Listenable.merge(widget.sessions),
       builder: (context, _) {
-        final live = hostStatus(widget.sessions) == Status.connected;
+        final status = hostStatus(widget.sessions);
         final last = widget.last;
         return Text(
-          live
+          status == Status.connected
               ? l.hostsOpenNow
+              : status == Status.warning || status == Status.connecting
+              ? hostStatusText(l, status)
               : last == null
               ? '—'
               : agoText(

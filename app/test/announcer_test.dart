@@ -13,7 +13,7 @@ import 'package:openward/ui/announcer.dart';
 
 import 'fakes.dart';
 import 'phone.dart';
-import 'sftp_fakes.dart' show sftpCut;
+import 'sftp_fakes.dart' show sftpConnected, sftpCut;
 import 'tunnels_test.dart' show tunnel;
 
 final _password = PromptView(
@@ -160,6 +160,60 @@ void main() {
       es.announceFailed(name, failureText(es, failure)),
       aloud,
     ]);
+    await endPhone(tester);
+  });
+
+  testWidgets('a server that stops answering, once, and when it is back', (
+    tester,
+  ) async {
+    ref.read(tabsProvider.notifier).openHost(core.hostList.first);
+    await show(tester);
+    final name = ref.read(tabsProvider).sessions.single.displayTitle;
+    Future<void> send(SessionEvent e) async {
+      core.lastEvents.add(e);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    SessionEvent health({required bool stalled, int silent = 0}) => event(
+      SessionEventKind.health,
+      health: HealthView(stalled: stalled, silentMs: BigInt.from(silent)),
+    );
+    await send(sftpConnected);
+    said(tester);
+    await send(health(stalled: true, silent: 5000));
+    expect(said(tester), [es.notResponding(name)]);
+    for (var i = 6; i < 9; i++) {
+      await send(health(stalled: true, silent: i * 1000));
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(said(tester), isEmpty);
+    await send(health(stalled: false));
+    expect(said(tester), [es.announceAnswering(name)]);
+
+    // Lost, only that is told.
+    await send(health(stalled: true, silent: 5000));
+    said(tester);
+    await send(sftpCut);
+    expect(said(tester), [es.announceReconnecting(name)]);
+    ref.read(tabsProvider.notifier).close(0);
+    await endPhone(tester);
+  });
+
+  testWidgets('a key that changed, without spelling its fingerprint', (
+    tester,
+  ) async {
+    ref.read(tabsProvider.notifier).openHost(core.hostList.first);
+    await show(tester);
+    final name = ref.read(tabsProvider).sessions.single.displayTitle;
+    said(tester);
+    core.lastEvents.add(keyChanged());
+    await tester.pump();
+    await tester.pump();
+    final aloud = said(tester).single;
+    expect(aloud, contains(name));
+    expect(aloud, contains(es.keyChangedTitle('web-1')));
+    expect(aloud, isNot(contains('SHA256')));
     await endPhone(tester);
   });
 

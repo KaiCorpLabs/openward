@@ -355,6 +355,30 @@ fn what_comes_out_while_paused_is_not_kept() {
     assert_eq!(text, ["antes", "despues"]);
 }
 
+/// UI-164: what is being recorded as the app quits ends as it should, with
+/// the last that it showed.
+#[test]
+fn quitting_ends_what_is_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let session = logs.begin(begin(true)).unwrap();
+    let id = session.id();
+    let term = crate::Terminal::new(80, 24, 100);
+    term.attach_log(Arc::clone(&session));
+    term.feed(b"antes\r\n");
+    term.log_command("make");
+    term.feed(b"lo ultimo\r\n");
+    term.detach_on_exit();
+
+    let after = open(dir.path());
+    let entry = after.entry(&id).unwrap();
+    assert_eq!((entry.end, entry.commands), (End::Closed, 1));
+    assert!(entry.ended_ms.is_some());
+    let rec = after.read(&id).unwrap();
+    assert!(rec.complete);
+    assert!(outputs(&rec).ends_with("lo ultimo\r\n"));
+}
+
 /// A session open when the app stops (here, another instance opens the
 /// directory) keeps what was flushed, and is closed as such.
 #[test]

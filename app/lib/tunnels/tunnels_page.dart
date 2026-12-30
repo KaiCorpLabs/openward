@@ -3,6 +3,7 @@
 // that did not open on connect.
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -59,6 +60,10 @@ String stateText(AppLocalizations l, TunnelView t) => switch (t.state) {
     t.error?.kind == TunnelErrorKind.lost ? l.tunnelLost : l.tunnelFailed,
 };
 
+/// Whether a port that the system does not let be used is one of those that
+/// only an administrator may. Windows has none: it keeps some for itself.
+bool needsAdmin(int port) => port < 1024 && !Platform.isWindows;
+
 /// Why it failed, in words.
 String tunnelErrorText(AppLocalizations l, TunnelView t) {
   final e = t.error;
@@ -68,6 +73,10 @@ String tunnelErrorText(AppLocalizations l, TunnelView t) {
       e.remote
           ? l.tunnelRemotePortBusy(e.port, t.hostLabel)
           : l.tunnelPortBusy(e.port),
+    TunnelErrorKind.portNotAllowed =>
+      needsAdmin(e.port)
+          ? l.tunnelPortNeedsAdmin(e.port)
+          : l.tunnelPortNotAllowed(e.port),
     TunnelErrorKind.badAddress => l.tunnelBadAddress,
     TunnelErrorKind.connection =>
       e.failure == null ? l.failureOther : failureText(l, e.failure!),
@@ -109,13 +118,20 @@ TunnelErrorView? _details(TunnelView t) => switch (t.error) {
 String _sentence(String text) =>
     text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
 
-/// The port to offer instead of one that is taken: a free one here, or
-/// the next one on the server.
+/// The port to offer instead of one that is taken or not allowed: one that
+/// can be used here, where the tunnel listens, or the next one on the server.
 int? suggestedPort(WidgetRef ref, TunnelView t) {
   final e = t.error;
-  if (e?.kind != TunnelErrorKind.portInUse) return null;
-  if (e!.remote) return e.port < 65535 ? e.port + 1 : null;
-  return ref.read(tunnelBoardProvider).app.freePortNear(port: e.port);
+  switch (e?.kind) {
+    case TunnelErrorKind.portInUse || TunnelErrorKind.portNotAllowed:
+      if (e!.remote) return e.port < 65535 ? e.port + 1 : null;
+      return ref
+          .read(tunnelBoardProvider)
+          .app
+          .freePortNear(listenAddress: t.spec.listenAddress, port: e.port);
+    default:
+      return null;
+  }
 }
 
 /// Saves `t` with another port and opens it.

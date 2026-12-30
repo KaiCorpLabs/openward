@@ -11,35 +11,43 @@ class _Stalled extends Fake implements ConnectionController {
 
   @override
   DateTime? stalledSince;
-
-  @override
-  String get label => 'web-1';
 }
 
 void main() {
-  /// «sin respuesta desde N s» counts up while it lasts: its timer ticks.
+  /// «Sin respuesta · N s» counts up while it lasts: its timer ticks, and
+  /// what is around it is not built again for it.
   testWidgets('the seconds without an answer go on counting', (tester) async {
     final since = DateTime.now().subtract(const Duration(seconds: 3));
+    final controller = _Stalled(since);
+    var built = 0;
     await tester.pumpWidget(
       MaterialApp(
         theme: materialTheme(OwThemes.grafito),
         locale: const Locale('es'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: StalledNotice(controller: _Stalled(since))),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              built++;
+              return StalledText(controller: controller);
+            },
+          ),
+        ),
       ),
     );
-    String seconds() => tester
-        .widgetList<RichText>(find.byType(RichText))
-        .map((t) => t.text.toPlainText())
-        .firstWhere((t) => t.contains('web-1'));
+    String seconds() =>
+        tester.widget<Text>(find.textContaining('Sin respuesta · ')).data!;
     final before = seconds();
+    expect(before, matches(r'^Sin respuesta · \d+ s · comprobando…$'));
+    built = 0;
     // Real time passes; the widget only shows it if its timer fires.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 1100)),
     );
     await tester.pump(const Duration(seconds: 1));
     expect(seconds(), isNot(before));
+    expect(built, 0);
     await tester.pumpWidget(const SizedBox());
   });
 }

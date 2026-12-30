@@ -55,14 +55,27 @@ class TabView extends ConsumerWidget {
                   if (active?.hostId case final host?)
                     TunnelNotices(hostId: host),
                   Expanded(
-                    child: alone is Pane && !panes.isSplit
-                        ? _Single(tab: tab, pane: alone, tight: tight)
-                        : Padding(
-                            padding: const EdgeInsets.all(OwSpace.s3),
-                            child: alone is Pane
-                                ? _PaneFrame(tab: tab, pane: alone)
-                                : _Layout(tab: tab, node: panes.root),
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: alone is Pane && !panes.isSplit
+                              ? _Single(tab: tab, pane: alone, tight: tight)
+                              : Padding(
+                                  padding: const EdgeInsets.all(OwSpace.s3),
+                                  child: alone is Pane
+                                      ? _PaneFrame(tab: tab, pane: alone)
+                                      : _Layout(tab: tab, node: panes.root),
+                                ),
+                        ),
+                        if (active != null && tight)
+                          Positioned(
+                            top: OwSpace.s3,
+                            left: OwSpace.s3,
+                            right: OwSpace.s3,
+                            child: _StalledChip(controller: active),
                           ),
+                      ],
+                    ),
                   ),
                   if (active != null && !tight)
                     ListenableBuilder(
@@ -76,6 +89,41 @@ class TabView extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// That the server does not answer, where there is no room for the status
+/// line that says it. The terminal under it goes on taking the touches.
+class _StalledChip extends StatelessWidget {
+  const _StalledChip({required this.controller});
+
+  final TerminalController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final ow = context.ow;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) =>
+          controller.stalledSince == null || controller.phase != Phase.connected
+          ? const SizedBox.shrink()
+          : IgnorePointer(
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OwSpace.s5,
+                    vertical: OwSpace.s2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ow.colors.surface,
+                    border: Border.all(color: ow.colors.warnLine),
+                    borderRadius: BorderRadius.circular(ow.shape.round),
+                  ),
+                  child: StalledText(controller: controller),
+                ),
+              ),
+            ),
     );
   }
 }
@@ -617,19 +665,18 @@ class PaneContent extends ConsumerWidget {
               ),
             if (c.findOpen && card == null)
               Positioned(top: 8, right: 12, child: FindBar(controller: c)),
-            if (stalled) ...[
+            // The words are in the status line, or in the pane's header.
+            if (stalled)
               const Positioned(top: 0, left: 0, right: 0, child: StalledBar()),
-              Positioned(
-                top: corner,
-                right: 14,
-                child: StalledNotice(controller: c),
-              ),
-            ],
             if (card == null && !folded)
               Positioned(
                 top: corner,
+                left: 14,
                 right: 14,
-                child: BackToast(controller: c),
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: BackToast(controller: c),
+                ),
               ),
             if (folded)
               Positioned(

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/address.dart';
 import '../core/errors.dart';
 import '../core/providers.dart';
 import '../l10n/l10n.dart';
@@ -341,6 +342,11 @@ class _ReconnectBannerState extends State<ReconnectBanner>
   }
 }
 
+/// A key that changed is being looked at, in its dialog: the cards behind it
+/// hide, those of the other panes too, so that only its fingerprints are on
+/// view.
+final reviewingHostKey = ValueNotifier(false);
+
 /// Over a terminal that never connected: what went wrong and what can be
 /// done. A changed host key gets its own card: stopping is what it offers
 /// first, trusting the new key takes a second look.
@@ -365,68 +371,78 @@ class FailureCard extends ConsumerWidget {
       final saved = failure.previous.isEmpty
           ? null
           : failure.previous.first.fingerprint;
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 500),
-        child: Callout(
-          tone: Tone.danger,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded, size: 18, color: c.danger),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      l.keyChangedTitle(failure.label),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: c.danger,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(l.keyChangedBody, style: const TextStyle(height: 1.45)),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(OwSpace.s5),
-                decoration: BoxDecoration(
-                  color: c.sunken,
-                  borderRadius: BorderRadius.circular(ow.shape.radius),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      return ValueListenableBuilder(
+        valueListenable: reviewingHostKey,
+        // In its place, and with what has the keyboard, for when it is back.
+        builder: (context, reviewing, card) =>
+            Opacity(opacity: reviewing ? 0 : 1, child: card),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 500),
+          child: Callout(
+            tone: Tone.danger,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    if (saved != null)
-                      _KeyLine(label: l.keySaved, fingerprint: saved),
-                    _KeyLine(
-                      label: l.keyReceived,
-                      fingerprint: failure.fingerprint,
-                      highlight: true,
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: c.danger,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l.keyChangedTitle(failure.label),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: c.danger,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  TextButton(
-                    onPressed: () => showHostKeyChanged(context, ref, s),
-                    style: TextButton.styleFrom(foregroundColor: c.danger),
-                    child: Text(l.trustNewKeyEllipsis),
+                const SizedBox(height: 10),
+                Text(l.keyChangedBody, style: const TextStyle(height: 1.45)),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(OwSpace.s5),
+                  decoration: BoxDecoration(
+                    color: c.sunken,
+                    borderRadius: BorderRadius.circular(ow.shape.radius),
                   ),
-                  FilledButton(
-                    onPressed: () => _closeTab(ref),
-                    child: Text(l.closeTheTab),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (saved != null)
+                        _KeyLine(label: l.keySaved, fingerprint: saved),
+                      _KeyLine(
+                        label: l.keyReceived,
+                        fingerprint: failure.fingerprint,
+                        highlight: true,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => showHostKeyChanged(context, ref, s),
+                      style: TextButton.styleFrom(foregroundColor: c.danger),
+                      child: Text(l.trustNewKeyEllipsis),
+                    ),
+                    FilledButton(
+                      onPressed: () => _closeTab(ref),
+                      child: Text(l.closeTheTab),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -530,7 +546,9 @@ class _KeyLine extends StatelessWidget {
 }
 
 /// The new and the old fingerprints of a host whose key changed; trusting
-/// the new one takes an explicit confirmation.
+/// the new one takes an explicit confirmation. The connection may have gone
+/// meanwhile (the menu bar can close its tab): what was trusted stays, and
+/// nothing is started.
 Future<void> showHostKeyChanged(
   BuildContext context,
   WidgetRef ref,
@@ -540,10 +558,16 @@ Future<void> showHostKeyChanged(
   if (f == null || f.kind != FailureKind.hostKeyChanged) return;
   final l = context.l10n;
   final app = ref.read(openWardProvider);
-  final trusted = await showDialog<bool>(
-    context: context,
-    builder: (context) => _HostKeyChangedDialog(failure: f),
-  );
+  final bool? trusted;
+  reviewingHostKey.value = true;
+  try {
+    trusted = await showDialog<bool>(
+      context: context,
+      builder: (context) => _HostKeyChangedDialog(failure: f),
+    );
+  } finally {
+    reviewingHostKey.value = false;
+  }
   if (trusted != true) return;
   try {
     await app.trustHostKey(
@@ -562,7 +586,7 @@ Future<void> showHostKeyChanged(
     }
     return;
   }
-  c.start();
+  if (!c.isDisposed && identical(c.closed?.failure, f)) c.start();
 }
 
 class _HostKeyChangedDialog extends StatefulWidget {
@@ -584,7 +608,7 @@ class _HostKeyChangedDialogState extends State<_HostKeyChangedDialog> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final f = widget.failure;
-    final where = f.port == 22 ? f.host : '${f.host}:${f.port}';
+    final where = hostAndPort(f.host, f.port);
     final inOpenSsh = f.previous.any((p) => p.source == KeySourceKind.openSsh);
     return AlertDialog(
       icon: Icon(Icons.gpp_maybe_outlined, color: c.danger, size: 30),
@@ -672,10 +696,11 @@ Future<void> showConnectionInfo(BuildContext context, ConnectionController c) {
   final l = context.l10n;
   final ssh = k.protocol == ProtocolKind.ssh;
   final where = switch (k.protocol) {
-    ProtocolKind.ssh => k.port == 22 ? k.host : '${k.host}:${k.port}',
-    ProtocolKind.telnet => k.port == 23 ? k.host : '${k.host}:${k.port}',
+    ProtocolKind.ssh => hostAndPort(k.host, k.port),
+    ProtocolKind.telnet => hostAndPort(k.host, k.port, usual: 23),
     ProtocolKind.serial => k.host,
   };
+  final took = Duration(milliseconds: k.connectMs.round());
   final trust = switch (k.trust) {
     TrustKind.known => l.trustKnown,
     TrustKind.new_ => l.trustNew,
@@ -704,14 +729,16 @@ Future<void> showConnectionInfo(BuildContext context, ConnectionController c) {
         ),
       );
       return AlertDialog(
-        title: Text(c.label),
+        scrollable: true,
+        title: Text(l.connectionDetails),
         content: SizedBox(
           width: 520,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              row(l.destination, where),
+              row(l.name, c.label),
+              row(l.destination, k.user == null ? where : '${k.user}@$where'),
               if (c.route.length > 1)
                 row(l.route, [l.routeStart, ...c.route].join(' → ')),
               // Nothing of SSH's to tell: what it is, and that Telnet
@@ -750,7 +777,30 @@ Future<void> showConnectionInfo(BuildContext context, ConnectionController c) {
                 if (k.agentForward) row(l.agentForward, l.agentForwardInfo),
                 if (k.shared) row(l.sharedConnection, l.sharedConnectionInfo),
               ],
-              row(l.time, l.milliseconds(k.connectMs.round())),
+              // Of this connection now, while it is on view. Mosh is not
+              // asked.
+              if (ssh && !k.mosh)
+                ListenableBuilder(
+                  listenable: c,
+                  builder: (context, _) => switch (c.rttMs) {
+                    _ when c.phase != Phase.connected =>
+                      const SizedBox.shrink(),
+                    _ when c.stalledSince != null => row(
+                      l.latency,
+                      l.statusNotAnswering,
+                    ),
+                    final ms? => row(l.latency, l.milliseconds(ms)),
+                    null => const SizedBox.shrink(),
+                  },
+                ),
+              // Over a shared connection it would be what another one took.
+              if (!k.shared)
+                row(
+                  l.tookToConnect,
+                  took < const Duration(seconds: 10)
+                      ? l.milliseconds(took.inMilliseconds)
+                      : awayText(l, took),
+                ),
             ],
           ),
         ),

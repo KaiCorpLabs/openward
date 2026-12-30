@@ -10,6 +10,7 @@ import 'core/connection.dart' show systemsNotTold;
 import 'core/platform.dart';
 import 'core/providers.dart';
 import 'core/settings.dart';
+import 'history/history.dart';
 import 'home/start_page.dart';
 import 'hosts/editors.dart';
 import 'hosts/host_actions.dart';
@@ -103,8 +104,14 @@ class _HomeState extends ConsumerState<Home> {
       onExitRequested: () async {
         if (!mounted) return AppExitResponse.exit;
         final tabs = ref.read(tabsProvider.notifier);
-        if (!await guard.confirmQuit(context)) return AppExitResponse.cancel;
-        await tabs.finishTerminalClosures();
+        final history = ref.read(historyProvider.notifier);
+        // Already answered, and on its way: asked again, it is not a question.
+        if (!tabs.leaving && !await guard.confirmQuit(context)) {
+          return AppExitResponse.cancel;
+        }
+        // Now or never: once this says so, the process just ends.
+        history.flush();
+        await tabs.leaveApp();
         return AppExitResponse.exit;
       },
     );

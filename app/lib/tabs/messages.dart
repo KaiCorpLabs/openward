@@ -139,7 +139,9 @@ String? viaText(AppLocalizations l, ConnectionController c) {
   return l.via(c.route.sublist(0, c.route.length - 1).join(' → '));
 }
 
-/// One line about the session when it is not simply connected.
+/// One line about the session when it is not simply connected. A key that
+/// changed is told in a card of its own, with both fingerprints: here, only
+/// that it did.
 String statusText(AppLocalizations l, ConnectionController c) {
   final error = c.error;
   if (error != null) {
@@ -168,6 +170,9 @@ String statusText(AppLocalizations l, ConnectionController c) {
       if (c.cancelled) return l.cancelled;
       final closed = c.closed;
       final failure = closed?.failure;
+      if (failure?.kind == FailureKind.hostKeyChanged) {
+        return l.statusKeyChanged;
+      }
       if (failure != null) return failureText(l, failure);
       if (closed?.signal case final signal?) {
         return l.sessionClosedSignal(signal);

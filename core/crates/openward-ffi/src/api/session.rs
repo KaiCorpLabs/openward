@@ -1455,6 +1455,12 @@ impl TerminalSession {
         self.term.detach_on_exit();
     }
 
+    /// The same as the app quits, without holding the interface: its log ends
+    /// here, and that waits for the disk.
+    pub fn leave(&self) {
+        self.term.detach_on_exit();
+    }
+
     /// Closes for good, and ends the tmux session on the server. Whether it
     /// is known to be gone: false without a connection, and
     /// [`super::app::OpenWard::end_ssh_sessions`] can end it over the next.

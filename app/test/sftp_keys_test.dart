@@ -279,6 +279,42 @@ void main() {
     }, variant: _here);
   });
 
+  group('the line under the panes', () {
+    testWidgets('says that the server does not answer', (tester) async {
+      await open(tester);
+      await ready(tester);
+      SessionEvent health({required bool stalled}) => event(
+        SessionEventKind.health,
+        health: HealthView(
+          stalled: stalled,
+          silentMs: BigInt.from(stalled ? 5000 : 0),
+        ),
+      );
+      app.sftpEvents.add(health(stalled: true));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('Sin respuesta · '), findsOneWidget);
+      app.sftpEvents.add(health(stalled: false));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sin respuesta · '), findsNothing);
+    }, variant: _here);
+
+    testWidgets('offers to review a key that changed once it had connected', (
+      tester,
+    ) async {
+      await open(tester);
+      await ready(tester);
+      app.sftpEvents.add(keyChanged());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SHA256:'), findsNothing);
+      await tester.tap(find.text('Revisar la clave…'));
+      await tester.pumpAndSettle();
+      expect(find.text('SHA256:received'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Cancelar'));
+      await tester.pumpAndSettle();
+    }, variant: _here);
+  });
+
   group('news from the connection', () {
     /// A keepalive answered: the controller tells everyone.
     Future<void> news(WidgetTester tester) async {

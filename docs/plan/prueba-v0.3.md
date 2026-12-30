@@ -50,7 +50,7 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - cambia la distribución y usa «Cambiar por las pestañas abiertas»;
    - borra un host que esté en un espacio de trabajo y ábrelo: ese panel debe preguntar qué abrir.
 5. **Conexión:**
-   - con un terminal abierto, reinicia el servidor (o quítale la red) y comprueba que en unos segundos dice «no responde», luego que se perdió, y que vuelve solo cuando el servidor arranca;
+   - con un terminal abierto, reinicia el servidor (o quítale la red) y comprueba que en unos segundos dice «Sin respuesta», luego que se perdió, y que vuelve solo cuando el servidor arranca;
    - pon «Sesión persistente» en un host que tenga tmux, deja algo corriendo (`top`, un `tail -f`), corta la red y comprueba que al volver sigue ahí; cierra la pestaña y comprueba con `tmux ls` en el servidor que ya no está;
    - en un servidor sin tmux, comprueba que la barra de estado dice «sin tmux».
 6. **Foco** (0.3.0-beta.3):
@@ -258,6 +258,13 @@ Además, OpenWard escribe en `~/.ssh` cuando creas o importas una clave (siempre
    - **zoom:** ⌘+ (o Ctrl+) hasta el tope y unas cuantas veces más; un solo ⌘− debe notarse;
    - **shell local persistente** (macOS y Linux): `seq 1 200` y sube con la rueda hasta pasarte del principio: deben verse las líneas de antes. Baja del todo: la salida de un `ping` debe seguir corriendo. Mayús+RePág también sube. Teclea: vuelve al final, con la tecla escrita. En `less`, la rueda debe mover el texto. «Limpiar el búfer» y sube otra vez: no debe quedar nada de antes;
    - **tmux y Mosh:** en una sesión persistente de un servidor, «Limpiar el búfer» y la rueda: nada de antes. Por Mosh, la rueda en la shell no debe escribir comandos, en `less` debe moverse, y «Limpiar el búfer» debe salir apagado.
+35. **Pantallas** (Q4 de la [auditoría de la 0.4](auditoria-0.4.md#q4--conexión-terminal-y-registros-43-jornadas)):
+   - **un servidor que se calla:** con dos paneles, uno por host. En uno de los hosts, «Comprobar la conexión» cada 60 s, conecta otra vez y déjalo sin red 40 segundos: `sudo sh -c 'iptables -I INPUT -s TU_IP -j DROP; sleep 40; iptables -D INPUT -s TU_IP -j DROP'`. Escribe algo en su panel nada más cortar: a los siete segundos, más o menos, debe decirlo la barra de estado o, si el otro panel es el activo, su cabecera, y nada debe tapar el terminal. En la barra lateral, en Hosts y en el inicio, el punto debe ponerse ámbar y decir «Sin respuesta». Al volver la red, todo como antes;
+   - **clave cambiada:** en un servidor de pruebas, guarda una copia de `/etc/ssh/ssh_host_ed25519_key*`, bórralas, `sudo ssh-keygen -A` y reinicia `sshd`. Las huellas deben verse en la tarjeta, y al pulsar «Revisar la clave…» solo en la ventana. Con «Cancelar», la tarjeta vuelve a su sitio;
+   - **detalle de la conexión:** pulsa «Conectado» en la barra de estado: usuario, servidor y puerto, y una latencia que cambia sola. En un host con salto, el tiempo de conexión debe parecerse al que has esperado;
+   - **puertos:** un túnel local en el 80. En macOS y Linux, el editor debe hablar de permisos de administrador; al abrirlo falla y debe ofrecer el 8080. En algunos sistemas ese puerto está permitido: entonces se abre. En Windows, prueba con uno de los que da `netsh int ipv4 show excludedportrange protocol=tcp`;
+   - **salir:** con un registro en marcha, ejecuta un comando y sal enseguida con ⌘Q (o cerrando la ventana). Al volver, el comando debe estar en el historial, y el registro no debe decir que se cortó;
+   - **ruta:** conecta a un host con dos saltos con la ventana a su ancho mínimo: los nombres no deben pisarse.
 
 ## Cómo informar
 

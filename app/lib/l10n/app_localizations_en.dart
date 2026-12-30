@@ -137,6 +137,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String announceAnswering(String name) {
+    return '$name is answering again';
+  }
+
+  @override
   String announceConnected(String name) {
     return '$name: connected';
   }
@@ -484,9 +489,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get checkedFingerprint => 'I have checked the new fingerprint';
-
-  @override
-  String get checking => 'checking…';
 
   @override
   String get choiceKeepBoth => 'Keep both';
@@ -2852,6 +2854,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageSystem => 'As the system';
 
   @override
+  String get latency => 'Latency';
+
+  @override
   String latencyChecks(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3262,6 +3267,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logsConnectAgain => 'Connect again';
 
   @override
+  String logsBytesOf(String size, String max) {
+    return '$size of $max';
+  }
+
+  @override
   String logsCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3495,6 +3505,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logsSessionTitle => 'Session logs';
 
   @override
+  String logsKeptFor(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'kept $days days',
+      one: 'kept 1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get logsSettings => 'Log settings';
 
   @override
@@ -3512,11 +3533,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get logsUnencrypted =>
       'They are kept unencrypted, in a folder only your user can read, because the vault is not encrypted either. When you encrypt it, they will be encrypted with it.';
-
-  @override
-  String logsUsage(String size, String max, int days) {
-    return '$size of $max · kept $days days';
-  }
 
   @override
   String get logsWhereNote =>
@@ -4692,7 +4708,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get port => 'Port';
 
   @override
-  String get portBusyNow => 'taken now';
+  String portBusyNow(int port) {
+    return 'Port $port is taken now.';
+  }
 
   @override
   String get portHere => 'Port here';
@@ -4700,6 +4718,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String portOnHost(String host) {
     return 'Port on $host';
+  }
+
+  @override
+  String portNeedsAdminNow(int port) {
+    return 'Port $port needs administrator rights.';
+  }
+
+  @override
+  String portNotAllowedNow(int port) {
+    return 'The system does not allow port $port: it is reserved, or another program has it.';
   }
 
   @override
@@ -6042,11 +6070,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Drag the sidebar\'s edge to change it, between 220 and 420 px. A double click on the edge resets it.';
 
   @override
-  String sinceSeconds(int seconds) {
-    return 'for $seconds s';
-  }
-
-  @override
   String get skCannotVerify =>
       'the key cannot make keys that always ask for its PIN (it lacks credProtect)';
 
@@ -6292,7 +6315,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusIdle => 'Not connected';
 
   @override
-  String get statusStalled => 'No answer · checking…';
+  String get statusKeyChanged => 'Host key changed';
+
+  @override
+  String get statusNotAnswering => 'Not answering';
+
+  @override
+  String statusStalled(int seconds) {
+    return 'No answer · $seconds s · checking…';
+  }
 
   @override
   String get statusUnencrypted => 'Unencrypted';
@@ -6536,9 +6567,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get thisComputer => 'This computer';
 
   @override
-  String get time => 'Time';
-
-  @override
   String timeLeft(String time) {
     return '$time left';
   }
@@ -6574,6 +6602,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transfers => 'Transfers';
+
+  @override
+  String get tookToConnect => 'Took to connect';
 
   @override
   String get trust => 'Trust';
@@ -6675,6 +6706,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String tunnelPortBusy(int port) {
     return 'port $port on this computer is taken.';
+  }
+
+  @override
+  String tunnelPortNeedsAdmin(int port) {
+    return 'port $port needs administrator rights; use one above 1023.';
+  }
+
+  @override
+  String tunnelPortNotAllowed(int port) {
+    return 'the system does not allow port $port: it is reserved, or another program has it. Try another one.';
   }
 
   @override

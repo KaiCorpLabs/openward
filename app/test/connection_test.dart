@@ -152,6 +152,19 @@ void main() {
     },
   );
 
+  test(
+    'the last round trip is of this connection, not of the one before',
+    () async {
+      c.start();
+      await send(event(SessionEventKind.connected, connected: _connected));
+      await send(event(SessionEventKind.health, health: _rtt(20)));
+      expect(c.rttMs, 20);
+      await send(event(SessionEventKind.connected, connected: _overMosh));
+      expect(c.rttMs, isNull);
+      expect(c.rttHistory, [20], reason: 'the usual one is still of use');
+    },
+  );
+
   test('stalled, lost and back: the time away is told, from when it '
       'stopped answering', () async {
     c.comebackLine = (at, away) => 'back after ${away.inSeconds} s';

@@ -725,9 +725,15 @@ impl App {
         self.tunnels.close(id);
     }
 
-    /// A free port here near `port`, to offer when that one is taken.
-    pub fn free_port_near(&self, port: u16) -> Option<u16> {
-        tunnels::free_port_near(port)
+    /// A free port here near `port`, to offer to a tunnel that cannot
+    /// listen on that one at `address`.
+    pub fn free_port_near(&self, address: Option<&str>, port: u16) -> Option<u16> {
+        tunnels::free_port_near(address, port)
+    }
+
+    /// What would keep a tunnel from listening there right now, if anything.
+    pub fn listen_problem(&self, address: Option<&str>, port: u16) -> Option<TunnelError> {
+        tunnels::listen_problem(address, port)
     }
 
     /// A new SFTP browser, not connected yet.

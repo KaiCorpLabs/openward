@@ -167,7 +167,8 @@ impl Live {
                 _ => Trust::Known,
             },
             hops: plan.hops.len(),
-            connect_ms: info.connect_ms,
+            // Each hop starts once the one before let it in.
+            connect_ms: sessions.iter().map(|s| s.info().connect_ms).sum(),
             shared,
         };
         Arc::new(Self {

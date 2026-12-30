@@ -17,7 +17,13 @@ import '../window/shortcuts.dart';
 import '../window/sidebar_state.dart';
 import 'host_actions.dart';
 import 'sidebar.dart'
-    show hostStatus, libraryEntries, tabBadge, tabHost, tabStatus;
+    show
+        hostStatus,
+        hostStatusText,
+        libraryEntries,
+        tabBadge,
+        tabHost,
+        tabStatus;
 
 /// The sidebar folded to a column of icons. Fixed at the top, the search
 /// and the Hosts page; in the middle, the favorites to launch and a counter
@@ -162,7 +168,10 @@ class _FavoriteButton extends StatelessWidget {
               if (h.environment case final e?) shownEnv(l, e).short,
               hostAddress(h),
               l.favoriteLower,
-              if (status == Status.connected) l.hostsOpenNow,
+              if (status == Status.connected)
+                l.hostsOpenNow
+              else if (status != null)
+                hostStatusText(l, status),
             ].join(' · '),
             onPressed: () {
               final state = ref.read(tabsProvider);
@@ -310,7 +319,10 @@ class _OpenItem extends StatelessWidget {
           ),
           if (status != null) ...[
             const SizedBox(width: 8),
-            StatusDot(status, size: 7),
+            Semantics(
+              label: hostStatusText(context.l10n, status),
+              child: StatusDot(status, size: 7),
+            ),
           ],
         ],
       ),

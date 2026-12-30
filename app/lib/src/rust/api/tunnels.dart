@@ -15,6 +15,9 @@ import 'session.dart';
 enum TunnelErrorKind {
   /// The port is taken (or, on the server, not allowed).
   portInUse,
+
+  /// The system does not let it be used here.
+  portNotAllowed,
   badAddress,
 
   /// No connection to the host: see `failure`.

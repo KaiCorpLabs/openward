@@ -669,6 +669,7 @@ class _Bar extends ConsumerWidget {
     final e = viewer.entry;
     final env = logEnv(e);
     final meta = [
+      if (narrow) l.logReadOnly,
       '${whenText(l, e)} – ${timeRange(l, e).split(' – ').last}',
       lengthText(l, e),
       if (e.place != LogPlace.local) e.address,
@@ -686,24 +687,25 @@ class _Bar extends ConsumerWidget {
               Row(
                 children: [
                   Flexible(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        logLabel(l, e),
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: OwText.title,
-                          fontWeight: FontWeight.w600,
+                    child: NameWithMark(
+                      name: Semantics(
+                        header: true,
+                        child: Text(
+                          logLabel(l, e),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: OwText.title,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
+                      mark: env == null ? null : EnvChip(env),
                     ),
                   ),
-                  if (env != null) ...[
+                  if (!narrow) ...[
                     const SizedBox(width: OwSpace.s4),
-                    EnvChip(env),
+                    Pill(l.logReadOnly, tone: PillTone.warm),
                   ],
-                  const SizedBox(width: OwSpace.s4),
-                  Pill(l.logReadOnly, tone: PillTone.warm),
                 ],
               ),
               const SizedBox(height: 2),
@@ -744,6 +746,8 @@ class _Bar extends ConsumerWidget {
   }
 }
 
+/// Keeps the log for good. Once it is, this only says so: its note is
+/// edited in the strip below, and the menu takes it back.
 class _SaveButton extends ConsumerWidget {
   const _SaveButton({required this.viewer, required this.narrow});
 
@@ -755,22 +759,37 @@ class _SaveButton extends ConsumerWidget {
     final l = context.l10n;
     final c = context.ow.colors;
     final e = viewer.entry;
-    if (narrow) {
-      return IconButton(
-        key: ValueKey(e.saved ? 'log.saved' : 'log.save'),
-        tooltip: e.saved ? l.logSaved : l.save,
-        onPressed: () => editNote(context, ref, e),
-        icon: e.saved
-            ? Icon(Icons.star, size: 18, color: c.warn)
-            : const Icon(Icons.star_border, size: 18),
+    if (e.saved) {
+      const key = ValueKey('log.saved');
+      if (narrow) {
+        return Padding(
+          key: key,
+          padding: const EdgeInsets.symmetric(horizontal: OwSpace.s5),
+          child: Tooltip(
+            message: l.logSaved,
+            child: Icon(Icons.star, size: 18, color: c.warn),
+          ),
+        );
+      }
+      return Padding(
+        key: key,
+        padding: const EdgeInsets.symmetric(horizontal: OwSpace.s4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.star, size: 16, color: c.warn),
+            const SizedBox(width: OwSpace.s3),
+            Text(l.logSaved, style: TextStyle(color: c.textMuted)),
+          ],
+        ),
       );
     }
-    if (e.saved) {
-      return FilledButton.tonalIcon(
-        key: const ValueKey('log.saved'),
+    if (narrow) {
+      return IconButton(
+        key: const ValueKey('log.save'),
+        tooltip: l.save,
         onPressed: () => editNote(context, ref, e),
-        icon: Icon(Icons.star, size: 16, color: c.warn),
-        label: Text(l.logSaved),
+        icon: const Icon(Icons.star_border, size: 18),
       );
     }
     return OutlinedButton.icon(
@@ -974,6 +993,7 @@ class _NoteStrip extends ConsumerWidget {
             const SizedBox(width: OwSpace.s4),
           ],
           TextButton.icon(
+            key: const ValueKey('log.note.edit'),
             onPressed: () => editNote(context, ref, e),
             icon: const Icon(Icons.edit_outlined, size: 16),
             label: Text(l.logEditNote),

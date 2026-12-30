@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/address.dart' show hostAndPort;
 import '../core/platform.dart';
 import '../core/providers.dart';
 import '../hosts/sidebar.dart' show tabStatus;
@@ -687,11 +688,10 @@ class _Tab extends ConsumerWidget {
     final usual = c.usualRttMs;
     return [
       c.displayTitle,
-      [
-        k.port == 22 ? k.host : '${k.host}:${k.port}',
-        ?viaText(l, c),
-      ].join(' · '),
-      if (rtt != null)
+      [hostAndPort(k.host, k.port), ?viaText(l, c)].join(' · '),
+      if (c.stalledSince != null)
+        l.statusNotAnswering
+      else if (rtt != null)
         c.rttHigh && usual != null && usual > 0
             ? l.latencyHigh(rtt, (rtt / usual).round())
             : l.milliseconds(rtt),

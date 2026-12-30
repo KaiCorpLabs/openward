@@ -63,31 +63,48 @@ class PaneHeader extends ConsumerWidget {
     // Numbered where two are alike: «Local 1», «Local 2».
     final names = paneNames(panes, (p) => paneTitle(context, p));
     final partner = panes.swapPartner(pane);
-    Widget title(TerminalController? s) => Row(
-      children: [
-        // The header drags the pane: the grip says so.
-        Tooltip(
-          message: l.dragPaneHint,
-          child: Icon(Icons.drag_indicator, size: 14, color: c.textSubtle),
-        ),
-        const SizedBox(width: 4),
-        if (s != null) ...[
-          StatusDot(tabStatus(s), size: 7),
-          const SizedBox(width: 8),
-        ],
-        Flexible(
-          child: Text(
-            names[pane] ?? l.newPane,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: OwText.small,
-              fontWeight: FontWeight.w500,
-              color: active ? c.text : c.textMuted,
+    Widget title(TerminalController? s) => LayoutBuilder(
+      builder: (context, box) => Row(
+        children: [
+          // The header drags the pane: the grip says so, where it leaves room
+          // for the name.
+          if (box.maxWidth >= 64) ...[
+            Tooltip(
+              message: l.dragPaneHint,
+              child: Icon(Icons.drag_indicator, size: 14, color: c.textSubtle),
+            ),
+            const SizedBox(width: 4),
+          ],
+          if (s != null) ...[
+            StatusDot(tabStatus(s), size: 7),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: NameWithMark(
+              name: Text(
+                names[pane] ?? l.newPane,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: OwText.small,
+                  fontWeight: FontWeight.w500,
+                  color: active ? c.text : c.textMuted,
+                ),
+              ),
+              // The status line is only the active one's.
+              mark: !active && s != null && tabStatus(s) == Status.warning
+                  ? Text(
+                      l.noResponse,
+                      key: const ValueKey('pane.noResponse'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: OwText.small, color: c.warn),
+                    )
+                  : null,
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
     // 28 inside its line, for the controls in it (more for a finger).
     return Container(
@@ -421,27 +438,36 @@ class _PanePickerState extends ConsumerState<PanePicker> {
                             children: [
                               choices[i].lead,
                               const SizedBox(width: 10),
-                              Flexible(
-                                child: Text.rich(
-                                  TextSpan(
-                                    text: choices[i].title,
-                                    children: [
-                                      if (choices[i].detail != null)
+                              // The name and its mark together; the key at
+                              // the end.
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text.rich(
                                         TextSpan(
-                                          text: ' · ${choices[i].detail}',
-                                          style: TextStyle(color: c.textMuted),
+                                          text: choices[i].title,
+                                          children: [
+                                            if (choices[i].detail != null)
+                                              TextSpan(
+                                                text: ' · ${choices[i].detail}',
+                                                style: TextStyle(
+                                                  color: c.textMuted,
+                                                ),
+                                              ),
+                                          ],
                                         ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (choices[i].env case final env?) ...[
+                                      const SizedBox(width: 8),
+                                      EnvChip(env),
                                     ],
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  ],
                                 ),
                               ),
-                              if (choices[i].env case final env?) ...[
-                                const SizedBox(width: 8),
-                                EnvChip(env),
-                              ],
-                              const Spacer(),
                               if (i == at) const KeyCap('↩'),
                             ],
                           ),

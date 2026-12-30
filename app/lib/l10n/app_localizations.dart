@@ -302,6 +302,12 @@ abstract class AppLocalizations {
   /// **'{name}: desconectado'**
   String announceClosed(String name);
 
+  /// No description provided for @announceAnswering.
+  ///
+  /// In es, this message translates to:
+  /// **'{name} vuelve a responder'**
+  String announceAnswering(String name);
+
   /// No description provided for @announceConnected.
   ///
   /// In es, this message translates to:
@@ -763,12 +769,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'He comprobado la huella nueva'**
   String get checkedFingerprint;
-
-  /// No description provided for @checking.
-  ///
-  /// In es, this message translates to:
-  /// **'comprobando…'**
-  String get checking;
 
   /// No description provided for @choiceKeepBoth.
   ///
@@ -4273,6 +4273,12 @@ abstract class AppLocalizations {
   /// **'Como el sistema'**
   String get languageSystem;
 
+  /// No description provided for @latency.
+  ///
+  /// In es, this message translates to:
+  /// **'Latencia'**
+  String get latency;
+
   /// No description provided for @latencyChecks.
   ///
   /// In es, this message translates to:
@@ -4951,6 +4957,12 @@ abstract class AppLocalizations {
   /// **'Conectar otra vez'**
   String get logsConnectAgain;
 
+  /// No description provided for @logsBytesOf.
+  ///
+  /// In es, this message translates to:
+  /// **'{size} de {max}'**
+  String logsBytesOf(String size, String max);
+
   /// No description provided for @logsCount.
   ///
   /// In es, this message translates to:
@@ -5281,6 +5293,12 @@ abstract class AppLocalizations {
   /// **'Registros de sesión'**
   String get logsSessionTitle;
 
+  /// No description provided for @logsKeptFor.
+  ///
+  /// In es, this message translates to:
+  /// **'{days, plural, =1{se guardan 1 día} other{se guardan {days} días}}'**
+  String logsKeptFor(int days);
+
   /// No description provided for @logsSettings.
   ///
   /// In es, this message translates to:
@@ -5316,12 +5334,6 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, porque el vault tampoco está cifrado. Cuando lo cifres, se cifrarán con él.'**
   String get logsUnencrypted;
-
-  /// No description provided for @logsUsage.
-  ///
-  /// In es, this message translates to:
-  /// **'{size} de {max} · se guardan {days} días'**
-  String logsUsage(String size, String max, int days);
 
   /// No description provided for @logsWhereNote.
   ///
@@ -7198,8 +7210,8 @@ abstract class AppLocalizations {
   /// No description provided for @portBusyNow.
   ///
   /// In es, this message translates to:
-  /// **'ocupado ahora'**
-  String get portBusyNow;
+  /// **'El puerto {port} está ocupado ahora.'**
+  String portBusyNow(int port);
 
   /// No description provided for @portHere.
   ///
@@ -7212,6 +7224,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Puerto en {host}'**
   String portOnHost(String host);
+
+  /// No description provided for @portNeedsAdminNow.
+  ///
+  /// In es, this message translates to:
+  /// **'El puerto {port} necesita permisos de administrador.'**
+  String portNeedsAdminNow(int port);
+
+  /// No description provided for @portNotAllowedNow.
+  ///
+  /// In es, this message translates to:
+  /// **'El sistema no deja usar el puerto {port}: está reservado o lo tiene otro programa.'**
+  String portNotAllowedNow(int port);
 
   /// No description provided for @portRange.
   ///
@@ -9199,12 +9223,6 @@ abstract class AppLocalizations {
   /// **'Arrastra el borde de la barra para cambiarlo, entre 220 y 420 px. Un doble clic en el borde lo restablece.'**
   String get sidebarWidthHelp;
 
-  /// No description provided for @sinceSeconds.
-  ///
-  /// In es, this message translates to:
-  /// **'desde hace {seconds} s'**
-  String sinceSeconds(int seconds);
-
   /// No description provided for @skCannotVerify.
   ///
   /// In es, this message translates to:
@@ -9601,11 +9619,23 @@ abstract class AppLocalizations {
   /// **'Sin conectar'**
   String get statusIdle;
 
+  /// No description provided for @statusKeyChanged.
+  ///
+  /// In es, this message translates to:
+  /// **'Clave de host cambiada'**
+  String get statusKeyChanged;
+
+  /// No description provided for @statusNotAnswering.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin respuesta'**
+  String get statusNotAnswering;
+
   /// No description provided for @statusStalled.
   ///
   /// In es, this message translates to:
-  /// **'Sin respuesta · comprobando…'**
-  String get statusStalled;
+  /// **'Sin respuesta · {seconds} s · comprobando…'**
+  String statusStalled(int seconds);
 
   /// No description provided for @statusUnencrypted.
   ///
@@ -10033,12 +10063,6 @@ abstract class AppLocalizations {
   /// **'Este equipo'**
   String get thisComputer;
 
-  /// No description provided for @time.
-  ///
-  /// In es, this message translates to:
-  /// **'Tiempo'**
-  String get time;
-
   /// No description provided for @timeLeft.
   ///
   /// In es, this message translates to:
@@ -10098,6 +10122,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Transferencias'**
   String get transfers;
+
+  /// No description provided for @tookToConnect.
+  ///
+  /// In es, this message translates to:
+  /// **'Tardó en conectar'**
+  String get tookToConnect;
 
   /// No description provided for @trust.
   ///
@@ -10254,6 +10284,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'el puerto {port} de este equipo está ocupado.'**
   String tunnelPortBusy(int port);
+
+  /// No description provided for @tunnelPortNeedsAdmin.
+  ///
+  /// In es, this message translates to:
+  /// **'el puerto {port} necesita permisos de administrador; usa uno por encima de 1023.'**
+  String tunnelPortNeedsAdmin(int port);
+
+  /// No description provided for @tunnelPortNotAllowed.
+  ///
+  /// In es, this message translates to:
+  /// **'el sistema no deja usar el puerto {port}: está reservado o lo tiene otro programa. Prueba con otro.'**
+  String tunnelPortNotAllowed(int port);
 
   /// No description provided for @tunnelRefusedHere.
   ///

@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/address.dart';
-import '../core/connection.dart' show Phase;
 import '../core/errors.dart';
 import '../core/match.dart';
 import '../core/platform.dart';
@@ -14,6 +13,7 @@ import '../core/providers.dart';
 import '../hosts/editors.dart';
 import '../hosts/host_actions.dart' show hostAddress;
 import '../hosts/serial_dialog.dart';
+import '../hosts/sidebar.dart' show HostStatusDot;
 import '../import/import_dialog.dart';
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
@@ -22,6 +22,7 @@ import '../palette/command_palette.dart';
 import '../src/rust/api/tunnels.dart' show TunnelStateKind;
 import '../src/rust/api/vault.dart';
 import '../tabs/tabs.dart';
+import '../terminal/controller.dart' show TerminalController;
 import '../terminal/keys.dart';
 import '../tunnels/tunnels.dart';
 import '../tunnels/tunnels_page.dart' show forwardText;
@@ -818,10 +819,7 @@ class _Favorites extends ConsumerWidget {
     final ow = context.ow;
     final c = ow.colors;
     final favorites = ref.watch(libraryProvider).favorites;
-    final live = {
-      for (final s in ref.watch(tabsProvider).sessions)
-        if (s.phase == Phase.connected || s.phase == Phase.running) ?s.hostId,
-    };
+    final sessions = ref.watch(tabsProvider).sessions;
     Future<void> move(String id, int to) async {
       final ids = [for (final h in favorites) h.id];
       final from = ids.indexOf(id);
@@ -886,7 +884,10 @@ class _Favorites extends ConsumerWidget {
                       width: w,
                       child: _FavoriteCard(
                         host: h,
-                        live: live.contains(h.id),
+                        sessions: [
+                          for (final s in sessions)
+                            if (s.hostId == h.id) s,
+                        ],
                         width: w,
                         onOpen: () =>
                             ref.read(tabsProvider.notifier).openHost(h),
@@ -909,7 +910,7 @@ class _Favorites extends ConsumerWidget {
 class _FavoriteCard extends StatelessWidget {
   const _FavoriteCard({
     required this.host,
-    required this.live,
+    required this.sessions,
     required this.width,
     required this.onOpen,
     required this.onDropped,
@@ -918,7 +919,9 @@ class _FavoriteCard extends StatelessWidget {
   });
 
   final HostView host;
-  final bool live;
+
+  /// Its open sessions, to say how it is doing.
+  final List<TerminalController> sessions;
   final double width;
   final VoidCallback onOpen;
 
@@ -928,7 +931,6 @@ class _FavoriteCard extends StatelessWidget {
   final VoidCallback? onLater;
 
   Widget _card(BuildContext context, {bool over = false}) {
-    final l = context.l10n;
     final ow = context.ow;
     final c = ow.colors;
     final h = host;
@@ -965,11 +967,7 @@ class _FavoriteCard extends StatelessWidget {
                     children: [
                       SystemBadge(code: h.system?.code, env: env, size: 28),
                       const Spacer(),
-                      if (live)
-                        Tooltip(
-                          message: l.statusConnected,
-                          child: const StatusDot(Status.connected),
-                        ),
+                      if (sessions.isNotEmpty) HostStatusDot(sessions),
                     ],
                   ),
                   const SizedBox(height: 10),

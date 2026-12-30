@@ -305,48 +305,62 @@ class _LogsPageState extends ConsumerState<LogsPage> {
     final usage = app.logsUsage();
     final config = ref.watch(logsConfigProvider);
     final size = formatSize(l, usage.bytes.toInt());
-    final limits = config.maxBytes > BigInt.zero && config.keepDays > 0
-        ? l.logsUsage(
-            size,
-            formatSize(l, config.maxBytes.toInt()),
-            config.keepDays,
-          )
-        : size;
-    return Row(
-      children: [
-        Semantics(
-          header: true,
-          child: Text(l.logs, style: Theme.of(context).textTheme.titleLarge),
-        ),
-        const SizedBox(width: OwSpace.s5),
-        Text(
-          '${entries.length}',
-          style: monoStyle(context, size: 13, color: c.textSubtle),
-        ),
-        const SizedBox(width: OwSpace.s5),
-        Flexible(
-          child: Text(
-            '· $limits',
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-          ),
-        ),
-        const Spacer(),
-        if (compactLayout(context) && !shortLayout(context))
-          IconButton(
-            key: const ValueKey('logs.settings'),
-            tooltip: l.logsSettings,
-            onPressed: () => openSettings(ref, SettingsSection.logs),
-            icon: const Icon(Icons.settings_outlined, size: 18),
-          )
-        else
-          OutlinedButton.icon(
-            key: const ValueKey('logs.settings'),
-            onPressed: () => openSettings(ref, SettingsSection.logs),
-            icon: const Icon(Icons.settings_outlined, size: 16),
-            label: Text(l.logsSettings),
-          ),
-      ],
+    // All of them, whatever is filtered below: as the size is.
+    final summary = Text(
+      [
+        l.logsCount(entries.length),
+        config.maxBytes > BigInt.zero
+            ? l.logsBytesOf(size, formatSize(l, config.maxBytes.toInt()))
+            : size,
+        if (config.keepDays > 0) l.logsKeptFor(config.keepDays),
+      ].join(' · '),
+      key: const ValueKey('logs.summary'),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: OwText.small, color: c.textMuted),
+    );
+    final title = Semantics(
+      header: true,
+      child: Text(l.logs, style: Theme.of(context).textTheme.titleLarge),
+    );
+    void settings() => openSettings(ref, SettingsSection.logs);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // On a phone, or in a narrow window, there is no line for the three.
+        final narrow =
+            box.maxWidth < 620 * MediaQuery.textScalerOf(context).scale(1);
+        final button = narrow
+            ? IconButton(
+                key: const ValueKey('logs.settings'),
+                tooltip: l.logsSettings,
+                onPressed: settings,
+                icon: const Icon(Icons.settings_outlined, size: 18),
+              )
+            : OutlinedButton.icon(
+                key: const ValueKey('logs.settings'),
+                onPressed: settings,
+                icon: const Icon(Icons.settings_outlined, size: 16),
+                label: Text(l.logsSettings),
+              );
+        return Row(
+          children: [
+            if (narrow)
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, summary],
+                ),
+              )
+            else ...[
+              title,
+              const SizedBox(width: OwSpace.s5),
+              Expanded(child: summary),
+              const SizedBox(width: OwSpace.s5),
+            ],
+            button,
+          ],
+        );
+      },
     );
   }
 

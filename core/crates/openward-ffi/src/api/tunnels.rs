@@ -65,6 +65,8 @@ pub enum TunnelStateKind {
 pub enum TunnelErrorKind {
     /// The port is taken (or, on the server, not allowed).
     PortInUse,
+    /// The system does not let it be used here.
+    PortNotAllowed,
     BadAddress,
     /// No connection to the host: see `failure`.
     Connection,
@@ -210,6 +212,10 @@ fn error_view(e: &TunnelError) -> TunnelErrorView {
             v.kind = TunnelErrorKind::PortInUse;
             v.port = *port;
             v.remote = *remote;
+        }
+        TunnelError::PortNotAllowed { port } => {
+            v.kind = TunnelErrorKind::PortNotAllowed;
+            v.port = *port;
         }
         TunnelError::BadAddress(_) => v.kind = TunnelErrorKind::BadAddress,
         TunnelError::Connection(f) => {
@@ -367,11 +373,30 @@ impl OpenWard {
         })?
     }
 
-    /// A free port here after `port`, to offer when that one is taken.
+    /// A free port here near `port`, to offer to a tunnel that cannot listen
+    /// on that one at `listen_address`.
     #[frb(sync)]
-    pub fn free_port_near(&self, port: u16) -> Option<u16> {
+    pub fn free_port_near(&self, listen_address: Option<String>, port: u16) -> Option<u16> {
         let gate = self.app.security().gate();
-        super::security::access(&gate, true, || self.app.free_port_near(port)).unwrap_or_default()
+        super::security::access(&gate, true, || {
+            self.app.free_port_near(listen_address.as_deref(), port)
+        })
+        .unwrap_or_default()
+    }
+
+    /// What would keep a tunnel from listening there right now, if anything:
+    /// to say it as it is written.
+    pub fn listen_problem(
+        &self,
+        listen_address: Option<String>,
+        port: u16,
+    ) -> Option<TunnelErrorView> {
+        let gate = self.app.security().gate();
+        super::security::access(&gate, true, || {
+            let problem = self.app.listen_problem(listen_address.as_deref(), port);
+            problem.as_ref().map(error_view)
+        })
+        .unwrap_or_default()
     }
 }
 
@@ -396,6 +421,15 @@ mod tests {
                 at_ms: 1_500,
                 count: 3,
             }
+        );
+    }
+
+    #[test]
+    fn a_port_that_is_not_allowed_is_not_one_in_use() {
+        let v = error_view(&TunnelError::PortNotAllowed { port: 443 });
+        assert_eq!(
+            (v.kind, v.port, v.remote),
+            (TunnelErrorKind::PortNotAllowed, 443, false)
         );
     }
 

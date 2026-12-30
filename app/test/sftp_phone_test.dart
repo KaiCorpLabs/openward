@@ -11,10 +11,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/platform.dart';
 import 'package:openward/sftp/sftp_view.dart';
+import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/api/sftp.dart' show ConflictView;
 import 'package:openward/src/rust/frb_generated.dart';
 import 'package:path/path.dart' as p;
 
+import 'fakes.dart';
 import 'phone.dart';
 import 'sftp_fakes.dart';
 
@@ -274,6 +276,50 @@ void main() {
     expect(tester.takeException(), isNull);
     final name = find.text('copia-de-seguridad.tar.gz');
     expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, false);
+    await endPhone(tester);
+  });
+
+  // Nothing else tells it once it had connected.
+  testWidgets('on its side, the line under the files only says what is wrong', (
+    tester,
+  ) async {
+    Device.debugMobile = true;
+    final core = SftpOpenWard();
+    final ref = phoneContainer(core);
+    final c = openSftpTab(ref);
+    await startPhone(
+      tester,
+      ref,
+      size: landscape,
+      home: Scaffold(body: SftpView(controller: c)),
+    );
+    Future<void> send(SessionEvent e) async {
+      core.sftpEvents.add(e);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    SessionEvent health({required bool stalled}) => event(
+      SessionEventKind.health,
+      health: HealthView(
+        stalled: stalled,
+        silentMs: BigInt.from(stalled ? 5000 : 0),
+      ),
+    );
+    final said = find.textContaining('Sin respuesta · ');
+    await send(sftpConnected);
+    expect(find.textContaining('aes256-gcm'), findsNothing);
+    await send(health(stalled: true));
+    expect(said, findsOneWidget);
+    await send(health(stalled: false));
+    expect(said, findsNothing);
+    await send(keyChanged());
+    final review = find.widgetWithText(TextButton, 'Revisar la clave…');
+    expect(review, findsOneWidget);
+    expect(tester.getSize(review).height, greaterThanOrEqualTo(44));
+    await turnPhone(tester, portrait);
+    expect(tester.getSize(review).height, greaterThanOrEqualTo(44));
+    expect(tester.takeException(), isNull);
     await endPhone(tester);
   });
 }
