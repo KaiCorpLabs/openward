@@ -1,6 +1,8 @@
 //! What an agent says that it holds.
-#![cfg(unix)]
 
+mod local_agent;
+
+use local_agent::{Listener, place};
 use openward_ssh::client::{Agent, AgentIdentity};
 use openward_ssh::russh::keys::{Algorithm, PrivateKey};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -36,10 +38,10 @@ async fn an_identity_that_cannot_be_read_does_not_hide_the_others() {
     }
 
     let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("agent.sock");
-    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let socket = place(&dir);
+    let mut listener = Listener::bind(&socket).unwrap();
     tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut stream = listener.accept().await.unwrap();
         let mut asked = vec![0; 4];
         stream.read_exact(&mut asked).await.unwrap();
         let len = u32::from_be_bytes(asked.as_slice().try_into().unwrap());
@@ -47,6 +49,8 @@ async fn an_identity_that_cannot_be_read_does_not_hide_the_others() {
         stream.read_exact(&mut asked).await.unwrap();
         assert_eq!(asked, [11], "SSH_AGENTC_REQUEST_IDENTITIES");
         stream.write_all(&string(&answer)).await.unwrap();
+        // It stays until the other end has read it all, and goes.
+        let _ = stream.read(&mut [0]).await;
     });
 
     let mut agent = Agent::connect(&socket).await.unwrap();
@@ -63,4 +67,26 @@ async fn an_identity_that_cannot_be_read_does_not_hide_the_others() {
         .map(|key| key.public_key().key_data().clone())
         .collect();
     assert_eq!(found, expected);
+}
+
+/// On Windows whoever comes in takes the agent's pipe, until the agent opens
+/// another: who comes in between waits for it, as `ssh` does.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_pipe_that_is_taken_is_waited_for() {
+    use tokio::net::windows::named_pipe::ServerOptions;
+
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = place(&dir);
+    let first = ServerOptions::new()
+        .first_pipe_instance(true)
+        .create(&pipe)
+        .unwrap();
+    let taken = Agent::connect(&pipe).await.unwrap();
+    let (waited, second) = tokio::join!(Agent::connect(&pipe), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        ServerOptions::new().create(&pipe).unwrap()
+    });
+    assert!(waited.is_ok(), "{:#}", waited.err().unwrap());
+    drop((first, taken, second));
 }

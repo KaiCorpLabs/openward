@@ -1,6 +1,8 @@
 //! A server that asks for what nobody offered it, or that leaves unanswered
 //! what it was asked.
 
+mod local_agent;
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -171,19 +173,19 @@ async fn channels_that_nobody_asked_for_are_refused() {
     assert_eq!(session.exec("anything").await.unwrap().text(), "here");
 }
 
-#[cfg(unix)]
 mod agent {
+    use super::local_agent::{Listener, place};
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     /// An agent that says back what it hears, and where it is.
     fn echo(dir: &tempfile::TempDir) -> std::path::PathBuf {
-        let socket = dir.path().join("agent.sock");
-        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        let socket = place(dir);
+        let mut listener = Listener::bind(&socket).unwrap();
         tokio::spawn(async move {
-            while let Ok((mut stream, _)) = listener.accept().await {
+            while let Ok(stream) = listener.accept().await {
                 tokio::spawn(async move {
-                    let (mut read, mut write) = stream.split();
+                    let (mut read, mut write) = tokio::io::split(stream);
                     let _ = tokio::io::copy(&mut read, &mut write).await;
                 });
             }
@@ -231,7 +233,7 @@ mod agent {
     async fn an_agent_that_is_not_there_is_said() {
         let dir = tempfile::tempdir().unwrap();
         let opts = Options {
-            agent_forward: Some(dir.path().join("gone.sock")),
+            agent_forward: Some(place(&dir)),
             ..options()
         };
         let (session, server) = logged_in(Server::default(), &opts).await;

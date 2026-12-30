@@ -600,7 +600,19 @@ async fn connect_agent(path: &std::path::Path) -> std::io::Result<tokio::net::Un
 async fn connect_agent(
     path: &std::path::Path,
 ) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
-    tokio::net::windows::named_pipe::ClientOptions::new().open(path)
+    /// Whoever came in last has the pipe, until the agent opens another for
+    /// the next one: a moment, in one that works.
+    const ERROR_PIPE_BUSY: i32 = 231;
+    const LIMIT: Duration = Duration::from_secs(5);
+    let asked = tokio::time::Instant::now();
+    loop {
+        match tokio::net::windows::named_pipe::ClientOptions::new().open(path) {
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && asked.elapsed() < LIMIT => {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            opened => return opened,
+        }
+    }
 }
 
 #[cfg(not(windows))]
