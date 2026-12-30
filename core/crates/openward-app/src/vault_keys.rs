@@ -65,6 +65,8 @@ pub enum DecodeError {
 /// even say whether it is encrypted is damaged: no passphrase opens it.
 pub fn decode(vault: &Vault, path: &Path, phrase: Option<&str>) -> Result<PrivateKey, DecodeError> {
     let text = text(vault, path).map_err(DecodeError::Unavailable)?;
+    #[cfg(test)]
+    slow::step(&path.to_string_lossy());
     let key =
         keyfile::from_openssh(&text).map_err(|_| DecodeError::Unavailable(Unavailable::Damaged))?;
     if !key.is_encrypted() {
@@ -178,6 +180,8 @@ pub fn import(
     phrase: Option<&str>,
 ) -> Result<KeyFile, KeyError> {
     new_label(vault, name, None)?;
+    #[cfg(test)]
+    slow::step(name);
     let text = canonical(text, phrase)?;
     info("", name, &text)?;
     let binding = crate::vault::proto::ItemId::new().to_string();
@@ -208,6 +212,8 @@ pub fn generate(
         },
         NewKey::Rsa => Algorithm::Rsa { hash: None },
     };
+    #[cfg(test)]
+    slow::step(name);
     let mut key = ssh_key::PrivateKey::random(&mut rng, alg)
         .map_err(|_| KeyError::Make("key generation failed".into()))?;
     key.set_comment(comment);
@@ -270,6 +276,8 @@ pub fn store_file(
         return Err(KeyError::NotAKey);
     }
     let original = read_import_file(&from)?;
+    #[cfg(test)]
+    slow::step(path);
     let text = canonical(&original, phrase)?;
     let name = from
         .file_name()
@@ -378,6 +386,8 @@ pub fn change_phrase(
 ) -> Result<(), KeyError> {
     let id = reference(path).ok_or(KeyError::NotAKey)?;
     let saved = stored(vault, SecretKind::PrivateKey, &id)?;
+    #[cfg(test)]
+    slow::step(&path.to_string_lossy());
     let key = keyfile::decode_secret_key(&saved.value, old).map_err(unread)?;
     let key = if let Some(phrase) = new.filter(|s| !s.is_empty()) {
         key.encrypt(&mut rand::rng(), phrase)
@@ -398,6 +408,31 @@ pub fn read_import_file(path: &Path) -> Result<Zeroizing<String>, KeyError> {
     crate::keys::read_text(path, crate::keys::MAX_PRIVATE)
         .map(Zeroizing::new)
         .map_err(|_| KeyError::NotAKey)
+}
+
+/// Tells the tests of a step that may take long (making a key, opening or
+/// protecting one with its passphrase), right before it and from the thread
+/// that takes it. By the key's name or path: tests run at the same time.
+#[cfg(test)]
+pub(crate) mod slow {
+    use crate::connect::lock;
+    use std::{
+        collections::BTreeMap,
+        sync::{Arc, Mutex},
+    };
+
+    type Hook = Arc<dyn Fn() + Send + Sync>;
+    static HOOKS: Mutex<BTreeMap<String, Hook>> = Mutex::new(BTreeMap::new());
+
+    pub(crate) fn watch(key: &str, hook: impl Fn() + Send + Sync + 'static) {
+        lock(&HOOKS).insert(key.into(), Arc::new(hook));
+    }
+    pub(crate) fn step(key: &str) {
+        let hook = lock(&HOOKS).get(key).cloned();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -497,6 +532,66 @@ mod tests {
             key.public_key()
         );
         assert!(list(&v).iter().any(|k| k.path == saved.path));
+    }
+
+    /// DT-113: the UI reads the vault on its own thread, so it stops while a
+    /// key is made, opened or protected with the vault held.
+    #[test]
+    fn what_takes_long_with_the_vault_held() {
+        use crate::connect::lock;
+        use std::sync::{Arc, Mutex};
+        let d = tempfile::tempdir().unwrap();
+        let v = Arc::new(Mutex::new(encrypted(&d.path().join("vault.db"))));
+        let local = Local {
+            home: d.path().into(),
+            user: "fixture".into(),
+            ssh_dir: d.path().join("ssh"),
+            system_ssh_dir: d.path().join("system"),
+            agent: None,
+        };
+        // Whether the vault was free, at each step.
+        let steps = Arc::new(Mutex::new(Vec::new()));
+        let watch = |key: &str| {
+            let (v, steps) = (Arc::clone(&v), Arc::clone(&steps));
+            slow::watch(key, move || {
+                let free = v.try_lock().is_ok();
+                lock(&steps).push(free);
+            });
+        };
+        let phrase = Some("openward-test");
+
+        // As the bridge calls them.
+        watch("DT-113 made");
+        let made = generate(
+            &mut lock(&v),
+            "DT-113 made",
+            NewKey::Ed25519,
+            "",
+            Some("old phrase"),
+        )
+        .unwrap();
+        watch("DT-113 imported");
+        let text = format("rsa-aes256.openssl");
+        import(&mut lock(&v), "DT-113 imported", &text, phrase).unwrap();
+        let source = d.path().join("id_fixture");
+        fs::write(&source, text.as_bytes()).unwrap();
+        let source = source.to_str().unwrap();
+        watch(source);
+        store_file(&mut lock(&v), &local, source, false, phrase).unwrap();
+        watch(&made.path);
+        let path = Path::new(&made.path);
+        change_phrase(&mut lock(&v), path, Some("old phrase"), phrase).unwrap();
+
+        let steps = lock(&steps);
+        // Making one is two: it, and what importing it does.
+        assert_eq!(steps.len(), 5);
+        let held = steps.iter().filter(|free| !**free).count();
+        openward_measure::measured(
+            "DT-113",
+            "of 5 slow steps on a key of the vault, those with it held",
+            held,
+        );
+        assert!(held <= 5, "{held}");
     }
 
     /// DT-142: an encrypted key asks for its passphrase, and what is not a

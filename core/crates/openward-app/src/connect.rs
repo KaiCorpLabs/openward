@@ -1596,6 +1596,8 @@ fn load_material(
 ) -> Result<PrivateKey, NotLoaded> {
     use crate::vault_keys::{DecodeError, Unavailable, decode};
     if crate::vault_keys::reference(path).is_none() {
+        #[cfg(test)]
+        crate::vault_keys::slow::step(&path.to_string_lossy());
         return ssh::load_key(path, phrase).map_err(|e| match e {
             KeyError::Encrypted => NotLoaded::Encrypted,
             KeyError::WrongPassphrase => NotLoaded::WrongPassphrase,
@@ -2809,6 +2811,97 @@ mod trust_tests {
         }
     }
 
+    /// CX-120: reading a key takes long if it has a passphrase. The network
+    /// has two threads for all the sessions, and the UI waits for the vault.
+    #[test]
+    fn where_a_key_is_read_in_a_login() {
+        use crate::keychain::NewKey;
+        use std::sync::atomic::AtomicUsize;
+        let temp = tempfile::tempdir().unwrap();
+        let app = unlocked(temp.path());
+        let phrase = Some("a phrase");
+        let stored =
+            crate::vault_keys::generate(&mut app.vault(), "x", NewKey::Ed25519, "", phrase)
+                .unwrap()
+                .path;
+        let kind = NewKey::Ed25519;
+        crate::keychain::generate(app.local(), "id_file", kind, "", phrase, Vec::new).unwrap();
+        let file = app.local().ssh_dir.join("id_file").display().to_string();
+
+        let sink: Arc<dyn EventSink> = Arc::new(Asked {
+            app: Arc::downgrade(&app),
+            accept: true,
+            seen: Mutex::default(),
+        });
+        let ctx = app.ctx(&sink);
+        let [reads, on_the_login, held] = [(); 3].map(|()| Arc::new(AtomicUsize::new(0)));
+        // `log_in` runs the login on the thread that calls it.
+        let login = std::thread::current().id();
+        for path in [&stored, &file] {
+            let binding = phrase_binding(Path::new(path), &ctx).unwrap();
+            app.vault()
+                .save_secret(
+                    openward_vault::SecretKind::Passphrase,
+                    "x",
+                    &binding,
+                    "a phrase",
+                )
+                .unwrap();
+            let public = PublicKey::from_openssh(&binding["key:".len()..]).unwrap();
+            crate::vault_keys::slow::watch(path, {
+                let vault = Arc::clone(&app.vault);
+                let (reads, on_the_login, held) = (
+                    Arc::clone(&reads),
+                    Arc::clone(&on_the_login),
+                    Arc::clone(&held),
+                );
+                move || {
+                    reads.fetch_add(1, Ordering::SeqCst);
+                    let here = std::thread::current().id() == login;
+                    on_the_login.fetch_add(here.into(), Ordering::SeqCst);
+                    let busy = vault.try_lock().is_err();
+                    held.fetch_add(busy.into(), Ordering::SeqCst);
+                }
+            });
+            let (failure, asked, shown) = log_in(&app, &public, &[path]);
+            assert!(failure.is_none(), "{failure:?}");
+            assert_eq!((asked, shown), (vec![], 1));
+        }
+        let [reads, on_the_login, held] =
+            [reads, on_the_login, held].map(|n| n.load(Ordering::SeqCst));
+        // Each without its passphrase, and with the saved one.
+        assert_eq!(reads, 4);
+        openward_measure::measured(
+            "CX-120",
+            "of the 4 reads of a key in two logins, those on the thread of the login",
+            on_the_login,
+        );
+        openward_measure::measured("CX-120", "of the same 4, those with the vault held", held);
+        assert!(on_the_login <= 4, "{on_the_login}");
+        assert!(held <= 2, "{held}");
+    }
+
+    /// The app on a vault of `dir` that keeps keys, made if there is none,
+    /// and open.
+    fn unlocked(dir: &Path) -> Arc<App> {
+        let password = b"public test password";
+        let path = dir.join("vault.db");
+        if !path.exists() {
+            let params = openward_crypto::password::KdfParams::new(65536, 1).unwrap();
+            drop(Vault::create_encrypted(&path, password, params).unwrap());
+        }
+        let local = Local {
+            home: dir.into(),
+            user: "fixture".into(),
+            ssh_dir: dir.join("ssh"),
+            system_ssh_dir: dir.join("system"),
+            agent: None,
+        };
+        let app = Arc::new(App::open_as(dir, local).unwrap());
+        app.security().unlock(password).unwrap();
+        app
+    }
+
     /// A key of the vault that is damaged is said to be, not passed over in
     /// silence nor asked a passphrase; one that was deleted is as a file
     /// that is gone: the next one is tried (DT-148).
@@ -2817,28 +2910,7 @@ mod trust_tests {
         use crate::keys::{KeyState, StoredKeys, key_info};
         use openward_vault::SecretKind;
         let temp = tempfile::tempdir().unwrap();
-        let password = b"public test password";
-        drop(
-            Vault::create_encrypted(
-                &temp.path().join("vault.db"),
-                password,
-                openward_crypto::password::KdfParams::new(65536, 1).unwrap(),
-            )
-            .unwrap(),
-        );
-        let open = || {
-            let local = Local {
-                home: temp.path().into(),
-                user: "fixture".into(),
-                ssh_dir: temp.path().join("ssh"),
-                system_ssh_dir: temp.path().join("system"),
-                agent: None,
-            };
-            let app = Arc::new(App::open_as(temp.path(), local).unwrap());
-            app.security().unlock(password).unwrap();
-            app
-        };
-        let app = open();
+        let app = unlocked(temp.path());
         let make = |name: &str| {
             let kind = crate::keychain::NewKey::Ed25519;
             crate::vault_keys::generate(&mut app.vault(), name, kind, "", None).unwrap()
@@ -2862,7 +2934,7 @@ mod trust_tests {
             )
             .unwrap();
         assert_eq!(changed, 1);
-        let app = open();
+        let app = unlocked(temp.path());
 
         let gone = openward_vault::proto::ItemId::new();
         let gone = [format!("vault:{gone}"), format!("enclave:{gone}")];

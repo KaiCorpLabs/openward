@@ -688,6 +688,47 @@ mod vault_key_tests {
         }
     }
 
+    /// DT-147: the dialog of a new key asks for its comment with the UI
+    /// waiting. Asked in a process of its own, which finds a `hostname`
+    /// that says each time it runs.
+    #[cfg(unix)]
+    #[test]
+    fn the_programs_that_a_keys_comment_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        const SAY_IN: &str = "OPENWARD_TEST_KEY_COMMENT";
+        let dir = tempfile::tempdir().unwrap();
+        if let Some(file) = std::env::var_os(SAY_IN) {
+            std::fs::write(file, ui(dir.path()).key_comment()).unwrap();
+            return;
+        }
+        let (runs, said) = (dir.path().join("runs"), dir.path().join("said"));
+        let program = dir.path().join("hostname");
+        let script = format!(
+            "#!/bin/sh\necho run >> '{}'\necho elsewhere.local\n",
+            runs.display()
+        );
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let this = "api::keychain::vault_key_tests::the_programs_that_a_keys_comment_runs";
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", this])
+            .env("PATH", dir.path())
+            .env_remove("HOSTNAME")
+            .env(SAY_IN, &said)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        let said = std::fs::read_to_string(&said).unwrap();
+        assert!(said.starts_with("test@"), "{said}");
+        let runs = std::fs::read_to_string(&runs).map_or(0, |r| r.lines().count());
+        openward_measure::measured(
+            "DT-147",
+            "programs run with the UI waiting, for a new key's comment",
+            runs,
+        );
+        assert!(runs <= 1, "{runs}");
+    }
+
     /// DT-141: a stored key has a name, and one of its own.
     #[test]
     fn a_stored_key_is_not_left_without_a_name_of_its_own() {
