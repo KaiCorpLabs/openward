@@ -167,6 +167,54 @@ void main() {
       await endPhone(tester);
     });
 
+    testWidgets('on a tablet with its keyboard up, a search has room', (
+      tester,
+    ) async {
+      Device.debugMobile = true;
+      tester.view.padding = const FakeViewPadding(top: 24);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await startPhone(tester, ref, size: const Size(1280, 800));
+      final sidebar = find.byType(Sidebar);
+      await tester.enterText(
+        find.descendant(of: sidebar, matching: find.byType(EditableText)),
+        'web',
+      );
+      await tester.pumpAndSettle();
+      final list = find.descendant(
+        of: sidebar,
+        matching: find.byType(ListView),
+      );
+      expect(tester.getSize(list).height, greaterThan(200));
+      expect(
+        find.descendant(of: list, matching: find.text('web-1')),
+        findsOneWidget,
+      );
+      await endPhone(tester);
+    });
+
+    for (final typed in ['web', 'zzz']) {
+      testWidgets('with little height it is under what «$typed» finds', (
+        tester,
+      ) async {
+        Device.debugMobile = true;
+        await startPhone(tester, ref, size: const Size(320, 568));
+        await tester.tap(key('mobile.menu'));
+        await tester.pumpAndSettle();
+        final drawer = key('mobile.drawer');
+        await tester.enterText(
+          find.descendant(of: drawer, matching: find.byType(EditableText)),
+          typed,
+        );
+        await tester.pumpAndSettle();
+        await tester.dragUntilVisible(
+          key('library.logs'),
+          find.descendant(of: drawer, matching: find.byType(ListView)),
+          const Offset(0, -60),
+        );
+        await endPhone(tester);
+      });
+    }
+
     testWidgets('its title is enough for a finger', (tester) async {
       Device.debugMobile = true;
       await show(tester);

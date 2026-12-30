@@ -126,11 +126,13 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final l = context.l10n;
     final actions = _actions;
     final empty = library.hosts.isEmpty && library.groups.isEmpty;
-    // With this little height, what is always in sight would leave none to
-    // the list: the hosts and the library scroll with the rest. A phone on
-    // its side, a very small one, or a low window with large text.
+    // With this little height, what is always in sight (some 560 for
+    // fingers, 430 for a mouse) would leave hardly any to the list: the
+    // hosts and the library scroll with the rest. A phone on its side or a
+    // very small one, a tablet with its keyboard up, a low window.
     final onItsSide = widget.inDrawer && shortLayout(context);
-    final least = heightForText(context, widget.inDrawer ? 640 : 440);
+    final least = heightForText(context, touchFirst ? 700 : 580);
+    const under = [_HostsEntry(), _Library()];
     final Widget Function(bool short) body;
     if (empty) {
       final none = _Empty(
@@ -141,48 +143,43 @@ class _SidebarState extends ConsumerState<Sidebar> {
           short ? ListView(children: [none, const _Library()]) : none;
     } else if (results != null && results.isEmpty) {
       final target = _typed(_search.text);
-      body = (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          OwSpace.s4,
-          OwSpace.s4,
-          OwSpace.s4,
-          OwSpace.s4,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (target != null)
-              _addressRow(
-                target,
-                key: 'sidebar.connectTyped',
-                title: l.connectToAddress(target.label),
-                subtitle: l.notSaved,
-                trailing: const KeyCap('↩'),
-                clearAfter: true,
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.all(OwSpace.s6),
-                child: Text(
-                  l.noResults,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: ow.colors.textSubtle),
-                ),
+      body = (short) => ListView(
+        padding: const EdgeInsets.all(OwSpace.s4),
+        children: [
+          if (target != null)
+            _addressRow(
+              target,
+              key: 'sidebar.connectTyped',
+              title: l.connectToAddress(target.label),
+              subtitle: l.notSaved,
+              trailing: const KeyCap('↩'),
+              clearAfter: true,
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.all(OwSpace.s6),
+              child: Text(
+                l.noResults,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: ow.colors.textSubtle),
               ),
-          ],
-        ),
+            ),
+          if (short) ...under,
+        ],
       );
     } else if (results != null) {
       // A search can find hundreds: rows are made as they show.
-      body = (_) => ListView.builder(
+      body = (short) => ListView.builder(
         padding: const EdgeInsets.fromLTRB(
           OwSpace.s4,
           0,
           OwSpace.s4,
           OwSpace.s4,
         ),
-        itemCount: results.length,
-        itemBuilder: (context, i) => _hostRow(results[i], sessions),
+        itemCount: results.length + (short ? under.length : 0),
+        itemBuilder: (context, i) => i < results.length
+            ? _hostRow(results[i], sessions)
+            : under[i - results.length],
       );
     } else {
       final rows = [
@@ -200,10 +197,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
           OwSpace.s4,
           OwSpace.s4,
         ),
-        children: [
-          ...rows,
-          if (short) ...const [_HostsEntry(), _Library()],
-        ],
+        children: [...rows, if (short) ...under],
       );
     }
     return LayoutBuilder(
