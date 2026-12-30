@@ -6,7 +6,13 @@ plugins {
 
 android {
     namespace = "dev.openward.openward"
-    compileSdk = flutter.compileSdkVersion
+    // What androidx.biometric 1.4 asks for. Flutter's own is 36: back to
+    // flutter.compileSdkVersion once that is newer than this.
+    compileSdk {
+        version = release(36) {
+            minorApiLevel = 1
+        }
+    }
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -59,5 +65,5 @@ flutter {
 dependencies {
     // The fingerprint or face prompt that unlocks the vault's key in the
     // Keystore (VaultKeystore.kt).
-    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.biometric:biometric:1.4.0")
 }
