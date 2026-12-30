@@ -581,7 +581,7 @@ mod tests {
         const CHILD: &str = "OPENWARD_TEST_SCREEN_LIMIT";
         if std::env::var_os(CHILD).is_none() {
             // As the Finder opens the app.
-            let status = Command::new("/bin/sh")
+            let out = Command::new("/bin/sh")
                 .args(["-c", "ulimit -S -n 256; exec \"$@\"", "sh"])
                 .arg(std::env::current_exe().unwrap())
                 .args([
@@ -591,9 +591,10 @@ mod tests {
                 ])
                 .env(CHILD, "1")
                 .env("SHELL", "/bin/sh")
-                .status()
+                .output()
                 .unwrap();
-            assert!(status.success(), "{status}");
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
             return;
         }
         openward_limits::raise_open_files();
@@ -619,7 +620,7 @@ mod tests {
         const CHILD: &str = "OPENWARD_TEST_SCREEN_HISTORY";
         if std::env::var_os(CHILD).is_none() {
             let home = tempfile::tempdir().unwrap();
-            let status = Command::new(std::env::current_exe().unwrap())
+            let out = Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
                     "local_sessions::tests::what_screen_keeps_can_be_seen_and_forgotten",
@@ -628,9 +629,10 @@ mod tests {
                 .env(CHILD, "1")
                 .env("HOME", home.path())
                 .env("SHELL", "/bin/sh")
-                .status()
+                .output()
                 .unwrap();
-            assert!(status.success(), "{status}");
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
             return;
         }
 
@@ -816,7 +818,7 @@ mod tests {
         // In a process of its own, for a login shell that reads nothing.
         const CHILD: &str = "OPENWARD_TEST_LOCKED_LOCAL";
         if std::env::var_os(CHILD).is_none() {
-            let status = Command::new(std::env::current_exe().unwrap())
+            let out = Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
                     "local_sessions::tests::a_lock_does_not_wait_for_a_slow_local_shell",
@@ -824,9 +826,10 @@ mod tests {
                 ])
                 .env(CHILD, "1")
                 .env("SHELL", "/bin/sh")
-                .status()
+                .output()
                 .unwrap();
-            assert!(status.success(), "{status}");
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
             return;
         }
 
