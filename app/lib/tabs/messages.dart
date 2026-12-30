@@ -98,6 +98,7 @@ String networkReason(AppLocalizations l, FailureView f) => switch (f.net) {
   NetKind.lost => l.netLost,
   // What the command wrote: its words, not the core's.
   NetKind.proxyCommand => l.netProxyCommand(f.reason),
+  NetKind.knownHosts => l.netKnownHosts,
   NetKind.other || null => l.netOther,
 };
 

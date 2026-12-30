@@ -15867,7 +15867,8 @@ impl SseDecode for crate::api::session::NetKind {
             3 => crate::api::session::NetKind::Silent,
             4 => crate::api::session::NetKind::Lost,
             5 => crate::api::session::NetKind::ProxyCommand,
-            6 => crate::api::session::NetKind::Other,
+            6 => crate::api::session::NetKind::KnownHosts,
+            7 => crate::api::session::NetKind::Other,
             _ => unreachable!("Invalid variant for NetKind: {}", inner),
         };
     }
@@ -21008,7 +21009,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::NetKind {
             Self::Silent => 3.into_dart(),
             Self::Lost => 4.into_dart(),
             Self::ProxyCommand => 5.into_dart(),
-            Self::Other => 6.into_dart(),
+            Self::KnownHosts => 6.into_dart(),
+            Self::Other => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -25219,7 +25221,8 @@ impl SseEncode for crate::api::session::NetKind {
                 crate::api::session::NetKind::Silent => 3,
                 crate::api::session::NetKind::Lost => 4,
                 crate::api::session::NetKind::ProxyCommand => 5,
-                crate::api::session::NetKind::Other => 6,
+                crate::api::session::NetKind::KnownHosts => 6,
+                crate::api::session::NetKind::Other => 7,
                 _ => {
                     unimplemented!("");
                 }

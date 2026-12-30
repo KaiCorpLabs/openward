@@ -5743,6 +5743,12 @@ abstract class AppLocalizations {
   /// **'{names} y {count} más'**
   String namesAndMore(String names, int count);
 
+  /// No description provided for @netKnownHosts.
+  ///
+  /// In es, this message translates to:
+  /// **'no se ha podido leer known_hosts (más en «Detalles»).'**
+  String get netKnownHosts;
+
   /// No description provided for @netLost.
   ///
   /// In es, this message translates to:

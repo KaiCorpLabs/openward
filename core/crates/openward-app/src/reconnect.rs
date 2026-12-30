@@ -80,6 +80,7 @@ fn noticed(cause: &NetCause, got: Got, way_out: bool) -> bool {
             NetCause::Refused
             | NetCause::NotFound
             | NetCause::Unreachable
+            | NetCause::KnownHosts
             | NetCause::Silent(_) => false,
             // The server hung up; or a ProxyCommand failed, and what it
             // does is not known. Without a network, neither got anywhere.
@@ -280,6 +281,7 @@ mod tests {
             NetCause::Unreachable,
             NetCause::NotFound,
             NetCause::Refused,
+            NetCause::KnownHosts,
             NetCause::Silent(15),
         ] {
             let waits = waits(&cause, Got::default());

@@ -79,6 +79,26 @@ fn entry(source: KnownSource, line: Line, saved: &[(ItemId, String, String, u16)
     }
 }
 
+/// What a `known_hosts` holds. One that is not there, or not for us, has no
+/// keys, as for OpenSSH. One that could not be read for another reason (too
+/// many files open, a disk that fails) is another matter: without it a key
+/// that changed would pass for a new one. Nor does a byte that is not UTF-8,
+/// as in an old comment, spoil more than its line.
+pub(crate) fn read(file: &Path) -> std::io::Result<String> {
+    use std::io::ErrorKind::{
+        InvalidFilename, IsADirectory, NotADirectory, NotFound, PermissionDenied,
+    };
+    match std::fs::read(file) {
+        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(e) => match e.kind() {
+            NotFound | NotADirectory | IsADirectory | InvalidFilename | PermissionDenied => {
+                Ok(String::new())
+            }
+            _ => Err(e),
+        },
+    }
+}
+
 /// OpenWard's keys and then the file's, keeping those that match `query`
 /// (any of it, or every one when it is empty): by pattern, fingerprint,
 /// comment or saved host, and a hashed name when `query` is its host.
@@ -118,7 +138,7 @@ impl Ours {
 /// How many trusted keys there are, OpenWard's and `file`'s: what a list of
 /// them would hold, without matching them to hosts.
 pub fn known_host_count(ours: &Ours, file: &Path) -> usize {
-    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let text = read(file).unwrap_or_default();
     ours.keys.len() + lines(&text).len()
 }
 
@@ -130,7 +150,7 @@ pub fn known_hosts(ours: Ours, file: &Path, query: &str) -> Vec<KnownEntry> {
             all.push((KnownSource::OpenWard { id, added }, line));
         }
     }
-    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let text = read(file).unwrap_or_default();
     for line in lines(&text) {
         all.push((KnownSource::File { line: line.number }, line));
     }
@@ -175,21 +195,22 @@ pub enum ForgetError {
 }
 
 /// Removes line `number` of `file` if it still reads `text`, keeping a copy
-/// of the file in `<file>.old` first, as `ssh-keygen -R` does.
+/// of the file in `<file>.old` first, as `ssh-keygen -R` does. The others
+/// stay as they are, byte by byte.
 pub fn forget_line(file: &Path, number: usize, text: &str) -> Result<(), ForgetError> {
-    let content = std::fs::read_to_string(file)?;
-    let all: Vec<&str> = content.split_inclusive('\n').collect();
+    let content = std::fs::read(file)?;
+    let all: Vec<&[u8]> = content.split_inclusive(|b| *b == b'\n').collect();
     let at = number.wrapping_sub(1);
     let same = all
         .get(at)
-        .is_some_and(|l| l.trim_end_matches(['\n', '\r']) == text);
+        .is_some_and(|l| String::from_utf8_lossy(l).trim_end_matches(['\n', '\r']) == text);
     if !same {
         return Err(ForgetError::Changed(number));
     }
     let mut old = file.as_os_str().to_owned();
     old.push(".old");
     std::fs::copy(file, &old)?;
-    let kept: String = all
+    let kept: Vec<&[u8]> = all
         .iter()
         .enumerate()
         .filter(|(i, _)| *i != at)
@@ -198,7 +219,7 @@ pub fn forget_line(file: &Path, number: usize, text: &str) -> Result<(), ForgetE
     // Next to it, then over it: a crash leaves the old file or the new one.
     let dir = file.parent().unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    tmp.write_all(kept.as_bytes())?;
+    tmp.write_all(&kept.concat())?;
     tmp.as_file()
         .set_permissions(std::fs::metadata(file)?.permissions())?;
     tmp.persist(file).map_err(|e| e.error)?;
@@ -228,6 +249,52 @@ mod tests {
             b64.encode(salt),
             b64.encode(&mac.finalize().into_bytes())
         )
+    }
+
+    /// An accent saved by an old editor (Latin-1) is not UTF-8: it used to
+    /// take every key of the file with it.
+    #[test]
+    fn a_byte_that_is_not_utf8_costs_no_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("known_hosts");
+        let accent = [format!("one.test {KEY} jos").as_bytes(), b"\xe9\n"].concat();
+        let rest = format!("two.test {OTHER}\n@revoked three.test {KEY}\n");
+        std::fs::write(&file, [&accent[..], rest.as_bytes()].concat()).unwrap();
+        let v = Vault::open_in_memory().unwrap();
+        assert_eq!(known_host_count(&Ours::of(&v), &file), 3);
+        let all = known_hosts(Ours::of(&v), &file, "");
+        let hosts: Vec<_> = all.iter().map(|e| e.hosts.as_deref().unwrap()).collect();
+        assert_eq!(hosts, ["one.test", "two.test", "three.test"]);
+        assert_eq!(all[2].marker, Some(Marker::Revoked));
+
+        // Forgetting another leaves that byte as it was, and that line can be
+        // forgotten too.
+        forget_line(&file, 2, &all[1].text).unwrap();
+        let left = std::fs::read(&file).unwrap();
+        assert!(left.starts_with(&accent), "{left:?}");
+        forget_line(&file, 1, &all[0].text).unwrap();
+        let left = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(left, format!("@revoked three.test {KEY}\n"));
+    }
+
+    /// What is not there has no keys; what could not be read is not known.
+    #[test]
+    fn only_what_is_not_there_reads_as_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        std::fs::write(at("file"), KEY).unwrap();
+        assert_eq!(read(&at("file")).unwrap(), KEY);
+        let long = "x".repeat(5000);
+        for none in ["missing", "file/inside", ".", &long] {
+            assert_eq!(read(&at(none)).unwrap(), "", "{none}");
+        }
+        #[cfg(unix)]
+        {
+            // Links that go round fail in a way that is none of those.
+            std::os::unix::fs::symlink(at("there"), at("back")).unwrap();
+            std::os::unix::fs::symlink(at("back"), at("there")).unwrap();
+            assert!(read(&at("there")).is_err());
+        }
     }
 
     #[test]
