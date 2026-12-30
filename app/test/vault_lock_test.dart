@@ -35,6 +35,8 @@ import 'package:openward/welcome/first_run.dart';
 
 import 'fakes.dart';
 import 'lock_fakes.dart';
+import 'measure.dart';
+import 'sftp_fakes.dart' show sftpCut;
 
 /// A passphrase asked for.
 PromptView question() => PromptView(
@@ -65,6 +67,38 @@ SshKey sshKey(String name) => SshKey(
   usedBy: const [],
   damaged: false,
 );
+
+/// A session whose recording is paused.
+class _PausedSession extends QuietSession {
+  /// Times that its pane looked for something new.
+  int looks = 0;
+  @override
+  TermFrame? poll() {
+    looks++;
+    return null;
+  }
+
+  @override
+  LogStateView? logState() => const LogStateView(
+    id: 'log',
+    recording: true,
+    paused: true,
+    omitted: false,
+  );
+}
+
+class _PausedCore extends LockCore {
+  @override
+  TerminalSession terminal({
+    required int cols,
+    required int rows,
+    required int scrollback,
+  }) {
+    final s = _PausedSession();
+    sessions.add(s);
+    return s;
+  }
+}
 
 void main() {
   setUpAll(() => RustLib.initMock(api: LockApi()));
@@ -377,6 +411,50 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(PromptCard, skipOffstage: false), findsNothing);
     });
+  });
+
+  testWidgets('UI-165: what is hidden does not work for nothing', (
+    tester,
+  ) async {
+    window(tester);
+    final core = _PausedCore();
+    final container = await pumpApp(tester, core);
+    container
+        .read(tabsProvider.notifier)
+        .openHost(container.read(libraryProvider).host('web')!);
+    await tester.pump();
+    // It counts down to its next try, over a drawing that moves, and how
+    // long its recording has been paused.
+    core.lastEvents.add(sftpCut);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await settle();
+    expect(find.byKey(const ValueKey('pane.reconnect')), findsOneWidget);
+    expect(find.byKey(const ValueKey('log.chip')), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+    core.phase(VaultPhase.locked);
+    await settle();
+    expect(password, findsOneWidget);
+    final builds = countBuilds(under: Home);
+    var moving = 0;
+    const seconds = 10;
+    for (var i = 0; i < seconds; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      moving += tester.binding.transientCallbackCount;
+    }
+    final built = builds.values.fold(0, (a, b) => a + b);
+    measured('UI-165', 'builds in $seconds s locked', built);
+    measured('UI-165', 'animations in $seconds frames locked', moving);
+    // UI-165 will ask for none.
+    expect(built, inInclusiveRange(1, 1000), reason: '$builds');
+    expect(moving, inInclusiveRange(1, 1000));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 2));
   });
 
   testWidgets('what is hidden is neither seen, nor read out, nor reached', (

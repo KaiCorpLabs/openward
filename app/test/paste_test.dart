@@ -5,6 +5,8 @@ import 'package:openward/l10n/l10n.dart';
 import 'package:openward/terminal/paste.dart';
 import 'package:openward/ui/themes.dart';
 
+import 'measure.dart';
+
 Widget _app(Widget Function(BuildContext) button) => MaterialApp(
   theme: materialTheme(OwThemes.grafito),
   locale: const Locale('es'),
@@ -15,7 +17,67 @@ Widget _app(Widget Function(BuildContext) button) => MaterialApp(
   ),
 );
 
+/// Opens the question for [text] and says what is answered.
+Future<void> _ask(
+  WidgetTester tester,
+  String text, {
+  required bool broadcast,
+  void Function(bool?)? answered,
+}) async {
+  await tester.pumpWidget(
+    _app(
+      (context) => TextButton(
+        onPressed: () async {
+          final answer = broadcast
+              ? await confirmBroadcastPaste(
+                  context,
+                  text,
+                  here: 'local',
+                  names: ['local', 'server'],
+                )
+              : await confirmPaste(context, text);
+          answered?.call(answer);
+        },
+        child: const Text('open'),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
+
+/// The paragraphs of the preview, seen or not.
+Iterable<String> _laidOut(WidgetTester tester) => tester
+    .widgetList<RichText>(
+      find.descendant(
+        of: find.byType(PastePreview, skipOffstage: false),
+        matching: find.byType(RichText, skipOffstage: false),
+        skipOffstage: false,
+      ),
+    )
+    .map((r) => r.text.toPlainText());
+
+int _characters(WidgetTester tester) =>
+    _laidOut(tester).fold(0, (n, text) => n + text.length);
+
 void main() {
+  for (final broadcast in [false, true]) {
+    testWidgets('TM-125: how much of a long paste is laid out, '
+        'broadcast=$broadcast', (tester) async {
+      final text = [for (var i = 0; i < 10000; i++) 'interface vlan $i']
+          .join('\n');
+      await _ask(tester, text, broadcast: broadcast);
+      final laidOut = _characters(tester);
+      measured(
+        'TM-125',
+        'characters laid out of ${text.length}, broadcast=$broadcast',
+        laidOut,
+      );
+      // TM-125 will ask for what is seen, however long it is.
+      expect(laidOut, inInclusiveRange(1, text.length));
+    });
+  }
+
   for (final broadcast in [false, true]) {
     testWidgets('complete paste review, broadcast=$broadcast', (tester) async {
       // The former 400/600 UTF-16 cut also split this emoji in half.

@@ -315,6 +315,10 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @visibleForTesting
   bool get polling => _ticker.isActive;
 
+  /// It wakes up to blink the cursor.
+  @visibleForTesting
+  bool get blinking => _blink?.isActive ?? false;
+
   /// There is something to draw: frames until the core has nothing new.
   void _wake() {
     if (!mounted) return;

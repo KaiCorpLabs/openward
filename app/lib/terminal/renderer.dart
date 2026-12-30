@@ -106,6 +106,13 @@ class TerminalRenderer extends ChangeNotifier {
   /// Paragraphs drawn instead of glyphs of the atlas (emoji, odd clusters).
   int paragraphFallbacks = 0;
   int get atlasGlyphs => _atlas?.glyphCount ?? 0;
+
+  /// Rows put on the screen, and times that they were all made again for a
+  /// screen reader: what the tests count.
+  @visibleForTesting
+  int rowsDrawn = 0;
+  @visibleForTesting
+  int semanticsBuilt = 0;
   int get atlasHeightPx => _atlas?.heightPx ?? 0;
 
   // Reused buffers for drawRawAtlas.
@@ -465,6 +472,7 @@ class TerminalRenderer extends ChangeNotifier {
     for (var i = 0; i < _rows.length; i++) {
       final picture = _rows[i];
       if (picture == null) continue;
+      rowsDrawn++;
       canvas
         ..save()
         ..translate(0, i * ch)
@@ -739,6 +747,7 @@ class _TerminalPainter extends CustomPainter {
   @override
   SemanticsBuilderCallback get semanticsBuilder => (size) {
     final r = renderer;
+    r.semanticsBuilt++;
     final ch = r.metrics.height;
     final cursor = r.displayOffset == 0 && (r.cursor?.visible ?? false)
         ? r.cursor!.row

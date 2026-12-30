@@ -6,6 +6,8 @@ import 'package:openward/terminal/frame.dart';
 import 'package:openward/terminal/palette.dart';
 import 'package:openward/terminal/renderer.dart';
 
+import 'measure.dart';
+
 Span _span(int col, String text, {int width = 0, int attrs = 0}) => Span(
   col: col,
   width: width == 0 ? text.length : width,
@@ -40,6 +42,84 @@ void main() {
     palette: TermPalette.grafito,
     devicePixelRatio: 1,
   );
+
+  /// [r] on the screen, at its size.
+  Future<void> show(WidgetTester tester, TerminalRenderer r, {int rows = 3}) =>
+      tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: TerminalGrid(
+              renderer: r,
+              cols: 20,
+              rows: rows,
+              cursorLabel: 'Línea del cursor',
+            ),
+          ),
+        ),
+      );
+
+  testWidgets('TM-124: the rows drawn again for a blink', (tester) async {
+    final r = renderer();
+    addTearDown(r.dispose);
+    const rows = 24;
+    r.apply(
+      TermFrame(
+        full: true,
+        cols: 20,
+        rows: rows,
+        cursor: const TermCursor(
+          row: 0,
+          col: 0,
+          shape: CursorShape.block,
+          visible: true,
+        ),
+        displayOffset: 0,
+        lines: [
+          for (var i = 0; i < rows; i++) RowUpdate(i, [_span(0, 'line $i')]),
+        ],
+      ),
+    );
+    await show(tester, r, rows: rows);
+    expect(r.rowsDrawn, rows);
+    r.rowsDrawn = 0;
+    const blinks = 10;
+    for (var i = 0; i < blinks; i++) {
+      r.setCursorOn(!r.cursorOn);
+      await tester.pump();
+    }
+    measured('TM-124', 'rows drawn for $blinks blinks of $rows', r.rowsDrawn);
+    // TM-124 will ask for none: only the cursor changes.
+    expect(r.rowsDrawn, inInclusiveRange(1, blinks * rows));
+  });
+
+  testWidgets('TM-111: the screen made again for a screen reader', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final r = renderer();
+    addTearDown(r.dispose);
+    await show(tester, r);
+    r.semanticsBuilt = 0;
+    const frames = 60;
+    for (var i = 0; i < frames; i++) {
+      r.apply(
+        _frame([
+          RowUpdate(0, [_span(0, 'line $i')]),
+        ]),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    measured(
+      'TM-111',
+      'times in a second of output at $frames frames',
+      r.semanticsBuilt,
+    );
+    // TM-111 will ask for a few.
+    expect(r.semanticsBuilt, inInclusiveRange(1, 2 * frames));
+    semantics.dispose();
+  });
 
   test('each row keeps its text; only the rows a frame repaints change', () {
     final r = renderer();

@@ -79,6 +79,17 @@ void main() {
       expect(others, 3, reason: 'who was listening goes on');
     });
 
+    testWidgets('count only what is inside another, if told', (tester) async {
+      final builds = countBuilds(under: Center);
+      await tester.pumpWidget(
+        Builder(
+          builder: (_) => Center(child: Builder(builder: (_) => const Row())),
+        ),
+      );
+      expect(builds['Builder'], 1);
+      expect(builds['Center'], isNull);
+    });
+
     testWidgets('find every widget there is, seen or not', (tester) async {
       await tester.pumpWidget(
         const Directionality(
