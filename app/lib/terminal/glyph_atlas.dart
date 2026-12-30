@@ -38,7 +38,13 @@ final class GlyphAtlas {
   double _slotWidth(int cells) =>
       (metrics.width * cells * devicePixelRatio).ceilToDouble();
 
-  static String _key(String text, int style, int cells) => '$style$cells$text';
+  /// Strings made to look a glyph up: what the tests count.
+  int keysMade = 0;
+
+  String _key(String text, int style, int cells) {
+    keysMade++;
+    return '$style$cells$text';
+  }
 
   /// Where the glyph lives in [image], once [flush] has run after [ensure].
   ui.Rect? slot(String text, int style, int cells) =>

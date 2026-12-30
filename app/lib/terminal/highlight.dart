@@ -244,9 +244,14 @@ class Highlighter {
     return [for (final s in spans) ..._paint(s, colors)];
   }
 
+  /// Spans split into their cells: what the tests count.
+  @visibleForTesting
+  static int splits = 0;
+
   /// Each cell's text and column, or null when the span does not split
   /// into one cluster per cell (a wide character, an emoji sequence).
   static List<(String, int)>? _cells(Span s) {
+    splits++;
     final clusters = <String>[];
     final buf = StringBuffer();
     for (final rune in s.text.runes) {

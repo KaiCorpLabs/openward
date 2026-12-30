@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/terminal/frame.dart';
 import 'package:openward/terminal/highlight.dart';
 
+import 'measure.dart';
+
 /// A row of plain text in the default colors.
 List<Span> row(String text, {int col = 0, int fg = 0}) => [
   Span(col: col, width: text.length, fg: fg, bg: 0, attrs: 0, text: text),
@@ -184,6 +186,24 @@ void main() {
       expect(colored(out), [('ok ', 5), ('日', 5), ('👍🏽', 5)]);
       expect(out.last.col + out.last.width, 7);
     });
+  });
+
+  // Nothing counts the steps of a RegExp from outside: only this figure of
+  // the finding is a time. Each letter more takes twice as long, so a row of
+  // forty is the window frozen; these are over in a moment.
+  test('TM-102: what a rule of the user\'s takes on a short row', () {
+    final own = Highlighter(const [
+      HighlightRule(id: 'custom:a', pattern: r'(a+)+$', color: 5),
+    ]);
+    final took = <int>[];
+    for (final letters in [12, 16, 20]) {
+      final spans = row('${'a' * letters}!');
+      final watch = Stopwatch()..start();
+      expect(colored(own.apply(spans)), isEmpty);
+      took.add(watch.elapsedMicroseconds);
+      measured('TM-102', 'µs for $letters letters', took.last);
+    }
+    expect(took.last, greaterThan(took.first));
   });
 
   test('wide characters keep their cells', () {

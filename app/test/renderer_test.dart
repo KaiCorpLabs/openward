@@ -95,6 +95,41 @@ void main() {
     expect(r.rowsDrawn, 0);
   });
 
+  test('TM-109: a frame of a full screen, split into cells', () {
+    final r = renderer()..highlighter = Highlighter(defaultHighlights);
+    addTearDown(r.dispose);
+    const cols = 200, rows = 60;
+    // Every row has a word in color, which makes two spans of its one.
+    final text = 'ERROR'.padRight(cols, ' the quick brown fox');
+    TermFrame screen() => TermFrame(
+      full: true,
+      cols: cols,
+      rows: rows,
+      cursor: const TermCursor(
+        row: 0,
+        col: 0,
+        shape: CursorShape.block,
+        visible: false,
+      ),
+      displayOffset: 0,
+      lines: [
+        for (var i = 0; i < rows; i++)
+          RowUpdate(i, [_span(0, text.substring(0, cols))]),
+      ],
+    );
+    // Its glyphs are in the atlas from the first one.
+    r.apply(screen());
+    TerminalRenderer.splits = Highlighter.splits = 0;
+    final keys = r.atlasKeysMade;
+    r.apply(screen());
+    final splits = TerminalRenderer.splits + Highlighter.splits;
+    final made = r.atlasKeysMade - keys;
+    measured('TM-109', 'spans split for a frame of $rows', splits);
+    measured('TM-109', 'keys made for its ${cols * rows} cells', made);
+    expect(splits, inInclusiveRange(rows, rows * 5));
+    expect(made, lessThanOrEqualTo(cols * rows * 2));
+  });
+
   /// The pixels of what [draw] draws.
   Future<Uint8List> pixels(
     WidgetTester tester,

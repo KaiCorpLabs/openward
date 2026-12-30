@@ -141,6 +141,12 @@ class TerminalRenderer extends ChangeNotifier {
   int rowsDrawn = 0;
   @visibleForTesting
   int semanticsBuilt = 0;
+
+  /// Spans split into their cells, and strings made to look their glyphs up.
+  @visibleForTesting
+  static int splits = 0;
+  @visibleForTesting
+  int get atlasKeysMade => _atlas?.keysMade ?? 0;
   int get atlasHeightPx => _atlas?.heightPx ?? 0;
 
   // Reused buffers for drawRawAtlas.
@@ -426,6 +432,7 @@ class TerminalRenderer extends ChangeNotifier {
   /// each, or all of them for a wide character. Null when its text cannot
   /// be told apart into them.
   static ({List<String> clusters, int each})? _cells(Span s) {
+    splits++;
     var clusters = _clusters(s.text);
     // Two cells may be one character of several (a flag, a skin tone); and
     // there are marks [_isCombining] does not know (Thai, Hebrew, Hindi).
