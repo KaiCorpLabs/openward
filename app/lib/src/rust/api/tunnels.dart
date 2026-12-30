@@ -218,6 +218,10 @@ class TunnelView {
 
   /// Until a connection gets through; for a dynamic one, while it is open.
   final TunnelRefusalView? refused;
+
+  /// While open: it listens here and no more files can be open. What comes
+  /// waits until something closes, or is cut.
+  final bool outOfFiles;
   final TunnelErrorView? error;
 
   /// The failure happened as its host connected.
@@ -234,6 +238,7 @@ class TunnelView {
     required this.port,
     required this.connections,
     this.refused,
+    required this.outOfFiles,
     this.error,
     required this.onConnect,
   });
@@ -250,6 +255,7 @@ class TunnelView {
       port.hashCode ^
       connections.hashCode ^
       refused.hashCode ^
+      outOfFiles.hashCode ^
       error.hashCode ^
       onConnect.hashCode;
 
@@ -268,6 +274,7 @@ class TunnelView {
           port == other.port &&
           connections == other.connections &&
           refused == other.refused &&
+          outOfFiles == other.outOfFiles &&
           error == other.error &&
           onConnect == other.onConnect;
 }

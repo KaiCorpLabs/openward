@@ -37,7 +37,10 @@ pub(crate) struct LocalServer {
 
 impl LocalServer {
     fn command(&self) -> Command {
-        let mut c = Command::new(self.executable);
+        // Its server is the parent of the shells.
+        let (screen, first) = openward_limits::launch(self.executable);
+        let mut c = Command::new(screen);
+        c.args(first);
         c.env("SCREENDIR", &self.sockets)
             .env_remove("STY")
             .env("TERM", "xterm-256color")
@@ -565,6 +568,44 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// The shell's parent is Screen's server, which outlives the app: it does
+    /// not keep the limit of open files that the app raised for itself.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_persistent_shell_has_the_limit_of_open_files_it_always_had() {
+        if screen().is_none() {
+            return;
+        }
+        const CHILD: &str = "OPENWARD_TEST_SCREEN_LIMIT";
+        if std::env::var_os(CHILD).is_none() {
+            // As the Finder opens the app.
+            let status = Command::new("/bin/sh")
+                .args(["-c", "ulimit -S -n 256; exec \"$@\"", "sh"])
+                .arg(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "local_sessions::tests::a_persistent_shell_has_the_limit_of_open_files_it_always_had",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .env("SHELL", "/bin/sh")
+                .status()
+                .unwrap();
+            assert!(status.success(), "{status}");
+            return;
+        }
+        openward_limits::raise_open_files();
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::open(dir.path()).unwrap();
+        let term = app.terminal(80, 24, 1000);
+        app.open_persistent_local(&term, None, 1000, Arc::new(Sink))
+            .unwrap();
+        term.text("echo; echo has-$(ulimit -Sn)-files\n");
+        wait_for_line(&term, "has-256-files");
+        term.end_persistent_local().unwrap();
+        term.close();
     }
 
     /// What scrolled away is in Screen, not in the terminal: the wheel shows

@@ -34,6 +34,7 @@ TunnelView tunnel(
   TunnelStateKind state = TunnelStateKind.closed,
   int connections = 0,
   TunnelRefusalView? refused,
+  bool outOfFiles = false,
   TunnelErrorView? error,
 }) => TunnelView(
   id: '1',
@@ -55,6 +56,7 @@ TunnelView tunnel(
   port: 0,
   connections: connections,
   refused: refused,
+  outOfFiles: outOfFiles,
   error: error,
   onConnect: false,
 );
@@ -220,6 +222,34 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text(es.tunnelOpenWith(2)), findsOneWidget);
+    await endPhone(tester);
+  });
+
+  /// With no room for more files its clients wait and nothing fails: only the
+  /// tunnel can say why. Whatever its kind.
+  testWidgets('an open tunnel says that there is no room for more', (
+    tester,
+  ) async {
+    final core = _Core();
+    final ref = phoneContainer(core);
+    await startPhone(
+      tester,
+      ref,
+      size: tablet,
+      home: const Scaffold(body: TunnelsPage()),
+    );
+    final said = find.widgetWithText(Callout, es.tunnelOutOfFiles);
+    for (final kind in TunnelKind.values) {
+      for (final out in [true, false]) {
+        core.tunnelList = [
+          tunnel(kind, state: TunnelStateKind.open, outOfFiles: out),
+        ];
+        ref.read(tunnelBoardProvider).refresh();
+        await tester.pump();
+        expect(find.text(es.tunnelOpen), findsOneWidget);
+        expect(said, out ? findsOneWidget : findsNothing);
+      }
+    }
     await endPhone(tester);
   });
 

@@ -87,7 +87,9 @@ impl Pty {
     pub fn spawn(spawn: &Spawn) -> anyhow::Result<(Self, Box<dyn Read + Send>)> {
         let pair = native_pty_system().openpty(size(spawn.cols, spawn.rows))?;
         let program = spawn.program.clone().unwrap_or_else(default_shell);
-        let mut cmd = CommandBuilder::new(&program);
+        let (program, first) = openward_limits::launch(program);
+        let mut cmd = CommandBuilder::new(program);
+        cmd.args(first);
         if spawn.program.is_none() && !cfg!(windows) {
             cmd.arg("-l"); // a login shell, as terminal apps start it
         }
@@ -670,6 +672,55 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(pty.exit_code(), Some(3));
+    }
+
+    /// What the app raises for itself, its programs do not see: `ulimit` says
+    /// what it does in any other terminal.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_program_has_the_limit_of_open_files_it_always_had() {
+        use std::process::Command;
+        const TOLD: &str = "OPENWARD_TEST_PTY_LIMIT";
+        if std::env::var_os(TOLD).is_none() {
+            // As the Finder opens the app, and in a process of its own: the
+            // limit is of all of it.
+            let out = Command::new("/bin/sh")
+                .args(["-c", "ulimit -S -n 256; exec \"$@\"", "sh"])
+                .arg(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::a_program_has_the_limit_of_open_files_it_always_had",
+                    "--nocapture",
+                ])
+                .env(TOLD, "1")
+                .env("SHELL", "/bin/sh")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
+            return;
+        }
+        openward_limits::raise_open_files();
+        let own = Command::new("/bin/sh").args(["-c", "ulimit -Sn"]).output();
+        let own = String::from_utf8(own.unwrap().stdout).unwrap();
+        assert_eq!(own.trim(), openward_limits::WANTED.to_string());
+        let start = |program: Option<&str>| {
+            Pty::spawn(&Spawn {
+                program: program.map(str::to_owned),
+                cols: 80,
+                rows: 24,
+                ..Spawn::default()
+            })
+        };
+        // The user's shell, and one that is asked for.
+        for program in [None, Some("/bin/sh")] {
+            let (pty, mut reader) = start(program).unwrap();
+            pty.write(b"echo has-$(ulimit -Sn)-files\n").unwrap();
+            let out = read_until(&mut *reader, "has-256-files");
+            assert!(out.contains("has-256-files"), "{program:?}: {out}");
+        }
+        // It is still an error, and not a terminal where `sh` complains.
+        assert!(start(Some("/nowhere/fish")).is_err());
     }
 
     /// A write nobody reads ends with the program, even if something it

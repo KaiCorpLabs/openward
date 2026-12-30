@@ -79,6 +79,7 @@ class _Core extends PhoneCore {
           state: state,
           port: 5433,
           connections: 0,
+          outOfFiles: false,
           onConnect: false,
         ),
     ];

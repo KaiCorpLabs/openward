@@ -13,7 +13,7 @@ use anyhow::bail;
 use russh::client::{ChannelOpenHandle, Msg};
 use russh::{Channel, ChannelOpenFailure};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, mpsc};
 use tokio::task::JoinHandle;
 
@@ -22,30 +22,71 @@ use crate::client::Session;
 /// How long a listener may fail in a row before it is given up on.
 pub const GIVE_UP: Duration = Duration::from_secs(30);
 
-/// The next connection. A failed accept is most often passing: out of
-/// descriptors while a browser opens hundreds through a SOCKS tunnel, a
-/// client gone before it was taken. It waits a little and tries again;
+/// Whether `e` says that no more files can be open, and a connection is one:
+/// by this process, or on the whole computer.
+pub fn out_of_files(e: &std::io::Error) -> bool {
+    // WSAEMFILE; ENFILE and EMFILE, the same everywhere else.
+    let codes: &[i32] = if cfg!(windows) { &[10024] } else { &[23, 24] };
+    e.raw_os_error().is_some_and(|code| codes.contains(&code))
+}
+
+/// Whether another file can be open now: a socket is one.
+fn has_room() -> bool {
+    !TcpSocket::new_v4().is_err_and(|e| out_of_files(&e))
+}
+
+/// The next connection, as [`accept_telling`] gets it.
+pub async fn accept<T, A>(next: impl FnMut() -> A) -> std::io::Result<T>
+where
+    A: Future<Output = std::io::Result<T>>,
+{
+    accept_telling(next, |_| {}).await
+}
+
+/// The next connection. A failed accept is most often passing, as with a
+/// client gone before it was taken: it waits a little and tries again, and
 /// only after failing for [`GIVE_UP`] in a row does it give up.
-pub async fn accept<T, A>(mut next: impl FnMut() -> A) -> std::io::Result<T>
+///
+/// With no room for another file, while a browser takes hundreds through a
+/// SOCKS tunnel, it never does: there will be once anything closes, and giving
+/// up would cut the connections that do go through. It says `full(true)`, and
+/// `full(false)` once there is. It does not try meanwhile: macOS closes the
+/// connection that it had no descriptor for (`accept_nocancel`, in XNU's
+/// uipc_syscalls.c), so each try would cut one of those that wait.
+pub async fn accept_telling<T, A>(
+    mut next: impl FnMut() -> A,
+    mut full: impl FnMut(bool),
+) -> std::io::Result<T>
 where
     A: Future<Output = std::io::Result<T>>,
 {
     let mut pause = Duration::from_millis(10);
     let mut failing = None;
     loop {
-        match next().await {
+        let error = match next().await {
             Ok(accepted) => return Ok(accepted),
-            Err(e) => {
-                if failing
-                    .get_or_insert_with(tokio::time::Instant::now)
-                    .elapsed()
-                    >= GIVE_UP
-                {
-                    return Err(e);
-                }
-                tokio::time::sleep(pause).await;
-                pause = (pause * 2).min(Duration::from_secs(1));
+            Err(e) => e,
+        };
+        let out = out_of_files(&error);
+        if out {
+            failing = None;
+            full(true);
+        } else if failing
+            .get_or_insert_with(tokio::time::Instant::now)
+            .elapsed()
+            >= GIVE_UP
+        {
+            return Err(error);
+        }
+        loop {
+            tokio::time::sleep(pause).await;
+            pause = (pause * 2).min(Duration::from_secs(1));
+            if !out || has_room() {
+                break;
             }
+        }
+        if out {
+            full(false);
         }
     }
 }
@@ -488,27 +529,49 @@ mod tests {
         assert_eq!(forwards.0.len(), 1);
     }
 
-    /// Out of descriptors for a while: it waits and goes on. Failing for
-    /// good: it gives up, in time.
+    /// Failing for a while: it waits and goes on. For good: it gives up, in
+    /// time.
     #[tokio::test(start_paused = true)]
     async fn accepting_rides_out_passing_errors() {
-        let emfile = || std::io::Error::other("Too many open files");
+        let broken = || std::io::Error::other("broken");
         let mut left = 5;
         let accepted = accept(|| {
             left -= 1;
-            let r = if left > 0 { Err(emfile()) } else { Ok(7) };
+            let r = if left > 0 { Err(broken()) } else { Ok(7) };
             async move { r }
         })
         .await;
         assert_eq!(accepted.unwrap(), 7);
 
         let started = tokio::time::Instant::now();
-        let given_up = accept(|| async { Err::<(), _>(emfile()) }).await;
+        let given_up = accept(|| async { Err::<(), _>(broken()) }).await;
         assert!(given_up.is_err());
         let took = started.elapsed();
         assert!(
             took >= GIVE_UP && took < GIVE_UP + Duration::from_secs(2),
             "{took:?}"
         );
+    }
+
+    /// Out of files it waits for as long as it takes, and says so.
+    #[tokio::test(start_paused = true)]
+    async fn accepting_waits_for_room_for_more_files() {
+        let emfile = || std::io::Error::from_raw_os_error(if cfg!(windows) { 10024 } else { 24 });
+        assert!(out_of_files(&emfile()));
+        assert!(!out_of_files(&std::io::Error::other("Too many open files")));
+        let started = tokio::time::Instant::now();
+        let mut told = Vec::new();
+        let accepted = accept_telling(
+            || {
+                let full = started.elapsed() < GIVE_UP * 10;
+                async move { if full { Err(emfile()) } else { Ok(7) } }
+            },
+            |full| told.push(full),
+        )
+        .await;
+        assert_eq!(accepted.unwrap(), 7);
+        assert_eq!((told[0], told[told.len() - 1]), (true, false));
+        // At once the first times, and then not more often than each second.
+        assert!((20..=620).contains(&told.len()), "{}", told.len());
     }
 }

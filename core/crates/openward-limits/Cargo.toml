@@ -1,0 +1,15 @@
+[package]
+name = "openward-limits"
+description = "How many files the app may have open at once, and what the programs it starts get"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1.1.6", features = ["process", "fs"] }
+
+[lints]
+workspace = true

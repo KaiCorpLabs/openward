@@ -14371,8 +14371,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TunnelView dco_decode_tunnel_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return TunnelView(
       id: dco_decode_String(arr[0]),
       rev: dco_decode_u_64(arr[1]),
@@ -14384,8 +14384,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       port: dco_decode_u_16(arr[7]),
       connections: dco_decode_u_32(arr[8]),
       refused: dco_decode_opt_box_autoadd_tunnel_refusal_view(arr[9]),
-      error: dco_decode_opt_box_autoadd_tunnel_error_view(arr[10]),
-      onConnect: dco_decode_bool(arr[11]),
+      outOfFiles: dco_decode_bool(arr[10]),
+      error: dco_decode_opt_box_autoadd_tunnel_error_view(arr[11]),
+      onConnect: dco_decode_bool(arr[12]),
     );
   }
 
@@ -19071,6 +19072,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_refused = sse_decode_opt_box_autoadd_tunnel_refusal_view(
       deserializer,
     );
+    var var_outOfFiles = sse_decode_bool(deserializer);
     var var_error = sse_decode_opt_box_autoadd_tunnel_error_view(deserializer);
     var var_onConnect = sse_decode_bool(deserializer);
     return TunnelView(
@@ -19084,6 +19086,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       port: var_port,
       connections: var_connections,
       refused: var_refused,
+      outOfFiles: var_outOfFiles,
       error: var_error,
       onConnect: var_onConnect,
     );
@@ -23320,6 +23323,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_16(self.port, serializer);
     sse_encode_u_32(self.connections, serializer);
     sse_encode_opt_box_autoadd_tunnel_refusal_view(self.refused, serializer);
+    sse_encode_bool(self.outOfFiles, serializer);
     sse_encode_opt_box_autoadd_tunnel_error_view(self.error, serializer);
     sse_encode_bool(self.onConnect, serializer);
   }

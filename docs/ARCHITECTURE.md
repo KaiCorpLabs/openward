@@ -130,6 +130,7 @@ flowchart TB
 | `openward-fido` | Llaves de seguridad FIDO2 para SSH (`sk-ssh-ed25519`, `sk-ecdsa-sha2-nistp256`): crearlas y firmar con ellas, con su PIN (que con `verify-required` exige la propia llave) y el toque. Detrás de un trait `Authenticator`: USB HID en escritorio y uno por software para las pruebas | `ctap-hid-fido2` 3.6.1 fijado, con `aws-lc-rs` (MIT/Apache; HIDAPI, BSD) | Hecho |
 | `openward-mosh` | Cliente Mosh clean-room (fase 4) | — | Fase 4 |
 | `openward-import` | Importar ssh_config, Termius (sus datos del equipo: IndexedDB de Chromium sobre LevelDB, campos cifrados con secretbox y la clave del llavero), PuTTY y KiTTY (.reg y carpetas de sesiones), MobaXterm (.mxtsessions), Tabby (config.yaml), SecureCRT (XML y .ini) y CSV (la plantilla de Termius o columnas reconocidas por la cabecera) | — | Hecho |
+| `openward-limits` | Cuántos archivos puede tener abiertos la app: en macOS sube al arrancar los 256 que da el Finder, sin pasar del límite duro, y devuelve los de siempre a los programas que la app lanza para la persona (el shell local, GNU Screen, un ProxyCommand) | `rustix` | Hecho |
 | `openward-measure` | Cuenta lo que reserva en memoria un trozo de código (cuántas veces, bytes y máximo, por hilo), para las pruebas del núcleo. Solo dependencia de desarrollo: no se distribuye | — | Hecho |
 | `openward-integrations` | Tailscale, Vault/OpenBao, step-ca, Teleport, Cloudflare, inventario cloud | `reqwest` | Pendiente |
 | `openward-ai` | Proveedores BYOK y locales, redacción de secretos, servidor MCP | `rmcp` | Fase 3 |

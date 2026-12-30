@@ -12,6 +12,8 @@ publish.workspace = true
 # Pinned exactly: no release since 2025-02; fork if it stalls (ARCHITECTURE §3.2).
 portable-pty = "=0.9.0"
 anyhow = "1"
+# A terminal's programs get the limit of open files they always had.
+openward-limits = { path = "../openward-limits" }
 
 [target.'cfg(unix)'.dependencies]
 # Signals to process groups, and a reader and a writer that notice the shell

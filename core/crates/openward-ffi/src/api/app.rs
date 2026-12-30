@@ -19,6 +19,7 @@ use crate::frb_generated::StreamSink;
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
+    openward_limits::raise_open_files();
 }
 
 /// The core's version, for «Acerca de» and problem reports.
@@ -1041,6 +1042,36 @@ mod tests {
     use super::*;
     use openward_app::vault::proto::ItemId;
     use openward_measure::measured;
+
+    /// The first thing Dart calls: an app opened from the Finder may then
+    /// have more than 256 files open.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_app_starts_with_room_for_more_files() {
+        use std::process::Command;
+        const TOLD: &str = "OPENWARD_TEST_APP_LIMIT";
+        if std::env::var_os(TOLD).is_some() {
+            init_app();
+            // What it starts without asking for less gets its own.
+            let own = Command::new("/bin/sh").args(["-c", "ulimit -Sn"]).output();
+            let own = String::from_utf8(own.unwrap().stdout).unwrap();
+            assert_eq!(own.trim(), openward_limits::WANTED.to_string());
+            return;
+        }
+        // In a process of its own: the limit is of all of it.
+        let out = Command::new("/bin/sh")
+            .args(["-c", "ulimit -S -n 256; exec \"$@\"", "sh"])
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "api::app::tests::the_app_starts_with_room_for_more_files",
+            ])
+            .env(TOLD, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
+    }
 
     /// UI-148: the core's part of reading the library, that the interface
     /// waits for after each change. A release measurement, not a check:

@@ -17,6 +17,7 @@ openward-app = { path = "../openward-app" }
 # which nothing here speaks yet (docs/plan/movil.md).
 openward-fido = { path = "../openward-fido", default-features = false }
 openward-import = { path = "../openward-import" }
+openward-limits = { path = "../openward-limits" }
 anyhow = "1"
 # Pinned exactly: the Dart package must be the same version.
 flutter_rust_bridge = "=2.13.0"
