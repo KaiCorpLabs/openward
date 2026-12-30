@@ -5358,8 +5358,8 @@ fn encrypted_vault_key_references_authenticate_and_only_valid_passphrases_are_sa
     let f = Fixture::new(servers!());
     encrypt_fixture(&f);
     let original = f.read("id_ed25519_pass");
-    let saved = openward_app::vault_keys::import(&mut f.app.vault(), "D6 SSH key", &original, None)
-        .unwrap();
+    let saved =
+        openward_app::vault_keys::import(f.app.security(), "D6 SSH key", &original, None).unwrap();
     let host = f.host(
         "D6 key",
         "127.0.0.1",

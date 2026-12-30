@@ -1,7 +1,9 @@
 //! SSH private keys stored as encrypted vault items; references stay opaque.
 use crate::{
+    connect::lock,
     keychain::{KeyError, KeyFile, NewKey},
     local::Local,
+    security::VaultSession,
 };
 use openward_ssh::{
     keyfile,
@@ -61,14 +63,12 @@ pub enum DecodeError {
     Unavailable(Unavailable),
 }
 
-/// The key at `path`, opened with `phrase` if it has one. What does not
-/// even say whether it is encrypted is damaged: no passphrase opens it.
-pub fn decode(vault: &Vault, path: &Path, phrase: Option<&str>) -> Result<PrivateKey, DecodeError> {
-    let text = text(vault, path).map_err(DecodeError::Unavailable)?;
-    #[cfg(test)]
-    slow::step(&path.to_string_lossy());
+/// The key in `text`, from [`text`], opened with `phrase` if it has one:
+/// that takes long, so not with the vault held. What does not even say
+/// whether it is encrypted is damaged: no passphrase opens it.
+pub fn open(text: &str, phrase: Option<&str>) -> Result<PrivateKey, DecodeError> {
     let key =
-        keyfile::from_openssh(&text).map_err(|_| DecodeError::Unavailable(Unavailable::Damaged))?;
+        keyfile::from_openssh(text).map_err(|_| DecodeError::Unavailable(Unavailable::Damaged))?;
     if !key.is_encrypted() {
         return Ok(key);
     }
@@ -173,37 +173,78 @@ fn new_label(vault: &Vault, name: &str, own: Option<&str>) -> Result<(), KeyErro
     }
     Ok(())
 }
+fn closed() -> KeyError {
+    KeyError::Io("unlock the encrypted vault first".into())
+}
+/// Taken before the work, to know after it if the vault was locked meanwhile,
+/// even if it is open again.
+fn opened(session: &VaultSession) -> Result<u64, KeyError> {
+    session.gate().ticket().map_err(|_| closed())
+}
+/// Lends the vault to `work`, if it has been open since `epoch`. Making a
+/// key, and opening or protecting one, may take seconds and stay out of it:
+/// the UI and the connections wait for whoever has the vault.
+fn with_vault<T>(
+    session: &VaultSession,
+    epoch: u64,
+    work: impl FnOnce(&mut Vault) -> Result<T, KeyError>,
+) -> Result<T, KeyError> {
+    let gate = session.gate();
+    let permission = gate.read().map_err(|_| closed())?;
+    if permission.epoch() != epoch {
+        return Err(closed());
+    }
+    work(&mut lock(&session.vault()))
+}
 pub fn import(
-    vault: &mut Vault,
+    session: &VaultSession,
     name: &str,
     text: &str,
     phrase: Option<&str>,
 ) -> Result<KeyFile, KeyError> {
-    new_label(vault, name, None)?;
+    let epoch = opened(session)?;
+    with_vault(session, epoch, |vault| new_label(vault, name, None))?;
+    keep(session, epoch, name, text, phrase)
+}
+/// Stores the key in `text` as `name`, if the vault is open since `epoch`.
+fn keep(
+    session: &VaultSession,
+    epoch: u64,
+    name: &str,
+    text: &str,
+    phrase: Option<&str>,
+) -> Result<KeyFile, KeyError> {
     #[cfg(test)]
     slow::step(name);
     let text = canonical(text, phrase)?;
     info("", name, &text)?;
     let binding = crate::vault::proto::ItemId::new().to_string();
-    let id = vault
-        .create_secret(SecretKind::PrivateKey, name, &binding, &text)
-        .map_err(|_| KeyError::Io("could not store encrypted key".into()))?;
-    let saved = vault
-        .secret(&id)
-        .map_err(|_| KeyError::Io("could not verify encrypted key".into()))?;
-    if *saved.value != *text {
-        return Err(KeyError::Io("encrypted key verification failed".into()));
-    }
+    let id = with_vault(session, epoch, |vault| {
+        // Again: another may have taken it meanwhile.
+        new_label(vault, name, None)?;
+        let id = vault
+            .create_secret(SecretKind::PrivateKey, name, &binding, &text)
+            .map_err(|_| KeyError::Io("could not store encrypted key".into()))?;
+        let saved = vault
+            .secret(&id)
+            .map_err(|_| KeyError::Io("could not verify encrypted key".into()))?;
+        if *saved.value != *text {
+            return Err(KeyError::Io("encrypted key verification failed".into()));
+        }
+        Ok(id)
+    })?;
     info(&id, name, &text)
 }
 
 pub fn generate(
-    vault: &mut Vault,
+    session: &VaultSession,
     name: &str,
     kind: NewKey,
     comment: &str,
     phrase: Option<&str>,
 ) -> Result<KeyFile, KeyError> {
+    let epoch = opened(session)?;
+    with_vault(session, epoch, |vault| new_label(vault, name, None))?;
     let mut rng = rand::rng();
     let alg = match kind {
         NewKey::Ed25519 => Algorithm::Ed25519,
@@ -226,7 +267,7 @@ pub fn generate(
     let text = key
         .to_openssh(LineEnding::LF)
         .map_err(|_| KeyError::NotAKey)?;
-    import(vault, name, &text, None)
+    keep(session, epoch, name, &text, None)
 }
 /// The id and kind of the stored key `path` names, of either sort.
 fn any_reference(path: &Path) -> Result<(String, SecretKind), KeyError> {
@@ -264,12 +305,13 @@ pub fn public(vault: &Vault, path: &Path) -> Result<String, KeyError> {
     crate::keychain::public_key_line(key.public_key())
 }
 pub fn store_file(
-    vault: &mut Vault,
+    session: &VaultSession,
     local: &Local,
     path: &str,
     remove: bool,
     phrase: Option<&str>,
 ) -> Result<KeyFile, KeyError> {
+    let epoch = opened(session)?;
     let from = crate::keychain::absolute(local, path);
     let md = fs::symlink_metadata(&from).map_err(|_| KeyError::NotAKey)?;
     if !md.is_file() {
@@ -283,8 +325,32 @@ pub fn store_file(
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or(KeyError::NotAKey)?;
+    let id = with_vault(session, epoch, |vault| {
+        store_as_file(vault, local, &from, name, &text)
+    })?;
+    if remove {
+        let current = read_import_file(&from)
+            .map_err(|_| KeyError::Io("key saved; source not removed".into()))?;
+        if *current != *original {
+            return Err(KeyError::Io(
+                "key saved; source changed and was not removed".into(),
+            ));
+        }
+        fs::remove_file(&from).map_err(|_| KeyError::Io("key saved; source not removed".into()))?;
+    }
+    info(&id, name, &text)
+}
+/// Stores the key in `text`, which was in the file `from`, and has those that
+/// named the file name it: all at once. Returns its id.
+fn store_as_file(
+    vault: &mut Vault,
+    local: &Local,
+    from: &Path,
+    name: &str,
+    text: &Zeroizing<String>,
+) -> Result<String, KeyError> {
     new_label(vault, name, None)?;
-    info("", name, &text)?;
+    info("", name, text)?;
     let id = crate::vault::proto::ItemId::new();
     let reference = format!("vault:{id}");
     let mut cert = from.as_os_str().to_owned();
@@ -353,23 +419,14 @@ pub fn store_file(
     vault
         .create_and_update(vec![(id, data)], changes)
         .map_err(|_| KeyError::Io("could not store key and update references".into()))?;
+    let id = id.to_string();
     let saved = vault
-        .secret(&id.to_string())
+        .secret(&id)
         .map_err(|_| KeyError::Io("could not verify stored key".into()))?;
-    if *saved.value != *text {
+    if *saved.value != **text {
         return Err(KeyError::Io("stored key verification failed".into()));
     }
-    if remove {
-        let current = read_import_file(&from)
-            .map_err(|_| KeyError::Io("key saved; source not removed".into()))?;
-        if *current != *original {
-            return Err(KeyError::Io(
-                "key saved; source changed and was not removed".into(),
-            ));
-        }
-        fs::remove_file(&from).map_err(|_| KeyError::Io("key saved; source not removed".into()))?;
-    }
-    info(&id.to_string(), name, &text)
+    Ok(id)
 }
 
 pub fn source_path(vault: &Vault, path: &Path) -> Option<PathBuf> {
@@ -379,13 +436,16 @@ pub fn source_path(vault: &Vault, path: &Path) -> Option<PathBuf> {
     Some(PathBuf::from(file))
 }
 pub fn change_phrase(
-    vault: &mut Vault,
+    session: &VaultSession,
     path: &Path,
     old: Option<&str>,
     new: Option<&str>,
 ) -> Result<(), KeyError> {
     let id = reference(path).ok_or(KeyError::NotAKey)?;
-    let saved = stored(vault, SecretKind::PrivateKey, &id)?;
+    let epoch = opened(session)?;
+    let read =
+        |vault: &mut Vault| stored(vault, SecretKind::PrivateKey, &id).map_err(KeyError::from);
+    let saved = with_vault(session, epoch, read)?;
     #[cfg(test)]
     slow::step(&path.to_string_lossy());
     let key = keyfile::decode_secret_key(&saved.value, old).map_err(unread)?;
@@ -398,10 +458,18 @@ pub fn change_phrase(
     let text = key
         .to_openssh(LineEnding::LF)
         .map_err(|_| KeyError::NotAKey)?;
-    vault
-        .update_secret(&id, &saved.info.label, &text)
-        .map_err(|_| KeyError::Io("could not store encrypted key".into()))?;
-    Ok(())
+    let not_stored = || KeyError::Io("could not store encrypted key".into());
+    with_vault(session, epoch, |vault| {
+        // Its passphrase changed meanwhile: that is the one it has. A new
+        // name does not get in the way, and stays.
+        let now = read(vault)?;
+        if *now.value != *saved.value {
+            return Err(not_stored());
+        }
+        vault
+            .update_secret(&id, &now.info.label, &text)
+            .map_err(|_| not_stored())
+    })
 }
 
 pub fn read_import_file(path: &Path) -> Result<Zeroizing<String>, KeyError> {
@@ -440,24 +508,54 @@ mod tests {
     use super::*;
     use crate::vault::proto::{Data, Host, Settings};
     use openward_crypto::{password::KdfParams, unlock::RecoveryKit};
+    use std::sync::{Arc, Mutex, MutexGuard};
 
-    fn encrypted(path: &Path) -> Vault {
+    const PASSWORD: &[u8] = b"fixture password";
+
+    fn encrypted(path: &Path) -> Arc<VaultSession> {
         drop(Vault::open(path).unwrap());
-        let locked = Vault::migrate_with_recovery(
-            path,
-            b"fixture password",
-            KdfParams::new(65536, 1).unwrap(),
-            &RecoveryKit::generate().unwrap(),
+        drop(
+            Vault::migrate_with_recovery(
+                path,
+                PASSWORD,
+                KdfParams::new(65536, 1).unwrap(),
+                &RecoveryKit::generate().unwrap(),
+            )
+            .unwrap(),
+        );
+        let session = VaultSession::open(path).unwrap();
+        session.unlock(PASSWORD).unwrap();
+        Arc::new(session)
+    }
+    fn local(dir: &Path) -> Local {
+        Local {
+            home: dir.into(),
+            user: "fixture".into(),
+            ssh_dir: dir.join("ssh"),
+            system_ssh_dir: dir.join("system"),
+            agent: None,
+        }
+    }
+    /// The open vault, held while the guard lives.
+    fn open_vault(s: &VaultSession) -> MutexGuard<'_, Vault> {
+        s.access().unwrap()
+    }
+    fn decode(
+        s: &VaultSession,
+        path: &Path,
+        phrase: Option<&str>,
+    ) -> Result<PrivateKey, DecodeError> {
+        open(
+            &text(&open_vault(s), path).map_err(DecodeError::Unavailable)?,
+            phrase,
         )
-        .unwrap();
-        locked.unlock(b"fixture password").unwrap()
     }
     #[test]
     fn generated_keys_are_opaque_and_keep_their_public_identity_across_phrase_changes_and_lock() {
         let d = tempfile::tempdir().unwrap();
-        let mut v = encrypted(&d.path().join("vault.db"));
+        let s = encrypted(&d.path().join("vault.db"));
         let k = generate(
-            &mut v,
+            &s,
             "private fixture",
             NewKey::Ed25519,
             "fixture",
@@ -467,38 +565,37 @@ mod tests {
         let path = Path::new(&k.path);
         assert!(reference(path).is_some());
         assert!(k.encrypted);
-        let public_before = public(&v, path).unwrap();
-        assert!(decode(&v, path, Some("wrong")).is_err());
-        assert!(decode(&v, path, Some("old phrase")).is_ok());
-        change_phrase(&mut v, path, Some("old phrase"), Some("new phrase")).unwrap();
-        assert_eq!(public_before, public(&v, path).unwrap());
-        assert!(decode(&v, path, Some("old phrase")).is_err());
-        assert!(decode(&v, path, Some("new phrase")).is_ok());
-        assert!(generate(&mut v, "private fixture", NewKey::Ed25519, "", None).is_err());
-        v.lock_in_place().unwrap();
-        assert!(list(&v).is_empty());
-        assert!(text(&v, path).is_err());
-        v.unlock_in_place(b"fixture password").unwrap();
-        assert_eq!(public(&v, path).unwrap(), public_before);
-        v.delete_secret(&reference(path).unwrap()).unwrap();
-        assert!(decode(&v, path, Some("new phrase")).is_err());
+        let public_before = public(&open_vault(&s), path).unwrap();
+        assert!(decode(&s, path, Some("wrong")).is_err());
+        assert!(decode(&s, path, Some("old phrase")).is_ok());
+        change_phrase(&s, path, Some("old phrase"), Some("new phrase")).unwrap();
+        assert_eq!(public_before, public(&open_vault(&s), path).unwrap());
+        assert!(decode(&s, path, Some("old phrase")).is_err());
+        assert!(decode(&s, path, Some("new phrase")).is_ok());
+        assert_eq!(
+            generate(&s, "private fixture", NewKey::Ed25519, "", None),
+            Err(KeyError::Exists("private fixture".into()))
+        );
+        s.lock().unwrap();
+        assert!(list(&lock(&s.vault())).is_empty());
+        assert!(text(&lock(&s.vault()), path).is_err());
+        s.unlock(PASSWORD).unwrap();
+        assert_eq!(public(&open_vault(&s), path).unwrap(), public_before);
+        open_vault(&s)
+            .delete_secret(&reference(path).unwrap())
+            .unwrap();
+        assert!(decode(&s, path, Some("new phrase")).is_err());
     }
     #[test]
     fn moving_a_file_commits_the_key_and_references_together_and_preserves_source_on_failure() {
         let d = tempfile::tempdir().unwrap();
-        let mut v = encrypted(&d.path().join("vault.db"));
+        let s = encrypted(&d.path().join("vault.db"));
         let key = ssh_key::PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
         let original = key.to_openssh(LineEnding::LF).unwrap();
         let source = d.path().join("id_fixture");
         fs::write(&source, original.as_bytes()).unwrap();
-        let local = Local {
-            home: d.path().into(),
-            user: "fixture".into(),
-            ssh_dir: d.path().join("ssh"),
-            system_ssh_dir: d.path().join("system"),
-            agent: None,
-        };
-        let host = v
+        let local = local(d.path());
+        let host = open_vault(&s)
             .create(Data::Host(Host {
                 label: "fixture".into(),
                 address: "fixture.example".into(),
@@ -511,76 +608,59 @@ mod tests {
             .unwrap();
         let db = rusqlite::Connection::open(d.path().join("vault.db")).unwrap();
         db.execute_batch("CREATE TRIGGER refuse_secret BEFORE INSERT ON items BEGIN SELECT RAISE(FAIL, 'injected'); END;").unwrap();
-        assert!(store_file(&mut v, &local, source.to_str().unwrap(), true, None).is_err());
+        let files = || {
+            let vault = open_vault(&s);
+            vault.effective(host).unwrap().settings.identity_files
+        };
+        assert!(store_file(&s, &local, source.to_str().unwrap(), true, None).is_err());
         assert!(source.exists());
-        assert!(v.secret_infos().unwrap().is_empty());
-        assert_eq!(
-            v.effective(host).unwrap().settings.identity_files,
-            Some(vec![source.display().to_string()])
-        );
+        assert!(open_vault(&s).secret_infos().unwrap().is_empty());
+        assert_eq!(files(), Some(vec![source.display().to_string()]));
         db.execute_batch("DROP TRIGGER refuse_secret").unwrap();
-        let saved = store_file(&mut v, &local, source.to_str().unwrap(), true, None).unwrap();
+        let saved = store_file(&s, &local, source.to_str().unwrap(), true, None).unwrap();
         assert!(!source.exists());
+        assert_eq!(files(), Some(vec![saved.path.clone()]));
         assert_eq!(
-            v.effective(host).unwrap().settings.identity_files,
-            Some(vec![saved.path.clone()])
-        );
-        assert_eq!(
-            decode(&v, Path::new(&saved.path), None)
+            decode(&s, Path::new(&saved.path), None)
                 .unwrap()
                 .public_key(),
             key.public_key()
         );
-        assert!(list(&v).iter().any(|k| k.path == saved.path));
+        assert!(list(&open_vault(&s)).iter().any(|k| k.path == saved.path));
     }
 
     /// DT-113: the UI reads the vault on its own thread, so it stops while a
     /// key is made, opened or protected with the vault held.
     #[test]
     fn what_takes_long_with_the_vault_held() {
-        use crate::connect::lock;
-        use std::sync::{Arc, Mutex};
         let d = tempfile::tempdir().unwrap();
-        let v = Arc::new(Mutex::new(encrypted(&d.path().join("vault.db"))));
-        let local = Local {
-            home: d.path().into(),
-            user: "fixture".into(),
-            ssh_dir: d.path().join("ssh"),
-            system_ssh_dir: d.path().join("system"),
-            agent: None,
-        };
+        let s = encrypted(&d.path().join("vault.db"));
+        let local = local(d.path());
         // Whether the vault was free, at each step.
         let steps = Arc::new(Mutex::new(Vec::new()));
         let watch = |key: &str| {
-            let (v, steps) = (Arc::clone(&v), Arc::clone(&steps));
+            let (vault, steps) = (s.vault(), Arc::clone(&steps));
             slow::watch(key, move || {
-                let free = v.try_lock().is_ok();
+                let free = vault.try_lock().is_ok();
                 lock(&steps).push(free);
             });
         };
         let phrase = Some("openward-test");
 
-        // As the bridge calls them.
         watch("DT-113 made");
-        let made = generate(
-            &mut lock(&v),
-            "DT-113 made",
-            NewKey::Ed25519,
-            "",
-            Some("old phrase"),
-        )
-        .unwrap();
+        let old = Some("old phrase");
+        let made = generate(&s, "DT-113 made", NewKey::Ed25519, "", old).unwrap();
         watch("DT-113 imported");
         let text = format("rsa-aes256.openssl");
-        import(&mut lock(&v), "DT-113 imported", &text, phrase).unwrap();
+        import(&s, "DT-113 imported", &text, phrase).unwrap();
         let source = d.path().join("id_fixture");
         fs::write(&source, text.as_bytes()).unwrap();
         let source = source.to_str().unwrap();
         watch(source);
-        store_file(&mut lock(&v), &local, source, false, phrase).unwrap();
+        store_file(&s, &local, source, false, phrase).unwrap();
         watch(&made.path);
         let path = Path::new(&made.path);
-        change_phrase(&mut lock(&v), path, Some("old phrase"), phrase).unwrap();
+        change_phrase(&s, path, old, phrase).unwrap();
 
         let steps = lock(&steps);
         // Making one is two: it, and what importing it does.
@@ -591,7 +671,127 @@ mod tests {
             "of 5 slow steps on a key of the vault, those with it held",
             held,
         );
-        assert!(held <= 5, "{held}");
+        assert_eq!(held, 0);
+    }
+
+    /// A lock while a key is being worked on leaves nothing in the vault,
+    /// not even once it is open again.
+    #[test]
+    fn a_lock_during_the_work_stores_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let s = encrypted(&d.path().join("vault.db"));
+        let local = local(d.path());
+        let lock_and_open = |key: &str| {
+            let s = Arc::clone(&s);
+            slow::watch(key, move || {
+                s.lock().unwrap();
+                s.unlock(PASSWORD).unwrap();
+            });
+        };
+        let phrase = Some("openward-test");
+        let pem = format("rsa-aes256.openssl");
+
+        lock_and_open("locked, made");
+        assert_eq!(
+            generate(&s, "locked, made", NewKey::Ed25519, "", None),
+            Err(closed())
+        );
+        lock_and_open("locked, imported");
+        assert_eq!(import(&s, "locked, imported", &pem, phrase), Err(closed()));
+        let source = d.path().join("id_fixture");
+        fs::write(&source, pem.as_bytes()).unwrap();
+        lock_and_open(source.to_str().unwrap());
+        assert_eq!(
+            store_file(&s, &local, source.to_str().unwrap(), true, phrase),
+            Err(closed())
+        );
+        assert!(source.exists());
+        assert!(list(&open_vault(&s)).is_empty());
+
+        let key = generate(&s, "changed", NewKey::Ed25519, "", None).unwrap();
+        lock_and_open(&key.path);
+        let path = Path::new(&key.path);
+        assert_eq!(change_phrase(&s, path, None, phrase), Err(closed()));
+        assert!(decode(&s, path, None).is_ok());
+
+        // Nor if it stays locked.
+        let session = Arc::clone(&s);
+        slow::watch("left locked", move || session.lock().unwrap());
+        assert_eq!(
+            generate(&s, "left locked", NewKey::Ed25519, "", None),
+            Err(closed())
+        );
+        s.unlock(PASSWORD).unwrap();
+        assert_eq!(list(&open_vault(&s)).len(), 1);
+    }
+
+    /// What changed in the vault meanwhile is not undone.
+    #[test]
+    fn a_change_during_the_work_is_kept() {
+        let d = tempfile::tempdir().unwrap();
+        let s = encrypted(&d.path().join("vault.db"));
+        let made = |name: &str| {
+            let key = generate(&s, name, NewKey::Ed25519, "", None).unwrap();
+            let id = reference(Path::new(&key.path)).unwrap();
+            (PathBuf::from(key.path), id)
+        };
+        let meanwhile = |key: &str, change: fn(&mut Vault, &str), id: &str| {
+            let (s, id) = (Arc::clone(&s), id.to_owned());
+            slow::watch(key, move || change(&mut open_vault(&s), &id));
+        };
+
+        // Another key, or the same with another passphrase.
+        let (path, id) = made("replaced");
+        let replace = |v: &mut Vault, id: &str| v.update_secret(id, "replaced", "newer").unwrap();
+        meanwhile(path.to_str().unwrap(), replace, &id);
+        assert_eq!(
+            change_phrase(&s, &path, None, Some("a phrase")),
+            Err(KeyError::Io("could not store encrypted key".into()))
+        );
+        assert_eq!(*text(&open_vault(&s), &path).unwrap(), "newer");
+
+        let (path, id) = made("deleted");
+        meanwhile(
+            path.to_str().unwrap(),
+            |v, id| v.delete_secret(id).unwrap(),
+            &id,
+        );
+        assert_eq!(
+            change_phrase(&s, &path, None, Some("a phrase")),
+            Err(Unavailable::Missing.into())
+        );
+        assert_eq!(
+            text(&open_vault(&s), &path).err(),
+            Some(Unavailable::Missing)
+        );
+
+        // Its name is another matter: both changes stay.
+        let (path, id) = made("before");
+        let rename = |v: &mut Vault, id: &str| v.rename_secret(id, "after").unwrap();
+        meanwhile(path.to_str().unwrap(), rename, &id);
+        change_phrase(&s, &path, None, Some("a phrase")).unwrap();
+        assert!(decode(&s, &path, Some("a phrase")).is_ok());
+        assert_eq!(open_vault(&s).secret(&id).unwrap().info.label, "after");
+
+        // The name of a new key, taken by then.
+        let take = |v: &mut Vault, name: &str| {
+            v.create_secret(SecretKind::PrivateKey, name, "x", "first")
+                .unwrap();
+        };
+        meanwhile("taken meanwhile", take, "taken meanwhile");
+        assert_eq!(
+            import(
+                &s,
+                "taken meanwhile",
+                &format("rsa-aes256.openssl"),
+                Some("openward-test")
+            ),
+            Err(KeyError::Exists("taken meanwhile".into()))
+        );
+        let vault = open_vault(&s);
+        let names = vault.secret_infos().unwrap();
+        let taken = names.iter().filter(|i| i.label == "taken meanwhile");
+        assert_eq!(taken.count(), 1);
     }
 
     /// DT-142: an encrypted key asks for its passphrase, and what is not a
@@ -599,7 +799,7 @@ mod tests {
     #[test]
     fn an_encrypted_key_without_its_passphrase_is_not_called_something_else() {
         let d = tempfile::tempdir().unwrap();
-        let mut v = encrypted(&d.path().join("vault.db"));
+        let s = encrypted(&d.path().join("vault.db"));
         // It says that it is one, and most of it is missing.
         let cut = "-----BEGIN ENCRYPTED PRIVATE KEY-----\n\
                    MIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAk\n\
@@ -610,22 +810,22 @@ mod tests {
             "ec-des3.openssl",
         ];
         for phrase in [None, Some("wrong")] {
-            let mut why = |text: &str| import(&mut v, "x", text, phrase).unwrap_err();
+            let why = |text: &str| import(&s, "x", text, phrase).unwrap_err();
             for name in formats {
                 assert_eq!(why(&format(name)), KeyError::WrongPassphrase, "{name}");
             }
             assert_eq!(why(cut), KeyError::NotAKey);
             assert_eq!(why("ENCRYPTED PRIVATE KEY"), KeyError::NotAKey);
         }
-        assert!(list(&v).is_empty());
+        assert!(list(&open_vault(&s)).is_empty());
 
         // With it, it is kept behind the same one.
         for name in formats {
-            let kept = import(&mut v, name, &format(name), Some("openward-test")).unwrap();
+            let kept = import(&s, name, &format(name), Some("openward-test")).unwrap();
             assert!(kept.encrypted, "{name}");
             let path = Path::new(&kept.path);
-            assert_eq!(decode(&v, path, None), Err(DecodeError::Encrypted));
-            assert!(decode(&v, path, Some("openward-test")).is_ok(), "{name}");
+            assert_eq!(decode(&s, path, None), Err(DecodeError::Encrypted));
+            assert!(decode(&s, path, Some("openward-test")).is_ok(), "{name}");
         }
     }
 
@@ -640,14 +840,14 @@ mod tests {
     #[test]
     fn a_key_protected_by_something_else_is_not_asked_for_its_passphrase() {
         let d = tempfile::tempdir().unwrap();
-        let mut v = encrypted(&d.path().join("vault.db"));
+        let s = encrypted(&d.path().join("vault.db"));
         for phrase in [None, Some("openward-test")] {
             assert_eq!(
-                import(&mut v, "x", &format("rsa-des.openssl"), phrase),
+                import(&s, "x", &format("rsa-des.openssl"), phrase),
                 Err(KeyError::Unsupported("DES-CBC".into()))
             );
         }
-        assert!(list(&v).is_empty());
+        assert!(list(&open_vault(&s)).is_empty());
     }
 
     /// The file of a key already stored is replaced by a new key, which is
@@ -655,44 +855,37 @@ mod tests {
     #[test]
     fn two_keys_stored_from_the_same_file_change_on_their_own() {
         let d = tempfile::tempdir().unwrap();
-        let mut v = encrypted(&d.path().join("vault.db"));
-        let local = Local {
-            home: d.path().into(),
-            user: "fixture".into(),
-            ssh_dir: d.path().join("ssh"),
-            system_ssh_dir: d.path().join("system"),
-            agent: None,
-        };
+        let s = encrypted(&d.path().join("vault.db"));
+        let local = local(d.path());
         let source = d.path().join("id_fixture");
-        let store = |v: &mut Vault| {
+        let store = || {
             let key = ssh_key::PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
             fs::write(&source, key.to_openssh(LineEnding::LF).unwrap().as_bytes()).unwrap();
-            let saved = store_file(v, &local, source.to_str().unwrap(), false, None).unwrap();
+            let saved = store_file(&s, &local, source.to_str().unwrap(), false, None).unwrap();
             (PathBuf::from(saved.path), key)
         };
-        let (first, first_key) = store(&mut v);
-        v.rename_secret(&reference(&first).unwrap(), "retired")
-            .unwrap();
-        let (second, second_key) = store(&mut v);
-        v.rename_secret(&reference(&second).unwrap(), "current")
-            .unwrap();
-        v.rename_secret(&reference(&first).unwrap(), "old one")
-            .unwrap();
-        change_phrase(&mut v, &second, None, Some("a phrase")).unwrap();
-        change_phrase(&mut v, &first, None, Some("another phrase")).unwrap();
-        let public = |v: &Vault, path: &Path, phrase| {
-            decode(v, path, Some(phrase)).unwrap().public_key().clone()
+        let rename = |path: &Path, name: &str| {
+            open_vault(&s)
+                .rename_secret(&reference(path).unwrap(), name)
+                .unwrap();
         };
-        assert_eq!(
-            &public(&v, &first, "another phrase"),
-            first_key.public_key()
-        );
-        assert_eq!(&public(&v, &second, "a phrase"), second_key.public_key());
-        let mut names: Vec<_> = list(&v).into_iter().map(|k| k.name).collect();
+        let (first, first_key) = store();
+        rename(&first, "retired");
+        let (second, second_key) = store();
+        rename(&second, "current");
+        rename(&first, "old one");
+        change_phrase(&s, &second, None, Some("a phrase")).unwrap();
+        change_phrase(&s, &first, None, Some("another phrase")).unwrap();
+        let public =
+            |path: &Path, phrase| decode(&s, path, Some(phrase)).unwrap().public_key().clone();
+        assert_eq!(&public(&first, "another phrase"), first_key.public_key());
+        assert_eq!(&public(&second, "a phrase"), second_key.public_key());
+        let mut names: Vec<_> = list(&open_vault(&s)).into_iter().map(|k| k.name).collect();
         names.sort();
         assert_eq!(names, ["current", "old one"]);
         for path in [&first, &second] {
-            assert_eq!(source_path(&v, path).as_deref(), Some(source.as_path()));
+            let from = source_path(&open_vault(&s), path);
+            assert_eq!(from.as_deref(), Some(source.as_path()));
         }
     }
 }

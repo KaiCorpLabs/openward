@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use openward_measure::{Counting, measure, measured};
-use openward_vault::proto::{Data, Group, Host, Identity, ItemId};
+use openward_vault::proto::{Data, Group, Host, Identity, ItemId, UseIdentity};
 use openward_vault::{SecretKind, Vault};
 
 #[global_allocator]
@@ -66,9 +66,60 @@ fn deleting_what_nobody_uses_among_many_hosts() {
             &format!("allocations to delete a {what} nobody uses, with {HOSTS} hosts"),
             stats.allocations,
         );
-        assert!(stats.allocations < 100 * HOSTS as u64, "{what}: {stats:?}");
+        // Copying a host takes at least two: its name and its address.
+        assert!(stats.allocations < HOSTS as u64, "{what}: {stats:?}");
     }
     assert_eq!(v.hosts().len(), HOSTS);
+}
+
+/// Those that used it change, and no other.
+#[test]
+fn deleting_what_few_use_leaves_the_rest_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = vault(dir.path());
+    let group = v
+        .create(Data::Group(Group {
+            name: "servers".into(),
+            ..Group::default()
+        }))
+        .unwrap();
+    let identity = v.create(identity()).unwrap();
+    let key = v
+        .create_secret(SecretKind::PrivateKey, "key", "x", "value-TEST")
+        .unwrap();
+    let mut using = |n: usize, set: fn(&mut Host, ItemId, &str), id: ItemId| {
+        let Data::Host(mut h) = host(n) else {
+            unreachable!()
+        };
+        set(&mut h, id, &format!("vault:{key}"));
+        v.create(Data::Host(h)).unwrap()
+    };
+    let in_group = using(0, |h, id, _| h.group = Some(id), group);
+    let as_identity = using(
+        1,
+        |h, id, _| h.settings.identity = Some(UseIdentity::Id(id)),
+        identity,
+    );
+    let with_key = using(
+        2,
+        |h, _, key| h.settings.identity_files = Some(vec!["~/.ssh/a".into(), key.into()]),
+        group,
+    );
+    let other = using(3, |_, _, _| {}, group);
+    let revs = |v: &Vault| [in_group, as_identity, with_key, other].map(|h| v.get(h).unwrap().rev);
+
+    v.delete(group).unwrap();
+    assert_eq!(v.host(in_group).unwrap().group, None);
+    assert_eq!(revs(&v), [2, 1, 1, 1]);
+    v.delete(identity).unwrap();
+    assert_eq!(v.host(as_identity).unwrap().settings.identity, None);
+    assert_eq!(revs(&v), [2, 2, 1, 1]);
+    v.delete(key.parse().unwrap()).unwrap();
+    assert_eq!(
+        v.host(with_key).unwrap().settings.identity_files,
+        Some(vec!["~/.ssh/a".to_owned()])
+    );
+    assert_eq!(revs(&v), [2, 2, 2, 1]);
 }
 
 #[test]
@@ -92,5 +143,8 @@ fn choosing_the_identity_that_is_chosen_already() {
         "writes told by choosing an identity again, with nothing to change",
         told,
     );
-    assert!(told <= 1, "{told}");
+    assert_eq!(told, 0);
+    assert_eq!(v.get(web).unwrap().rev, 2);
+    // It is still looked at: this is no identity.
+    assert!(v.use_identity(web, &choosers).is_err());
 }

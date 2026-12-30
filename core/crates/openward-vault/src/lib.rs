@@ -648,66 +648,65 @@ impl Vault {
         match &self.item(id)?.body.data {
             Data::Group(group) => {
                 let parent = group.parent;
-                let now = now_ms();
-                for item in self.items.values() {
-                    let mut item = item.clone();
-                    let slot = match &mut item.body.data {
-                        Data::Group(g) => &mut g.parent,
-                        Data::Host(h) => &mut h.group,
-                        _ => continue,
-                    };
-                    if *slot == Some(id) {
-                        *slot = parent;
-                        item.rev += 1;
-                        item.body.modified = now;
-                        moved.push(item);
-                    }
-                }
+                moved = self.changed_where(
+                    |data| match data {
+                        Data::Group(g) => g.parent == Some(id),
+                        Data::Host(h) => h.group == Some(id),
+                        _ => false,
+                    },
+                    |data| match data {
+                        Data::Group(g) => g.parent = parent,
+                        Data::Host(h) => h.group = parent,
+                        _ => {}
+                    },
+                );
             }
             Data::Identity(_) => {
-                let now = now_ms();
-                for item in self.items.values() {
-                    let mut item = item.clone();
-                    let settings = match &mut item.body.data {
-                        Data::Group(g) => &mut g.settings,
-                        Data::Host(h) => &mut h.settings,
-                        _ => continue,
-                    };
-                    if settings.identity == Some(UseIdentity::Id(id)) {
-                        settings.identity = None;
-                        item.rev += 1;
-                        item.body.modified = now;
-                        moved.push(item);
-                    }
-                }
+                moved = self.changed_where(
+                    |data| {
+                        let settings = match data {
+                            Data::Group(g) => &g.settings,
+                            Data::Host(h) => &h.settings,
+                            _ => return false,
+                        };
+                        settings.identity == Some(UseIdentity::Id(id))
+                    },
+                    |data| match data {
+                        Data::Group(g) => g.settings.identity = None,
+                        Data::Host(h) => h.settings.identity = None,
+                        _ => {}
+                    },
+                );
             }
             Data::Secret(secret) => {
                 if let Some(key) = secrets::key_reference(secret.kind, id) {
-                    let now = now_ms();
-                    for item in self.items.values() {
-                        let mut item = item.clone();
-                        let settings = match &mut item.body.data {
-                            Data::Group(g) => &mut g.settings,
-                            Data::Host(h) => &mut h.settings,
-                            Data::Identity(i) => &mut i.settings,
-                            _ => continue,
-                        };
-                        let Some(files) = &mut settings.identity_files else {
-                            continue;
-                        };
-                        let before = files.len();
-                        files.retain(|f| *f != key);
-                        if files.len() == before {
-                            continue;
-                        }
-                        // With no other, it inherits them again.
-                        if files.is_empty() {
-                            settings.identity_files = None;
-                        }
-                        item.rev += 1;
-                        item.body.modified = now;
-                        moved.push(item);
-                    }
+                    moved = self.changed_where(
+                        |data| {
+                            let settings = match data {
+                                Data::Group(g) => &g.settings,
+                                Data::Host(h) => &h.settings,
+                                Data::Identity(i) => &i.settings,
+                                _ => return false,
+                            };
+                            let files = settings.identity_files.as_ref();
+                            files.is_some_and(|files| files.contains(&key))
+                        },
+                        |data| {
+                            let settings = match data {
+                                Data::Group(g) => &mut g.settings,
+                                Data::Host(h) => &mut h.settings,
+                                Data::Identity(i) => &mut i.settings,
+                                _ => return,
+                            };
+                            if let Some(files) = &mut settings.identity_files {
+                                files.retain(|f| *f != key);
+                                // With no other, it inherits them again.
+                                if files.is_empty() {
+                                    settings.identity_files = None;
+                                }
+                            }
+                        },
+                    );
                 }
             }
             Data::Host(_) => {
@@ -732,6 +731,23 @@ impl Vault {
             self.items.insert(item.id, item);
         }
         Ok(())
+    }
+
+    /// The items that `points` picks as `edit` leaves them, to be written.
+    /// Only those are copied: they are few, and the vault may have thousands.
+    fn changed_where(&self, points: impl Fn(&Data) -> bool, edit: impl Fn(&mut Data)) -> Vec<Item> {
+        let now = now_ms();
+        self.items
+            .values()
+            .filter(|item| points(&item.body.data))
+            .map(|item| {
+                let mut item = item.clone();
+                edit(&mut item.body.data);
+                item.rev += 1;
+                item.body.modified = now;
+                item
+            })
+            .collect()
     }
 
     /// Hosts and groups whose route jumps through `host`.
@@ -928,6 +944,10 @@ impl Vault {
             item.rev += 1;
             item.body.modified = now;
             changed.push(item);
+        }
+        // Whoever listens reads its lists again.
+        if changed.is_empty() {
+            return Ok(0);
         }
         self.write(&changed, &[])?;
         let count = changed.len();

@@ -149,6 +149,31 @@ impl Local {
     }
 }
 
+/// What this computer is called, for a new key's comment. The system says
+/// it, and no program is run: the UI waits for this.
+pub fn host_name() -> String {
+    std::env::var("HOSTNAME")
+        .ok()
+        .or_else(system_name)
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "openward".into())
+}
+
+#[cfg(windows)]
+fn system_name() -> Option<String> {
+    std::env::var("COMPUTERNAME").ok()
+}
+
+#[cfg(unix)]
+fn system_name() -> Option<String> {
+    // An app is not told the name of an iPhone.
+    if cfg!(target_os = "ios") {
+        return None;
+    }
+    let system = rustix::system::uname();
+    Some(system.nodename().to_string_lossy().trim().to_owned())
+}
+
 /// Whether a shell (`sh` or `cmd`) reads `value` as one plain word: no
 /// quotes, `$`, `\`, `;`, `&`, `|`, `<`, `>`, brackets, `^` or `%`, no
 /// spaces or control characters, and no leading `-`.
@@ -162,6 +187,14 @@ fn shell_safe(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DT-147: it is the name that `hostname` prints.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_system_tells_the_name_of_the_computer() {
+        let name = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+        assert_eq!(system_name().as_deref(), Some(name.trim()));
+    }
 
     fn local() -> Local {
         Local {

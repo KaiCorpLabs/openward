@@ -1324,7 +1324,7 @@ async fn public_keys(
         {
             continue;
         }
-        let read = load_alone(path, hop, ctx);
+        let read = load_alone(path, hop, ctx).await;
         // The same, of one that has nothing beside it to tell what it is.
         if public.is_none()
             && matches!(read, Err(NotLoaded::Encrypted))
@@ -1588,17 +1588,34 @@ enum NotLoaded {
     Stop(Failure),
 }
 
-fn load_material(
+/// Runs `work`, which takes long, off the threads of the network: they are
+/// two, for every session.
+async fn off_the_network<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, NotLoaded> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| NotLoaded::Unread(None, e.to_string()))
+}
+
+async fn load_material(
     path: &Path,
     hop: &Hop,
     ctx: &Ctx,
     phrase: Option<&str>,
 ) -> Result<PrivateKey, NotLoaded> {
-    use crate::vault_keys::{DecodeError, Unavailable, decode};
+    use crate::vault_keys::{DecodeError, Unavailable, open, text};
+    let phrase = phrase.map(|p| Zeroizing::new(p.to_owned()));
+    #[cfg(test)]
+    let name = path.to_string_lossy().into_owned();
     if crate::vault_keys::reference(path).is_none() {
-        #[cfg(test)]
-        crate::vault_keys::slow::step(&path.to_string_lossy());
-        return ssh::load_key(path, phrase).map_err(|e| match e {
+        let path = path.to_owned();
+        let key = off_the_network(move || {
+            #[cfg(test)]
+            crate::vault_keys::slow::step(&name);
+            ssh::load_key(&path, phrase.as_deref().map(String::as_str))
+        });
+        return key.await?.map_err(|e| match e {
             KeyError::Encrypted => NotLoaded::Encrypted,
             KeyError::WrongPassphrase => NotLoaded::WrongPassphrase,
             KeyError::Unsupported(what) => {
@@ -1611,7 +1628,19 @@ fn load_material(
     let gate = ctx.security.gate();
     let cancelled = |_| NotLoaded::Stop(Failure::Cancelled);
     let ticket = gate.ticket().map_err(cancelled)?;
-    let key = decode(&lock(&ctx.vault), path, phrase);
+    // The vault only for its text.
+    let text = text(&lock(&ctx.vault), path);
+    let key = match text {
+        Ok(text) => {
+            off_the_network(move || {
+                #[cfg(test)]
+                crate::vault_keys::slow::step(&name);
+                open(&text, phrase.as_deref().map(String::as_str))
+            })
+            .await?
+        }
+        Err(e) => Err(DecodeError::Unavailable(e)),
+    };
     gate.check(ticket).map_err(cancelled)?;
     key.map_err(|e| match e {
         DecodeError::Encrypted => NotLoaded::Encrypted,
@@ -1644,15 +1673,18 @@ enum Loaded {
 
 /// Loads a key that nobody has to be asked about: without a passphrase, or
 /// with one that is saved. If not, it is [`NotLoaded::Encrypted`].
-fn load_alone(path: &Path, hop: &Hop, ctx: &Ctx) -> Result<PrivateKey, NotLoaded> {
-    let read = load_material(path, hop, ctx, None);
+async fn load_alone(path: &Path, hop: &Hop, ctx: &Ctx) -> Result<PrivateKey, NotLoaded> {
+    let read = load_material(path, hop, ctx, None).await;
     if !matches!(read, Err(NotLoaded::Encrypted)) {
         return read;
     }
-    phrase_binding(path, ctx)
-        .and_then(|binding| ctx.saved(openward_vault::SecretKind::Passphrase, &binding))
-        .and_then(|secret| load_material(path, hop, ctx, Some(&secret)).ok())
-        .ok_or(NotLoaded::Encrypted)
+    let saved = phrase_binding(path, ctx)
+        .and_then(|binding| ctx.saved(openward_vault::SecretKind::Passphrase, &binding));
+    let Some(secret) = saved else {
+        return read;
+    };
+    let opened = load_material(path, hop, ctx, Some(&secret)).await;
+    opened.map_err(|_| NotLoaded::Encrypted)
 }
 
 /// The key at `path`, which was `read` with [`load_alone`]; if it could not
@@ -1684,7 +1716,7 @@ async fn load_key(
         let Some(phrase) = texts.first().filter(|p| !p.is_empty()) else {
             return Ok(Loaded::Skipped);
         };
-        match load_material(path, hop, ctx, Some(phrase)) {
+        match load_material(path, hop, ctx, Some(phrase)).await {
             Ok(key) => {
                 if remember && let Some(binding) = &binding {
                     ctx.remember(
@@ -2820,10 +2852,9 @@ mod trust_tests {
         let temp = tempfile::tempdir().unwrap();
         let app = unlocked(temp.path());
         let phrase = Some("a phrase");
-        let stored =
-            crate::vault_keys::generate(&mut app.vault(), "x", NewKey::Ed25519, "", phrase)
-                .unwrap()
-                .path;
+        let stored = crate::vault_keys::generate(app.security(), "x", NewKey::Ed25519, "", phrase)
+            .unwrap()
+            .path;
         let kind = NewKey::Ed25519;
         crate::keychain::generate(app.local(), "id_file", kind, "", phrase, Vec::new).unwrap();
         let file = app.local().ssh_dir.join("id_file").display().to_string();
@@ -2877,8 +2908,24 @@ mod trust_tests {
             on_the_login,
         );
         openward_measure::measured("CX-120", "of the same 4, those with the vault held", held);
-        assert!(on_the_login <= 4, "{on_the_login}");
-        assert!(held <= 2, "{held}");
+        assert_eq!((on_the_login, held), (0, 0));
+    }
+
+    /// Of a lock while a key of the vault is being read, the login gets
+    /// nothing: it ends, without asking anything.
+    #[test]
+    fn a_lock_while_a_key_is_read_ends_the_login() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = unlocked(temp.path());
+        let kind = crate::keychain::NewKey::Ed25519;
+        let key = crate::vault_keys::generate(app.security(), "x", kind, "", None).unwrap();
+        let public = crate::vault_keys::public(&app.vault(), Path::new(&key.path)).unwrap();
+        let public = PublicKey::from_openssh(&public).unwrap();
+        let session = Arc::clone(app.security());
+        crate::vault_keys::slow::watch(&key.path, move || session.lock().unwrap());
+        let (failure, asked, shown) = log_in(&app, &public, &[&key.path]);
+        assert!(matches!(failure, Some(Failure::Cancelled)), "{failure:?}");
+        assert_eq!((asked, shown), (vec![], 0));
     }
 
     /// The app on a vault of `dir` that keeps keys, made if there is none,
@@ -2913,7 +2960,7 @@ mod trust_tests {
         let app = unlocked(temp.path());
         let make = |name: &str| {
             let kind = crate::keychain::NewKey::Ed25519;
-            crate::vault_keys::generate(&mut app.vault(), name, kind, "", None).unwrap()
+            crate::vault_keys::generate(app.security(), name, kind, "", None).unwrap()
         };
         let (good, bad) = (make("good").path, make("bad").path);
         // Of a newer version, or of a bug: the row opens, its text is no key.
