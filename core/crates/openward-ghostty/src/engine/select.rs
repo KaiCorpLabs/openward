@@ -322,7 +322,11 @@ impl GhosttyEngine {
             return None;
         }
         let text = Formatter::new(self.term)?.text(&selection, true)?;
-        Some(String::from_utf8_lossy(&text).into_owned())
+        // As it is, without another copy: it always should be UTF-8.
+        Some(
+            String::from_utf8(text)
+                .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        )
     }
 
     /// The selected range of each visible row that has one.
@@ -481,7 +485,7 @@ mod tests {
             copy,
         );
         measured("TM-115", "times it is to know whether there is one", ask);
-        assert!(copy > 0);
+        assert_eq!(copy, 1);
         assert_eq!(ask, 0);
     }
 

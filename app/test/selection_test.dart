@@ -18,6 +18,9 @@ class _Session extends PhoneSession {
   bool selected = true;
 
   @override
+  bool hasSelection() => selected;
+
+  @override
   String? selectionText() {
     texts++;
     return selected ? 'the output' : null;
@@ -98,7 +101,7 @@ void main() {
       'times the selected text is made to open the menu',
       toOpen,
     );
-    expect(toOpen, greaterThan(0));
+    expect(toOpen, 0);
 
     await tester.tap(find.text('Copiar'));
     await tester.pumpAndSettle();
@@ -129,7 +132,7 @@ void main() {
       'times the selected text is made to clear it with a tap',
       session.texts,
     );
-    expect(session.texts, greaterThan(0));
+    expect(session.texts, 0);
 
     await tester.tapAt(at, kind: PointerDeviceKind.touch);
     await tester.pumpAndSettle();

@@ -439,6 +439,7 @@ mod tests {
         assert!(ui.poll().is_none());
         assert!(ui.poll_meta().title.is_empty());
         assert!(ui.selection_text().is_none());
+        assert!(!ui.has_selection());
         ui.text("forbidden-ui-input\r".into());
         assert!(!ui.paste("forbidden-paste".into(), false));
         // Trusted background output continues. This bypass is deliberately in

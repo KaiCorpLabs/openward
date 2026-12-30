@@ -56,6 +56,9 @@ class FakeSession extends Fake implements TerminalSession {
   LogStateView? logState() => null;
 
   @override
+  bool hasSelection() => false;
+
+  @override
   void close() => closed = true;
 
   @override

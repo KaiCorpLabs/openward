@@ -127,7 +127,8 @@ struct OpenSpan {
     text: String,
 }
 
-/// Builds one frame at a time into a reusable buffer.
+/// Builds one frame at a time, in a buffer that goes with the frame if it is
+/// taken and is used again if not.
 #[derive(Default)]
 pub struct FrameEncoder {
     buf: Vec<u8>,
@@ -137,6 +138,9 @@ pub struct FrameEncoder {
     span_count_at: usize,
     open: Option<OpenSpan>,
     stats: FrameStats,
+    /// How long the last frame taken was, of those with some rows and of the
+    /// full ones: the next is made with that much room.
+    room: [usize; 2],
 }
 
 impl FrameEncoder {
@@ -153,6 +157,7 @@ impl FrameEncoder {
         display_offset: u32,
     ) {
         self.buf.clear();
+        self.buf.reserve(self.room[usize::from(full)]);
         self.row_count = 0;
         self.open = None;
         self.stats = FrameStats {
@@ -225,6 +230,12 @@ impl FrameEncoder {
 
     pub fn bytes(&self) -> &[u8] {
         &self.buf
+    }
+
+    /// The finished frame, without copying it.
+    pub fn take_bytes(&mut self) -> Vec<u8> {
+        self.room[usize::from(self.stats.full)] = self.buf.len();
+        std::mem::take(&mut self.buf)
     }
 
     fn flush_span(&mut self) {
@@ -459,6 +470,41 @@ mod tests {
             ]
         );
         assert_eq!(frame.lines[0].spans[3].style.fg, Color::Named(1));
+    }
+
+    /// TM-127: a frame taken is the one made, in the same memory; the next
+    /// starts with room for as much, and has nothing of it.
+    #[test]
+    fn a_frame_is_taken_and_not_copied() {
+        let encode = |enc: &mut FrameEncoder, full, text: &str| {
+            enc.begin(full, 80, 24, cursor(), 0);
+            enc.begin_row(0);
+            enc.push_cell(0, text, 1, Style::default());
+            enc.end_row();
+            enc.finish();
+        };
+        let mut enc = FrameEncoder::new();
+        encode(&mut enc, true, &"a".repeat(5000));
+        let made = (enc.bytes().as_ptr(), enc.bytes().len());
+        let long = enc.take_bytes();
+        assert_eq!((long.as_ptr(), long.len()), made);
+        assert!(enc.bytes().is_empty());
+
+        // What a small one leaves for the next full one.
+        encode(&mut enc, false, "b");
+        assert!(enc.buf.capacity() < long.len());
+        let short = enc.take_bytes();
+        enc.begin(true, 80, 24, cursor(), 0);
+        assert!(enc.buf.capacity() >= long.len());
+
+        for (bytes, full, text) in [
+            (&long, true, "a".repeat(5000)),
+            (&short, false, "b".to_owned()),
+        ] {
+            let frame = decode(bytes).unwrap();
+            assert_eq!(frame.full, full);
+            assert_eq!(frame.lines[0].spans[0].text, text);
+        }
     }
 
     #[test]

@@ -11,8 +11,9 @@
 
 pub use openward_ghostty::OptionAsAlt;
 use std::io::Read;
+use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread;
 
 use openward_ghostty::{
@@ -143,10 +144,10 @@ struct State {
     decoder: Option<Decoder>,
     /// Something typed went nowhere, and the UI has not heard yet.
     input_lost: bool,
-    /// Times that output took the terminal for itself.
+    /// Times that [`Shared::work`] took it.
     #[cfg(test)]
     holds: Arc<AtomicUsize>,
-    /// The most bytes of it that went in at one of those times.
+    /// The most bytes of output that went in at one of those times.
     #[cfg(test)]
     most_fed: usize,
 }
@@ -167,6 +168,28 @@ impl State {
         log.catch_up(self.engine.screen_state(), drawn);
     }
 
+    /// Takes a piece of output; returns the replies to the queries in it.
+    fn output(&mut self, bytes: &[u8]) -> Vec<u8> {
+        #[cfg(test)]
+        {
+            self.most_fed = self.most_fed.max(bytes.len());
+        }
+        // The engine and the log only see UTF-8.
+        let decoded = self.decoder.as_mut().map(|d| d.decode(bytes));
+        let mut rest = decoded.as_deref().unwrap_or(bytes);
+        if self.log.as_ref().is_some_and(|l| l.behind(false).is_some()) {
+            let n = self.engine.feed_to_ground(rest);
+            rest = &rest[n..];
+            self.catch_up(false);
+        }
+        self.engine.feed(rest);
+        if let Some(log) = &self.log {
+            log.output(rest);
+        }
+        self.touch();
+        self.engine.take_host_writes()
+    }
+
     /// Something to draw: tells the UI, once until it looks.
     fn touch(&mut self) {
         self.dirty = true;
@@ -179,10 +202,69 @@ impl State {
     }
 }
 
+/// The most output that goes in without letting the UI in between.
+const PIECE: usize = 16 * 1024;
+
+/// A terminal's state, which the UI shares with what works on it: the
+/// threads that feed it output and the one that compresses its history. The
+/// mutex alone would not do: whoever lets it go and wants it again at once
+/// tends to get it, however long the UI has been waiting.
+struct Shared {
+    state: Mutex<State>,
+    /// Calls of the UI that wait for the state now.
+    waiting: Mutex<usize>,
+    /// None does any more.
+    clear: Condvar,
+}
+
+/// To [`lock`] it as any other: what is done once, not in a loop.
+impl Deref for Shared {
+    type Target = Mutex<State>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.state
+    }
+}
+
+impl Shared {
+    fn new(state: State) -> Self {
+        Self {
+            state: Mutex::new(state),
+            waiting: Mutex::new(0),
+            clear: Condvar::new(),
+        }
+    }
+
+    /// The state for a call of the UI, which goes before any [`Self::work`]
+    /// that has not begun.
+    fn ui(&self) -> MutexGuard<'_, State> {
+        *lock(&self.waiting) += 1;
+        let state = lock(&self.state);
+        let mut waiting = lock(&self.waiting);
+        *waiting -= 1;
+        if *waiting == 0 {
+            self.clear.notify_all();
+        }
+        state
+    }
+
+    /// Does a short piece of work, once no call of the UI waits. That is
+    /// soon: they wait for whoever has the state, and never for this.
+    fn work<T>(&self, piece: impl FnOnce(&mut State) -> T) -> T {
+        let waiting = lock(&self.waiting);
+        let none = self.clear.wait_while(waiting, |calls| *calls > 0);
+        drop(none.unwrap_or_else(|e| e.into_inner()));
+        let mut state = lock(&self.state);
+        #[cfg(test)]
+        state.holds.fetch_add(1, Ordering::Relaxed);
+        piece(&mut state)
+    }
+}
+
 /// GNU Screen's client in a terminal, until that goes.
 struct ScreenClient {
     server: Arc<LocalServer>,
-    state: Weak<Mutex<State>>,
+    state: Weak<Shared>,
     io: Weak<Mutex<Io>>,
 }
 
@@ -384,7 +466,7 @@ type RemoteCloser = Box<dyn FnOnce() -> Option<JoinHandle<bool>> + Send>;
 
 pub struct Terminal {
     pub(crate) local_attachment: Mutex<crate::local_sessions::LocalAttachment>,
-    state: Arc<Mutex<State>>,
+    state: Arc<Shared>,
     io: Arc<Mutex<Io>>,
     /// The connection task; aborting it drops the SSH sessions.
     task: Mutex<Option<JoinHandle<()>>>,
@@ -445,7 +527,7 @@ impl Terminal {
     pub fn new(cols: u16, rows: u16, scrollback: usize) -> Arc<Self> {
         Arc::new(Self {
             local_attachment: Mutex::default(),
-            state: Arc::new(Mutex::new(State {
+            state: Arc::new(Shared::new(State {
                 engine: GhosttyEngine::new(Size::new(cols, rows), scrollback),
                 enc: FrameEncoder::new(),
                 dirty: true,
@@ -489,14 +571,14 @@ impl Terminal {
     }
 
     pub fn size(&self) -> Size {
-        lock(&self.state).engine.size()
+        self.state.ui().engine.size()
     }
 
     /// Called (from any thread) when there is something to draw that the
     /// UI has not polled yet. The UI polls, and stops asking for frames
     /// while nothing changes.
     pub fn set_waker(&self, wake: Waker) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.waker = Some(wake);
         s.notified = false;
         if s.dirty {
@@ -504,30 +586,14 @@ impl Terminal {
         }
     }
 
-    /// Output from the program; replies to its queries go straight back.
-    fn output(state: &Mutex<State>, bytes: &[u8]) -> Vec<u8> {
-        let mut s = lock(state);
-        let s = &mut *s;
-        #[cfg(test)]
-        {
-            s.holds.fetch_add(1, Ordering::Relaxed);
-            s.most_fed = s.most_fed.max(bytes.len());
+    /// Output from the program; replies to its queries go straight back. A
+    /// long one goes in by pieces, for the UI not to wait for all of it.
+    fn output(state: &Shared, bytes: &[u8]) -> Vec<u8> {
+        let mut replies = Vec::new();
+        for piece in bytes.chunks(PIECE) {
+            replies.append(&mut state.work(|s| s.output(piece)));
         }
-        // The engine and the log only see UTF-8.
-        let decoded = s.decoder.as_mut().map(|d| d.decode(bytes));
-        let bytes = decoded.as_deref().unwrap_or(bytes);
-        let mut rest = bytes;
-        if s.log.as_ref().is_some_and(|l| l.behind(false).is_some()) {
-            let n = s.engine.feed_to_ground(rest);
-            rest = &rest[n..];
-            s.catch_up(false);
-        }
-        s.engine.feed(rest);
-        if let Some(log) = &s.log {
-            log.output(rest);
-        }
-        s.touch();
-        s.engine.take_host_writes()
+        replies
     }
 
     /// Output that no program sent: a recording played back. Replies to
@@ -605,7 +671,7 @@ impl Terminal {
     }
 
     fn log(&self) -> Option<Arc<logs::Session>> {
-        lock(&self.state).log.clone()
+        self.state.ui().log.clone()
     }
 
     /// A command ran (the UI saw it at Enter): a marker in the recording.
@@ -618,7 +684,7 @@ impl Terminal {
     /// Stops keeping what comes out in the recording, or starts again.
     /// False if there is no recording, or it already was so.
     pub fn pause_log(&self, paused: bool) -> bool {
-        let s = lock(&self.state);
+        let s = self.state.ui();
         let Some(log) = &s.log else { return false };
         let screen = paused.then(|| s.engine.screen_state().rows);
         let changed = log.pause(paused, screen);
@@ -629,7 +695,7 @@ impl Terminal {
     /// The session log kept now, if any.
     pub fn log_state(&self) -> Option<LogState> {
         let (log, lost) = {
-            let s = lock(&self.state);
+            let s = self.state.ui();
             (s.log.clone(), s.log_lost.clone())
         };
         match log {
@@ -781,7 +847,7 @@ impl Terminal {
     /// Something of the server's is on `mosh-client`'s screen, which is the
     /// alternate one: the main one has what was there before it, and what it
     /// says as it leaves.
-    fn shows_mosh_server(state: &Mutex<State>) -> bool {
+    fn shows_mosh_server(state: &Shared) -> bool {
         let mut s = lock(state);
         s.engine.input_modes().alt_screen && crate::mosh::heard(&s.engine.screen_text())
     }
@@ -924,7 +990,7 @@ impl Terminal {
     /// A line of OpenWard's own on the screen, as if output (`\r\n` and
     /// escape sequences included): never sent to the program.
     pub fn note(&self, text: &str) {
-        Self::output(&self.state, text.as_bytes());
+        self.state.ui().output(text.as_bytes());
     }
 
     /// Tries to connect again now, if it is waiting to.
@@ -1043,7 +1109,7 @@ impl Terminal {
     fn typed(&self, bytes: Vec<u8>) -> bool {
         let sent = self.send(bytes);
         if sent == Sent::Full {
-            let mut s = lock(&self.state);
+            let mut s = self.state.ui();
             s.input_lost = true;
             s.touch();
         }
@@ -1079,7 +1145,7 @@ impl Terminal {
     /// Typing goes back to the live screen and drops the selection, as in
     /// Ghostty.
     fn to_live(&self) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.engine.scroll_to_bottom();
         if s.engine.has_selection() {
             s.engine.clear_selection();
@@ -1089,7 +1155,7 @@ impl Terminal {
 
     /// Everything that changed since the last call, or `None` if nothing did.
     pub fn poll(&self) -> Option<Frame> {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.notified = false;
         if !s.dirty || s.hold {
             return None;
@@ -1108,7 +1174,7 @@ impl Terminal {
         let input_lost = std::mem::take(&mut s.input_lost);
         let State { engine, enc, .. } = &mut *s;
         Some(Frame {
-            frame: enc.bytes().to_vec(),
+            frame: enc.take_bytes(),
             mouse_tracking: modes.mouse_tracking,
             bracketed_paste: modes.bracketed_paste,
             report_all_keys: modes.report_all_keys(),
@@ -1129,13 +1195,13 @@ impl Terminal {
     /// Compresses the history a step at a time, letting output and the UI
     /// in between: for a terminal that has been quiet for a while.
     pub fn compress_history(&self) {
-        while lock(&self.state).engine.compress_step() {}
+        while self.state.work(|s| s.engine.compress_step()) {}
     }
 
     /// What a hidden tab needs, without the screen. The damage stays for
     /// when it shows.
     pub fn poll_meta(&self) -> Meta {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.notified = false;
         Meta {
             title: s.engine.title().unwrap_or_default(),
@@ -1165,7 +1231,7 @@ impl Terminal {
             unshifted,
         };
         let (mut bytes, rows) = {
-            let mut s = lock(&self.state);
+            let mut s = self.state.ui();
             (s.engine.encode_key(&key), s.engine.size().rows)
         };
         if let Some(lines) = history_lines(&key, rows)
@@ -1182,7 +1248,7 @@ impl Terminal {
 
     /// Text committed by an input method or a soft keyboard.
     pub fn text(&self, text: &str) {
-        let bytes = lock(&self.state).engine.encode_text(text);
+        let bytes = self.state.ui().engine.encode_text(text);
         self.typed(bytes);
     }
 
@@ -1190,7 +1256,7 @@ impl Terminal {
     /// false, sending nothing, when it could run commands: ask the user and
     /// call again with `allow_unsafe`.
     pub fn paste(&self, text: &str, allow_unsafe: bool) -> bool {
-        let result = lock(&self.state).engine.encode_paste(text, allow_unsafe);
+        let result = self.state.ui().engine.encode_paste(text, allow_unsafe);
         match result {
             Paste::Bytes(bytes) => {
                 self.typed(bytes);
@@ -1217,14 +1283,14 @@ impl Terminal {
             x,
             y,
         };
-        let bytes = lock(&self.state).engine.encode_mouse(&m);
+        let bytes = self.state.ui().engine.encode_mouse(&m);
         self.send(bytes);
     }
 
     /// Wheel or touch scroll, `lines` notches (positive = up). Goes to the
     /// program if it wants it, otherwise scrolls the history.
     pub fn wheel(&self, lines: i32, x: f32, y: f32, mods: u16) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         let modes = s.engine.input_modes();
         let Some(bytes) = s.engine.wheel(lines, x, y, mods) else {
             s.engine.scroll_display(lines);
@@ -1288,7 +1354,7 @@ impl Terminal {
     /// Scrolls the history, whatever the program wants of the wheel: for
     /// a selection dragged past an edge, which is not the program's.
     pub fn scroll_history(&self, lines: i32) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.engine.scroll_display(lines);
         s.touch();
     }
@@ -1297,7 +1363,7 @@ impl Terminal {
     /// persistent session, what tmux or GNU Screen keeps of it too.
     pub fn clear_history(&self) {
         {
-            let mut s = lock(&self.state);
+            let mut s = self.state.ui();
             s.engine.clear_history();
             s.touch();
         }
@@ -1315,7 +1381,7 @@ impl Terminal {
     }
 
     pub fn focus(&self, gained: bool) {
-        let bytes = lock(&self.state).engine.encode_focus(gained);
+        let bytes = self.state.ui().engine.encode_focus(gained);
         self.send(bytes);
     }
 
@@ -1323,7 +1389,7 @@ impl Terminal {
         let size = Size::new(cols, rows);
         let mut io = lock(&self.io);
         let report = {
-            let mut s = lock(&self.state);
+            let mut s = self.state.ui();
             if s.engine.size() == size {
                 return;
             }
@@ -1359,31 +1425,31 @@ impl Terminal {
 
     /// Cell size in the logical pixels pointer positions use.
     pub fn set_cell_pixels(&self, width: f32, height: f32) {
-        lock(&self.state).engine.set_cell_pixels(width, height);
+        self.state.ui().engine.set_cell_pixels(width, height);
     }
 
     /// macOS: Option sends Alt (ESC-prefixed) instead of typing symbols.
     pub fn set_option_as_alt(&self, which: OptionAsAlt) {
-        lock(&self.state).engine.set_option_as_alt(which);
+        self.state.ui().engine.set_option_as_alt(which);
     }
 
     pub fn screen_text(&self) -> String {
-        lock(&self.state).engine.screen_text()
+        self.state.ui().engine.screen_text()
     }
 
     /// The cursor's cell (row, column) while the live screen is on view.
     pub fn cursor_cell(&self) -> Option<(u16, u16)> {
-        lock(&self.state).engine.cursor_cell()
+        self.state.ui().engine.cursor_cell()
     }
 
     /// What was typed at a prompt that began at `start`, and what follows
     /// the cursor on its row.
     pub fn typed_since(&self, start: (u16, u16)) -> Option<(String, String)> {
-        lock(&self.state).engine.typed_since(start)
+        self.state.ui().engine.typed_since(start)
     }
 
     fn select(&self, change: impl FnOnce(&mut GhosttyEngine)) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         change(&mut s.engine);
         s.touch();
     }
@@ -1411,40 +1477,45 @@ impl Terminal {
         self.select(GhosttyEngine::clear_selection);
     }
 
-    /// The selected text, for the clipboard.
+    /// Whether something is selected, at no cost however long it is.
+    pub fn has_selection(&self) -> bool {
+        self.state.ui().engine.has_selection()
+    }
+
+    /// The selected text, for the clipboard: with a long history, a while.
     pub fn selection_text(&self) -> Option<String> {
-        lock(&self.state).engine.selection_text()
+        self.state.ui().engine.selection_text()
     }
 
     /// Looks for `needle` through the screen and the history; an empty one
     /// ends the search. The matches come with the next frames.
     pub fn search(&self, needle: &str) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.engine.search(needle);
         s.touch();
     }
 
     /// The next match towards older output, or towards newer.
     pub fn search_step(&self, older: bool) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.engine.search_step(older);
         s.touch();
     }
 
     pub fn end_search(&self) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.engine.end_search();
         s.touch();
     }
 
     /// The link under a point, in the logical pixels of [`Terminal::pointer`].
     pub fn link_at(&self, x: f32, y: f32) -> Option<Link> {
-        lock(&self.state).engine.link_at(x, y)
+        self.state.ui().engine.link_at(x, y)
     }
 
     /// The cursor until a program sets its own.
     pub fn set_cursor(&self, shape: CursorShape, blink: bool) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.engine.set_cursor_defaults(shape, blink);
         s.touch();
     }
@@ -1459,7 +1530,7 @@ impl Terminal {
         cursor: [u8; 3],
         palette: &[[u8; 3]; 256],
     ) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.engine
             .set_theme(dark, foreground, background, cursor, palette);
         s.engine.redraw();
@@ -1468,7 +1539,7 @@ impl Terminal {
 
     /// The next [`Terminal::poll`] returns the whole screen.
     pub fn redraw(&self) {
-        let mut s = lock(&self.state);
+        let mut s = self.state.ui();
         s.engine.redraw();
         s.touch();
     }
@@ -1536,7 +1607,7 @@ fn signal_text(signal: &Sig) -> &str {
 
 /// A terminal's state and input side, for the task that feeds it.
 pub(crate) struct Pipe {
-    state: Arc<Mutex<State>>,
+    state: Arc<Shared>,
     io: Arc<Mutex<Io>>,
     activity: Arc<Activity>,
 }
@@ -1601,7 +1672,7 @@ impl Pipe {
         (mut read, write): (HeldReader, HeldWriter),
         tx: mpsc::Sender<RemoteCmd>,
         mut rx: RemoteInput,
-        state: Arc<Mutex<State>>,
+        state: Arc<Shared>,
         io: Arc<Mutex<Io>>,
         activity: Arc<Activity>,
         label: String,
@@ -1790,10 +1861,7 @@ impl Pipe {
 /// connection's keepalives, transfers and tunnels share. The channel is
 /// bounded, so a slow parse still slows the server down. What feeds it,
 /// unless the thread could not start (then the reader parses).
-fn parser(
-    state: &Arc<Mutex<State>>,
-    replies: &mpsc::Sender<RemoteCmd>,
-) -> Option<mpsc::Sender<Vec<u8>>> {
+fn parser(state: &Arc<Shared>, replies: &mpsc::Sender<RemoteCmd>) -> Option<mpsc::Sender<Vec<u8>>> {
     let (feed, mut parsed) = mpsc::channel::<Vec<u8>>(PARSE_QUEUE);
     let (state, replies) = (Arc::clone(state), replies.clone());
     thread::Builder::new()
@@ -2290,7 +2358,7 @@ mod tests {
             for _ in 0..50 {
                 thread::sleep(Duration::from_millis(1));
                 let before = holds.load(Ordering::Relaxed);
-                let looking = lock(&term.state);
+                let looking = term.state.ui();
                 most = most.max(holds.load(Ordering::Relaxed) - before);
                 drop(looking);
             }
@@ -2304,7 +2372,70 @@ mod tests {
             "times that output went before the UI, the most in 50 looks",
             most,
         );
-        assert_eq!(fed, block.len());
+        assert_eq!(fed, PIECE);
+    }
+
+    /// TM-110: with the terminal held, what comes for it later waits for the
+    /// UI, which was there first.
+    #[test]
+    fn the_ui_goes_before_more_output_and_the_compression() {
+        let term = Terminal::new(40, 4, 100);
+        let before = thread::scope(|scope| {
+            let busy = lock(&term.state);
+            let ui = scope.spawn(|| term.state.ui().holds.load(Ordering::Relaxed));
+            while *lock(&term.state.waiting) == 0 {
+                thread::yield_now();
+            }
+            scope.spawn(|| term.feed(b"more"));
+            scope.spawn(|| term.compress_history());
+            // Time for them to be waiting too.
+            thread::sleep(Duration::from_millis(20));
+            drop(busy);
+            ui.join().unwrap()
+        });
+        assert_eq!(before, 0, "something went before the UI");
+        // And they are not left waiting.
+        assert!(lock(&term.state).holds.load(Ordering::Relaxed) >= 2);
+        assert!(term.screen_text().contains("more"));
+        assert_eq!(*lock(&term.state.waiting), 0);
+    }
+
+    /// A long read goes in by pieces, cut anywhere: the replies come in the
+    /// order of the questions, and no sequence or character is broken.
+    #[test]
+    fn output_in_pieces_is_the_same_output() {
+        let term = Terminal::new(80, 24, 100);
+        let (mut asks, mut answers) = (String::new(), String::new());
+        for i in 0.. {
+            if asks.len() > 4 * PIECE {
+                break;
+            }
+            let (row, col) = (i % 24 + 1, i % 80 + 1);
+            asks += &format!("\x1b[{row};{col}H\x1b[6n");
+            answers += &format!("\x1b[{row};{col}R");
+        }
+        let got = Terminal::output(&term.state, asks.as_bytes());
+        assert_eq!(String::from_utf8(got).unwrap(), answers);
+
+        // UTF-8, and what a decoder reads: characters of two bytes from an
+        // odd one, so that each cut falls inside one of them.
+        let shift_jis = crate::charset::Charset::of("shift_jis");
+        assert!(shift_jis.is_some());
+        for (charset, one) in [(None, "ñ".as_bytes()), (shift_jis, &b"\x82\xa0"[..])] {
+            let term = Terminal::new(80, 24, 100);
+            term.set_coding(Coding {
+                charset,
+                backspace_h: false,
+            });
+            let mut text = b"x".to_vec();
+            text.extend(one.repeat(2 * PIECE));
+            term.feed(&text);
+            let expected = if charset.is_some() { 'あ' } else { 'ñ' };
+            let screen = term.screen_text();
+            let shown: Vec<char> = screen.chars().filter(|c| !c.is_whitespace()).collect();
+            assert!(shown.len() > 80 * 10, "{screen}");
+            assert!(shown.iter().all(|c| *c == expected), "{screen}");
+        }
     }
 
     /// Looks at `term` as the UI does, only more often, while `work` goes on
@@ -2328,7 +2459,8 @@ mod tests {
         took
     }
 
-    /// Leaves in the log how long those looks took.
+    /// Leaves in the log how long those looks took. A frame of the screen
+    /// lasts 16 ms, and drawing it has to fit in there too.
     fn tell(during: &str, took: &[Duration]) {
         let at = |percent: usize| took[(took.len() - 1) * percent / 100].as_micros();
         measured(
@@ -2339,6 +2471,7 @@ mod tests {
             ),
             format!("{} / {} / {}", at(50), at(99), at(100)),
         );
+        assert!(at(99) < 16_000, "{} µs during {during}", at(99));
     }
 
     /// TM-110: how long the UI waits for its frame while output floods the
@@ -2414,7 +2547,7 @@ mod tests {
             &format!("bytes of title with a frame of {bytes}"),
             frame.title.len(),
         );
-        assert_eq!(copied, bytes);
+        assert_eq!(copied, 0);
         assert!(frame.title.len() * 20 < bytes);
     }
 }
