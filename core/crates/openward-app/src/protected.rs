@@ -733,17 +733,37 @@ mod tests {
         .unwrap();
         (d, app)
     }
-    /// CX-132: a locked vault is looked at every second to see whether it is
-    /// time to lock it.
+    /// CX-132: only a vault that may lock by itself is looked at to see
+    /// whether it is time to, and that one still locks.
     #[test]
-    fn a_locked_vault_is_looked_at() {
+    fn only_a_vault_that_may_lock_is_looked_at() {
         let (_d, app) = fixture();
-        let before = app.security().looks();
-        std::thread::sleep(std::time::Duration::from_millis(2500));
-        let looks = app.security().looks() - before;
+        let security = app.security();
+        let rest = || std::thread::sleep(std::time::Duration::from_millis(2500));
+        let wait = |what: &str, done: &dyn Fn() -> bool| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while !done() {
+                assert!(std::time::Instant::now() < deadline, "{what}");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        let before = security.looks();
+        rest();
+        let looks = security.looks() - before;
         openward_measure::measured("CX-132", "locked vault for 2.5 s, looks", looks);
-        // Today's figure, 2 or 3. The fix of CX-132 turns it into zero.
-        assert!(looks >= 1, "{looks} looks");
+        assert_eq!(looks, 0);
+        security.unlock(b"public password").unwrap();
+        wait("no look", &|| security.looks() > before);
+        // It is not to lock: after the look that was on its way, no more.
+        security.set_auto_lock(0).unwrap();
+        rest();
+        let before = security.looks();
+        rest();
+        assert_eq!(security.looks(), before);
+        security.set_auto_lock(1).unwrap();
+        wait("no lock", &|| {
+            security.status().phase == crate::security::Phase::Locked
+        });
     }
     fn begin() -> Begin {
         Begin {

@@ -1849,6 +1849,11 @@ impl Session {
         self.handle.is_closed()
     }
 
+    /// Waits until it [is closed](Self::is_closed).
+    pub async fn closed(&self) {
+        self.handle.closed().await;
+    }
+
     /// The server hung up once a method was tried: it gave up on us
     /// (`MaxAuthTries`), which trying again would not change.
     pub fn gave_up(&self) -> bool {

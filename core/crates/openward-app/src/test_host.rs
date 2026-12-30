@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use openward_ssh::russh::keys::PrivateKey;
 use openward_ssh::russh::keys::ssh_key::private::Ed25519Keypair;
-use openward_ssh::russh::server;
+use openward_ssh::russh::{Disconnect, server};
 use openward_vault::proto::{HostKeyPolicy, Protocol};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -50,6 +50,13 @@ where
         }
     });
     (plan, handle)
+}
+
+/// The server hangs up.
+pub(crate) async fn cut(server: server::Handle) {
+    let (why, language) = (String::new(), String::new());
+    let said = server.disconnect(Disconnect::ByApplication, why, language);
+    said.await.expect("it was up");
 }
 
 /// `work`, and how many times it has been woken to go on, the first included.

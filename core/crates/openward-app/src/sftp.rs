@@ -19,7 +19,6 @@
 use std::any::Any;
 use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
 
 use openward_sftp::{Batch, Conflict, Direction, Entry, Link, Opener, Remote, Watch, Work};
 use openward_ssh::client::NoSftp;
@@ -37,9 +36,6 @@ use crate::reconnect::{Ended, Reconnect};
 use openward_vault::Vault;
 
 pub use openward_sftp::Error as SftpError;
-
-/// How often a browser checks that its connection is still there.
-const WATCH: Duration = Duration::from_secs(1);
 
 pub struct Sftp {
     runtime: Handle,
@@ -471,20 +467,15 @@ async fn session(plan: &Plan, ctx: &Ctx, place: &mut Place) -> (Option<Failure>,
     ctx.transfers.link_is_back(link);
     ctx.progress.connected(plan.hops[last].keepalive);
     sink.send(Event::Connected(visit.connected()));
-    // Closed under it (by the terminal's watcher, say), or not answering.
-    let closed = async {
-        while !live.is_closed() {
-            tokio::time::sleep(WATCH).await;
-        }
-    };
     let watching = async {
         match Timing::from_keepalive(plan.hops[last].keepalive) {
             Some(t) => live.watch(None, t, |h| sink.send(Event::Health(h))).await,
             None => std::future::pending().await,
         }
     };
+    // Closed under it (by the terminal's watcher, say), or not answering.
     let failure = tokio::select! {
-        () = closed => Failure::lost(label),
+        () = live.closed() => Failure::lost(label),
         silent = watching => {
             live.mark_lost();
             Failure::silent(label, silent)
@@ -546,8 +537,9 @@ mod tests {
     use super::*;
     use crate::events::EventSink;
     use crate::local::Local;
-    use crate::test_host::{in_a_minute, polled, reach};
+    use crate::test_host::{cut, in_a_minute, polled, reach};
     use openward_ssh::russh::{self, Channel, ChannelId, server};
+    use std::time::Duration;
 
     /// A server that begins an SFTP session, and knows nothing else of it.
     struct Server;
@@ -618,10 +610,10 @@ mod tests {
             .expect("it never came")
     }
 
-    /// CX-132: an SFTP browser that nobody uses looks at its connection every
-    /// [`WATCH`].
+    /// CX-132: an SFTP browser that nobody uses sleeps until its connection
+    /// goes.
     #[test]
-    fn an_idle_browser_wakes_up() {
+    fn an_idle_browser_sleeps_until_its_connection_goes() {
         let dir = tempfile::tempdir().unwrap();
         let local = Local {
             home: dir.path().into(),
@@ -637,7 +629,7 @@ mod tests {
             .build()
             .unwrap();
         runtime.block_on(async {
-            let (plan, _) = reach(app.local(), Server).await;
+            let (plan, server) = reach(app.local(), Server).await;
             let up = Arc::new(Up::default());
             let sink: Arc<dyn EventSink> = up.clone();
             let mut ctx = app.ctx(&sink);
@@ -649,10 +641,11 @@ mod tests {
             in_time(up.0.notified()).await;
             let woken = in_a_minute(&wakes).await;
             openward_measure::measured("CX-132", "idle SFTP browser for 60 s, wakeups", woken);
-            // Today's figure, about 60. The fix of CX-132 turns it into zero.
-            assert!(woken >= 50, "{woken} wakeups");
+            assert_eq!(woken, 0);
             assert!(!browsing.is_finished());
-            browsing.abort();
+            cut(server.await.unwrap()).await;
+            let lost = Failure::lost("127.0.0.1".into());
+            assert_eq!(in_time(browsing).await.unwrap(), (Some(lost), true));
         });
     }
 

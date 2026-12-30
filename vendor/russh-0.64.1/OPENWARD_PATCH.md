@@ -52,6 +52,10 @@ OpenWard changes these upstream source files:
   handler hears of each answer to a global request (CX-117). They say nothing of what
   they are to, and russh gives them out in order: a server that skips one, a
   `tcpip-forward` say, leaves the last ping without its own, and looked gone.
+- `src/client/mod.rs` (`Handle::closed`): waits for what `is_closed` tells (CX-132), so
+  that whoever goes over a connection does not have to ask every second. The handler
+  is no substitute: it hears of the end after the stream is shut down, which may wait
+  for a peer that is gone.
 - `src/client/mod.rs` (`server_sig_algs`): what the server says it takes of the user's
   keys (CX-126). `best_supported_rsa_hash` gives the same answer for one that does not
   say, where SHA-2 is worth a try, and for one that takes no RSA key.
