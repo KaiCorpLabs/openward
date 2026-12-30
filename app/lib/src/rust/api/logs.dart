@@ -385,6 +385,9 @@ enum LogStop {
 
   /// It took all that a recording may.
   full,
+
+  /// It could not begin: the vault was being encrypted.
+  encrypting,
 }
 
 /// This device's choices for the logs, from Ajustes.

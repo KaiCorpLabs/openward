@@ -178,6 +178,22 @@ void main() {
     await endPhone(tester);
   });
 
+  testWidgets('one that met the vault being encrypted says so', (tester) async {
+    await show(tester);
+    await state(
+      tester,
+      const LogStateView(
+        recording: false,
+        paused: false,
+        stopped: LogStop.encrypting,
+        omitted: false,
+      ),
+    );
+    expect(tooltip(tester), contains(l.logStopNotStarted));
+    expect(tooltip(tester), contains(l.logStopEncryptingText));
+    await endPhone(tester);
+  });
+
   testWidgets('a gap is told, and a deleted one has no chip', (tester) async {
     await show(tester);
     await state(tester, recording(omitted: true));

@@ -576,14 +576,17 @@ fn reading_every_entry() {
     measured("RG-116", "usage() of 5000 entries, µs", usage.as_micros());
 }
 
-/// Who seals the recordings from before the vault was encrypted has the key
-/// until it is done: a lock meanwhile leaves none of them in the clear.
+/// The key comes and goes with the files held: a lock while the recordings
+/// from before the vault was encrypted are being sealed waits for them all,
+/// and leaves none in the clear.
 #[test]
-fn the_key_goes_once_nobody_has_the_files() {
+fn the_key_does_not_go_while_old_recordings_are_sealed() {
     let dir = tempfile::tempdir().unwrap();
     let logs = open(dir.path());
-    let mut held = false;
-    logs.lock_private(|| held = logs.files.try_lock().is_err());
-    assert!(held);
+    let held = || logs.files.try_lock().is_err();
+    let (mut coming, mut going) = (false, false);
+    logs.unlock_private(|| coming = held());
+    logs.lock_private(|| going = held());
+    assert!(coming && going);
     assert!(logs.files.try_lock().is_ok());
 }

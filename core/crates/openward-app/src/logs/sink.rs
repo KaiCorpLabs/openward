@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use super::cast::Mark;
-use super::{Begin, End, Logs, Session};
+use super::{Begin, End, Logs, Session, Stopped};
 use crate::Terminal;
 use crate::events::{Event, EventSink, Persistence};
 
@@ -105,9 +105,8 @@ impl LogSink {
                         if !begin.record {
                             return Err(e);
                         }
-                        let why = e.to_string();
-                        lost = Some(why.clone());
-                        self.logs.begin_unrecorded(begin, why)
+                        lost = Some(Stopped::before_it_began(&e));
+                        self.logs.begin_unrecorded(begin, e.to_string())
                     })
                 });
                 match session {

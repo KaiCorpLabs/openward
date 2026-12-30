@@ -138,7 +138,7 @@ struct State {
     /// The session log of the connection going on, if one is kept.
     log: Option<Arc<logs::Session>>,
     /// Why there is not even that, if it was to be recorded.
-    log_lost: Option<String>,
+    log_lost: Option<logs::Stopped>,
     /// Reads the host's output into UTF-8, when it writes another
     /// character set.
     decoder: Option<Decoder>,
@@ -682,7 +682,7 @@ impl Terminal {
 
     /// The connection that is up was to be recorded, and not even its entry
     /// could be made, for this reason; None when it is over.
-    pub(crate) fn lose_log(&self, why: Option<String>) {
+    pub(crate) fn lose_log(&self, why: Option<logs::Stopped>) {
         lock(&self.state).log_lost = why;
     }
 
@@ -722,14 +722,11 @@ impl Terminal {
                 stopped: log.stopped(),
                 omitted: log.omitted(),
             }),
-            None => lost.map(|why| LogState {
+            None => lost.map(|stopped| LogState {
                 id: None,
                 recording: false,
                 paused: false,
-                stopped: Some(logs::Stopped {
-                    stop: logs::Stop::NotStarted,
-                    why: Some(why),
-                }),
+                stopped: Some(stopped),
                 omitted: false,
             }),
         }

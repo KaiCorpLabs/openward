@@ -733,7 +733,7 @@ class _RowState extends State<_Row> {
     final noText = e.fullScreen ?? false;
     final stopText = switch (e.stopped) {
       null => null,
-      LogStop.notStarted => l.logsNotStarted,
+      LogStop.notStarted || LogStop.encrypting => l.logsNotStarted,
       LogStop.failed || LogStop.full => l.logsIncomplete,
     };
     final live = open && e.recorded && stopText == null;

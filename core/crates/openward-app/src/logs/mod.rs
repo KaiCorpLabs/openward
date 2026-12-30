@@ -96,7 +96,15 @@ pub enum Stop {
     Failed,
     /// It took all that a recording may.
     Full,
+    /// It could not begin, with the vault being encrypted. Never in an entry:
+    /// such a session has none.
+    Encrypting,
 }
+
+/// Why no session begins for a while ([`Encrypting`]).
+#[derive(Debug, thiserror::Error)]
+#[error("the vault is being encrypted")]
+struct BeingEncrypted;
 
 /// A recording stopped before its session did.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +113,22 @@ pub struct Stopped {
     /// What the system said, if it was an error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+}
+
+impl Stopped {
+    /// Of one that could not begin.
+    fn before_it_began(error: &std::io::Error) -> Self {
+        if error.get_ref().is_some_and(|e| e.is::<BeingEncrypted>()) {
+            return Self {
+                stop: Stop::Encrypting,
+                why: None,
+            };
+        }
+        Self {
+            stop: Stop::NotStarted,
+            why: Some(error.to_string()),
+        }
+    }
 }
 
 /// A session, recorded or not.
@@ -515,12 +539,14 @@ impl Logs {
     }
     /// Loads the entries, encrypting the recordings from before the vault
     /// was. A recording that does not open is set aside, whole, and the
-    /// rest go on.
-    pub(crate) fn unlock_private(&self) {
+    /// rest go on. `take_key` gets the key ([`protected::Files::bind`]) with
+    /// the files held: a lock that comes from then on waits for all of them.
+    pub(crate) fn unlock_private(&self, take_key: impl FnOnce()) {
         // One from before the vault was encrypted has a file that is about to
         // be replaced, which Windows refuses while it is open.
         self.close_players();
         let files = lock(&self.files);
+        take_key();
         self.write_late(&files);
         let (ids, damage) = self.managed_ids();
         {
@@ -1012,7 +1038,7 @@ impl Logs {
         // It does not wait for that: who begins may be the interface, and it
         // takes as long as there is to encrypt.
         if self.encrypting.load(Ordering::Relaxed) && !self.cipher.encrypted() {
-            return Err(std::io::Error::other("the vault is being encrypted"));
+            return Err(std::io::Error::other(BeingEncrypted));
         }
         let key = self.cipher.new_recording(&self.dir, &id)?;
         let started_ms = now_ms();

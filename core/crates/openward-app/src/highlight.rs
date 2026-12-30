@@ -12,6 +12,8 @@
 //! `[^a]` take a whole emoji and not half of it, a group that did not match
 //! is not an empty `\1`, half an emoji (`\uD83D`) is an error, and what
 //! Dart takes for a plain letter may mean something (`\A`, `\h`, `\p{L}`).
+//! And `\b` beside a letter that is not ASCII's, in a frame with no time for
+//! the exact form of the rule ([`Rule`]).
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -117,8 +119,8 @@ impl Rule {
     }
 
     /// Adds to `hits` what it matches in a row, with the exact form while
-    /// that does not cost more than its `share` of the frame. False if it
-    /// was only for that: with time, the row may have others.
+    /// that does not cost more than its `share` of the frame. The row stays
+    /// with what it got: reading it again would take the time of the others.
     fn find(
         &self,
         rule: u32,
@@ -127,28 +129,25 @@ impl Rule {
         until: Instant,
         share: Duration,
         hits: &mut Vec<Found>,
-    ) -> Result<bool, Stop> {
-        let mut last = true;
+    ) -> Result<(), Stop> {
         if let Some(exact) = &self.exact
             && !text.is_ascii()
             && !run.linear
+            && run.exact <= share
         {
-            if run.exact <= share {
-                let began = Instant::now();
-                let until = until.min(began + (share - run.exact));
-                match find(exact, rule, text, until, hits) {
-                    Ok(()) => {
-                        run.exact += began.elapsed();
-                        return Ok(true);
-                    }
-                    // It would be so each time.
-                    Err(Stop::Steps) => run.linear = true,
-                    Err(Stop::Time) => run.exact = Duration::MAX,
+            let began = Instant::now();
+            let until = until.min(began + (share - run.exact));
+            match find(exact, rule, text, until, hits) {
+                Ok(()) => {
+                    run.exact += began.elapsed();
+                    return Ok(());
                 }
+                // It would be so each time.
+                Err(Stop::Steps) => run.linear = true,
+                Err(Stop::Time) => run.exact = Duration::MAX,
             }
-            last = run.linear;
         }
-        find(&self.regex, rule, text, until, hits).map(|()| last)
+        find(&self.regex, rule, text, until, hits)
     }
 }
 
@@ -342,11 +341,8 @@ impl Rules {
             };
             if !late {
                 read = true;
-                if let Some((hits, last)) = self.read_row(text, &mut state.runs, until, share) {
-                    found.extend(hits.iter().map(here));
-                    if last {
-                        new.insert(hits);
-                    }
+                if let Some(hits) = self.read_row(text, &mut state.runs, until, share) {
+                    found.extend(new.insert(hits).iter().map(here));
                     continue;
                 }
                 late = true;
@@ -372,17 +368,15 @@ impl Rules {
         Matches { found, costly }
     }
 
-    /// What the rules match in a row, and whether it is to be remembered
-    /// ([`Rule::find`]); none if the time ran out.
+    /// What the rules match in a row; none if the time ran out.
     fn read_row(
         &self,
         text: &str,
         runs: &mut [Run],
         until: Instant,
         share: Duration,
-    ) -> Option<(Vec<Found>, bool)> {
+    ) -> Option<Vec<Found>> {
         let mut hits = Vec::new();
-        let mut last = true;
         for ((index, rule), run) in (0..).zip(&self.rules).zip(runs) {
             let Some(rule) = rule else { continue };
             if run.off {
@@ -391,16 +385,14 @@ impl Rules {
             let began = Instant::now();
             let done = rule.find(index, text, run, until, share, &mut hits);
             run.spent += began.elapsed();
-            match done {
-                Ok(done) => last &= done,
-                Err(Stop::Steps) => run.off = true,
-                Err(Stop::Time) => {}
+            if matches!(done, Err(Stop::Steps)) {
+                run.off = true;
             }
             if Instant::now() >= until {
                 return None;
             }
         }
-        Some((hits, last))
+        Some(hits)
     }
 }
 
@@ -786,25 +778,25 @@ mod tests {
     }
 
     #[test]
-    fn a_row_without_time_for_the_exact_form_is_read_again() {
+    fn without_time_for_the_exact_form_it_is_the_other() {
         let rule = Rule::read(r"\bn\b", false).unwrap();
         let read = |run: &mut Run| {
             let mut hits = Vec::new();
             let until = Instant::now() + PLENTY;
-            let last = rule.find(0, "camión n", run, until, PLENTY, &mut hits);
-            (last.ok(), hits.len())
+            let done = rule.find(0, "camión n", run, until, PLENTY, &mut hits);
+            assert!(done.is_ok());
+            hits.len()
         };
-        let mut run = Run {
-            exact: Duration::MAX,
+        let mut run = Run::default();
+        assert_eq!(read(&mut run), 2);
+        // The engine takes the ó for one more letter of the word.
+        run.exact = Duration::MAX;
+        assert_eq!(read(&mut run), 1);
+        run = Run {
+            linear: true,
             ..Run::default()
         };
-        // The engine takes the ó for one more letter of the word.
-        assert_eq!(read(&mut run), (Some(false), 1));
-        run.exact = Duration::ZERO;
-        assert_eq!(read(&mut run), (Some(true), 2));
-        // Once given up, there is nothing better to come.
-        run.linear = true;
-        assert_eq!(read(&mut run), (Some(true), 1));
+        assert_eq!(read(&mut run), 1);
     }
 
     #[test]

@@ -182,7 +182,7 @@ String? logSystem(LogEntry e) =>
 
 /// What kept a recording from holding all of its session.
 String logStopTitle(AppLocalizations l, LogStop stop) => switch (stop) {
-  LogStop.notStarted => l.logStopNotStarted,
+  LogStop.notStarted || LogStop.encrypting => l.logStopNotStarted,
   LogStop.failed => l.logStopFailed,
   LogStop.full => l.logStopFull,
 };
@@ -192,6 +192,7 @@ String logStopText(AppLocalizations l, LogStop stop) => switch (stop) {
   LogStop.notStarted => l.logStopNotStartedText,
   LogStop.failed => l.logStopFailedText,
   LogStop.full => l.logStopFullText,
+  LogStop.encrypting => l.logStopEncryptingText,
 };
 
 DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);

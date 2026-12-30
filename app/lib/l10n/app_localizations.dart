@@ -4909,6 +4909,12 @@ abstract class AppLocalizations {
   /// **'Lo hereda de {group}; se cambia en su editor'**
   String logStopFromGroup(String group);
 
+  /// No description provided for @logStopEncryptingText.
+  ///
+  /// In es, this message translates to:
+  /// **'Se estaba cifrando el vault por primera vez. No hay grabación de esta sesión; la próxima sí se grabará.'**
+  String get logStopEncryptingText;
+
   /// No description provided for @logStopFull.
   ///
   /// In es, this message translates to:

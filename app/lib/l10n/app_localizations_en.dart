@@ -3235,6 +3235,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get logStopEncryptingText =>
+      'The vault was being encrypted for the first time. There is no recording of this session; the next one will be recorded.';
+
+  @override
   String get logStopFull => 'The log is full';
 
   @override

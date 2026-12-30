@@ -1497,7 +1497,7 @@ mod tests {
             Arc::clone(app.protected()),
         )
         .unwrap();
-        logs.unlock_private();
+        logs.unlock_private(|| ());
         let entry = logs.entry(&id).unwrap();
         assert_eq!(entry.end, End::AppQuit);
         assert_eq!(entry.stopped.unwrap().stop, crate::logs::Stop::Failed);
@@ -1774,8 +1774,8 @@ mod tests {
             let state = state.as_ref().unwrap();
             assert_eq!((&state.id, state.recording), (&None, false));
             let stopped = state.stopped.as_ref().unwrap();
-            assert_eq!(stopped.stop, crate::logs::Stop::NotStarted);
-            assert_eq!(stopped.why.as_deref(), Some("the vault is being encrypted"));
+            assert_eq!(stopped.stop, crate::logs::Stop::Encrypting);
+            assert_eq!(stopped.why, None);
         }
         assert_eq!(app.logs().list().len(), 2);
         for id in [before, after] {
@@ -1926,7 +1926,7 @@ mod tests {
                 .map(|_| {
                     app.logs().lock_private(|| ());
                     let start = Instant::now();
-                    app.logs().unlock_private();
+                    app.logs().unlock_private(|| ());
                     start.elapsed()
                 })
                 .collect();

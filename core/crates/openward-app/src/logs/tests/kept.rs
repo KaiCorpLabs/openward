@@ -253,8 +253,7 @@ fn an_export_that_began_is_whole_whatever_happens_to_the_recording() {
             logs.lock_private(|| files.lock());
         });
         assert!(logs.plain_text(&id).is_err());
-        files.bind(master());
-        logs.unlock_private();
+        logs.unlock_private(|| files.bind(master()));
     }
     through_the_pipe(exports[1], &|| assert!(logs.delete(&id).unwrap()));
 }

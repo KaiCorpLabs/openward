@@ -15744,6 +15744,7 @@ impl SseDecode for crate::api::logs::LogStop {
             0 => crate::api::logs::LogStop::NotStarted,
             1 => crate::api::logs::LogStop::Failed,
             2 => crate::api::logs::LogStop::Full,
+            3 => crate::api::logs::LogStop::Encrypting,
             _ => unreachable!("Invalid variant for LogStop: {}", inner),
         };
     }
@@ -20827,6 +20828,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::logs::LogStop {
             Self::NotStarted => 0.into_dart(),
             Self::Failed => 1.into_dart(),
             Self::Full => 2.into_dart(),
+            Self::Encrypting => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -25094,6 +25096,7 @@ impl SseEncode for crate::api::logs::LogStop {
                 crate::api::logs::LogStop::NotStarted => 0,
                 crate::api::logs::LogStop::Failed => 1,
                 crate::api::logs::LogStop::Full => 2,
+                crate::api::logs::LogStop::Encrypting => 3,
                 _ => {
                     unimplemented!("");
                 }

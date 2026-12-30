@@ -39,6 +39,8 @@ pub enum LogStop {
     Failed,
     /// It took all that a recording may.
     Full,
+    /// It could not begin: the vault was being encrypted.
+    Encrypting,
 }
 
 /// Which, and what the system said (in English, for «Detalles»).
@@ -50,6 +52,7 @@ pub(crate) fn stop_view(s: Option<Stopped>) -> (Option<LogStop>, Option<String>)
         Stop::NotStarted => LogStop::NotStarted,
         Stop::Failed => LogStop::Failed,
         Stop::Full => LogStop::Full,
+        Stop::Encrypting => LogStop::Encrypting,
     };
     (Some(stop), why)
 }

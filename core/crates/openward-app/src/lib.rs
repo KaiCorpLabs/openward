@@ -125,9 +125,11 @@ impl security::Protected for ProtectedResources {
     /// open. A file that is damaged is only set aside.
     fn unlock(&self, vault: &Vault) -> vault::Result<()> {
         vault.require_protected_storage()?;
-        self.files.bind(vault.local_data_key()?);
-        self.files.migrate_documents();
-        self.logs.unlock_private();
+        let key = vault.local_data_key()?;
+        self.logs.unlock_private(|| {
+            self.files.bind(key);
+            self.files.migrate_documents();
+        });
         Ok(())
     }
     fn lock(&self) {

@@ -1002,6 +1002,7 @@
       }
     }
   },
+  "logStopEncryptingText": "The vault was being encrypted for the first time. There is no recording of this session; the next one will be recorded.",
   "logStopFull": "The log is full",
   "logStopFullText": "It reached the most one session may take. What came out later is missing.",
   "logStopHost": "Stop logging {host}…",

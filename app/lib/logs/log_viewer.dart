@@ -334,6 +334,7 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
   Future<void> _show(LogEntry entry, {double? at, bool tab = false}) async {
     final app = ref.read(openWardProvider);
     final scrollback = ref.read(settingsProvider).scrollback;
+    final tabs = ref.read(tabsProvider.notifier);
     _stopReading();
     final turn = _turn;
     _reading = (entry, at);
@@ -344,7 +345,7 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
       if (!tab) return;
       opened = !_hasTab(ref.read(tabsProvider));
       inFront = true;
-      ref.read(tabsProvider.notifier).openPage(PageKind.log);
+      tabs.openPage(PageKind.log);
     });
     LogViewer? viewer;
     try {
@@ -367,9 +368,7 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
       read.about.value = now;
       _replace(read);
       viewer = null;
-      if (tab && !inFront) {
-        ref.read(tabsProvider.notifier).openPage(PageKind.log);
-      }
+      if (tab && !inFront) tabs.openPage(PageKind.log);
     } finally {
       slow.cancel();
       viewer?.dispose();

@@ -2672,6 +2672,7 @@
       }
     }
   },
+  "logStopEncryptingText": "Se estaba cifrando el vault por primera vez. No hay grabación de esta sesión; la próxima sí se grabará.",
   "logStopFull": "El registro está lleno",
   "logStopFullText": "Llegó al máximo de una sesión. Falta lo que salió después.",
   "logStopHost": "No guardar registros de {host}…",
