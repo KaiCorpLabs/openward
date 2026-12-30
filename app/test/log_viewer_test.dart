@@ -15,6 +15,7 @@ import 'package:openward/src/rust/api/logs.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
+import 'package:openward/ui/tokens.dart';
 import 'package:openward/welcome/whats_new.dart';
 
 import 'lock_fakes.dart';
@@ -43,7 +44,11 @@ void main() {
   late ProviderContainer container;
 
   /// The app, with two recordings.
-  Future<LockCore> start(WidgetTester tester, {int commands = 0}) async {
+  Future<LockCore> start(
+    WidgetTester tester, {
+    int commands = 0,
+    List<LogMarker>? marks,
+  }) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -51,7 +56,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 0.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final core = LockCore()
-      ..marks = _commands(commands)
+      ..marks = marks ?? _commands(commands)
       ..logList = [
         for (final id in ['a', 'b'])
           logEntry(id, commands: commands, fullScreen: false),
@@ -65,8 +70,9 @@ void main() {
   Future<(LogViewer, FakePlayer)> watch(
     WidgetTester tester, {
     int commands = 0,
+    List<LogMarker>? marks,
   }) async {
-    final core = await start(tester, commands: commands);
+    final core = await start(tester, commands: commands, marks: marks);
     await container.read(logViewerProvider.notifier).open(core.logList.first);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
@@ -319,25 +325,110 @@ void main() {
     });
   });
 
-  testWidgets('RG-120: the list of 400 commands', (tester) async {
-    final (viewer, player) = await watch(tester, commands: 400);
-    expect(viewer.currentCommand, 399);
-    final last = [
+  group('RG-120', () {
+    /// The numbers of the commands there is a row for, on the screen or
+    /// near it.
+    List<int> rows() => [
       for (var i = 0; i < 400; i++)
         if (key('log.command.$i').evaluate().isNotEmpty) i,
-    ].last;
-    measured('RG-120', 'commands below the list to the one shown', 399 - last);
-    expect(last, lessThan(399));
-
-    viewer.togglePlay();
-    final builds = countBuilds(under: ListView);
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
+    ];
+    bool inView(WidgetTester tester, int i) {
+      final row = key('log.command.$i');
+      if (row.evaluate().isEmpty) return false;
+      final list = tester.getRect(find.byType(CustomScrollView));
+      final at = tester.getRect(row);
+      return at.top >= list.top && at.bottom <= list.bottom;
     }
-    final rows = builds['InkWell'] ?? 0;
-    measured('RG-120', 'rows built in 1 s of one command', rows);
-    expect(rows, greaterThan(100));
-    expect(player.going, isTrue);
-    viewer.togglePlay();
+
+    testWidgets('the list of 400 commands goes along', (tester) async {
+      final (viewer, player) = await watch(tester, commands: 400);
+      expect(viewer.currentCommand, 399);
+      measured(
+        'RG-120',
+        'commands below the list to the one shown',
+        399 - rows().last,
+      );
+      expect(inView(tester, 399), isTrue);
+      expect(rows().length, lessThan(60));
+
+      // Playing, in the middle of one of them.
+      Future<void> goOn(double at) async {
+        player.at = at;
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(OwMotion.slow);
+      }
+
+      viewer.togglePlay();
+      await goOn(50.1);
+      expect(viewer.currentCommand, 200);
+      expect(inView(tester, 200), isTrue);
+      final builds = countBuilds(under: CustomScrollView);
+      for (var i = 1; i <= 10; i++) {
+        player.at = 50.1 + i / 100;
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final built = builds['InkWell'] ?? 0;
+      measured('RG-120', 'rows built in 1 s of one command', built);
+      expect(built, 0);
+      expect(viewer.position, closeTo(50.2, 1e-6));
+
+      // The user looks at what came before: it is not taken from them.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+      await goOn(60.1);
+      expect(viewer.currentCommand, 240);
+      expect(inView(tester, 240), isFalse);
+      // Unless they jump.
+      unawaited(viewer.jumpTo(100));
+      await tester.pump();
+      await tester.pump(OwMotion.slow);
+      expect(inView(tester, 100), isTrue);
+      // After a while it goes along again.
+      await tester.pump(const Duration(seconds: 4));
+      await goOn(75.1);
+      expect(viewer.currentCommand, 300);
+      expect(inView(tester, 300), isTrue);
+      viewer.togglePlay();
+    });
+
+    testWidgets('the arrows go on past what is on the screen', (tester) async {
+      final (viewer, _) = await watch(tester, commands: 400);
+      Focus.of(tester.element(find.text('echo 399'))).requestFocus();
+      await tester.pump();
+      for (var i = 0; i < 60; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump(OwMotion.slow);
+      }
+      expect(viewer.currentCommand, 339);
+      expect(inView(tester, 339), isTrue);
+    });
+
+    testWidgets('the cuts and the pauses keep their place among them', (
+      tester,
+    ) async {
+      final (viewer, _) = await watch(
+        tester,
+        marks: [
+          for (final m in _commands(400)) ...[
+            m,
+            for (final kind in [
+              LogMarkerKind.lost,
+              LogMarkerKind.pause,
+              LogMarkerKind.resume,
+              LogMarkerKind.omitted,
+            ])
+              LogMarker(at: m.at, kind: kind, command: ''),
+          ],
+        ],
+      );
+      expect(inView(tester, 399), isTrue);
+      for (final i in [0, 123, 398]) {
+        await viewer.jumpTo(i);
+        await tester.pump();
+        await tester.pump(OwMotion.slow);
+        expect(inView(tester, i), isTrue);
+      }
+      expect(find.textContaining(l.logMarkPause), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
