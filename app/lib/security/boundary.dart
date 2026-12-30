@@ -118,6 +118,8 @@ class _VaultBoundaryState extends ConsumerState<VaultBoundary> {
   /// the app is back.
   Future<void> _background() async {
     if (!vaultVisible(ref.read(securityProvider))) return;
+    // The system may end it there without a word.
+    ref.read(historyProvider.notifier).flush();
     _leaveFocus();
     FocusManager.instance.primaryFocus?.unfocus();
   }

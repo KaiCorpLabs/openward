@@ -211,8 +211,9 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// `text` (a copy of the file goes to `known_hosts.old` first).
   Future<void> forgetKnownHost({required KnownHostRow row});
 
-  /// A free port here after `port`, to offer when that one is taken.
-  int? freePortNear({required int port});
+  /// A free port here near `port`, to offer to a tunnel that cannot listen
+  /// on that one at `listen_address`.
+  int? freePortNear({String? listenAddress, required int port});
 
   /// A device-bound P-256 key. Generation proves an authenticated signature
   /// before saving public metadata; no vault lease is held over Touch ID.
@@ -333,6 +334,13 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   /// The `known_hosts` file OpenWard reads, as the UI names it.
   String knownHostsFile();
+
+  /// What would keep a tunnel from listening there right now, if anything:
+  /// to say it as it is written.
+  Future<TunnelErrorView?> listenProblem({
+    String? listenAddress,
+    required int port,
+  });
 
   /// What ending the app would cut short. Only how many: it answers with
   /// the vault locked too, when quitting asks from the lock screen.

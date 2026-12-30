@@ -66,6 +66,14 @@ class FakeSession extends Fake implements TerminalSession {
   @override
   void detachOnExit() => detached = true;
 
+  /// What [leave] waits for, as a disk that does not answer; none.
+  Completer<void>? leaving;
+  @override
+  Future<void> leave() async {
+    detached = true;
+    await leaving?.future;
+  }
+
   /// The local session it showed was ended.
   bool endedLocal = false;
   @override
@@ -453,4 +461,33 @@ SessionEvent event(
   persistent: persistent,
   closed: closed,
   unknownSystems: unknownSystems,
+);
+
+/// The server of `web-1` shows another key than the one kept of it.
+SessionEvent keyChanged() => event(
+  SessionEventKind.closed,
+  closed: const ClosedView(
+    failure: FailureView(
+      kind: FailureKind.hostKeyChanged,
+      message: '',
+      label: 'web-1',
+      host: '10.0.0.1',
+      port: 22,
+      user: 'deploy',
+      algorithm: 'ssh-ed25519',
+      fingerprint: 'SHA256:received',
+      key: 'ssh-ed25519 AAAA',
+      methods: [],
+      reason: '',
+      previous: [
+        PreviousKeyView(
+          fingerprint: 'SHA256:saved',
+          source: KeySourceKind.openWard,
+          key: 'ssh-ed25519 BBBB',
+        ),
+      ],
+      seconds: 0,
+      expiredCertificate: '',
+    ),
+  ),
 );

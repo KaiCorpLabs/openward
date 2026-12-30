@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,7 @@ import '../src/rust/api/tunnels.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'tunnels.dart';
+import 'tunnels_page.dart' show needsAdmin;
 
 /// Creates (no `tunnel`) or edits a tunnel in the side panel; `hostId`
 /// picks the host of a new one. True if something was saved.
@@ -65,6 +68,56 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
   String? _error;
   Object? _cause;
 
+  /// What would keep it from listening on the port right now, here. Only
+  /// told: it may be opened later.
+  TunnelErrorView? _portProblem;
+  Timer? _portWait;
+  int _portAsked = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkPort();
+  }
+
+  /// Looks at the port, `after` it stops being typed.
+  void _checkPort({Duration after = Duration.zero}) {
+    // What is on its way is about another one.
+    final asked = ++_portAsked;
+    _portWait?.cancel();
+    _portProblem = null;
+    final port = _port(_listen);
+    if (_kind == TunnelKind.remote || port == null) return;
+    _portWait = Timer(after, () async {
+      final now = widget.tunnel == null
+          ? null
+          : ref.read(tunnelBoardProvider).byId(widget.tunnel!.id);
+      // Its own, while it is open: it lets go of it to be saved.
+      if (now?.state == TunnelStateKind.open && now?.port == port) return;
+      TunnelErrorView? problem;
+      try {
+        problem = await ref
+            .read(openWardProvider)
+            .listenProblem(listenAddress: _listenAddress, port: port);
+      } catch (_) {
+        // Not known: opening it says so.
+      }
+      if (mounted && asked == _portAsked && problem != null) {
+        setState(() => _portProblem = problem);
+      }
+    });
+  }
+
+  String? _portText(AppLocalizations l) => switch (_portProblem) {
+    null => null,
+    final e => switch (e.kind) {
+      TunnelErrorKind.portInUse => l.portBusyNow,
+      TunnelErrorKind.portNotAllowed =>
+        needsAdmin(e.port) ? l.portNeedsAdminNow : l.portNotAllowedNow,
+      _ => null,
+    },
+  };
+
   String _snapshot() => [
     _label.text,
     _listen.text,
@@ -78,6 +131,7 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
 
   @override
   void dispose() {
+    _portWait?.cancel();
     for (final c in [_label, _listen, _dest, _destPort]) {
       c.dispose();
     }
@@ -202,14 +256,6 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
         ? l.theHost
         : library.host(_host!)?.label ?? l.theHost;
     final mono = monoStyle(context, size: 13, color: c.text);
-    final listenPort = _port(_listen);
-    // Taken right now, here (remote ones listen on the server).
-    final busy =
-        _kind != TunnelKind.remote &&
-        listenPort != null &&
-        widget.tunnel?.port != listenPort &&
-        ref.read(openWardProvider).freePortNear(port: listenPort - 1) !=
-            listenPort;
     Widget labelled(String text, Widget field) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -288,7 +334,10 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
               ),
             ],
             selected: {_kind},
-            onSelectionChanged: (s) => setState(() => _kind = s.first),
+            onSelectionChanged: (s) => setState(() {
+              _kind = s.first;
+              _checkPort();
+            }),
           ),
         ),
         const SizedBox(height: 14),
@@ -316,9 +365,12 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
                   style: mono,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(
+                    () => _checkPort(after: const Duration(milliseconds: 250)),
+                  ),
                   decoration: InputDecoration(
-                    helperText: busy ? l.portBusyNow : null,
+                    helperText: _portText(l),
+                    helperMaxLines: 4,
                     helperStyle: TextStyle(color: c.warn),
                   ),
                 ),
@@ -388,7 +440,10 @@ class _TunnelEditorState extends ConsumerState<_TunnelEditor> {
                 ),
             ],
             selected: {_scope},
-            onSelectionChanged: (s) => setState(() => _scope = s.first),
+            onSelectionChanged: (s) => setState(() {
+              _scope = s.first;
+              _checkPort();
+            }),
           ),
         ),
         if (_scope != TunnelScope.loopback)

@@ -1,8 +1,10 @@
 // The cards over a terminal: what is typed in one outlives the redraws of
-// its pane (UI-125), and the one of a lost connection folds to read what
-// is under it (DS-117).
+// its pane (UI-125), the one of a lost connection folds to read what is
+// under it (DS-117), the route is drawn whole (DS-137), a key that changed
+// is told once (DS-149) and so is a server that does not answer (DS-150).
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,7 @@ import 'package:openward/tabs/connection_panels.dart';
 import 'package:openward/tabs/find_bar.dart';
 import 'package:openward/tabs/prompt_card.dart';
 import 'package:openward/tabs/session_view.dart';
+import 'package:openward/tabs/status_bar.dart';
 import 'package:openward/tabs/tabs.dart';
 import 'package:openward/terminal/controller.dart';
 import 'package:openward/terminal/terminal_pane.dart';
@@ -40,6 +43,17 @@ class _Session extends PhoneSession {
 }
 
 class _Core extends PhoneCore {
+  /// Where a new key was trusted.
+  final trusted = <String>[];
+
+  @override
+  Future<void> trustHostKey({
+    required String host,
+    required int port,
+    required String key,
+    List<String>? previousKeys,
+  }) async => trusted.add('$host:$port');
+
   @override
   TerminalSession terminal({
     required int cols,
@@ -595,6 +609,247 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(tester.getSize(says).height, lessThan(240));
       expect(find.text('Cancelar').hitTestable(), findsOneWidget);
+      await end(tester);
+    });
+  });
+
+  group('DS-137: the machines on the way', () {
+    const names = ['Este equipo', 'bastion-de-produccion', 'web-1', 'db-1'];
+    const longer = [...names, 'a', 'cache-de-respuestas.example.com'];
+
+    /// So many machines, the last with a note, in `width`.
+    Future<void> draw(
+      WidgetTester tester,
+      List<String> machines,
+      double width,
+      double text,
+    ) => startPhone(
+      tester,
+      ref,
+      size: const Size(800, 400),
+      home: Center(
+        child: SizedBox(
+          width: width,
+          child: Builder(
+            builder: (context) => MediaQuery(
+              // The test font is twice as wide as a real one.
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(text / 2)),
+              child: RouteGraphic(
+                nodes: [
+                  for (final (i, name) in machines.indexed)
+                    RouteNode(
+                      name,
+                      sub: i == machines.length - 1 ? 'sin respuesta' : null,
+                    ),
+                ],
+                links: List.filled(machines.length - 1, LinkState.broken),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    for (final width in [454.0, 282.0, 246.0]) {
+      for (final text in [1.0, 2.0]) {
+        testWidgets('fit $width px, with text at $text', (tester) async {
+          for (final count in [2, 3, 4, 6]) {
+            await draw(tester, longer.sublist(0, count), width, text);
+            expect(tester.takeException(), isNull, reason: '$count');
+          }
+        });
+      }
+    }
+
+    testWidgets('what one says is read whole', (tester) async {
+      await draw(tester, ['Este equipo', 'web-1'], 246, 1);
+      for (final said in ['Este equipo', 'sin respuesta']) {
+        final text = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.text(said), matching: find.byType(RichText)),
+        );
+        expect(text.didExceedMaxLines, isFalse, reason: said);
+      }
+      // Each name under its machine.
+      for (final (name, icon) in [
+        ('Este equipo', Icons.laptop_mac),
+        ('web-1', Icons.dns_outlined),
+      ]) {
+        expect(
+          tester.getCenter(find.text(name)).dx,
+          closeTo(tester.getCenter(find.byIcon(icon)).dx, 1),
+        );
+      }
+    });
+
+    testWidgets('too many are left to the list', (tester) async {
+      await draw(tester, longer, 282, 1);
+      expect(find.byIcon(Icons.dns_outlined), findsNothing);
+      await draw(tester, longer, 454, 1);
+      expect(find.byIcon(Icons.dns_outlined), findsNWidgets(5));
+    });
+  });
+
+  group('DS-149: a key that changed', () {
+    final es = lookupAppLocalizations(const Locale('es'));
+    final failure = find.byType(FailureCard);
+
+    /// How much of it is seen.
+    double shown(WidgetTester tester, Finder card) => tester
+        .widget<Opacity>(
+          find.descendant(of: card, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+
+    testWidgets('has its fingerprints on the card, not in the status line', (
+      tester,
+    ) async {
+      await show(tester);
+      await send(tester, keyChanged());
+      expect(failure, findsOneWidget);
+      expect(
+        find.descendant(
+          of: failure,
+          matching: find.textContaining('SHA256:', findRichText: true),
+        ),
+        findsNWidgets(2),
+      );
+      final bar = find.byType(StatusBar);
+      expect(
+        find.descendant(of: bar, matching: find.text(es.statusKeyChanged)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.textContaining('SHA256:')),
+        findsNothing,
+      );
+      await end(tester);
+    });
+
+    for (final from in [es.reviewKey, es.trustNewKeyEllipsis]) {
+      testWidgets('is reviewed with its card out of view, from «$from»', (
+        tester,
+      ) async {
+        final other = TerminalController(
+          app: core,
+          label: 'web-1',
+          target: const QuickTarget(address: '10.0.0.1'),
+        )..start();
+        final first = Pane(c);
+        final tab = SessionTab.withPanes(
+          Panes.of(PaneSplit(Axis.horizontal, first, Pane(other))),
+        );
+        tab.panes.focus(first);
+        await show(tester, tab: tab);
+        await send(tester, keyChanged());
+        await send(tester, keyChanged(), to: other);
+        expect(failure, findsNWidgets(2));
+        final places = [
+          for (final i in [0, 1]) tester.getRect(failure.at(i)),
+        ];
+        await tester.tap(find.text(from).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        for (final i in [0, 1]) {
+          expect(shown(tester, failure.at(i)), 0);
+          expect(tester.getRect(failure.at(i)), places[i]);
+        }
+        await tester.tap(find.widgetWithText(OutlinedButton, es.cancel));
+        await tester.pumpAndSettle();
+        for (final i in [0, 1]) {
+          expect(shown(tester, failure.at(i)), 1);
+        }
+        expect(reviewingHostKey.value, isFalse);
+        await tester.pumpWidget(const SizedBox());
+        other.dispose();
+        await end(tester);
+      });
+    }
+
+    testWidgets('trusted once its tab is gone starts nothing', (tester) async {
+      await show(tester);
+      await send(tester, keyChanged());
+      await tester.tap(find.text(es.reviewKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(es.checkedFingerprint));
+      await tester.pump();
+      c.dispose();
+      await tester.tap(find.widgetWithText(FilledButton, es.trustNewKey));
+      await tester.pumpAndSettle();
+      expect(core.trusted, ['10.0.0.1:22'], reason: 'it was asked for');
+      expect(core.calls, ['connect 10.0.0.1'], reason: 'the first time only');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 2));
+    });
+  });
+
+  group('DS-150: a server that does not answer', () {
+    final es = lookupAppLocalizations(const Locale('es'));
+    SessionEvent health({required bool stalled}) => event(
+      SessionEventKind.health,
+      health: HealthView(
+        stalled: stalled,
+        silentMs: BigInt.from(stalled ? 5000 : 0),
+      ),
+    );
+
+    testWidgets('is said in the status line, and nothing covers the terminal', (
+      tester,
+    ) async {
+      await show(tester);
+      await send(tester, sftpConnected);
+      await send(tester, event(SessionEventKind.started));
+      expect(find.byType(StalledBar), findsNothing);
+      await send(tester, health(stalled: true));
+      expect(find.byType(StalledBar), findsOneWidget);
+      final said = find.textContaining(es.statusNotAnswering);
+      expect(said, findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(StatusBar), matching: said),
+        findsOneWidget,
+      );
+      await send(tester, health(stalled: false));
+      expect(find.byType(StalledBar), findsNothing);
+      expect(said, findsNothing);
+      await end(tester);
+    });
+
+    testWidgets('in a split, by its own pane', (tester) async {
+      final other = TerminalController(
+        app: core,
+        label: 'db-1',
+        target: const QuickTarget(address: '10.0.0.2'),
+      )..start();
+      final first = Pane(c);
+      final second = Pane(other);
+      final tab = SessionTab.withPanes(
+        Panes.of(PaneSplit(Axis.horizontal, first, second)),
+      );
+      tab.panes.focus(first);
+      await show(tester, tab: tab);
+      for (final to in [c, other]) {
+        await send(tester, sftpConnected, to: to);
+        await send(tester, event(SessionEventKind.started), to: to);
+      }
+      final header = key('pane.noResponse');
+      // The active one, in the status line.
+      await send(tester, health(stalled: true));
+      expect(header, findsNothing);
+      expect(find.textContaining(es.statusNotAnswering), findsOneWidget);
+      await send(tester, health(stalled: false));
+      // The other one, in its header.
+      await send(tester, health(stalled: true), to: other);
+      expect(header, findsOneWidget);
+      expect(find.textContaining(es.statusNotAnswering), findsNothing);
+      tab.panes.focus(second);
+      await tester.pump();
+      await tester.pump();
+      expect(header, findsNothing);
+      expect(find.textContaining(es.statusNotAnswering), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      other.dispose();
       await end(tester);
     });
   });

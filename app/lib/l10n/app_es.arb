@@ -83,6 +83,14 @@
       }
     }
   },
+  "announceAnswering": "{name} vuelve a responder",
+  "@announceAnswering": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "announceConnected": "{name}: conectado",
   "@announceConnected": {
     "placeholders": {
@@ -390,7 +398,6 @@
     }
   },
   "checkedFingerprint": "He comprobado la huella nueva",
-  "checking": "comprobando…",
   "choiceKeepBoth": "Mantener los dos",
   "choiceNewer": "Solo si el mío es más nuevo",
   "choiceReplace": "Reemplazar",
@@ -2414,6 +2421,7 @@
   "lanRemoteNote": "El servidor tiene que permitirlo (GatewayPorts en sshd); si no, escucha solo en sí mismo.",
   "language": "Idioma",
   "languageSystem": "Como el sistema",
+  "latency": "Latencia",
   "latencyChecks": "{count, plural, =1{la última comprobación} other{las últimas {count} comprobaciones}}",
   "@latencyChecks": {
     "placeholders": {
@@ -2696,6 +2704,17 @@
     }
   },
   "logsConnectAgain": "Conectar otra vez",
+  "logsBytesOf": "{size} de {max}",
+  "@logsBytesOf": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
   "logsCount": "{count, plural, =1{1 registro} other{{count} registros}}",
   "@logsCount": {
     "placeholders": {
@@ -2831,26 +2850,20 @@
   "logsSearchNote": "Se busca en el texto de lo grabado. Las sesiones en tmux, GNU Screen o Mosh se pueden reproducir, pero no tienen texto. Las sesiones sin registro solo guardan cuándo y cuánto duraron.",
   "logsSearching": "Buscando…",
   "logsSessionTitle": "Registros de sesión",
+  "logsKeptFor": "{days, plural, =1{se guardan 1 día} other{se guardan {days} días}}",
+  "@logsKeptFor": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "logsSettings": "Ajustes de registros",
   "logsSettingsEllipsis": "Ajustes de registros…",
   "logsSpace": "Espacio máximo",
   "logsSpaceHelp": "Al llegar, se borran primero los más antiguos sin guardar.",
   "logsToday": "Hoy",
   "logsUnencrypted": "Se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, porque el vault tampoco está cifrado. Cuando lo cifres, se cifrarán con él.",
-  "logsUsage": "{size} de {max} · se guardan {days} días",
-  "@logsUsage": {
-    "placeholders": {
-      "size": {
-        "type": "String"
-      },
-      "max": {
-        "type": "String"
-      },
-      "days": {
-        "type": "int"
-      }
-    }
-  },
   "logsWhereNote": "En el editor de cada host o grupo, «Registro de sesión» › Avanzado: se hereda como el resto, de los grupos al host.",
   "logsYesterday": "Ayer",
   "lostInLog": "Lo que se vio hasta ahora está en su registro, aunque cierres esta pestaña.",
@@ -3592,6 +3605,8 @@
       }
     }
   },
+  "portNeedsAdminNow": "necesita permisos de administrador",
+  "portNotAllowedNow": "el sistema no lo permite",
   "portRange": "El puerto va de 1 a 65535.",
   "postQuantum": "poscuántico",
   "postQuantumKex": "{kex} (poscuántico)",
@@ -4540,14 +4555,6 @@
   "sidebarSetting": "Barra lateral",
   "sidebarWidth": "Ancho de la barra",
   "sidebarWidthHelp": "Arrastra el borde de la barra para cambiarlo, entre 220 y 420 px. Un doble clic en el borde lo restablece.",
-  "sinceSeconds": "desde hace {seconds} s",
-  "@sinceSeconds": {
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
   "skCannotVerify": "la llave no sabe hacer claves que pidan siempre su PIN (le falta credProtect)",
   "skLocked": "la llave está bloqueada por demasiados PIN incorrectos: desconéctala y vuelve a conectarla",
   "skNoAccess": "Windows no deja a OpenWard hablar con la llave: usa el agente de OpenSSH de Windows (ssh-add) para las llaves de seguridad",
@@ -4728,7 +4735,16 @@
   },
   "statusFailed": "Ha fallado la conexión",
   "statusIdle": "Sin conectar",
-  "statusStalled": "Sin respuesta · comprobando…",
+  "statusKeyChanged": "Clave de host cambiada",
+  "statusNotAnswering": "Sin respuesta",
+  "statusStalled": "Sin respuesta · {seconds} s · comprobando…",
+  "@statusStalled": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "statusUnencrypted": "Sin cifrar",
   "stepAppearance": "Apariencia",
   "stepAuthenticating": "autenticando…",
@@ -4855,7 +4871,6 @@
     }
   },
   "thisComputer": "Este equipo",
-  "time": "Tiempo",
   "timeLeft": "quedan {time}",
   "@timeLeft": {
     "placeholders": {
@@ -4880,6 +4895,7 @@
   "toggleSidebar": "Plegar o abrir la barra lateral",
   "touchKeyNow": "Toca la llave de seguridad…",
   "transfers": "Transferencias",
+  "tookToConnect": "Tardó en conectar",
   "trust": "Confianza",
   "trustAndConnect": "Confiar y conectar",
   "trustCertified": "certificada por la CA {ca}",
@@ -4959,6 +4975,22 @@
   "tunnelOpening": "Abriendo…",
   "tunnelPortBusy": "el puerto {port} de este equipo está ocupado.",
   "@tunnelPortBusy": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "tunnelPortNeedsAdmin": "el puerto {port} necesita permisos de administrador; usa uno por encima de 1023.",
+  "@tunnelPortNeedsAdmin": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "tunnelPortNotAllowed": "el sistema no deja usar el puerto {port}; prueba con otro.",
+  "@tunnelPortNotAllowed": {
     "placeholders": {
       "port": {
         "type": "int"

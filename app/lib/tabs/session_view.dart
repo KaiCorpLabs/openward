@@ -617,19 +617,18 @@ class PaneContent extends ConsumerWidget {
               ),
             if (c.findOpen && card == null)
               Positioned(top: 8, right: 12, child: FindBar(controller: c)),
-            if (stalled) ...[
+            // The words are in the status line, or in the pane's header.
+            if (stalled)
               const Positioned(top: 0, left: 0, right: 0, child: StalledBar()),
-              Positioned(
-                top: corner,
-                right: 14,
-                child: StalledNotice(controller: c),
-              ),
-            ],
             if (card == null && !folded)
               Positioned(
                 top: corner,
+                left: 14,
                 right: 14,
-                child: BackToast(controller: c),
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: BackToast(controller: c),
+                ),
               ),
             if (folded)
               Positioned(

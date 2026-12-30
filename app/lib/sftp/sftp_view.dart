@@ -18,7 +18,9 @@ import '../core/platform.dart';
 import '../core/save_file.dart';
 import '../core/settings.dart';
 import '../l10n/l10n.dart';
+import '../src/rust/api/session.dart' show FailureKind;
 import '../src/rust/api/sftp.dart';
+import '../tabs/connection_motion.dart' show StalledText;
 import '../tabs/connection_panels.dart';
 import '../tabs/messages.dart';
 import '../tabs/prompt_card.dart';
@@ -1401,6 +1403,7 @@ class _FilePaneViewState extends ConsumerState<FilePaneView> {
           if (_remote) ...[
             const SizedBox(width: 6),
             StatusDot(switch (_c.phase) {
+              Phase.connected when _c.stalledSince != null => Status.warning,
               Phase.connected => Status.connected,
               Phase.closed => Status.failed,
               Phase.reconnecting => Status.warning,
@@ -2269,13 +2272,13 @@ class _DragBadge extends StatelessWidget {
   }
 }
 
-class _SftpStatusBar extends StatelessWidget {
+class _SftpStatusBar extends ConsumerWidget {
   const _SftpStatusBar({required this.controller});
 
   final SftpController controller;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -2283,9 +2286,11 @@ class _SftpStatusBar extends StatelessWidget {
         final c = ow.colors;
         final l = context.l10n;
         final s = controller;
-        final k = s.phase == Phase.connected ? s.connected : null;
+        final stalled = s.stalledSince != null && s.phase == Phase.connected;
+        final k = s.phase == Phase.connected && !stalled ? s.connected : null;
         final pq = k?.postQuantum ?? false;
-        final failed = s.phase == Phase.closed && s.closed?.failure != null;
+        final failure = s.phase == Phase.closed ? s.closed?.failure : null;
+        final failed = failure != null;
         final hint = TextStyle(fontSize: OwText.small, color: c.textSubtle);
         return Container(
           height: heightForText(context, 30),
@@ -2299,34 +2304,46 @@ class _SftpStatusBar extends StatelessWidget {
               Icon(
                 k != null
                     ? (pq ? Icons.verified_user_outlined : Icons.lock_outline)
+                    : stalled
+                    ? Icons.wifi_tethering_error
                     : failed
                     ? Icons.error_outline
                     : Icons.hourglass_empty,
                 size: 14,
                 color: k != null && pq
                     ? c.accent
+                    : stalled
+                    ? c.warn
                     : failed
                     ? c.danger
                     : c.textMuted,
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  k != null
-                      ? [
-                          l.sftpConnected(s.label),
-                          ?viaText(l, s),
-                          k.cipher,
-                        ].join(' · ')
-                      : statusText(l, s),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: OwText.small,
-                    color: failed ? c.danger : c.textMuted,
-                  ),
-                ),
+                child: stalled
+                    ? StalledText(controller: s)
+                    : Text(
+                        k != null
+                            ? [
+                                l.sftpConnected(s.label),
+                                ?viaText(l, s),
+                                k.cipher,
+                              ].join(' · ')
+                            : statusText(l, s),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: OwText.small,
+                          color: failed ? c.danger : c.textMuted,
+                        ),
+                      ),
               ),
+              // One that had connected before has no card to say it.
+              if (failure?.kind == FailureKind.hostKeyChanged)
+                TextButton(
+                  onPressed: () => showHostKeyChanged(context, ref, s),
+                  child: Text(l.reviewKey),
+                ),
               // Keys a phone does not have.
               if (!compactLayout(context))
                 Text(keysFor(l.sftpKeysApple, l.sftpKeysOther), style: hint),

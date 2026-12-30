@@ -425,6 +425,15 @@ mod tests {
     }
 
     #[test]
+    fn a_port_that_is_not_allowed_is_not_one_in_use() {
+        let v = error_view(&TunnelError::PortNotAllowed { port: 443 });
+        assert_eq!(
+            (v.kind, v.port, v.remote),
+            (TunnelErrorKind::PortNotAllowed, 443, false)
+        );
+    }
+
+    #[test]
     fn legacy_imports_need_editor_approval_but_manual_tunnels_keep_autostart() {
         for kind in [
             ForwardKind::Local,

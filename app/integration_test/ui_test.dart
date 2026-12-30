@@ -50,6 +50,7 @@ import 'package:openward/logs/logs.dart';
 import 'package:openward/src/rust/api/logs.dart';
 import 'package:openward/src/rust/api/snippets.dart';
 import 'package:openward/tabs/close_guard.dart' show confirmQuit;
+import 'package:openward/tabs/connection_motion.dart' show StalledBar;
 import 'package:openward/tabs/session_view.dart';
 import 'package:openward/tabs/tab_strip.dart';
 import 'package:openward/tabs/tabs.dart';
@@ -1734,7 +1735,7 @@ done
     expect(find.text('La clave de ninetwo ha cambiado'), findsOneWidget);
     await tester.tap(find.text('Revisar la clave…').first);
     await tester.pump(const Duration(milliseconds: 400));
-    // In the dialog, and in the card behind it.
+    // In the dialog; the card behind it is not seen meanwhile.
     expect(
       find.text('SHA256:OcXwgqVGP3Hoo1XR2bnfs1DJan7drTyBcfSdQo6EdIE'),
       findsWidgets,
@@ -2174,8 +2175,8 @@ done
         within: const Duration(seconds: 20),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byKey(const ValueKey('pane.stalled')), findsOneWidget);
-      expect(find.textContaining('minipc no responde'), findsOneWidget);
+      expect(find.byType(StalledBar), findsOneWidget);
+      expect(find.textContaining('Sin respuesta · '), findsOneWidget);
       await _shot(tester, '81-not-responding');
       await _until(
         tester,

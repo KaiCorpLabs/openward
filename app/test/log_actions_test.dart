@@ -12,8 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/platform.dart';
 import 'package:openward/l10n/app_localizations_es.dart';
 import 'package:openward/logs/log_viewer.dart';
+import 'package:openward/logs/logs.dart';
 import 'package:openward/logs/logs_page.dart';
 import 'package:openward/settings/settings_page.dart';
+import 'package:openward/sftp/format.dart' show formatSize;
 import 'package:openward/src/rust/api/logs.dart';
 import 'package:openward/src/rust/api/security.dart';
 import 'package:openward/src/rust/frb_generated.dart';
@@ -485,6 +487,103 @@ void main() {
       ),
     );
     expect(badge.code, Device.system);
+  });
+
+  group('DS-153: what is saved, and how much there is', () {
+    for (final (name, size) in [
+      ('a wide window', const Size(1400, 900)),
+      ('a narrow one', const Size(600, 900)),
+    ]) {
+      testWidgets('a saved log says so, and its note is edited below, in '
+          '$name', (tester) async {
+        final core = LockCore()..logList = [logEntry('a', saved: true)];
+        final container = await show(tester, core, PageKind.logs);
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        await watch(tester, container, core.logList.single);
+        expect(key('log.saved'), findsOneWidget);
+        expect(key('log.save'), findsNothing);
+        expect(
+          find.descendant(
+            of: key('log.saved'),
+            matching: find.bySubtype<InkResponse>(),
+          ),
+          findsNothing,
+          reason: 'it is not a button',
+        );
+        await tap(tester, 'log.note.edit');
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.enterText(find.byType(TextField).last, 'el arreglo');
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(l.save),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(core.logList.single.note, 'el arreglo');
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    String summary(WidgetTester tester) =>
+        tester.widget<Text>(key('logs.summary')).data!;
+
+    testWidgets('the header is one line, with its button at the end', (
+      tester,
+    ) async {
+      final core = LockCore()..logList = [logEntry('a')];
+      final container = await show(tester, core, PageKind.logs);
+      expect(summary(tester), startsWith('1 registro · '));
+      expect(summary(tester), endsWith(' · se guardan 30 días'));
+      final title = tester.getRect(find.text(l.logs).last);
+      final words = tester.getRect(key('logs.summary'));
+      final button = tester.getRect(key('logs.settings'));
+      final page = tester.getRect(find.byType(LogsPage));
+      expect(words.center.dy, closeTo(title.center.dy, title.height / 2));
+      expect(words.right, lessThan(button.left));
+      expect(page.right - button.right, lessThan(40), reason: 'at the end');
+      // Those that a filter hides are still there, and still take room.
+      core.logList = [logEntry('a', saved: true), logEntry('b', label: 'db-1')];
+      container.read(logsProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      expect(summary(tester), startsWith('2 registros · '));
+      await tap(tester, 'logs.filter.saved');
+      expect(key('logs.row.b'), findsNothing);
+      expect(summary(tester), startsWith('2 registros · '));
+    });
+
+    for (final (size, text) in [
+      (const Size(700, 900), 0.5),
+      (const Size(1400, 900), 1.5),
+    ]) {
+      testWidgets('it fits ${size.width.round()} px, text at $text', (
+        tester,
+      ) async {
+        final core = LockCore()..logList = [logEntry('a')];
+        await show(tester, core, PageKind.logs, text: text);
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final page = tester.getRect(find.byType(LogsPage));
+        for (final name in ['logs.summary', 'logs.settings']) {
+          final box = tester.getRect(key(name));
+          expect(box.left, greaterThanOrEqualTo(page.left));
+          expect(box.right, lessThanOrEqualTo(page.right));
+        }
+      });
+    }
+
+    testWidgets('it says only the limits that there are', (tester) async {
+      final core = LockCore()..logList = [logEntry('a')];
+      core.limits = LogsConfig(
+        recordLocal: false,
+        keepDays: 0,
+        maxBytes: BigInt.zero,
+      );
+      await show(tester, core, PageKind.logs);
+      expect(summary(tester), '1 registro · ${formatSize(l, 2048)}');
+    });
   });
 
   test('RG-122: the code of this computer', () {

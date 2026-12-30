@@ -34,6 +34,7 @@
   "alreadyUses": "Already uses it",
   "alsoOnThisComputer": "Also on this computer",
   "announceClosed": "{name}: disconnected",
+  "announceAnswering": "{name} is answering again",
   "announceConnected": "{name}: connected",
   "announceLogStopped": "{name}: {what}. What appears is no longer kept",
   "@announceLogStopped": {
@@ -135,7 +136,6 @@
   "checkWithoutKey": "“{label}” has no key now: its key is not in ~/.ssh.",
   "checkKeyExposed": "{path}: other users of this computer can read this key. Change the permissions of the file.",
   "checkedFingerprint": "I have checked the new fingerprint",
-  "checking": "checking…",
   "choiceKeepBoth": "Keep both",
   "choiceNewer": "Only if mine is newer",
   "choiceReplace": "Replace",
@@ -854,6 +854,7 @@
   "lanRemoteNote": "The server has to allow it (GatewayPorts in sshd); otherwise it listens only on itself.",
   "language": "Language",
   "languageSystem": "As the system",
+  "latency": "Latency",
   "latencyChecks": "{count, plural, =1{the last check} other{the last {count} checks}}",
   "latencyClick": "A click opens the connection's details and its fingerprint.",
   "latencyHigh": "{ms} ms: {times} times the usual",
@@ -1040,6 +1041,7 @@
     }
   },
   "logsConnectAgain": "Connect again",
+  "logsBytesOf": "{size} of {max}",
   "logsCount": "{count, plural, =1{1 log} other{{count} logs}}",
   "@logsCount": {
     "placeholders": {
@@ -1175,26 +1177,13 @@
   "logsSearchNote": "Only the text of what was recorded is searched. Sessions in tmux, GNU Screen or Mosh can be played back, but have no text. Sessions without a log keep only when they were and how long they lasted.",
   "logsSearching": "Searching…",
   "logsSessionTitle": "Session logs",
+  "logsKeptFor": "{days, plural, =1{kept 1 day} other{kept {days} days}}",
   "logsSettings": "Log settings",
   "logsSettingsEllipsis": "Log settings…",
   "logsSpace": "Most space",
   "logsSpaceHelp": "Once reached, the oldest unsaved ones go first.",
   "logsToday": "Today",
   "logsUnencrypted": "They are kept unencrypted, in a folder only your user can read, because the vault is not encrypted either. When you encrypt it, they will be encrypted with it.",
-  "logsUsage": "{size} of {max} · kept {days} days",
-  "@logsUsage": {
-    "placeholders": {
-      "size": {
-        "type": "String"
-      },
-      "max": {
-        "type": "String"
-      },
-      "days": {
-        "type": "int"
-      }
-    }
-  },
   "logsWhereNote": "In each host's or group's editor, «Session log» under Advanced: inherited like the rest, from the groups to the host.",
   "logsYesterday": "Yesterday",
   "lostInLog": "What was seen so far is in its log, even if you close this tab.",
@@ -1569,6 +1558,8 @@
   "portBusyNow": "taken now",
   "portHere": "Port here",
   "portOnHost": "Port on {host}",
+  "portNeedsAdminNow": "needs administrator rights",
+  "portNotAllowedNow": "not allowed by the system",
   "portRange": "The port goes from 1 to 65535.",
   "postQuantum": "post-quantum",
   "postQuantumKex": "{kex} (post-quantum)",
@@ -1906,14 +1897,6 @@
   "sidebarSetting": "Sidebar",
   "sidebarWidth": "Sidebar width",
   "sidebarWidthHelp": "Drag the sidebar's edge to change it, between 220 and 420 px. A double click on the edge resets it.",
-  "sinceSeconds": "for {seconds} s",
-  "@sinceSeconds": {
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
   "skCannotVerify": "the key cannot make keys that always ask for its PIN (it lacks credProtect)",
   "skLocked": "the key is locked after too many wrong PINs: unplug it and plug it in again",
   "skNoAccess": "Windows does not let OpenWard talk to the key: use Windows' OpenSSH agent (ssh-add) for security keys",
@@ -1980,7 +1963,9 @@
   "statusError": "Error: {error}",
   "statusFailed": "The connection failed",
   "statusIdle": "Not connected",
-  "statusStalled": "No answer · checking…",
+  "statusKeyChanged": "Host key changed",
+  "statusNotAnswering": "Not answering",
+  "statusStalled": "No answer · {seconds} s · checking…",
   "statusUnencrypted": "Unencrypted",
   "stepAppearance": "Appearance",
   "stepAuthenticating": "signing in…",
@@ -2052,7 +2037,6 @@
   "themeSystem": "Follow the system",
   "themeVariant": "{name} ({variant})",
   "thisComputer": "This computer",
-  "time": "Time",
   "timeLeft": "{time} left",
   "tmuxMissing": "no tmux",
   "tmuxMissingTip": "tmux is not on this server: the terminal does not survive a cut. Install it to keep the session.",
@@ -2063,6 +2047,7 @@
   "toggleSidebar": "Fold or show the sidebar",
   "touchKeyNow": "Touch the security key…",
   "transfers": "Transfers",
+  "tookToConnect": "Took to connect",
   "trust": "Trust",
   "trustAndConnect": "Trust and connect",
   "trustCertified": "certified by the CA {ca}",
@@ -2089,6 +2074,8 @@
   "tunnelOpenWith": "{count, plural, =1{Open · 1 connection} other{Open · {count} connections}}",
   "tunnelOpening": "Opening…",
   "tunnelPortBusy": "port {port} on this computer is taken.",
+  "tunnelPortNeedsAdmin": "port {port} needs administrator rights; use one above 1023.",
+  "tunnelPortNotAllowed": "the system does not allow port {port}; try another one.",
   "tunnelRefusedHere": "This computer could not connect to {destination}.",
   "tunnelRefusedNotAllowed": "{host} refused the connection to {destination} (it may not allow it).",
   "tunnelRefusedOther": "{host} did not open the connection to {destination}.",

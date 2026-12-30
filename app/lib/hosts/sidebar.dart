@@ -714,7 +714,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               else if (mine.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(left: OwSpace.s4),
-                  child: _HostStatus(sessions: mine),
+                  child: HostStatusDot(mine),
                 )
               else if (at != null)
                 Padding(
@@ -937,6 +937,7 @@ class _OpenRow extends ConsumerWidget {
                 title,
                 if (env != null) shownEnv(l, env).name,
                 if (indices.length > 1) l.openTabsCount(indices.length),
+                if (status != null) hostStatusText(l, status),
               ].join(', '),
               onTap: open,
               customSemanticsActions: {
@@ -1179,8 +1180,8 @@ class _HoveredState extends State<_Hovered> {
 }
 
 /// A host's mark: how its open tabs are doing, if it has any.
-class _HostStatus extends StatelessWidget {
-  const _HostStatus({required this.sessions});
+class HostStatusDot extends StatelessWidget {
+  const HostStatusDot(this.sessions, {super.key});
 
   final List<TerminalController> sessions;
 
@@ -1192,12 +1193,7 @@ class _HostStatus extends StatelessWidget {
         final l = context.l10n;
         final status = hostStatus(sessions);
         return Tooltip(
-          message: switch (status) {
-            Status.connected => l.statusConnected,
-            Status.connecting => l.statusConnecting,
-            Status.failed => l.statusFailed,
-            _ => l.statusIdle,
-          },
+          message: hostStatusText(l, status),
           child: StatusDot(status),
         );
       },
@@ -1205,18 +1201,28 @@ class _HostStatus extends StatelessWidget {
   }
 }
 
-/// The best of a host's sessions: connected wins over connecting, which
-/// wins over a failure.
+/// The best of a host's sessions. One that is open but gets no answer goes
+/// before one that is still connecting: it may go on, and says more of how
+/// the host is doing.
 Status hostStatus(Iterable<TerminalController> sessions) {
-  var best = Status.idle;
-  for (final c in sessions) {
-    final s = tabStatus(c);
-    if (s == Status.connected) return s;
-    if (s == Status.connecting) best = s;
-    if (s == Status.failed && best == Status.idle) best = s;
-  }
-  return best;
+  const best = [
+    Status.connected,
+    Status.warning,
+    Status.connecting,
+    Status.failed,
+  ];
+  final all = sessions.map(tabStatus).toSet();
+  return best.where(all.contains).firstOrNull ?? Status.idle;
 }
+
+/// A host's mark, in words.
+String hostStatusText(AppLocalizations l, Status status) => switch (status) {
+  Status.connected => l.statusConnected,
+  Status.warning => l.statusNotAnswering,
+  Status.connecting => l.statusConnecting,
+  Status.failed => l.statusFailed,
+  Status.idle => l.statusIdle,
+};
 
 /// One session's mark.
 Status tabStatus(TerminalController c) => switch (c.phase) {

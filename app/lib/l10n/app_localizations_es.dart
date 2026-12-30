@@ -137,6 +137,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String announceAnswering(String name) {
+    return '$name vuelve a responder';
+  }
+
+  @override
   String announceConnected(String name) {
     return '$name: conectado';
   }
@@ -484,9 +489,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get checkedFingerprint => 'He comprobado la huella nueva';
-
-  @override
-  String get checking => 'comprobando…';
 
   @override
   String get choiceKeepBoth => 'Mantener los dos';
@@ -2855,6 +2857,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get languageSystem => 'Como el sistema';
 
   @override
+  String get latency => 'Latencia';
+
+  @override
   String latencyChecks(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3267,6 +3272,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logsConnectAgain => 'Conectar otra vez';
 
   @override
+  String logsBytesOf(String size, String max) {
+    return '$size de $max';
+  }
+
+  @override
   String logsCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -3500,6 +3510,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get logsSessionTitle => 'Registros de sesión';
 
   @override
+  String logsKeptFor(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'se guardan $days días',
+      one: 'se guardan 1 día',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get logsSettings => 'Ajustes de registros';
 
   @override
@@ -3518,11 +3539,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get logsUnencrypted =>
       'Se guardan sin cifrar, en una carpeta que solo puede leer tu usuario, porque el vault tampoco está cifrado. Cuando lo cifres, se cifrarán con él.';
-
-  @override
-  String logsUsage(String size, String max, int days) {
-    return '$size de $max · se guardan $days días';
-  }
 
   @override
   String get logsWhereNote =>
@@ -4717,6 +4733,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String portOnHost(String host) {
     return 'Puerto en $host';
   }
+
+  @override
+  String get portNeedsAdminNow => 'necesita permisos de administrador';
+
+  @override
+  String get portNotAllowedNow => 'el sistema no lo permite';
 
   @override
   String get portRange => 'El puerto va de 1 a 65535.';
@@ -6060,11 +6082,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Arrastra el borde de la barra para cambiarlo, entre 220 y 420 px. Un doble clic en el borde lo restablece.';
 
   @override
-  String sinceSeconds(int seconds) {
-    return 'desde hace $seconds s';
-  }
-
-  @override
   String get skCannotVerify =>
       'la llave no sabe hacer claves que pidan siempre su PIN (le falta credProtect)';
 
@@ -6310,7 +6327,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get statusIdle => 'Sin conectar';
 
   @override
-  String get statusStalled => 'Sin respuesta · comprobando…';
+  String get statusKeyChanged => 'Clave de host cambiada';
+
+  @override
+  String get statusNotAnswering => 'Sin respuesta';
+
+  @override
+  String statusStalled(int seconds) {
+    return 'Sin respuesta · $seconds s · comprobando…';
+  }
 
   @override
   String get statusUnencrypted => 'Sin cifrar';
@@ -6557,9 +6582,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get thisComputer => 'Este equipo';
 
   @override
-  String get time => 'Tiempo';
-
-  @override
   String timeLeft(String time) {
     return 'quedan $time';
   }
@@ -6595,6 +6617,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get transfers => 'Transferencias';
+
+  @override
+  String get tookToConnect => 'Tardó en conectar';
 
   @override
   String get trust => 'Confianza';
@@ -6695,6 +6720,16 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String tunnelPortBusy(int port) {
     return 'el puerto $port de este equipo está ocupado.';
+  }
+
+  @override
+  String tunnelPortNeedsAdmin(int port) {
+    return 'el puerto $port necesita permisos de administrador; usa uno por encima de 1023.';
+  }
+
+  @override
+  String tunnelPortNotAllowed(int port) {
+    return 'el sistema no deja usar el puerto $port; prueba con otro.';
   }
 
   @override

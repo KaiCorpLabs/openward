@@ -146,12 +146,14 @@ class StatusBar extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              stalled ? l.statusStalled : statusText(l, s),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: stalled ? small.copyWith(color: c.warn) : small,
-            ),
+            child: stalled
+                ? StalledText(controller: s)
+                : Text(
+                    statusText(l, s),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: small,
+                  ),
           ),
         ],
       );

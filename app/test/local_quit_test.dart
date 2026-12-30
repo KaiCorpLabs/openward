@@ -1,11 +1,22 @@
+// What quitting the app does with what is open.
+import 'dart:async';
+import 'dart:ui' show AppExitResponse;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openward/core/platform.dart';
 import 'package:openward/core/settings.dart';
+import 'package:openward/history/history.dart';
+import 'package:openward/home/recent.dart';
+import 'package:openward/l10n/app_localizations.dart';
+import 'package:openward/src/rust/api/local_data.dart';
 import 'package:openward/src/rust/api/session.dart';
 import 'package:openward/src/rust/frb_generated.dart';
 import 'package:openward/tabs/tabs.dart';
 
 import 'fakes.dart';
+import 'phone.dart';
 import 'sftp_fakes.dart';
 
 void main() {
@@ -29,7 +40,7 @@ void main() {
         core.lastEvents.add(event(SessionEventKind.started));
         await tester.pump();
 
-        await tabs.finishTerminalClosures();
+        await tabs.leaveApp();
         expect(core.sessions.last.detached, isTrue);
         core.lastEvents.add(
           event(
@@ -45,4 +56,121 @@ void main() {
       },
     );
   }
+
+  group('UI-164: quitting', () {
+    late FakeOpenWard core;
+    late ProviderContainer ref;
+    late TabsNotifier tabs;
+    setUp(() {
+      core = FakeOpenWard()..hostList = [phoneHost('h', 'web-1')];
+      ref = fakeContainer(core);
+      tabs = ref.read(tabsProvider.notifier);
+    });
+
+    Future<void> send(FakeSession to, SessionEvent e) async {
+      core.events[to]!.add(e);
+      await pumpEventQueue();
+    }
+
+    test('ends what is recorded, and closes nothing', () async {
+      tabs.openLocal();
+      tabs.openHost(core.hostList.single);
+      final [local, remote] = core.sessions;
+      await send(local, event(SessionEventKind.started));
+      await send(remote, sftpConnected);
+      expect(
+        ref.read(recentProvider).connections.single.ended,
+        isNull,
+        reason: 'it is open',
+      );
+
+      await tabs.leaveApp();
+      for (final s in [local, remote]) {
+        expect(s.detached, isTrue);
+        expect(s.closed, isFalse, reason: 'it would end what goes on there');
+        expect(s.endedLocal, isFalse);
+      }
+      final ended = ref.read(recentProvider).connections.single.ended;
+      expect(ended, isNotNull);
+
+      // What it still says while the app goes changes nothing.
+      await send(
+        remote,
+        event(
+          SessionEventKind.health,
+          health: HealthView(stalled: false, silentMs: BigInt.zero, rttMs: 9),
+        ),
+      );
+      expect(ref.read(recentProvider).connections.single.ended, ended);
+    });
+
+    test('is done once, however many times it is asked', () async {
+      tabs.openLocal();
+      final stuck = core.sessions.single..leaving = Completer();
+      final first = tabs.leaveApp();
+      expect(tabs.leaveApp(), same(first));
+      expect(stuck.detached, isTrue);
+      stuck.leaving!.complete();
+      await first;
+    });
+
+    testWidgets('does not wait for a disk that does not answer', (
+      tester,
+    ) async {
+      tabs.openLocal();
+      tabs.openLocal();
+      core.sessions.first.leaving = Completer();
+      var gone = false;
+      unawaited(tabs.leaveApp().then((_) => gone = true));
+      expect(core.sessions.last.detached, isTrue, reason: 'at the same time');
+      await tester.pump(TabsNotifier.leavingLimit ~/ 2);
+      expect(gone, isFalse);
+      await tester.pump(TabsNotifier.leavingLimit ~/ 2);
+      expect(gone, isTrue);
+    });
+
+    testWidgets('a command that was just run is in the history', (
+      tester,
+    ) async {
+      final core = PhoneCore()..hostList = [phoneHost('h', 'web-1')];
+      final ref = phoneContainer(core);
+      Device.debugMobile = false;
+      await startPhone(tester, ref, size: const Size(1200, 800));
+      ref.read(tabsProvider.notifier).openHost(core.hostList.single);
+      final session = ref.read(tabsProvider).sessions.single;
+      ref.read(historyProvider.notifier).add('make deploy', session);
+      String? kept() => core.readLocalDocument(kind: LocalDocument.history);
+      expect(kept(), isNull, reason: 'it waits for more of them');
+      final answer = tester.binding.handleRequestAppExit();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(await answer, AppExitResponse.exit);
+      expect(kept(), contains('make deploy'));
+      expect(core.sessions.single.detached, isTrue);
+      await endPhone(tester);
+    });
+
+    testWidgets('that is taken back leaves everything as it was', (
+      tester,
+    ) async {
+      final core = PhoneCore()..hostList = [phoneHost('h', 'web-1')];
+      final ref = phoneContainer(core);
+      Device.debugMobile = false;
+      await startPhone(tester, ref, size: const Size(1200, 800));
+      ref.read(tabsProvider.notifier).openHost(core.hostList.single);
+      core.lastEvents.add(sftpConnected);
+      await tester.pump(const Duration(milliseconds: 100));
+      final answer = tester.binding.handleRequestAppExit();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final es = lookupAppLocalizations(const Locale('es'));
+      await tester.tap(find.widgetWithText(OutlinedButton, es.cancel));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(await answer, AppExitResponse.cancel);
+      expect(core.sessions.single.detached, isFalse);
+      expect(ref.read(recentProvider).connections.single.ended, isNull);
+      ref.read(tabsProvider.notifier).close(0);
+      await endPhone(tester);
+    });
+  });
 }

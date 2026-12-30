@@ -1,5 +1,6 @@
 // What a live connection says of itself: also that its server can use the
-// user's keys (UI-108), and that the host's sessions share it (CX-108).
+// user's keys (UI-108), that the host's sessions share it (CX-108), who it is
+// connected as and how fast it answers now (DS-148).
 
 import 'dart:async';
 
@@ -14,25 +15,43 @@ import 'package:openward/tabs/connection_panels.dart';
 import 'package:openward/ui/themes.dart';
 
 /// Connected, and nothing else.
-class _Live extends Fake implements ConnectionController {
-  _Live({required bool agentForward, required bool shared})
-    : connected = ConnectedView(
-        protocol: ProtocolKind.ssh,
-        mosh: false,
-        agentForward: agentForward,
-        host: 'web-1.example.com',
-        port: 22,
-        kex: 'mlkem768x25519-sha256',
-        postQuantum: true,
-        cipher: 'chacha20-poly1305',
-        hostKeyAlgorithm: 'ssh-ed25519',
-        fingerprint: 'SHA256:abc',
-        trust: TrustKind.known,
-        ca: '',
-        hops: 1,
-        connectMs: 42,
-        shared: shared,
-      );
+class _Live extends Fake with ChangeNotifier implements ConnectionController {
+  _Live({
+    bool agentForward = false,
+    bool shared = false,
+    bool mosh = false,
+    ProtocolKind protocol = ProtocolKind.ssh,
+    String? user = 'deploy',
+    String host = 'web-1.example.com',
+    int port = 22,
+    double connectMs = 42,
+  }) : connected = ConnectedView(
+         user: user,
+         protocol: protocol,
+         mosh: mosh,
+         agentForward: agentForward,
+         host: host,
+         port: port,
+         kex: 'mlkem768x25519-sha256',
+         postQuantum: true,
+         cipher: 'chacha20-poly1305',
+         hostKeyAlgorithm: 'ssh-ed25519',
+         fingerprint: 'SHA256:abc',
+         trust: TrustKind.known,
+         ca: '',
+         hops: 1,
+         connectMs: connectMs,
+         shared: shared,
+       );
+
+  @override
+  int? rttMs;
+
+  /// A check answered.
+  void answers(int ms) {
+    rttMs = ms;
+    notifyListeners();
+  }
 
   @override
   final ConnectedView? connected;
@@ -98,5 +117,92 @@ void main() {
       await tester.tap(find.text(es.close));
       await tester.pumpAndSettle();
     }
+  });
+
+  group('DS-148: the details of a connection', () {
+    Future<void> show(WidgetTester tester, _Live live) async {
+      late BuildContext root;
+      await tester.pumpWidget(
+        _app((context) {
+          root = context;
+          return const SizedBox();
+        }),
+      );
+      unawaited(showConnectionInfo(root, live));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> close(WidgetTester tester) async {
+      await tester.tap(find.text(es.close));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('say what they are, whose and as whom', (tester) async {
+      for (final (live, where) in [
+        (_Live(), 'deploy@web-1.example.com'),
+        (_Live(port: 2222), 'deploy@web-1.example.com:2222'),
+        (_Live(host: '2001:db8::1'), 'deploy@[2001:db8::1]'),
+        (_Live(host: '2001:db8::1', port: 2222), 'deploy@[2001:db8::1]:2222'),
+        (
+          _Live(protocol: ProtocolKind.telnet, user: null, port: 23),
+          'web-1.example.com',
+        ),
+        (
+          _Live(protocol: ProtocolKind.telnet, user: null, port: 2323),
+          'web-1.example.com:2323',
+        ),
+      ]) {
+        await show(tester, live);
+        expect(find.text(es.connectionDetails), findsOneWidget);
+        expect(find.text('web-1'), findsOneWidget, reason: 'the saved name');
+        expect(find.text(where), findsOneWidget, reason: where);
+        await close(tester);
+      }
+    });
+
+    testWidgets('how fast it answers, as it goes', (tester) async {
+      final live = _Live();
+      await show(tester, live);
+      expect(find.text(es.latency), findsNothing, reason: 'not known yet');
+      live.answers(12);
+      await tester.pump();
+      expect(find.text(es.latency), findsOneWidget);
+      expect(find.text(es.milliseconds(12)), findsOneWidget);
+      live.answers(80);
+      await tester.pump();
+      expect(find.text(es.milliseconds(80)), findsOneWidget);
+      expect(find.text(es.milliseconds(12)), findsNothing);
+      // Its tab closed, under the dialog.
+      live.dispose();
+      await close(tester);
+      expect(tester.takeException(), isNull);
+
+      // Nobody asks Mosh's: what is known is of before.
+      await show(tester, _Live(mosh: true)..rttMs = 12);
+      expect(find.text(es.latency), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('how long it took, only if it is this one', (tester) async {
+      await show(tester, _Live());
+      expect(find.text(es.tookToConnect), findsOneWidget);
+      expect(find.text(es.milliseconds(42)), findsOneWidget);
+      await close(tester);
+      await show(tester, _Live(connectMs: 72400));
+      expect(find.text(es.durationMinSec(1, 12)), findsOneWidget);
+      await close(tester);
+      await show(tester, _Live(shared: true));
+      expect(find.text(es.tookToConnect), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('fit a phone on its side', (tester) async {
+      tester.view.physicalSize = const Size(640, 320);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await show(tester, _Live(agentForward: true)..rttMs = 12);
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    });
   });
 }

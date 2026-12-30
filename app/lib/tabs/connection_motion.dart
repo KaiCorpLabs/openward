@@ -90,121 +90,157 @@ class _RouteGraphicState extends State<RouteGraphic>
     NodeTone.gone => c.textSubtle,
   };
 
-  Widget _node(BuildContext context, RouteNode n) {
+  Widget _mark(BuildContext context, RouteNode n) {
     final c = context.ow.colors;
     final color = _color(c, n.tone);
-    final dim = n.tone == NodeTone.gone || n.tone == NodeTone.ahead;
     final still = MediaQuery.disableAnimationsOf(context);
-    return SizedBox(
-      width: 84,
-      child: Opacity(
-        opacity: n.tone == NodeTone.gone ? 0.5 : 1,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    return Opacity(
+      opacity: n.tone == NodeTone.gone ? 0.5 : 1,
+      child: SizedBox.square(
+        dimension: _circle,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
           children: [
-            SizedBox.square(
-              dimension: 52,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.center,
-                children: [
-                  if (n.ring && !still)
-                    AnimatedBuilder(
-                      animation: _t,
-                      builder: (context, _) {
-                        final v = _t.value;
-                        return Transform.scale(
-                          scale: 0.9 + v * 0.7,
-                          child: Opacity(
-                            opacity: (1 - v).clamp(0, 1),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: color, width: 2),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: c.sunken,
-                      border: Border.all(
-                        color: color,
-                        width: n.ring && still ? 2.5 : 1.5,
+            if (n.ring && !still)
+              AnimatedBuilder(
+                animation: _t,
+                builder: (context, _) {
+                  final v = _t.value;
+                  return Transform.scale(
+                    scale: 0.9 + v * 0.7,
+                    child: Opacity(
+                      opacity: (1 - v).clamp(0, 1),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: color, width: 2),
+                        ),
                       ),
                     ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      n.server ? Icons.dns_outlined : Icons.laptop_mac,
-                      size: 22,
-                      color: color,
-                    ),
-                  ),
-                ],
+                  );
+                },
+              ),
+            Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: c.sunken,
+                border: Border.all(
+                  color: color,
+                  width: n.ring && still ? 2.5 : 1.5,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                n.server ? Icons.dns_outlined : Icons.laptop_mac,
+                size: 22,
+                color: color,
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              n.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: OwText.small,
-                fontWeight: FontWeight.w600,
-                color: dim ? c.textMuted : c.text,
-              ),
-            ),
-            if (n.sub != null)
-              Text(
-                n.sub!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: monoStyle(context, size: 12, color: c.textSubtle),
-              ),
           ],
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _name(BuildContext context, RouteNode n) {
     final c = context.ow.colors;
-    final children = <Widget>[];
-    for (var i = 0; i < widget.nodes.length; i++) {
-      children.add(_node(context, widget.nodes[i]));
-      if (i < widget.links.length) {
-        children.add(
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: OwSpace.s15),
-              child: SizedBox(
-                height: 52,
-                child: AnimatedBuilder(
-                  animation: _t,
-                  builder: (context, _) => CustomPaint(
-                    painter: _LinkPainter(
-                      state: widget.links[i],
-                      t: _t.value,
-                      accent: c.accent,
-                      warn: c.warn,
-                      line: c.control,
-                    ),
-                  ),
-                ),
-              ),
+    final dim = n.tone == NodeTone.gone || n.tone == NodeTone.ahead;
+    return Opacity(
+      opacity: n.tone == NodeTone.gone ? 0.5 : 1,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            n.label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: OwText.small,
+              fontWeight: FontWeight.w600,
+              color: dim ? c.textMuted : c.text,
             ),
           ),
-        );
-      }
-    }
+          if (n.sub != null)
+            Text(
+              n.sub!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: OwText.small, color: c.textSubtle),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _link(BuildContext context, LinkState state) {
+    final c = context.ow.colors;
+    return SizedBox(
+      height: _circle,
+      child: AnimatedBuilder(
+        animation: _t,
+        builder: (context, _) => CustomPaint(
+          painter: _LinkPainter(
+            state: state,
+            t: _t.value,
+            accent: c.accent,
+            warn: c.warn,
+            line: c.control,
+          ),
+        ),
+      ),
+    );
+  }
+
+  static const _circle = 52.0;
+
+  /// Between two names; and how wide each may be. With less than this, what
+  /// links the machines could not be seen.
+  static const _gap = 8.0;
+  static const _narrowest = 60.0;
+  static const _widest = 160.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final nodes = widget.nodes;
     return ExcludeSemantics(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final room = (box.maxWidth - _gap * (nodes.length - 1));
+          final width = math.min(_widest, room / nodes.length);
+          // They do not fit: the list under it has them all, by name.
+          if (width < _narrowest) return const SizedBox.shrink();
+          // Each name under its machine: both rows go from the middle of the
+          // first name to the middle of the last one.
+          final edge = SizedBox(width: (width - _circle) / 2);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  edge,
+                  for (final (i, n) in nodes.indexed) ...[
+                    _mark(context, n),
+                    if (i < widget.links.length)
+                      Expanded(child: _link(context, widget.links[i])),
+                  ],
+                  edge,
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final n in nodes)
+                    SizedBox(width: width, child: _name(context, n)),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -333,130 +369,6 @@ String awayText(AppLocalizations l, Duration d) {
   return s >= 60 ? l.durationMinSec(s ~/ 60, s % 60) : l.durationSec(s);
 }
 
-/// Over the terminal while the server does not answer: since when, and that
-/// it is being checked. Nothing is cut yet.
-class StalledNotice extends StatefulWidget {
-  const StalledNotice({super.key, required this.controller});
-
-  final ConnectionController controller;
-
-  @override
-  State<StalledNotice> createState() => _StalledNoticeState();
-}
-
-class _StalledNoticeState extends State<StalledNotice> {
-  // Started in initState: a `late` initializer runs at the first read,
-  // which would be dispose().
-  late final Timer _tick;
-
-  @override
-  void initState() {
-    super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _tick.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ow = context.ow;
-    final c = ow.colors;
-    final l = context.l10n;
-    final since = widget.controller.stalledSince;
-    if (since == null) return const SizedBox.shrink();
-    final secs = DateTime.now().difference(since).inSeconds;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        key: const ValueKey('pane.stalled'),
-        padding: const EdgeInsets.symmetric(
-          horizontal: OwSpace.s6,
-          vertical: OwSpace.s3,
-        ),
-        decoration: BoxDecoration(
-          color: c.warnSoft,
-          border: Border.all(color: c.warnLine),
-          borderRadius: BorderRadius.circular(context.ow.shape.round),
-          boxShadow: OwElevation.raised,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const _Blink(),
-            const SizedBox(width: 10),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: l.notResponding(widget.controller.label),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  TextSpan(text: ' · ${l.sinceSeconds(secs)}'),
-                ],
-              ),
-              style: TextStyle(fontSize: OwText.small, color: c.text),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              l.checking,
-              style: TextStyle(fontSize: OwText.small, color: c.textMuted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A warning dot that blinks (still when motion is reduced).
-class _Blink extends StatefulWidget {
-  const _Blink();
-
-  @override
-  State<_Blink> createState() => _BlinkState();
-}
-
-class _BlinkState extends State<_Blink> with SingleTickerProviderStateMixin {
-  late final AnimationController _t = AnimationController(
-    vsync: this,
-    duration: OwMotion.blink,
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _t.stop();
-      _t.value = 1;
-    } else if (!_t.isAnimating) {
-      _t.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _t.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: Tween(begin: 0.25, end: 1.0).animate(_t),
-    child: Container(
-      width: 8,
-      height: 8,
-      decoration: BoxDecoration(
-        color: context.ow.colors.warn,
-        shape: BoxShape.circle,
-      ),
-    ),
-  );
-}
-
 /// Builds again each second while there is a wait to count down and it is
 /// on view; a connection can be down for hours.
 mixin CountsSeconds<T extends StatefulWidget> on State<T> {
@@ -493,6 +405,37 @@ mixin CountsSeconds<T extends StatefulWidget> on State<T> {
   void dispose() {
     _second?.cancel();
     super.dispose();
+  }
+}
+
+/// That the server does not answer, and for how long, for a status line. Its
+/// seconds go on by themselves: what is around it is not built again, nor
+/// read out each time.
+class StalledText extends StatefulWidget {
+  const StalledText({super.key, required this.controller});
+
+  final ConnectionController controller;
+
+  @override
+  State<StalledText> createState() => _StalledTextState();
+}
+
+class _StalledTextState extends State<StalledText>
+    with CountsSeconds<StalledText> {
+  @override
+  bool get counting => widget.controller.stalledSince != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final since = widget.controller.stalledSince;
+    if (since == null) return const SizedBox.shrink();
+    final seconds = DateTime.now().difference(since).inSeconds;
+    return Text(
+      context.l10n.statusStalled(seconds),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: OwText.small, color: context.ow.colors.warn),
+    );
   }
 }
 
@@ -937,23 +880,28 @@ class _BackToastState extends State<BackToast> {
                         color: c.accent,
                       ),
                       const SizedBox(width: 10),
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: l.backAgain(s.label),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: l.backAgain(s.label),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                            TextSpan(
-                              text: resumed
-                                  ? ' · ${l.sessionResumed}'
-                                  : ' · ${l.awayFor(awayText(l, away))}',
-                            ),
-                          ],
+                              TextSpan(
+                                text: resumed
+                                    ? ' · ${l.sessionResumed}'
+                                    : ' · ${l.awayFor(awayText(l, away))}',
+                              ),
+                            ],
+                          ),
+                          style: TextStyle(
+                            fontSize: OwText.small,
+                            color: c.text,
+                          ),
                         ),
-                        style: TextStyle(fontSize: OwText.small, color: c.text),
                       ),
                     ],
                   ),

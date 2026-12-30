@@ -152,10 +152,13 @@ class TabsNotifier extends Notifier<TabsState> {
   /// read while disposing).
   final Set<ConnectionController> _live = {};
 
+  /// Those that quitting let go of ([leaveApp]): on view until it is done.
+  final List<TerminalController> _left = [];
+
   @override
   TabsState build() {
     ref.onDispose(() {
-      for (final t in _live) {
+      for (final t in [..._live, ..._left]) {
         if (t is TerminalController) {
           t.dispose(leavingApp: true);
         } else {
@@ -202,6 +205,7 @@ class TabsNotifier extends Notifier<TabsState> {
   /// A session that comes up goes first in the recent connections; when
   /// it closes, its entry says when.
   void _keepRecent(ConnectionController c) {
+    if (_leaving != null) return;
     final up = c.phase == Phase.connected || c.phase == Phase.running;
     if (up && _up.add(c)) {
       ref.read(recentProvider.notifier).connected(c);
@@ -597,16 +601,40 @@ class TabsNotifier extends Notifier<TabsState> {
 
   final Set<Future<void>> _closingTerminals = {};
 
-  Future<void> finishTerminalClosures() async {
-    await Future.wait(_closingTerminals);
-    // GNU Screen goes on with these, and holds what they write for as long as
-    // it shows their history: it leaves that first. Their client is gone then,
-    // which must not close them: that ends what goes on.
-    final locals = _live.whereType<TerminalController>();
-    for (final c in locals.where((c) => c.keepLocal).toList()) {
-      _live.remove(c);
-      c.session.detachOnExit();
+  /// Until what was closed has ended, its tmux session on the server too.
+  Future<void> finishTerminalClosures() => Future.wait(_closingTerminals);
+
+  Future<void>? _leaving;
+
+  /// How long the app waits before it quits: for the disk, to end what is
+  /// being recorded, and for a server to end the tmux session of a tab that
+  /// was just closed. It quits all the same.
+  static const leavingLimit = Duration(seconds: 4);
+
+  /// Quitting leaves what is open. What is recorded ends as it should, the
+  /// recent connections say until when, and what goes on without the app (in
+  /// tmux, in GNU Screen) goes on: nothing is closed. Asked again meanwhile,
+  /// it is the same one.
+  Future<void> leaveApp() => _leaving ??= _leave();
+
+  Future<void> _leave() async {
+    final recent = ref.read(recentProvider.notifier);
+    _up.toList().forEach(recent.ended);
+    _up.clear();
+    final open = _live.whereType<TerminalController>().toList();
+    // Without its client, a pane would close, and with it what goes on.
+    _live.removeAll(open);
+    _left.addAll(open);
+    Future<void> leave(TerminalController c) async {
+      try {
+        await c.session.leave();
+      } catch (e, stack) {
+        reportUncaught(e, stack);
+      }
     }
+
+    await Future.wait([..._closingTerminals, ...open.map(leave)])
+        .timeout(leavingLimit, onTimeout: () => const []);
   }
 
   void _dispose(ConnectionController c) {

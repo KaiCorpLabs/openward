@@ -56,6 +56,10 @@ abstract class TerminalSession implements RustOpaqueInterface {
     required int unshifted,
   });
 
+  /// The same as the app quits, without holding the interface: its log ends
+  /// here, and that waits for the disk.
+  Future<void> leave();
+
   /// The link under a point, in the logical pixels of [`Self::pointer`].
   LinkView? linkAt({required double x, required double y});
 

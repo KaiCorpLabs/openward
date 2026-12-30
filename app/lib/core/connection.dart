@@ -244,6 +244,8 @@ abstract class ConnectionController extends ChangeNotifier {
         phase = Phase.connected;
         together = 1;
         connected = e.connected;
+        // Until this one is asked, that was of the one before.
+        rttMs = null;
         // Mosh's shell is in no tmux, whatever the one before the cut was in.
         if (e.connected?.mosh ?? false) persistent = null;
         stage = null;

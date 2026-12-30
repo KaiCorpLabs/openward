@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -395,6 +396,28 @@ void main() {
     expect(
       es.tunnelDidNotOpen('pgAdmin', tunnelErrorText(es, busy)),
       'No se abrió «pgAdmin» al conectar: el puerto 5433 de este equipo está ocupado.',
+    );
+  });
+
+  /// UI-161: nobody has it, and looking for who does leads nowhere.
+  test('a port that the system does not let be used is not a busy one', () {
+    TunnelView refused(int port) => tunnel(
+      TunnelKind.local,
+      state: TunnelStateKind.failed,
+      error: error(TunnelErrorKind.portNotAllowed, port: port),
+    );
+    // Windows has no ports of the administrator's, but keeps some for itself.
+    expect(
+      tunnelErrorText(es, refused(443)),
+      Platform.isWindows
+          ? es.tunnelPortNotAllowed(443)
+          : es.tunnelPortNeedsAdmin(443),
+    );
+    expect(tunnelErrorText(es, refused(50100)), es.tunnelPortNotAllowed(50100));
+    expect(
+      es.tunnelDidNotOpen('pgAdmin', tunnelErrorText(es, refused(50100))),
+      'No se abrió «pgAdmin» al conectar: el sistema no deja usar el puerto '
+      '50100; prueba con otro.',
     );
   });
 

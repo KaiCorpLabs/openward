@@ -9,6 +9,13 @@ const defaultSerialLine = SerialLineSpec(
   flow: FlowKind.none,
 );
 
+/// `host`, with its port unless it is the `usual` one; an IPv6 address goes
+/// in brackets, so that its port can be told from it.
+String hostAndPort(String host, int port, {int usual = 22}) {
+  final name = host.contains(':') ? '[$host]' : host;
+  return port == usual ? name : '$name:$port';
+}
+
 /// An address typed by hand, to connect to without saving a host: by SSH
 /// or Telnet, or a serial port of this computer.
 class QuickTarget {
