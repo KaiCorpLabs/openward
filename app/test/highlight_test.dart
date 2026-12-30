@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/terminal/cells.dart';
 import 'package:openward/terminal/frame.dart';
 import 'package:openward/terminal/highlight.dart';
 
 import 'measure.dart';
+import 'rule_fakes.dart';
 
 /// A row of plain text in the default colors.
 List<Span> row(String text, {int col = 0, int fg = 0}) => [
@@ -17,6 +19,8 @@ List<(String, int)> colored(List<Span> spans) => [
 
 void main() {
   final h = Highlighter(defaultHighlights);
+  late DartRules engine;
+  setUp(() => engine = useDartRules());
 
   test('words and addresses take their color; the rest stays', () {
     final out = h.apply(row('ERROR: connect to 10.0.9.14 failed, retry ok'));
@@ -66,9 +70,9 @@ void main() {
     expect(off.isEmpty, isTrue);
     final spans = row('error');
     expect(identical(off.apply(spans), spans), isTrue);
-    expect(HighlightRule.valid(r'\bretry\b'), isTrue);
-    expect(HighlightRule.valid('x*'), isFalse);
-    expect(HighlightRule.valid('['), isFalse);
+    expect(HighlightRule.problemOf(r'\bretry\b'), isNull);
+    expect(HighlightRule.problemOf('x*'), isNotNull);
+    expect(HighlightRule.problemOf('['), isNotNull);
   });
 
   test('a gap between spans separates words', () {
@@ -163,17 +167,32 @@ void main() {
       ]);
     });
 
-    test('and what does not split into cells goes whole or not at all', () {
-      // Marks of a script that the app does not tell from letters: 18 cells
-      // of 20 characters.
+    test('and a word beside marks of any script takes its color', () {
+      // Thai: 18 cells of 20 characters.
       const path = '/home/ชื่อ/error.log';
       const thai = Span(col: 0, width: 18, fg: 0, bg: 0, attrs: 0, text: path);
       final spans = [thai, span(18, ' error')];
+      final out = Highlighter(defaultHighlights).apply(spans);
+      expect(colored(out), [('error', 1), ('error', 1)]);
+      expect(
+        [for (final s in out) (s.col, s.width)],
+        [(0, 9), (9, 5), (14, 4), (18, 1), (19, 5)],
+      );
+      expect(colored(of('/home.*').apply(spans)), [(path, 5), (' error', 5)]);
+      expect(colored(of(r'\S+log').apply(spans)), [(path, 5)]);
+    });
+
+    test('and what does not split into cells goes whole or not at all', () {
+      // Hindi letters that join: a width that is neither that of its letters
+      // nor that of its characters. Colored apart, they would be drawn apart.
+      const path = '/क्ष/error';
+      const hindi = Span(col: 0, width: 11, fg: 0, bg: 0, attrs: 0, text: path);
+      expect(CellSpan(hindi).clusters, isNull);
+      final spans = [hindi, span(11, ' error')];
       expect(colored(Highlighter(defaultHighlights).apply(spans)), [
         ('error', 1),
       ]);
-      expect(colored(of('/home.*').apply(spans)), [(path, 5), (' error', 5)]);
-      expect(colored(of(r'\S+log').apply(spans)), [(path, 5)]);
+      expect(colored(of('/.*').apply(spans)), [(path, 5), (' error', 5)]);
     });
 
     test('a wide character or an emoji at its end, whole', () {
@@ -188,22 +207,75 @@ void main() {
     });
   });
 
-  // Nothing counts the steps of a RegExp from outside: only this figure of
-  // the finding is a time. Each letter more takes twice as long, so a row of
-  // forty is the window frozen; these are over in a moment.
-  test('TM-102: what a rule of the user\'s takes on a short row', () {
-    final own = Highlighter(const [
-      HighlightRule(id: 'custom:a', pattern: r'(a+)+$', color: 5),
-    ]);
-    final took = <int>[];
-    for (final letters in [12, 16, 20]) {
-      final spans = row('${'a' * letters}!');
-      final watch = Stopwatch()..start();
-      expect(colored(own.apply(spans)), isEmpty);
-      took.add(watch.elapsedMicroseconds);
-      measured('TM-102', 'µs for $letters letters', took.last);
-    }
-    expect(took.last, greaterThan(took.first));
+  group("the user's rules", () {
+    const costly = HighlightRule(id: 'custom:a', pattern: r'(a+)+$', color: 5);
+    const other = HighlightRule(id: 'custom:b', pattern: 'at', color: 6);
+    List<List<CellSpan>> rows(List<String> texts) => [
+      for (final t in texts) [for (final s in row(t)) CellSpan(s)],
+    ];
+    List<List<(String, int)>> colors(List<List<CellSpan>> rows) => [
+      for (final r in rows) colored([for (final c in r) c.span]),
+    ];
+
+    test('TM-102: go to the core once for all the rows of a frame', () {
+      final screen = rows([for (var i = 0; i < 60; i++) 'at $i: error']);
+      Highlighter(const [...defaultHighlights, other]).applyAll(screen);
+      measured('TM-102', 'calls for a frame of 60 rows', engine.calls.length);
+      expect(engine.calls.single, hasLength(60));
+      engine.calls.clear();
+      // None without rules of theirs, or with nothing to read.
+      h.applyAll(screen);
+      Highlighter([other.copyWith(enabled: false)]).applyAll(screen);
+      Highlighter(const [other]).applyAll(rows(['', '   ']));
+      measured('TM-102', 'calls without rules of theirs', engine.calls.length);
+      expect(engine.calls, isEmpty);
+    });
+
+    test('each row gets its own, past the empty ones', () {
+      final out = Highlighter(const [other])
+          .applyAll(rows(['at', '', 'no', 'look at it']));
+      expect(engine.calls.single, ['at', 'no', 'look at it']);
+      expect(colors(out), [
+        [('at', 6)],
+        isEmpty,
+        isEmpty,
+        [('at', 6)],
+      ]);
+    });
+
+    test('one that costs too much is off from then on, and only that one', () {
+      addTearDown(() => stoppedRules.retry(costly));
+      engine.costly.add(costly.pattern);
+      const rules = [costly, ...defaultHighlights, other];
+      final own = highlighterFor(on: true, rules: rules)!;
+      final screen = rows(['at aaaa', 'error at']);
+      const left = [
+        [('at', 6)],
+        [('error', 1), ('at', 6)],
+      ];
+      expect(colors(own.applyAll(screen)), left);
+      expect(stoppedRules.contains(costly), isTrue);
+      expect(stoppedRules.contains(other), isFalse);
+      // Not run again, here nor in the panes that come after.
+      engine.costly.clear();
+      expect(colors(own.applyAll(screen)), left);
+      final next = highlighterFor(on: true, rules: rules)!;
+      expect(colors(next.applyAll(screen)), left);
+      // Once the user wants it back, it is.
+      stoppedRules.retry(costly);
+      final again = highlighterFor(on: true, rules: rules)!;
+      expect(colors(again.applyAll(screen)).first, [('at', 6), ('aaaa', 5)]);
+      // Another expression in its place never was off.
+      stoppedRules.stop(costly);
+      expect(stoppedRules.contains(costly.copyWith(pattern: 'b')), isFalse);
+    });
+
+    test("one of the app's with another expression runs as theirs", () {
+      // As a settings file from elsewhere may bring it.
+      final odd = defaultHighlights.first.copyWith(pattern: r'(a+)+$');
+      Highlighter([odd]).apply(row('aaa'));
+      expect(engine.calls, hasLength(1));
+    });
   });
 
   test('wide characters keep their cells', () {

@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod backups;
+pub mod highlight;
 pub mod identities;
 pub mod keychain;
 pub mod known_hosts;

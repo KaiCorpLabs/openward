@@ -3025,11 +3025,23 @@ abstract class AppLocalizations {
   /// **'Los colores son los del terminal: cambian con su tema.'**
   String get highlightColorNote;
 
+  /// No description provided for @highlightCostly.
+  ///
+  /// In es, this message translates to:
+  /// **'Apagada hasta que cierres la app: tardaba demasiado y frenaba el terminal. Para probarla otra vez, apágala y enciéndela, o cámbiala.'**
+  String get highlightCostly;
+
   /// No description provided for @highlightEdit.
   ///
   /// In es, this message translates to:
   /// **'Cambiar'**
   String get highlightEdit;
+
+  /// No description provided for @highlightEmpty.
+  ///
+  /// In es, this message translates to:
+  /// **'No se usa: no resaltaría nada.'**
+  String get highlightEmpty;
 
   /// No description provided for @highlightError.
   ///
@@ -3091,6 +3103,12 @@ abstract class AppLocalizations {
   /// **'No se lee como expresión regular, o no resaltaría nada.'**
   String get highlightPatternBad;
 
+  /// No description provided for @highlightPatternBig.
+  ///
+  /// In es, this message translates to:
+  /// **'Es demasiado grande: pide demasiadas repeticiones.'**
+  String get highlightPatternBig;
+
   /// No description provided for @highlightPatternHelp.
   ///
   /// In es, this message translates to:
@@ -3108,6 +3126,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Volver a las de la app'**
   String get highlightReset;
+
+  /// No description provided for @highlightTooBig.
+  ///
+  /// In es, this message translates to:
+  /// **'No se usa: es demasiado grande. Cámbiala para que pida menos repeticiones.'**
+  String get highlightTooBig;
+
+  /// No description provided for @highlightUnreadable.
+  ///
+  /// In es, this message translates to:
+  /// **'No se usa: la app no sabe leer esta expresión regular ({message}).'**
+  String highlightUnreadable(String message);
 
   /// No description provided for @highlightWarning.
   ///

@@ -12,6 +12,7 @@ pub mod backups;
 pub mod charset;
 pub mod enclave;
 pub mod events;
+pub mod highlight;
 pub mod import;
 pub mod keychain;
 pub mod keys;

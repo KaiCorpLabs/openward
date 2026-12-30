@@ -1704,7 +1704,9 @@
   "highlightCase": "Distinguir mayúsculas",
   "highlightColor": "Color",
   "highlightColorNote": "Los colores son los del terminal: cambian con su tema.",
+  "highlightCostly": "Apagada hasta que cierres la app: tardaba demasiado y frenaba el terminal. Para probarla otra vez, apágala y enciéndela, o cámbiala.",
   "highlightEdit": "Cambiar",
+  "highlightEmpty": "No se usa: no resaltaría nada.",
   "highlightError": "Errores (error, failed, denied…)",
   "highlightIp": "Direcciones IP",
   "highlightMac": "Direcciones MAC",
@@ -1715,9 +1717,19 @@
   "highlightOnHelp": "Solo al pintar, y solo en el texto que el programa deja sin color: no cambia lo que llega, lo que copias ni los registros. Nada en los editores, en less ni dentro de tmux, GNU Screen o Mosh.",
   "highlightPattern": "Qué resaltar",
   "highlightPatternBad": "No se lee como expresión regular, o no resaltaría nada.",
+  "highlightPatternBig": "Es demasiado grande: pide demasiadas repeticiones.",
   "highlightPatternHelp": "Una palabra o una expresión regular. \\b marca el borde de una palabra.",
   "highlightRemove": "Quitar",
   "highlightReset": "Volver a las de la app",
+  "highlightTooBig": "No se usa: es demasiado grande. Cámbiala para que pida menos repeticiones.",
+  "highlightUnreadable": "No se usa: la app no sabe leer esta expresión regular ({message}).",
+  "@highlightUnreadable": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
   "highlightWarning": "Avisos (warning, deprecated, timeout)",
   "host": "Host",
   "hostCountText": "{count, plural, =0{ningún host} =1{1 host} other{{count} hosts}}",

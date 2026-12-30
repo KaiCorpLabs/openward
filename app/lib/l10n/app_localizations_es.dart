@@ -1984,7 +1984,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'Los colores son los del terminal: cambian con su tema.';
 
   @override
+  String get highlightCostly =>
+      'Apagada hasta que cierres la app: tardaba demasiado y frenaba el terminal. Para probarla otra vez, apágala y enciéndela, o cámbiala.';
+
+  @override
   String get highlightEdit => 'Cambiar';
+
+  @override
+  String get highlightEmpty => 'No se usa: no resaltaría nada.';
 
   @override
   String get highlightError => 'Errores (error, failed, denied…)';
@@ -2019,6 +2026,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se lee como expresión regular, o no resaltaría nada.';
 
   @override
+  String get highlightPatternBig =>
+      'Es demasiado grande: pide demasiadas repeticiones.';
+
+  @override
   String get highlightPatternHelp =>
       'Una palabra o una expresión regular. \\b marca el borde de una palabra.';
 
@@ -2027,6 +2038,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get highlightReset => 'Volver a las de la app';
+
+  @override
+  String get highlightTooBig =>
+      'No se usa: es demasiado grande. Cámbiala para que pida menos repeticiones.';
+
+  @override
+  String highlightUnreadable(String message) {
+    return 'No se usa: la app no sabe leer esta expresión regular ($message).';
+  }
 
   @override
   String get highlightWarning => 'Avisos (warning, deprecated, timeout)';

@@ -2638,6 +2638,7 @@ dependencies = [
  "anyhow",
  "data-encoding",
  "encoding_rs",
+ "fancy-regex",
  "flate2",
  "futures",
  "getrandom 0.4.4",

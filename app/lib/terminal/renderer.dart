@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'cells.dart';
 import 'frame.dart';
 import 'glyph_atlas.dart';
 import 'highlight.dart';
@@ -104,7 +105,7 @@ class TerminalRenderer extends ChangeNotifier {
 
   /// Each visible row's spans and its text, for the cursor and for screen
   /// readers: only the rows a frame repaints are made again.
-  List<List<Span>?> _spans = [];
+  List<List<CellSpan>?> _spans = [];
   List<String> _text = [];
 
   /// Goes up when a row's text changes.
@@ -142,9 +143,7 @@ class TerminalRenderer extends ChangeNotifier {
   @visibleForTesting
   int semanticsBuilt = 0;
 
-  /// Spans split into their cells, and strings made to look their glyphs up.
-  @visibleForTesting
-  static int splits = 0;
+  /// Strings made to look glyphs up.
   @visibleForTesting
   int get atlasKeysMade => _atlas?.keysMade ?? 0;
   int get atlasHeightPx => _atlas?.heightPx ?? 0;
@@ -204,7 +203,7 @@ class TerminalRenderer extends ChangeNotifier {
       cols = frame.cols;
       rows = frame.rows;
       _rows = List<ui.Picture?>.filled(rows, null);
-      _spans = List<List<Span>?>.filled(rows, null);
+      _spans = List<List<CellSpan>?>.filled(rows, null);
       _text = List<String>.filled(rows, '');
       textVersion++;
     } else if (frame.full) {
@@ -213,16 +212,24 @@ class TerminalRenderer extends ChangeNotifier {
       _text.fillRange(0, _text.length, '');
       textVersion++;
     }
+    final lines = [
+      for (final line in frame.lines)
+        if (line.index < rows) line,
+    ];
+    // Each span is split into cells here, once for all that follows.
+    var painted = [
+      for (final line in lines) [for (final s in line.spans) CellSpan(s)],
+    ];
+    painted = highlighter?.applyAll(painted) ?? painted;
     final atlas = _atlas;
     if (atlas != null) {
       // Reserve every glyph first so the atlas is rasterized once per frame.
-      for (final line in frame.lines) {
-        for (final s in line.spans) {
-          if (s.attrs & Attr.hidden != 0) continue;
-          final cells = _cells(s);
-          if (cells == null) continue;
-          final style = _atlasStyle(s);
-          for (final text in cells.clusters) {
+      for (final spans in painted) {
+        for (final cells in spans) {
+          final clusters = cells.clusters;
+          if (clusters == null || cells.span.attrs & Attr.hidden != 0) continue;
+          final style = _atlasStyle(cells.span);
+          for (final text in clusters) {
             if (_mayHaveColor(text)) continue;
             atlas.ensure(text, style, cells.each);
           }
@@ -230,10 +237,8 @@ class TerminalRenderer extends ChangeNotifier {
       }
       atlas.flush();
     }
-    final hl = highlighter;
-    for (final line in frame.lines) {
-      if (line.index >= rows) continue;
-      final spans = hl == null ? line.spans : hl.apply(line.spans);
+    for (final (i, line) in lines.indexed) {
+      final spans = painted[i];
       _rows[line.index]?.dispose();
       _rows[line.index] = spans.isEmpty ? null : _record(spans);
       _spans[line.index] = spans.isEmpty ? null : spans;
@@ -250,7 +255,7 @@ class TerminalRenderer extends ChangeNotifier {
     return sw.elapsedMicroseconds;
   }
 
-  ui.Picture _record(List<Span> spans) {
+  ui.Picture _record(List<CellSpan> spans) {
     rowsRecorded++;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
@@ -263,7 +268,8 @@ class TerminalRenderer extends ChangeNotifier {
     _colors.clear();
     final scale = 1 / devicePixelRatio;
     for (var at = 0; at < spans.length; at++) {
-      final s = spans[at];
+      final cells = spans[at];
+      final s = cells.span;
       var fg = palette.resolve(s.fg, foreground: true);
       var bg = palette.resolve(s.bg, foreground: false);
       if (s.attrs & Attr.inverse != 0) {
@@ -281,8 +287,8 @@ class TerminalRenderer extends ChangeNotifier {
       fg = _readable(fg, bg);
       if (s.attrs & Attr.dim != 0) fg = fg.withValues(alpha: 0.6);
 
-      final cells = _cells(s);
-      if (cells == null) {
+      final clusters = cells.clusters;
+      if (clusters == null) {
         // Its text does not say what goes in each cell: all of it, from the
         // first one.
         _drawAlone(canvas, s.text, s.attrs, fg, Offset(s.col * cw, 0));
@@ -290,15 +296,15 @@ class TerminalRenderer extends ChangeNotifier {
         final style = _atlasStyle(s);
         final argb = fg.toARGB32();
         var x = s.col * cw;
-        for (var i = 0; i < cells.clusters.length; i++) {
-          final text = cells.clusters[i];
+        for (var i = 0; i < clusters.length; i++) {
+          final text = clusters[i];
           final slot = image == null || _mayHaveColor(text)
               ? null
               : atlas!.slot(text, style, cells.each);
           if (slot == null) {
             // On its own, so that a glyph of another font, wider than its
             // cell, moves nothing after it.
-            final free = _nextIsFree(spans, at, cells.clusters, i);
+            final free = _nextIsFree(spans, at, clusters, i);
             _drawAlone(
               canvas,
               text,
@@ -353,10 +359,11 @@ class TerminalRenderer extends ChangeNotifier {
 
   /// Whether nothing is after the character `i` of the span `at`: one drawn
   /// on its own may lean over there.
-  bool _nextIsFree(List<Span> spans, int at, List<String> clusters, int i) {
+  bool _nextIsFree(List<CellSpan> spans, int at, List<String> clusters, int i) {
     if (i + 1 < clusters.length) return clusters[i + 1] == ' ';
-    final end = spans[at].col + spans[at].width;
-    return end < cols && (at + 1 == spans.length || spans[at + 1].col > end);
+    final end = spans[at].span.col + spans[at].span.width;
+    return end < cols &&
+        (at + 1 == spans.length || spans[at + 1].span.col > end);
   }
 
   /// The lines under and through a span's text, as thick as whole device
@@ -428,47 +435,6 @@ class TerminalRenderer extends ChangeNotifier {
       (s.attrs & Attr.bold != 0 ? GlyphAtlas.bold : 0) |
       (s.attrs & Attr.italic != 0 ? GlyphAtlas.italic : 0);
 
-  /// What each of a span's cells holds, and how many of them one takes: one
-  /// each, or all of them for a wide character. Null when its text cannot
-  /// be told apart into them.
-  static ({List<String> clusters, int each})? _cells(Span s) {
-    splits++;
-    var clusters = _clusters(s.text);
-    // Two cells may be one character of several (a flag, a skin tone); and
-    // there are marks [_isCombining] does not know (Thai, Hebrew, Hindi).
-    if (s.width == 2 && clusters.length == 2 ||
-        clusters.length != 1 && clusters.length != s.width) {
-      clusters = s.text.characters.toList();
-    }
-    if (clusters.length == 1) return (clusters: clusters, each: s.width);
-    return clusters.length == s.width ? (clusters: clusters, each: 1) : null;
-  }
-
-  /// Splits text into one string per cell: a base character plus any
-  /// combining marks, joiners or variation selectors that follow it.
-  static List<String> _clusters(String text) {
-    final out = <String>[];
-    final buf = StringBuffer();
-    for (final rune in text.runes) {
-      if (buf.isNotEmpty && !_isCombining(rune)) {
-        out.add(buf.toString());
-        buf.clear();
-      }
-      buf.writeCharCode(rune);
-    }
-    if (buf.isNotEmpty) out.add(buf.toString());
-    return out;
-  }
-
-  static bool _isCombining(int r) =>
-      (r >= 0x0300 && r <= 0x036F) ||
-      (r >= 0x1AB0 && r <= 0x1AFF) ||
-      (r >= 0x1DC0 && r <= 0x1DFF) ||
-      (r >= 0x20D0 && r <= 0x20FF) ||
-      (r >= 0xFE00 && r <= 0xFE0F) ||
-      (r >= 0xFE20 && r <= 0xFE2F) ||
-      r == 0x200D;
-
   /// Emoji below U+2600 and between U+27C0 and U+1F000, both those that are
   /// in color by themselves (⌚ ⏳ ⭐) and those some font may bring in color
   /// (▶ ⬅ ℹ).
@@ -484,6 +450,7 @@ class TerminalRenderer extends ChangeNotifier {
   /// Whether some glyph of `text` may be in color (emoji): those cannot be
   /// tinted from a white atlas.
   static bool _mayHaveColor(String text) {
+    if (text.length == 1 && text.codeUnitAt(0) < 0x200D) return false;
     for (final r in text.runes) {
       if (r < 0x200D) continue;
       if (r >= 0x1F000 ||
@@ -657,18 +624,19 @@ class TerminalRenderer extends ChangeNotifier {
     int col,
   ) {
     if (row >= _spans.length) return null;
-    final spans = _spans[row] ?? const <Span>[];
-    for (final (at, s) in spans.indexed) {
+    final spans = _spans[row] ?? const <CellSpan>[];
+    for (final (at, cells) in spans.indexed) {
+      final s = cells.span;
       if (col < s.col || col >= s.col + s.width) continue;
       if (s.attrs & Attr.hidden != 0) return null;
-      final cells = _cells(s);
-      if (cells == null) return null;
+      final clusters = cells.clusters;
+      if (clusters == null) return null;
       final i = (col - s.col) ~/ cells.each;
-      final text = cells.clusters[i];
+      final text = clusters[i];
       if (text.trim().isEmpty) return null;
       final leans =
           _atlas?.slot(text, _atlasStyle(s), cells.each) == null &&
-          _nextIsFree(spans, at, cells.clusters, i);
+          _nextIsFree(spans, at, clusters, i);
       return (
         text: text,
         col: s.col + i * cells.each,

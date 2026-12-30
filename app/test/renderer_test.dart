@@ -6,12 +6,14 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openward/terminal/cells.dart';
 import 'package:openward/terminal/frame.dart';
 import 'package:openward/terminal/highlight.dart';
 import 'package:openward/terminal/palette.dart';
 import 'package:openward/terminal/renderer.dart';
 
 import 'measure.dart';
+import 'rule_fakes.dart';
 
 Span _span(int col, String text, {int width = 0, int attrs = 0}) => Span(
   col: col,
@@ -119,15 +121,16 @@ void main() {
     );
     // Its glyphs are in the atlas from the first one.
     r.apply(screen());
-    TerminalRenderer.splits = Highlighter.splits = 0;
+    CellSpan.splits = 0;
     final keys = r.atlasKeysMade;
     r.apply(screen());
-    final splits = TerminalRenderer.splits + Highlighter.splits;
+    final splits = CellSpan.splits;
     final made = r.atlasKeysMade - keys;
     measured('TM-109', 'spans split for a frame of $rows', splits);
     measured('TM-109', 'keys made for its ${cols * rows} cells', made);
-    expect(splits, inInclusiveRange(rows, rows * 5));
-    expect(made, lessThanOrEqualTo(cols * rows * 2));
+    // Each span once, and nothing made for a cell of plain text.
+    expect(splits, rows);
+    expect(made, 0);
   });
 
   /// The pixels of what [draw] draws.
@@ -221,6 +224,7 @@ void main() {
 
   testWidgets('other colors keep the glyphs, and record again only the rows '
       'that have them', (tester) async {
+    useDartRules();
     final p = TermPalette.grafito;
     TermPalette colors({Color? background, required Color cursor}) =>
         TermPalette(

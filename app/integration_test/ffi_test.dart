@@ -17,6 +17,7 @@ import 'package:openward/core/rust_init.dart';
 import 'package:openward/core/version.dart';
 import 'package:openward/src/rust/api/app.dart';
 import 'package:openward/src/rust/api/backups.dart';
+import 'package:openward/src/rust/api/highlight.dart';
 import 'package:openward/src/rust/api/identities.dart';
 import 'package:openward/src/rust/api/keychain.dart';
 import 'package:openward/src/rust/api/known_hosts.dart';
@@ -29,6 +30,7 @@ import 'package:openward/src/rust/api/sftp.dart';
 import 'package:openward/src/rust/api/tunnels.dart';
 import 'package:openward/src/rust/api/vault.dart';
 import 'package:openward/src/rust/api/workspaces.dart';
+import 'package:openward/terminal/rule_engine.dart';
 
 import '../test/measure.dart' show measured;
 
@@ -1030,6 +1032,30 @@ Host db
     await until(() => session.screenText().contains('ssh-42'), 'the echo');
     session.close();
     await sub.cancel();
+  });
+
+  test('highlighting rules: read, run over the rows, and given up', () {
+    final engine = CoreRules();
+    RuleProblemKind? kind(String pattern) =>
+        engine.problem(pattern, caseSensitive: false)?.kind;
+    expect(kind('('), RuleProblemKind.unreadable);
+    expect(engine.problem('(', caseSensitive: false)!.message, isNotEmpty);
+    expect(kind('x*'), RuleProblemKind.empty);
+    expect(kind('x{99999}'), RuleProblemKind.tooBig);
+    expect(kind(r'(a+)+$'), isNull);
+
+    RulePattern rule(String pattern) =>
+        RulePattern(pattern: pattern, caseSensitive: false);
+    final find = engine.load([
+      rule('ok'),
+      // The second stops any other engine on this row.
+      rule(r'(a+)+$'),
+      rule(r'(a|b|ab)*(?!d)c'),
+    ]);
+    final row = 'ab' * 40;
+    final matches = find(['é 😀 OK', '${'a' * 1000}!', row]);
+    expect(matches.found, [0, 0, 5, 7]);
+    expect(matches.costly, [2]);
   });
 
   test('snippets: saved, what they ask, and filled in', () async {

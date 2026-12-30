@@ -7,7 +7,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../src/rust/api/highlight.dart';
+import 'cells.dart';
 import 'frame.dart';
+import 'rule_engine.dart';
 
 /// A word or pattern and the palette color it is painted in.
 @immutable
@@ -28,7 +31,8 @@ class HighlightRule {
   /// The user's name for one of their own; empty for the app's.
   final String name;
 
-  /// A regular expression, as Dart reads it.
+  /// A regular expression, as Dart reads it. The core, which runs the
+  /// user's, does too but for a few odd ones (`highlight.rs`).
   final String pattern;
 
   /// One of the 16 palette colors (1 red, 2 green, 3 yellow, 4 blue,
@@ -92,15 +96,54 @@ class HighlightRule {
   int get hashCode =>
       Object.hash(id, name, pattern, color, enabled, caseSensitive);
 
-  /// Whether `pattern` reads as a regular expression that matches
-  /// something: an empty match would color nothing and loop.
-  static bool valid(String pattern) {
-    if (pattern.trim().isEmpty) return false;
-    try {
-      return !RegExp(pattern).hasMatch('');
-    } on FormatException {
-      return false;
-    }
+  /// One of the app's, as it comes: known to cost little. Not told by its
+  /// id alone, which a settings file may give to any pattern.
+  bool get _known => defaultHighlights.any(
+    (r) =>
+        r.id == id && r.pattern == pattern && r.caseSensitive == caseSensitive,
+  );
+
+  /// Why it cannot be used; null if it can.
+  RuleProblem? get problem =>
+      _known ? null : problemOf(pattern, caseSensitive: caseSensitive);
+
+  /// Why `pattern` cannot be a rule; null if it can: it does not read as a
+  /// regular expression, or matches the empty text, which would color
+  /// nothing.
+  static RuleProblem? problemOf(String pattern, {bool caseSensitive = false}) =>
+      pattern.trim().isEmpty
+      ? const RuleProblem(kind: RuleProblemKind.empty, message: '')
+      : ruleEngine.problem(pattern, caseSensitive: caseSensitive);
+}
+
+/// The user's rules that cost too much: off until the app closes, or until
+/// the user turns them off and on, or changes them. The settings keep them
+/// as they were.
+final stoppedRules = StoppedRules();
+
+class StoppedRules extends ChangeNotifier {
+  final _rules = <(String, String, bool)>{};
+
+  /// Goes up with each change.
+  int version = 0;
+
+  static (String, String, bool) _key(HighlightRule r) =>
+      (r.id, r.pattern, r.caseSensitive);
+
+  bool contains(HighlightRule rule) => _rules.contains(_key(rule));
+
+  void stop(HighlightRule rule) {
+    if (_rules.add(_key(rule))) _changed();
+  }
+
+  /// The user wants to try it again.
+  void retry(HighlightRule rule) {
+    if (_rules.remove(_key(rule))) _changed();
+  }
+
+  void _changed() {
+    version++;
+    notifyListeners();
   }
 }
 
@@ -146,44 +189,125 @@ const defaultHighlights = [
   ),
 ];
 
-/// Applies rules to a row's spans: the stretches they match, where the
+/// Applies rules to rows' spans: the stretches they match, where the
 /// program left the default color, take the rule's.
 class Highlighter {
-  Highlighter(List<HighlightRule> rules)
-    : _rules = [
-        for (final r in rules)
-          if (r.enabled && HighlightRule.valid(r.pattern))
-            (RegExp(r.pattern, caseSensitive: r.caseSensitive), r.color),
-      ];
+  Highlighter(this._all) {
+    _load();
+  }
 
-  final List<(RegExp, int)> _rules;
+  final List<HighlightRule> _all;
+
+  /// The rules in use, in order: the app's with their expression, the
+  /// user's with their place in [_own].
+  List<({int color, RegExp? re, int own})> _rules = const [];
+  List<HighlightRule> _own = const [];
+  RuleMatches Function(List<String> rows)? _findOwn;
 
   bool get isEmpty => _rules.isEmpty;
+
+  void _load() {
+    final rules = <({int color, RegExp? re, int own})>[];
+    final own = <HighlightRule>[];
+    for (final r in _all) {
+      if (!r.enabled) continue;
+      if (r._known) {
+        final re = RegExp(r.pattern, caseSensitive: r.caseSensitive);
+        rules.add((color: r.color, re: re, own: -1));
+      } else if (!stoppedRules.contains(r) && r.problem == null) {
+        rules.add((color: r.color, re: null, own: own.length));
+        own.add(r);
+      }
+    }
+    _rules = rules;
+    _own = own;
+    _findOwn = own.isEmpty
+        ? null
+        : ruleEngine.load([
+            for (final r in own)
+              RulePattern(pattern: r.pattern, caseSensitive: r.caseSensitive),
+          ]);
+  }
 
   /// The palette color as spans carry it (tag 1, named).
   static int wire(int color) => 0x01000000 | color;
 
-  /// `spans` with the matched stretches split off and colored; the same
-  /// list when nothing matches.
+  /// One row: see [applyAll].
+  List<Span> apply(List<Span> spans) {
+    final row = [for (final s in spans) CellSpan(s)];
+    final out = applyAll([row]).single;
+    return identical(out, row) ? spans : [for (final c in out) c.span];
+  }
+
+  /// The rows of a frame with the matched stretches of their spans split off
+  /// and colored; a row is the same list when nothing matches in it.
   ///
-  /// The rules see the row as it is read: its gaps, and what is hidden, are
+  /// The rules see a row as it is read: its gaps, and what is hidden, are
   /// spaces, and it ends with its last character. So `ERROR.*` runs to the
   /// end of the line, across the styles it goes through, and `failed$`
   /// finds its end. A cell takes the color of the first rule that matches
   /// it: a wider one colors what is left around it.
-  List<Span> apply(List<Span> spans) {
-    if (_rules.isEmpty || spans.isEmpty) return spans;
-    // The row's text, and the columns that each of its UTF-16 units covers.
+  List<List<CellSpan>> applyAll(List<List<CellSpan>> rows) {
+    if (_rules.isEmpty) return rows;
+    // As they are now: one that costs too much leaves for the next frame.
+    final rules = _rules;
+    final read = [for (final spans in rows) _Row(spans)];
+    final own = _matchOwn(read);
+    return [
+      for (final (i, row) in read.indexed)
+        row.colored([
+          for (final rule in rules)
+            (
+              rule.color,
+              switch (rule.re) {
+                final re? => [
+                  for (final m in re.allMatches(row.text)) (m.start, m.end),
+                ],
+                null => own[(i, rule.own)] ?? const [],
+              },
+            ),
+        ]),
+    ];
+  }
+
+  /// What the user's rules match, by row and rule: one call to the core for
+  /// all the rows, and none without rules or text.
+  Map<(int, int), List<(int, int)>> _matchOwn(List<_Row> rows) {
+    final find = _findOwn;
+    final at = [
+      for (final (i, row) in rows.indexed)
+        if (row.text.isNotEmpty) i,
+    ];
+    if (find == null || at.isEmpty) return const {};
+    final matches = find([for (final i in at) rows[i].text]);
+    if (matches.costly.isNotEmpty) {
+      for (final i in matches.costly) {
+        stoppedRules.stop(_own[i]);
+      }
+      _load();
+    }
+    final out = <(int, int), List<(int, int)>>{};
+    final found = matches.found;
+    for (var i = 0; i + 3 < found.length; i += 4) {
+      (out[(at[found[i]], found[i + 1])] ??= []).add((
+        found[i + 2],
+        found[i + 3],
+      ));
+    }
+    return out;
+  }
+}
+
+/// A row as the rules read it.
+class _Row {
+  _Row(this.spans) {
     final text = StringBuffer();
-    final from = <int>[], to = <int>[];
-    // What does not split into cells: its units and its columns.
-    final wholes = <(int, int, int, int)>[];
     var at = 0;
     void put(String s, int start, int end) {
       text.write(s);
       for (var i = 0; i < s.length; i++) {
-        from.add(start);
-        to.add(end);
+        _from.add(start);
+        _to.add(end);
       }
     }
 
@@ -193,29 +317,44 @@ class Highlighter {
       }
     }
 
-    for (final s in spans) {
+    for (final cells in spans) {
+      final s = cells.span;
       blank(s.col);
       final end = s.col + s.width;
       if (s.attrs & Attr.hidden != 0) {
         blank(end);
         continue;
       }
-      if (_cells(s) case final cells?) {
-        for (final (cell, col) in cells) {
-          put(cell, col, col + 1);
+      if (cells.divides) {
+        for (final (i, cell) in cells.clusters!.indexed) {
+          put(cell, s.col + i, s.col + i + 1);
         }
       } else {
         // Shaped as a whole (a wide character, some scripts' marks): its
         // units stand for no column of their own.
-        wholes.add((from.length, from.length + s.text.length, s.col, end));
+        _wholes.add((_from.length, _from.length + s.text.length, s.col, end));
         put(s.text, s.col, s.col);
       }
       at = end;
     }
-    final row = text.toString().trimRight();
-    if (row.isEmpty) return spans;
+    _width = at;
+    this.text = text.toString().trimRight();
+  }
+
+  final List<CellSpan> spans;
+  late final String text;
+
+  /// The columns that each of its UTF-16 units covers.
+  final _from = <int>[], _to = <int>[];
+
+  /// What does not split into cells: its units and its columns.
+  final _wholes = <(int, int, int, int)>[];
+  late final int _width;
+
+  /// Its spans with what each rule matches in the rule's color.
+  List<CellSpan> colored(List<(int color, List<(int, int)> matches)> rules) {
     // The color of each column; -1 for those no rule matches.
-    final colors = List<int>.filled(at, -1);
+    final colors = List<int>.filled(_width, -1);
     var any = false;
     void take(int start, int end, int color) {
       for (var col = start; col < end; col++) {
@@ -225,17 +364,17 @@ class Highlighter {
       }
     }
 
-    for (final (re, color) in _rules) {
-      for (final m in re.allMatches(row)) {
-        for (var i = m.start; i < m.end; i++) {
-          take(from[i], to[i], color);
+    for (final (color, matches) in rules) {
+      for (final (start, end) in matches) {
+        for (var i = start; i < end; i++) {
+          take(_from[i], _to[i], color);
         }
         // Colored only when the match takes all of it.
-        for (final (first, last, start, end) in wholes) {
-          if (first < m.end &&
-              m.start <= first &&
-              m.end >= math.min(last, row.length)) {
-            take(start, end, color);
+        for (final (first, last, from, to) in _wholes) {
+          if (first < end &&
+              start <= first &&
+              end >= math.min(last, text.length)) {
+            take(from, to, color);
           }
         }
       }
@@ -244,77 +383,37 @@ class Highlighter {
     return [for (final s in spans) ..._paint(s, colors)];
   }
 
-  /// Spans split into their cells: what the tests count.
-  @visibleForTesting
-  static int splits = 0;
-
-  /// Each cell's text and column, or null when the span does not split
-  /// into one cluster per cell (a wide character, an emoji sequence).
-  static List<(String, int)>? _cells(Span s) {
-    splits++;
-    final clusters = <String>[];
-    final buf = StringBuffer();
-    for (final rune in s.text.runes) {
-      if (buf.isNotEmpty && !_combining(rune)) {
-        clusters.add(buf.toString());
-        buf.clear();
-      }
-      buf.writeCharCode(rune);
-    }
-    if (buf.isNotEmpty) clusters.add(buf.toString());
-    if (clusters.length != s.width) return null;
-    return [for (var i = 0; i < clusters.length; i++) (clusters[i], s.col + i)];
-  }
-
-  static bool _combining(int r) =>
-      (r >= 0x0300 && r <= 0x036F) ||
-      (r >= 0x1AB0 && r <= 0x1AFF) ||
-      (r >= 0x1DC0 && r <= 0x1DFF) ||
-      (r >= 0x20D0 && r <= 0x20FF) ||
-      (r >= 0xFE00 && r <= 0xFE0F) ||
-      r == 0x200D;
-
-  /// `s` in stretches of one color.
-  static Iterable<Span> _paint(Span s, List<int> colors) sync* {
+  /// `cells` in stretches of one color.
+  static Iterable<CellSpan> _paint(CellSpan cells, List<int> colors) sync* {
+    final s = cells.span;
     // The program's own colors, inverse or hidden text: as they are.
     if (s.fg >>> 24 != 0 || s.attrs & (Attr.inverse | Attr.hidden) != 0) {
-      yield s;
+      yield cells;
       return;
     }
-    final cells = _cells(s);
-    if (cells == null) {
+    if (!cells.divides) {
       // Not split: its columns were taken together.
       final color = colors[s.col];
-      yield color < 0 ? s : _part(s, s.col, s.width, s.text, color);
+      yield color < 0 ? cells : cells.colored(Highlighter.wire(color));
       return;
     }
     var start = 0;
-    for (var i = 1; i <= cells.length; i++) {
-      final color = colors[cells[start].$2];
-      if (i < cells.length && colors[cells[i].$2] == color) continue;
-      if (start == 0 && i == cells.length && color < 0) {
-        yield s;
+    for (var i = 1; i <= s.width; i++) {
+      final color = colors[s.col + start];
+      if (i < s.width && colors[s.col + i] == color) continue;
+      if (start == 0 && i == s.width && color < 0) {
+        yield cells;
         return;
       }
-      final text = [for (final c in cells.getRange(start, i)) c.$1].join();
-      yield _part(s, cells[start].$2, i - start, text, color);
+      yield cells.part(start, i, color < 0 ? s.fg : Highlighter.wire(color));
       start = i;
     }
   }
-
-  /// `width` cells of `s` from `col`, in `color`, or in the one they have.
-  static Span _part(Span s, int col, int width, String text, int color) => Span(
-    col: col,
-    width: width,
-    fg: color < 0 ? s.fg : wire(color),
-    bg: s.bg,
-    attrs: s.attrs,
-    text: text,
-  );
 }
 
 Highlighter? _shared;
 List<HighlightRule>? _sharedRules;
+int? _sharedStopped;
 
 /// The highlighter for these settings, the same one while they last; null
 /// when highlighting is off.
@@ -323,9 +422,12 @@ Highlighter? highlighterFor({
   required List<HighlightRule> rules,
 }) {
   if (!on) return null;
-  if (_shared == null || !listEquals(_sharedRules, rules)) {
+  if (_shared == null ||
+      _sharedStopped != stoppedRules.version ||
+      !listEquals(_sharedRules, rules)) {
     _shared = Highlighter(rules);
     _sharedRules = rules;
+    _sharedStopped = stoppedRules.version;
   }
   return _shared!.isEmpty ? null : _shared;
 }
