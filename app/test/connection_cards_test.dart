@@ -479,9 +479,11 @@ void main() {
         ),
       ),
     );
+    // The status bar says it too, below the card.
+    Finder inCard(Finder what) => find.descendant(of: card, matching: what);
     expect(card, findsOneWidget);
-    expect(find.text(es.awaitingUnlock), findsOneWidget);
-    expect(find.textContaining(es.details), findsNothing);
+    expect(inCard(find.text(es.awaitingUnlock)), findsOneWidget);
+    expect(inCard(find.textContaining(es.details)), findsNothing);
     await end(tester);
   });
 
