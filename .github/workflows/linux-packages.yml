@@ -51,3 +51,10 @@ jobs:
           path: app/build/OpenWard-*-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 14
+      # Only a warning: on a tag, a failure here would leave the release
+      # without its draft. In every PR, ci.yml enforces the runner's package.
+      - name: Size against the budget
+        continue-on-error: true
+        run: python3 .github/scripts/check_size.py "container-Linux-$ARCH" --warn
+        env:
+          ARCH: ${{ matrix.arch }}

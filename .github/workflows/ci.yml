@@ -284,6 +284,9 @@ jobs:
             ~/.gradle/caches/modules-2/files-2.1
             ~/.gradle/caches/modules-2/metadata-*
           key: ${{ steps.gradle.outputs.cache-primary-key }}
+      # Last: a package that grew is no reason to lose the cache.
+      - name: Size against the budget
+        run: python3 .github/scripts/check_size.py Android-arm64
 
   app:
     name: App (${{ matrix.os }})
@@ -484,6 +487,9 @@ jobs:
           path: app/build/OpenWard-*
           retention-days: 14
           if-no-files-found: error
+      # Once uploaded, so that a package that grew can be looked into.
+      - name: Size against the budget
+        run: python3 .github/scripts/check_size.py "$RUNNER_OS"
 
   deny:
     name: Dependency licenses and advisories
