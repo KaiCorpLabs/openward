@@ -625,7 +625,7 @@ class _HostsPageState extends ConsumerState<HostsPage> {
             s.depth * 16.0,
             i == 0 ? OwSpace.s2 : 0,
             0,
-            i + n < s.hosts.length ? 10 : OwSpace.s4,
+            i + n < s.hosts.length ? OwSpace.s5 : OwSpace.s4,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,

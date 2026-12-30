@@ -104,12 +104,14 @@ void main() {
                   .last,
             )
             .position;
-        // How far it goes is worked out on the way.
-        for (var i = 0; i < 20 && position.extentAfter > 0; i++) {
+        // How far it goes is worked out on the way: a jump may fall short of
+        // the end, or go past it.
+        bool there() => position.pixels == position.maxScrollExtent;
+        for (var i = 0; i < 20 && !there(); i++) {
           position.jumpTo(position.maxScrollExtent);
           await tester.pump();
         }
-        expect(position.extentAfter, 0);
+        expect(there(), isTrue);
         expect(tail(), isTrue);
         expect(
           find.text(lookupAppLocalizations(const Locale('es')).pasteHasHidden),
