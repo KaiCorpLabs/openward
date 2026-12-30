@@ -589,7 +589,8 @@ impl Terminal {
     /// Output from the program. A long one goes in by pieces, for the UI not
     /// to wait for all of it. `reply` gets the replies to the queries in each
     /// piece once that is in, with the state let go: what the UI sends before
-    /// the next piece (a new size) has to go after them.
+    /// the next piece (a new size) has to go after them. To a program here:
+    /// over a connection a new size goes ahead ([`RemoteInput`]).
     fn output(state: &Shared, bytes: &[u8], mut reply: impl FnMut(Vec<u8>)) {
         for piece in bytes.chunks(PIECE) {
             let replies = state.work(|s| s.output(piece));

@@ -11,8 +11,12 @@ abstract interface class RuleEngine {
   /// Gets the rules ready to run over all the rows of a frame at once. A
   /// match of no width is a row that there was no time for: to be asked
   /// again, with the ones already read costing nothing.
-  RuleMatches Function(List<String> rows) load(List<RulePattern> rules);
+  FindOwn load(List<RulePattern> rules);
 }
+
+/// Each pane goes by a number of its own: a rule is given up when it is late
+/// too often in one of them.
+typedef FindOwn = RuleMatches Function(int pane, List<String> rows);
 
 /// The one in use. Tests without the core put another.
 RuleEngine ruleEngine = CoreRules();
@@ -34,8 +38,8 @@ class CoreRules implements RuleEngine {
   }
 
   @override
-  RuleMatches Function(List<String> rows) load(List<RulePattern> rules) {
+  FindOwn load(List<RulePattern> rules) {
     final set = RuleSet(rules: rules);
-    return (rows) => set.find(rows: rows);
+    return (pane, rows) => set.find(pane: pane, rows: rows);
   }
 }

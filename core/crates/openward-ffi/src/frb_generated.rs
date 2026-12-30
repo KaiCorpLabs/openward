@@ -9789,6 +9789,7 @@ fn wire__crate__api__highlight__RuleSet_find_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<RuleSet>,
             >>::sse_decode(&mut deserializer);
+            let api_pane = <u32>::sse_decode(&mut deserializer);
             let api_rows = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
@@ -9808,6 +9809,7 @@ fn wire__crate__api__highlight__RuleSet_find_impl(
                 let api_that_guard = api_that_guard.unwrap();
                 let output_ok = Ok::<_, ()>(crate::api::highlight::RuleSet::find(
                     &*api_that_guard,
+                    api_pane,
                     api_rows,
                 ))?;
                 std::result::Result::Ok(output_ok)

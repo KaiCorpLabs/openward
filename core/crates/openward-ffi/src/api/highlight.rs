@@ -53,10 +53,11 @@ impl RuleSet {
         }
     }
 
-    /// All the rows of a frame at once.
+    /// All the rows of a frame at once. `pane` is any number, the same for
+    /// all the frames of a pane: each has its own late ones.
     #[frb(sync)]
-    pub fn find(&self, rows: Vec<String>) -> RuleMatches {
-        let matches = self.rules.find(&rows);
+    pub fn find(&self, pane: u32, rows: Vec<String>) -> RuleMatches {
+        let matches = self.rules.find(pane, &rows);
         RuleMatches {
             found: matches
                 .found

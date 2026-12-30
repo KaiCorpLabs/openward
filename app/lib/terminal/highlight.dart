@@ -202,13 +202,13 @@ class Highlighter {
   /// user's with their place in [_own].
   List<({int color, RegExp? re, int own})> _rules = const [];
   List<HighlightRule> _own = const [];
-  RuleMatches Function(List<String> rows)? _findOwn;
+  FindOwn? _findOwn;
 
   bool get isEmpty => _rules.isEmpty;
 
   /// Whether the last frame had rows that the user's rules had no time for:
   /// the screen is to be drawn again. It ends, since a rule that is late in
-  /// too many frames is given up.
+  /// too many frames of a pane is given up.
   bool get unfinished => _unfinished;
   bool _unfinished = false;
 
@@ -253,13 +253,15 @@ class Highlighter {
   /// end of the line, across the styles it goes through, and `failed$`
   /// finds its end. A cell takes the color of the first rule that matches
   /// it: a wider one colors what is left around it.
-  List<List<CellSpan>> applyAll(List<List<CellSpan>> rows) {
+  ///
+  /// `pane` tells the frames of one pane from those of another ([FindOwn]).
+  List<List<CellSpan>> applyAll(List<List<CellSpan>> rows, {int pane = 0}) {
     _unfinished = false;
     if (_rules.isEmpty) return rows;
     // As they are now: one that costs too much leaves for the next frame.
     final rules = _rules;
     final read = [for (final spans in rows) _Row(spans)];
-    final own = _matchOwn(read);
+    final own = _matchOwn(pane, read);
     return [
       for (final (i, row) in read.indexed)
         row.colored([
@@ -279,14 +281,14 @@ class Highlighter {
 
   /// What the user's rules match, by row and rule: one call to the core for
   /// all the rows, and none without rules or text.
-  Map<(int, int), List<(int, int)>> _matchOwn(List<_Row> rows) {
+  Map<(int, int), List<(int, int)>> _matchOwn(int pane, List<_Row> rows) {
     final find = _findOwn;
     final at = [
       for (final (i, row) in rows.indexed)
         if (row.text.isNotEmpty) i,
     ];
     if (find == null || at.isEmpty) return const {};
-    final matches = find([for (final i in at) rows[i].text]);
+    final matches = find(pane, [for (final i in at) rows[i].text]);
     if (matches.costly.isNotEmpty) {
       for (final i in matches.costly) {
         stoppedRules.stop(_own[i]);

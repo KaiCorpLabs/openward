@@ -575,3 +575,15 @@ fn reading_every_entry() {
     measured("RG-116", "list() of 5000 entries, µs", list.as_micros());
     measured("RG-116", "usage() of 5000 entries, µs", usage.as_micros());
 }
+
+/// Who seals the recordings from before the vault was encrypted has the key
+/// until it is done: a lock meanwhile leaves none of them in the clear.
+#[test]
+fn the_key_goes_once_nobody_has_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = open(dir.path());
+    let mut held = false;
+    logs.lock_private(|| held = logs.files.try_lock().is_err());
+    assert!(held);
+    assert!(logs.files.try_lock().is_ok());
+}

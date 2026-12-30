@@ -250,8 +250,7 @@ fn an_export_that_began_is_whole_whatever_happens_to_the_recording() {
     ];
     for export in exports {
         through_the_pipe(export, &|| {
-            files.lock();
-            logs.lock_private();
+            logs.lock_private(|| files.lock());
         });
         assert!(logs.plain_text(&id).is_err());
         files.bind(master());

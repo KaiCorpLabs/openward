@@ -477,11 +477,15 @@ impl Logs {
         drop(lock(&self.files));
         Encrypting(Arc::clone(self))
     }
-    /// Once the key is gone ([`protected::Files::lock`]): what is still to be
-    /// written goes with each recording's own.
-    pub(crate) fn lock_private(&self) {
+    /// Clears the entries, and `drop_key` lets go of the key
+    /// ([`protected::Files::lock`]): what is still to be written goes with
+    /// each recording's own.
+    pub(crate) fn lock_private(&self, drop_key: impl FnOnce()) {
         self.close_players();
         let files = lock(&self.files);
+        // With the files held: whoever was sealing old recordings, or adding
+        // an entry, had the key until the end, and nobody does without it.
+        drop_key();
         self.write_late(&files);
         let active: Vec<_> = {
             let inner = lock(&self.inner);

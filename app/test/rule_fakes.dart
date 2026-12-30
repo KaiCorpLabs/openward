@@ -10,6 +10,9 @@ import 'package:openward/terminal/rule_engine.dart';
 class DartRules implements RuleEngine {
   /// The rows of each call.
   final calls = <List<String>>[];
+
+  /// The panes that they came from.
+  final panes = <int>{};
   final costly = <String>{};
   final tooBig = <String>{};
 
@@ -31,28 +34,28 @@ class DartRules implements RuleEngine {
   }
 
   @override
-  RuleMatches Function(List<String> rows) load(List<RulePattern> rules) =>
-      (rows) {
-        calls.add(rows);
-        return RuleMatches(
-          found: Uint32List.fromList([
+  FindOwn load(List<RulePattern> rules) => (pane, rows) {
+    panes.add(pane);
+    calls.add(rows);
+    return RuleMatches(
+      found: Uint32List.fromList([
+        for (final (row, text) in rows.indexed)
+          if (late.contains(text)) ...[row, 0, 0, 0],
+        for (final (rule, r) in rules.indexed)
+          if (!costly.contains(r.pattern))
             for (final (row, text) in rows.indexed)
-              if (late.contains(text)) ...[row, 0, 0, 0],
-            for (final (rule, r) in rules.indexed)
-              if (!costly.contains(r.pattern))
-                for (final (row, text) in rows.indexed)
-                  if (!late.contains(text))
-                    for (final m in RegExp(
-                      r.pattern,
-                      caseSensitive: r.caseSensitive,
-                    ).allMatches(text)) ...[row, rule, m.start, m.end],
-          ]),
-          costly: Uint32List.fromList([
-            for (final (rule, r) in rules.indexed)
-              if (costly.contains(r.pattern)) rule,
-          ]),
-        );
-      };
+              if (!late.contains(text))
+                for (final m in RegExp(
+                  r.pattern,
+                  caseSensitive: r.caseSensitive,
+                ).allMatches(text)) ...[row, rule, m.start, m.end],
+      ]),
+      costly: Uint32List.fromList([
+        for (final (rule, r) in rules.indexed)
+          if (costly.contains(r.pattern)) rule,
+      ]),
+    );
+  };
 }
 
 /// The user's rules on Dart's RegExp until the end of the test.

@@ -32,6 +32,10 @@ class TerminalRenderer extends ChangeNotifier {
          devicePixelRatio: devicePixelRatio,
        );
 
+  /// For the highlighter, that all the panes share.
+  static int _panes = 0;
+  final int _pane = _panes++;
+
   final CellMetrics metrics;
   final double devicePixelRatio;
 
@@ -220,7 +224,7 @@ class TerminalRenderer extends ChangeNotifier {
     var painted = [
       for (final line in lines) [for (final s in line.spans) CellSpan(s)],
     ];
-    painted = highlighter?.applyAll(painted) ?? painted;
+    painted = highlighter?.applyAll(painted, pane: _pane) ?? painted;
     final atlas = _atlas;
     if (atlas != null) {
       // Reserve every glyph first so the atlas is rasterized once per frame.

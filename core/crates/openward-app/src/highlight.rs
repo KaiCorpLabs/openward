@@ -13,8 +13,8 @@
 //! is not an empty `\1`, half an emoji (`\uD83D`) is an error, and what
 //! Dart takes for a plain letter may mean something (`\A`, `\h`, `\p{L}`).
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, PoisonError};
@@ -34,16 +34,16 @@ const BUDGET: Duration = Duration::from_millis(50);
 /// the rest of the frame goes with the one that runs in linear time.
 const EXACT_SHARE: u32 = 5;
 
-/// What a frame out of time adds to the count, from which one on time takes
-/// one off. Not only those in a row: all the panes share the rules, and the
-/// short frames of one come between the slow ones of another.
+/// What a frame out of time adds to the count of its pane, from which one on
+/// time takes one off: with output, a short frame comes now and then between
+/// the slow ones.
 const LATE: u32 = 2;
 
 /// The count at which the rule that took the most pays for it: a busy
 /// machine is late now and then with any rule.
 const TOO_LATE: u32 = 10;
 
-/// Rows remembered, those of a few screens; past that it starts over.
+/// Rows remembered, those of a few screens; past that, only the last one's.
 const SEEN: usize = 512;
 
 /// The size of a rule once compiled: bytes for what runs in linear time,
@@ -117,7 +117,8 @@ impl Rule {
     }
 
     /// Adds to `hits` what it matches in a row, with the exact form while
-    /// that does not cost more than its `share` of the frame.
+    /// that does not cost more than its `share` of the frame. False if it
+    /// was only for that: with time, the row may have others.
     fn find(
         &self,
         rule: u32,
@@ -126,27 +127,28 @@ impl Rule {
         until: Instant,
         share: Duration,
         hits: &mut Vec<Found>,
-    ) -> Result<(), Stop> {
+    ) -> Result<bool, Stop> {
+        let mut last = true;
         if let Some(exact) = &self.exact
             && !text.is_ascii()
             && !run.linear
-            && run.exact <= share
         {
-            let began = Instant::now();
-            let done = find(
-                exact,
-                rule,
-                text,
-                until.min(began + (share - run.exact)),
-                hits,
-            );
-            if done.is_ok() {
-                run.exact += began.elapsed();
-                return Ok(());
+            if run.exact <= share {
+                let began = Instant::now();
+                let until = until.min(began + (share - run.exact));
+                match find(exact, rule, text, until, hits) {
+                    Ok(()) => {
+                        run.exact += began.elapsed();
+                        return Ok(true);
+                    }
+                    // It would be so each time.
+                    Err(Stop::Steps) => run.linear = true,
+                    Err(Stop::Time) => run.exact = Duration::MAX,
+                }
             }
-            run.exact = Duration::MAX;
+            last = run.linear;
         }
-        find(&self.regex, rule, text, until, hits)
+        find(&self.regex, rule, text, until, hits).map(|()| last)
     }
 }
 
@@ -211,54 +213,69 @@ struct Run {
     exact: Duration,
     /// What it took in this frame.
     spent: Duration,
-    /// What it took in the late frames that still count.
-    cost: Duration,
+}
+
+/// The late frames of a pane. Each has its count: all of them share the
+/// rules, and the short frames of one say nothing of the slow ones of another.
+#[derive(Default)]
+struct Pane {
+    /// See [`LATE`].
+    late: u32,
+    /// What each rule took in the late frames that still count.
+    cost: Vec<Duration>,
 }
 
 struct State {
     /// One for each rule.
     runs: Vec<Run>,
-    /// The count of late frames: see [`LATE`].
-    late: u32,
+    /// Those with late frames that still count.
+    panes: HashMap<u32, Pane>,
     /// What was found in the last rows read. By their hash: once the app is
     /// locked, nothing of the screen may be left here.
     seen: HashMap<u64, Vec<Found>>,
 }
 
 impl State {
-    /// Counts a frame, and gives up the rule that takes the most when too
-    /// many are late: only its exact form, if that was in use.
-    fn close(&mut self, late: bool) {
-        let before = self.late;
+    /// Counts a frame of `pane`, and gives up the rule that takes the most
+    /// when too many are late: only its exact form, if that was in use.
+    fn close(&mut self, pane: u32, late: bool) {
         if !late {
-            self.late = before.saturating_sub(1);
-            if before > 0 {
+            if let Entry::Occupied(mut entry) = self.panes.entry(pane) {
+                let pane = entry.get_mut();
+                let before = pane.late;
+                pane.late -= 1;
                 // What the late ones took fades with their count.
-                for run in &mut self.runs {
-                    run.cost = run.cost * self.late / before;
+                for cost in &mut pane.cost {
+                    *cost = *cost * pane.late / before;
+                }
+                if pane.late == 0 {
+                    entry.remove();
                 }
             }
             return;
         }
-        self.late = before + LATE;
-        for run in &mut self.runs {
-            run.cost += run.spent;
+        let pane = self.panes.entry(pane).or_default();
+        pane.late += LATE;
+        pane.cost.resize(self.runs.len(), Duration::ZERO);
+        for (cost, run) in pane.cost.iter_mut().zip(&self.runs) {
+            *cost += run.spent;
         }
-        if self.late < TOO_LATE {
+        if pane.late < TOO_LATE {
             return;
         }
-        self.late = 0;
-        let running = self.runs.iter_mut().filter(|run| !run.off);
-        if let Some(run) = running.max_by_key(|run| run.cost) {
+        let running = self.runs.iter_mut().zip(&pane.cost);
+        let most = running
+            .filter(|(run, _)| !run.off)
+            .max_by_key(|(_, cost)| **cost);
+        if let Some((run, _)) = most {
             if !run.linear && run.exact > Duration::ZERO {
                 run.linear = true;
             } else {
                 run.off = true;
             }
         }
-        for run in &mut self.runs {
-            run.cost = Duration::ZERO;
-        }
+        // Without it, all of them start over.
+        self.panes.clear();
     }
 }
 
@@ -279,7 +296,7 @@ impl Rules {
             .collect();
         let state = State {
             runs: rules.iter().map(|_| Run::default()).collect(),
-            late: 0,
+            panes: HashMap::new(),
             seen: HashMap::new(),
         };
         Self {
@@ -289,16 +306,21 @@ impl Rules {
         }
     }
 
-    /// What the rules match in `rows`, by row and then by rule.
-    pub fn find(&self, rows: &[String]) -> Matches {
-        self.find_within(rows, BUDGET)
+    /// What the rules match in `rows`, new on the screen of `pane` (any
+    /// number, the same for all its frames), by row and then by rule.
+    pub fn find(&self, pane: u32, rows: &[String]) -> Matches {
+        self.find_within(pane, rows, BUDGET)
     }
 
-    fn find_within(&self, rows: &[String], budget: Duration) -> Matches {
+    fn find_within(&self, pane: u32, rows: &[String], budget: Duration) -> Matches {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let state = &mut *state;
+        let hashes: Vec<u64> = rows.iter().map(|row| self.hasher.hash_one(row)).collect();
         if state.seen.len() > SEEN {
-            state.seen.clear();
+            // Not those of this frame: it may be another try, that goes on
+            // from them.
+            let these: HashSet<&u64> = hashes.iter().collect();
+            state.seen.retain(|hash, _| these.contains(hash));
         }
         for run in &mut state.runs {
             run.exact = Duration::ZERO;
@@ -309,30 +331,36 @@ impl Rules {
         let mut found = Vec::new();
         let mut read = false;
         let mut late = false;
-        for (row, text) in (0..).zip(rows) {
-            let hits = match state.seen.entry(self.hasher.hash_one(text)) {
-                Entry::Occupied(seen) => Some(&*seen.into_mut()),
-                Entry::Vacant(_) if late => None,
-                Entry::Vacant(new) => {
-                    read = true;
-                    let hits = self.read_row(text, &mut state.runs, until, share);
-                    late = hits.is_none();
-                    hits.map(|hits| &*new.insert(hits))
+        for ((row, text), hash) in (0..).zip(rows).zip(hashes) {
+            let here = |hit: &Found| Found { row, ..*hit };
+            let new = match state.seen.entry(hash) {
+                Entry::Occupied(seen) => {
+                    found.extend(seen.get().iter().map(here));
+                    continue;
                 }
+                Entry::Vacant(new) => new,
             };
-            match hits {
-                Some(hits) => found.extend(hits.iter().map(|hit| Found { row, ..*hit })),
-                None => found.push(Found {
-                    row,
-                    rule: 0,
-                    start: 0,
-                    end: 0,
-                }),
+            if !late {
+                read = true;
+                if let Some((hits, last)) = self.read_row(text, &mut state.runs, until, share) {
+                    found.extend(hits.iter().map(here));
+                    if last {
+                        new.insert(hits);
+                    }
+                    continue;
+                }
+                late = true;
             }
+            found.push(Found {
+                row,
+                rule: 0,
+                start: 0,
+                end: 0,
+            });
         }
         // One with nothing new to read says nothing of the rules.
         if read {
-            state.close(late);
+            state.close(pane, late);
         }
         // Nothing of one given up, not even from the rows before.
         found.retain(|m| m.start == m.end || !state.runs[m.rule as usize].off);
@@ -344,15 +372,17 @@ impl Rules {
         Matches { found, costly }
     }
 
-    /// What the rules match in a row; none if the time ran out.
+    /// What the rules match in a row, and whether it is to be remembered
+    /// ([`Rule::find`]); none if the time ran out.
     fn read_row(
         &self,
         text: &str,
         runs: &mut [Run],
         until: Instant,
         share: Duration,
-    ) -> Option<Vec<Found>> {
+    ) -> Option<(Vec<Found>, bool)> {
         let mut hits = Vec::new();
+        let mut last = true;
         for ((index, rule), run) in (0..).zip(&self.rules).zip(runs) {
             let Some(rule) = rule else { continue };
             if run.off {
@@ -361,14 +391,16 @@ impl Rules {
             let began = Instant::now();
             let done = rule.find(index, text, run, until, share, &mut hits);
             run.spent += began.elapsed();
-            if matches!(done, Err(Stop::Steps)) {
-                run.off = true;
+            match done {
+                Ok(done) => last &= done,
+                Err(Stop::Steps) => run.off = true,
+                Err(Stop::Time) => {}
             }
             if Instant::now() >= until {
                 return None;
             }
         }
-        Some(hits)
+        Some((hits, last))
     }
 }
 
@@ -525,7 +557,7 @@ mod tests {
 
     fn find(patterns: &[&str], rows: &[&str]) -> Matches {
         let rows: Vec<String> = rows.iter().map(|row| row.to_string()).collect();
-        Rules::new(patterns.iter().map(|p| (*p, false))).find_within(&rows, PLENTY)
+        Rules::new(patterns.iter().map(|p| (*p, false))).find_within(0, &rows, PLENTY)
     }
 
     /// What `pattern` takes of `row`, as Dart would cut it.
@@ -549,7 +581,7 @@ mod tests {
             .collect();
         let rules = Rules::new([(r"(a+)+$", false), (r"(\w+\s*)+:", false)]);
         let began = Instant::now();
-        let matches = rules.find_within(&rows, PLENTY);
+        let matches = rules.find_within(0, &rows, PLENTY);
         let took = began.elapsed();
         measured("TM-102", "ms for 60 rows of 1000 columns", took.as_millis());
         assert_eq!(matches, Matches::default());
@@ -576,14 +608,14 @@ mod tests {
         let rows = ["banana".to_string()];
         for _ in 1..TOO_LATE / LATE {
             // The row is said to be left, for it to be asked again.
-            let matches = rules.find_within(&rows, Duration::ZERO);
+            let matches = rules.find_within(0, &rows, Duration::ZERO);
             assert_eq!(matches.found, [left(0)]);
             assert!(matches.costly.is_empty());
         }
-        let matches = rules.find_within(&rows, Duration::ZERO);
+        let matches = rules.find_within(0, &rows, Duration::ZERO);
         assert_eq!(matches.costly, [0]);
         // And from then on it does not run.
-        let matches = rules.find_within(&["a".to_string()], PLENTY);
+        let matches = rules.find_within(0, &["a".to_string()], PLENTY);
         assert!(matches.found.is_empty());
         assert_eq!(matches.costly, [0]);
     }
@@ -593,26 +625,65 @@ mod tests {
         let rules = Rules::new([("a", false)]);
         // Each pair leaves one more in the count.
         for i in 1..TOO_LATE - 1 {
-            let late = rules.find_within(&[format!("late {i}")], Duration::ZERO);
-            let short = rules.find_within(&[format!("a {i}")], PLENTY);
+            let late = rules.find_within(0, &[format!("late {i}")], Duration::ZERO);
+            let short = rules.find_within(0, &[format!("a {i}")], PLENTY);
             assert!(late.costly.is_empty() && short.costly.is_empty(), "{i}");
         }
-        let late = rules.find_within(&["late".to_string()], Duration::ZERO);
+        let late = rules.find_within(0, &["late".to_string()], Duration::ZERO);
         assert_eq!(late.costly, [0]);
+    }
+
+    #[test]
+    fn each_pane_has_its_count() {
+        let rules = Rules::new([("a", false)]);
+        let find = |pane: u32, text: String, budget| {
+            let matches = rules.find_within(pane, &[text], budget);
+            matches.costly.is_empty()
+        };
+        // All of them late once, as when they are drawn again together.
+        for pane in 0..TOO_LATE * 2 {
+            assert!(find(pane, format!("late {pane}"), Duration::ZERO));
+        }
+        // The first one goes on, among the short frames of the others.
+        for i in 2..TOO_LATE / LATE {
+            assert!(find(0, format!("late again {i}"), Duration::ZERO));
+            for pane in 1..TOO_LATE {
+                assert!(find(pane, format!("a {i} {pane}"), PLENTY));
+            }
+        }
+        assert!(!find(0, "late at last".into(), Duration::ZERO));
+        assert!(rules.state.lock().unwrap().panes.is_empty());
+    }
+
+    #[test]
+    fn what_a_late_frame_read_is_kept_for_the_next_try() {
+        let rules = Rules::new([("a", false)]);
+        let screen = |of: &str| -> Vec<String> { (0..60).map(|i| format!("{of} {i}")).collect() };
+        for i in 0..SEEN / 60 {
+            rules.find_within(0, &screen(&format!("before {i}")), PLENTY);
+        }
+        let now = screen("a");
+        rules.find_within(0, &now[..40], PLENTY);
+        assert!(rules.state.lock().unwrap().seen.len() > SEEN);
+        // Those there was time for are not left again.
+        let matches = rules.find_within(0, &now, Duration::ZERO);
+        let left = matches.found.iter().filter(|m| m.start == m.end).count();
+        assert_eq!(left, 20);
+        assert_eq!(rules.state.lock().unwrap().seen.len(), 40);
     }
 
     #[test]
     fn frames_with_nothing_new_do_not_count() {
         let rules = Rules::new([("a", false)]);
         let seen = ["seen".to_string()];
-        rules.find_within(&seen, PLENTY);
+        rules.find_within(0, &seen, PLENTY);
         for i in 1..TOO_LATE / LATE {
-            rules.find_within(&[format!("late {i}")], Duration::ZERO);
+            rules.find_within(0, &[format!("late {i}")], Duration::ZERO);
             for _ in 0..LATE {
-                assert!(rules.find_within(&seen, PLENTY).costly.is_empty());
+                assert!(rules.find_within(0, &seen, PLENTY).costly.is_empty());
             }
         }
-        let late = rules.find_within(&["late".to_string()], Duration::ZERO);
+        let late = rules.find_within(0, &["late".to_string()], Duration::ZERO);
         assert_eq!(late.costly, [0]);
     }
 
@@ -620,11 +691,11 @@ mod tests {
     fn a_late_frame_now_and_then_gives_nothing_up() {
         let rules = Rules::new([("a", false)]);
         for i in 0..TOO_LATE * 2 {
-            let late = rules.find_within(&[format!("late {i}")], Duration::ZERO);
+            let late = rules.find_within(0, &[format!("late {i}")], Duration::ZERO);
             assert_eq!(late.found, [left(0)]);
             assert!(late.costly.is_empty());
             for j in 0..LATE {
-                let matches = rules.find_within(&[format!("a {i} {j}")], PLENTY);
+                let matches = rules.find_within(0, &[format!("a {i} {j}")], PLENTY);
                 assert_eq!(matches.found.len(), 1);
                 assert!(matches.costly.is_empty());
             }
@@ -635,14 +706,14 @@ mod tests {
     fn given_up(frames: impl IntoIterator<Item = (bool, [u64; 2])>) -> Vec<bool> {
         let mut state = State {
             runs: vec![Run::default(), Run::default()],
-            late: 0,
+            panes: HashMap::new(),
             seen: HashMap::new(),
         };
         for (late, spent) in frames {
             for (run, ms) in state.runs.iter_mut().zip(spent) {
                 run.spent = Duration::from_millis(ms);
             }
-            state.close(late);
+            state.close(0, late);
         }
         state.runs.iter().map(|run| run.off).collect()
     }
@@ -664,8 +735,8 @@ mod tests {
     fn rows_already_read_keep_theirs_in_a_late_frame() {
         let rules = Rules::new([("ok", false)]);
         let row = |text: &str| text.to_string();
-        rules.find_within(&[row("ok"), row("no")], PLENTY);
-        let matches = rules.find_within(&[row("new ok"), row("no"), row("ok")], Duration::ZERO);
+        rules.find_within(0, &[row("ok"), row("no")], PLENTY);
+        let matches = rules.find_within(0, &[row("new ok"), row("no"), row("ok")], Duration::ZERO);
         let ok = Found {
             row: 2,
             rule: 0,
@@ -680,13 +751,15 @@ mod tests {
         let rules = Rules::new([("a", false), ("b", false), ("c", false)]);
         {
             let mut state = rules.state.lock().unwrap();
-            state.late = TOO_LATE - 1;
-            state.runs[0].cost = Duration::from_secs(1);
-            state.runs[1].cost = Duration::from_secs(1000);
+            let pane = Pane {
+                late: TOO_LATE - 1,
+                cost: [1, 1000, 0].map(Duration::from_secs).into(),
+            };
+            state.panes.insert(0, pane);
         }
-        let matches = rules.find_within(&["abc".to_string()], Duration::ZERO);
+        let matches = rules.find_within(0, &["abc".to_string()], Duration::ZERO);
         assert_eq!(matches.costly, [1]);
-        let matches = rules.find_within(&["abc".to_string()], PLENTY);
+        let matches = rules.find_within(0, &["abc".to_string()], PLENTY);
         let left: Vec<u32> = matches.found.iter().map(|m| m.rule).collect();
         assert_eq!(left, [0, 2]);
     }
@@ -700,7 +773,7 @@ mod tests {
                 .collect();
             rows.push("ó: error, no".into());
             let rules = Rules::new([(r".*\berror\b.*", false)]);
-            let matches = rules.find_within(&rows, PLENTY);
+            let matches = rules.find_within(0, &rows, PLENTY);
             assert!(matches.costly.is_empty(), "{columns}");
             let whole = Found {
                 row: 60,
@@ -713,10 +786,32 @@ mod tests {
     }
 
     #[test]
+    fn a_row_without_time_for_the_exact_form_is_read_again() {
+        let rule = Rule::read(r"\bn\b", false).unwrap();
+        let read = |run: &mut Run| {
+            let mut hits = Vec::new();
+            let until = Instant::now() + PLENTY;
+            let last = rule.find(0, "camión n", run, until, PLENTY, &mut hits);
+            (last.ok(), hits.len())
+        };
+        let mut run = Run {
+            exact: Duration::MAX,
+            ..Run::default()
+        };
+        // The engine takes the ó for one more letter of the word.
+        assert_eq!(read(&mut run), (Some(false), 1));
+        run.exact = Duration::ZERO;
+        assert_eq!(read(&mut run), (Some(true), 2));
+        // Once given up, there is nothing better to come.
+        run.linear = true;
+        assert_eq!(read(&mut run), (Some(true), 1));
+    }
+
+    #[test]
     fn late_frames_take_the_exact_form_before_the_rule() {
         let rules = Rules::new([(r"\bn\b", false)]);
         for _ in 0..TOO_LATE / LATE {
-            let matches = rules.find_within(&["ñ n".to_string()], Duration::ZERO);
+            let matches = rules.find_within(0, &["ñ n".to_string()], Duration::ZERO);
             assert!(matches.costly.is_empty());
         }
         assert!(rules.state.lock().unwrap().runs[0].linear);
@@ -793,7 +888,11 @@ mod tests {
     #[test]
     fn capitals_count_only_if_asked() {
         let rows = ["ok OK".to_string()];
-        let find = |case| Rules::new([("OK", case)]).find_within(&rows, PLENTY).found;
+        let find = |case| {
+            Rules::new([("OK", case)])
+                .find_within(0, &rows, PLENTY)
+                .found
+        };
         assert_eq!(find(false).len(), 2);
         assert_eq!(find(true).len(), 1);
     }

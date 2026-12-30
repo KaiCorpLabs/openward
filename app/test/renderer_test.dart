@@ -224,7 +224,7 @@ void main() {
 
   testWidgets('other colors keep the glyphs, and record again only the rows '
       'that have them', (tester) async {
-    useDartRules();
+    final engine = useDartRules();
     final p = TermPalette.grafito;
     TermPalette colors({Color? background, required Color cursor}) =>
         TermPalette(
@@ -278,6 +278,7 @@ void main() {
     // Nothing is left of the ones before.
     final fresh = drawn(light);
     addTearDown(fresh.dispose);
+    expect(engine.panes, hasLength(2), reason: 'the rules tell them apart');
     expect(
       listEquals(await painted(tester, r), await painted(tester, fresh)),
       isTrue,

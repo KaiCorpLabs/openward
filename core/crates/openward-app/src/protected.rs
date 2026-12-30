@@ -1924,7 +1924,7 @@ mod tests {
             }
             let rounds: Vec<Duration> = (0..3)
                 .map(|_| {
-                    app.logs().lock_private();
+                    app.logs().lock_private(|| ());
                     let start = Instant::now();
                     app.logs().unlock_private();
                     start.elapsed()

@@ -131,10 +131,7 @@ impl security::Protected for ProtectedResources {
         Ok(())
     }
     fn lock(&self) {
-        // The key first. Whoever was adding an entry with it is done by the
-        // time they are cleared, and nobody adds another without it.
-        self.files.lock();
-        self.logs.lock_private();
+        self.logs.lock_private(|| self.files.lock());
     }
 }
 

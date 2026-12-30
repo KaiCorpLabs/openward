@@ -946,6 +946,7 @@ abstract class RustLibApi extends BaseApi {
 
   RuleMatches crateApiHighlightRuleSetFind({
     required RuleSet that,
+    required int pane,
     required List<String> rows,
   });
 
@@ -8164,6 +8165,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   RuleMatches crateApiHighlightRuleSetFind({
     required RuleSet that,
+    required int pane,
     required List<String> rows,
   }) {
     return handler.executeSync(
@@ -8174,6 +8176,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_u_32(pane, serializer);
           sse_encode_list_String(rows, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
@@ -8186,7 +8189,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiHighlightRuleSetFindConstMeta,
-        argValues: [that, rows],
+        argValues: [that, pane, rows],
         apiImpl: this,
       ),
     );
@@ -8195,7 +8198,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiHighlightRuleSetFindConstMeta =>
       const TaskConstMeta(
         debugName: "RuleSet_find",
-        argNames: ["that", "rows"],
+        argNames: ["that", "pane", "rows"],
       );
 
   @override
@@ -24802,9 +24805,12 @@ class RuleSetImpl extends RustOpaque implements RuleSet {
         RustLib.instance.api.rust_arc_decrement_strong_count_RuleSetPtr,
   );
 
-  /// All the rows of a frame at once.
-  RuleMatches find({required List<String> rows}) =>
-      RustLib.instance.api.crateApiHighlightRuleSetFind(that: this, rows: rows);
+  /// All the rows of a frame at once. `pane` is any number, the same for
+  /// all the frames of a pane: each has its own late ones.
+  RuleMatches find({required int pane, required List<String> rows}) => RustLib
+      .instance
+      .api
+      .crateApiHighlightRuleSetFind(that: this, pane: pane, rows: rows);
 }
 
 @sealed

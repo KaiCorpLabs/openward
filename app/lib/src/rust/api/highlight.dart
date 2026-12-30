@@ -21,8 +21,9 @@ RuleProblem? ruleProblem({
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<RuleSet>>
 abstract class RuleSet implements RustOpaqueInterface {
-  /// All the rows of a frame at once.
-  RuleMatches find({required List<String> rows});
+  /// All the rows of a frame at once. `pane` is any number, the same for
+  /// all the frames of a pane: each has its own late ones.
+  RuleMatches find({required int pane, required List<String> rows});
 
   /// One that cannot be used keeps its place and finds nothing.
   factory RuleSet({required List<RulePattern> rules}) =>
