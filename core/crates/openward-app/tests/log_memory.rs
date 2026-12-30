@@ -1,9 +1,12 @@
-//! How much memory exporting a recording takes (RG-111). In a binary of its
-//! own: the allocator that counts is for all of it.
+//! How much memory opening, exporting and copying a recording take
+//! (RG-111). In a binary of its own: the allocator that counts is for all of
+//! it.
 
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -17,33 +20,16 @@ static ALLOCATOR: Counting = Counting;
 const MIB: usize = 1024 * 1024;
 
 fn id(mib: usize) -> String {
-    format!("0190f0f0-0000-7000-8000-0000000000{mib:02}")
+    format!("0190f0f0-0000-7000-8000-{mib:012}")
 }
 
-/// The files of a session that ended with `mib` of output, as a vault
-/// without encryption has them.
-fn write_recording(dir: &Path, mib: usize) {
-    let id = id(mib);
-    let create = |suffix: &str| File::create(dir.join(format!("{id}.{suffix}"))).unwrap();
-    let mut cast = GzEncoder::new(create("cast.gz"), Compression::fast());
-    let mut text = GzEncoder::new(create("txt.gz"), Compression::fast());
-    let header = Header::new(120, 40, 0, "web-1", "xterm-256color");
-    writeln!(cast, "{}", serde_json::to_string(&header).unwrap()).unwrap();
-    let (mut n, mut output) = (0_u32, 0);
-    while output < mib * MIB {
-        let t = f64::from(n) / 1000.0;
-        let line = format!("web-1 app[2231]: GET /api/orders/{n} 200 {}ms", n % 97);
-        let data = format!("{line}\r\n");
-        let event = serde_json::to_string(&(t, "o", &data)).unwrap();
-        writeln!(cast, "{event}").unwrap();
-        writeln!(text, "{t:.3}\t{line}").unwrap();
-        output += data.len();
-        n += 1;
-    }
-    cast.finish().unwrap();
-    text.finish().unwrap();
+fn create(dir: &Path, id: &str, suffix: &str) -> File {
+    File::create(dir.join(format!("{id}.{suffix}"))).unwrap()
+}
+
+fn write_entry(dir: &Path, id: &str, commands: u32) {
     let entry = Entry {
-        id: id.clone(),
+        id: id.to_owned(),
         place: Place::Local,
         label: "web-1".into(),
         address: "~".into(),
@@ -55,47 +41,166 @@ fn write_recording(dir: &Path, mib: usize) {
         tmux: false,
         recorded: true,
         bytes: 0,
-        commands: 0,
+        commands,
         full_screen: Some(false),
         stopped: None,
         saved: None,
     };
-    serde_json::to_writer(create("json"), &entry).unwrap();
+    serde_json::to_writer(create(dir, id, "json"), &entry).unwrap();
 }
 
-type Export = fn(&Logs, &str, &Path) -> std::io::Result<()>;
+fn open(dir: &Path) -> Arc<Logs> {
+    let no_limits = Config {
+        record_local: false,
+        keep_days: 0,
+        max_bytes: 0,
+    };
+    Logs::open(dir, no_limits).unwrap()
+}
 
+/// The first line of a recording.
+fn header() -> String {
+    let header = Header::new(120, 40, 0, "web-1", "xterm-256color");
+    serde_json::to_string(&header).unwrap()
+}
+
+/// One of its events, on a line of its own.
+fn event(t: f64, code: &str, data: &str) -> String {
+    serde_json::to_string(&(t, code, data)).unwrap()
+}
+
+/// The files of a session that ended with `mib` of output, as a vault
+/// without encryption has them: a command that wrote it all, and one that
+/// wrote a line.
+fn write_recording(dir: &Path, mib: usize) {
+    let id = id(mib);
+    let mut cast = GzEncoder::new(create(dir, &id, "cast.gz"), Compression::fast());
+    let mut text = GzEncoder::new(create(dir, &id, "txt.gz"), Compression::fast());
+    writeln!(cast, "{}", header()).unwrap();
+    writeln!(cast, "{}", event(0.0, "m", "$ journalctl")).unwrap();
+    let (mut n, mut output) = (0_u32, 0);
+    while output < mib * MIB {
+        let t = f64::from(n) / 1000.0;
+        let line = format!("web-1 app[2231]: GET /api/orders/{n} 200 {}ms", n % 97);
+        let data = format!("{line}\r\n");
+        writeln!(cast, "{}", event(t, "o", &data)).unwrap();
+        writeln!(text, "{t:.3}\t{line}").unwrap();
+        output += data.len();
+        n += 1;
+    }
+    let t = f64::from(n) / 1000.0;
+    writeln!(cast, "{}", event(t, "m", "$ uptime")).unwrap();
+    writeln!(cast, "{}", event(t, "o", "up 3 days\r\n")).unwrap();
+    writeln!(text, "{t:.3}\tup 3 days").unwrap();
+    cast.finish().unwrap();
+    text.finish().unwrap();
+    write_entry(dir, &id, 2);
+}
+
+/// What `work` left, and the most it had at once, which is noted.
+fn peak<T>(what: &str, mib: usize, work: impl FnOnce() -> T) -> (T, u64) {
+    let (value, stats) = measure(work);
+    let what = format!("{what} with {mib} MiB of output, peak bytes");
+    measured("RG-111", &what, stats.peak);
+    (value, stats.peak)
+}
+
+/// All in one test, so that the recordings are written once.
 #[test]
-fn exporting_a_recording_takes_memory() {
+fn a_long_recording_takes_memory() {
     let dir = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     let sizes = [8, 32];
     for mib in sizes {
         write_recording(dir.path(), mib);
     }
-    let no_limits = Config {
-        record_local: false,
-        keep_days: 0,
-        max_bytes: 0,
-    };
-    let logs = Logs::open(dir.path(), no_limits).unwrap();
+    let logs = open(dir.path());
 
-    let exports: [(&str, Export); 2] = [
-        ("export_cast", Logs::export_cast),
-        ("export_text", Logs::export_text),
-    ];
-    for (what, export) in exports {
-        let [small, large] = sizes.map(|mib| {
-            let to = out.path().join(format!("{what}-{mib}"));
-            let (done, stats) = measure(|| export(&logs, &id(mib), &to));
-            done.unwrap();
-            let what = format!("{what} with {mib} MiB of output, peak bytes");
-            measured("RG-111", &what, stats.peak);
-            stats.peak
+    let [small, large] = sizes.map(|mib| {
+        let id = id(mib);
+        let to = out.path().join(mib.to_string());
+
+        let (done, cast) = peak("export_cast", mib, || logs.export_cast(&id, &to));
+        done.unwrap();
+        let (done, text) = peak("export_text", mib, || logs.export_text(&id, &to));
+        done.unwrap();
+        let (copied, plain) = peak("plain_text", mib, || logs.plain_text(&id));
+        assert!(copied.unwrap().ends_with("up 3 days\n"));
+        let (copied, command) = peak("command_text of one line", mib, || {
+            logs.command_text(&id, 1)
         });
-        // Today it grows with the recording, which only says that the
-        // measure works. The fix of RG-111 turns this into a fixed bound,
-        // the same for both sizes.
+        assert_eq!(copied.unwrap(), "up 3 days\n");
+
+        // The terminal's own memory does not count here: its history has a
+        // limit.
+        let (player, opening) = peak("opening", mib, || logs.player(&id, 1000));
+        let player = player.unwrap();
+        assert_eq!(player.markers().len(), 2);
+        let ((), jumping) = peak("jumping to the end and back", mib, || {
+            player.seek(player.duration());
+            assert!(player.terminal().screen_text().contains("up 3 days"));
+            player.seek(player.duration() / 2.0);
+        });
+        // What it plays is all in memory by then.
+        assert!(jumping < MIB as u64, "jumping: {jumping} bytes");
+
+        [
+            ("export_cast", cast),
+            ("export_text", text),
+            ("plain_text", plain),
+            ("command_text", command),
+            ("opening", opening),
+        ]
+    });
+    // Today they grow with the recording. The fix of RG-111 turns this into
+    // a fixed bound, the same for both sizes.
+    for ((what, small), (_, large)) in small.into_iter().zip(large) {
         assert!(large > small, "{what}: {small} and {large} bytes");
     }
+}
+
+/// A recording of `mib` of the same line, all at once, and another one a
+/// second later. Quick to write: a gzip file may be several in a row.
+fn write_long(dir: &Path, mib: usize) {
+    let id = id(mib);
+    let mut file = create(dir, &id, "cast.gz");
+    let mut add = |lines: &str, times: usize| {
+        let mut part = GzEncoder::new(Vec::new(), Compression::fast());
+        part.write_all(lines.as_bytes()).unwrap();
+        let part = part.finish().unwrap();
+        for _ in 0..times {
+            file.write_all(&part).unwrap();
+        }
+    };
+    add(&format!("{}\n", header()), 1);
+    let data = "web-1 app[2231]: GET /api/orders 200 12ms\r\n".repeat(100);
+    let line = format!("{}\n", event(1.0, "o", &data));
+    add(&line.repeat(MIB / data.len() + 1), mib);
+    add(&format!("{}\n", event(2.0, "o", "the end\r\n")), 1);
+    write_entry(dir, &id, 0);
+}
+
+/// The gate of Q5, with the most that a recording keeps. And, to know what a
+/// jump back costs, how long it takes to play 100 MiB again.
+#[test]
+#[ignore = "a gibibyte: in release, by its own step"]
+fn a_gibibyte_of_output_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    write_long(dir.path(), 100);
+    write_long(dir.path(), 1024);
+    let logs = open(dir.path());
+
+    let (player, opening) = peak("opening", 1024, || logs.player(&id(1024), 1000));
+    assert_eq!(player.unwrap().duration(), 2.0);
+    // Today, all of it.
+    assert!(opening > 1024 * MIB as u64, "{opening} bytes");
+
+    let player = logs.player(&id(100), 1000).unwrap();
+    player.seek(2.0);
+    assert!(player.terminal().screen_text().contains("the end"));
+    let started = Instant::now();
+    player.seek(1.5);
+    let took = started.elapsed().as_millis();
+    assert!(!player.terminal().screen_text().contains("the end"));
+    measured("RG-114", "a jump back over 100 MiB, ms", took);
 }

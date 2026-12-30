@@ -66,16 +66,38 @@ class FakePlayer extends Fake implements LogPlayer {
   bool complete() => whole;
   @override
   TerminalSession session() => terminal;
+
+  /// Times it was asked where it is, or whether it plays.
+  int asked = 0;
   @override
-  double position() => at;
+  double position() {
+    asked++;
+    return at;
+  }
+
   @override
-  bool playing() => going;
+  bool playing() {
+    asked++;
+    return going;
+  }
+
   @override
   void play({required double speed}) => going = true;
   @override
   void pause() => going = false;
+
+  /// Where it was told to go, in order.
+  final seeks = <double>[];
+
+  /// What going there waits for: a long recording takes its time.
+  Completer<void>? seeking;
   @override
-  Future<void> seek({required double at}) async => this.at = at;
+  Future<void> seek({required double at}) async {
+    seeks.add(at);
+    await seeking?.future;
+    this.at = at;
+  }
+
   @override
   void dispose() => disposed = true;
   @override

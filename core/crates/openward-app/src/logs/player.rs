@@ -177,6 +177,13 @@ impl Player {
         lock(&self.state).playing = false;
     }
 
+    /// Runs `work` as in the middle of a long replay.
+    #[cfg(test)]
+    pub(super) fn replaying<T>(&self, work: impl FnOnce() -> T) -> T {
+        let _state = lock(&self.state);
+        work()
+    }
+
     /// One step of playing: false when it stopped.
     fn tick(&self, real: f64) -> bool {
         let mut s = lock(&self.state);

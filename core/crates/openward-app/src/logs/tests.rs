@@ -696,6 +696,41 @@ fn playing_moves_on_and_long_silences_go_short() {
     assert!(p.position() < 60.0);
 }
 
+/// RG-114: what the interface asks of a player, on its own thread, while a
+/// long replay goes on.
+#[test]
+fn a_replay_keeps_whoever_asks_waiting() {
+    let p = Player::new(
+        recording(vec![(1.0, Event::Output("uno".into()))]),
+        false,
+        100,
+    );
+    let asks: [fn(&Arc<Player>); 4] = [
+        |p| {
+            p.position();
+        },
+        |p| {
+            p.playing();
+        },
+        |p| p.pause(),
+        |p| p.play(1.0),
+    ];
+    let (answers, answered) = std::sync::mpsc::channel();
+    let waiting = p.replaying(|| {
+        for ask in asks {
+            let (p, answers) = (Arc::clone(&p), answers.clone());
+            std::thread::spawn(move || {
+                ask(&p);
+                let _ = answers.send(());
+            });
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        asks.len() - answered.try_iter().count()
+    });
+    openward_measure::measured("RG-114", "questions that wait for a replay, of 4", waiting);
+    assert!(waiting > 0);
+}
+
 #[test]
 fn a_terminal_feeds_its_log() {
     let dir = tempfile::tempdir().unwrap();
