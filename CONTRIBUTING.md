@@ -22,7 +22,7 @@ make deny     # licencias y avisos de seguridad de las dependencias
 
 Antes de integrar en `main` o publicar una versión, comprueba que la CI de GitHub Actions ha pasado para el commit de la PR. En el repositorio público se ejecuta en runners de GitHub para Linux, macOS y Windows. Para reproducir un fallo en tu equipo puedes ejecutar la prueba afectada, `make ci-quick` o, en macOS, `make ci`.
 
-El núcleo prohíbe `unsafe` (`unsafe_code = "forbid"`). Las únicas excepciones son crates de FFI aislados y revisados (bindings de Flutter, firmantes de plataforma, motores en C) y un préstamo del descriptor del terminal local en `openward-pty`.
+El núcleo prohíbe `unsafe` (`unsafe_code = "forbid"`). Las únicas excepciones son crates de FFI aislados y revisados (bindings de Flutter, firmantes de plataforma, motores en C), un préstamo del descriptor del terminal local en `openward-pty` y el asignador de memoria con el que miden las pruebas, `openward-measure`.
 
 ## Datos de prueba
 

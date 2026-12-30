@@ -1,0 +1,32 @@
+{
+  "Linux": {
+    "why": "0.4.0-beta.8",
+    "package": 25599102,
+    "core": 27995784
+  },
+  "macOS": {
+    "why": "0.4.0-beta.8",
+    "package": 60733115,
+    "core": 74763312
+  },
+  "Windows": {
+    "why": "0.4.0-beta.8",
+    "package": 26552493,
+    "core": 27282944
+  },
+  "Android-arm64": {
+    "why": "0.4.0-beta.8, from the first run that measured it",
+    "package": 45911404,
+    "core": 19512952
+  },
+  "container-Linux-x86_64": {
+    "why": "0.4.0-beta.8",
+    "package": 25352363,
+    "core": 27664544
+  },
+  "container-Linux-aarch64": {
+    "why": "0.4.0-beta.8",
+    "package": 23958134,
+    "core": 22830416
+  }
+}

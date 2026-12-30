@@ -102,6 +102,9 @@ pub(super) struct Shared {
     /// Makes the next write fail.
     #[cfg(test)]
     fail: std::sync::atomic::AtomicBool,
+    /// Times the writer woke up.
+    #[cfg(test)]
+    turns: std::sync::atomic::AtomicU64,
 }
 
 impl Shared {
@@ -195,6 +198,8 @@ impl Recorder {
             waker: Mutex::new(None),
             #[cfg(test)]
             fail: false.into(),
+            #[cfg(test)]
+            turns: std::sync::atomic::AtomicU64::new(0),
         });
         let theirs = Arc::clone(&shared);
         let writer = thread::Builder::new()
@@ -398,6 +403,12 @@ impl Recorder {
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// Times its writer has woken up, with something to write or not.
+    #[cfg(test)]
+    pub(super) fn turns(&self) -> u64 {
+        self.shared.turns.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Writes what is left and closes the files. Returns the filter that
     /// went over it all, for what it saw. Once; later calls return at once,
     /// with nothing.
@@ -431,6 +442,10 @@ fn write_loop(shared: &Shared, mut cast: Gz, mut text: Gz) -> TextFilter {
                 .wake
                 .wait_timeout_while(q, IDLE_WAIT, |q| q.events.is_empty() && !q.done)
                 .unwrap_or_else(|e| e.into_inner());
+            #[cfg(test)]
+            shared
+                .turns
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             q.bytes = 0;
             (
                 std::mem::take(&mut q.events),

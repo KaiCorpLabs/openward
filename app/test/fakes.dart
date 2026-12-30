@@ -112,13 +112,17 @@ SecurityView securityView(VaultPhase phase) => SecurityView(
 class FakeOpenWard extends Fake implements OpenWard {
   final _localDocuments = <LocalDocument, String>{};
   @override
-  String? readLocalDocument({required LocalDocument kind}) =>
-      _localDocuments[kind];
+  String? readLocalDocument({required LocalDocument kind}) {
+    count('readLocalDocument');
+    return _localDocuments[kind];
+  }
+
   @override
-  void writeLocalDocument({
-    required LocalDocument kind,
-    required String json,
-  }) => _localDocuments[kind] = json;
+  void writeLocalDocument({required LocalDocument kind, required String json}) {
+    count('writeLocalDocument');
+    _localDocuments[kind] = json;
+  }
+
   @override
   void eraseLocalDocument({required LocalDocument kind}) =>
       _localDocuments.remove(kind);
@@ -146,7 +150,11 @@ class FakeOpenWard extends Fake implements OpenWard {
   );
   final securityEvents = StreamController<SecurityView>.broadcast();
   @override
-  SecurityView securityState() => security;
+  SecurityView securityState() {
+    count('securityState');
+    return security;
+  }
+
   @override
   Stream<SecurityView> watchSecurity() => securityEvents.stream;
   @override
@@ -228,11 +236,21 @@ class FakeOpenWard extends Fake implements OpenWard {
   /// What was asked of the core, in order: `answer 7`, `pause 3`…
   final calls = <String>[];
 
+  /// How often each thing was read or kept, by its method's name: apart from
+  /// [calls], which tests compare whole. What a test's own core answers
+  /// itself is not here.
+  final counts = <String, int>{};
+  void count(String name) =>
+      counts.update(name, (n) => n + 1, ifAbsent: () => 1);
+
   /// The events of the last session started.
   StreamController<SessionEvent> get lastEvents => events[sessions.last]!;
 
   @override
-  List<HostView> hosts() => _open(hostList);
+  List<HostView> hosts() {
+    count('hosts');
+    return _open(hostList);
+  }
 
   @override
   List<GroupView> groups() => _open(groupList);
@@ -342,7 +360,10 @@ class FakeOpenWard extends Fake implements OpenWard {
   }
 
   @override
-  List<TransferView>? transfers() => locked ? null : transferList;
+  List<TransferView>? transfers() {
+    count('transfers');
+    return locked ? null : transferList;
+  }
 
   /// Tunnels open, for [liveWork].
   int openTunnels = 0;

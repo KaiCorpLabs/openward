@@ -212,8 +212,15 @@ class LockCore extends FakeOpenWard {
   Future<List<FoundProgram>> installedPrograms() async => const [];
   @override
   Future<int> knownHostCount() async => 0;
+
+  /// As [logs], for what the core itself looks up in them: not counted.
+  List<LogEntry> get _logs => locked ? const [] : logList;
   @override
-  List<LogEntry> logs() => locked ? const [] : logList;
+  List<LogEntry> logs() {
+    count('logs');
+    return _logs;
+  }
+
   @override
   LogEntry? log({required String id}) =>
       locked ? null : logList.where((e) => e.id == id).firstOrNull;
@@ -236,7 +243,7 @@ class LockCore extends FakeOpenWard {
 
   @override
   Stream<LogFound> searchLogs({required String query}) => Stream.fromIterable([
-    for (final e in logs())
+    for (final e in _logs)
       LogFound(
         entry: e,
         hits: [LogHit(at: 1, line: 'found $query here')],
@@ -321,10 +328,10 @@ class LockCore extends FakeOpenWard {
   LogsDoomed logsWouldDelete({required LogsConfig config}) => doomed;
   @override
   LogsUsage logsUsage() => LogsUsage(
-    entries: logs().length,
-    recorded: logs().length,
+    entries: _logs.length,
+    recorded: _logs.length,
     saved: 0,
-    bytes: BigInt.from(logs().length * 2048),
+    bytes: BigInt.from(_logs.length * 2048),
   );
 
   @override
@@ -356,6 +363,7 @@ class LockCore extends FakeOpenWard {
     IdentityChoice? identity,
     required String identityId,
   }) {
+    count('inherited');
     _gate();
     return const InheritedView(effective: SettingsSpec(), origins: []);
   }

@@ -699,6 +699,36 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 - con una grabación y un túnel abiertos y sin actividad, el núcleo no despierta;
 - la CI falla si el paquete crece más de lo fijado.
 
+**Qué deja hecho, con qué medir** ([BR-115](auditoria-0.4-hallazgos.md#br-115) y las herramientas para los demás). No cambia nada de la app:
+- **El tamaño de los paquetes tiene un límite.** La CI compara el paquete que se descarga y el núcleo que lleva dentro con [`size-budget.json`](../../.github/size-budget.json), y falla si uno pasa de un 5 % sobre lo anotado. Se compara con lo anotado y no con la vez anterior, así que también se ve lo que crece poco a poco. Si un paquete tiene que crecer, la cifra se cambia en la misma PR, con el motivo.
+- **Se puede contar en las pruebas:** cuánta memoria pide un trozo del núcleo (`openward-measure`, un crate que no va en la app), cuántas veces se despierta la grabación, cuántas veces se construye cada parte de la app, cuántas hay montadas y cuántas veces se lee el núcleo.
+- **Las cifras quedan en el registro de la CI,** en líneas que empiezan por `measured:`. Son cuentas y no tiempos, para que no dependan de lo cargada que esté la máquina. Cuando llegue cada arreglo, su cifra pasa a ser el límite de la prueba.
+
+**Medidas de partida** ([CI en Linux y Windows](https://github.com/KaiCorpLabs/openward/actions/runs/52761704439), 30 de diciembre, con el código de la app de la 0.4.0-beta.8; en Linux y en Windows salió lo mismo):
+
+| Hallazgo | Qué se mide | Hoy |
+|---|---|---|
+| [RG-111](auditoria-0.4-hallazgos.md#rg-111) | Memoria máxima al exportar una grabación con 8 y con 32 MiB de salida | 16 y 64 MiB como `.cast`; 21 y 84 MiB como texto |
+| [CX-132](auditoria-0.4-hallazgos.md#cx-132) | Veces que se despierta en 1,2 s una grabación sin nada que escribir | 4 |
+| [UI-119](auditoria-0.4-hallazgos.md#ui-119) | Tarjetas montadas con 1000 hosts | 1000 |
+| [UI-149](auditoria-0.4-hallazgos.md#ui-149) | Lecturas de la herencia al cambiar una opción en el editor de hosts, y otras tantas del estado del vault | 26 |
+| [UI-166](auditoria-0.4-hallazgos.md#ui-166) | Veces que se reconstruye `MaterialApp` al cambiar diez veces un ajuste que no usa | 10 |
+
+| Tamaño en la 0.4.0-beta.8 | Paquete | Núcleo |
+|---|---|---|
+| Linux x64 | 25,6 MB | 28,0 MB |
+| Windows x64 | 26,6 MB | 27,3 MB |
+| macOS, Apple Silicon e Intel | 60,7 MB | 74,8 MB, con las dos arquitecturas |
+| Android arm64 | 45,9 MB | 19,5 MB |
+
+**Límites, con qué medir:**
+- La memoria que se cuenta es la que pide Rust: no entra la de SQLite, la de las bibliotecas de cifrado en C ni la del motor del terminal.
+- Los paquetes de Linux que van a la release se hacen aparte y solo avisan. Si fallaran, el tag se quedaría sin borrador.
+- El tamaño para iOS no se mide, porque la CI no enlaza esa app.
+- Falta saber qué parte del núcleo es cada biblioteca, que es lo que diría si conviene quitar alguna de las de cifrado.
+
+**Qué queda de los hallazgos.** Releídos los 34 en el código de la 0.4.0-beta.8, 27 siguen igual y 7 están resueltos en parte por lo hecho en Q2 a Q4: BR-115, DT-133, RG-112, RG-120, SG-124, UI-148 y UI-165.
+
 Todos los hallazgos del hito: BR-115, CX-120, CX-132, SG-124, DT-113, DT-114, DT-133, DT-147, DT-159, DT-160, TM-102, TM-109, TM-110, TM-111, TM-115, TM-124, TM-125, TM-126, TM-127, RG-111, RG-112, RG-113, RG-114, RG-115, RG-116, RG-117, RG-120, RG-121, UI-119, UI-133, UI-148, UI-149, UI-165, UI-166.
 
 ### Q6 · Interfaz, diseño y accesibilidad (~43 jornadas)
