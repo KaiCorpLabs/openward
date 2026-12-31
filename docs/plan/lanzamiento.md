@@ -40,7 +40,7 @@ Los números conservan los enlaces históricos del plan. La preparación puede i
 | 8 | Web, documentación y soporte fieles a la candidata | [#66](https://github.com/KaiCorpLabs/openward/issues/66) |
 | 9 | E2E y dos semanas de uso; hardware y escritorio↔móvil | [#42](https://github.com/KaiCorpLabs/openward/issues/42), #33/#37/#68 |
 | 10 | Análisis legal pertinente, incluida CRA | #66/#42; revisión pendiente |
-| 11 | Licencia/CLA, marca, «Siempre gratis» y canal de seguridad | #66/#42; ninguna licencia cambia en esta revisión |
+| 11 | Licencia, marca, «Siempre gratis» y canal de seguridad | #66/#42; todos los derechos reservados, y abrir el código no está decidido ([ADR-011](../adr/ADR-011-nombre-y-marca.md)) |
 | 12 | Go/no-go de publicación y pago sobre candidata exacta | #67/#42, con #63/#65 cerrados |
 
 ### 1 · Touch ID y el Secure Enclave

@@ -96,7 +96,7 @@ BEGIN
             VALUE "FileDescription", "Vaelik" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "vaelik" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Jose Manuel Cotarelo Linares (Hesperia Labs). All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 José Manuel Cotarelo Linares (Hesperia Labs). All rights reserved." "\0"
             VALUE "OriginalFilename", "vaelik.exe" "\0"
             VALUE "ProductName", "Vaelik" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

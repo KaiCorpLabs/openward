@@ -24,17 +24,22 @@ class Identity(unittest.TestCase):
             ("app/macos/Runner/Configs/AppInfo.xcconfig", "PRODUCT_BUNDLE_IDENTIFIER = com.hesperialabs.vaelik\n"),
             ("app/linux/CMakeLists.txt", 'set(APPLICATION_ID "com.hesperialabs.vaelik")\n'),
             ("app/android/app/build.gradle.kts", 'applicationId = "com.hesperialabs.vaelik"\n'),
-            ("app/ios/Runner.xcodeproj/project.pbxproj", "PRODUCT_BUNDLE_IDENTIFIER = com.hesperialabs.vaelik;\n"),
         ]:
             with self.subTest(path=path):
                 self.assertIn(line, read(path))
+        # iOS says it once for each configuration: Debug, Profile and Release.
+        ids = re.findall(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", read("app/ios/Runner.xcodeproj/project.pbxproj"))
+        self.assertEqual([i for i in ids if not i.endswith(".RunnerTests")], ["com.hesperialabs.vaelik"] * 3)
 
     def test_the_holder(self):
-        for path, times in [("LICENSE", 2), ("NOTICE", 1), ("app/macos/Runner/Configs/AppInfo.xcconfig", 1)]:
+        for path, times in [
+            ("LICENSE", 2),
+            ("NOTICE", 1),
+            ("app/macos/Runner/Configs/AppInfo.xcconfig", 1),
+            ("app/windows/runner/Runner.rc", 1),
+        ]:
             with self.subTest(path=path):
-                self.assertEqual(re.findall(r"Copyright © \d+ (.*?\))", read(path)), [HOLDER] * times)
-        # Without the accent: the resource is compiled as ASCII.
-        self.assertIn(HOLDER.replace("é", "e"), read("app/windows/runner/Runner.rc"))
+                self.assertEqual(re.findall(r"Copyright (?:©|\(C\)) \d+ (.*?\))", read(path)), [HOLDER] * times)
 
 
 if __name__ == "__main__":
