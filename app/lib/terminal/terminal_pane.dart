@@ -236,16 +236,31 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
 
   /// Takes the keyboard after this frame, even from another field (the
   /// search box a host was opened from). A question over the terminal has it
-  /// instead.
+  /// instead, and a dialog in front keeps it until it closes: a connection
+  /// may come back under one, whose Enter is not for the shell.
   void _focusSoon() {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_c.prompts.isNotEmpty && _c.focusPrompt != null) {
-        _c.focusPrompt!();
-      } else {
-        focusNode.requestFocus();
-      }
-    });
+    FocusManager.instance.removeListener(_focusUncovered);
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+          FocusManager.instance
+            ..removeListener(_focusUncovered)
+            ..addListener(_focusUncovered);
+        } else if (_c.prompts.isNotEmpty && _c.focusPrompt != null) {
+          _c.focusPrompt!();
+        } else {
+          focusNode.requestFocus();
+        }
+      })
+      ..ensureVisualUpdate();
+  }
+
+  /// The keyboard moved while something was in front: maybe that closed. By
+  /// then it may be for another pane.
+  void _focusUncovered() {
+    FocusManager.instance.removeListener(_focusUncovered);
+    if (mounted && widget.autofocus) _focusSoon();
   }
 
   /// The renderer for the current pixel density, font, theme and the
@@ -311,6 +326,7 @@ class TerminalPaneState extends ConsumerState<TerminalPane>
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    FocusManager.instance.removeListener(_focusUncovered);
     _away.dispose();
     _ticker.dispose();
     _flingTicker?.dispose();

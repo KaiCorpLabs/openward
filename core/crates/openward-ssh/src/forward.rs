@@ -49,44 +49,83 @@ where
 ///
 /// With no room for another file, while a browser takes hundreds through a
 /// SOCKS tunnel, it never does: there will be once anything closes, and giving
-/// up would cut the connections that do go through. It says `full(true)`, and
+/// up would cut the connections that do go through. It says `full(true)` each
+/// time it looks, as another listener may have said otherwise, and
 /// `full(false)` once there is. It does not try meanwhile: macOS closes the
 /// connection that it had no descriptor for (`accept_nocancel`, in XNU's
 /// uipc_syscalls.c), so each try would cut one of those that wait.
 pub async fn accept_telling<T, A>(
-    mut next: impl FnMut() -> A,
-    mut full: impl FnMut(bool),
+    next: impl FnMut() -> A,
+    full: impl FnMut(bool),
 ) -> std::io::Result<T>
 where
     A: Future<Output = std::io::Result<T>>,
 {
-    let mut pause = Duration::from_millis(10);
+    accept_with(next, full, has_room).await
+}
+
+/// [`accept_telling`], with `room` to say whether another file can be open.
+async fn accept_with<T, A>(
+    mut next: impl FnMut() -> A,
+    mut full: impl FnMut(bool),
+    mut room: impl FnMut() -> bool,
+) -> std::io::Result<T>
+where
+    A: Future<Output = std::io::Result<T>>,
+{
+    let mut pause = Pause::default();
     let mut failing = None;
     loop {
+        let asked = tokio::time::Instant::now();
         let error = match next().await {
             Ok(accepted) => return Ok(accepted),
             Err(e) => e,
         };
-        let out = out_of_files(&error);
-        if out {
+        if out_of_files(&error) {
             failing = None;
-            full(true);
-        } else if failing
-            .get_or_insert_with(tokio::time::Instant::now)
-            .elapsed()
-            >= GIVE_UP
-        {
+            wait_for_room(&mut pause, &mut full, &mut room).await;
+            continue;
+        }
+        // It was listening all that while: this one is not in a row with
+        // those before.
+        if asked.elapsed() > Duration::from_secs(1) {
+            failing = None;
+        }
+        let since = failing.get_or_insert_with(tokio::time::Instant::now);
+        if since.elapsed() >= GIVE_UP {
             return Err(error);
         }
-        loop {
-            tokio::time::sleep(pause).await;
-            pause = (pause * 2).min(Duration::from_secs(1));
-            if !out || has_room() {
-                break;
-            }
-        }
-        if out {
-            full(false);
+        pause.wait().await;
+    }
+}
+
+/// How long to wait between tries: longer each time, up to a second.
+struct Pause(Duration);
+
+impl Default for Pause {
+    fn default() -> Self {
+        Self(Duration::from_millis(10))
+    }
+}
+
+impl Pause {
+    async fn wait(&mut self) {
+        tokio::time::sleep(self.0).await;
+        self.0 = (self.0 * 2).min(Duration::from_secs(1));
+    }
+}
+
+/// Until there is `room` for another file, telling `full` what it finds.
+async fn wait_for_room(
+    pause: &mut Pause,
+    full: &mut impl FnMut(bool),
+    room: &mut impl FnMut() -> bool,
+) {
+    loop {
+        full(true);
+        pause.wait().await;
+        if room() {
+            return full(false);
         }
     }
 }
@@ -243,18 +282,32 @@ impl Incoming {
     /// there; if nothing does, whoever connected is told no.
     /// That is the only error.
     pub async fn relay(self, host: &str, port: u16) -> std::io::Result<()> {
-        self.relay_telling(host, port, || {}).await
+        self.relay_telling(host, port, || {}, |_| {}).await
     }
 
     /// As [`Incoming::relay`], calling `reached` once something answers there:
-    /// what it carries may go on for hours.
+    /// what it carries may go on for hours. With no room for another file it
+    /// is not the destination that fails: it waits, and tells `full`, as
+    /// [`accept_telling`] does.
     pub async fn relay_telling(
         self,
         host: &str,
         port: u16,
         reached: impl FnOnce(),
+        mut full: impl FnMut(bool),
     ) -> std::io::Result<()> {
-        let mut socket = match crate::net::connect(host, port).await {
+        let mut pause = Pause::default();
+        let connected = loop {
+            match crate::net::connect(host, port).await {
+                // Without room a name does not resolve either, and that says
+                // nothing of files.
+                Err(e) if out_of_files(&e) || !has_room() => {
+                    wait_for_room(&mut pause, &mut full, &mut has_room).await;
+                }
+                tried => break tried,
+            }
+        };
+        let mut socket = match connected {
             Ok(socket) => socket,
             Err(e) => {
                 self.reply.reject(ChannelOpenFailure::ConnectFailed).await;
@@ -573,5 +626,50 @@ mod tests {
         assert_eq!((told[0], told[told.len() - 1]), (true, false));
         // At once the first times, and then not more often than each second.
         assert!((20..=620).contains(&told.len()), "{}", told.len());
+    }
+
+    /// Two listeners of a tunnel share who they tell: while one waits, that
+    /// the other found room does not stand.
+    #[tokio::test(start_paused = true)]
+    async fn waiting_for_room_is_said_each_time_it_looks() {
+        let emfile = || std::io::Error::from_raw_os_error(if cfg!(windows) { 10024 } else { 24 });
+        let (mut tries, mut looks) = (0, 0);
+        let mut told = Vec::new();
+        let accepted = accept_with(
+            || {
+                tries += 1;
+                let first = tries == 1;
+                async move { if first { Err(emfile()) } else { Ok(7) } }
+            },
+            |full| told.push(full),
+            || {
+                looks += 1;
+                looks == 4
+            },
+        )
+        .await;
+        assert_eq!(accepted.unwrap(), 7);
+        assert_eq!(told, [true, true, true, true, false]);
+    }
+
+    /// Clients that go before they are taken, one now and then, are not a
+    /// listener that fails: the tunnel stays, with what it carries.
+    #[tokio::test(start_paused = true)]
+    async fn failures_far_apart_are_not_in_a_row() {
+        let mut left = 4;
+        let accepted = accept(|| {
+            left -= 1;
+            let r = if left > 0 {
+                Err(std::io::Error::from(std::io::ErrorKind::ConnectionAborted))
+            } else {
+                Ok(7)
+            };
+            async move {
+                tokio::time::sleep(GIVE_UP * 2).await;
+                r
+            }
+        })
+        .await;
+        assert_eq!(accepted.unwrap(), 7);
     }
 }

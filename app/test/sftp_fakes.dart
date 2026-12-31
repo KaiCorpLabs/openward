@@ -498,13 +498,16 @@ final sftpConnected = _connected('10.0.0.1', 'SHA256:x');
 final sftpMoved = _connected('10.0.0.2', 'SHA256:y');
 
 /// The connection dropped, and the core is making it again.
-final sftpCut = event(
+final sftpCut = sftpCutBy(null);
+
+SessionEvent sftpCutBy(NetKind? net) => event(
   SessionEventKind.reconnecting,
   reconnecting: ReconnectingView(
     attempt: 1,
     delayMs: BigInt.from(1000),
-    reason: const FailureView(
+    reason: FailureView(
       kind: FailureKind.network,
+      net: net,
       message: 'no answer for 20 s',
       label: 'web-1',
       host: 'web-1.example.com',
@@ -513,9 +516,9 @@ final sftpCut = event(
       algorithm: '',
       fingerprint: '',
       key: '',
-      methods: [],
+      methods: const [],
       reason: '',
-      previous: [],
+      previous: const [],
       seconds: 20,
       expiredCertificate: '',
     ),

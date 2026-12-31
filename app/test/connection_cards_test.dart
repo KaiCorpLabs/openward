@@ -87,14 +87,43 @@ PromptView _password(int id) => PromptView(
   inDoubt: null,
 );
 
-SessionEvent _cut(int attempt) => event(
+SessionEvent _cut(int attempt, {FailureView? reason}) => event(
   SessionEventKind.reconnecting,
   reconnecting: ReconnectingView(
     attempt: attempt,
     delayMs: BigInt.from(30000),
-    reason: sftpCut.reconnecting!.reason,
+    reason: reason ?? sftpCut.reconnecting!.reason,
     awaitingUnlock: false,
   ),
+);
+
+/// What the core says when it could not read what is known of the host.
+final _unread = _failure(
+  FailureKind.network,
+  net: NetKind.knownHosts,
+  message: 'web-1: /home/ana/.ssh/known_hosts: Too many open files',
+);
+
+FailureView _failure(
+  FailureKind kind, {
+  NetKind? net,
+  required String message,
+}) => FailureView(
+  kind: kind,
+  net: net,
+  message: message,
+  label: 'web-1',
+  host: '',
+  port: 0,
+  user: '',
+  algorithm: '',
+  fingerprint: '',
+  key: '',
+  methods: const [],
+  reason: '',
+  previous: const [],
+  seconds: 0,
+  expiredCertificate: '',
 );
 
 final _stage = event(
@@ -387,6 +416,74 @@ void main() {
     await send(tester, _cut(1));
     expect(card, findsOneWidget);
     expect(pill, findsNothing);
+    await end(tester);
+  });
+
+  testWidgets('known hosts that cannot be read are not a silent server', (
+    tester,
+  ) async {
+    final es = lookupAppLocalizations(const Locale('es'));
+    await show(tester);
+    await send(tester, sftpConnected);
+    Finder inCard(Finder what) => find.descendant(of: card, matching: what);
+    final details = inCard(find.text(es.details));
+    await send(tester, _cut(1));
+    expect(inCard(find.text(es.noResponse)), findsOneWidget);
+    expect(details, findsNothing);
+
+    // It goes on trying, maybe for hours: which file it is can be seen.
+    await send(tester, _cut(2, reason: _unread));
+    expect(inCard(find.text(es.netKnownHosts)), findsOneWidget);
+    expect(inCard(find.text(es.noResponse)), findsNothing);
+    await tester.tap(details);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final path = find.textContaining('.ssh/known_hosts: Too many');
+    expect(path, findsOneWidget);
+
+    // It comes back under the dialog, which keeps the keyboard: its Enter is
+    // not for the shell. The terminal has it once the dialog is gone.
+    await send(tester, sftpConnected);
+    await tester.pump();
+    expect(card, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
+    expect(path, findsNothing);
+    expect(session.sent, isEmpty);
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<TerminalPane>(),
+      isNotNull,
+    );
+    await end(tester);
+  });
+
+  testWidgets('a vault locked in the middle of a try says only that', (
+    tester,
+  ) async {
+    final es = lookupAppLocalizations(const Locale('es'));
+    await show(tester);
+    await send(tester, sftpConnected);
+    await send(
+      tester,
+      event(
+        SessionEventKind.reconnecting,
+        reconnecting: ReconnectingView(
+          attempt: 1,
+          delayMs: BigInt.zero,
+          reason: _failure(FailureKind.other, message: 'the vault is locked'),
+          awaitingUnlock: true,
+        ),
+      ),
+    );
+    // The status bar says it too, below the card.
+    Finder inCard(Finder what) => find.descendant(of: card, matching: what);
+    expect(card, findsOneWidget);
+    expect(inCard(find.text(es.awaitingUnlock)), findsOneWidget);
+    expect(inCard(find.textContaining(es.details)), findsNothing);
     await end(tester);
   });
 

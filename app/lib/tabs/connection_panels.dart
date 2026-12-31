@@ -289,6 +289,44 @@ class _ReconnectBannerState extends State<ReconnectBanner>
           ? l.reconnectingEllipsis
           : l.reconnectingStage(stageText(l, stage));
     }
+    final more = at != null && r != null && moreInDetails(r.reason);
+    final actions = [
+      if (more) DetailsButton(r.reason),
+      if (at != null)
+        OutlinedButton(
+          onPressed: s.retryNow,
+          style: OutlinedButton.styleFrom(
+            minimumSize: Size(0, OwSize.control(28)),
+            side: BorderSide(color: c.warnLine),
+          ),
+          child: Text(l.retryNow),
+        ),
+      TextButton(
+        onPressed: s.cancel,
+        style: TextButton.styleFrom(foregroundColor: c.textMuted),
+        child: Text(l.cancel),
+      ),
+    ];
+    final said = Row(
+      children: [
+        Icon(Icons.sync, size: 16, color: c.warn),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(
+              text,
+              semanticsLabel: told,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c.text),
+            ),
+          ),
+        ),
+        if (!more) ...actions,
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OwSpace.s6,
@@ -304,39 +342,16 @@ class _ReconnectBannerState extends State<ReconnectBanner>
           OwSpace.s3,
           OwSpace.s3,
         ),
-        child: Row(
-          children: [
-            Icon(Icons.sync, size: 16, color: c.warn),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Semantics(
-                container: true,
-                liveRegion: true,
-                child: Text(
-                  text,
-                  semanticsLabel: told,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: c.text),
-                ),
+        // Three do not fit beside the text on a phone: they go under it.
+        child: !more
+            ? said
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  said,
+                  Wrap(alignment: WrapAlignment.end, children: actions),
+                ],
               ),
-            ),
-            if (at != null)
-              OutlinedButton(
-                onPressed: s.retryNow,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: Size(0, OwSize.control(28)),
-                  side: BorderSide(color: c.warnLine),
-                ),
-                child: Text(l.retryNow),
-              ),
-            TextButton(
-              onPressed: s.cancel,
-              style: TextButton.styleFrom(foregroundColor: c.textMuted),
-              child: Text(l.cancel),
-            ),
-          ],
-        ),
       ),
     );
   }

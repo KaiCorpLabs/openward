@@ -68,6 +68,11 @@ void main() {
       ),
       'el ProxyCommand ha fallado: cloudflared: command not found',
     );
+    // It is tried again like the network, but it is not the network.
+    expect(
+      networkReason(l, _network(NetKind.knownHosts, reason: 'os error 24')),
+      l.netKnownHosts,
+    );
     // One the core could not tell: in words too; its own under «Detalles».
     expect(
       networkReason(l, _network(NetKind.other, reason: 'odd thing')),

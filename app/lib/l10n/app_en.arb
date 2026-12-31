@@ -1266,6 +1266,7 @@
   "nameAndMore": "{name} and {count} more",
   "nameNoSlash": "A name cannot contain “/”.",
   "namesAndMore": "{names} and {count} more",
+  "netKnownHosts": "known_hosts could not be read.",
   "netLost": "the connection was lost.",
   "netNoAnswer": "not responding (no answer in {seconds} s).",
   "netNotFound": "host not found.",

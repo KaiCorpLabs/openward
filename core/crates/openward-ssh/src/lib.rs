@@ -4,6 +4,7 @@
 //! forwarding. Validated against real servers in spike S2
 //! (`spikes/s2-ssh/sshprobe`, run in CI).
 
+mod agent;
 pub mod client;
 pub mod forward;
 pub mod keyfile;

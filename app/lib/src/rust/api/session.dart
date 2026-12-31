@@ -678,6 +678,9 @@ enum NetKind {
 
   /// The ProxyCommand failed; [`FailureView::reason`] is what it wrote.
   proxyCommand,
+
+  /// OpenSSH's known hosts could not be read.
+  knownHosts,
   other,
 }
 

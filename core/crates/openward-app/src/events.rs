@@ -497,6 +497,10 @@ pub enum NetCause {
     Lost,
     /// The ProxyCommand failed, and wrote these lines before it went.
     ProxyCommand(Vec<String>),
+    /// OpenSSH's known hosts could not be read. Not the network, but like it
+    /// in that it passes: with too many files open, or one that another
+    /// program holds.
+    KnownHosts,
     Other,
 }
 

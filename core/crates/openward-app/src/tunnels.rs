@@ -1172,7 +1172,8 @@ async fn serve_remote(mut forward: RemoteForward, counted: Counted, host: String
     while let Some(incoming) = forward.next().await {
         let (host, told) = (Arc::clone(&host), connections.counted.clone());
         connections.add(async move {
-            let carried = incoming.relay_telling(&host, port, || told.reached());
+            let full = |out| told.out_of_files(out);
+            let carried = incoming.relay_telling(&host, port, || told.reached(), full);
             if carried.await.is_err() {
                 told.refuse(RefusedWhy::Unreachable, destination(&host, port));
             }
@@ -1824,26 +1825,77 @@ mod tests {
         });
     }
 
+    /// Whether this is the process of its own that the test `name` needs: the
+    /// limit of open files is of all of it. If not, it has passed in one.
+    #[cfg(unix)]
+    fn alone(name: &str) -> bool {
+        const ALONE: &str = "OPENWARD_TEST_TUNNEL_FILES";
+        if std::env::var_os(ALONE).is_some() {
+            return true;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("tunnels::tests::{name}"), "--nocapture"])
+            .env(ALONE, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
+        false
+    }
+
+    /// What a remote tunnel leads to is not to blame when there is no room
+    /// here for the connection to it: it waits, and gets through.
+    #[cfg(unix)]
+    #[test]
+    fn a_remote_tunnel_waits_for_room_for_more_files() {
+        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        if !alone("a_remote_tunnel_waits_for_room_for_more_files") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let app = app_in(dir.path());
+        // By name, as the editor offers, it has to be looked up first.
+        for host in ["127.0.0.1", "localhost"] {
+            app.runtime.block_on(async {
+                let mut over = Over::new(&app, vec![]).await;
+                let id = ItemId::new();
+                let service = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let dest = service.local_addr().unwrap().port();
+                let remote = leads_to(ForwardKind::Remote, host, dest);
+                let port = u32::from(remote.listen_port);
+                over.tunnels.autostart(&over.live, vec![(id, remote)]);
+                let (_, server) = in_time(over.asked.recv()).await.unwrap();
+                over.listens.notify_one();
+                over.until(id, is_fine).await;
+
+                let full = |s: &TunnelState| {
+                    assert_eq!(last_refused(s), None);
+                    matches!(s, TunnelState::Open { out_of_files, .. } if *out_of_files)
+                };
+                let before = getrlimit(Resource::Nofile);
+                let none = Rlimit {
+                    current: Some(3),
+                    maximum: before.maximum,
+                };
+                setrlimit(Resource::Nofile, none).unwrap();
+                let come = server.channel_open_forwarded_tcpip("localhost", port, "10.0.0.7", 5000);
+                let (through, ()) = tokio::join!(in_time(come), async {
+                    over.until(id, full).await;
+                    setrlimit(Resource::Nofile, before).unwrap();
+                });
+                through.unwrap();
+                over.until(id, |s| !full(s)).await;
+            });
+        }
+    }
+
     /// With no room for more files, an open tunnel says so and waits: what it
     /// carries goes on, and what came meanwhile gets through once there is.
     #[cfg(unix)]
     #[test]
     fn a_tunnel_says_that_there_is_no_room_for_more_files() {
         use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
-        const TOLD: &str = "OPENWARD_TEST_TUNNEL_FILES";
-        if std::env::var_os(TOLD).is_none() {
-            // In a process of its own: the limit is of all of it.
-            let out = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "tunnels::tests::a_tunnel_says_that_there_is_no_room_for_more_files",
-                    "--nocapture",
-                ])
-                .env(TOLD, "1")
-                .output()
-                .unwrap();
-            let said = String::from_utf8_lossy(&out.stdout);
-            assert!(out.status.success() && said.contains("1 passed"), "{out:?}");
+        if !alone("a_tunnel_says_that_there_is_no_room_for_more_files") {
             return;
         }
         let dir = tempfile::tempdir().unwrap();

@@ -43,9 +43,10 @@ use tokio::sync::{Notify, watch};
 use zeroize::Zeroizing;
 
 use crate::events::{
-    Answer, ChangedKey, Event, EventSink, Failure, KeySource, PreviousKey, Prompt, Prompts,
-    Question, Stage, UnreadKey,
+    Answer, ChangedKey, Event, EventSink, Failure, KeySource, NetCause, PreviousKey, Prompt,
+    Prompts, Question, Stage, UnreadKey,
 };
+use crate::known;
 use crate::live::{Live, Registry};
 use crate::local::Local;
 use crate::login::{self, Logins};
@@ -323,8 +324,8 @@ impl Ctx {
 
     /// The vault's trusted keys, and `~/.ssh/known_hosts`.
     /// OpenWard's trusted keys, and OpenSSH's in `files`.
-    fn known_hosts(&self, files: &[PathBuf]) -> Result<KnownTexts, Failure> {
-        known_hosts(&self.vault, &self.security, files)
+    fn known_hosts(&self, hop: &Hop) -> Result<KnownTexts, Failure> {
+        known_hosts(&self.vault, &self.security, hop)
     }
 
     /// A live connection made with this plan's security profile and still
@@ -412,12 +413,23 @@ async fn still_there(plan: &Plan, ctx: &Ctx, live: &Live) -> bool {
 fn known_hosts(
     vault: &Mutex<Vault>,
     security: &crate::security::VaultSession,
-    files: &[PathBuf],
+    hop: &Hop,
 ) -> Result<KnownTexts, Failure> {
     let gate = security.gate();
     let _permission = gate.read().map_err(|e| Failure::Other(e.to_string()))?;
-    let openssh = read_known_files(files).map_err(Failure::Other)?;
+    let openssh = read_known_files(&hop.known_hosts).map_err(|why| unread(hop, why))?;
     Ok(KnownTexts::of(&lock(vault), openssh))
+}
+
+/// The known hosts of `hop` could not be read. It may pass, as when too many
+/// files are open: what was connected tries again, as when the network
+/// fails, and reads them again.
+fn unread(hop: &Hop, message: String) -> Failure {
+    Failure::Network {
+        label: hop.label.clone(),
+        message,
+        cause: NetCause::KnownHosts,
+    }
 }
 
 /// Finds a reusable connection only after checking the full profile and
@@ -446,7 +458,7 @@ pub(crate) fn reusable_live(
         let Some(server_key) = session.server_key() else {
             return false;
         };
-        let Ok(texts) = known_hosts(vault, security, &hop.known_hosts) else {
+        let Ok(texts) = known_hosts(vault, security, hop) else {
             return false;
         };
         server_key_is_trusted(texts.known(), &hop.address, hop.port, &server_key)
@@ -477,18 +489,14 @@ fn server_key_is_trusted(
     known.check(host, port, &plain).trusted()
 }
 
-/// What OpenSSH's `files` hold. One that is not there, or not for us, has no
-/// keys, as for OpenSSH. One that could not be opened because too many are is
-/// another matter: without it a key that changed would pass for a new one.
+/// What OpenSSH's `files` hold, or which one could not be read and why:
+/// [`known::read`] says when that is.
 fn read_known_files(files: &[PathBuf]) -> Result<String, String> {
     let mut texts = Vec::new();
     for file in files {
-        match std::fs::read_to_string(file) {
-            Ok(text) => texts.push(text),
-            Err(e) if openward_ssh::forward::out_of_files(&e) => {
-                return Err(format!("{}: {e}", file.display()));
-            }
-            Err(_) => {}
+        let text = known::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        if !text.is_empty() {
+            texts.push(text);
         }
     }
     Ok(texts.join("\n"))
@@ -498,6 +506,8 @@ fn read_known_files(files: &[PathBuf]) -> Result<String, String> {
 enum KeyRefusal {
     Query(Box<HostKeyQuery>),
     Changed(Box<HostKeyQuery>, Vec<PreviousKey>),
+    /// What is known by now could not be read.
+    Unread(String),
     Save(String),
 }
 
@@ -654,7 +664,7 @@ async fn ssh_hops(plan: &Plan, ctx: &Ctx, count: usize) -> Result<Vec<Session>, 
         // is whether this one is reached.
         ctx.progress.logged_in.store(false, Ordering::Relaxed);
         ctx.stage(plan, i, Stage::Connecting);
-        let texts = ctx.known_hosts(&hop.known_hosts)?;
+        let texts = ctx.known_hosts(hop)?;
         let known = texts.all();
         let refused = Arc::new(Mutex::new(None));
         // Here until this hop is open, or given up on.
@@ -772,7 +782,7 @@ fn host_key_hook(
             };
             if accept {
                 let learnt = read_known_files(&files)
-                    .map_err(KeyRefusal::Save)
+                    .map_err(KeyRefusal::Unread)
                     .and_then(|openssh| learn_key(&mut lock(&ctx.vault), &openssh, q));
                 if let Err(why) = learnt {
                     *lock(&refused) = Some(why);
@@ -819,6 +829,7 @@ fn open_failure(
         return Failure::network(label, error);
     };
     let (query, previous) = match lock(refused).take() {
+        Some(KeyRefusal::Unread(why)) => return unread(hop, why),
         Some(KeyRefusal::Save(why)) => {
             return Failure::Other(format!("{label}: could not save the host key: {why}"));
         }
@@ -2333,7 +2344,7 @@ mod trust_tests {
         std::fs::write(&known, file).unwrap();
         hop.known_hosts = vec![known];
         hop.host_key_policy = policy;
-        let texts = ctx.known_hosts(&hop.known_hosts).unwrap();
+        let texts = ctx.known_hosts(&hop).unwrap();
         let verdict = texts
             .known()
             .check(&hop.address, hop.port, &offered(key.clone()));
@@ -3345,6 +3356,63 @@ mod trust_tests {
             read_known_files(&files).unwrap(),
             "host.example ssh-ed25519 AAAA"
         );
+    }
+
+    /// One byte that is not UTF-8 used to empty the file: the key that
+    /// changed was asked about as that of a new host.
+    #[test]
+    fn a_changed_key_is_one_whatever_the_comments_say() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("known_hosts");
+        let line = |host: &str, key: &PublicKey| format!("{host} {}", key.to_openssh().unwrap());
+        let mut bytes = b"# jos\xe9\n".to_vec();
+        bytes.extend(line("host.example", &key(41)).as_bytes());
+        bytes.extend(b" jos\xe9\n@revoked ");
+        bytes.extend(line("*", &key(42)).as_bytes());
+        std::fs::write(&file, bytes).unwrap();
+        let read = read_known_files(&[file]).unwrap();
+        let mut known = KnownHosts::parse(&read, Unknown::Reject);
+        let mut verdict = |seed| known.check("host.example", 22, &offered(key(seed)));
+        assert_eq!(verdict(41), Verdict::Known);
+        assert_eq!(verdict(43), Verdict::Changed);
+        assert_eq!(verdict(42), Verdict::Revoked);
+    }
+
+    /// What was connected and comes back while they cannot be read tries
+    /// again, instead of being given up on: there is room again in a moment.
+    #[cfg(unix)]
+    #[test]
+    fn known_hosts_that_cannot_be_read_are_a_passing_failure() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = App::open_as(temp.path(), Local::from_env()).unwrap();
+        // A link to itself: neither missing nor out of bounds.
+        let file = temp.path().join("known_hosts");
+        std::os::unix::fs::symlink(&file, &file).unwrap();
+        let mut hop = Plan::for_address(
+            "host.example",
+            None,
+            None,
+            openward_vault::proto::Protocol::Ssh,
+            &Local::from_env(),
+        )
+        .hops
+        .remove(0);
+        hop.known_hosts = vec![file.clone()];
+        match known_hosts(&app.vault, &app.security, &hop) {
+            Err(Failure::Network {
+                message,
+                cause: NetCause::KnownHosts,
+                ..
+            }) => assert!(message.contains(&*file.to_string_lossy()), "{message}"),
+            _ => panic!("it is not known what they say"),
+        }
+        // The same right after the key was accepted, when they are read again.
+        let refused = Mutex::new(Some(KeyRefusal::Unread("os error 24".into())));
+        let error = anyhow::Error::new(UntrustedHost(Verdict::Unknown));
+        assert!(matches!(
+            open_failure(&hop, &error, &refused, &KnownTexts::default()),
+            Failure::Network { cause: NetCause::KnownHosts, message, .. } if message == "os error 24"
+        ));
     }
 
     #[test]

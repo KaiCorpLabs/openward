@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors.dart' show DetailsButton;
 import '../home/start_page.dart' show durationText;
 import '../l10n/l10n.dart';
 import '../logs/log_viewer.dart' show openLogById;
@@ -512,7 +513,9 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
       PersistenceKind.new_ || PersistenceKind.resumed => true,
       _ => false,
     };
-    final why = r == null ? '' : _why(l, r.reason);
+    // Locked in the middle of a try, what failed is that: it is said below.
+    final locked = waiting && r?.reason.kind != FailureKind.network;
+    final why = r == null || locked ? '' : _why(l, r.reason);
     final graphic = trying
         ? RouteGraphic(
             nodes: [
@@ -524,7 +527,12 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
         : RouteGraphic(
             nodes: [
               RouteNode(l.thisComputer, server: false, tone: NodeTone.warn),
-              RouteNode(s.label, sub: l.noResponse, tone: NodeTone.gone),
+              RouteNode(
+                s.label,
+                // It was not asked, if what is known of it was not read.
+                sub: r?.reason.net == NetKind.knownHosts ? null : l.noResponse,
+                tone: NodeTone.gone,
+              ),
             ],
             links: const [LinkState.broken],
           );
@@ -652,6 +660,8 @@ class _ReconnectCardState extends ConsumerState<ReconnectCard>
                   runSpacing: 8,
                   alignment: WrapAlignment.end,
                   children: [
+                    if (r != null && moreInDetails(r.reason))
+                      DetailsButton(r.reason),
                     OutlinedButton(
                       key: const ValueKey('reconnect.close'),
                       onPressed: () =>

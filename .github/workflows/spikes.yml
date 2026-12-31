@@ -10,6 +10,7 @@ on:
     paths:
       - "spikes/**"
       - "core/crates/openward-ghostty/**"
+      - "core/crates/openward-limits/**"
       - "core/crates/openward-proto/**"
       - "core/crates/openward-ssh/**"
       - "core/crates/openward-term/**"
@@ -20,6 +21,7 @@ on:
     paths:
       - "spikes/**"
       - "core/crates/openward-ghostty/**"
+      - "core/crates/openward-limits/**"
       - "core/crates/openward-proto/**"
       - "core/crates/openward-ssh/**"
       - "core/crates/openward-term/**"

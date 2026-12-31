@@ -385,6 +385,8 @@ pub enum NetKind {
     Lost,
     /// The ProxyCommand failed; [`FailureView::reason`] is what it wrote.
     ProxyCommand,
+    /// OpenSSH's known hosts could not be read.
+    KnownHosts,
     Other,
 }
 
@@ -593,6 +595,7 @@ pub(crate) fn failure_view(f: Failure) -> FailureView {
                     reason = said.join(" · ");
                     (NetKind::ProxyCommand, 0)
                 }
+                NetCause::KnownHosts => (NetKind::KnownHosts, 0),
                 NetCause::Other => (NetKind::Other, 0),
             };
             FailureView {
