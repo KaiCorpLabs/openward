@@ -34,7 +34,7 @@ RUN install -d -o otp -g demo -m 2775 /srv/shared \
 RUN groupadd team && usermod -aG team demo \
  && install -d -o root -g team -m 2775 /srv/team
 
-COPY openward.conf /etc/ssh/sshd_config.d/openward.conf
+COPY vaelik.conf /etc/ssh/sshd_config.d/vaelik.conf
 COPY entrypoint-openssh.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 EXPOSE 22

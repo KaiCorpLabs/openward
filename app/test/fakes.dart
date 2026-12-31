@@ -10,19 +10,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Uint64List;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/sftp/transfers.dart' show TransferViewX;
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/backups.dart';
-import 'package:openward/src/rust/api/local_data.dart';
-import 'package:openward/src/rust/api/quarantine.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/api/snippets.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/api/workspaces.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/sftp/transfers.dart' show TransferViewX;
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/backups.dart';
+import 'package:vaelik/src/rust/api/local_data.dart';
+import 'package:vaelik/src/rust/api/quarantine.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/api/snippets.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/api/workspaces.dart';
 
 class FakeSession extends Fake implements TerminalSession {
   final notes = <String>[];
@@ -115,7 +115,7 @@ SecurityView securityView(VaultPhase phase) => SecurityView(
   recoveryAvailable: true,
 );
 
-class FakeOpenWard extends Fake implements OpenWard {
+class FakeVaelik extends Fake implements Vaelik {
   final _localDocuments = <LocalDocument, String>{};
   @override
   String? readLocalDocument({required LocalDocument kind}) {
@@ -492,12 +492,12 @@ class FakeOpenWard extends Fake implements OpenWard {
 
 /// A container with [app] for the core and its files in a folder of its
 /// own, removed after the test.
-ProviderContainer fakeContainer(FakeOpenWard app) {
-  final dir = Directory.systemTemp.createTempSync('openward-test-');
+ProviderContainer fakeContainer(FakeVaelik app) {
+  final dir = Directory.systemTemp.createTempSync('vaelik-test-');
   addTearDown(() => dir.deleteSync(recursive: true));
   final container = ProviderContainer(
     overrides: [
-      openWardProvider.overrideWithValue(app),
+      vaelikProvider.overrideWithValue(app),
       settingsFileProvider.overrideWithValue(File('${dir.path}/settings.json')),
     ],
   );
@@ -580,7 +580,7 @@ SessionEvent keyChanged() => event(
       previous: [
         PreviousKeyView(
           fingerprint: 'SHA256:saved',
-          source: KeySourceKind.openWard,
+          source: KeySourceKind.vaelik,
           key: 'ssh-ed25519 BBBB',
         ),
       ],

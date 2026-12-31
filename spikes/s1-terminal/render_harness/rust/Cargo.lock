@@ -1383,14 +1383,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "openward-ghostty"
+name = "vaelik-ghostty"
 version = "0.3.4-beta.4"
 dependencies = [
- "openward-term",
+ "vaelik-term",
 ]
 
 [[package]]
-name = "openward-ssh"
+name = "vaelik-ssh"
 version = "0.3.4-beta.4"
 dependencies = [
  "anyhow",
@@ -1408,7 +1408,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-term"
+name = "vaelik-term"
 version = "0.3.4-beta.4"
 dependencies = [
  "alacritty_terminal",
@@ -1793,9 +1793,9 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
- "openward-ghostty",
- "openward-ssh",
- "openward-term",
+ "vaelik-ghostty",
+ "vaelik-ssh",
+ "vaelik-term",
  "portable-pty",
  "s1-corpus",
  "serde_json",

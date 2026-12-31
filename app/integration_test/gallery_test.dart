@@ -1,6 +1,6 @@
 // The review gallery: the main screens with each theme, light and dark,
 // to look at without installing on every system. They go to
-// $TMPDIR/openward-shots/gallery, and are also reported to
+// $TMPDIR/vaelik-shots/gallery, and are also reported to
 // test_driver/integration_test.dart when run with `flutter drive` (the
 // CI, which keeps them as an artifact).
 //
@@ -19,25 +19,25 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:openward/app.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/rust_init.dart';
-import 'package:openward/core/errors.dart';
-import 'package:openward/settings/settings_page.dart';
-import 'package:openward/security/credentials.dart';
-import 'package:openward/security/state.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/hosts/sidebar.dart';
-import 'package:openward/import/program_preview.dart';
-import 'package:openward/logs/log_viewer.dart';
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/welcome/whats_new.dart';
-import 'package:openward/window/sidebar_state.dart';
+import 'package:vaelik/app.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/rust_init.dart';
+import 'package:vaelik/core/errors.dart';
+import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/security/credentials.dart';
+import 'package:vaelik/security/state.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/hosts/sidebar.dart';
+import 'package:vaelik/import/program_preview.dart';
+import 'package:vaelik/logs/log_viewer.dart';
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/welcome/whats_new.dart';
+import 'package:vaelik/window/sidebar_state.dart';
 
 import '../test/core_folder.dart';
 
@@ -46,21 +46,21 @@ final _frame = GlobalKey();
 /// The repository, found up from the test app's executable.
 String get _repo {
   var dir = File(Platform.resolvedExecutable).parent;
-  while (!Directory('${dir.path}/core/crates/openward-import').existsSync()) {
+  while (!Directory('${dir.path}/core/crates/vaelik-import').existsSync()) {
     if (dir.parent.path == dir.path) fail('repository not found');
     dir = dir.parent;
   }
   return dir.path;
 }
 
-/// Where screenshots go: `--dart-define=OPENWARD_SHOTS=…` (the CI), or the
+/// Where screenshots go: `--dart-define=VAELIK_SHOTS=…` (the CI), or the
 /// temporary folder. A define, because the test app does not see the
 /// environment of `flutter test`.
 String get _shotsPath {
-  const defined = String.fromEnvironment('OPENWARD_SHOTS');
+  const defined = String.fromEnvironment('VAELIK_SHOTS');
   return defined.isNotEmpty
       ? defined
-      : '${Directory.systemTemp.path}/openward-shots';
+      : '${Directory.systemTemp.path}/vaelik-shots';
 }
 
 /// Every theme in the gallery: (family, light?).
@@ -92,10 +92,10 @@ void main() {
   testWidgets('the main screens with every theme, light and dark', (
     tester,
   ) async {
-    final dir = await Directory.systemTemp.createTemp('openward-gallery-');
+    final dir = await Directory.systemTemp.createTemp('vaelik-gallery-');
     addTearDown(() => deleteCoreFolder(dir));
     final ssh = Directory('${dir.path}/ssh')..createSync();
-    final app = await OpenWard.openWithSshDir(
+    final app = await Vaelik.openWithSshDir(
       dataDir: '${dir.path}/data',
       sshDir: ssh.path,
     );
@@ -161,7 +161,7 @@ void main() {
     );
     // What importing the made-up Termius data would bring.
     final termius = await app.readProgramWithKey(
-      path: '$_repo/core/crates/openward-import/tests/fixtures/termius/Termius',
+      path: '$_repo/core/crates/vaelik-import/tests/fixtures/termius/Termius',
       termiusKey: List.filled(32, 0x42),
       termiusConfirmed: true,
     );
@@ -179,17 +179,17 @@ void main() {
         key: _frame,
         child: ProviderScope(
           overrides: [
-            openWardProvider.overrideWithValue(app),
+            vaelikProvider.overrideWithValue(app),
             settingsFileProvider.overrideWithValue(settings),
             sshConfigFileProvider.overrideWithValue('${dir.path}/no-config'),
           ],
-          child: const OpenWardApp(),
+          child: const VaelikApp(),
         ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 500));
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(OpenWardApp)),
+      tester.element(find.byType(VaelikApp)),
     );
     final tabs = container.read(tabsProvider.notifier);
     final out = Directory('$_shotsPath/gallery')..createSync(recursive: true);
@@ -308,7 +308,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpWidget(const SizedBox());
     app.dispose();
-    final beta = await OpenWard.openWithHome(
+    final beta = await Vaelik.openWithHome(
       dataDir: '${dir.path}/beta',
       home: '${dir.path}/beta-home',
       requireOnboarding: true,
@@ -325,11 +325,11 @@ void main() {
         key: _frame,
         child: ProviderScope(
           overrides: [
-            openWardProvider.overrideWithValue(beta),
+            vaelikProvider.overrideWithValue(beta),
             settingsFileProvider.overrideWithValue(betaSettings),
             sshConfigFileProvider.overrideWithValue('${dir.path}/no-config'),
           ],
-          child: const OpenWardApp(),
+          child: const VaelikApp(),
         ),
       ),
     );
@@ -345,7 +345,7 @@ void main() {
     await beta.unlockVault(password: password);
     await tester.pumpAndSettle();
     final betaContainer = ProviderScope.containerOf(
-      tester.element(find.byType(OpenWardApp)),
+      tester.element(find.byType(VaelikApp)),
     );
     betaContainer
         .read(settingsSectionProvider.notifier)
@@ -367,12 +367,12 @@ void main() {
         child: ProviderScope(
           key: const ValueKey('d8-reminder-scope'),
           overrides: [
-            openWardProvider.overrideWithValue(beta),
+            vaelikProvider.overrideWithValue(beta),
             settingsFileProvider.overrideWithValue(betaSettings),
             sshConfigFileProvider.overrideWithValue('${dir.path}/no-config'),
             vaultNeedsPasswordProvider.overrideWithValue(true),
           ],
-          child: const OpenWardApp(key: ValueKey('d8-reminder')),
+          child: const VaelikApp(key: ValueKey('d8-reminder')),
         ),
       ),
     );

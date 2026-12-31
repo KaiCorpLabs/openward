@@ -4,22 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/local_documents.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/history/history.dart';
-import 'package:openward/home/recent.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/tabs/prompt_card.dart';
-import 'package:openward/terminal/controller.dart';
+import 'package:vaelik/core/local_documents.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/history/history.dart';
+import 'package:vaelik/home/recent.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/tabs/prompt_card.dart';
+import 'package:vaelik/terminal/controller.dart';
 
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
-class Core extends FakeOpenWard {
+class Core extends FakeVaelik {
   final documents = <LocalDocument, String>{};
   final remembered = <PromptAnswer>[];
   bool failWrites = false;
@@ -107,7 +107,7 @@ void main() {
         '{"connections":[{"where":"host:1","label":"private host","at":1}]}';
     final c = ProviderContainer(
       overrides: [
-        openWardProvider.overrideWithValue(core),
+        vaelikProvider.overrideWithValue(core),
         settingsFileProvider.overrideWithValue(
           File('${dir.path}/settings.json'),
         ),
@@ -167,7 +167,7 @@ void main() {
     );
     expect(find.text('First connection to fixture'), findsNothing);
     expect(find.textContaining('damaged records'), findsNothing);
-    expect(find.textContaining('Update OpenWard'), findsOneWidget);
+    expect(find.textContaining('Update Vaelik'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
     await core.securityEvents.close();

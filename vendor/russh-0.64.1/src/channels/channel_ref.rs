@@ -7,11 +7,11 @@ use tokio::sync::mpsc::error::SendError;
 use super::WindowSizeRef;
 use crate::ChannelMsg;
 
-/// OpenWard: data in smaller pieces than this goes together to a reader that
+/// Vaelik: data in smaller pieces than this goes together to a reader that
 /// is behind.
 const PIECE: usize = 32 << 10;
 
-/// OpenWard: data that waits to go together, and of which stream it is.
+/// Vaelik: data that waits to go together, and of which stream it is.
 type Held = Option<(Option<u32>, BytesMut)>;
 
 /// A handle to the [`super::Channel`]'s to be able to transmit messages
@@ -40,13 +40,13 @@ impl ChannelRef {
         &self.window_size
     }
 
-    /// OpenWard: whoever reads it is this far behind with what came.
+    /// Vaelik: whoever reads it is this far behind with what came.
     pub(crate) fn is_behind(&self) -> bool {
         const BEHIND: usize = 64;
         self.sender.max_capacity() - self.sender.capacity() > BEHIND
     }
 
-    /// OpenWard: queues `data`, of the stream `ext` if it is not the main one.
+    /// Vaelik: queues `data`, of the stream `ext` if it is not the main one.
     /// While the reader is behind, small pieces are held to go together: the
     /// window counts bytes, and a message for each piece would fill the queue,
     /// and memory, long before it. [`Self::flush`] queues what is held once
@@ -59,7 +59,7 @@ impl ChannelRef {
         }
     }
 
-    /// OpenWard: in place of the queue's own, for nothing to get ahead of what
+    /// Vaelik: in place of the queue's own, for nothing to get ahead of what
     /// is held.
     pub(crate) async fn send(&self, msg: ChannelMsg) -> Result<(), SendError<ChannelMsg>> {
         if let Some(first) = self.take_held() {
@@ -68,7 +68,7 @@ impl ChannelRef {
         self.sender.send(msg).await
     }
 
-    /// OpenWard: queues what is held, where there is room.
+    /// Vaelik: queues what is held, where there is room.
     pub(crate) fn flush(&self) {
         if let Some(msg) = self.take_held() {
             let _ = self.sender.try_send(msg);
@@ -105,7 +105,7 @@ fn data_msg(ext: Option<u32>, data: Bytes) -> ChannelMsg {
     }
 }
 
-/// OpenWard: what came before a cut is still to be read.
+/// Vaelik: what came before a cut is still to be read.
 impl Drop for ChannelRef {
     fn drop(&mut self) {
         self.flush();

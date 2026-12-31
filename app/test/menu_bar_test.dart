@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/palette/command_palette.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/tabs/pane_header.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/window/menu_bar.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/palette/command_palette.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/tabs/pane_header.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/window/menu_bar.dart';
 
 import 'fakes.dart';
 
@@ -35,7 +35,7 @@ HostView _host(String id, String label) => HostView(
   startupSnippet: '',
 );
 
-class _SecurityCore extends FakeOpenWard {
+class _SecurityCore extends FakeVaelik {
   _SecurityCore(VaultPhase initial) {
     security = SecurityView(
       phase: initial,
@@ -88,7 +88,7 @@ void main() {
 
       final bar = tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
       final topLabels = [for (final m in bar.menus) m.label];
-      expect(topLabels, ['OpenWard', 'Archivo', 'Ver', 'Ventana', 'Ayuda']);
+      expect(topLabels, ['Vaelik', 'Archivo', 'Ver', 'Ventana', 'Ayuda']);
 
       final all = _flatten(bar.menus);
       final provided = all
@@ -296,7 +296,7 @@ void main() {
   testWidgets('PanePicker deduplicates local terminal when splitting local', (
     tester,
   ) async {
-    final app = FakeOpenWard()..hostList = [_host('h1', 'web-1')];
+    final app = FakeVaelik()..hostList = [_host('h1', 'web-1')];
     final container = fakeContainer(app);
     final tabs = container.read(tabsProvider.notifier);
 
@@ -330,7 +330,7 @@ void main() {
     tester,
   ) async {
     final web1 = _host('h1', 'web-1');
-    final app = FakeOpenWard()..hostList = [web1, _host('h2', 'db-1')];
+    final app = FakeVaelik()..hostList = [web1, _host('h2', 'db-1')];
     final container = fakeContainer(app);
     final tabs = container.read(tabsProvider.notifier);
 

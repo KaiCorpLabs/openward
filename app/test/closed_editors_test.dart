@@ -3,16 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/errors.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/snippets/snippet_editor.dart';
-import 'package:openward/snippets/snippets.dart';
-import 'package:openward/src/rust/api/snippets.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/errors.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/snippets/snippet_editor.dart';
+import 'package:vaelik/snippets/snippets.dart';
+import 'package:vaelik/src/rust/api/snippets.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -23,7 +23,7 @@ class _Renderer extends Fake implements RustLibApi {
 }
 
 /// A core that saves when the test says.
-class _SlowOpenWard extends FakeOpenWard {
+class _SlowVaelik extends FakeVaelik {
   final saving = Completer<String>();
 
   @override
@@ -36,12 +36,12 @@ void main() {
   setUpAll(() => RustLib.initMock(api: _Renderer()));
   final l = AppLocalizationsEs();
 
-  Future<(ProviderContainer, _SlowOpenWard)> closedMidSave(
+  Future<(ProviderContainer, _SlowVaelik)> closedMidSave(
     WidgetTester tester,
   ) async {
-    final app = _SlowOpenWard();
+    final app = _SlowVaelik();
     final container = ProviderContainer(
-      overrides: [openWardProvider.overrideWithValue(app)],
+      overrides: [vaelikProvider.overrideWithValue(app)],
     );
     addTearDown(container.dispose);
     expect(container.read(snippetsProvider), isEmpty);

@@ -30,8 +30,8 @@ final materialThemesProvider = Provider<({ThemeData light, ThemeData dark})>((
   );
 });
 
-class OpenWardApp extends ConsumerWidget {
-  const OpenWardApp({super.key});
+class VaelikApp extends ConsumerWidget {
+  const VaelikApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,7 +48,7 @@ class OpenWardApp extends ConsumerWidget {
     );
     final themes = ref.watch(materialThemesProvider);
     return MaterialApp(
-      title: 'OpenWard',
+      title: 'Vaelik',
       scaffoldMessengerKey: appMessenger,
       navigatorKey: appNavigator,
       navigatorObservers: [ref.watch(lockRoutesProvider)],

@@ -16,10 +16,10 @@ if [[ -z "$runtime" ]]; then
 fi
 mkdir -p "$here/casts" "$here/casts-big"
 
-"$runtime" build -t openward-s1-corpus -f "$here/record/Containerfile" "$here/record"
+"$runtime" build -t vaelik-s1-corpus -f "$here/record/Containerfile" "$here/record"
 "$runtime" run --rm -t --network=none \
   -v "$here/casts:/out/small" \
   -v "$here/casts-big:/out/big" \
-  openward-s1-corpus
+  vaelik-s1-corpus
 
 "$here/check-casts.sh" "$here/casts" "$here/casts-big"

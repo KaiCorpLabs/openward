@@ -6,12 +6,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/hosts/editor/form.dart' show SettingsForm;
-import 'package:openward/hosts/editor/settings_fields.dart';
-import 'package:openward/hosts/editors.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/vault.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/hosts/editor/form.dart' show SettingsForm;
+import 'package:vaelik/hosts/editor/settings_fields.dart';
+import 'package:vaelik/hosts/editors.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
 
 import 'fakes.dart' show securityView;
 import 'lock_fakes.dart';

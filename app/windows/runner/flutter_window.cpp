@@ -30,7 +30,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   security_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-    flutter_controller_->engine()->messenger(), "openward/security", &flutter::StandardMethodCodec::GetInstance());
+    flutter_controller_->engine()->messenger(), "vaelik/security", &flutter::StandardMethodCodec::GetInstance());
   security_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     if (call.method_name() == "ready") {
       security_ready_ = true;

@@ -6,14 +6,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/hosts/import_ssh_config.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/hosts/import_ssh_config.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
-class _Core extends FakeOpenWard {
+class _Core extends FakeVaelik {
   final previews = Completer<List<ImportPreview>>();
   final report = Completer<ImportReport>();
   final asked = <List<String>?>[];

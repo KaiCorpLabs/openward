@@ -14,24 +14,24 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:openward/core/rust_init.dart';
-import 'package:openward/core/version.dart';
-import 'package:openward/src/rust/api/app.dart';
-import 'package:openward/src/rust/api/backups.dart';
-import 'package:openward/src/rust/api/highlight.dart';
-import 'package:openward/src/rust/api/identities.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/known_hosts.dart';
-import 'package:openward/src/rust/api/local_data.dart';
-import 'package:openward/src/rust/api/programs.dart';
-import 'package:openward/src/rust/api/snippets.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/api/workspaces.dart';
-import 'package:openward/terminal/rule_engine.dart';
+import 'package:vaelik/core/rust_init.dart';
+import 'package:vaelik/core/version.dart';
+import 'package:vaelik/src/rust/api/app.dart';
+import 'package:vaelik/src/rust/api/backups.dart';
+import 'package:vaelik/src/rust/api/highlight.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/known_hosts.dart';
+import 'package:vaelik/src/rust/api/local_data.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
+import 'package:vaelik/src/rust/api/snippets.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/api/workspaces.dart';
+import 'package:vaelik/terminal/rule_engine.dart';
 
 import '../test/core_folder.dart';
 import '../test/measure.dart' show measured;
@@ -45,13 +45,13 @@ void main() {
   setUpAll(initRustLib);
 
   late Directory dir;
-  late OpenWard app;
+  late Vaelik app;
 
   setUp(() async {
-    dir = await Directory.systemTemp.createTemp('openward-ffi-');
+    dir = await Directory.systemTemp.createTemp('vaelik-ffi-');
     // Last: every core the test opened in it was disposed before.
     addTearDown(() => deleteCoreFolder(dir));
-    app = await OpenWard.open(
+    app = await Vaelik.open(
       dataDir: '${dir.path}/data',
       requireOnboarding: false,
     );
@@ -76,7 +76,7 @@ void main() {
     'an existing profile can stay plaintext across restarts and encrypt later',
     () async {
       final path = '${dir.path}/optional';
-      var target = await OpenWard.open(dataDir: path, requireOnboarding: false);
+      var target = await Vaelik.open(dataDir: path, requireOnboarding: false);
       try {
         final id = await target.createHost(
           spec: const HostSpec(
@@ -85,13 +85,13 @@ void main() {
           ),
         );
         target.dispose();
-        target = await OpenWard.open(dataDir: path);
+        target = await Vaelik.open(dataDir: path);
         expect(target.securityState().onboardingRequired, isTrue);
         await target.continueWithoutEncryption();
         expect(target.securityState().phase, VaultPhase.legacy);
         expect(target.host(id: id).spec.label, 'before choice');
         target.dispose();
-        target = await OpenWard.open(dataDir: path);
+        target = await Vaelik.open(dataDir: path);
         expect(target.securityState().onboardingRequired, isFalse);
         expect(target.vaultNeedsPassword(), isFalse);
         expect(target.host(id: id).spec.address, 'plain.invalid');
@@ -100,7 +100,7 @@ void main() {
             .split('-');
         await target.completeVaultSetup(group3: groups[3], group12: groups[12]);
         target.dispose();
-        target = await OpenWard.open(dataDir: path);
+        target = await Vaelik.open(dataDir: path);
         expect(target.securityState().phase, VaultPhase.locked);
         await expectLater(
           target.continueWithoutEncryption(),
@@ -117,8 +117,8 @@ void main() {
   /// The core built into the app is the version the app says it is: a
   /// stale library would not be.
   test('D8 mandatory onboarding gates legacy data and enables independent recovery', () async {
-    final targetDir = await Directory.systemTemp.createTemp('openward-d8-');
-    final target = await OpenWard.openWithHome(
+    final targetDir = await Directory.systemTemp.createTemp('vaelik-d8-');
+    final target = await Vaelik.openWithHome(
       dataDir: '${targetDir.path}/data',
       home: '${targetDir.path}/home',
       requireOnboarding: true,
@@ -446,11 +446,11 @@ void main() {
     const password = 'Meteor-7-Parchment-Unfurl-Quartz-92!';
     final data = '${dir.path}/again/data';
     // The lock of the vault goes with the last thread that used it.
-    Future<OpenWard> open() async {
+    Future<Vaelik> open() async {
       final deadline = DateTime.now().add(const Duration(seconds: 10));
       while (true) {
         try {
-          return await OpenWard.openWithHome(
+          return await Vaelik.openWithHome(
             dataDir: data,
             home: '${dir.path}/again',
           );
@@ -461,7 +461,7 @@ void main() {
       }
     }
 
-    Future<String> encrypt(OpenWard app) async {
+    Future<String> encrypt(Vaelik app) async {
       final kit = await app.prepareVault(password: password);
       final groups = kit.split('-');
       await app.completeVaultSetup(group3: groups[3], group12: groups[12]);
@@ -519,7 +519,7 @@ void main() {
     () async {
       const sourcePassword = 'Meteor-7-Parchment-Unfurl-Quartz-92!';
       const targetPassword = 'Larch-93-Quietly-Orbit-Parchment-72!';
-      final targets = <OpenWard>[];
+      final targets = <Vaelik>[];
       try {
         final kit = await app.prepareVault(password: sourcePassword);
         final groups = kit.split('-');
@@ -572,7 +572,7 @@ void main() {
         }
         final original = await File(archive).readAsBytes();
         for (final mode in BackupFormat.values) {
-          final target = await OpenWard.openWithHome(
+          final target = await Vaelik.openWithHome(
             dataDir: '${dir.path}/restore-${mode.name}/data',
             home: '${dir.path}/restore-${mode.name}',
           );
@@ -860,7 +860,7 @@ Host db
       spec: const IdentitySpec(
         label: 'deploy',
         user: 'deploy',
-        identityFiles: ['~/.ssh/openward-test-missing'],
+        identityFiles: ['~/.ssh/vaelik-test-missing'],
       ),
     );
     final group = await app.createGroup(
@@ -969,7 +969,7 @@ Host db
     final cache = Platform.isMacOS ? 'Library/Caches' : '.cache';
     final fixtures =
         Platform.environment['S2_FIXTURES'] ??
-        '${Platform.environment['HOME']}/$cache/openward/s2-fixtures';
+        '${Platform.environment['HOME']}/$cache/vaelik/s2-fixtures';
     final up =
         await Socket.connect(
               '127.0.0.1',
@@ -983,7 +983,7 @@ Host db
             .catchError((_) => false);
     if (!up || !File('$fixtures/id_ed25519').existsSync()) {
       // `make ci` passes it: there a skip would pass untested.
-      if (const bool.fromEnvironment('OPENWARD_REQUIRE_SERVERS')) {
+      if (const bool.fromEnvironment('VAELIK_REQUIRE_SERVERS')) {
         fail('S2 servers not running (spikes/s2-ssh/servers/up.sh)');
       }
       markTestSkipped('S2 servers not running');
@@ -1031,7 +1031,7 @@ Host db
     expect(events.where((e) => e.kind == SessionEventKind.prompt).length, 1);
     expect(
       (await app.knownHostRows(query: ''))
-          .where((r) => r.source == KnownSourceKind.openWard),
+          .where((r) => r.source == KnownSourceKind.vaelik),
       hasLength(1),
     );
 
@@ -1104,7 +1104,7 @@ Host db
     expect(app.snippetsForExecution(), isEmpty);
   });
 
-  test('known hosts: OpenWard\'s and the file\'s, a hashed line, forgetting', () async {
+  test('known hosts: Vaelik\'s and the file\'s, a hashed line, forgetting', () async {
     const key =
         'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILg+ccEU+buKk8f5ORMPyzCAzWM04Omv+MOaI8CvGd7f';
     const other =
@@ -1114,7 +1114,7 @@ Host db
     final ssh = Directory('${dir.path}/ssh')..createSync();
     final file = File('${ssh.path}/known_hosts')
       ..writeAsStringSync('# mine\n$hashed $other\n10.0.4.21 $key db\n');
-    final own = await OpenWard.openWithSshDir(
+    final own = await Vaelik.openWithSshDir(
       dataDir: '${dir.path}/own',
       sshDir: ssh.path,
     );
@@ -1131,7 +1131,7 @@ Host db
     final rows = await own.knownHostRows(query: '');
     expect(await own.knownHostCount(), rows.length);
     expect(rows.map((r) => r.source), [
-      KnownSourceKind.openWard,
+      KnownSourceKind.vaelik,
       KnownSourceKind.file,
       KnownSourceKind.file,
     ]);
@@ -1155,7 +1155,7 @@ Host db
     await own.forgetKnownHost(row: rows[0]);
     expect(
       (await own.knownHostRows(query: ''))
-          .where((r) => r.source == KnownSourceKind.openWard),
+          .where((r) => r.source == KnownSourceKind.vaelik),
       isEmpty,
     );
   });
@@ -1285,7 +1285,7 @@ Host db
 
   test('keys: made, brought in, and their public half', () async {
     final home = Directory('${dir.path}/home')..createSync();
-    final mine = await OpenWard.openWithHome(
+    final mine = await Vaelik.openWithHome(
       dataDir: '${dir.path}/keys-data',
       home: home.path,
     );

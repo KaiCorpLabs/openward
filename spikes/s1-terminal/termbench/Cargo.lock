@@ -176,14 +176,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-ghostty"
+name = "vaelik-ghostty"
 version = "0.4.0-beta.10"
 dependencies = [
- "openward-term",
+ "vaelik-term",
 ]
 
 [[package]]
-name = "openward-term"
+name = "vaelik-term"
 version = "0.4.0-beta.10"
 dependencies = [
  "alacritty_terminal",
@@ -406,8 +406,8 @@ name = "termbench"
 version = "0.0.0"
 dependencies = [
  "libc",
- "openward-ghostty",
- "openward-term",
+ "vaelik-ghostty",
+ "vaelik-term",
  "s1-corpus",
  "serde_json",
 ]

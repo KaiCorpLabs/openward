@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/terminal/keys.dart';
+import 'package:vaelik/terminal/keys.dart';
 
 void main() {
   test('keypad keys but Enter, functional keys, and the rest', () {

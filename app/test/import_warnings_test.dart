@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/import/programs.dart';
-import 'package:openward/l10n/app_localizations_en.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/src/rust/api/programs.dart';
+import 'package:vaelik/import/programs.dart';
+import 'package:vaelik/l10n/app_localizations_en.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
 
 ProgramWarning _missing(MissingKind m, {String detail = ''}) => ProgramWarning(
   subject: 'web',

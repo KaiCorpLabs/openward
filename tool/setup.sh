@@ -49,7 +49,7 @@ echo "== Rust $(sed -n 's/^channel = "\(.*\)"/\1/p' core/rust-toolchain.toml), f
 
 # cargo's tools, at the versions the repository is checked with. The
 # bindings' generator must be the bridge's own version.
-frb="$(sed -n 's/^flutter_rust_bridge = "=\(.*\)"/\1/p' core/crates/openward-ffi/Cargo.toml)"
+frb="$(sed -n 's/^flutter_rust_bridge = "=\(.*\)"/\1/p' core/crates/vaelik-ffi/Cargo.toml)"
 cargo_tool() {
   local crate="$1" bin="$2" version="$3"; shift 3
   if "$bin" --version 2>/dev/null | grep -q "$version"; then
@@ -68,7 +68,7 @@ fvm install
 (cd app && fvm flutter pub get >/dev/null)
 
 echo "== libghostty-vt"
-core/crates/openward-ghostty/build-libghostty.sh
+core/crates/vaelik-ghostty/build-libghostty.sh
 
 echo
 echo "Ready: make test (the core), make ci (everything, as before a push)."

@@ -90,8 +90,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
-        stem: 'openward_ffi',
-        ioDirectory: '../core/crates/openward-ffi/target/release/',
+        stem: 'vaelik_ffi',
+        ioDirectory: '../core/crates/vaelik-ffi/target/release/',
         webPrefix: 'pkg/',
         wasmBindgenName: 'wasm_bindgen',
       );
@@ -132,70 +132,70 @@ abstract class RustLibApi extends BaseApi {
 
   TerminalSession crateApiLogsLogPlayerSession({required LogPlayer that});
 
-  bool crateApiAppOpenWardAnswer({
-    required OpenWard that,
+  bool crateApiAppVaelikAnswer({
+    required Vaelik that,
     required BigInt promptId,
     required PromptAnswer answer,
   });
 
-  bool crateApiAppOpenWardAnswerRemember({
-    required OpenWard that,
+  bool crateApiAppVaelikAnswerRemember({
+    required Vaelik that,
     required BigInt promptId,
     required PromptAnswer answer,
   });
 
-  Future<void> crateApiAppOpenWardApplyLogsConfig({required OpenWard that});
+  Future<void> crateApiAppVaelikApplyLogsConfig({required Vaelik that});
 
-  int crateApiAppOpenWardBeginLogSearch({required OpenWard that});
+  int crateApiAppVaelikBeginLogSearch({required Vaelik that});
 
-  Future<void> crateApiAppOpenWardCancelStartOver({required OpenWard that});
+  Future<void> crateApiAppVaelikCancelStartOver({required Vaelik that});
 
-  void crateApiAppOpenWardCancelTransfer({
-    required OpenWard that,
+  void crateApiAppVaelikCancelTransfer({
+    required Vaelik that,
     required BigInt id,
   });
 
-  Future<void> crateApiAppOpenWardCancelVaultSetup({required OpenWard that});
+  Future<void> crateApiAppVaelikCancelVaultSetup({required Vaelik that});
 
-  Future<SshKeyFailure?> crateApiAppOpenWardChangeKeyPassphrase({
-    required OpenWard that,
+  Future<SshKeyFailure?> crateApiAppVaelikChangeKeyPassphrase({
+    required Vaelik that,
     required String path,
     String? old,
     String? new_,
   });
 
-  Future<void> crateApiAppOpenWardChangeVaultPassword({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikChangeVaultPassword({
+    required Vaelik that,
     required String authorization,
     required bool useKit,
     required String password,
   });
 
-  List<String> crateApiAppOpenWardCharsets({required OpenWard that});
+  List<String> crateApiAppVaelikCharsets({required Vaelik that});
 
-  void crateApiAppOpenWardClearFailedTransfers({required OpenWard that});
+  void crateApiAppVaelikClearFailedTransfers({required Vaelik that});
 
-  void crateApiAppOpenWardClearFinishedTransfers({required OpenWard that});
+  void crateApiAppVaelikClearFinishedTransfers({required Vaelik that});
 
-  void crateApiAppOpenWardCloseTunnel({
-    required OpenWard that,
+  void crateApiAppVaelikCloseTunnel({
+    required Vaelik that,
     required String id,
   });
 
-  Future<void> crateApiAppOpenWardCompleteVaultSetup({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikCompleteVaultSetup({
+    required Vaelik that,
     required String group3,
     required String group12,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardConnect({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnect({
+    required Vaelik that,
     required TerminalSession session,
     required String hostId,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardConnectAddress({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnectAddress({
+    required Vaelik that,
     required TerminalSession session,
     required String address,
     String? user,
@@ -203,187 +203,187 @@ abstract class RustLibApi extends BaseApi {
     required ProtocolKind protocol,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardConnectReusing({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnectReusing({
+    required Vaelik that,
     required TerminalSession session,
     required String hostId,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardConnectSftp({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnectSftp({
+    required Vaelik that,
     required SftpBrowser browser,
     required String hostId,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardConnectSftpAddress({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnectSftpAddress({
+    required Vaelik that,
     required SftpBrowser browser,
     required String address,
     String? user,
     int? port,
   });
 
-  Future<void> crateApiAppOpenWardContinueWithoutEncryption({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikContinueWithoutEncryption({
+    required Vaelik that,
   });
 
-  Future<String> crateApiAppOpenWardCreateGroup({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateGroup({
+    required Vaelik that,
     required GroupSpec spec,
   });
 
-  Future<String> crateApiAppOpenWardCreateHost({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateHost({
+    required Vaelik that,
     required HostSpec spec,
   });
 
-  Future<String> crateApiAppOpenWardCreateIdentity({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateIdentity({
+    required Vaelik that,
     required IdentitySpec spec,
   });
 
-  Future<String> crateApiAppOpenWardCreateSnippet({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateSnippet({
+    required Vaelik that,
     required SnippetSpec spec,
   });
 
-  Future<String> crateApiAppOpenWardCreateTunnel({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateTunnel({
+    required Vaelik that,
     required TunnelSpec spec,
   });
 
-  Future<String> crateApiAppOpenWardCreateWorkspace({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateWorkspace({
+    required Vaelik that,
     required WorkspaceSpec spec,
   });
 
-  Future<void> crateApiAppOpenWardDeferVaultSetup({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikDeferVaultSetup({
+    required Vaelik that,
     required bool linuxAck,
   });
 
-  Future<void> crateApiAppOpenWardDelete({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikDelete({
+    required Vaelik that,
     required String id,
   });
 
-  Future<int> crateApiAppOpenWardDeleteAllLogs({required OpenWard that});
+  Future<int> crateApiAppVaelikDeleteAllLogs({required Vaelik that});
 
-  Future<SshKeyFailure?> crateApiAppOpenWardDeleteKey({
-    required OpenWard that,
+  Future<SshKeyFailure?> crateApiAppVaelikDeleteKey({
+    required Vaelik that,
     required String path,
   });
 
-  Future<bool> crateApiAppOpenWardDeleteLog({
-    required OpenWard that,
+  Future<bool> crateApiAppVaelikDeleteLog({
+    required Vaelik that,
     required String id,
   });
 
-  Future<void> crateApiAppOpenWardDeletePreviousVault({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikDeletePreviousVault({
+    required Vaelik that,
     required String name,
   });
 
-  Future<List<String>> crateApiAppOpenWardDetachedLocalSessions({
-    required OpenWard that,
+  Future<List<String>> crateApiAppVaelikDetachedLocalSessions({
+    required Vaelik that,
   });
 
-  Future<void> crateApiAppOpenWardDisableNative({required OpenWard that});
+  Future<void> crateApiAppVaelikDisableNative({required Vaelik that});
 
-  Future<List<QuarantineView>> crateApiAppOpenWardDiscardQuarantine({
-    required OpenWard that,
+  Future<List<QuarantineView>> crateApiAppVaelikDiscardQuarantine({
+    required Vaelik that,
     required List<String> keys,
   });
 
-  Future<void> crateApiAppOpenWardEnableNative({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikEnableNative({
+    required Vaelik that,
     required bool linuxAck,
   });
 
-  Future<List<String>> crateApiAppOpenWardEndSshSessions({
-    required OpenWard that,
+  Future<List<String>> crateApiAppVaelikEndSshSessions({
+    required Vaelik that,
     required String hostId,
     required List<String> names,
   });
 
-  void crateApiAppOpenWardEraseLocalDocument({
-    required OpenWard that,
+  void crateApiAppVaelikEraseLocalDocument({
+    required Vaelik that,
     required LocalDocument kind,
   });
 
-  Future<bool> crateApiAppOpenWardExportKey({
-    required OpenWard that,
+  Future<bool> crateApiAppVaelikExportKey({
+    required Vaelik that,
     required String path,
     required String to,
     required bool replace,
   });
 
-  Future<void> crateApiAppOpenWardExportLog({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikExportLog({
+    required Vaelik that,
     required String id,
     required String path,
     required LogFormat format,
   });
 
-  Future<void> crateApiAppOpenWardExportLogCommand({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikExportLogCommand({
+    required Vaelik that,
     required String id,
     required int index,
     required String path,
   });
 
-  Future<void> crateApiAppOpenWardExportPreparedRecovery({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikExportPreparedRecovery({
+    required Vaelik that,
     required String path,
     required bool spanish,
     required String date,
   });
 
-  Future<int> crateApiAppOpenWardExportVaultBackup({
-    required OpenWard that,
+  Future<int> crateApiAppVaelikExportVaultBackup({
+    required Vaelik that,
     required String path,
     required BackupFormat format,
     required String password,
     required bool acknowledgePlaintext,
   });
 
-  Future<void> crateApiAppOpenWardFlushLocalDocument({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikFlushLocalDocument({
+    required Vaelik that,
     required LocalDocument kind,
   });
 
-  Future<void> crateApiAppOpenWardForgetCredential({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikForgetCredential({
+    required Vaelik that,
     required String id,
   });
 
-  Future<void> crateApiAppOpenWardForgetKnownHost({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikForgetKnownHost({
+    required Vaelik that,
     required KnownHostRow row,
   });
 
-  int? crateApiAppOpenWardFreePortNear({
-    required OpenWard that,
+  int? crateApiAppVaelikFreePortNear({
+    required Vaelik that,
     String? listenAddress,
     required int port,
   });
 
-  Future<SshKeyResult> crateApiAppOpenWardGenerateEnclaveKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikGenerateEnclaveKey({
+    required Vaelik that,
     required String name,
     required String comment,
   });
 
-  Future<SshKeyResult> crateApiAppOpenWardGenerateKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikGenerateKey({
+    required Vaelik that,
     required String name,
     required SshKeyType kind,
     required String comment,
     String? passphrase,
   });
 
-  Future<SshKeyResult> crateApiAppOpenWardGenerateSecurityKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikGenerateSecurityKey({
+    required Vaelik that,
     required String name,
     required SecurityKeyType kind,
     required String comment,
@@ -391,330 +391,330 @@ abstract class RustLibApi extends BaseApi {
     required bool verify,
   });
 
-  Future<SshKeyResult> crateApiAppOpenWardGenerateVaultKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikGenerateVaultKey({
+    required Vaelik that,
     required String name,
     required SshKeyType kind,
     required String comment,
     String? passphrase,
   });
 
-  GroupDetail crateApiAppOpenWardGroup({
-    required OpenWard that,
+  GroupDetail crateApiAppVaelikGroup({
+    required Vaelik that,
     required String id,
   });
 
-  List<GroupView> crateApiAppOpenWardGroups({required OpenWard that});
+  List<GroupView> crateApiAppVaelikGroups({required Vaelik that});
 
-  HostDetail crateApiAppOpenWardHost({
-    required OpenWard that,
+  HostDetail crateApiAppVaelikHost({
+    required Vaelik that,
     required String id,
   });
 
-  List<HostView> crateApiAppOpenWardHosts({required OpenWard that});
+  List<HostView> crateApiAppVaelikHosts({required Vaelik that});
 
-  Future<List<IdentityView>> crateApiAppOpenWardIdentities({
-    required OpenWard that,
+  Future<List<IdentityView>> crateApiAppVaelikIdentities({
+    required Vaelik that,
   });
 
-  Future<IdentityView> crateApiAppOpenWardIdentity({
-    required OpenWard that,
+  Future<IdentityView> crateApiAppVaelikIdentity({
+    required Vaelik that,
     required String id,
   });
 
-  List<IdentityUseRow> crateApiAppOpenWardIdentityUse({
-    required OpenWard that,
+  List<IdentityUseRow> crateApiAppVaelikIdentityUse({
+    required Vaelik that,
     required String identityId,
     required List<String> choosers,
   });
 
-  Future<SshKeyResult> crateApiAppOpenWardImportKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikImportKey({
+    required Vaelik that,
     required String name,
     required String text,
   });
 
-  Future<ProgramReport> crateApiAppOpenWardImportProgramSelection({
-    required OpenWard that,
+  Future<ProgramReport> crateApiAppVaelikImportProgramSelection({
+    required Vaelik that,
     required ProgramData data,
     required ProgramChoice choice,
   });
 
-  Future<ImportReport> crateApiAppOpenWardImportSshConfig({
-    required OpenWard that,
+  Future<ImportReport> crateApiAppVaelikImportSshConfig({
+    required Vaelik that,
     String? file,
     List<String>? only,
   });
 
-  Future<SshKeyResult> crateApiAppOpenWardImportVaultKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikImportVaultKey({
+    required Vaelik that,
     required String name,
     required String text,
     String? passphrase,
   });
 
-  Future<SshKeyResult> crateApiAppOpenWardImportVaultKeyFile({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikImportVaultKeyFile({
+    required Vaelik that,
     required String name,
     required String path,
     String? passphrase,
   });
 
-  InheritedView crateApiAppOpenWardInherited({
-    required OpenWard that,
+  InheritedView crateApiAppVaelikInherited({
+    required Vaelik that,
     String? groupId,
     IdentityChoice? identity,
     required String identityId,
   });
 
-  Future<List<FoundProgram>> crateApiAppOpenWardInstalledPrograms({
-    required OpenWard that,
+  Future<List<FoundProgram>> crateApiAppVaelikInstalledPrograms({
+    required Vaelik that,
   });
 
-  String crateApiAppOpenWardKeyComment({required OpenWard that});
+  String crateApiAppVaelikKeyComment({required Vaelik that});
 
-  String crateApiAppOpenWardKeyFilePath({
-    required OpenWard that,
+  String crateApiAppVaelikKeyFilePath({
+    required Vaelik that,
     required String path,
   });
 
-  Future<KeyView> crateApiAppOpenWardKeyInfo({
-    required OpenWard that,
+  Future<KeyView> crateApiAppVaelikKeyInfo({
+    required Vaelik that,
     required String path,
     required List<String> certificateFiles,
   });
 
-  Future<List<SshKey>> crateApiAppOpenWardKeys({required OpenWard that});
+  Future<List<SshKey>> crateApiAppVaelikKeys({required Vaelik that});
 
-  Future<int> crateApiAppOpenWardKnownHostCount({required OpenWard that});
+  Future<int> crateApiAppVaelikKnownHostCount({required Vaelik that});
 
-  Future<List<KnownHostRow>> crateApiAppOpenWardKnownHostRows({
-    required OpenWard that,
+  Future<List<KnownHostRow>> crateApiAppVaelikKnownHostRows({
+    required Vaelik that,
     required String query,
   });
 
-  String crateApiAppOpenWardKnownHostsFile({required OpenWard that});
+  String crateApiAppVaelikKnownHostsFile({required Vaelik that});
 
-  Future<TunnelErrorView?> crateApiAppOpenWardListenProblem({
-    required OpenWard that,
+  Future<TunnelErrorView?> crateApiAppVaelikListenProblem({
+    required Vaelik that,
     String? listenAddress,
     required int port,
   });
 
-  LiveWork crateApiAppOpenWardLiveWork({required OpenWard that});
+  LiveWork crateApiAppVaelikLiveWork({required Vaelik that});
 
-  bool crateApiAppOpenWardLocalPersistenceAvailable({required OpenWard that});
+  bool crateApiAppVaelikLocalPersistenceAvailable({required Vaelik that});
 
-  Future<bool> crateApiAppOpenWardLockIfIdle({required OpenWard that});
+  Future<bool> crateApiAppVaelikLockIfIdle({required Vaelik that});
 
-  Future<void> crateApiAppOpenWardLockVault({required OpenWard that});
+  Future<void> crateApiAppVaelikLockVault({required Vaelik that});
 
-  LogEntry? crateApiAppOpenWardLog({
-    required OpenWard that,
+  LogEntry? crateApiAppVaelikLog({
+    required Vaelik that,
     required String id,
   });
 
-  Future<String?> crateApiAppOpenWardLogCommandText({
-    required OpenWard that,
+  Future<String?> crateApiAppVaelikLogCommandText({
+    required Vaelik that,
     required String id,
     required int index,
   });
 
-  Future<List<LogLine>> crateApiAppOpenWardLogLinesAround({
-    required OpenWard that,
+  Future<List<LogLine>> crateApiAppVaelikLogLinesAround({
+    required Vaelik that,
     required String id,
     required double at,
     required int before,
     required int after,
   });
 
-  Future<LogPreview> crateApiAppOpenWardLogPreview({
-    required OpenWard that,
+  Future<LogPreview> crateApiAppVaelikLogPreview({
+    required Vaelik that,
     required String id,
     required int lines,
   });
 
-  Future<String?> crateApiAppOpenWardLogText({
-    required OpenWard that,
+  Future<String?> crateApiAppVaelikLogText({
+    required Vaelik that,
     required String id,
   });
 
-  List<LogEntry> crateApiAppOpenWardLogs({required OpenWard that});
+  List<LogEntry> crateApiAppVaelikLogs({required Vaelik that});
 
-  LogsConfig crateApiAppOpenWardLogsConfig({required OpenWard that});
+  LogsConfig crateApiAppVaelikLogsConfig({required Vaelik that});
 
-  String crateApiAppOpenWardLogsDir({required OpenWard that});
+  String crateApiAppVaelikLogsDir({required Vaelik that});
 
-  List<LogSetIn> crateApiAppOpenWardLogsSetIn({required OpenWard that});
+  List<LogSetIn> crateApiAppVaelikLogsSetIn({required Vaelik that});
 
-  LogsUsage crateApiAppOpenWardLogsUsage({required OpenWard that});
+  LogsUsage crateApiAppVaelikLogsUsage({required Vaelik that});
 
-  LogsDoomed crateApiAppOpenWardLogsWouldDelete({
-    required OpenWard that,
+  LogsDoomed crateApiAppVaelikLogsWouldDelete({
+    required Vaelik that,
     required LogsConfig config,
   });
 
-  NativeProtection crateApiAppOpenWardNativeProtection({
-    required OpenWard that,
+  NativeProtection crateApiAppVaelikNativeProtection({
+    required Vaelik that,
   });
 
-  Future<OpenWard> crateApiAppOpenWardOpen({
+  Future<Vaelik> crateApiAppVaelikOpen({
     required String dataDir,
     bool? requireOnboarding,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardOpenLocal({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikOpenLocal({
+    required Vaelik that,
     required TerminalSession session,
   });
 
-  Future<LogPlayer> crateApiAppOpenWardOpenLog({
-    required OpenWard that,
+  Future<LogPlayer> crateApiAppVaelikOpenLog({
+    required Vaelik that,
     required String id,
     required int scrollback,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardOpenPersistentLocal({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikOpenPersistentLocal({
+    required Vaelik that,
     required TerminalSession session,
     String? resume,
     required int scrollback,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardOpenSerial({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikOpenSerial({
+    required Vaelik that,
     required TerminalSession session,
     required String path,
     required SerialLineSpec line,
   });
 
-  Stream<SessionEvent> crateApiAppOpenWardOpenTunnel({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikOpenTunnel({
+    required Vaelik that,
     required String id,
   });
 
-  Future<OpenWard> crateApiAppOpenWardOpenWithHome({
+  Future<Vaelik> crateApiAppVaelikOpenWithHome({
     required String dataDir,
     required String home,
     bool? requireOnboarding,
   });
 
-  Future<OpenWard> crateApiAppOpenWardOpenWithSshDir({
+  Future<Vaelik> crateApiAppVaelikOpenWithSshDir({
     required String dataDir,
     required String sshDir,
   });
 
-  Future<void> crateApiAppOpenWardOrderFavorites({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikOrderFavorites({
+    required Vaelik that,
     required List<String> ids,
   });
 
-  Future<PasswordStrength> crateApiAppOpenWardPasswordStrength({
-    required OpenWard that,
+  Future<PasswordStrength> crateApiAppVaelikPasswordStrength({
+    required Vaelik that,
     required String password,
   });
 
-  void crateApiAppOpenWardPauseTransfer({
-    required OpenWard that,
+  void crateApiAppVaelikPauseTransfer({
+    required Vaelik that,
     required BigInt id,
   });
 
-  void crateApiAppOpenWardPauseTransfers({required OpenWard that});
+  void crateApiAppVaelikPauseTransfers({required Vaelik that});
 
-  Future<String> crateApiAppOpenWardPrepareRecoveryKit({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikPrepareRecoveryKit({
+    required Vaelik that,
     required String password,
   });
 
-  Future<String> crateApiAppOpenWardPrepareVault({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikPrepareVault({
+    required Vaelik that,
     required String password,
   });
 
-  Future<Uint8List> crateApiAppOpenWardPreparedRecoveryQr({
-    required OpenWard that,
+  Future<Uint8List> crateApiAppVaelikPreparedRecoveryQr({
+    required Vaelik that,
   });
 
-  Future<ProgramPreview> crateApiAppOpenWardPreviewProgram({
-    required OpenWard that,
+  Future<ProgramPreview> crateApiAppVaelikPreviewProgram({
+    required Vaelik that,
     required ProgramData data,
   });
 
-  Future<List<ImportPreview>> crateApiAppOpenWardPreviewSshConfig({
-    required OpenWard that,
+  Future<List<ImportPreview>> crateApiAppVaelikPreviewSshConfig({
+    required Vaelik that,
     String? file,
   });
 
-  Future<BackupPreview> crateApiAppOpenWardPreviewVaultBackup({
-    required OpenWard that,
+  Future<BackupPreview> crateApiAppVaelikPreviewVaultBackup({
+    required Vaelik that,
     required String path,
     required String credential,
     required bool useKit,
   });
 
-  List<PreviousVaultView> crateApiAppOpenWardPreviousVaults({
-    required OpenWard that,
+  List<PreviousVaultView> crateApiAppVaelikPreviousVaults({
+    required Vaelik that,
   });
 
-  Future<String?> crateApiAppOpenWardPublicKeyLine({
-    required OpenWard that,
+  Future<String?> crateApiAppVaelikPublicKeyLine({
+    required Vaelik that,
     required String path,
   });
 
-  Future<List<QuarantineView>> crateApiAppOpenWardQuarantine({
-    required OpenWard that,
+  Future<List<QuarantineView>> crateApiAppVaelikQuarantine({
+    required Vaelik that,
   });
 
-  String? crateApiAppOpenWardReadLocalDocument({
-    required OpenWard that,
+  String? crateApiAppVaelikReadLocalDocument({
+    required Vaelik that,
     required LocalDocument kind,
   });
 
-  Future<bool> crateApiAppOpenWardReadOsRelease({
-    required OpenWard that,
+  Future<bool> crateApiAppVaelikReadOsRelease({
+    required Vaelik that,
     required String id,
   });
 
-  Future<ProgramRead> crateApiAppOpenWardReadProgram({
-    required OpenWard that,
+  Future<ProgramRead> crateApiAppVaelikReadProgram({
+    required Vaelik that,
     required String path,
     required bool termiusConfirmed,
   });
 
-  Future<ProgramRead> crateApiAppOpenWardReadProgramWithKey({
-    required OpenWard that,
+  Future<ProgramRead> crateApiAppVaelikReadProgramWithKey({
+    required Vaelik that,
     required String path,
     required List<int> termiusKey,
     required bool termiusConfirmed,
   });
 
-  Future<void> crateApiAppOpenWardRecoverVault({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikRecoverVault({
+    required Vaelik that,
     required String kit,
   });
 
-  String? crateApiAppOpenWardRecoveryFingerprint({required OpenWard that});
+  String? crateApiAppVaelikRecoveryFingerprint({required Vaelik that});
 
-  void crateApiAppOpenWardRemoveTransfer({
-    required OpenWard that,
+  void crateApiAppVaelikRemoveTransfer({
+    required Vaelik that,
     required BigInt id,
   });
 
-  Future<SshKeyResult> crateApiAppOpenWardRenameKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikRenameKey({
+    required Vaelik that,
     required String path,
     required String name,
   });
 
-  Future<BigInt> crateApiAppOpenWardRenameWorkspace({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikRenameWorkspace({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required String name,
   });
 
-  Future<void> crateApiAppOpenWardRestoreVaultBackup({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikRestoreVaultBackup({
+    required Vaelik that,
     required String path,
     required String credential,
     required bool useKit,
@@ -722,109 +722,109 @@ abstract class RustLibApi extends BaseApi {
     required bool confirmed,
   });
 
-  Future<void> crateApiAppOpenWardResumeLegacyVault({required OpenWard that});
+  Future<void> crateApiAppVaelikResumeLegacyVault({required Vaelik that});
 
-  Stream<SessionEvent> crateApiAppOpenWardResumeSsh({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikResumeSsh({
+    required Vaelik that,
     required TerminalSession session,
     required String hostId,
     required String tmux,
   });
 
-  void crateApiAppOpenWardResumeTransfer({
-    required OpenWard that,
+  void crateApiAppVaelikResumeTransfer({
+    required Vaelik that,
     required BigInt id,
   });
 
-  Future<List<QuarantineView>> crateApiAppOpenWardRetryQuarantine({
-    required OpenWard that,
+  Future<List<QuarantineView>> crateApiAppVaelikRetryQuarantine({
+    required Vaelik that,
   });
 
-  Future<void> crateApiAppOpenWardSaveLog({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikSaveLog({
+    required Vaelik that,
     required String id,
     required String note,
   });
 
-  Future<List<SavedCredential>> crateApiAppOpenWardSavedCredentials({
-    required OpenWard that,
+  Future<List<SavedCredential>> crateApiAppVaelikSavedCredentials({
+    required Vaelik that,
   });
 
-  List<String> crateApiAppOpenWardSearch({
-    required OpenWard that,
+  List<String> crateApiAppVaelikSearch({
+    required Vaelik that,
     required String query,
   });
 
-  Stream<LogFound> crateApiAppOpenWardSearchLogs({
-    required OpenWard that,
+  Stream<LogFound> crateApiAppVaelikSearchLogs({
+    required Vaelik that,
     required int number,
     required String query,
   });
 
-  void crateApiAppOpenWardSecurityActivity({required OpenWard that});
+  void crateApiAppVaelikSecurityActivity({required Vaelik that});
 
-  SecurityView crateApiAppOpenWardSecurityState({required OpenWard that});
+  SecurityView crateApiAppVaelikSecurityState({required Vaelik that});
 
-  Future<List<SerialPortView>> crateApiAppOpenWardSerialPorts({
-    required OpenWard that,
+  Future<List<SerialPortView>> crateApiAppVaelikSerialPorts({
+    required Vaelik that,
   });
 
-  Future<void> crateApiAppOpenWardSetAutoLock({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikSetAutoLock({
+    required Vaelik that,
     required BigInt seconds,
   });
 
-  Future<void> crateApiAppOpenWardSetFavorite({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikSetFavorite({
+    required Vaelik that,
     required String id,
     required bool favorite,
   });
 
-  void crateApiAppOpenWardSetLogsConfig({
-    required OpenWard that,
+  void crateApiAppVaelikSetLogsConfig({
+    required Vaelik that,
     required LogsConfig config,
   });
 
-  void crateApiAppOpenWardSetReadOsReleaseEverywhere({
-    required OpenWard that,
+  void crateApiAppVaelikSetReadOsReleaseEverywhere({
+    required Vaelik that,
     required bool enabled,
   });
 
-  void crateApiAppOpenWardSetSessionLogEverywhere({
-    required OpenWard that,
+  void crateApiAppVaelikSetSessionLogEverywhere({
+    required Vaelik that,
     required bool enabled,
   });
 
-  Future<void> crateApiAppOpenWardSettleLogs({required OpenWard that});
+  Future<void> crateApiAppVaelikSettleLogs({required Vaelik that});
 
-  SftpBrowser crateApiAppOpenWardSftp({required OpenWard that});
+  SftpBrowser crateApiAppVaelikSftp({required Vaelik that});
 
-  List<SnippetView> crateApiAppOpenWardSnippetsForExecution({
-    required OpenWard that,
+  List<SnippetView> crateApiAppVaelikSnippetsForExecution({
+    required Vaelik that,
   });
 
-  Future<void> crateApiAppOpenWardStartOver({required OpenWard that});
+  Future<void> crateApiAppVaelikStartOver({required Vaelik that});
 
-  bool crateApiAppOpenWardStartsOver({required OpenWard that});
+  bool crateApiAppVaelikStartsOver({required Vaelik that});
 
-  Future<SshKeyResult> crateApiAppOpenWardStoreKeyFile({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikStoreKeyFile({
+    required Vaelik that,
     required String path,
     required bool removeSource,
     String? passphrase,
   });
 
-  List<TagCount> crateApiAppOpenWardTags({required OpenWard that});
+  List<TagCount> crateApiAppVaelikTags({required Vaelik that});
 
-  TerminalSession crateApiAppOpenWardTerminal({
-    required OpenWard that,
+  TerminalSession crateApiAppVaelikTerminal({
+    required Vaelik that,
     required int cols,
     required int rows,
     required int scrollback,
   });
 
-  BigInt crateApiAppOpenWardTransfer({
-    required OpenWard that,
+  BigInt crateApiAppVaelikTransfer({
+    required Vaelik that,
     required SftpBrowser browser,
     required String server,
     required TransferDirection direction,
@@ -833,111 +833,111 @@ abstract class RustLibApi extends BaseApi {
     required bool interactive,
   });
 
-  TransferChanges? crateApiAppOpenWardTransfersSince({
-    required OpenWard that,
+  TransferChanges? crateApiAppVaelikTransfersSince({
+    required Vaelik that,
     required BigInt revision,
   });
 
-  Future<void> crateApiAppOpenWardTrustHostKey({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikTrustHostKey({
+    required Vaelik that,
     required String host,
     required int port,
     required String key,
     List<String>? previousKeys,
   });
 
-  List<TunnelView> crateApiAppOpenWardTunnels({required OpenWard that});
+  List<TunnelView> crateApiAppVaelikTunnels({required Vaelik that});
 
-  Future<void> crateApiAppOpenWardUnlockDeviceVault({required OpenWard that});
+  Future<void> crateApiAppVaelikUnlockDeviceVault({required Vaelik that});
 
-  Future<void> crateApiAppOpenWardUnlockNative({required OpenWard that});
+  Future<void> crateApiAppVaelikUnlockNative({required Vaelik that});
 
-  Future<void> crateApiAppOpenWardUnlockVault({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikUnlockVault({
+    required Vaelik that,
     required String password,
   });
 
-  int crateApiAppOpenWardUnreadableItems({required OpenWard that});
+  int crateApiAppVaelikUnreadableItems({required Vaelik that});
 
-  Future<void> crateApiAppOpenWardUnsaveLog({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikUnsaveLog({
+    required Vaelik that,
     required String id,
   });
 
-  Future<BigInt> crateApiAppOpenWardUpdateGroup({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateGroup({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required GroupSpec spec,
   });
 
-  Future<BigInt> crateApiAppOpenWardUpdateHost({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateHost({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required HostSpec spec,
     HostSpec? base,
   });
 
-  Future<BigInt> crateApiAppOpenWardUpdateIdentity({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateIdentity({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required IdentitySpec spec,
   });
 
-  Future<BigInt> crateApiAppOpenWardUpdateSnippet({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateSnippet({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required SnippetSpec spec,
   });
 
-  Future<BigInt> crateApiAppOpenWardUpdateTunnel({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateTunnel({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required TunnelSpec spec,
   });
 
-  Future<BigInt> crateApiAppOpenWardUpdateWorkspace({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateWorkspace({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required WorkspaceSpec spec,
   });
 
-  Future<int> crateApiAppOpenWardUseIdentity({
-    required OpenWard that,
+  Future<int> crateApiAppVaelikUseIdentity({
+    required Vaelik that,
     required String identityId,
     required List<String> choosers,
   });
 
-  Future<BackupFormat> crateApiAppOpenWardVaultBackupFormat({
-    required OpenWard that,
+  Future<BackupFormat> crateApiAppVaelikVaultBackupFormat({
+    required Vaelik that,
     required String path,
   });
 
-  bool crateApiAppOpenWardVaultNeedsPassword({required OpenWard that});
+  bool crateApiAppVaelikVaultNeedsPassword({required Vaelik that});
 
-  bool crateApiAppOpenWardVaultOnboardingRequired({required OpenWard that});
+  bool crateApiAppVaelikVaultOnboardingRequired({required Vaelik that});
 
-  bool crateApiAppOpenWardVaultTakesARestore({required OpenWard that});
+  bool crateApiAppVaelikVaultTakesARestore({required Vaelik that});
 
-  Stream<String?> crateApiAppOpenWardWatchLogs({required OpenWard that});
+  Stream<String?> crateApiAppVaelikWatchLogs({required Vaelik that});
 
-  Stream<SecurityView> crateApiAppOpenWardWatchSecurity({
-    required OpenWard that,
+  Stream<SecurityView> crateApiAppVaelikWatchSecurity({
+    required Vaelik that,
   });
 
-  Stream<bool> crateApiAppOpenWardWatchTunnels({required OpenWard that});
+  Stream<bool> crateApiAppVaelikWatchTunnels({required Vaelik that});
 
-  Stream<bool> crateApiAppOpenWardWatchVault({required OpenWard that});
+  Stream<bool> crateApiAppVaelikWatchVault({required Vaelik that});
 
-  List<WorkspaceView> crateApiAppOpenWardWorkspaces({required OpenWard that});
+  List<WorkspaceView> crateApiAppVaelikWorkspaces({required Vaelik that});
 
-  void crateApiAppOpenWardWriteLocalDocument({
-    required OpenWard that,
+  void crateApiAppVaelikWriteLocalDocument({
+    required Vaelik that,
     required LocalDocument kind,
     required String json,
   });
@@ -1305,12 +1305,12 @@ abstract class RustLibApi extends BaseApi {
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_LogPlayerPtr;
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_OpenWard;
+  get rust_arc_increment_strong_count_Vaelik;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_OpenWard;
+  get rust_arc_decrement_strong_count_Vaelik;
 
-  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_OpenWardPtr;
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_VaelikPtr;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_ProgramData;
@@ -1738,8 +1738,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "LogPlayer_session", argNames: ["that"]);
 
   @override
-  bool crateApiAppOpenWardAnswer({
-    required OpenWard that,
+  bool crateApiAppVaelikAnswer({
+    required Vaelik that,
     required BigInt promptId,
     required PromptAnswer answer,
   }) {
@@ -1747,7 +1747,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -1759,21 +1759,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardAnswerConstMeta,
+        constMeta: kCrateApiAppVaelikAnswerConstMeta,
         argValues: [that, promptId, answer],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardAnswerConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_answer",
+  TaskConstMeta get kCrateApiAppVaelikAnswerConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_answer",
     argNames: ["that", "promptId", "answer"],
   );
 
   @override
-  bool crateApiAppOpenWardAnswerRemember({
-    required OpenWard that,
+  bool crateApiAppVaelikAnswerRemember({
+    required Vaelik that,
     required BigInt promptId,
     required PromptAnswer answer,
   }) {
@@ -1781,7 +1781,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -1793,26 +1793,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardAnswerRememberConstMeta,
+        constMeta: kCrateApiAppVaelikAnswerRememberConstMeta,
         argValues: [that, promptId, answer],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardAnswerRememberConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikAnswerRememberConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_answer_remember",
+        debugName: "Vaelik_answer_remember",
         argNames: ["that", "promptId", "answer"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardApplyLogsConfig({required OpenWard that}) {
+  Future<void> crateApiAppVaelikApplyLogsConfig({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -1827,26 +1827,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardApplyLogsConfigConstMeta,
+        constMeta: kCrateApiAppVaelikApplyLogsConfigConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardApplyLogsConfigConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikApplyLogsConfigConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_apply_logs_config",
+        debugName: "Vaelik_apply_logs_config",
         argNames: ["that"],
       );
 
   @override
-  int crateApiAppOpenWardBeginLogSearch({required OpenWard that}) {
+  int crateApiAppVaelikBeginLogSearch({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -1856,26 +1856,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardBeginLogSearchConstMeta,
+        constMeta: kCrateApiAppVaelikBeginLogSearchConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardBeginLogSearchConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikBeginLogSearchConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_begin_log_search",
+        debugName: "Vaelik_begin_log_search",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardCancelStartOver({required OpenWard that}) {
+  Future<void> crateApiAppVaelikCancelStartOver({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -1890,29 +1890,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCancelStartOverConstMeta,
+        constMeta: kCrateApiAppVaelikCancelStartOverConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCancelStartOverConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCancelStartOverConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_cancel_start_over",
+        debugName: "Vaelik_cancel_start_over",
         argNames: ["that"],
       );
 
   @override
-  void crateApiAppOpenWardCancelTransfer({
-    required OpenWard that,
+  void crateApiAppVaelikCancelTransfer({
+    required Vaelik that,
     required BigInt id,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -1923,26 +1923,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardCancelTransferConstMeta,
+        constMeta: kCrateApiAppVaelikCancelTransferConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCancelTransferConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCancelTransferConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_cancel_transfer",
+        debugName: "Vaelik_cancel_transfer",
         argNames: ["that", "id"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardCancelVaultSetup({required OpenWard that}) {
+  Future<void> crateApiAppVaelikCancelVaultSetup({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -1957,22 +1957,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardCancelVaultSetupConstMeta,
+        constMeta: kCrateApiAppVaelikCancelVaultSetupConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCancelVaultSetupConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCancelVaultSetupConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_cancel_vault_setup",
+        debugName: "Vaelik_cancel_vault_setup",
         argNames: ["that"],
       );
 
   @override
-  Future<SshKeyFailure?> crateApiAppOpenWardChangeKeyPassphrase({
-    required OpenWard that,
+  Future<SshKeyFailure?> crateApiAppVaelikChangeKeyPassphrase({
+    required Vaelik that,
     required String path,
     String? old,
     String? new_,
@@ -1981,7 +1981,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -1999,22 +1999,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_ssh_key_failure,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardChangeKeyPassphraseConstMeta,
+        constMeta: kCrateApiAppVaelikChangeKeyPassphraseConstMeta,
         argValues: [that, path, old, new_],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardChangeKeyPassphraseConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikChangeKeyPassphraseConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_change_key_passphrase",
+        debugName: "Vaelik_change_key_passphrase",
         argNames: ["that", "path", "old", "new_"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardChangeVaultPassword({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikChangeVaultPassword({
+    required Vaelik that,
     required String authorization,
     required bool useKit,
     required String password,
@@ -2023,7 +2023,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2041,26 +2041,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardChangeVaultPasswordConstMeta,
+        constMeta: kCrateApiAppVaelikChangeVaultPasswordConstMeta,
         argValues: [that, authorization, useKit, password],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardChangeVaultPasswordConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikChangeVaultPasswordConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_change_vault_password",
+        debugName: "Vaelik_change_vault_password",
         argNames: ["that", "authorization", "useKit", "password"],
       );
 
   @override
-  List<String> crateApiAppOpenWardCharsets({required OpenWard that}) {
+  List<String> crateApiAppVaelikCharsets({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2070,23 +2070,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardCharsetsConstMeta,
+        constMeta: kCrateApiAppVaelikCharsetsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCharsetsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_charsets", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikCharsetsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_charsets", argNames: ["that"]);
 
   @override
-  void crateApiAppOpenWardClearFailedTransfers({required OpenWard that}) {
+  void crateApiAppVaelikClearFailedTransfers({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2096,26 +2096,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardClearFailedTransfersConstMeta,
+        constMeta: kCrateApiAppVaelikClearFailedTransfersConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardClearFailedTransfersConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikClearFailedTransfersConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_clear_failed_transfers",
+        debugName: "Vaelik_clear_failed_transfers",
         argNames: ["that"],
       );
 
   @override
-  void crateApiAppOpenWardClearFinishedTransfers({required OpenWard that}) {
+  void crateApiAppVaelikClearFinishedTransfers({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2125,29 +2125,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardClearFinishedTransfersConstMeta,
+        constMeta: kCrateApiAppVaelikClearFinishedTransfersConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardClearFinishedTransfersConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikClearFinishedTransfersConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_clear_finished_transfers",
+        debugName: "Vaelik_clear_finished_transfers",
         argNames: ["that"],
       );
 
   @override
-  void crateApiAppOpenWardCloseTunnel({
-    required OpenWard that,
+  void crateApiAppVaelikCloseTunnel({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2158,22 +2158,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCloseTunnelConstMeta,
+        constMeta: kCrateApiAppVaelikCloseTunnelConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCloseTunnelConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCloseTunnelConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_close_tunnel",
+        debugName: "Vaelik_close_tunnel",
         argNames: ["that", "id"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardCompleteVaultSetup({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikCompleteVaultSetup({
+    required Vaelik that,
     required String group3,
     required String group12,
   }) {
@@ -2181,7 +2181,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2198,22 +2198,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCompleteVaultSetupConstMeta,
+        constMeta: kCrateApiAppVaelikCompleteVaultSetupConstMeta,
         argValues: [that, group3, group12],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCompleteVaultSetupConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCompleteVaultSetupConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_complete_vault_setup",
+        debugName: "Vaelik_complete_vault_setup",
         argNames: ["that", "group3", "group12"],
       );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardConnect({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnect({
+    required Vaelik that,
     required TerminalSession session,
     required String hostId,
   }) {
@@ -2223,7 +2223,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -2244,7 +2244,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardConnectConstMeta,
+          constMeta: kCrateApiAppVaelikConnectConstMeta,
           argValues: [that, session, hostId, events],
           apiImpl: this,
         ),
@@ -2253,14 +2253,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardConnectConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_connect",
+  TaskConstMeta get kCrateApiAppVaelikConnectConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_connect",
     argNames: ["that", "session", "hostId", "events"],
   );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardConnectAddress({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnectAddress({
+    required Vaelik that,
     required TerminalSession session,
     required String address,
     String? user,
@@ -2273,7 +2273,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -2297,7 +2297,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardConnectAddressConstMeta,
+          constMeta: kCrateApiAppVaelikConnectAddressConstMeta,
           argValues: [that, session, address, user, port, protocol, events],
           apiImpl: this,
         ),
@@ -2306,9 +2306,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardConnectAddressConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikConnectAddressConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_connect_address",
+        debugName: "Vaelik_connect_address",
         argNames: [
           "that",
           "session",
@@ -2321,8 +2321,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardConnectReusing({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnectReusing({
+    required Vaelik that,
     required TerminalSession session,
     required String hostId,
   }) {
@@ -2332,7 +2332,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -2353,7 +2353,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardConnectReusingConstMeta,
+          constMeta: kCrateApiAppVaelikConnectReusingConstMeta,
           argValues: [that, session, hostId, events],
           apiImpl: this,
         ),
@@ -2362,15 +2362,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardConnectReusingConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikConnectReusingConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_connect_reusing",
+        debugName: "Vaelik_connect_reusing",
         argNames: ["that", "session", "hostId", "events"],
       );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardConnectSftp({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnectSftp({
+    required Vaelik that,
     required SftpBrowser browser,
     required String hostId,
   }) {
@@ -2380,7 +2380,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -2401,7 +2401,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardConnectSftpConstMeta,
+          constMeta: kCrateApiAppVaelikConnectSftpConstMeta,
           argValues: [that, browser, hostId, events],
           apiImpl: this,
         ),
@@ -2410,15 +2410,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardConnectSftpConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikConnectSftpConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_connect_sftp",
+        debugName: "Vaelik_connect_sftp",
         argNames: ["that", "browser", "hostId", "events"],
       );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardConnectSftpAddress({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikConnectSftpAddress({
+    required Vaelik that,
     required SftpBrowser browser,
     required String address,
     String? user,
@@ -2430,7 +2430,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -2453,7 +2453,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardConnectSftpAddressConstMeta,
+          constMeta: kCrateApiAppVaelikConnectSftpAddressConstMeta,
           argValues: [that, browser, address, user, port, events],
           apiImpl: this,
         ),
@@ -2462,21 +2462,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardConnectSftpAddressConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikConnectSftpAddressConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_connect_sftp_address",
+        debugName: "Vaelik_connect_sftp_address",
         argNames: ["that", "browser", "address", "user", "port", "events"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardContinueWithoutEncryption({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikContinueWithoutEncryption({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2491,29 +2491,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardContinueWithoutEncryptionConstMeta,
+        constMeta: kCrateApiAppVaelikContinueWithoutEncryptionConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardContinueWithoutEncryptionConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikContinueWithoutEncryptionConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_continue_without_encryption",
+        debugName: "Vaelik_continue_without_encryption",
         argNames: ["that"],
       );
 
   @override
-  Future<String> crateApiAppOpenWardCreateGroup({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateGroup({
+    required Vaelik that,
     required GroupSpec spec,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2529,29 +2529,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCreateGroupConstMeta,
+        constMeta: kCrateApiAppVaelikCreateGroupConstMeta,
         argValues: [that, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCreateGroupConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCreateGroupConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_create_group",
+        debugName: "Vaelik_create_group",
         argNames: ["that", "spec"],
       );
 
   @override
-  Future<String> crateApiAppOpenWardCreateHost({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateHost({
+    required Vaelik that,
     required HostSpec spec,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2567,29 +2567,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCreateHostConstMeta,
+        constMeta: kCrateApiAppVaelikCreateHostConstMeta,
         argValues: [that, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCreateHostConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCreateHostConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_create_host",
+        debugName: "Vaelik_create_host",
         argNames: ["that", "spec"],
       );
 
   @override
-  Future<String> crateApiAppOpenWardCreateIdentity({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateIdentity({
+    required Vaelik that,
     required IdentitySpec spec,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2605,29 +2605,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCreateIdentityConstMeta,
+        constMeta: kCrateApiAppVaelikCreateIdentityConstMeta,
         argValues: [that, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCreateIdentityConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCreateIdentityConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_create_identity",
+        debugName: "Vaelik_create_identity",
         argNames: ["that", "spec"],
       );
 
   @override
-  Future<String> crateApiAppOpenWardCreateSnippet({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateSnippet({
+    required Vaelik that,
     required SnippetSpec spec,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2643,29 +2643,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCreateSnippetConstMeta,
+        constMeta: kCrateApiAppVaelikCreateSnippetConstMeta,
         argValues: [that, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCreateSnippetConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCreateSnippetConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_create_snippet",
+        debugName: "Vaelik_create_snippet",
         argNames: ["that", "spec"],
       );
 
   @override
-  Future<String> crateApiAppOpenWardCreateTunnel({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateTunnel({
+    required Vaelik that,
     required TunnelSpec spec,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2681,29 +2681,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCreateTunnelConstMeta,
+        constMeta: kCrateApiAppVaelikCreateTunnelConstMeta,
         argValues: [that, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCreateTunnelConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCreateTunnelConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_create_tunnel",
+        debugName: "Vaelik_create_tunnel",
         argNames: ["that", "spec"],
       );
 
   @override
-  Future<String> crateApiAppOpenWardCreateWorkspace({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikCreateWorkspace({
+    required Vaelik that,
     required WorkspaceSpec spec,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2719,29 +2719,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardCreateWorkspaceConstMeta,
+        constMeta: kCrateApiAppVaelikCreateWorkspaceConstMeta,
         argValues: [that, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardCreateWorkspaceConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikCreateWorkspaceConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_create_workspace",
+        debugName: "Vaelik_create_workspace",
         argNames: ["that", "spec"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardDeferVaultSetup({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikDeferVaultSetup({
+    required Vaelik that,
     required bool linuxAck,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2757,29 +2757,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDeferVaultSetupConstMeta,
+        constMeta: kCrateApiAppVaelikDeferVaultSetupConstMeta,
         argValues: [that, linuxAck],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDeferVaultSetupConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikDeferVaultSetupConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_defer_vault_setup",
+        debugName: "Vaelik_defer_vault_setup",
         argNames: ["that", "linuxAck"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardDelete({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikDelete({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2795,25 +2795,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDeleteConstMeta,
+        constMeta: kCrateApiAppVaelikDeleteConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDeleteConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_delete",
+  TaskConstMeta get kCrateApiAppVaelikDeleteConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_delete",
     argNames: ["that", "id"],
   );
 
   @override
-  Future<int> crateApiAppOpenWardDeleteAllLogs({required OpenWard that}) {
+  Future<int> crateApiAppVaelikDeleteAllLogs({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2828,29 +2828,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDeleteAllLogsConstMeta,
+        constMeta: kCrateApiAppVaelikDeleteAllLogsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDeleteAllLogsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikDeleteAllLogsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_delete_all_logs",
+        debugName: "Vaelik_delete_all_logs",
         argNames: ["that"],
       );
 
   @override
-  Future<SshKeyFailure?> crateApiAppOpenWardDeleteKey({
-    required OpenWard that,
+  Future<SshKeyFailure?> crateApiAppVaelikDeleteKey({
+    required Vaelik that,
     required String path,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2866,29 +2866,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_ssh_key_failure,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDeleteKeyConstMeta,
+        constMeta: kCrateApiAppVaelikDeleteKeyConstMeta,
         argValues: [that, path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDeleteKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikDeleteKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_delete_key",
+        debugName: "Vaelik_delete_key",
         argNames: ["that", "path"],
       );
 
   @override
-  Future<bool> crateApiAppOpenWardDeleteLog({
-    required OpenWard that,
+  Future<bool> crateApiAppVaelikDeleteLog({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2904,29 +2904,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDeleteLogConstMeta,
+        constMeta: kCrateApiAppVaelikDeleteLogConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDeleteLogConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikDeleteLogConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_delete_log",
+        debugName: "Vaelik_delete_log",
         argNames: ["that", "id"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardDeletePreviousVault({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikDeletePreviousVault({
+    required Vaelik that,
     required String name,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2942,28 +2942,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDeletePreviousVaultConstMeta,
+        constMeta: kCrateApiAppVaelikDeletePreviousVaultConstMeta,
         argValues: [that, name],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDeletePreviousVaultConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikDeletePreviousVaultConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_delete_previous_vault",
+        debugName: "Vaelik_delete_previous_vault",
         argNames: ["that", "name"],
       );
 
   @override
-  Future<List<String>> crateApiAppOpenWardDetachedLocalSessions({
-    required OpenWard that,
+  Future<List<String>> crateApiAppVaelikDetachedLocalSessions({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -2978,26 +2978,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDetachedLocalSessionsConstMeta,
+        constMeta: kCrateApiAppVaelikDetachedLocalSessionsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDetachedLocalSessionsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikDetachedLocalSessionsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_detached_local_sessions",
+        debugName: "Vaelik_detached_local_sessions",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardDisableNative({required OpenWard that}) {
+  Future<void> crateApiAppVaelikDisableNative({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3012,29 +3012,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDisableNativeConstMeta,
+        constMeta: kCrateApiAppVaelikDisableNativeConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDisableNativeConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikDisableNativeConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_disable_native",
+        debugName: "Vaelik_disable_native",
         argNames: ["that"],
       );
 
   @override
-  Future<List<QuarantineView>> crateApiAppOpenWardDiscardQuarantine({
-    required OpenWard that,
+  Future<List<QuarantineView>> crateApiAppVaelikDiscardQuarantine({
+    required Vaelik that,
     required List<String> keys,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3050,29 +3050,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_quarantine_view,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardDiscardQuarantineConstMeta,
+        constMeta: kCrateApiAppVaelikDiscardQuarantineConstMeta,
         argValues: [that, keys],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardDiscardQuarantineConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikDiscardQuarantineConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_discard_quarantine",
+        debugName: "Vaelik_discard_quarantine",
         argNames: ["that", "keys"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardEnableNative({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikEnableNative({
+    required Vaelik that,
     required bool linuxAck,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3088,22 +3088,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardEnableNativeConstMeta,
+        constMeta: kCrateApiAppVaelikEnableNativeConstMeta,
         argValues: [that, linuxAck],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardEnableNativeConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikEnableNativeConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_enable_native",
+        debugName: "Vaelik_enable_native",
         argNames: ["that", "linuxAck"],
       );
 
   @override
-  Future<List<String>> crateApiAppOpenWardEndSshSessions({
-    required OpenWard that,
+  Future<List<String>> crateApiAppVaelikEndSshSessions({
+    required Vaelik that,
     required String hostId,
     required List<String> names,
   }) {
@@ -3111,7 +3111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3128,29 +3128,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardEndSshSessionsConstMeta,
+        constMeta: kCrateApiAppVaelikEndSshSessionsConstMeta,
         argValues: [that, hostId, names],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardEndSshSessionsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikEndSshSessionsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_end_ssh_sessions",
+        debugName: "Vaelik_end_ssh_sessions",
         argNames: ["that", "hostId", "names"],
       );
 
   @override
-  void crateApiAppOpenWardEraseLocalDocument({
-    required OpenWard that,
+  void crateApiAppVaelikEraseLocalDocument({
+    required Vaelik that,
     required LocalDocument kind,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3161,22 +3161,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardEraseLocalDocumentConstMeta,
+        constMeta: kCrateApiAppVaelikEraseLocalDocumentConstMeta,
         argValues: [that, kind],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardEraseLocalDocumentConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikEraseLocalDocumentConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_erase_local_document",
+        debugName: "Vaelik_erase_local_document",
         argNames: ["that", "kind"],
       );
 
   @override
-  Future<bool> crateApiAppOpenWardExportKey({
-    required OpenWard that,
+  Future<bool> crateApiAppVaelikExportKey({
+    required Vaelik that,
     required String path,
     required String to,
     required bool replace,
@@ -3185,7 +3185,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3203,22 +3203,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardExportKeyConstMeta,
+        constMeta: kCrateApiAppVaelikExportKeyConstMeta,
         argValues: [that, path, to, replace],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardExportKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikExportKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_export_key",
+        debugName: "Vaelik_export_key",
         argNames: ["that", "path", "to", "replace"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardExportLog({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikExportLog({
+    required Vaelik that,
     required String id,
     required String path,
     required LogFormat format,
@@ -3227,7 +3227,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3245,22 +3245,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardExportLogConstMeta,
+        constMeta: kCrateApiAppVaelikExportLogConstMeta,
         argValues: [that, id, path, format],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardExportLogConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikExportLogConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_export_log",
+        debugName: "Vaelik_export_log",
         argNames: ["that", "id", "path", "format"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardExportLogCommand({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikExportLogCommand({
+    required Vaelik that,
     required String id,
     required int index,
     required String path,
@@ -3269,7 +3269,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3287,22 +3287,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardExportLogCommandConstMeta,
+        constMeta: kCrateApiAppVaelikExportLogCommandConstMeta,
         argValues: [that, id, index, path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardExportLogCommandConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikExportLogCommandConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_export_log_command",
+        debugName: "Vaelik_export_log_command",
         argNames: ["that", "id", "index", "path"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardExportPreparedRecovery({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikExportPreparedRecovery({
+    required Vaelik that,
     required String path,
     required bool spanish,
     required String date,
@@ -3311,7 +3311,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3329,22 +3329,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardExportPreparedRecoveryConstMeta,
+        constMeta: kCrateApiAppVaelikExportPreparedRecoveryConstMeta,
         argValues: [that, path, spanish, date],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardExportPreparedRecoveryConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikExportPreparedRecoveryConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_export_prepared_recovery",
+        debugName: "Vaelik_export_prepared_recovery",
         argNames: ["that", "path", "spanish", "date"],
       );
 
   @override
-  Future<int> crateApiAppOpenWardExportVaultBackup({
-    required OpenWard that,
+  Future<int> crateApiAppVaelikExportVaultBackup({
+    required Vaelik that,
     required String path,
     required BackupFormat format,
     required String password,
@@ -3354,7 +3354,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3373,16 +3373,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardExportVaultBackupConstMeta,
+        constMeta: kCrateApiAppVaelikExportVaultBackupConstMeta,
         argValues: [that, path, format, password, acknowledgePlaintext],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardExportVaultBackupConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikExportVaultBackupConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_export_vault_backup",
+        debugName: "Vaelik_export_vault_backup",
         argNames: [
           "that",
           "path",
@@ -3393,15 +3393,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiAppOpenWardFlushLocalDocument({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikFlushLocalDocument({
+    required Vaelik that,
     required LocalDocument kind,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3417,29 +3417,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardFlushLocalDocumentConstMeta,
+        constMeta: kCrateApiAppVaelikFlushLocalDocumentConstMeta,
         argValues: [that, kind],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardFlushLocalDocumentConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikFlushLocalDocumentConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_flush_local_document",
+        debugName: "Vaelik_flush_local_document",
         argNames: ["that", "kind"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardForgetCredential({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikForgetCredential({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3455,29 +3455,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardForgetCredentialConstMeta,
+        constMeta: kCrateApiAppVaelikForgetCredentialConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardForgetCredentialConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikForgetCredentialConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_forget_credential",
+        debugName: "Vaelik_forget_credential",
         argNames: ["that", "id"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardForgetKnownHost({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikForgetKnownHost({
+    required Vaelik that,
     required KnownHostRow row,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3493,22 +3493,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardForgetKnownHostConstMeta,
+        constMeta: kCrateApiAppVaelikForgetKnownHostConstMeta,
         argValues: [that, row],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardForgetKnownHostConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikForgetKnownHostConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_forget_known_host",
+        debugName: "Vaelik_forget_known_host",
         argNames: ["that", "row"],
       );
 
   @override
-  int? crateApiAppOpenWardFreePortNear({
-    required OpenWard that,
+  int? crateApiAppVaelikFreePortNear({
+    required Vaelik that,
     String? listenAddress,
     required int port,
   }) {
@@ -3516,7 +3516,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3528,22 +3528,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_u_16,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardFreePortNearConstMeta,
+        constMeta: kCrateApiAppVaelikFreePortNearConstMeta,
         argValues: [that, listenAddress, port],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardFreePortNearConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikFreePortNearConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_free_port_near",
+        debugName: "Vaelik_free_port_near",
         argNames: ["that", "listenAddress", "port"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardGenerateEnclaveKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikGenerateEnclaveKey({
+    required Vaelik that,
     required String name,
     required String comment,
   }) {
@@ -3551,7 +3551,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3568,22 +3568,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardGenerateEnclaveKeyConstMeta,
+        constMeta: kCrateApiAppVaelikGenerateEnclaveKeyConstMeta,
         argValues: [that, name, comment],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardGenerateEnclaveKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikGenerateEnclaveKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_generate_enclave_key",
+        debugName: "Vaelik_generate_enclave_key",
         argNames: ["that", "name", "comment"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardGenerateKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikGenerateKey({
+    required Vaelik that,
     required String name,
     required SshKeyType kind,
     required String comment,
@@ -3593,7 +3593,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3612,22 +3612,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardGenerateKeyConstMeta,
+        constMeta: kCrateApiAppVaelikGenerateKeyConstMeta,
         argValues: [that, name, kind, comment, passphrase],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardGenerateKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikGenerateKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_generate_key",
+        debugName: "Vaelik_generate_key",
         argNames: ["that", "name", "kind", "comment", "passphrase"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardGenerateSecurityKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikGenerateSecurityKey({
+    required Vaelik that,
     required String name,
     required SecurityKeyType kind,
     required String comment,
@@ -3638,7 +3638,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3658,22 +3658,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardGenerateSecurityKeyConstMeta,
+        constMeta: kCrateApiAppVaelikGenerateSecurityKeyConstMeta,
         argValues: [that, name, kind, comment, pin, verify],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardGenerateSecurityKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikGenerateSecurityKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_generate_security_key",
+        debugName: "Vaelik_generate_security_key",
         argNames: ["that", "name", "kind", "comment", "pin", "verify"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardGenerateVaultKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikGenerateVaultKey({
+    required Vaelik that,
     required String name,
     required SshKeyType kind,
     required String comment,
@@ -3683,7 +3683,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3702,29 +3702,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardGenerateVaultKeyConstMeta,
+        constMeta: kCrateApiAppVaelikGenerateVaultKeyConstMeta,
         argValues: [that, name, kind, comment, passphrase],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardGenerateVaultKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikGenerateVaultKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_generate_vault_key",
+        debugName: "Vaelik_generate_vault_key",
         argNames: ["that", "name", "kind", "comment", "passphrase"],
       );
 
   @override
-  GroupDetail crateApiAppOpenWardGroup({
-    required OpenWard that,
+  GroupDetail crateApiAppVaelikGroup({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3735,25 +3735,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_group_detail,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardGroupConstMeta,
+        constMeta: kCrateApiAppVaelikGroupConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardGroupConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_group",
+  TaskConstMeta get kCrateApiAppVaelikGroupConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_group",
     argNames: ["that", "id"],
   );
 
   @override
-  List<GroupView> crateApiAppOpenWardGroups({required OpenWard that}) {
+  List<GroupView> crateApiAppVaelikGroups({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3763,26 +3763,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_group_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardGroupsConstMeta,
+        constMeta: kCrateApiAppVaelikGroupsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardGroupsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_groups", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikGroupsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_groups", argNames: ["that"]);
 
   @override
-  HostDetail crateApiAppOpenWardHost({
-    required OpenWard that,
+  HostDetail crateApiAppVaelikHost({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3793,23 +3793,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_host_detail,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardHostConstMeta,
+        constMeta: kCrateApiAppVaelikHostConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardHostConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_host", argNames: ["that", "id"]);
+  TaskConstMeta get kCrateApiAppVaelikHostConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_host", argNames: ["that", "id"]);
 
   @override
-  List<HostView> crateApiAppOpenWardHosts({required OpenWard that}) {
+  List<HostView> crateApiAppVaelikHosts({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3819,25 +3819,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_host_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardHostsConstMeta,
+        constMeta: kCrateApiAppVaelikHostsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardHostsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_hosts", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikHostsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_hosts", argNames: ["that"]);
 
   @override
-  Future<List<IdentityView>> crateApiAppOpenWardIdentities({
-    required OpenWard that,
+  Future<List<IdentityView>> crateApiAppVaelikIdentities({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3852,26 +3852,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_identity_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardIdentitiesConstMeta,
+        constMeta: kCrateApiAppVaelikIdentitiesConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardIdentitiesConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_identities", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikIdentitiesConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_identities", argNames: ["that"]);
 
   @override
-  Future<IdentityView> crateApiAppOpenWardIdentity({
-    required OpenWard that,
+  Future<IdentityView> crateApiAppVaelikIdentity({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3887,22 +3887,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_identity_view,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardIdentityConstMeta,
+        constMeta: kCrateApiAppVaelikIdentityConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardIdentityConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikIdentityConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_identity",
+        debugName: "Vaelik_identity",
         argNames: ["that", "id"],
       );
 
   @override
-  List<IdentityUseRow> crateApiAppOpenWardIdentityUse({
-    required OpenWard that,
+  List<IdentityUseRow> crateApiAppVaelikIdentityUse({
+    required Vaelik that,
     required String identityId,
     required List<String> choosers,
   }) {
@@ -3910,7 +3910,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3922,22 +3922,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_identity_use_row,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardIdentityUseConstMeta,
+        constMeta: kCrateApiAppVaelikIdentityUseConstMeta,
         argValues: [that, identityId, choosers],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardIdentityUseConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikIdentityUseConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_identity_use",
+        debugName: "Vaelik_identity_use",
         argNames: ["that", "identityId", "choosers"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardImportKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikImportKey({
+    required Vaelik that,
     required String name,
     required String text,
   }) {
@@ -3945,7 +3945,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -3962,22 +3962,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardImportKeyConstMeta,
+        constMeta: kCrateApiAppVaelikImportKeyConstMeta,
         argValues: [that, name, text],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardImportKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikImportKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_import_key",
+        debugName: "Vaelik_import_key",
         argNames: ["that", "name", "text"],
       );
 
   @override
-  Future<ProgramReport> crateApiAppOpenWardImportProgramSelection({
-    required OpenWard that,
+  Future<ProgramReport> crateApiAppVaelikImportProgramSelection({
+    required Vaelik that,
     required ProgramData data,
     required ProgramChoice choice,
   }) {
@@ -3985,7 +3985,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4005,22 +4005,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_program_report,
           decodeErrorData: sse_decode_program_import_error,
         ),
-        constMeta: kCrateApiAppOpenWardImportProgramSelectionConstMeta,
+        constMeta: kCrateApiAppVaelikImportProgramSelectionConstMeta,
         argValues: [that, data, choice],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardImportProgramSelectionConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikImportProgramSelectionConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_import_program_selection",
+        debugName: "Vaelik_import_program_selection",
         argNames: ["that", "data", "choice"],
       );
 
   @override
-  Future<ImportReport> crateApiAppOpenWardImportSshConfig({
-    required OpenWard that,
+  Future<ImportReport> crateApiAppVaelikImportSshConfig({
+    required Vaelik that,
     String? file,
     List<String>? only,
   }) {
@@ -4028,7 +4028,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4045,22 +4045,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_import_report,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardImportSshConfigConstMeta,
+        constMeta: kCrateApiAppVaelikImportSshConfigConstMeta,
         argValues: [that, file, only],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardImportSshConfigConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikImportSshConfigConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_import_ssh_config",
+        debugName: "Vaelik_import_ssh_config",
         argNames: ["that", "file", "only"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardImportVaultKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikImportVaultKey({
+    required Vaelik that,
     required String name,
     required String text,
     String? passphrase,
@@ -4069,7 +4069,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4087,22 +4087,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardImportVaultKeyConstMeta,
+        constMeta: kCrateApiAppVaelikImportVaultKeyConstMeta,
         argValues: [that, name, text, passphrase],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardImportVaultKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikImportVaultKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_import_vault_key",
+        debugName: "Vaelik_import_vault_key",
         argNames: ["that", "name", "text", "passphrase"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardImportVaultKeyFile({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikImportVaultKeyFile({
+    required Vaelik that,
     required String name,
     required String path,
     String? passphrase,
@@ -4111,7 +4111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4129,22 +4129,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardImportVaultKeyFileConstMeta,
+        constMeta: kCrateApiAppVaelikImportVaultKeyFileConstMeta,
         argValues: [that, name, path, passphrase],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardImportVaultKeyFileConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikImportVaultKeyFileConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_import_vault_key_file",
+        debugName: "Vaelik_import_vault_key_file",
         argNames: ["that", "name", "path", "passphrase"],
       );
 
   @override
-  InheritedView crateApiAppOpenWardInherited({
-    required OpenWard that,
+  InheritedView crateApiAppVaelikInherited({
+    required Vaelik that,
     String? groupId,
     IdentityChoice? identity,
     required String identityId,
@@ -4153,7 +4153,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4166,28 +4166,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_inherited_view,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardInheritedConstMeta,
+        constMeta: kCrateApiAppVaelikInheritedConstMeta,
         argValues: [that, groupId, identity, identityId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardInheritedConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikInheritedConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_inherited",
+        debugName: "Vaelik_inherited",
         argNames: ["that", "groupId", "identity", "identityId"],
       );
 
   @override
-  Future<List<FoundProgram>> crateApiAppOpenWardInstalledPrograms({
-    required OpenWard that,
+  Future<List<FoundProgram>> crateApiAppVaelikInstalledPrograms({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4202,26 +4202,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_found_program,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardInstalledProgramsConstMeta,
+        constMeta: kCrateApiAppVaelikInstalledProgramsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardInstalledProgramsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikInstalledProgramsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_installed_programs",
+        debugName: "Vaelik_installed_programs",
         argNames: ["that"],
       );
 
   @override
-  String crateApiAppOpenWardKeyComment({required OpenWard that}) {
+  String crateApiAppVaelikKeyComment({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4231,29 +4231,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardKeyCommentConstMeta,
+        constMeta: kCrateApiAppVaelikKeyCommentConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardKeyCommentConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikKeyCommentConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_key_comment",
+        debugName: "Vaelik_key_comment",
         argNames: ["that"],
       );
 
   @override
-  String crateApiAppOpenWardKeyFilePath({
-    required OpenWard that,
+  String crateApiAppVaelikKeyFilePath({
+    required Vaelik that,
     required String path,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4264,22 +4264,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardKeyFilePathConstMeta,
+        constMeta: kCrateApiAppVaelikKeyFilePathConstMeta,
         argValues: [that, path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardKeyFilePathConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikKeyFilePathConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_key_file_path",
+        debugName: "Vaelik_key_file_path",
         argNames: ["that", "path"],
       );
 
   @override
-  Future<KeyView> crateApiAppOpenWardKeyInfo({
-    required OpenWard that,
+  Future<KeyView> crateApiAppVaelikKeyInfo({
+    required Vaelik that,
     required String path,
     required List<String> certificateFiles,
   }) {
@@ -4287,7 +4287,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4304,25 +4304,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_key_view,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardKeyInfoConstMeta,
+        constMeta: kCrateApiAppVaelikKeyInfoConstMeta,
         argValues: [that, path, certificateFiles],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardKeyInfoConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_key_info",
+  TaskConstMeta get kCrateApiAppVaelikKeyInfoConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_key_info",
     argNames: ["that", "path", "certificateFiles"],
   );
 
   @override
-  Future<List<SshKey>> crateApiAppOpenWardKeys({required OpenWard that}) {
+  Future<List<SshKey>> crateApiAppVaelikKeys({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4337,23 +4337,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_ssh_key,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardKeysConstMeta,
+        constMeta: kCrateApiAppVaelikKeysConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardKeysConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_keys", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikKeysConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_keys", argNames: ["that"]);
 
   @override
-  Future<int> crateApiAppOpenWardKnownHostCount({required OpenWard that}) {
+  Future<int> crateApiAppVaelikKnownHostCount({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4368,29 +4368,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardKnownHostCountConstMeta,
+        constMeta: kCrateApiAppVaelikKnownHostCountConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardKnownHostCountConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikKnownHostCountConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_known_host_count",
+        debugName: "Vaelik_known_host_count",
         argNames: ["that"],
       );
 
   @override
-  Future<List<KnownHostRow>> crateApiAppOpenWardKnownHostRows({
-    required OpenWard that,
+  Future<List<KnownHostRow>> crateApiAppVaelikKnownHostRows({
+    required Vaelik that,
     required String query,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4406,26 +4406,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_known_host_row,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardKnownHostRowsConstMeta,
+        constMeta: kCrateApiAppVaelikKnownHostRowsConstMeta,
         argValues: [that, query],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardKnownHostRowsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikKnownHostRowsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_known_host_rows",
+        debugName: "Vaelik_known_host_rows",
         argNames: ["that", "query"],
       );
 
   @override
-  String crateApiAppOpenWardKnownHostsFile({required OpenWard that}) {
+  String crateApiAppVaelikKnownHostsFile({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4435,22 +4435,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardKnownHostsFileConstMeta,
+        constMeta: kCrateApiAppVaelikKnownHostsFileConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardKnownHostsFileConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikKnownHostsFileConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_known_hosts_file",
+        debugName: "Vaelik_known_hosts_file",
         argNames: ["that"],
       );
 
   @override
-  Future<TunnelErrorView?> crateApiAppOpenWardListenProblem({
-    required OpenWard that,
+  Future<TunnelErrorView?> crateApiAppVaelikListenProblem({
+    required Vaelik that,
     String? listenAddress,
     required int port,
   }) {
@@ -4458,7 +4458,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4475,26 +4475,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_tunnel_error_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardListenProblemConstMeta,
+        constMeta: kCrateApiAppVaelikListenProblemConstMeta,
         argValues: [that, listenAddress, port],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardListenProblemConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikListenProblemConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_listen_problem",
+        debugName: "Vaelik_listen_problem",
         argNames: ["that", "listenAddress", "port"],
       );
 
   @override
-  LiveWork crateApiAppOpenWardLiveWork({required OpenWard that}) {
+  LiveWork crateApiAppVaelikLiveWork({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4504,23 +4504,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_live_work,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLiveWorkConstMeta,
+        constMeta: kCrateApiAppVaelikLiveWorkConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLiveWorkConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_live_work", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikLiveWorkConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_live_work", argNames: ["that"]);
 
   @override
-  bool crateApiAppOpenWardLocalPersistenceAvailable({required OpenWard that}) {
+  bool crateApiAppVaelikLocalPersistenceAvailable({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4530,26 +4530,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLocalPersistenceAvailableConstMeta,
+        constMeta: kCrateApiAppVaelikLocalPersistenceAvailableConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLocalPersistenceAvailableConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikLocalPersistenceAvailableConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_local_persistence_available",
+        debugName: "Vaelik_local_persistence_available",
         argNames: ["that"],
       );
 
   @override
-  Future<bool> crateApiAppOpenWardLockIfIdle({required OpenWard that}) {
+  Future<bool> crateApiAppVaelikLockIfIdle({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4564,26 +4564,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardLockIfIdleConstMeta,
+        constMeta: kCrateApiAppVaelikLockIfIdleConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLockIfIdleConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikLockIfIdleConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_lock_if_idle",
+        debugName: "Vaelik_lock_if_idle",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardLockVault({required OpenWard that}) {
+  Future<void> crateApiAppVaelikLockVault({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4598,26 +4598,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardLockVaultConstMeta,
+        constMeta: kCrateApiAppVaelikLockVaultConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLockVaultConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_lock_vault", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikLockVaultConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_lock_vault", argNames: ["that"]);
 
   @override
-  LogEntry? crateApiAppOpenWardLog({
-    required OpenWard that,
+  LogEntry? crateApiAppVaelikLog({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4628,19 +4628,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_log_entry,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLogConstMeta,
+        constMeta: kCrateApiAppVaelikLogConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_log", argNames: ["that", "id"]);
+  TaskConstMeta get kCrateApiAppVaelikLogConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_log", argNames: ["that", "id"]);
 
   @override
-  Future<String?> crateApiAppOpenWardLogCommandText({
-    required OpenWard that,
+  Future<String?> crateApiAppVaelikLogCommandText({
+    required Vaelik that,
     required String id,
     required int index,
   }) {
@@ -4648,7 +4648,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4665,22 +4665,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardLogCommandTextConstMeta,
+        constMeta: kCrateApiAppVaelikLogCommandTextConstMeta,
         argValues: [that, id, index],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogCommandTextConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikLogCommandTextConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_log_command_text",
+        debugName: "Vaelik_log_command_text",
         argNames: ["that", "id", "index"],
       );
 
   @override
-  Future<List<LogLine>> crateApiAppOpenWardLogLinesAround({
-    required OpenWard that,
+  Future<List<LogLine>> crateApiAppVaelikLogLinesAround({
+    required Vaelik that,
     required String id,
     required double at,
     required int before,
@@ -4690,7 +4690,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4709,22 +4709,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_log_line,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardLogLinesAroundConstMeta,
+        constMeta: kCrateApiAppVaelikLogLinesAroundConstMeta,
         argValues: [that, id, at, before, after],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogLinesAroundConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikLogLinesAroundConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_log_lines_around",
+        debugName: "Vaelik_log_lines_around",
         argNames: ["that", "id", "at", "before", "after"],
       );
 
   @override
-  Future<LogPreview> crateApiAppOpenWardLogPreview({
-    required OpenWard that,
+  Future<LogPreview> crateApiAppVaelikLogPreview({
+    required Vaelik that,
     required String id,
     required int lines,
   }) {
@@ -4732,7 +4732,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4749,29 +4749,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_log_preview,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardLogPreviewConstMeta,
+        constMeta: kCrateApiAppVaelikLogPreviewConstMeta,
         argValues: [that, id, lines],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogPreviewConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikLogPreviewConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_log_preview",
+        debugName: "Vaelik_log_preview",
         argNames: ["that", "id", "lines"],
       );
 
   @override
-  Future<String?> crateApiAppOpenWardLogText({
-    required OpenWard that,
+  Future<String?> crateApiAppVaelikLogText({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4787,25 +4787,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardLogTextConstMeta,
+        constMeta: kCrateApiAppVaelikLogTextConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogTextConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_log_text",
+  TaskConstMeta get kCrateApiAppVaelikLogTextConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_log_text",
     argNames: ["that", "id"],
   );
 
   @override
-  List<LogEntry> crateApiAppOpenWardLogs({required OpenWard that}) {
+  List<LogEntry> crateApiAppVaelikLogs({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4815,23 +4815,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_log_entry,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLogsConstMeta,
+        constMeta: kCrateApiAppVaelikLogsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_logs", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikLogsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_logs", argNames: ["that"]);
 
   @override
-  LogsConfig crateApiAppOpenWardLogsConfig({required OpenWard that}) {
+  LogsConfig crateApiAppVaelikLogsConfig({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4841,26 +4841,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_logs_config,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLogsConfigConstMeta,
+        constMeta: kCrateApiAppVaelikLogsConfigConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogsConfigConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikLogsConfigConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_logs_config",
+        debugName: "Vaelik_logs_config",
         argNames: ["that"],
       );
 
   @override
-  String crateApiAppOpenWardLogsDir({required OpenWard that}) {
+  String crateApiAppVaelikLogsDir({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4870,23 +4870,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLogsDirConstMeta,
+        constMeta: kCrateApiAppVaelikLogsDirConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogsDirConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_logs_dir", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikLogsDirConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_logs_dir", argNames: ["that"]);
 
   @override
-  List<LogSetIn> crateApiAppOpenWardLogsSetIn({required OpenWard that}) {
+  List<LogSetIn> crateApiAppVaelikLogsSetIn({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4900,26 +4900,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_log_set_in,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLogsSetInConstMeta,
+        constMeta: kCrateApiAppVaelikLogsSetInConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogsSetInConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikLogsSetInConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_logs_set_in",
+        debugName: "Vaelik_logs_set_in",
         argNames: ["that"],
       );
 
   @override
-  LogsUsage crateApiAppOpenWardLogsUsage({required OpenWard that}) {
+  LogsUsage crateApiAppVaelikLogsUsage({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4933,26 +4933,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_logs_usage,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLogsUsageConstMeta,
+        constMeta: kCrateApiAppVaelikLogsUsageConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogsUsageConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_logs_usage", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikLogsUsageConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_logs_usage", argNames: ["that"]);
 
   @override
-  LogsDoomed crateApiAppOpenWardLogsWouldDelete({
-    required OpenWard that,
+  LogsDoomed crateApiAppVaelikLogsWouldDelete({
+    required Vaelik that,
     required LogsConfig config,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -4967,28 +4967,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_logs_doomed,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardLogsWouldDeleteConstMeta,
+        constMeta: kCrateApiAppVaelikLogsWouldDeleteConstMeta,
         argValues: [that, config],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardLogsWouldDeleteConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikLogsWouldDeleteConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_logs_would_delete",
+        debugName: "Vaelik_logs_would_delete",
         argNames: ["that", "config"],
       );
 
   @override
-  NativeProtection crateApiAppOpenWardNativeProtection({
-    required OpenWard that,
+  NativeProtection crateApiAppVaelikNativeProtection({
+    required Vaelik that,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5002,21 +5002,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_native_protection,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardNativeProtectionConstMeta,
+        constMeta: kCrateApiAppVaelikNativeProtectionConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardNativeProtectionConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikNativeProtectionConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_native_protection",
+        debugName: "Vaelik_native_protection",
         argNames: ["that"],
       );
 
   @override
-  Future<OpenWard> crateApiAppOpenWardOpen({
+  Future<Vaelik> crateApiAppVaelikOpen({
     required String dataDir,
     bool? requireOnboarding,
   }) {
@@ -5035,24 +5035,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard,
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardOpenConstMeta,
+        constMeta: kCrateApiAppVaelikOpenConstMeta,
         argValues: [dataDir, requireOnboarding],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOpenConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_open",
+  TaskConstMeta get kCrateApiAppVaelikOpenConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_open",
     argNames: ["dataDir", "requireOnboarding"],
   );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardOpenLocal({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikOpenLocal({
+    required Vaelik that,
     required TerminalSession session,
   }) {
     final events = RustStreamSink<SessionEvent>();
@@ -5061,7 +5061,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -5081,7 +5081,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardOpenLocalConstMeta,
+          constMeta: kCrateApiAppVaelikOpenLocalConstMeta,
           argValues: [that, session, events],
           apiImpl: this,
         ),
@@ -5090,15 +5090,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOpenLocalConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikOpenLocalConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_open_local",
+        debugName: "Vaelik_open_local",
         argNames: ["that", "session", "events"],
       );
 
   @override
-  Future<LogPlayer> crateApiAppOpenWardOpenLog({
-    required OpenWard that,
+  Future<LogPlayer> crateApiAppVaelikOpenLog({
+    required Vaelik that,
     required String id,
     required int scrollback,
   }) {
@@ -5106,7 +5106,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5124,21 +5124,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardOpenLogConstMeta,
+        constMeta: kCrateApiAppVaelikOpenLogConstMeta,
         argValues: [that, id, scrollback],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOpenLogConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_open_log",
+  TaskConstMeta get kCrateApiAppVaelikOpenLogConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_open_log",
     argNames: ["that", "id", "scrollback"],
   );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardOpenPersistentLocal({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikOpenPersistentLocal({
+    required Vaelik that,
     required TerminalSession session,
     String? resume,
     required int scrollback,
@@ -5149,7 +5149,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -5171,7 +5171,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardOpenPersistentLocalConstMeta,
+          constMeta: kCrateApiAppVaelikOpenPersistentLocalConstMeta,
           argValues: [that, session, resume, scrollback, events],
           apiImpl: this,
         ),
@@ -5180,15 +5180,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOpenPersistentLocalConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikOpenPersistentLocalConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_open_persistent_local",
+        debugName: "Vaelik_open_persistent_local",
         argNames: ["that", "session", "resume", "scrollback", "events"],
       );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardOpenSerial({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikOpenSerial({
+    required Vaelik that,
     required TerminalSession session,
     required String path,
     required SerialLineSpec line,
@@ -5199,7 +5199,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -5221,7 +5221,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardOpenSerialConstMeta,
+          constMeta: kCrateApiAppVaelikOpenSerialConstMeta,
           argValues: [that, session, path, line, events],
           apiImpl: this,
         ),
@@ -5230,15 +5230,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOpenSerialConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikOpenSerialConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_open_serial",
+        debugName: "Vaelik_open_serial",
         argNames: ["that", "session", "path", "line", "events"],
       );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardOpenTunnel({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikOpenTunnel({
+    required Vaelik that,
     required String id,
   }) {
     final events = RustStreamSink<SessionEvent>();
@@ -5247,7 +5247,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -5264,7 +5264,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardOpenTunnelConstMeta,
+          constMeta: kCrateApiAppVaelikOpenTunnelConstMeta,
           argValues: [that, id, events],
           apiImpl: this,
         ),
@@ -5273,14 +5273,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOpenTunnelConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikOpenTunnelConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_open_tunnel",
+        debugName: "Vaelik_open_tunnel",
         argNames: ["that", "id", "events"],
       );
 
   @override
-  Future<OpenWard> crateApiAppOpenWardOpenWithHome({
+  Future<Vaelik> crateApiAppVaelikOpenWithHome({
     required String dataDir,
     required String home,
     bool? requireOnboarding,
@@ -5301,24 +5301,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard,
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardOpenWithHomeConstMeta,
+        constMeta: kCrateApiAppVaelikOpenWithHomeConstMeta,
         argValues: [dataDir, home, requireOnboarding],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOpenWithHomeConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikOpenWithHomeConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_open_with_home",
+        debugName: "Vaelik_open_with_home",
         argNames: ["dataDir", "home", "requireOnboarding"],
       );
 
   @override
-  Future<OpenWard> crateApiAppOpenWardOpenWithSshDir({
+  Future<Vaelik> crateApiAppVaelikOpenWithSshDir({
     required String dataDir,
     required String sshDir,
   }) {
@@ -5337,32 +5337,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard,
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardOpenWithSshDirConstMeta,
+        constMeta: kCrateApiAppVaelikOpenWithSshDirConstMeta,
         argValues: [dataDir, sshDir],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOpenWithSshDirConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikOpenWithSshDirConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_open_with_ssh_dir",
+        debugName: "Vaelik_open_with_ssh_dir",
         argNames: ["dataDir", "sshDir"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardOrderFavorites({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikOrderFavorites({
+    required Vaelik that,
     required List<String> ids,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5378,29 +5378,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardOrderFavoritesConstMeta,
+        constMeta: kCrateApiAppVaelikOrderFavoritesConstMeta,
         argValues: [that, ids],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardOrderFavoritesConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikOrderFavoritesConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_order_favorites",
+        debugName: "Vaelik_order_favorites",
         argNames: ["that", "ids"],
       );
 
   @override
-  Future<PasswordStrength> crateApiAppOpenWardPasswordStrength({
-    required OpenWard that,
+  Future<PasswordStrength> crateApiAppVaelikPasswordStrength({
+    required Vaelik that,
     required String password,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5416,29 +5416,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_password_strength,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardPasswordStrengthConstMeta,
+        constMeta: kCrateApiAppVaelikPasswordStrengthConstMeta,
         argValues: [that, password],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPasswordStrengthConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPasswordStrengthConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_password_strength",
+        debugName: "Vaelik_password_strength",
         argNames: ["that", "password"],
       );
 
   @override
-  void crateApiAppOpenWardPauseTransfer({
-    required OpenWard that,
+  void crateApiAppVaelikPauseTransfer({
+    required Vaelik that,
     required BigInt id,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5453,26 +5453,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardPauseTransferConstMeta,
+        constMeta: kCrateApiAppVaelikPauseTransferConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPauseTransferConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPauseTransferConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_pause_transfer",
+        debugName: "Vaelik_pause_transfer",
         argNames: ["that", "id"],
       );
 
   @override
-  void crateApiAppOpenWardPauseTransfers({required OpenWard that}) {
+  void crateApiAppVaelikPauseTransfers({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5486,29 +5486,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardPauseTransfersConstMeta,
+        constMeta: kCrateApiAppVaelikPauseTransfersConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPauseTransfersConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPauseTransfersConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_pause_transfers",
+        debugName: "Vaelik_pause_transfers",
         argNames: ["that"],
       );
 
   @override
-  Future<String> crateApiAppOpenWardPrepareRecoveryKit({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikPrepareRecoveryKit({
+    required Vaelik that,
     required String password,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5524,29 +5524,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardPrepareRecoveryKitConstMeta,
+        constMeta: kCrateApiAppVaelikPrepareRecoveryKitConstMeta,
         argValues: [that, password],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPrepareRecoveryKitConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPrepareRecoveryKitConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_prepare_recovery_kit",
+        debugName: "Vaelik_prepare_recovery_kit",
         argNames: ["that", "password"],
       );
 
   @override
-  Future<String> crateApiAppOpenWardPrepareVault({
-    required OpenWard that,
+  Future<String> crateApiAppVaelikPrepareVault({
+    required Vaelik that,
     required String password,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5562,28 +5562,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardPrepareVaultConstMeta,
+        constMeta: kCrateApiAppVaelikPrepareVaultConstMeta,
         argValues: [that, password],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPrepareVaultConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPrepareVaultConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_prepare_vault",
+        debugName: "Vaelik_prepare_vault",
         argNames: ["that", "password"],
       );
 
   @override
-  Future<Uint8List> crateApiAppOpenWardPreparedRecoveryQr({
-    required OpenWard that,
+  Future<Uint8List> crateApiAppVaelikPreparedRecoveryQr({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5598,29 +5598,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardPreparedRecoveryQrConstMeta,
+        constMeta: kCrateApiAppVaelikPreparedRecoveryQrConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPreparedRecoveryQrConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPreparedRecoveryQrConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_prepared_recovery_qr",
+        debugName: "Vaelik_prepared_recovery_qr",
         argNames: ["that"],
       );
 
   @override
-  Future<ProgramPreview> crateApiAppOpenWardPreviewProgram({
-    required OpenWard that,
+  Future<ProgramPreview> crateApiAppVaelikPreviewProgram({
+    required Vaelik that,
     required ProgramData data,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5639,29 +5639,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_program_preview,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardPreviewProgramConstMeta,
+        constMeta: kCrateApiAppVaelikPreviewProgramConstMeta,
         argValues: [that, data],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPreviewProgramConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPreviewProgramConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_preview_program",
+        debugName: "Vaelik_preview_program",
         argNames: ["that", "data"],
       );
 
   @override
-  Future<List<ImportPreview>> crateApiAppOpenWardPreviewSshConfig({
-    required OpenWard that,
+  Future<List<ImportPreview>> crateApiAppVaelikPreviewSshConfig({
+    required Vaelik that,
     String? file,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5677,22 +5677,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_import_preview,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardPreviewSshConfigConstMeta,
+        constMeta: kCrateApiAppVaelikPreviewSshConfigConstMeta,
         argValues: [that, file],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPreviewSshConfigConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPreviewSshConfigConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_preview_ssh_config",
+        debugName: "Vaelik_preview_ssh_config",
         argNames: ["that", "file"],
       );
 
   @override
-  Future<BackupPreview> crateApiAppOpenWardPreviewVaultBackup({
-    required OpenWard that,
+  Future<BackupPreview> crateApiAppVaelikPreviewVaultBackup({
+    required Vaelik that,
     required String path,
     required String credential,
     required bool useKit,
@@ -5701,7 +5701,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5719,28 +5719,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_backup_preview,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardPreviewVaultBackupConstMeta,
+        constMeta: kCrateApiAppVaelikPreviewVaultBackupConstMeta,
         argValues: [that, path, credential, useKit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPreviewVaultBackupConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPreviewVaultBackupConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_preview_vault_backup",
+        debugName: "Vaelik_preview_vault_backup",
         argNames: ["that", "path", "credential", "useKit"],
       );
 
   @override
-  List<PreviousVaultView> crateApiAppOpenWardPreviousVaults({
-    required OpenWard that,
+  List<PreviousVaultView> crateApiAppVaelikPreviousVaults({
+    required Vaelik that,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5754,29 +5754,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_previous_vault_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardPreviousVaultsConstMeta,
+        constMeta: kCrateApiAppVaelikPreviousVaultsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPreviousVaultsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPreviousVaultsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_previous_vaults",
+        debugName: "Vaelik_previous_vaults",
         argNames: ["that"],
       );
 
   @override
-  Future<String?> crateApiAppOpenWardPublicKeyLine({
-    required OpenWard that,
+  Future<String?> crateApiAppVaelikPublicKeyLine({
+    required Vaelik that,
     required String path,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5792,28 +5792,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardPublicKeyLineConstMeta,
+        constMeta: kCrateApiAppVaelikPublicKeyLineConstMeta,
         argValues: [that, path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardPublicKeyLineConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikPublicKeyLineConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_public_key_line",
+        debugName: "Vaelik_public_key_line",
         argNames: ["that", "path"],
       );
 
   @override
-  Future<List<QuarantineView>> crateApiAppOpenWardQuarantine({
-    required OpenWard that,
+  Future<List<QuarantineView>> crateApiAppVaelikQuarantine({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5828,26 +5828,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_quarantine_view,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardQuarantineConstMeta,
+        constMeta: kCrateApiAppVaelikQuarantineConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardQuarantineConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_quarantine", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikQuarantineConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_quarantine", argNames: ["that"]);
 
   @override
-  String? crateApiAppOpenWardReadLocalDocument({
-    required OpenWard that,
+  String? crateApiAppVaelikReadLocalDocument({
+    required Vaelik that,
     required LocalDocument kind,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5862,29 +5862,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardReadLocalDocumentConstMeta,
+        constMeta: kCrateApiAppVaelikReadLocalDocumentConstMeta,
         argValues: [that, kind],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardReadLocalDocumentConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikReadLocalDocumentConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_read_local_document",
+        debugName: "Vaelik_read_local_document",
         argNames: ["that", "kind"],
       );
 
   @override
-  Future<bool> crateApiAppOpenWardReadOsRelease({
-    required OpenWard that,
+  Future<bool> crateApiAppVaelikReadOsRelease({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5900,22 +5900,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardReadOsReleaseConstMeta,
+        constMeta: kCrateApiAppVaelikReadOsReleaseConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardReadOsReleaseConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikReadOsReleaseConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_read_os_release",
+        debugName: "Vaelik_read_os_release",
         argNames: ["that", "id"],
       );
 
   @override
-  Future<ProgramRead> crateApiAppOpenWardReadProgram({
-    required OpenWard that,
+  Future<ProgramRead> crateApiAppVaelikReadProgram({
+    required Vaelik that,
     required String path,
     required bool termiusConfirmed,
   }) {
@@ -5923,7 +5923,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5940,22 +5940,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_program_read,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardReadProgramConstMeta,
+        constMeta: kCrateApiAppVaelikReadProgramConstMeta,
         argValues: [that, path, termiusConfirmed],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardReadProgramConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikReadProgramConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_read_program",
+        debugName: "Vaelik_read_program",
         argNames: ["that", "path", "termiusConfirmed"],
       );
 
   @override
-  Future<ProgramRead> crateApiAppOpenWardReadProgramWithKey({
-    required OpenWard that,
+  Future<ProgramRead> crateApiAppVaelikReadProgramWithKey({
+    required Vaelik that,
     required String path,
     required List<int> termiusKey,
     required bool termiusConfirmed,
@@ -5964,7 +5964,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -5982,29 +5982,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_program_read,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardReadProgramWithKeyConstMeta,
+        constMeta: kCrateApiAppVaelikReadProgramWithKeyConstMeta,
         argValues: [that, path, termiusKey, termiusConfirmed],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardReadProgramWithKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikReadProgramWithKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_read_program_with_key",
+        debugName: "Vaelik_read_program_with_key",
         argNames: ["that", "path", "termiusKey", "termiusConfirmed"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardRecoverVault({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikRecoverVault({
+    required Vaelik that,
     required String kit,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6020,26 +6020,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardRecoverVaultConstMeta,
+        constMeta: kCrateApiAppVaelikRecoverVaultConstMeta,
         argValues: [that, kit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardRecoverVaultConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikRecoverVaultConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_recover_vault",
+        debugName: "Vaelik_recover_vault",
         argNames: ["that", "kit"],
       );
 
   @override
-  String? crateApiAppOpenWardRecoveryFingerprint({required OpenWard that}) {
+  String? crateApiAppVaelikRecoveryFingerprint({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6053,29 +6053,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardRecoveryFingerprintConstMeta,
+        constMeta: kCrateApiAppVaelikRecoveryFingerprintConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardRecoveryFingerprintConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikRecoveryFingerprintConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_recovery_fingerprint",
+        debugName: "Vaelik_recovery_fingerprint",
         argNames: ["that"],
       );
 
   @override
-  void crateApiAppOpenWardRemoveTransfer({
-    required OpenWard that,
+  void crateApiAppVaelikRemoveTransfer({
+    required Vaelik that,
     required BigInt id,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6090,22 +6090,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardRemoveTransferConstMeta,
+        constMeta: kCrateApiAppVaelikRemoveTransferConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardRemoveTransferConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikRemoveTransferConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_remove_transfer",
+        debugName: "Vaelik_remove_transfer",
         argNames: ["that", "id"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardRenameKey({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikRenameKey({
+    required Vaelik that,
     required String path,
     required String name,
   }) {
@@ -6113,7 +6113,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6130,22 +6130,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardRenameKeyConstMeta,
+        constMeta: kCrateApiAppVaelikRenameKeyConstMeta,
         argValues: [that, path, name],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardRenameKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikRenameKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_rename_key",
+        debugName: "Vaelik_rename_key",
         argNames: ["that", "path", "name"],
       );
 
   @override
-  Future<BigInt> crateApiAppOpenWardRenameWorkspace({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikRenameWorkspace({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required String name,
@@ -6154,7 +6154,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6172,22 +6172,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardRenameWorkspaceConstMeta,
+        constMeta: kCrateApiAppVaelikRenameWorkspaceConstMeta,
         argValues: [that, id, rev, name],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardRenameWorkspaceConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikRenameWorkspaceConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_rename_workspace",
+        debugName: "Vaelik_rename_workspace",
         argNames: ["that", "id", "rev", "name"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardRestoreVaultBackup({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikRestoreVaultBackup({
+    required Vaelik that,
     required String path,
     required String credential,
     required bool useKit,
@@ -6198,7 +6198,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6218,16 +6218,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardRestoreVaultBackupConstMeta,
+        constMeta: kCrateApiAppVaelikRestoreVaultBackupConstMeta,
         argValues: [that, path, credential, useKit, expectedDigest, confirmed],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardRestoreVaultBackupConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikRestoreVaultBackupConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_restore_vault_backup",
+        debugName: "Vaelik_restore_vault_backup",
         argNames: [
           "that",
           "path",
@@ -6239,12 +6239,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiAppOpenWardResumeLegacyVault({required OpenWard that}) {
+  Future<void> crateApiAppVaelikResumeLegacyVault({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6259,22 +6259,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardResumeLegacyVaultConstMeta,
+        constMeta: kCrateApiAppVaelikResumeLegacyVaultConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardResumeLegacyVaultConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikResumeLegacyVaultConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_resume_legacy_vault",
+        debugName: "Vaelik_resume_legacy_vault",
         argNames: ["that"],
       );
 
   @override
-  Stream<SessionEvent> crateApiAppOpenWardResumeSsh({
-    required OpenWard that,
+  Stream<SessionEvent> crateApiAppVaelikResumeSsh({
+    required Vaelik that,
     required TerminalSession session,
     required String hostId,
     required String tmux,
@@ -6285,7 +6285,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -6307,7 +6307,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardResumeSshConstMeta,
+          constMeta: kCrateApiAppVaelikResumeSshConstMeta,
           argValues: [that, session, hostId, tmux, events],
           apiImpl: this,
         ),
@@ -6316,22 +6316,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return events.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardResumeSshConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikResumeSshConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_resume_ssh",
+        debugName: "Vaelik_resume_ssh",
         argNames: ["that", "session", "hostId", "tmux", "events"],
       );
 
   @override
-  void crateApiAppOpenWardResumeTransfer({
-    required OpenWard that,
+  void crateApiAppVaelikResumeTransfer({
+    required Vaelik that,
     required BigInt id,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6346,28 +6346,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardResumeTransferConstMeta,
+        constMeta: kCrateApiAppVaelikResumeTransferConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardResumeTransferConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikResumeTransferConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_resume_transfer",
+        debugName: "Vaelik_resume_transfer",
         argNames: ["that", "id"],
       );
 
   @override
-  Future<List<QuarantineView>> crateApiAppOpenWardRetryQuarantine({
-    required OpenWard that,
+  Future<List<QuarantineView>> crateApiAppVaelikRetryQuarantine({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6382,22 +6382,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_quarantine_view,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardRetryQuarantineConstMeta,
+        constMeta: kCrateApiAppVaelikRetryQuarantineConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardRetryQuarantineConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikRetryQuarantineConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_retry_quarantine",
+        debugName: "Vaelik_retry_quarantine",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardSaveLog({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikSaveLog({
+    required Vaelik that,
     required String id,
     required String note,
   }) {
@@ -6405,7 +6405,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6422,27 +6422,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardSaveLogConstMeta,
+        constMeta: kCrateApiAppVaelikSaveLogConstMeta,
         argValues: [that, id, note],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSaveLogConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_save_log",
+  TaskConstMeta get kCrateApiAppVaelikSaveLogConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_save_log",
     argNames: ["that", "id", "note"],
   );
 
   @override
-  Future<List<SavedCredential>> crateApiAppOpenWardSavedCredentials({
-    required OpenWard that,
+  Future<List<SavedCredential>> crateApiAppVaelikSavedCredentials({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6457,29 +6457,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_saved_credential,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSavedCredentialsConstMeta,
+        constMeta: kCrateApiAppVaelikSavedCredentialsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSavedCredentialsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSavedCredentialsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_saved_credentials",
+        debugName: "Vaelik_saved_credentials",
         argNames: ["that"],
       );
 
   @override
-  List<String> crateApiAppOpenWardSearch({
-    required OpenWard that,
+  List<String> crateApiAppVaelikSearch({
+    required Vaelik that,
     required String query,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6494,21 +6494,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSearchConstMeta,
+        constMeta: kCrateApiAppVaelikSearchConstMeta,
         argValues: [that, query],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSearchConstMeta => const TaskConstMeta(
-    debugName: "OpenWard_search",
+  TaskConstMeta get kCrateApiAppVaelikSearchConstMeta => const TaskConstMeta(
+    debugName: "Vaelik_search",
     argNames: ["that", "query"],
   );
 
   @override
-  Stream<LogFound> crateApiAppOpenWardSearchLogs({
-    required OpenWard that,
+  Stream<LogFound> crateApiAppVaelikSearchLogs({
+    required Vaelik that,
     required int number,
     required String query,
   }) {
@@ -6518,7 +6518,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -6536,7 +6536,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardSearchLogsConstMeta,
+          constMeta: kCrateApiAppVaelikSearchLogsConstMeta,
           argValues: [that, number, query, found],
           apiImpl: this,
         ),
@@ -6545,19 +6545,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return found.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSearchLogsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSearchLogsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_search_logs",
+        debugName: "Vaelik_search_logs",
         argNames: ["that", "number", "query", "found"],
       );
 
   @override
-  void crateApiAppOpenWardSecurityActivity({required OpenWard that}) {
+  void crateApiAppVaelikSecurityActivity({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6571,26 +6571,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSecurityActivityConstMeta,
+        constMeta: kCrateApiAppVaelikSecurityActivityConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSecurityActivityConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSecurityActivityConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_security_activity",
+        debugName: "Vaelik_security_activity",
         argNames: ["that"],
       );
 
   @override
-  SecurityView crateApiAppOpenWardSecurityState({required OpenWard that}) {
+  SecurityView crateApiAppVaelikSecurityState({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6604,28 +6604,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_security_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSecurityStateConstMeta,
+        constMeta: kCrateApiAppVaelikSecurityStateConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSecurityStateConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSecurityStateConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_security_state",
+        debugName: "Vaelik_security_state",
         argNames: ["that"],
       );
 
   @override
-  Future<List<SerialPortView>> crateApiAppOpenWardSerialPorts({
-    required OpenWard that,
+  Future<List<SerialPortView>> crateApiAppVaelikSerialPorts({
+    required Vaelik that,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6640,29 +6640,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_serial_port_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSerialPortsConstMeta,
+        constMeta: kCrateApiAppVaelikSerialPortsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSerialPortsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSerialPortsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_serial_ports",
+        debugName: "Vaelik_serial_ports",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardSetAutoLock({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikSetAutoLock({
+    required Vaelik that,
     required BigInt seconds,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6678,22 +6678,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardSetAutoLockConstMeta,
+        constMeta: kCrateApiAppVaelikSetAutoLockConstMeta,
         argValues: [that, seconds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSetAutoLockConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSetAutoLockConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_set_auto_lock",
+        debugName: "Vaelik_set_auto_lock",
         argNames: ["that", "seconds"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardSetFavorite({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikSetFavorite({
+    required Vaelik that,
     required String id,
     required bool favorite,
   }) {
@@ -6701,7 +6701,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6718,29 +6718,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardSetFavoriteConstMeta,
+        constMeta: kCrateApiAppVaelikSetFavoriteConstMeta,
         argValues: [that, id, favorite],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSetFavoriteConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSetFavoriteConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_set_favorite",
+        debugName: "Vaelik_set_favorite",
         argNames: ["that", "id", "favorite"],
       );
 
   @override
-  void crateApiAppOpenWardSetLogsConfig({
-    required OpenWard that,
+  void crateApiAppVaelikSetLogsConfig({
+    required Vaelik that,
     required LogsConfig config,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6755,29 +6755,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSetLogsConfigConstMeta,
+        constMeta: kCrateApiAppVaelikSetLogsConfigConstMeta,
         argValues: [that, config],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSetLogsConfigConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSetLogsConfigConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_set_logs_config",
+        debugName: "Vaelik_set_logs_config",
         argNames: ["that", "config"],
       );
 
   @override
-  void crateApiAppOpenWardSetReadOsReleaseEverywhere({
-    required OpenWard that,
+  void crateApiAppVaelikSetReadOsReleaseEverywhere({
+    required Vaelik that,
     required bool enabled,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6792,29 +6792,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSetReadOsReleaseEverywhereConstMeta,
+        constMeta: kCrateApiAppVaelikSetReadOsReleaseEverywhereConstMeta,
         argValues: [that, enabled],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSetReadOsReleaseEverywhereConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSetReadOsReleaseEverywhereConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_set_read_os_release_everywhere",
+        debugName: "Vaelik_set_read_os_release_everywhere",
         argNames: ["that", "enabled"],
       );
 
   @override
-  void crateApiAppOpenWardSetSessionLogEverywhere({
-    required OpenWard that,
+  void crateApiAppVaelikSetSessionLogEverywhere({
+    required Vaelik that,
     required bool enabled,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6829,26 +6829,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSetSessionLogEverywhereConstMeta,
+        constMeta: kCrateApiAppVaelikSetSessionLogEverywhereConstMeta,
         argValues: [that, enabled],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSetSessionLogEverywhereConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSetSessionLogEverywhereConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_set_session_log_everywhere",
+        debugName: "Vaelik_set_session_log_everywhere",
         argNames: ["that", "enabled"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardSettleLogs({required OpenWard that}) {
+  Future<void> crateApiAppVaelikSettleLogs({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6863,26 +6863,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSettleLogsConstMeta,
+        constMeta: kCrateApiAppVaelikSettleLogsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSettleLogsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSettleLogsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_settle_logs",
+        debugName: "Vaelik_settle_logs",
         argNames: ["that"],
       );
 
   @override
-  SftpBrowser crateApiAppOpenWardSftp({required OpenWard that}) {
+  SftpBrowser crateApiAppVaelikSftp({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6897,25 +6897,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpBrowser,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSftpConstMeta,
+        constMeta: kCrateApiAppVaelikSftpConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSftpConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_sftp", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikSftpConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_sftp", argNames: ["that"]);
 
   @override
-  List<SnippetView> crateApiAppOpenWardSnippetsForExecution({
-    required OpenWard that,
+  List<SnippetView> crateApiAppVaelikSnippetsForExecution({
+    required Vaelik that,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6929,26 +6929,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_snippet_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardSnippetsForExecutionConstMeta,
+        constMeta: kCrateApiAppVaelikSnippetsForExecutionConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardSnippetsForExecutionConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikSnippetsForExecutionConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_snippets_for_execution",
+        debugName: "Vaelik_snippets_for_execution",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardStartOver({required OpenWard that}) {
+  Future<void> crateApiAppVaelikStartOver({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6963,23 +6963,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardStartOverConstMeta,
+        constMeta: kCrateApiAppVaelikStartOverConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardStartOverConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_start_over", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikStartOverConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_start_over", argNames: ["that"]);
 
   @override
-  bool crateApiAppOpenWardStartsOver({required OpenWard that}) {
+  bool crateApiAppVaelikStartsOver({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -6993,22 +6993,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardStartsOverConstMeta,
+        constMeta: kCrateApiAppVaelikStartsOverConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardStartsOverConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikStartsOverConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_starts_over",
+        debugName: "Vaelik_starts_over",
         argNames: ["that"],
       );
 
   @override
-  Future<SshKeyResult> crateApiAppOpenWardStoreKeyFile({
-    required OpenWard that,
+  Future<SshKeyResult> crateApiAppVaelikStoreKeyFile({
+    required Vaelik that,
     required String path,
     required bool removeSource,
     String? passphrase,
@@ -7017,7 +7017,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7035,26 +7035,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_ssh_key_result,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardStoreKeyFileConstMeta,
+        constMeta: kCrateApiAppVaelikStoreKeyFileConstMeta,
         argValues: [that, path, removeSource, passphrase],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardStoreKeyFileConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikStoreKeyFileConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_store_key_file",
+        debugName: "Vaelik_store_key_file",
         argNames: ["that", "path", "removeSource", "passphrase"],
       );
 
   @override
-  List<TagCount> crateApiAppOpenWardTags({required OpenWard that}) {
+  List<TagCount> crateApiAppVaelikTags({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7068,19 +7068,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_tag_count,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardTagsConstMeta,
+        constMeta: kCrateApiAppVaelikTagsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardTagsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_tags", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikTagsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_tags", argNames: ["that"]);
 
   @override
-  TerminalSession crateApiAppOpenWardTerminal({
-    required OpenWard that,
+  TerminalSession crateApiAppVaelikTerminal({
+    required Vaelik that,
     required int cols,
     required int rows,
     required int scrollback,
@@ -7089,7 +7089,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7107,22 +7107,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalSession,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardTerminalConstMeta,
+        constMeta: kCrateApiAppVaelikTerminalConstMeta,
         argValues: [that, cols, rows, scrollback],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardTerminalConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikTerminalConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_terminal",
+        debugName: "Vaelik_terminal",
         argNames: ["that", "cols", "rows", "scrollback"],
       );
 
   @override
-  BigInt crateApiAppOpenWardTransfer({
-    required OpenWard that,
+  BigInt crateApiAppVaelikTransfer({
+    required Vaelik that,
     required SftpBrowser browser,
     required String server,
     required TransferDirection direction,
@@ -7134,7 +7134,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7157,7 +7157,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_file_error,
         ),
-        constMeta: kCrateApiAppOpenWardTransferConstMeta,
+        constMeta: kCrateApiAppVaelikTransferConstMeta,
         argValues: [
           that,
           browser,
@@ -7172,9 +7172,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardTransferConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikTransferConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_transfer",
+        debugName: "Vaelik_transfer",
         argNames: [
           "that",
           "browser",
@@ -7187,15 +7187,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  TransferChanges? crateApiAppOpenWardTransfersSince({
-    required OpenWard that,
+  TransferChanges? crateApiAppVaelikTransfersSince({
+    required Vaelik that,
     required BigInt revision,
   }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7210,22 +7210,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_transfer_changes,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardTransfersSinceConstMeta,
+        constMeta: kCrateApiAppVaelikTransfersSinceConstMeta,
         argValues: [that, revision],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardTransfersSinceConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikTransfersSinceConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_transfers_since",
+        debugName: "Vaelik_transfers_since",
         argNames: ["that", "revision"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardTrustHostKey({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikTrustHostKey({
+    required Vaelik that,
     required String host,
     required int port,
     required String key,
@@ -7235,7 +7235,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7254,26 +7254,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardTrustHostKeyConstMeta,
+        constMeta: kCrateApiAppVaelikTrustHostKeyConstMeta,
         argValues: [that, host, port, key, previousKeys],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardTrustHostKeyConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikTrustHostKeyConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_trust_host_key",
+        debugName: "Vaelik_trust_host_key",
         argNames: ["that", "host", "port", "key", "previousKeys"],
       );
 
   @override
-  List<TunnelView> crateApiAppOpenWardTunnels({required OpenWard that}) {
+  List<TunnelView> crateApiAppVaelikTunnels({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7287,23 +7287,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_tunnel_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardTunnelsConstMeta,
+        constMeta: kCrateApiAppVaelikTunnelsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardTunnelsConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_tunnels", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikTunnelsConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_tunnels", argNames: ["that"]);
 
   @override
-  Future<void> crateApiAppOpenWardUnlockDeviceVault({required OpenWard that}) {
+  Future<void> crateApiAppVaelikUnlockDeviceVault({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7318,26 +7318,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUnlockDeviceVaultConstMeta,
+        constMeta: kCrateApiAppVaelikUnlockDeviceVaultConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUnlockDeviceVaultConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUnlockDeviceVaultConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_unlock_device_vault",
+        debugName: "Vaelik_unlock_device_vault",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardUnlockNative({required OpenWard that}) {
+  Future<void> crateApiAppVaelikUnlockNative({required Vaelik that}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7352,29 +7352,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUnlockNativeConstMeta,
+        constMeta: kCrateApiAppVaelikUnlockNativeConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUnlockNativeConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUnlockNativeConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_unlock_native",
+        debugName: "Vaelik_unlock_native",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardUnlockVault({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikUnlockVault({
+    required Vaelik that,
     required String password,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7390,26 +7390,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUnlockVaultConstMeta,
+        constMeta: kCrateApiAppVaelikUnlockVaultConstMeta,
         argValues: [that, password],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUnlockVaultConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUnlockVaultConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_unlock_vault",
+        debugName: "Vaelik_unlock_vault",
         argNames: ["that", "password"],
       );
 
   @override
-  int crateApiAppOpenWardUnreadableItems({required OpenWard that}) {
+  int crateApiAppVaelikUnreadableItems({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7423,29 +7423,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardUnreadableItemsConstMeta,
+        constMeta: kCrateApiAppVaelikUnreadableItemsConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUnreadableItemsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUnreadableItemsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_unreadable_items",
+        debugName: "Vaelik_unreadable_items",
         argNames: ["that"],
       );
 
   @override
-  Future<void> crateApiAppOpenWardUnsaveLog({
-    required OpenWard that,
+  Future<void> crateApiAppVaelikUnsaveLog({
+    required Vaelik that,
     required String id,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7461,22 +7461,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUnsaveLogConstMeta,
+        constMeta: kCrateApiAppVaelikUnsaveLogConstMeta,
         argValues: [that, id],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUnsaveLogConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUnsaveLogConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_unsave_log",
+        debugName: "Vaelik_unsave_log",
         argNames: ["that", "id"],
       );
 
   @override
-  Future<BigInt> crateApiAppOpenWardUpdateGroup({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateGroup({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required GroupSpec spec,
@@ -7485,7 +7485,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7503,22 +7503,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUpdateGroupConstMeta,
+        constMeta: kCrateApiAppVaelikUpdateGroupConstMeta,
         argValues: [that, id, rev, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUpdateGroupConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUpdateGroupConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_update_group",
+        debugName: "Vaelik_update_group",
         argNames: ["that", "id", "rev", "spec"],
       );
 
   @override
-  Future<BigInt> crateApiAppOpenWardUpdateHost({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateHost({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required HostSpec spec,
@@ -7528,7 +7528,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7547,22 +7547,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUpdateHostConstMeta,
+        constMeta: kCrateApiAppVaelikUpdateHostConstMeta,
         argValues: [that, id, rev, spec, base],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUpdateHostConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUpdateHostConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_update_host",
+        debugName: "Vaelik_update_host",
         argNames: ["that", "id", "rev", "spec", "base"],
       );
 
   @override
-  Future<BigInt> crateApiAppOpenWardUpdateIdentity({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateIdentity({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required IdentitySpec spec,
@@ -7571,7 +7571,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7589,22 +7589,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUpdateIdentityConstMeta,
+        constMeta: kCrateApiAppVaelikUpdateIdentityConstMeta,
         argValues: [that, id, rev, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUpdateIdentityConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUpdateIdentityConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_update_identity",
+        debugName: "Vaelik_update_identity",
         argNames: ["that", "id", "rev", "spec"],
       );
 
   @override
-  Future<BigInt> crateApiAppOpenWardUpdateSnippet({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateSnippet({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required SnippetSpec spec,
@@ -7613,7 +7613,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7631,22 +7631,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUpdateSnippetConstMeta,
+        constMeta: kCrateApiAppVaelikUpdateSnippetConstMeta,
         argValues: [that, id, rev, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUpdateSnippetConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUpdateSnippetConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_update_snippet",
+        debugName: "Vaelik_update_snippet",
         argNames: ["that", "id", "rev", "spec"],
       );
 
   @override
-  Future<BigInt> crateApiAppOpenWardUpdateTunnel({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateTunnel({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required TunnelSpec spec,
@@ -7655,7 +7655,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7673,22 +7673,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUpdateTunnelConstMeta,
+        constMeta: kCrateApiAppVaelikUpdateTunnelConstMeta,
         argValues: [that, id, rev, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUpdateTunnelConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUpdateTunnelConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_update_tunnel",
+        debugName: "Vaelik_update_tunnel",
         argNames: ["that", "id", "rev", "spec"],
       );
 
   @override
-  Future<BigInt> crateApiAppOpenWardUpdateWorkspace({
-    required OpenWard that,
+  Future<BigInt> crateApiAppVaelikUpdateWorkspace({
+    required Vaelik that,
     required String id,
     required BigInt rev,
     required WorkspaceSpec spec,
@@ -7697,7 +7697,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7715,22 +7715,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUpdateWorkspaceConstMeta,
+        constMeta: kCrateApiAppVaelikUpdateWorkspaceConstMeta,
         argValues: [that, id, rev, spec],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUpdateWorkspaceConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUpdateWorkspaceConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_update_workspace",
+        debugName: "Vaelik_update_workspace",
         argNames: ["that", "id", "rev", "spec"],
       );
 
   @override
-  Future<int> crateApiAppOpenWardUseIdentity({
-    required OpenWard that,
+  Future<int> crateApiAppVaelikUseIdentity({
+    required Vaelik that,
     required String identityId,
     required List<String> choosers,
   }) {
@@ -7738,7 +7738,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7755,29 +7755,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardUseIdentityConstMeta,
+        constMeta: kCrateApiAppVaelikUseIdentityConstMeta,
         argValues: [that, identityId, choosers],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardUseIdentityConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikUseIdentityConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_use_identity",
+        debugName: "Vaelik_use_identity",
         argNames: ["that", "identityId", "choosers"],
       );
 
   @override
-  Future<BackupFormat> crateApiAppOpenWardVaultBackupFormat({
-    required OpenWard that,
+  Future<BackupFormat> crateApiAppVaelikVaultBackupFormat({
+    required Vaelik that,
     required String path,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7793,26 +7793,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_backup_format,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardVaultBackupFormatConstMeta,
+        constMeta: kCrateApiAppVaelikVaultBackupFormatConstMeta,
         argValues: [that, path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardVaultBackupFormatConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikVaultBackupFormatConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_vault_backup_format",
+        debugName: "Vaelik_vault_backup_format",
         argNames: ["that", "path"],
       );
 
   @override
-  bool crateApiAppOpenWardVaultNeedsPassword({required OpenWard that}) {
+  bool crateApiAppVaelikVaultNeedsPassword({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7826,26 +7826,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardVaultNeedsPasswordConstMeta,
+        constMeta: kCrateApiAppVaelikVaultNeedsPasswordConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardVaultNeedsPasswordConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikVaultNeedsPasswordConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_vault_needs_password",
+        debugName: "Vaelik_vault_needs_password",
         argNames: ["that"],
       );
 
   @override
-  bool crateApiAppOpenWardVaultOnboardingRequired({required OpenWard that}) {
+  bool crateApiAppVaelikVaultOnboardingRequired({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7859,26 +7859,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardVaultOnboardingRequiredConstMeta,
+        constMeta: kCrateApiAppVaelikVaultOnboardingRequiredConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardVaultOnboardingRequiredConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikVaultOnboardingRequiredConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_vault_onboarding_required",
+        debugName: "Vaelik_vault_onboarding_required",
         argNames: ["that"],
       );
 
   @override
-  bool crateApiAppOpenWardVaultTakesARestore({required OpenWard that}) {
+  bool crateApiAppVaelikVaultTakesARestore({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -7892,28 +7892,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardVaultTakesARestoreConstMeta,
+        constMeta: kCrateApiAppVaelikVaultTakesARestoreConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardVaultTakesARestoreConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikVaultTakesARestoreConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_vault_takes_a_restore",
+        debugName: "Vaelik_vault_takes_a_restore",
         argNames: ["that"],
       );
 
   @override
-  Stream<String?> crateApiAppOpenWardWatchLogs({required OpenWard that}) {
+  Stream<String?> crateApiAppVaelikWatchLogs({required Vaelik that}) {
     final changes = RustStreamSink<String?>();
     unawaited(
       handler.executeNormal(
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -7929,7 +7929,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardWatchLogsConstMeta,
+          constMeta: kCrateApiAppVaelikWatchLogsConstMeta,
           argValues: [that, changes],
           apiImpl: this,
         ),
@@ -7938,15 +7938,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return changes.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardWatchLogsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikWatchLogsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_watch_logs",
+        debugName: "Vaelik_watch_logs",
         argNames: ["that", "changes"],
       );
 
   @override
-  Stream<SecurityView> crateApiAppOpenWardWatchSecurity({
-    required OpenWard that,
+  Stream<SecurityView> crateApiAppVaelikWatchSecurity({
+    required Vaelik that,
   }) {
     final sink = RustStreamSink<SecurityView>();
     unawaited(
@@ -7954,7 +7954,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -7970,7 +7970,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardWatchSecurityConstMeta,
+          constMeta: kCrateApiAppVaelikWatchSecurityConstMeta,
           argValues: [that, sink],
           apiImpl: this,
         ),
@@ -7979,21 +7979,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return sink.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardWatchSecurityConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikWatchSecurityConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_watch_security",
+        debugName: "Vaelik_watch_security",
         argNames: ["that", "sink"],
       );
 
   @override
-  Stream<bool> crateApiAppOpenWardWatchTunnels({required OpenWard that}) {
+  Stream<bool> crateApiAppVaelikWatchTunnels({required Vaelik that}) {
     final changes = RustStreamSink<bool>();
     unawaited(
       handler.executeNormal(
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -8009,7 +8009,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardWatchTunnelsConstMeta,
+          constMeta: kCrateApiAppVaelikWatchTunnelsConstMeta,
           argValues: [that, changes],
           apiImpl: this,
         ),
@@ -8018,21 +8018,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return changes.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardWatchTunnelsConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikWatchTunnelsConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_watch_tunnels",
+        debugName: "Vaelik_watch_tunnels",
         argNames: ["that", "changes"],
       );
 
   @override
-  Stream<bool> crateApiAppOpenWardWatchVault({required OpenWard that}) {
+  Stream<bool> crateApiAppVaelikWatchVault({required Vaelik that}) {
     final changes = RustStreamSink<bool>();
     unawaited(
       handler.executeNormal(
         NormalTask(
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
-            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
               that,
               serializer,
             );
@@ -8048,7 +8048,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiAppOpenWardWatchVaultConstMeta,
+          constMeta: kCrateApiAppVaelikWatchVaultConstMeta,
           argValues: [that, changes],
           apiImpl: this,
         ),
@@ -8057,19 +8057,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return changes.stream;
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardWatchVaultConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikWatchVaultConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_watch_vault",
+        debugName: "Vaelik_watch_vault",
         argNames: ["that", "changes"],
       );
 
   @override
-  List<WorkspaceView> crateApiAppOpenWardWorkspaces({required OpenWard that}) {
+  List<WorkspaceView> crateApiAppVaelikWorkspaces({required Vaelik that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -8083,19 +8083,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_workspace_view,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAppOpenWardWorkspacesConstMeta,
+        constMeta: kCrateApiAppVaelikWorkspacesConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardWorkspacesConstMeta =>
-      const TaskConstMeta(debugName: "OpenWard_workspaces", argNames: ["that"]);
+  TaskConstMeta get kCrateApiAppVaelikWorkspacesConstMeta =>
+      const TaskConstMeta(debugName: "Vaelik_workspaces", argNames: ["that"]);
 
   @override
-  void crateApiAppOpenWardWriteLocalDocument({
-    required OpenWard that,
+  void crateApiAppVaelikWriteLocalDocument({
+    required Vaelik that,
     required LocalDocument kind,
     required String json,
   }) {
@@ -8103,7 +8103,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
             that,
             serializer,
           );
@@ -8119,16 +8119,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_vault_error,
         ),
-        constMeta: kCrateApiAppOpenWardWriteLocalDocumentConstMeta,
+        constMeta: kCrateApiAppVaelikWriteLocalDocumentConstMeta,
         argValues: [that, kind, json],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAppOpenWardWriteLocalDocumentConstMeta =>
+  TaskConstMeta get kCrateApiAppVaelikWriteLocalDocumentConstMeta =>
       const TaskConstMeta(
-        debugName: "OpenWard_write_local_document",
+        debugName: "Vaelik_write_local_document",
         argNames: ["that", "kind", "json"],
       );
 
@@ -10992,12 +10992,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer;
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_OpenWard => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard;
+  get rust_arc_increment_strong_count_Vaelik => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik;
 
   RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_OpenWard => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard;
+  get rust_arc_decrement_strong_count_Vaelik => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_ProgramData => wire
@@ -11056,12 +11056,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  OpenWard
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+  Vaelik
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return OpenWardImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return VaelikImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -11119,12 +11119,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  OpenWard
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+  Vaelik
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return OpenWardImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return VaelikImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -11182,12 +11182,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  OpenWard
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+  Vaelik
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return OpenWardImpl.frbInternalDcoDecode(raw as List<dynamic>);
+    return VaelikImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -14597,12 +14597,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  OpenWard
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+  Vaelik
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return OpenWardImpl.frbInternalSseDecode(
+    return VaelikImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -14681,12 +14681,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  OpenWard
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+  Vaelik
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return OpenWardImpl.frbInternalSseDecode(
+    return VaelikImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -14765,12 +14765,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  OpenWard
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
+  Vaelik
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return OpenWardImpl.frbInternalSseDecode(
+    return VaelikImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -19279,13 +19279,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    OpenWard self,
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    Vaelik self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as OpenWardImpl).frbInternalSseEncode(move: true),
+      (self as VaelikImpl).frbInternalSseEncode(move: true),
       serializer,
     );
   }
@@ -19370,13 +19370,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    OpenWard self,
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    Vaelik self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as OpenWardImpl).frbInternalSseEncode(move: false),
+      (self as VaelikImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -19461,13 +19461,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOpenWard(
-    OpenWard self,
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaelik(
+    Vaelik self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
-      (self as OpenWardImpl).frbInternalSseEncode(move: null),
+      (self as VaelikImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -23517,7 +23517,7 @@ class LogPlayerImpl extends RustOpaque implements LogPlayer {
   /// Lets go of the recording, for good: a jump going on gives up.
   void close() => RustLib.instance.api.crateApiLogsLogPlayerClose(that: this);
 
-  /// False when it stops short (OpenWard closed suddenly).
+  /// False when it stops short (Vaelik closed suddenly).
   bool complete() =>
       RustLib.instance.api.crateApiLogsLogPlayerComplete(that: this);
 
@@ -23560,27 +23560,27 @@ class LogPlayerImpl extends RustOpaque implements LogPlayer {
 }
 
 @sealed
-class OpenWardImpl extends RustOpaque implements OpenWard {
+class VaelikImpl extends RustOpaque implements Vaelik {
   // Not to be used by end users
-  OpenWardImpl.frbInternalDcoDecode(List<dynamic> wire)
+  VaelikImpl.frbInternalDcoDecode(List<dynamic> wire)
     : super.frbInternalDcoDecode(wire, _kStaticData);
 
   // Not to be used by end users
-  OpenWardImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+  VaelikImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
     : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
 
   static final _kStaticData = RustArcStaticData(
     rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_OpenWard,
+        RustLib.instance.api.rust_arc_increment_strong_count_Vaelik,
     rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_OpenWard,
+        RustLib.instance.api.rust_arc_decrement_strong_count_Vaelik,
     rustArcDecrementStrongCountPtr:
-        RustLib.instance.api.rust_arc_decrement_strong_count_OpenWardPtr,
+        RustLib.instance.api.rust_arc_decrement_strong_count_VaelikPtr,
   );
 
   /// Answers a prompt; false if nothing waits for it any more.
   bool answer({required BigInt promptId, required PromptAnswer answer}) =>
-      RustLib.instance.api.crateApiAppOpenWardAnswer(
+      RustLib.instance.api.crateApiAppVaelikAnswer(
         that: this,
         promptId: promptId,
         answer: answer,
@@ -23590,7 +23590,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   bool answerRemember({
     required BigInt promptId,
     required PromptAnswer answer,
-  }) => RustLib.instance.api.crateApiAppOpenWardAnswerRemember(
+  }) => RustLib.instance.api.crateApiAppVaelikAnswerRemember(
     that: this,
     promptId: promptId,
     answer: answer,
@@ -23599,23 +23599,23 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// Off the interface: it may delete thousands of files. If the vault
   /// locks meanwhile it is done all the same, as it was asked before.
   Future<void> applyLogsConfig() =>
-      RustLib.instance.api.crateApiAppOpenWardApplyLogsConfig(that: this);
+      RustLib.instance.api.crateApiAppVaelikApplyLogsConfig(that: this);
 
   /// The number for the next [`Self::search_logs`]. Whatever search was
   /// going on stops here: Dart leaving its stream does not reach it until
   /// it finds something.
   int beginLogSearch() =>
-      RustLib.instance.api.crateApiAppOpenWardBeginLogSearch(that: this);
+      RustLib.instance.api.crateApiAppVaelikBeginLogSearch(that: this);
 
   Future<void> cancelStartOver() =>
-      RustLib.instance.api.crateApiAppOpenWardCancelStartOver(that: this);
+      RustLib.instance.api.crateApiAppVaelikCancelStartOver(that: this);
 
   /// Stops it for good, deleting the file it was writing.
   void cancelTransfer({required BigInt id}) => RustLib.instance.api
-      .crateApiAppOpenWardCancelTransfer(that: this, id: id);
+      .crateApiAppVaelikCancelTransfer(that: this, id: id);
 
   Future<void> cancelVaultSetup() =>
-      RustLib.instance.api.crateApiAppOpenWardCancelVaultSetup(that: this);
+      RustLib.instance.api.crateApiAppVaelikCancelVaultSetup(that: this);
 
   /// Puts a key behind `new` (none if empty), opened with `old`; None if
   /// it went.
@@ -23623,7 +23623,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String path,
     String? old,
     String? new_,
-  }) => RustLib.instance.api.crateApiAppOpenWardChangeKeyPassphrase(
+  }) => RustLib.instance.api.crateApiAppVaelikChangeKeyPassphrase(
     that: this,
     path: path,
     old: old,
@@ -23634,7 +23634,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String authorization,
     required bool useKit,
     required String password,
-  }) => RustLib.instance.api.crateApiAppOpenWardChangeVaultPassword(
+  }) => RustLib.instance.api.crateApiAppVaelikChangeVaultPassword(
     that: this,
     authorization: authorization,
     useKit: useKit,
@@ -23644,24 +23644,24 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// The character sets a host can be set to, UTF-8 first, as the
   /// settings name them.
   List<String> charsets() =>
-      RustLib.instance.api.crateApiAppOpenWardCharsets(that: this);
+      RustLib.instance.api.crateApiAppVaelikCharsets(that: this);
 
   /// Those that failed, but for the ones that say which file they left
   /// half written on the server.
   void clearFailedTransfers() =>
-      RustLib.instance.api.crateApiAppOpenWardClearFailedTransfers(that: this);
+      RustLib.instance.api.crateApiAppVaelikClearFailedTransfers(that: this);
 
   void clearFinishedTransfers() => RustLib.instance.api
-      .crateApiAppOpenWardClearFinishedTransfers(that: this);
+      .crateApiAppVaelikClearFinishedTransfers(that: this);
 
   /// Closes it (and forgets an error it had).
   void closeTunnel({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardCloseTunnel(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikCloseTunnel(that: this, id: id);
 
   Future<void> completeVaultSetup({
     required String group3,
     required String group12,
-  }) => RustLib.instance.api.crateApiAppOpenWardCompleteVaultSetup(
+  }) => RustLib.instance.api.crateApiAppVaelikCompleteVaultSetup(
     that: this,
     group3: group3,
     group12: group12,
@@ -23673,13 +23673,13 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Stream<SessionEvent> connect({
     required TerminalSession session,
     required String hostId,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnect(
+  }) => RustLib.instance.api.crateApiAppVaelikConnect(
     that: this,
     session: session,
     hostId: hostId,
   );
 
-  /// As [`OpenWard::connect`], to an address that is not saved, with the
+  /// As [`Vaelik::connect`], to an address that is not saved, with the
   /// default settings: by SSH or Telnet.
   Stream<SessionEvent> connectAddress({
     required TerminalSession session,
@@ -23687,7 +23687,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     String? user,
     int? port,
     required ProtocolKind protocol,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnectAddress(
+  }) => RustLib.instance.api.crateApiAppVaelikConnectAddress(
     that: this,
     session: session,
     address: address,
@@ -23696,12 +23696,12 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     protocol: protocol,
   );
 
-  /// As [`OpenWard::connect`], over the connection to the host that is
+  /// As [`Vaelik::connect`], over the connection to the host that is
   /// up already, if one is: no logging in again.
   Stream<SessionEvent> connectReusing({
     required TerminalSession session,
     required String hostId,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnectReusing(
+  }) => RustLib.instance.api.crateApiAppVaelikConnectReusing(
     that: this,
     session: session,
     hostId: hostId,
@@ -23713,19 +23713,19 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Stream<SessionEvent> connectSftp({
     required SftpBrowser browser,
     required String hostId,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnectSftp(
+  }) => RustLib.instance.api.crateApiAppVaelikConnectSftp(
     that: this,
     browser: browser,
     hostId: hostId,
   );
 
-  /// As [`OpenWard::connect_sftp`], to an address that is not saved.
+  /// As [`Vaelik::connect_sftp`], to an address that is not saved.
   Stream<SessionEvent> connectSftpAddress({
     required SftpBrowser browser,
     required String address,
     String? user,
     int? port,
-  }) => RustLib.instance.api.crateApiAppOpenWardConnectSftpAddress(
+  }) => RustLib.instance.api.crateApiAppVaelikConnectSftpAddress(
     that: this,
     browser: browser,
     address: address,
@@ -23734,79 +23734,79 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   );
 
   Future<void> continueWithoutEncryption() => RustLib.instance.api
-      .crateApiAppOpenWardContinueWithoutEncryption(that: this);
+      .crateApiAppVaelikContinueWithoutEncryption(that: this);
 
   Future<String> createGroup({required GroupSpec spec}) => RustLib.instance.api
-      .crateApiAppOpenWardCreateGroup(that: this, spec: spec);
+      .crateApiAppVaelikCreateGroup(that: this, spec: spec);
 
   Future<String> createHost({required HostSpec spec}) => RustLib.instance.api
-      .crateApiAppOpenWardCreateHost(that: this, spec: spec);
+      .crateApiAppVaelikCreateHost(that: this, spec: spec);
 
   Future<String> createIdentity({required IdentitySpec spec}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardCreateIdentity(that: this, spec: spec);
+      .crateApiAppVaelikCreateIdentity(that: this, spec: spec);
 
   Future<String> createSnippet({required SnippetSpec spec}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardCreateSnippet(that: this, spec: spec);
+      .crateApiAppVaelikCreateSnippet(that: this, spec: spec);
 
   Future<String> createTunnel({required TunnelSpec spec}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardCreateTunnel(that: this, spec: spec);
+      .crateApiAppVaelikCreateTunnel(that: this, spec: spec);
 
   Future<String> createWorkspace({required WorkspaceSpec spec}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardCreateWorkspace(that: this, spec: spec);
+      .crateApiAppVaelikCreateWorkspace(that: this, spec: spec);
 
   Future<void> deferVaultSetup({required bool linuxAck}) => RustLib.instance.api
-      .crateApiAppOpenWardDeferVaultSetup(that: this, linuxAck: linuxAck);
+      .crateApiAppVaelikDeferVaultSetup(that: this, linuxAck: linuxAck);
 
   /// A host, group or known host. A group's contents move up to its
   /// parent; a host other hosts jump through cannot go.
   Future<void> delete({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardDelete(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikDelete(that: this, id: id);
 
   /// Every session but those going on, saved ones too; how many went.
   Future<int> deleteAllLogs() =>
-      RustLib.instance.api.crateApiAppOpenWardDeleteAllLogs(that: this);
+      RustLib.instance.api.crateApiAppVaelikDeleteAllLogs(that: this);
 
   /// Deletes a key of `~/.ssh` with its `.pub` and certificate, or one
   /// of the vault with what named it; None if it went.
   Future<SshKeyFailure?> deleteKey({required String path}) =>
-      RustLib.instance.api.crateApiAppOpenWardDeleteKey(that: this, path: path);
+      RustLib.instance.api.crateApiAppVaelikDeleteKey(that: this, path: path);
 
   /// That of a session still going on too: it goes on, and nothing more
   /// of it is recorded. False if it was not there.
   Future<bool> deleteLog({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardDeleteLog(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikDeleteLog(that: this, id: id);
 
   /// Deletes one of them for good.
   Future<void> deletePreviousVault({required String name}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardDeletePreviousVault(that: this, name: name);
+      .crateApiAppVaelikDeletePreviousVault(that: this, name: name);
 
   Future<List<String>> detachedLocalSessions() =>
-      RustLib.instance.api.crateApiAppOpenWardDetachedLocalSessions(that: this);
+      RustLib.instance.api.crateApiAppVaelikDetachedLocalSessions(that: this);
 
   Future<void> disableNative() =>
-      RustLib.instance.api.crateApiAppOpenWardDisableNative(that: this);
+      RustLib.instance.api.crateApiAppVaelikDisableNative(that: this);
 
   /// Deletes for good what `keys` name, unless it opens by now. Returns
   /// what is still set aside.
   Future<List<QuarantineView>> discardQuarantine({
     required List<String> keys,
-  }) => RustLib.instance.api.crateApiAppOpenWardDiscardQuarantine(
+  }) => RustLib.instance.api.crateApiAppVaelikDiscardQuarantine(
     that: this,
     keys: keys,
   );
 
   Future<void> enableNative({required bool linuxAck}) => RustLib.instance.api
-      .crateApiAppOpenWardEnableNative(that: this, linuxAck: linuxAck);
+      .crateApiAppVaelikEnableNative(that: this, linuxAck: linuxAck);
 
   /// Ends on a saved host the tmux sessions `names`, left there by
   /// terminals closed without a connection, over the one that is up, if
@@ -23815,14 +23815,14 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<List<String>> endSshSessions({
     required String hostId,
     required List<String> names,
-  }) => RustLib.instance.api.crateApiAppOpenWardEndSshSessions(
+  }) => RustLib.instance.api.crateApiAppVaelikEndSshSessions(
     that: this,
     hostId: hostId,
     names: names,
   );
 
   void eraseLocalDocument({required LocalDocument kind}) => RustLib.instance.api
-      .crateApiAppOpenWardEraseLocalDocument(that: this, kind: kind);
+      .crateApiAppVaelikEraseLocalDocument(that: this, kind: kind);
 
   /// Writes a copy of a private key in `to`, over what is there only if
   /// `replace`. False if others can read it: the volume keeps no
@@ -23831,7 +23831,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String path,
     required String to,
     required bool replace,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportKey(
+  }) => RustLib.instance.api.crateApiAppVaelikExportKey(
     that: this,
     path: path,
     to: to,
@@ -23842,7 +23842,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String id,
     required String path,
     required LogFormat format,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportLog(
+  }) => RustLib.instance.api.crateApiAppVaelikExportLog(
     that: this,
     id: id,
     path: path,
@@ -23854,7 +23854,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String id,
     required int index,
     required String path,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportLogCommand(
+  }) => RustLib.instance.api.crateApiAppVaelikExportLogCommand(
     that: this,
     id: id,
     index: index,
@@ -23867,7 +23867,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String path,
     required bool spanish,
     required String date,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportPreparedRecovery(
+  }) => RustLib.instance.api.crateApiAppVaelikExportPreparedRecovery(
     that: this,
     path: path,
     spanish: spanish,
@@ -23881,7 +23881,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required BackupFormat format,
     required String password,
     required bool acknowledgePlaintext,
-  }) => RustLib.instance.api.crateApiAppOpenWardExportVaultBackup(
+  }) => RustLib.instance.api.crateApiAppVaelikExportVaultBackup(
     that: this,
     path: path,
     format: format,
@@ -23896,22 +23896,22 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<void> flushLocalDocument({required LocalDocument kind}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardFlushLocalDocument(that: this, kind: kind);
+      .crateApiAppVaelikFlushLocalDocument(that: this, kind: kind);
 
   Future<void> forgetCredential({required String id}) => RustLib.instance.api
-      .crateApiAppOpenWardForgetCredential(that: this, id: id);
+      .crateApiAppVaelikForgetCredential(that: this, id: id);
 
-  /// Forgets a key: OpenWard's, or the line of the file if it still reads
+  /// Forgets a key: Vaelik's, or the line of the file if it still reads
   /// `text` (a copy of the file goes to `known_hosts.old` first).
   Future<void> forgetKnownHost({required KnownHostRow row}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardForgetKnownHost(that: this, row: row);
+      .crateApiAppVaelikForgetKnownHost(that: this, row: row);
 
   /// A free port here near `port`, to offer to a tunnel that cannot listen
   /// on that one at `listen_address`.
   int? freePortNear({String? listenAddress, required int port}) =>
-      RustLib.instance.api.crateApiAppOpenWardFreePortNear(
+      RustLib.instance.api.crateApiAppVaelikFreePortNear(
         that: this,
         listenAddress: listenAddress,
         port: port,
@@ -23922,7 +23922,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<SshKeyResult> generateEnclaveKey({
     required String name,
     required String comment,
-  }) => RustLib.instance.api.crateApiAppOpenWardGenerateEnclaveKey(
+  }) => RustLib.instance.api.crateApiAppVaelikGenerateEnclaveKey(
     that: this,
     name: name,
     comment: comment,
@@ -23934,7 +23934,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required SshKeyType kind,
     required String comment,
     String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardGenerateKey(
+  }) => RustLib.instance.api.crateApiAppVaelikGenerateKey(
     that: this,
     name: name,
     kind: kind,
@@ -23950,7 +23950,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String comment,
     String? pin,
     required bool verify,
-  }) => RustLib.instance.api.crateApiAppOpenWardGenerateSecurityKey(
+  }) => RustLib.instance.api.crateApiAppVaelikGenerateSecurityKey(
     that: this,
     name: name,
     kind: kind,
@@ -23964,7 +23964,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required SshKeyType kind,
     required String comment,
     String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardGenerateVaultKey(
+  }) => RustLib.instance.api.crateApiAppVaelikGenerateVaultKey(
     that: this,
     name: name,
     kind: kind,
@@ -23973,30 +23973,30 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   );
 
   GroupDetail group({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardGroup(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikGroup(that: this, id: id);
 
   List<GroupView> groups() =>
-      RustLib.instance.api.crateApiAppOpenWardGroups(that: this);
+      RustLib.instance.api.crateApiAppVaelikGroups(that: this);
 
   HostDetail host({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardHost(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikHost(that: this, id: id);
 
   List<HostView> hosts() =>
-      RustLib.instance.api.crateApiAppOpenWardHosts(that: this);
+      RustLib.instance.api.crateApiAppVaelikHosts(that: this);
 
   /// Every identity, by name.
   Future<List<IdentityView>> identities() =>
-      RustLib.instance.api.crateApiAppOpenWardIdentities(that: this);
+      RustLib.instance.api.crateApiAppVaelikIdentities(that: this);
 
   Future<IdentityView> identity({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardIdentity(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikIdentity(that: this, id: id);
 
   /// Groups (by name) and hosts (by label) for the "use on…" dialog, as
   /// they would be if exactly `choosers` chose `identity_id`.
   List<IdentityUseRow> identityUse({
     required String identityId,
     required List<String> choosers,
-  }) => RustLib.instance.api.crateApiAppOpenWardIdentityUse(
+  }) => RustLib.instance.api.crateApiAppVaelikIdentityUse(
     that: this,
     identityId: identityId,
     choosers: choosers,
@@ -24006,7 +24006,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<SshKeyResult> importKey({
     required String name,
     required String text,
-  }) => RustLib.instance.api.crateApiAppOpenWardImportKey(
+  }) => RustLib.instance.api.crateApiAppVaelikImportKey(
     that: this,
     name: name,
     text: text,
@@ -24015,7 +24015,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<ProgramReport> importProgramSelection({
     required ProgramData data,
     required ProgramChoice choice,
-  }) => RustLib.instance.api.crateApiAppOpenWardImportProgramSelection(
+  }) => RustLib.instance.api.crateApiAppVaelikImportProgramSelection(
     that: this,
     data: data,
     choice: choice,
@@ -24025,7 +24025,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// and the hosts they jump through. Aliases imported before stay as
   /// they are.
   Future<ImportReport> importSshConfig({String? file, List<String>? only}) =>
-      RustLib.instance.api.crateApiAppOpenWardImportSshConfig(
+      RustLib.instance.api.crateApiAppVaelikImportSshConfig(
         that: this,
         file: file,
         only: only,
@@ -24035,7 +24035,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String name,
     required String text,
     String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardImportVaultKey(
+  }) => RustLib.instance.api.crateApiAppVaelikImportVaultKey(
     that: this,
     name: name,
     text: text,
@@ -24046,7 +24046,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String name,
     required String path,
     String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardImportVaultKeyFile(
+  }) => RustLib.instance.api.crateApiAppVaelikImportVaultKeyFile(
     that: this,
     name: name,
     path: path,
@@ -24061,7 +24061,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     String? groupId,
     IdentityChoice? identity,
     required String identityId,
-  }) => RustLib.instance.api.crateApiAppOpenWardInherited(
+  }) => RustLib.instance.api.crateApiAppVaelikInherited(
     that: this,
     groupId: groupId,
     identity: identity,
@@ -24072,22 +24072,22 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// sessions, SecureCRT's, MobaXterm's. Off the UI thread: it looks in
   /// their folders, which macOS may ask the user about.
   Future<List<FoundProgram>> installedPrograms() =>
-      RustLib.instance.api.crateApiAppOpenWardInstalledPrograms(that: this);
+      RustLib.instance.api.crateApiAppVaelikInstalledPrograms(that: this);
 
   /// The local user and computer, as a new key's comment usually says.
   String keyComment() =>
-      RustLib.instance.api.crateApiAppOpenWardKeyComment(that: this);
+      RustLib.instance.api.crateApiAppVaelikKeyComment(that: this);
 
   /// Where a key's file is, `~` expanded: to export it or show it.
   String keyFilePath({required String path}) => RustLib.instance.api
-      .crateApiAppOpenWardKeyFilePath(that: this, path: path);
+      .crateApiAppVaelikKeyFilePath(that: this, path: path);
 
   /// What the key at `path` is on this machine, and which of
   /// `certificate_files` (or `<key>-cert.pub`) goes with it.
   Future<KeyView> keyInfo({
     required String path,
     required List<String> certificateFiles,
-  }) => RustLib.instance.api.crateApiAppOpenWardKeyInfo(
+  }) => RustLib.instance.api.crateApiAppVaelikKeyInfo(
     that: this,
     path: path,
     certificateFiles: certificateFiles,
@@ -24095,31 +24095,31 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
 
   /// The private keys in `~/.ssh`, by name.
   Future<List<SshKey>> keys() =>
-      RustLib.instance.api.crateApiAppOpenWardKeys(that: this);
+      RustLib.instance.api.crateApiAppVaelikKeys(that: this);
 
-  /// How many rows [`OpenWard::known_host_rows`] would list with no
+  /// How many rows [`Vaelik::known_host_rows`] would list with no
   /// query, without working out their hosts: for a counter.
   Future<int> knownHostCount() =>
-      RustLib.instance.api.crateApiAppOpenWardKnownHostCount(that: this);
+      RustLib.instance.api.crateApiAppVaelikKnownHostCount(that: this);
 
-  /// OpenWard's trusted keys and then `~/.ssh/known_hosts`', those that
+  /// Vaelik's trusted keys and then `~/.ssh/known_hosts`', those that
   /// match `query` (all of them when empty). Off the UI thread: it reads
   /// the file and works out which hashed names are saved hosts.
   Future<List<KnownHostRow>> knownHostRows({required String query}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardKnownHostRows(that: this, query: query);
+      .crateApiAppVaelikKnownHostRows(that: this, query: query);
 
-  /// The `known_hosts` file OpenWard reads, as the UI names it.
+  /// The `known_hosts` file Vaelik reads, as the UI names it.
   String knownHostsFile() =>
-      RustLib.instance.api.crateApiAppOpenWardKnownHostsFile(that: this);
+      RustLib.instance.api.crateApiAppVaelikKnownHostsFile(that: this);
 
   /// What would keep a tunnel from listening there right now, if anything:
   /// to say it as it is written.
   Future<TunnelErrorView?> listenProblem({
     String? listenAddress,
     required int port,
-  }) => RustLib.instance.api.crateApiAppOpenWardListenProblem(
+  }) => RustLib.instance.api.crateApiAppVaelikListenProblem(
     that: this,
     listenAddress: listenAddress,
     port: port,
@@ -24128,28 +24128,28 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// What ending the app would cut short. Only how many: it answers with
   /// the vault locked too, when quitting asks from the lock screen.
   LiveWork liveWork() =>
-      RustLib.instance.api.crateApiAppOpenWardLiveWork(that: this);
+      RustLib.instance.api.crateApiAppVaelikLiveWork(that: this);
 
   /// A local multiplexer is available for new persistent terminals.
   bool localPersistenceAvailable() => RustLib.instance.api
-      .crateApiAppOpenWardLocalPersistenceAvailable(that: this);
+      .crateApiAppVaelikLocalPersistenceAvailable(that: this);
 
   /// Locks if it has gone unused for as long as was chosen, without
   /// waiting for the next look at it: a phone coming back to the front
   /// asks before showing anything. Whether it did.
   Future<bool> lockIfIdle() =>
-      RustLib.instance.api.crateApiAppOpenWardLockIfIdle(that: this);
+      RustLib.instance.api.crateApiAppVaelikLockIfIdle(that: this);
 
   Future<void> lockVault() =>
-      RustLib.instance.api.crateApiAppOpenWardLockVault(that: this);
+      RustLib.instance.api.crateApiAppVaelikLockVault(that: this);
 
   LogEntry? log({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardLog(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikLog(that: this, id: id);
 
   /// The `index`th command (from 0) of a recording, with what came out
   /// of it, as text to copy. Null from 8 MiB on: it is to be exported.
   Future<String?> logCommandText({required String id, required int index}) =>
-      RustLib.instance.api.crateApiAppOpenWardLogCommandText(
+      RustLib.instance.api.crateApiAppVaelikLogCommandText(
         that: this,
         id: id,
         index: index,
@@ -24162,7 +24162,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required double at,
     required int before,
     required int after,
-  }) => RustLib.instance.api.crateApiAppOpenWardLogLinesAround(
+  }) => RustLib.instance.api.crateApiAppVaelikLogLinesAround(
     that: this,
     id: id,
     at: at,
@@ -24172,7 +24172,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
 
   /// The last `lines` lines of a recording and its markers.
   Future<LogPreview> logPreview({required String id, required int lines}) =>
-      RustLib.instance.api.crateApiAppOpenWardLogPreview(
+      RustLib.instance.api.crateApiAppVaelikLogPreview(
         that: this,
         id: id,
         lines: lines,
@@ -24181,50 +24181,50 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// What was seen as plain text, to copy. Null from 8 MiB on: it is to be
   /// exported.
   Future<String?> logText({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardLogText(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikLogText(that: this, id: id);
 
   /// Every session, the newest first.
   List<LogEntry> logs() =>
-      RustLib.instance.api.crateApiAppOpenWardLogs(that: this);
+      RustLib.instance.api.crateApiAppVaelikLogs(that: this);
 
   /// This device's choices: not the vault's, so they are told while it is
   /// locked too.
   LogsConfig logsConfig() =>
-      RustLib.instance.api.crateApiAppOpenWardLogsConfig(that: this);
+      RustLib.instance.api.crateApiAppVaelikLogsConfig(that: this);
 
   /// The folder the logs are in, to show it.
   String logsDir() =>
-      RustLib.instance.api.crateApiAppOpenWardLogsDir(that: this);
+      RustLib.instance.api.crateApiAppVaelikLogsDir(that: this);
 
   /// The groups, then the hosts, that set the session log themselves
   /// (by name): what Ajustes lists beside «on every host».
   List<LogSetIn> logsSetIn() =>
-      RustLib.instance.api.crateApiAppOpenWardLogsSetIn(that: this);
+      RustLib.instance.api.crateApiAppVaelikLogsSetIn(that: this);
 
   /// What they take; nothing while the vault is locked.
   LogsUsage logsUsage() =>
-      RustLib.instance.api.crateApiAppOpenWardLogsUsage(that: this);
+      RustLib.instance.api.crateApiAppVaelikLogsUsage(that: this);
 
   /// What going by the limits of `config` would delete, to ask first:
   /// nothing if the ones of now would delete it anyway.
   LogsDoomed logsWouldDelete({required LogsConfig config}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardLogsWouldDelete(that: this, config: config);
+      .crateApiAppVaelikLogsWouldDelete(that: this, config: config);
 
   NativeProtection nativeProtection() =>
-      RustLib.instance.api.crateApiAppOpenWardNativeProtection(that: this);
+      RustLib.instance.api.crateApiAppVaelikNativeProtection(that: this);
 
   /// Runs the user's shell on this machine in `session`. In Dart this
   /// returns the stream of its events (the end, with its exit code).
   Stream<SessionEvent> openLocal({required TerminalSession session}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardOpenLocal(that: this, session: session);
+      .crateApiAppVaelikOpenLocal(that: this, session: session);
 
   /// A player for a recording, at its start.
   Future<LogPlayer> openLog({required String id, required int scrollback}) =>
-      RustLib.instance.api.crateApiAppOpenWardOpenLog(
+      RustLib.instance.api.crateApiAppVaelikOpenLog(
         that: this,
         id: id,
         scrollback: scrollback,
@@ -24234,7 +24234,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required TerminalSession session,
     String? resume,
     required int scrollback,
-  }) => RustLib.instance.api.crateApiAppOpenWardOpenPersistentLocal(
+  }) => RustLib.instance.api.crateApiAppVaelikOpenPersistentLocal(
     that: this,
     session: session,
     resume: resume,
@@ -24248,7 +24248,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required TerminalSession session,
     required String path,
     required SerialLineSpec line,
-  }) => RustLib.instance.api.crateApiAppOpenWardOpenSerial(
+  }) => RustLib.instance.api.crateApiAppVaelikOpenSerial(
     that: this,
     session: session,
     path: path,
@@ -24259,42 +24259,42 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// connection's events (questions, and `connected` once it listens). If
   /// it is cut later it opens again by itself, without a word here.
   Stream<SessionEvent> openTunnel({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardOpenTunnel(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikOpenTunnel(that: this, id: id);
 
   /// Puts the favorites in this order; the ones left out keep theirs,
   /// after these.
   Future<void> orderFavorites({required List<String> ids}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardOrderFavorites(that: this, ids: ids);
+      .crateApiAppVaelikOrderFavorites(that: this, ids: ids);
 
   /// Of a master password being typed.
   Future<PasswordStrength> passwordStrength({required String password}) =>
-      RustLib.instance.api.crateApiAppOpenWardPasswordStrength(
+      RustLib.instance.api.crateApiAppVaelikPasswordStrength(
         that: this,
         password: password,
       );
 
   void pauseTransfer({required BigInt id}) =>
-      RustLib.instance.api.crateApiAppOpenWardPauseTransfer(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikPauseTransfer(that: this, id: id);
 
   void pauseTransfers() =>
-      RustLib.instance.api.crateApiAppOpenWardPauseTransfers(that: this);
+      RustLib.instance.api.crateApiAppVaelikPauseTransfers(that: this);
 
   Future<String> prepareRecoveryKit({required String password}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardPrepareRecoveryKit(that: this, password: password);
+      .crateApiAppVaelikPrepareRecoveryKit(that: this, password: password);
 
   Future<String> prepareVault({required String password}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardPrepareVault(that: this, password: password);
+      .crateApiAppVaelikPrepareVault(that: this, password: password);
 
   /// The displayed QR is an intentional recovery-secret presentation, like
   /// the kit text. Derived keys and account/device secrets never cross FFI.
   Future<Uint8List> preparedRecoveryQr() =>
-      RustLib.instance.api.crateApiAppOpenWardPreparedRecoveryQr(that: this);
+      RustLib.instance.api.crateApiAppVaelikPreparedRecoveryQr(that: this);
 
   /// What importing it would bring, and what is there already. Off the
   /// UI thread: an inventory may have thousands of hosts, and each is
@@ -24302,20 +24302,20 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<ProgramPreview> previewProgram({required ProgramData data}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardPreviewProgram(that: this, data: data);
+      .crateApiAppVaelikPreviewProgram(that: this, data: data);
 
   /// What importing `~/.ssh/config` (or `file`) would bring, in the
   /// file's order. An empty list: no file, or no hosts in it.
   Future<List<ImportPreview>> previewSshConfig({String? file}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardPreviewSshConfig(that: this, file: file);
+      .crateApiAppVaelikPreviewSshConfig(that: this, file: file);
 
   Future<BackupPreview> previewVaultBackup({
     required String path,
     required String credential,
     required bool useKit,
-  }) => RustLib.instance.api.crateApiAppOpenWardPreviewVaultBackup(
+  }) => RustLib.instance.api.crateApiAppVaelikPreviewVaultBackup(
     that: this,
     path: path,
     credential: credential,
@@ -24324,26 +24324,26 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
 
   /// The vaults set aside, the last one first.
   List<PreviousVaultView> previousVaults() =>
-      RustLib.instance.api.crateApiAppOpenWardPreviousVaults(that: this);
+      RustLib.instance.api.crateApiAppVaelikPreviousVaults(that: this);
 
   /// A key's public half, as an `authorized_keys` line.
   Future<String?> publicKeyLine({required String path}) => RustLib.instance.api
-      .crateApiAppOpenWardPublicKeyLine(that: this, path: path);
+      .crateApiAppVaelikPublicKeyLine(that: this, path: path);
 
   /// What is set aside now; it fails while the vault is locked.
   Future<List<QuarantineView>> quarantine() =>
-      RustLib.instance.api.crateApiAppOpenWardQuarantine(that: this);
+      RustLib.instance.api.crateApiAppVaelikQuarantine(that: this);
 
   String? readLocalDocument({required LocalDocument kind}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardReadLocalDocument(that: this, kind: kind);
+      .crateApiAppVaelikReadLocalDocument(that: this, kind: kind);
 
   /// From now on, reads a host's `/etc/os-release` after connecting, and
   /// now over its connection if one is up. False when there is none: it
   /// is read on the next one.
   Future<bool> readOsRelease({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardReadOsRelease(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikReadOsRelease(that: this, id: id);
 
   /// Reads a file or folder of another program, recognizing whose it
   /// is. Termius's data only if the user has said so: if not, it fails
@@ -24353,7 +24353,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<ProgramRead> readProgram({
     required String path,
     required bool termiusConfirmed,
-  }) => RustLib.instance.api.crateApiAppOpenWardReadProgram(
+  }) => RustLib.instance.api.crateApiAppVaelikReadProgram(
     that: this,
     path: path,
     termiusConfirmed: termiusConfirmed,
@@ -24367,7 +24367,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String path,
     required List<int> termiusKey,
     required bool termiusConfirmed,
-  }) => RustLib.instance.api.crateApiAppOpenWardReadProgramWithKey(
+  }) => RustLib.instance.api.crateApiAppVaelikReadProgramWithKey(
     that: this,
     path: path,
     termiusKey: termiusKey,
@@ -24375,22 +24375,22 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   );
 
   Future<void> recoverVault({required String kit}) => RustLib.instance.api
-      .crateApiAppOpenWardRecoverVault(that: this, kit: kit);
+      .crateApiAppVaelikRecoverVault(that: this, kit: kit);
 
   /// Which kit opens the vault now, as its sheet says it. Not the kit, nor
   /// anything it can be found out from.
   String? recoveryFingerprint() =>
-      RustLib.instance.api.crateApiAppOpenWardRecoveryFingerprint(that: this);
+      RustLib.instance.api.crateApiAppVaelikRecoveryFingerprint(that: this);
 
   /// Takes it off the list (cancelling it if it was not finished).
   void removeTransfer({required BigInt id}) => RustLib.instance.api
-      .crateApiAppOpenWardRemoveTransfer(that: this, id: id);
+      .crateApiAppVaelikRemoveTransfer(that: this, id: id);
 
   /// Renames a key and its companions, and the settings that name it.
   Future<SshKeyResult> renameKey({
     required String path,
     required String name,
-  }) => RustLib.instance.api.crateApiAppOpenWardRenameKey(
+  }) => RustLib.instance.api.crateApiAppVaelikRenameKey(
     that: this,
     path: path,
     name: name,
@@ -24401,7 +24401,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String id,
     required BigInt rev,
     required String name,
-  }) => RustLib.instance.api.crateApiAppOpenWardRenameWorkspace(
+  }) => RustLib.instance.api.crateApiAppVaelikRenameWorkspace(
     that: this,
     id: id,
     rev: rev,
@@ -24414,7 +24414,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required bool useKit,
     required String expectedDigest,
     required bool confirmed,
-  }) => RustLib.instance.api.crateApiAppOpenWardRestoreVaultBackup(
+  }) => RustLib.instance.api.crateApiAppVaelikRestoreVaultBackup(
     that: this,
     path: path,
     credential: credential,
@@ -24424,14 +24424,14 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   );
 
   Future<void> resumeLegacyVault() =>
-      RustLib.instance.api.crateApiAppOpenWardResumeLegacyVault(that: this);
+      RustLib.instance.api.crateApiAppVaelikResumeLegacyVault(that: this);
 
   /// Reconnects a saved host to its existing tmux session after app exit.
   Stream<SessionEvent> resumeSsh({
     required TerminalSession session,
     required String hostId,
     required String tmux,
-  }) => RustLib.instance.api.crateApiAppOpenWardResumeSsh(
+  }) => RustLib.instance.api.crateApiAppVaelikResumeSsh(
     that: this,
     session: session,
     hostId: hostId,
@@ -24439,51 +24439,51 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   );
 
   void resumeTransfer({required BigInt id}) => RustLib.instance.api
-      .crateApiAppOpenWardResumeTransfer(that: this, id: id);
+      .crateApiAppVaelikResumeTransfer(that: this, id: id);
 
   /// Reads it all again. Returns what is still set aside.
   Future<List<QuarantineView>> retryQuarantine() =>
-      RustLib.instance.api.crateApiAppOpenWardRetryQuarantine(that: this);
+      RustLib.instance.api.crateApiAppVaelikRetryQuarantine(that: this);
 
   /// Keeps a session for good with a note, or changes its note.
   Future<void> saveLog({required String id, required String note}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardSaveLog(that: this, id: id, note: note);
+      .crateApiAppVaelikSaveLog(that: this, id: id, note: note);
 
   Future<List<SavedCredential>> savedCredentials() =>
-      RustLib.instance.api.crateApiAppOpenWardSavedCredentials(that: this);
+      RustLib.instance.api.crateApiAppVaelikSavedCredentials(that: this);
 
   /// Ids of the hosts matching every word, sorted by label.
   List<String> search({required String query}) =>
-      RustLib.instance.api.crateApiAppOpenWardSearch(that: this, query: query);
+      RustLib.instance.api.crateApiAppVaelikSearch(that: this, query: query);
 
   /// Looks for `query` (ignoring case) in what was seen, the newest
   /// sessions first; each one with matches comes on the stream as it is
   /// found, and the stream ends with the search.
   Stream<LogFound> searchLogs({required int number, required String query}) =>
-      RustLib.instance.api.crateApiAppOpenWardSearchLogs(
+      RustLib.instance.api.crateApiAppVaelikSearchLogs(
         that: this,
         number: number,
         query: query,
       );
 
   void securityActivity() =>
-      RustLib.instance.api.crateApiAppOpenWardSecurityActivity(that: this);
+      RustLib.instance.api.crateApiAppVaelikSecurityActivity(that: this);
 
   SecurityView securityState() =>
-      RustLib.instance.api.crateApiAppOpenWardSecurityState(that: this);
+      RustLib.instance.api.crateApiAppVaelikSecurityState(that: this);
 
   /// The serial ports there are now, USB ones (cables, adapters) first.
   Future<List<SerialPortView>> serialPorts() =>
-      RustLib.instance.api.crateApiAppOpenWardSerialPorts(that: this);
+      RustLib.instance.api.crateApiAppVaelikSerialPorts(that: this);
 
   Future<void> setAutoLock({required BigInt seconds}) => RustLib.instance.api
-      .crateApiAppOpenWardSetAutoLock(that: this, seconds: seconds);
+      .crateApiAppVaelikSetAutoLock(that: this, seconds: seconds);
 
   /// Makes a host a favorite (the last one) or not.
   Future<void> setFavorite({required String id, required bool favorite}) =>
-      RustLib.instance.api.crateApiAppOpenWardSetFavorite(
+      RustLib.instance.api.crateApiAppVaelikSetFavorite(
         that: this,
         id: id,
         favorite: favorite,
@@ -24492,12 +24492,12 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// From Ajustes, for what begins from now on. The limits delete, and all
   /// is kept for the next start, with [`Self::apply_logs_config`].
   void setLogsConfig({required LogsConfig config}) => RustLib.instance.api
-      .crateApiAppOpenWardSetLogsConfig(that: this, config: config);
+      .crateApiAppVaelikSetLogsConfig(that: this, config: config);
 
   /// Reads `/etc/os-release` after connecting to the hosts that do not
   /// say otherwise, on this device; from Ajustes, at start and on change.
   void setReadOsReleaseEverywhere({required bool enabled}) =>
-      RustLib.instance.api.crateApiAppOpenWardSetReadOsReleaseEverywhere(
+      RustLib.instance.api.crateApiAppVaelikSetReadOsReleaseEverywhere(
         that: this,
         enabled: enabled,
       );
@@ -24506,34 +24506,34 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   /// of addresses typed by hand, on this device; from Ajustes, at start
   /// and on change.
   void setSessionLogEverywhere({required bool enabled}) => RustLib.instance.api
-      .crateApiAppOpenWardSetSessionLogEverywhere(that: this, enabled: enabled);
+      .crateApiAppVaelikSetSessionLogEverywhere(that: this, enabled: enabled);
 
   /// Waits until the recordings of what was just closed are whole on disk:
   /// the app quits then.
   Future<void> settleLogs() =>
-      RustLib.instance.api.crateApiAppOpenWardSettleLogs(that: this);
+      RustLib.instance.api.crateApiAppVaelikSettleLogs(that: this);
 
   /// A new SFTP browser, not connected yet.
   SftpBrowser sftp() =>
-      RustLib.instance.api.crateApiAppOpenWardSftp(that: this);
+      RustLib.instance.api.crateApiAppVaelikSftp(that: this);
 
   /// Every snippet, by name.
   List<SnippetView> snippetsForExecution() =>
-      RustLib.instance.api.crateApiAppOpenWardSnippetsForExecution(that: this);
+      RustLib.instance.api.crateApiAppVaelikSnippetsForExecution(that: this);
 
   /// The next time the app opens, it does so with an empty vault; this one
   /// is set aside, whole.
   Future<void> startOver() =>
-      RustLib.instance.api.crateApiAppOpenWardStartOver(that: this);
+      RustLib.instance.api.crateApiAppVaelikStartOver(that: this);
 
   bool startsOver() =>
-      RustLib.instance.api.crateApiAppOpenWardStartsOver(that: this);
+      RustLib.instance.api.crateApiAppVaelikStartsOver(that: this);
 
   Future<SshKeyResult> storeKeyFile({
     required String path,
     required bool removeSource,
     String? passphrase,
-  }) => RustLib.instance.api.crateApiAppOpenWardStoreKeyFile(
+  }) => RustLib.instance.api.crateApiAppVaelikStoreKeyFile(
     that: this,
     path: path,
     removeSource: removeSource,
@@ -24541,16 +24541,16 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   );
 
   List<TagCount> tags() =>
-      RustLib.instance.api.crateApiAppOpenWardTags(that: this);
+      RustLib.instance.api.crateApiAppVaelikTags(that: this);
 
   /// A new terminal tab, connected to nothing yet: pass it to
-  /// [`OpenWard::connect`] or [`OpenWard::open_local`].
+  /// [`Vaelik::connect`] or [`Vaelik::open_local`].
   /// `scrollback` lines of history; 0 for the default.
   TerminalSession terminal({
     required int cols,
     required int rows,
     required int scrollback,
-  }) => RustLib.instance.api.crateApiAppOpenWardTerminal(
+  }) => RustLib.instance.api.crateApiAppVaelikTerminal(
     that: this,
     cols: cols,
     rows: rows,
@@ -24569,7 +24569,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required List<TransferSource> sources,
     required String destDir,
     required bool interactive,
-  }) => RustLib.instance.api.crateApiAppOpenWardTransfer(
+  }) => RustLib.instance.api.crateApiAppVaelikTransfer(
     that: this,
     browser: browser,
     server: server,
@@ -24585,7 +24585,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   TransferChanges? transfersSince({required BigInt revision}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardTransfersSince(that: this, revision: revision);
+      .crateApiAppVaelikTransfersSince(that: this, revision: revision);
 
   /// Trusts a key the user checked, replacing the old one of its type
   /// (after a changed host key).
@@ -24594,7 +24594,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required int port,
     required String key,
     List<String>? previousKeys,
-  }) => RustLib.instance.api.crateApiAppOpenWardTrustHostKey(
+  }) => RustLib.instance.api.crateApiAppVaelikTrustHostKey(
     that: this,
     host: host,
     port: port,
@@ -24603,31 +24603,31 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   );
 
   List<TunnelView> tunnels() =>
-      RustLib.instance.api.crateApiAppOpenWardTunnels(that: this);
+      RustLib.instance.api.crateApiAppVaelikTunnels(that: this);
 
   Future<void> unlockDeviceVault() =>
-      RustLib.instance.api.crateApiAppOpenWardUnlockDeviceVault(that: this);
+      RustLib.instance.api.crateApiAppVaelikUnlockDeviceVault(that: this);
 
   Future<void> unlockNative() =>
-      RustLib.instance.api.crateApiAppOpenWardUnlockNative(that: this);
+      RustLib.instance.api.crateApiAppVaelikUnlockNative(that: this);
 
   Future<void> unlockVault({required String password}) => RustLib.instance.api
-      .crateApiAppOpenWardUnlockVault(that: this, password: password);
+      .crateApiAppVaelikUnlockVault(that: this, password: password);
 
   /// Items this version cannot read, written by a newer one: they stay
   /// in the vault as they are, but the app does not show them.
   int unreadableItems() =>
-      RustLib.instance.api.crateApiAppOpenWardUnreadableItems(that: this);
+      RustLib.instance.api.crateApiAppVaelikUnreadableItems(that: this);
 
   /// Lets the limits delete it again.
   Future<void> unsaveLog({required String id}) =>
-      RustLib.instance.api.crateApiAppOpenWardUnsaveLog(that: this, id: id);
+      RustLib.instance.api.crateApiAppVaelikUnsaveLog(that: this, id: id);
 
   Future<BigInt> updateGroup({
     required String id,
     required BigInt rev,
     required GroupSpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateGroup(
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateGroup(
     that: this,
     id: id,
     rev: rev,
@@ -24644,7 +24644,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required BigInt rev,
     required HostSpec spec,
     HostSpec? base,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateHost(
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateHost(
     that: this,
     id: id,
     rev: rev,
@@ -24657,7 +24657,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String id,
     required BigInt rev,
     required IdentitySpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateIdentity(
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateIdentity(
     that: this,
     id: id,
     rev: rev,
@@ -24669,7 +24669,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String id,
     required BigInt rev,
     required SnippetSpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateSnippet(
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateSnippet(
     that: this,
     id: id,
     rev: rev,
@@ -24683,7 +24683,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String id,
     required BigInt rev,
     required TunnelSpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateTunnel(
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateTunnel(
     that: this,
     id: id,
     rev: rev,
@@ -24695,7 +24695,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
     required String id,
     required BigInt rev,
     required WorkspaceSpec spec,
-  }) => RustLib.instance.api.crateApiAppOpenWardUpdateWorkspace(
+  }) => RustLib.instance.api.crateApiAppVaelikUpdateWorkspace(
     that: this,
     id: id,
     rev: rev,
@@ -24708,7 +24708,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<int> useIdentity({
     required String identityId,
     required List<String> choosers,
-  }) => RustLib.instance.api.crateApiAppOpenWardUseIdentity(
+  }) => RustLib.instance.api.crateApiAppVaelikUseIdentity(
     that: this,
     identityId: identityId,
     choosers: choosers,
@@ -24718,41 +24718,41 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   Future<BackupFormat> vaultBackupFormat({required String path}) => RustLib
       .instance
       .api
-      .crateApiAppOpenWardVaultBackupFormat(that: this, path: path);
+      .crateApiAppVaelikVaultBackupFormat(that: this, path: path);
 
   bool vaultNeedsPassword() =>
-      RustLib.instance.api.crateApiAppOpenWardVaultNeedsPassword(that: this);
+      RustLib.instance.api.crateApiAppVaelikVaultNeedsPassword(that: this);
 
   bool vaultOnboardingRequired() => RustLib.instance.api
-      .crateApiAppOpenWardVaultOnboardingRequired(that: this);
+      .crateApiAppVaelikVaultOnboardingRequired(that: this);
 
   /// Whether a copy can be restored in this vault: it is encrypted, open
   /// and has nothing in it.
   bool vaultTakesARestore() =>
-      RustLib.instance.api.crateApiAppOpenWardVaultTakesARestore(that: this);
+      RustLib.instance.api.crateApiAppVaelikVaultTakesARestore(that: this);
 
   /// The id of each session that begins, ends, changes or goes, to read it
   /// again then; none when any of them may have.
   Stream<String?> watchLogs() =>
-      RustLib.instance.api.crateApiAppOpenWardWatchLogs(that: this);
+      RustLib.instance.api.crateApiAppVaelikWatchLogs(that: this);
 
   Stream<SecurityView> watchSecurity() =>
-      RustLib.instance.api.crateApiAppOpenWardWatchSecurity(that: this);
+      RustLib.instance.api.crateApiAppVaelikWatchSecurity(that: this);
 
   /// Every saved tunnel with its state now, by name.
   /// An event each time a tunnel opens, closes or fails, or its
-  /// connections change: ask [`OpenWard::tunnels`] then.
+  /// connections change: ask [`Vaelik::tunnels`] then.
   Stream<bool> watchTunnels() =>
-      RustLib.instance.api.crateApiAppOpenWardWatchTunnels(that: this);
+      RustLib.instance.api.crateApiAppVaelikWatchTunnels(that: this);
 
   /// An event each time the vault changes, whoever changed it: read
   /// hosts, tunnels, identities, snippets and workspaces again then.
   Stream<bool> watchVault() =>
-      RustLib.instance.api.crateApiAppOpenWardWatchVault(that: this);
+      RustLib.instance.api.crateApiAppVaelikWatchVault(that: this);
 
   /// Every workspace, by name.
   List<WorkspaceView> workspaces() =>
-      RustLib.instance.api.crateApiAppOpenWardWorkspaces(that: this);
+      RustLib.instance.api.crateApiAppVaelikWorkspaces(that: this);
 
   /// Returns with it on its way to the disk, sealed if the vault is
   /// encrypted; [`flush_local_document`](Self::flush_local_document) waits
@@ -24760,7 +24760,7 @@ class OpenWardImpl extends RustOpaque implements OpenWard {
   void writeLocalDocument({
     required LocalDocument kind,
     required String json,
-  }) => RustLib.instance.api.crateApiAppOpenWardWriteLocalDocument(
+  }) => RustLib.instance.api.crateApiAppVaelikWriteLocalDocument(
     that: this,
     kind: kind,
     json: json,
@@ -25009,7 +25009,7 @@ class TerminalSessionImpl extends RustOpaque implements TerminalSession {
 
   /// Closes for good, and ends the tmux session on the server. Whether it
   /// is known to be gone: false without a connection, and
-  /// [`super::app::OpenWard::end_ssh_sessions`] can end it over the next.
+  /// [`super::app::Vaelik::end_ssh_sessions`] can end it over the next.
   Future<bool> endPersistentSsh() => RustLib.instance.api
       .crateApiSessionTerminalSessionEndPersistentSsh(that: this);
 
@@ -25059,7 +25059,7 @@ class TerminalSessionImpl extends RustOpaque implements TerminalSession {
   LogStateView? logState() =>
       RustLib.instance.api.crateApiSessionTerminalSessionLogState(that: this);
 
-  /// A line of OpenWard's own on the screen (escape sequences allowed),
+  /// A line of Vaelik's own on the screen (escape sequences allowed),
   /// never sent to the program: where a new shell starts after a cut.
   void note({required String text}) => RustLib.instance.api
       .crateApiSessionTerminalSessionNote(that: this, text: text);

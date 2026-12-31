@@ -99,7 +99,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # openward-ghostty links a prebuilt libghostty-vt, built with Zig at
+      # vaelik-ghostty links a prebuilt libghostty-vt, built with Zig at
       # the pinned Ghostty commit and cached per OS and everything the
       # script checks before reusing a build (its .build-key): the commit,
       # the script and the Zig it installs. A key with the commit alone
@@ -107,12 +107,12 @@ jobs:
       # With the library there, neither Zig nor the script are needed.
       - name: Cache location
         shell: bash
-        run: echo "OPENWARD_CACHE=$RUNNER_TEMP/openward" >> "$GITHUB_ENV"
+        run: echo "VAELIK_CACHE=$RUNNER_TEMP/vaelik" >> "$GITHUB_ENV"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ghostty
         with:
-          path: ${{ runner.temp }}/openward/ghostty/build
-          key: libghostty-vt-${{ runner.os }}-${{ hashFiles('core/crates/openward-ghostty/GHOSTTY_COMMIT', 'core/crates/openward-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
+          path: ${{ runner.temp }}/vaelik/ghostty/build
+          key: libghostty-vt-${{ runner.os }}-${{ hashFiles('core/crates/vaelik-ghostty/GHOSTTY_COMMIT', 'core/crates/vaelik-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
       - name: Install Zig
         if: steps.ghostty.outputs.cache-hit != 'true'
         shell: bash
@@ -120,7 +120,7 @@ jobs:
       - name: Build libghostty-vt
         if: steps.ghostty.outputs.cache-hit != 'true'
         shell: bash
-        run: core/crates/openward-ghostty/build-libghostty.sh
+        run: core/crates/vaelik-ghostty/build-libghostty.sh
       - name: Install toolchain from rust-toolchain.toml
         working-directory: core
         run: rustup show
@@ -145,7 +145,7 @@ jobs:
         working-directory: core
         run: |
           cargo clippy --locked --workspace --all-targets -- -D warnings
-          cargo clippy --locked -p openward-term --features alacritty --all-targets -- -D warnings
+          cargo clippy --locked -p vaelik-term --features alacritty --all-targets -- -D warnings
       # A FAT disk, here and in a server's folder: chmod does nothing there,
       # or fails. The SFTP tests copy to it both ways.
       - name: Mount a disk without Unix permissions
@@ -157,8 +157,8 @@ jobs:
           mkfs.vfat "$disk.img"
           mkdir "$disk"
           sudo mount -t vfat -o "loop,umask=000,uid=$(id -u)" "$disk.img" "$disk"
-          echo "OPENWARD_FAT_DIR=$disk" >> "$GITHUB_ENV"
-      # openward-app's connection tests run against the S2 servers; without
+          echo "VAELIK_FAT_DIR=$disk" >> "$GITHUB_ENV"
+      # vaelik-app's connection tests run against the S2 servers; without
       # them (macOS, Windows) they skip. mosh-client for its Mosh cases.
       - name: Start SSH test servers
         if: runner.os == 'Linux'
@@ -169,24 +169,24 @@ jobs:
           # A name with two addresses, and the servers only on the second.
           echo '::1 localhost' | sudo tee -a /etc/hosts
           python3 -c 'import socket; assert socket.getaddrinfo("localhost", 22)[0][4][0] == "::1"'
-          S2_FAT="$OPENWARD_FAT_DIR" spikes/s2-ssh/servers/up.sh
+          S2_FAT="$VAELIK_FAT_DIR" spikes/s2-ssh/servers/up.sh
       - name: Test
         working-directory: core
         env:
           # The reconnection test drops a connection inside a container.
           S2_RUNTIME: docker
           # Where the servers run, a test that cannot reach them fails.
-          OPENWARD_REQUIRE_SERVERS: ${{ runner.os == 'Linux' && '1' || '' }}
+          VAELIK_REQUIRE_SERVERS: ${{ runner.os == 'Linux' && '1' || '' }}
           # And one that needs the disk without permissions.
-          OPENWARD_REQUIRE_FAT: ${{ runner.os == 'Linux' && '1' || '' }}
+          VAELIK_REQUIRE_FAT: ${{ runner.os == 'Linux' && '1' || '' }}
         run: |
           cargo test --locked --workspace
-          cargo test --locked -p openward-term --features alacritty
+          cargo test --locked -p vaelik-term --features alacritty
       - name: Encrypted vault index and KDF measurements
         working-directory: core
         run: |
-          cargo test --release --locked -p openward-vault ten_thousand -- --ignored --nocapture
-          cargo test --release --locked -p openward-crypto calibrated_password_measurement -- --ignored --nocapture
+          cargo test --release --locked -p vaelik-vault ten_thousand -- --ignored --nocapture
+          cargo test --release --locked -p vaelik-crypto calibrated_password_measurement -- --ignored --nocapture
       # How long the longest things take, with generous limits: big
       # recordings, thousands of them and of hosts, a flood of output. The
       # figures go to the log, as `measured:` lines.
@@ -194,11 +194,11 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: core
         run: |
-          cargo test --release --locked -p openward-crypto sealing_the_longest_history -- --ignored --nocapture
-          cargo test --release --locked -p openward-ghostty --lib copying_a_long_selection -- --ignored --nocapture
-          cargo test --release --locked -p openward-app --lib -- --ignored --nocapture --test-threads=1 at_scale looks_at_a_busy_terminal logs::tests::waits
-          cargo test --release --locked -p openward-app --test log_memory -- --ignored --nocapture
-          cargo test --release --locked -p openward-ffi --lib at_scale -- --ignored --nocapture
+          cargo test --release --locked -p vaelik-crypto sealing_the_longest_history -- --ignored --nocapture
+          cargo test --release --locked -p vaelik-ghostty --lib copying_a_long_selection -- --ignored --nocapture
+          cargo test --release --locked -p vaelik-app --lib -- --ignored --nocapture --test-threads=1 at_scale looks_at_a_busy_terminal logs::tests::waits
+          cargo test --release --locked -p vaelik-app --test log_memory -- --ignored --nocapture
+          cargo test --release --locked -p vaelik-ffi --lib at_scale -- --ignored --nocapture
       - name: Stop SSH test servers
         if: always() && runner.os == 'Linux'
         env:
@@ -208,8 +208,8 @@ jobs:
   mobile-check:
     name: Core and Android app for mobile targets
     # iOS: what builds without Xcode (cargo check does not link). Left out
-    # there: crates that build C for the target (openward-ssh: aws-lc;
-    # openward-vault: SQLite), the prebuilt libghostty-vt and what uses
+    # there: crates that build C for the target (vaelik-ssh: aws-lc;
+    # vaelik-vault: SQLite), the prebuilt libghostty-vt and what uses
     # them. The whole core and the app for iOS are only tried by
     # tool/ci.sh, on a Mac: run it when a change touches them.
     # Android: the whole core with the runner's NDK, and the app's release
@@ -219,20 +219,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache location
-        run: echo "OPENWARD_CACHE=$RUNNER_TEMP/openward" >> "$GITHUB_ENV"
+        run: echo "VAELIK_CACHE=$RUNNER_TEMP/vaelik" >> "$GITHUB_ENV"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ghostty
         with:
-          path: ${{ runner.temp }}/openward/ghostty/build
-          key: libghostty-vt-android-${{ hashFiles('core/crates/openward-ghostty/GHOSTTY_COMMIT', 'core/crates/openward-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
+          path: ${{ runner.temp }}/vaelik/ghostty/build
+          key: libghostty-vt-android-${{ hashFiles('core/crates/vaelik-ghostty/GHOSTTY_COMMIT', 'core/crates/vaelik-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
       - name: Install Zig
         if: steps.ghostty.outputs.cache-hit != 'true'
         run: .github/scripts/install-zig.sh
       - name: Build libghostty-vt for Android
         if: steps.ghostty.outputs.cache-hit != 'true'
         run: |
-          core/crates/openward-ghostty/build-libghostty.sh aarch64-linux-android
-          core/crates/openward-ghostty/build-libghostty.sh x86_64-linux-android
+          core/crates/vaelik-ghostty/build-libghostty.sh aarch64-linux-android
+          core/crates/vaelik-ghostty/build-libghostty.sh x86_64-linux-android
       - name: Install toolchain and targets
         working-directory: core
         run: |
@@ -247,9 +247,9 @@ jobs:
         run: |
           for target in aarch64-apple-ios aarch64-apple-ios-sim; do
             cargo check --workspace --target "$target" \
-              --exclude openward-ghostty --exclude openward-ssh --exclude openward-pty \
-              --exclude openward-serial --exclude openward-fido \
-              --exclude openward-vault --exclude openward-app --exclude openward-ffi
+              --exclude vaelik-ghostty --exclude vaelik-ssh --exclude vaelik-pty \
+              --exclude vaelik-serial --exclude vaelik-fido \
+              --exclude vaelik-vault --exclude vaelik-app --exclude vaelik-ffi
           done
       - name: Check Android
         working-directory: core
@@ -271,7 +271,7 @@ jobs:
           cache: false
           pub-cache: true
       - name: Configure Maven repositories for Android
-        run: install -D -m 644 .github/scripts/android-repositories.init.gradle "$HOME/.gradle/init.d/openward-repositories.init.gradle"
+        run: install -D -m 644 .github/scripts/android-repositories.init.gradle "$HOME/.gradle/init.d/vaelik-repositories.init.gradle"
       - name: Cache Gradle dependencies for Android
         id: gradle
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -319,24 +319,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache location
         run: |
-          echo "OPENWARD_CACHE=$RUNNER_TEMP/openward" >> "$GITHUB_ENV"
+          echo "VAELIK_CACHE=$RUNNER_TEMP/vaelik" >> "$GITHUB_ENV"
           # Where the window tests leave their screenshots (a --dart-define).
-          echo "OPENWARD_SHOTS=$RUNNER_TEMP/openward-shots" >> "$GITHUB_ENV"
+          echo "VAELIK_SHOTS=$RUNNER_TEMP/vaelik-shots" >> "$GITHUB_ENV"
       # Its own key: on macOS it also holds the Intel build of the library.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ghostty
         with:
-          path: ${{ runner.temp }}/openward/ghostty/build
-          key: libghostty-vt-app-${{ runner.os }}-${{ hashFiles('core/crates/openward-ghostty/GHOSTTY_COMMIT', 'core/crates/openward-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
+          path: ${{ runner.temp }}/vaelik/ghostty/build
+          key: libghostty-vt-app-${{ runner.os }}-${{ hashFiles('core/crates/vaelik-ghostty/GHOSTTY_COMMIT', 'core/crates/vaelik-ghostty/build-libghostty.sh', '.github/scripts/install-zig.sh') }}
       - name: Install Zig
         if: steps.ghostty.outputs.cache-hit != 'true'
         run: .github/scripts/install-zig.sh
       - name: Build libghostty-vt
         if: steps.ghostty.outputs.cache-hit != 'true'
         run: |
-          core/crates/openward-ghostty/build-libghostty.sh
+          core/crates/vaelik-ghostty/build-libghostty.sh
           if [[ "$RUNNER_OS" == macOS ]]; then
-            core/crates/openward-ghostty/build-libghostty.sh x86_64-macos
+            core/crates/vaelik-ghostty/build-libghostty.sh x86_64-macos
           fi
       - name: Install Rust from rust-toolchain.toml
         working-directory: core
@@ -347,9 +347,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
-            core -> ../app/build/linux/x64/debug/plugins/openward_ffi/cargokit_build
-            core -> ../app/build/linux/x64/release/plugins/openward_ffi/cargokit_build
-            core -> ../app/build/windows/x64/plugins/openward_ffi/cargokit_build
+            core -> ../app/build/linux/x64/debug/plugins/vaelik_ffi/cargokit_build
+            core -> ../app/build/linux/x64/release/plugins/vaelik_ffi/cargokit_build
+            core -> ../app/build/windows/x64/plugins/vaelik_ffi/cargokit_build
             core -> ../app/build/macos/Build/Intermediates.noindex/Runner.build/Debug/Runner.build
             core -> ../app/build/macos/Build/Intermediates.noindex/Runner.build/Release/Runner.build
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -430,8 +430,8 @@ jobs:
           # the phone's layout, on the desktop.
           for test in ffi_test ui_test a11y_test mobile_test; do
             ../.github/scripts/run_itest.py "integration_test/$test.dart" -d linux \
-              --dart-define=OPENWARD_SHOTS="$OPENWARD_SHOTS" \
-              --dart-define=OPENWARD_REQUIRE_SERVERS=true
+              --dart-define=VAELIK_SHOTS="$VAELIK_SHOTS" \
+              --dart-define=VAELIK_REQUIRE_SERVERS=true
           done
           # The gallery through `flutter drive`: its driver saves the
           # screenshots, which `flutter test` on Linux does not always keep.
@@ -450,7 +450,7 @@ jobs:
             flutter test integration_test/ffi_test.dart -d macos
             flutter test integration_test/ui_test.dart -d macos --plain-name "focus: the sidebar folds"
             flutter test integration_test/ui_test.dart -d macos --plain-name "window shortcuts with nothing focused"
-            flutter test integration_test/a11y_test.dart -d macos --dart-define=OPENWARD_SHOTS="$OPENWARD_SHOTS"
+            flutter test integration_test/a11y_test.dart -d macos --dart-define=VAELIK_SHOTS="$VAELIK_SHOTS"
           elif [[ "$RUNNER_OS" == Windows ]]; then
             flutter test integration_test/ffi_test.dart -d windows
           fi
@@ -471,12 +471,12 @@ jobs:
           exit 0
       - name: List screenshots
         if: always()
-        run: ls -R "$OPENWARD_SHOTS" 2>/dev/null | head -50 || echo "no screenshots"
+        run: ls -R "$VAELIK_SHOTS" 2>/dev/null | head -50 || echo "no screenshots"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: OpenWard-screenshots-${{ runner.os }}
-          path: ${{ env.OPENWARD_SHOTS }}
+          name: Vaelik-screenshots-${{ runner.os }}
+          path: ${{ env.VAELIK_SHOTS }}
           retention-days: 14
           if-no-files-found: ignore
       - name: Package
@@ -486,7 +486,7 @@ jobs:
           case "$RUNNER_OS" in
             Linux)
               flutter build linux --release
-              tar -C build/linux/x64/release -czf "build/OpenWard-$version-linux-x64.tar.gz" bundle
+              tar -C build/linux/x64/release -czf "build/Vaelik-$version-linux-x64.tar.gz" bundle
               ;;
             macOS)
               # A published .dmg comes from its tag; the weekly run's, not.
@@ -498,14 +498,14 @@ jobs:
               ;;
             Windows)
               flutter build windows --release
-              (cd build/windows/x64/runner && 7z a -tzip "../../../OpenWard-$version-windows-x64.zip" Release)
+              (cd build/windows/x64/runner && 7z a -tzip "../../../Vaelik-$version-windows-x64.zip" Release)
               ;;
           esac
-          ls -la build/OpenWard-*
+          ls -la build/Vaelik-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: OpenWard-${{ runner.os }}
-          path: app/build/OpenWard-*
+          name: Vaelik-${{ runner.os }}
+          path: app/build/Vaelik-*
           retention-days: 14
           if-no-files-found: error
       # Once uploaded, so that a package that grew can be looked into.
@@ -566,5 +566,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --dir "$RUNNER_TEMP/dist" --pattern 'OpenWard-*'
+          gh run download "$GITHUB_RUN_ID" --dir "$RUNNER_TEMP/dist" --pattern 'Vaelik-*'
           .github/scripts/draft-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/dist"

@@ -21,10 +21,10 @@ import '../tabs/messages.dart' show securityKeyReason;
 /// The private keys in `~/.ssh`, by name.
 class KeysNotifier extends AsyncNotifier<List<SshKey>> {
   @override
-  Future<List<SshKey>> build() => ref.read(openWardProvider).keys();
+  Future<List<SshKey>> build() => ref.read(vaelikProvider).keys();
 
   void refresh() {
-    if (vaultOpen(ref.read(openWardProvider))) ref.invalidateSelf();
+    if (vaultOpen(ref.read(vaelikProvider))) ref.invalidateSelf();
   }
 }
 
@@ -193,7 +193,7 @@ class KeyInstall extends ConnectionController {
 
 /// Starts putting `line` on a saved host or on an address.
 KeyInstall startKeyInstall(
-  OpenWard app,
+  Vaelik app,
   String line, {
   String? hostId,
   QuickTarget? target,
@@ -209,7 +209,7 @@ KeyInstall startKeyInstall(
 /// A key's public half for copying, or null when there is none to read
 /// (an encrypted key without its `.pub`).
 Future<String?> publicLineOf(WidgetRef ref, SshKey key) =>
-    ref.read(openWardProvider).publicKeyLine(path: key.path);
+    ref.read(vaelikProvider).publicKeyLine(path: key.path);
 
 /// The key's type as people say it.
 String keyTypeLabel(SshKeyType t) => switch (t) {

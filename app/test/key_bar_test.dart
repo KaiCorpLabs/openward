@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/key_bar.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/terminal/terminal_pane.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/ui/tokens.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/key_bar.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/tokens.dart';
 
 import 'phone.dart';
 

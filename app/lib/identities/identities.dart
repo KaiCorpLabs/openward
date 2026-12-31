@@ -16,11 +16,11 @@ class IdentitiesNotifier extends AsyncNotifier<List<IdentityView>> {
   @override
   Future<List<IdentityView>> build() {
     ref.watch(libraryProvider);
-    return ref.read(openWardProvider).identities();
+    return ref.read(vaelikProvider).identities();
   }
 
   void refresh() {
-    if (vaultOpen(ref.read(openWardProvider))) ref.invalidateSelf();
+    if (vaultOpen(ref.read(vaelikProvider))) ref.invalidateSelf();
   }
 }
 

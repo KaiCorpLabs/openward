@@ -2,7 +2,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/terminal/fling.dart';
+import 'package:vaelik/terminal/fling.dart';
 
 const _frame = Duration(milliseconds: 16);
 

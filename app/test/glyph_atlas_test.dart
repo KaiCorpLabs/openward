@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/terminal/glyph_atlas.dart';
-import 'package:openward/terminal/metrics.dart';
+import 'package:vaelik/terminal/glyph_atlas.dart';
+import 'package:vaelik/terminal/metrics.dart';
 
 void main() {
   GlyphAtlas atlas() =>

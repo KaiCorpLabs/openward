@@ -9,17 +9,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/errors.dart' show DetailsButton;
-import 'package:openward/hosts/editors.dart' show EditorFrame;
-import 'package:openward/import/programs.dart';
-import 'package:openward/import/termius_consent.dart';
-import 'package:openward/keys/keys.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/programs.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/errors.dart' show DetailsButton;
+import 'package:vaelik/hosts/editors.dart' show EditorFrame;
+import 'package:vaelik/import/programs.dart';
+import 'package:vaelik/import/termius_consent.dart';
+import 'package:vaelik/keys/keys.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -42,7 +42,7 @@ ProgramItem _item(String label, {String? unsupported}) => ProgramItem(
   tags: const [],
 );
 
-class _Core extends FakeOpenWard {
+class _Core extends FakeVaelik {
   _Core({this.termius = false, this.failure, this.previewFails});
 
   /// What is there is Termius's.

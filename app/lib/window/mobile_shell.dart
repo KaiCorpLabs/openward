@@ -254,7 +254,7 @@ class _TabSwitcher extends ConsumerWidget {
   }
 }
 
-const _system = MethodChannel('openward/sessions');
+const _system = MethodChannel('vaelik/sessions');
 
 Future<void> _tellSystem(String method, [Object? arguments]) async {
   try {

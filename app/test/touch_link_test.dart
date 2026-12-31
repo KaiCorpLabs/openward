@@ -6,11 +6,11 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/terminal/links.dart';
-import 'package:openward/terminal/terminal_pane.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/terminal/links.dart';
+import 'package:vaelik/terminal/terminal_pane.dart';
 
 import 'phone.dart';
 
@@ -79,7 +79,7 @@ void main() {
         null,
       ),
     );
-    const url = 'https://openward.test/docs';
+    const url = 'https://vaelik.test/docs';
     await tapLink(tester, _link(url, url));
     expect(key('link.misleads'), findsNothing);
     await tester.tap(key('link.copy'));
@@ -94,7 +94,7 @@ void main() {
   testWidgets('⌘ or Ctrl shows the link under a mouse that does not move', (
     tester,
   ) async {
-    const url = 'https://openward.test/docs';
+    const url = 'https://vaelik.test/docs';
     final core = PhoneCore();
     final c = TerminalController(app: core, label: 'web-1');
     final session = c.session as PhoneSession..link = _link(url, 'docs');

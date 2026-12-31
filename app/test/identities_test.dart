@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/identities/identities.dart';
-import 'package:openward/l10n/app_localizations.dart';
-import 'package:openward/src/rust/api/identities.dart';
+import 'package:vaelik/identities/identities.dart';
+import 'package:vaelik/l10n/app_localizations.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
 
 KeyView key(
   String path, {

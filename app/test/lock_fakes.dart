@@ -7,18 +7,18 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/app.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/src/rust/api/identities.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/programs.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/frb_generated.dart';
+import 'package:vaelik/app.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
 
 import 'fakes.dart';
 
@@ -158,7 +158,7 @@ HostView hostView(String id, {String? groupId, int? favorite}) => HostView(
 );
 
 /// Answers as the core does with the gate closed: nothing, or an error.
-class LockCore extends FakeOpenWard {
+class LockCore extends FakeVaelik {
   LockCore() {
     security = securityView(VaultPhase.unlocked);
     groupList = [const GroupView(id: 'prod', name: 'Producción')];
@@ -231,7 +231,7 @@ class LockCore extends FakeOpenWard {
   @override
   Future<List<SshKey>> keys() async => locked ? const [] : keyList;
   @override
-  String keyComment() => 'test@openward';
+  String keyComment() => 'test@vaelik';
   @override
   Future<List<IdentityView>> identities() async {
     _gate();
@@ -433,7 +433,7 @@ class LockCore extends FakeOpenWard {
   @override
   List<LogSetIn> logsSetIn() => const [];
   @override
-  String logsDir() => '/tmp/openward-logs';
+  String logsDir() => '/tmp/vaelik-logs';
   @override
   int unreadableItems() => 0;
   @override
@@ -511,7 +511,7 @@ Future<ProviderContainer> pumpApp(
   String seenNews = '',
   ShortcutProfile shortcuts = ShortcutProfile.system,
 }) async {
-  final dir = Directory.systemTemp.createTempSync('openward-lock-');
+  final dir = Directory.systemTemp.createTempSync('vaelik-lock-');
   addTearDown(() => dir.deleteSync(recursive: true));
   final file = File('${dir.path}/settings.json')
     ..writeAsStringSync(
@@ -520,13 +520,13 @@ Future<ProviderContainer> pumpApp(
     );
   final container = ProviderContainer(
     overrides: [
-      openWardProvider.overrideWithValue(core),
+      vaelikProvider.overrideWithValue(core),
       settingsFileProvider.overrideWithValue(file),
     ],
   );
   addTearDown(container.dispose);
   await tester.pumpWidget(
-    UncontrolledProviderScope(container: container, child: const OpenWardApp()),
+    UncontrolledProviderScope(container: container, child: const VaelikApp()),
   );
   await tester.pumpAndSettle();
   return container;

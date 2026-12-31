@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'core_folder.dart';
 import 'fakes.dart';
 
-class _Core extends FakeOpenWard {
+class _Core extends FakeVaelik {
   @override
   bool isDisposed = false;
 }
@@ -46,7 +46,7 @@ void main() {
   });
 
   test('a folder goes once its core has written everything', () async {
-    final dir = await Directory.systemTemp.createTemp('openward-folder-');
+    final dir = await Directory.systemTemp.createTemp('vaelik-folder-');
     File('${dir.path}/logs/one.json').createSync(recursive: true);
     final core = _Core()
       ..settling = Completer()
@@ -71,7 +71,7 @@ void main() {
   });
 
   test('a core that was disposed is asked nothing', () async {
-    final dir = await Directory.systemTemp.createTemp('openward-folder-');
+    final dir = await Directory.systemTemp.createTemp('vaelik-folder-');
     final core = _Core()
       ..isDisposed = true
       ..settling = Completer();

@@ -6,9 +6,9 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/hosts/hosts_page.dart';
-import 'package:openward/src/rust/api/vault.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/hosts/hosts_page.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
 
 import 'lock_fakes.dart';
 import 'measure.dart';

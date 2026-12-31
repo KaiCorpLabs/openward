@@ -2,12 +2,12 @@ import Flutter
 import UIKit
 
 /// Speaks the two channels the desktop runners speak:
-/// - `openward/security`: when the device locks, the vault locks too
+/// - `vaelik/security`: when the device locks, the vault locks too
 ///   ("suspend"), as on a system lock on the desktop; and the app switcher's
 ///   snapshot is taken of a plain cover, never of a terminal. Back in front,
 ///   the cover stays until the vault has looked at the time ("resume"):
 ///   nothing ran while iOS had the app suspended, its timer neither.
-/// - `openward/sessions`: with something going on (sessions, transfers,
+/// - `vaelik/sessions`: with something going on (sessions, transfers,
 ///   tunnels), the app asks iOS for the time it gives to finish in the
 ///   background. iOS suspends the sockets after that; the sessions then
 ///   reconnect, and tmux resumes them (ARCHITECTURE §3.7).
@@ -47,7 +47,7 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
-    let security = FlutterMethodChannel(name: "openward/security", binaryMessenger: messenger)
+    let security = FlutterMethodChannel(name: "vaelik/security", binaryMessenger: messenger)
     security.setMethodCallHandler { [weak self] call, result in
       guard let self else { return result(nil) }
       switch call.method {
@@ -62,7 +62,7 @@ import UIKit
       }
     }
     self.security = security
-    let files = FlutterMethodChannel(name: "openward/files", binaryMessenger: messenger)
+    let files = FlutterMethodChannel(name: "vaelik/files", binaryMessenger: messenger)
     files.setMethodCallHandler { [weak self] call, result in
       guard let self, call.method == "export",
         let args = call.arguments as? [String: Any],
@@ -70,7 +70,7 @@ import UIKit
       else { return result(FlutterMethodNotImplemented) }
       self.export(URL(fileURLWithPath: path), result: result)
     }
-    let sessions = FlutterMethodChannel(name: "openward/sessions", binaryMessenger: messenger)
+    let sessions = FlutterMethodChannel(name: "vaelik/sessions", binaryMessenger: messenger)
     sessions.setMethodCallHandler { [weak self] call, result in
       guard let self else { return result(nil) }
       switch call.method {
@@ -102,7 +102,7 @@ import UIKit
     // The keyboard is not the app's window: Flutter puts it away.
     if securityReady { security?.invokeMethod("background", arguments: nil) }
     if live > 0 && background == .invalid {
-      background = UIApplication.shared.beginBackgroundTask(withName: "OpenWard sessions") {
+      background = UIApplication.shared.beginBackgroundTask(withName: "Vaelik sessions") {
         [weak self] in self?.endBackground()
       }
     }

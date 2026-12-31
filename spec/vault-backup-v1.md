@@ -1,6 +1,6 @@
 # Vault backup v1 (D7)
 
-Implemented 2026-11-12; [tracking #36](https://github.com/KaiCorpLabs/openward/issues/36).
+Implemented 2026-11-12; [tracking #36](https://github.com/hesperialabs/vaelik/issues/36).
 This specifies data copies, not synchronization or release onboarding.
 
 ## Scope and authorization
@@ -143,7 +143,7 @@ secret values. JSON has structural validation, not cryptographic authenticity;
 an attacker able to rewrite a plaintext file can rewrite its data consistently.
 Only import copies whose origin you trust. Neither representation is a SQLite
 file, so importing never opens an attacker-supplied database or executes its SQL.
-The public fixtures in `core/crates/openward-vault/tests/fixtures/vault-d7.*`
+The public fixtures in `core/crates/vaelik-vault/tests/fixtures/vault-d7.*`
 show the exact version1 encodings and are restored by Linux/macOS/Windows CI.
 
 ## File installation, failure and lock behavior
@@ -174,7 +174,7 @@ an existing file has been replaced. Retry to a new filename after inspection.
 
 1. In Settings → Security, create and save a `.owvault` copy. Keep its password or
    recovery kit separately. Preserve any external SSH files/certificates needed.
-2. On another computer, choose Restore an OpenWard backup on the first screen or
+2. On another computer, choose Restore an Vaelik backup on the first screen or
    in the first-run guide. It sets that vault's password and kit first. Where there
    is a vault with data already, start with a new one, as below; do not delete or
    rename your working data to make room.
@@ -191,7 +191,7 @@ an existing file has been replaced. Retry to a new filename after inspection.
 It is the way to restore where there is data, and the way to get new keys when
 somebody may have read the vault (changing the password or the kit does not rotate
 them). Settings → Security guides it: save a copy, confirm what opens it, prepare,
-and open OpenWard again.
+and open Vaelik again.
 
 Preparing only writes `start-over` in the data folder, with the name of a folder to
 come: `previous-<seconds since 1970>`. It can be withdrawn until the app closes. The
@@ -204,16 +204,16 @@ decrypted, copied or deleted, and a file in both places stops the move.
 - A failure puts everything back and withdraws the request: the vault opens as it was.
 - A request that is not exactly such a name is removed and moves nothing.
 
-What was set aside is a data folder like any other and opens with `OPENWARD_DATA`.
+What was set aside is a data folder like any other and opens with `VAELIK_DATA`.
 The app lists it with its date and deletes it only when asked and confirmed; it is
 the only way on a phone, where that folder cannot be reached. Old copies keep opening
 with their own factors, so the guide also says to replace the SSH keys and passwords
 that the vault held.
 
-For an isolated recovery on the same computer, close OpenWard and launch its
-executable with `OPENWARD_DATA` set to a new private folder. POSIX shells:
-`OPENWARD_DATA=/path/to/new-private-folder /path/to/OpenWard`; PowerShell:
-`$env:OPENWARD_DATA='C:\path\new-private-folder'; & 'C:\path\openward.exe'`.
+For an isolated recovery on the same computer, close Vaelik and launch its
+executable with `VAELIK_DATA` set to a new private folder. POSIX shells:
+`VAELIK_DATA=/path/to/new-private-folder /path/to/Vaelik`; PowerShell:
+`$env:VAELIK_DATA='C:\path\new-private-folder'; & 'C:\path\vaelik.exe'`.
 Remove the override to return to the original profile. Do not run both profiles
 against the same data folder. The committed portability test creates independent
 destination identities and follows both factor paths plus JSON without touching

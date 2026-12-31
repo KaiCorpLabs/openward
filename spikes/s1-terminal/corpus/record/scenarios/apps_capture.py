@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real full-screen programs in tmux (tmux_capture.py), driven step by step
-from a shell with TERM=xterm-256color, as OpenWard will set it.
+from a shell with TERM=xterm-256color, as Vaelik will set it.
 Writes /out/apps.out and /out/apps.ref.jsonl."""
 
 import subprocess

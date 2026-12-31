@@ -150,7 +150,7 @@ class CargoKitPlugin implements Plugin<Project> {
                 platforms.add("android-x64")
             }
 
-            // OpenWard: libghostty-vt has no 32-bit builds, and the app ships
+            // Vaelik: libghostty-vt has no 32-bit builds, and the app ships
             // arm64-v8a and x86_64 only (android/app/build.gradle.kts).
             platforms = platforms.findAll {
                 it == "android-arm64" || it == "android-x64"
@@ -176,7 +176,7 @@ class CargoKitPlugin implements Plugin<Project> {
                     ndkVersion = plugin.project.android.ndkVersion
                     sdkDirectory = plugin.project.android.sdkDirectory
                     minSdkVersion = plugin.project.android.defaultConfig.minSdkVersion.apiLevel as int
-                    // OpenWard: «android-36.1» is one too.
+                    // Vaelik: «android-36.1» is one too.
                     compileSdkVersion = plugin.project.android.compileSdkVersion.substring(8).tokenize('.').first() as int
                     targetPlatforms = platforms
                     pluginFile = CargoKitPlugin.file

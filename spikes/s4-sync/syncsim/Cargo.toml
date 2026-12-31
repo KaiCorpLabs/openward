@@ -3,12 +3,12 @@ name = "syncsim"
 version = "0.0.0"
 edition = "2024"
 publish = false
-license = "LicenseRef-OpenWard-Proprietary"
+license = "LicenseRef-Vaelik-Proprietary"
 description = "Spike S4, part 1: the v1 envelope, the revision DAG and the merge, on devices simulated in memory (docs/spikes/S4-sync.md)"
 
 [dependencies]
 # The item body as the vault stores it today, for realistic sizes.
-openward-proto = { path = "../../../core/crates/openward-proto" }
+vaelik-proto = { path = "../../../core/crates/vaelik-proto" }
 ciborium = "0.2"
 chacha20poly1305 = "=0.11.0"
 ed25519-dalek = { version = "=3.0.0", features = ["batch", "rand_core"] }

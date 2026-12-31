@@ -1,4 +1,4 @@
-// OpenWard's mark, Umbral: an open O and a detached chevron. The two paths
+// Vaelik's mark, Umbral: an open O and a detached chevron. The two paths
 // of assets/brand/umbral/svg, on their 1024-unit grid.
 
 import 'dart:math' as math;

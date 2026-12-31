@@ -52,7 +52,7 @@ class _NewPasswordFieldsState extends ConsumerState<NewPasswordFields> {
     final asked = ++_asked;
     _debounce?.cancel();
     if (text.isEmpty) return _tell(null);
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     _debounce = Timer(const Duration(milliseconds: 250), () async {
       PasswordStrength? strength;
       try {

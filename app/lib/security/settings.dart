@@ -56,7 +56,7 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
       error = null;
     });
     try {
-      final app = ref.read(openWardProvider);
+      final app = ref.read(vaelikProvider);
       if (enable) {
         await app.enableNative(linuxAck: linuxAck);
       } else {
@@ -93,7 +93,7 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final view = ref.watch(securityProvider);
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final deviceOnly = app.vaultNeedsPassword();
     final legacy = view.phase == VaultPhase.legacy;
     return Material(
@@ -170,7 +170,7 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
 
   List<Widget> _protected(AppLocalizations l, SecurityView view) {
     final kit = view.recoveryAvailable
-        ? ref.read(openWardProvider).recoveryFingerprint()
+        ? ref.read(vaelikProvider).recoveryFingerprint()
         : null;
     return [
       Padding(
@@ -203,7 +203,7 @@ class _VaultSettingsState extends ConsumerState<VaultSettings> {
   }
 
   List<Widget> _locking(AppLocalizations l, SecurityView view) {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final now = view.autoLockSeconds.toInt();
     final choices = {0, 60, 300, 900, 1800, 3600, now}.toList()..sort();
     return [
@@ -345,7 +345,7 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
   @override
   void initState() {
     super.initState();
-    cancelSetup = ref.read(openWardProvider).cancelVaultSetup;
+    cancelSetup = ref.read(vaelikProvider).cancelVaultSetup;
   }
 
   @override
@@ -438,7 +438,7 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
             widget.regenerate ? l.vaultActivatingKit : l.vaultEncrypting,
             () async {
               await ref
-                  .read(openWardProvider)
+                  .read(vaelikProvider)
                   .completeVaultSetup(
                     group3: group3.text,
                     group12: group12.text,
@@ -451,7 +451,7 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
   }
 
   Future<void> prepare() async {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final text = widget.regenerate
         ? await app.prepareRecoveryKit(password: password.text)
         : await app.prepareVault(password: password.text);
@@ -472,7 +472,7 @@ class _VaultSetupState extends ConsumerState<VaultSetup> {
   Future<void> savePdf() async {
     final l = context.l10n;
     try {
-      final kept = await saveRecoveryPdf(ref.read(openWardProvider), l);
+      final kept = await saveRecoveryPdf(ref.read(vaelikProvider), l);
       if (!kept && mounted) setState(() => error = l.vaultPdfNotKept);
     } on Object catch (e) {
       if (isVaultError(e, VaultErrorKind.setupExpired)) rethrow;

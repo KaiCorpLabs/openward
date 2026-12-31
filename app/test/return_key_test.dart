@@ -7,13 +7,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/terminal/terminal_pane.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/terminal/terminal_pane.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -46,7 +46,7 @@ class _Session extends FakeSession {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-class _Core extends FakeOpenWard {
+class _Core extends FakeVaelik {
   @override
   TerminalSession terminal({
     required int cols,

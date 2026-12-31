@@ -20,9 +20,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 runtime="${S2_RUNTIME:-$(command -v podman || command -v docker || true)}"
 [[ -n "$runtime" ]] || { echo "error: podman or docker required" >&2; exit 1; }
 if [[ "$(uname)" == Darwin ]]; then
-  default_fixtures="$HOME/Library/Caches/openward/s2-fixtures"
+  default_fixtures="$HOME/Library/Caches/vaelik/s2-fixtures"
 else
-  default_fixtures="${XDG_CACHE_HOME:-$HOME/.cache}/openward/s2-fixtures"
+  default_fixtures="${XDG_CACHE_HOME:-$HOME/.cache}/vaelik/s2-fixtures"
 fi
 fixtures="${S2_FIXTURES:-$default_fixtures}"
 

@@ -4,12 +4,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/settings/highlight_rules.dart';
-import 'package:openward/terminal/cells.dart';
-import 'package:openward/terminal/frame.dart';
-import 'package:openward/terminal/highlight.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/settings/highlight_rules.dart';
+import 'package:vaelik/terminal/cells.dart';
+import 'package:vaelik/terminal/frame.dart';
+import 'package:vaelik/terminal/highlight.dart';
 
 import 'phone.dart';
 import 'rule_fakes.dart';

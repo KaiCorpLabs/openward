@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/sftp/transfers.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/sftp.dart';
+import 'package:vaelik/sftp/transfers.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
 
 import 'fakes.dart';
 
@@ -50,7 +50,7 @@ void main() {
       _job(3, TransferState.failed),
       _job(4, TransferState.done, total: 10, done: 10),
     ];
-    final app = FakeOpenWard()..transferList = list(50);
+    final app = FakeVaelik()..transferList = list(50);
     final q = TransferQueue(app);
     addTearDown(q.dispose);
     var told = 0;
@@ -82,7 +82,7 @@ void main() {
   ) async {
     TransferView cut(TransferWait? waits) =>
         _job(1, TransferState.failed, done: 40, waits: waits);
-    final app = FakeOpenWard()..transferList = [cut(TransferWait.connection)];
+    final app = FakeVaelik()..transferList = [cut(TransferWait.connection)];
     final q = TransferQueue(app);
     addTearDown(q.dispose);
     q.poke();
@@ -110,7 +110,7 @@ void main() {
 
   testWidgets('with the vault locked it is not taken for empty, and goes on '
       'once it opens', (tester) async {
-    final app = FakeOpenWard()
+    final app = FakeVaelik()
       ..security = securityView(VaultPhase.unlocked)
       ..transferList = [_job(1, TransferState.running, done: 10)];
     final q = TransferQueue(app);
@@ -137,7 +137,7 @@ void main() {
   });
 
   testWidgets('each action goes to the core, then asks again', (tester) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final q = TransferQueue(app);
     addTearDown(q.dispose);
     final id = BigInt.from(9);

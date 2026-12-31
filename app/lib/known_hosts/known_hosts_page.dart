@@ -1,4 +1,4 @@
-// The «Hosts conocidos» page: the host keys OpenWard trusts and those of
+// The «Hosts conocidos» page: the host keys Vaelik trusts and those of
 // ~/.ssh/known_hosts, to look up and forget.
 
 import 'dart:async';
@@ -25,10 +25,10 @@ import '../src/rust/api/vault.dart' show VaultErrorKind;
 /// when one is forgotten; off the UI thread, without matching them to hosts.
 final knownHostCountProvider = FutureProvider<int>((ref) {
   ref.watch(tabsProvider.select((s) => s.tabs.length));
-  return ref.watch(openWardProvider).knownHostCount();
+  return ref.watch(vaelikProvider).knownHostCount();
 });
 
-enum _Show { all, openWard, file }
+enum _Show { all, vaelik, file }
 
 class KnownHostsPage extends ConsumerStatefulWidget {
   const KnownHostsPage({super.key});
@@ -67,7 +67,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
   Future<void> _load() async {
     final asked = ++_asked;
     final rows = await ref
-        .read(openWardProvider)
+        .read(vaelikProvider)
         .knownHostRows(query: _query.text.trim());
     if (mounted && asked == _asked) setState(() => _rows = rows);
   }
@@ -77,7 +77,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     _search = Timer(const Duration(milliseconds: 150), _load);
   }
 
-  String get _file => tildePath(ref.read(openWardProvider).knownHostsFile());
+  String get _file => tildePath(ref.read(vaelikProvider).knownHostsFile());
 
   /// `confiada el 14 oct`, from a date in ms.
   String _date(AppLocalizations l, int ms) {
@@ -149,7 +149,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     if (!sure || !mounted) return;
     final container = ProviderScope.containerOf(context, listen: false);
     try {
-      await ref.read(openWardProvider).forgetKnownHost(row: r);
+      await ref.read(vaelikProvider).forgetKnownHost(row: r);
       container.invalidate(knownHostCountProvider);
       if (!mounted) return;
       await _load();
@@ -169,11 +169,11 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     final l = context.l10n;
     final query = _query.text.trim();
     final rows = _rows ?? const <KnownHostRow>[];
-    final ours = rows.where((r) => r.source == KnownSourceKind.openWard);
+    final ours = rows.where((r) => r.source == KnownSourceKind.vaelik);
     final theirs = rows.where((r) => r.source == KnownSourceKind.file);
     final shown = switch (_show) {
       _Show.all => rows,
-      _Show.openWard => ours.toList(),
+      _Show.vaelik => ours.toList(),
       _Show.file => theirs.toList(),
     };
     return ColoredBox(
@@ -204,8 +204,8 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                     label: Text(l.allCount(rows.length)),
                   ),
                   ButtonSegment(
-                    value: _Show.openWard,
-                    label: Text('OpenWard · ${ours.length}'),
+                    value: _Show.vaelik,
+                    label: Text('Vaelik · ${ours.length}'),
                   ),
                   ButtonSegment(
                     value: _Show.file,
@@ -259,7 +259,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
   Widget _row(BuildContext context, KnownHostRow r) {
     final c = context.ow.colors;
     final l = context.l10n;
-    final ours = r.source == KnownSourceKind.openWard;
+    final ours = r.source == KnownSourceKind.vaelik;
     final (marker, tone) = switch (r.marker) {
       KnownMarkerKind.certAuthority => (l.markerCertAuthority, c.accentText),
       KnownMarkerKind.revoked => (l.markerRevoked, c.danger),
@@ -325,7 +325,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    ours ? 'OpenWard' : _file,
+                    ours ? 'Vaelik' : _file,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),

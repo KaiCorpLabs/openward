@@ -1,6 +1,6 @@
 # Vault onboarding v1 (D8)
 
-Production `OpenWard.open` asks for a protection choice before exposing a new or previously unconfigured plaintext vault.
+Production `Vaelik.open` asks for a protection choice before exposing a new or previously unconfigured plaintext vault.
 The Rust access gate denies reads, mutations, connection actions and derived
 local data while Flutter shows setup. Only password strength, prepared-kit
 QR/PDF and setup controls are available. Cancelling setup stays on onboarding.

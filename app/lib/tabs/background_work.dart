@@ -112,7 +112,7 @@ class BackgroundWorkNotifier extends Notifier<BackgroundWork> {
     // Locked, the core answers that there are no copies or tunnels, though
     // they go on: the last known stays until it opens. Asked of the core:
     // its notice of the lock may come after the empty answer.
-    if (!vaultVisible(ref.read(openWardProvider).securityState())) {
+    if (!vaultVisible(ref.read(vaelikProvider).securityState())) {
       return BackgroundWork(
         sessions: sessions,
         transfers: _last.transfers,

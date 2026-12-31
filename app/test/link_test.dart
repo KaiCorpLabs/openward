@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/terminal/links.dart';
+import 'package:vaelik/terminal/links.dart';
 
 void main() {
   test('a link whose text names another site misleads', () {
@@ -13,10 +13,10 @@ void main() {
       isFalse,
     );
     // Words, or the URL itself, say nothing about where it goes.
-    expect(linkMisleads('the docs', 'https://openward.dev'), isFalse);
-    expect(linkMisleads('docs', 'https://openward.dev'), isFalse);
+    expect(linkMisleads('the docs', 'https://vaelik.dev'), isFalse);
+    expect(linkMisleads('docs', 'https://vaelik.dev'), isFalse);
     expect(
-      linkMisleads('https://openward.dev', 'https://openward.dev'),
+      linkMisleads('https://vaelik.dev', 'https://vaelik.dev'),
       isFalse,
     );
   });

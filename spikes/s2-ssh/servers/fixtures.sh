@@ -7,8 +7,8 @@
 set -euo pipefail
 
 dir="${1:?usage: fixtures.sh <dir>}"
-# The repository's own test keys (openward-ssh's fixtures), also let in.
-repo_keys="$(cd "$(dirname "$0")/../../../core/crates/openward-ssh/tests/fixtures" && pwd)"
+# The repository's own test keys (vaelik-ssh's fixtures), also let in.
+repo_keys="$(cd "$(dirname "$0")/../../../core/crates/vaelik-ssh/tests/fixtures" && pwd)"
 mkdir -p "$dir"
 cd "$dir"
 

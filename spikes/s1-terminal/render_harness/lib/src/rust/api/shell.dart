@@ -88,7 +88,7 @@ enum PointerButton { none, left, middle, right }
 
 /// Damage since the previous poll, plus what the UI needs to route input.
 class ShellFrame {
-  /// Damage frame v1 (`openward-term` frame.rs).
+  /// Damage frame v1 (`vaelik-term` frame.rs).
   final Uint8List frame;
 
   /// The program tracks the mouse: clicks and wheel go to it.

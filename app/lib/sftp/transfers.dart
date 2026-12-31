@@ -35,7 +35,7 @@ extension TransferViewX on TransferView {
 class TransferQueue extends ChangeNotifier {
   TransferQueue(this.app);
 
-  final OpenWard app;
+  final Vaelik app;
   List<TransferView> jobs = const [];
 
   /// Up to where the core has told of it.
@@ -145,7 +145,7 @@ class TransferQueue extends ChangeNotifier {
 }
 
 final transferQueueProvider = Provider<TransferQueue>((ref) {
-  final queue = TransferQueue(ref.watch(openWardProvider));
+  final queue = TransferQueue(ref.watch(vaelikProvider));
   ref.onDispose(queue.dispose);
   return queue;
 });

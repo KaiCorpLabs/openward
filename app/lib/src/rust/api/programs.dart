@@ -518,7 +518,7 @@ enum ProgramWarningKind {
   /// A tunnel without a destination or a port, left out.
   brokenTunnel,
 
-  /// Something OpenWard does not have: `missing`; `detail` is its
+  /// Something Vaelik does not have: `missing`; `detail` is its
   /// name, when it has one.
   unsupported,
 
@@ -563,7 +563,7 @@ class ReadFailure {
 }
 
 enum ReadFailureKind {
-  /// Not a file of any program OpenWard imports from.
+  /// Not a file of any program Vaelik imports from.
   notRecognized,
 
   /// The file or folder could not be read.

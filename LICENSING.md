@@ -15,4 +15,4 @@
 - **Dependencias del cliente:** solo licencias permisivas (Apache-2.0, MIT, BSD, ISC, Zlib, Unicode, Unlicense) y MPL-2.0 con inventario. Las licencias GPL y AGPL no se admiten en el cliente, aunque salga con GPL: los derechos de todo su código tienen que ser nuestros para poder ofrecerlo también con otra licencia, como hace falta en la App Store. `cargo-deny` lo comprueba en la CI (`core/deny.toml`).
 - **Fuentes incluidas:** SIL Open Font License 1.1, en `app/assets/fonts` con su licencia al lado. Se listan en [NOTICE](NOTICE).
 - **Componentes de terceros:** conservan sus licencias, que están en [NOTICE](NOTICE) y en el archivo de licencia de cada uno (por ejemplo, `app/rust_builder/cargokit/LICENSE`).
-- **Marca:** «OpenWard» y sus logotipos no se licencian con el código. Las versiones bifurcadas deben usar otro nombre.
+- **Marca:** «Vaelik» y sus logotipos no se licencian con el código. Las versiones bifurcadas deben usar otro nombre.

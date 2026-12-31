@@ -1,0 +1,46 @@
+[package]
+name = "vaelik-ffi"
+description = "The surface Flutter sees: opaque handles and plain views, never a secret (ARCHITECTURE §3.3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+vaelik-app = { path = "../vaelik-app" }
+# HID security keys only on desktop: phones reach them over NFC or USB,
+# which nothing here speaks yet (docs/plan/movil.md).
+vaelik-fido = { path = "../vaelik-fido", default-features = false }
+vaelik-import = { path = "../vaelik-import" }
+vaelik-limits = { path = "../vaelik-limits" }
+anyhow = "1"
+# Pinned exactly: the Dart package must be the same version.
+flutter_rust_bridge = "=2.13.0"
+zeroize = "1"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+vaelik-fido = { path = "../vaelik-fido", features = ["hid"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "=0.22.5"
+
+# Not the workspace lints: the generated bindings need `unsafe`. The
+# hand-written API denies it (src/lib.rs).
+[lints.rust]
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+[lints.clippy]
+all = "warn"
+
+[dev-dependencies]
+tempfile = "3"
+vaelik-measure = { path = "../vaelik-measure" }
+vaelik-crypto = { path = "../vaelik-crypto" }
+vaelik-ssh = { path = "../vaelik-ssh" }
+serde_json = "1"

@@ -1,20 +1,20 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/address.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/tabs/tabs.dart';
+import 'package:vaelik/core/address.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/tabs/tabs.dart';
 
 import 'fakes.dart';
 
 void main() {
-  late FakeOpenWard app;
+  late FakeVaelik app;
   late TabsNotifier tabs;
   late TabsState Function() state;
   late SettingsNotifier settings;
 
   setUp(() {
-    app = FakeOpenWard();
+    app = FakeVaelik();
     final container = fakeContainer(app);
     tabs = container.read(tabsProvider.notifier);
     state = () => container.read(tabsProvider);

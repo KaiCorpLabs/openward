@@ -2,10 +2,10 @@
 // clear of the button, and the list's rows and buttons in the width.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/sftp/queue_view.dart';
-import 'package:openward/sftp/transfers.dart';
-import 'package:openward/src/rust/api/sftp.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/sftp/queue_view.dart';
+import 'package:vaelik/sftp/transfers.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
 
 import 'phone.dart';
 

@@ -13,7 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../security/state.dart';
 
-const _channel = MethodChannel('openward/window');
+const _channel = MethodChannel('vaelik/window');
 
 /// The top bar's height, the same as in MainFlutterWindow.swift.
 const double topBarHeight = 40;

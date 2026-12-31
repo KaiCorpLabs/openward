@@ -47,14 +47,14 @@ limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 # time the output goes quiet for 25 s, brings the app under test to the
 # front: only the one already running, never a new one on the real data.
 window_test() {
-  local log pid quiet app=build/macos/Build/Products/Debug/OpenWard.app
+  local log pid quiet app=build/macos/Build/Products/Debug/Vaelik.app
   log="$(mktemp)"
   limit "$@" > >(tee "$log") 2>&1 &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 5
     quiet=$(($(date +%s) - $(stat -f %m "$log")))
-    if ((quiet >= 25)) && pgrep -f "$app/Contents/MacOS/OpenWard" >/dev/null; then
+    if ((quiet >= 25)) && pgrep -f "$app/Contents/MacOS/Vaelik" >/dev/null; then
       open "$app"
       touch "$log"
     fi
@@ -86,13 +86,13 @@ step "the CI's scripts"
 python3 -m unittest discover -s .github/scripts
 
 step "libghostty-vt"
-core/crates/openward-ghostty/build-libghostty.sh
+core/crates/vaelik-ghostty/build-libghostty.sh
 
 step "Rust: format and lints"
 tool/check-toolchain.sh
 (cd core && cargo fmt --all -- --check)
 (cd core && cargo clippy --locked --workspace --all-targets -- -D warnings)
-(cd core && cargo clippy --locked -p openward-term --features alacritty --all-targets -- -D warnings)
+(cd core && cargo clippy --locked -p vaelik-term --features alacritty --all-targets -- -D warnings)
 
 step "Rust: mobile targets compile"
 # The whole core, as the Android and iOS apps build it (docs/plan/movil.md):
@@ -114,7 +114,7 @@ if [[ -z "$ndk_bin" ]]; then
   exit 1
 fi
 for target in "${mobile[@]}"; do
-  core/crates/openward-ghostty/build-libghostty.sh "$(zig_target "$target")" >/dev/null
+  core/crates/vaelik-ghostty/build-libghostty.sh "$(zig_target "$target")" >/dev/null
   env_vars=()
   if [[ "$target" == *-android ]]; then
     var="${target//-/_}"
@@ -150,11 +150,11 @@ cleanup() {
 }
 trap cleanup EXIT
 spikes/s2-ssh/servers/up.sh
-export OPENWARD_REQUIRE_SERVERS=1
+export VAELIK_REQUIRE_SERVERS=1
 
 step "Rust: tests"
 (cd core && cargo test --locked --workspace)
-(cd core && cargo test --locked -p openward-term --features alacritty)
+(cd core && cargo test --locked -p vaelik-term --features alacritty)
 (cd spikes/s2-ssh/sshprobe && cargo run --release -- matrix)
 
 step "App: analysis and unit tests"
@@ -169,8 +169,8 @@ if [[ "$mode" == full ]]; then
     echo "error: the window tests run on macOS; use --quick here" >&2
     exit 1
   fi
-  shots="${OPENWARD_SHOTS:-${TMPDIR:-/tmp}/openward-shots}"
-  defines=(--dart-define=OPENWARD_REQUIRE_SERVERS=true "--dart-define=OPENWARD_SHOTS=$shots")
+  shots="${VAELIK_SHOTS:-${TMPDIR:-/tmp}/vaelik-shots}"
+  defines=(--dart-define=VAELIK_REQUIRE_SERVERS=true "--dart-define=VAELIK_SHOTS=$shots")
   # mobile_test: the phone's layout on the desktop; on a simulator or an
   # emulator it also tries the phone's keychain (docs/plan/movil.md).
   for test in ffi_test ui_test a11y_test mobile_test; do

@@ -7,7 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import '../src/rust/frb_generated.dart';
 
 const _probeSymbol =
-    'frbgen_openward_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer';
+    'frbgen_vaelik_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogPlayer';
 
 /// Initializes [RustLib], preferring symbols linked into the main binary on
 /// Apple platforms (SwiftPM static linking) before falling back to dynamic loading.

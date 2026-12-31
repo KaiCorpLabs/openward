@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/connection.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/tabs/connection_motion.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/connection.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/tabs/connection_motion.dart';
+import 'package:vaelik/ui/themes.dart';
 
 /// A connection with no answer since `stalledSince`.
 class _Stalled extends Fake implements ConnectionController {

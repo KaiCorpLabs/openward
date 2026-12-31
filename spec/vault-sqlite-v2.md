@@ -76,7 +76,7 @@ password that never came into use. The next opening of the vault, or the next
 installation, deletes the ones in its folder: only regular files with the staging
 name, and only while holding the vault's lock, so none that is being written. One
 that cannot be deleted keeps nothing closed. Retry is safe.
-The process lock coordinates OpenWard instances; same-user tools deliberately
+The process lock coordinates Vaelik instances; same-user tools deliberately
 ignoring it are outside this coordination contract.
 
 Success leaves no plaintext in the managed database, freelist, WAL, journal or
@@ -146,12 +146,12 @@ A known or a revoked host key is an item like any other, so a row that is set
 aside, or an authentic one whose type cannot be told, may be one. Taking a host
 whose record was lost for a new one would accept a changed or revoked key
 without a word. While there is any such row, the vault is **in doubt** and only
-a key pinned in OpenWard (a readable known-host item that is not a revocation) is
+a key pinned in Vaelik (a readable known-host item that is not a revocation) is
 trusted as usual:
 
 | The key offered | Not in doubt | In doubt |
 |---|---|---|
-| Pinned in OpenWard | Connects | Connects |
+| Pinned in Vaelik | Connects | Connects |
 | Trusted by `~/.ssh/known_hosts` or a CA there | Connects | Asks, under any policy |
 | Not known, “Ask” | Asks | Asks, and says why |
 | Not known, “Accept new” | Accepted and pinned | Asks |

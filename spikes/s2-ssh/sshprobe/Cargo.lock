@@ -1015,21 +1015,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "openward-limits"
+name = "vaelik-limits"
 version = "0.4.0-beta.10"
 dependencies = [
  "rustix",
 ]
 
 [[package]]
-name = "openward-ssh"
+name = "vaelik-ssh"
 version = "0.4.0-beta.10"
 dependencies = [
  "anyhow",
  "data-encoding",
  "hmac",
  "md5",
- "openward-limits",
+ "vaelik-limits",
  "pkcs8",
  "russh",
  "sha1",
@@ -1773,7 +1773,7 @@ name = "sshprobe"
 version = "0.0.0"
 dependencies = [
  "anyhow",
- "openward-ssh",
+ "vaelik-ssh",
  "russh-sftp",
  "serde_json",
  "tokio",

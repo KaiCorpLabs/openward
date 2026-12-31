@@ -116,7 +116,7 @@ Future<void> markFromOutside(String path) async {
     await Process.run('/usr/bin/xattr', [
       '-w',
       'com.apple.quarantine',
-      '0081;${now.toRadixString(16)};OpenWard;',
+      '0081;${now.toRadixString(16)};Vaelik;',
       path,
     ]);
   }

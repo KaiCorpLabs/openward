@@ -3,17 +3,17 @@
 // the line for what was typed.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/tabs/find_bar.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/tabs/find_bar.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
 void main() {
   testWidgets('input that is lost is said, once', (tester) async {
-    final c = TerminalController(app: FakeOpenWard(), label: 'local');
+    final c = TerminalController(app: FakeVaelik(), label: 'local');
     final session = c.session as FakeSession;
     await tester.pumpWidget(
       MaterialApp(

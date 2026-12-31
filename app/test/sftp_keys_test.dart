@@ -10,17 +10,17 @@ import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/errors.dart' show appMessenger;
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/sftp/sftp_controller.dart';
-import 'package:openward/sftp/sftp_view.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/connection_panels.dart' show ReconnectBanner;
-import 'package:openward/tabs/tabs.dart' show tabsProvider;
-import 'package:openward/terminal/keys.dart' show isApple, macShortcuts;
-import 'package:openward/ui/move_draggable.dart';
+import 'package:vaelik/core/errors.dart' show appMessenger;
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/sftp/sftp_controller.dart';
+import 'package:vaelik/sftp/sftp_view.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/connection_panels.dart' show ReconnectBanner;
+import 'package:vaelik/tabs/tabs.dart' show tabsProvider;
+import 'package:vaelik/terminal/keys.dart' show isApple, macShortcuts;
+import 'package:vaelik/ui/move_draggable.dart';
 
 import 'fakes.dart';
 import 'sftp_fakes.dart';
@@ -33,7 +33,7 @@ final _here = TargetPlatformVariant.only(
 void main() {
   setUpAll(() => RustLib.initMock(api: LocalSideApi()));
 
-  late SftpOpenWard app;
+  late SftpVaelik app;
   late ProviderContainer container;
   late SftpController c;
 
@@ -45,7 +45,7 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    app = SftpOpenWard()
+    app = SftpVaelik()
       ..server.write('/home/demo/there.txt', 'x')
       ..server.write('/home/demo/two.txt', 'x');
     container = fakeContainer(app);

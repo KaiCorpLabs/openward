@@ -1,9 +1,9 @@
 // Where each key goes, on each system's keyboard, whatever the one that
 // runs the tests.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/settings.dart' show OptionAltChoice;
-import 'package:openward/terminal/key_route.dart';
-import 'package:openward/terminal/keys.dart';
+import 'package:vaelik/core/settings.dart' show OptionAltChoice;
+import 'package:vaelik/terminal/key_route.dart';
+import 'package:vaelik/terminal/keys.dart';
 
 const _all = ['linux', 'windows', 'macos', 'ios', 'android'];
 const _pc = ['linux', 'windows'];

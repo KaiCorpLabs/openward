@@ -30,8 +30,8 @@ import 'workspaces.dart';
 /// The core's version, for «Acerca de» and problem reports.
 String coreVersion() => RustLib.instance.api.crateApiAppCoreVersion();
 
-// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<OpenWard>>
-abstract class OpenWard implements RustOpaqueInterface {
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Vaelik>>
+abstract class Vaelik implements RustOpaqueInterface {
   /// Answers a prompt; false if nothing waits for it any more.
   bool answer({required BigInt promptId, required PromptAnswer answer});
 
@@ -94,7 +94,7 @@ abstract class OpenWard implements RustOpaqueInterface {
     required String hostId,
   });
 
-  /// As [`OpenWard::connect`], to an address that is not saved, with the
+  /// As [`Vaelik::connect`], to an address that is not saved, with the
   /// default settings: by SSH or Telnet.
   Stream<SessionEvent> connectAddress({
     required TerminalSession session,
@@ -104,7 +104,7 @@ abstract class OpenWard implements RustOpaqueInterface {
     required ProtocolKind protocol,
   });
 
-  /// As [`OpenWard::connect`], over the connection to the host that is
+  /// As [`Vaelik::connect`], over the connection to the host that is
   /// up already, if one is: no logging in again.
   Stream<SessionEvent> connectReusing({
     required TerminalSession session,
@@ -119,7 +119,7 @@ abstract class OpenWard implements RustOpaqueInterface {
     required String hostId,
   });
 
-  /// As [`OpenWard::connect_sftp`], to an address that is not saved.
+  /// As [`Vaelik::connect_sftp`], to an address that is not saved.
   Stream<SessionEvent> connectSftpAddress({
     required SftpBrowser browser,
     required String address,
@@ -229,7 +229,7 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   Future<void> forgetCredential({required String id});
 
-  /// Forgets a key: OpenWard's, or the line of the file if it still reads
+  /// Forgets a key: Vaelik's, or the line of the file if it still reads
   /// `text` (a copy of the file goes to `known_hosts.old` first).
   Future<void> forgetKnownHost({required KnownHostRow row});
 
@@ -345,16 +345,16 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// The private keys in `~/.ssh`, by name.
   Future<List<SshKey>> keys();
 
-  /// How many rows [`OpenWard::known_host_rows`] would list with no
+  /// How many rows [`Vaelik::known_host_rows`] would list with no
   /// query, without working out their hosts: for a counter.
   Future<int> knownHostCount();
 
-  /// OpenWard's trusted keys and then `~/.ssh/known_hosts`', those that
+  /// Vaelik's trusted keys and then `~/.ssh/known_hosts`', those that
   /// match `query` (all of them when empty). Off the UI thread: it reads
   /// the file and works out which hashed names are saved hosts.
   Future<List<KnownHostRow>> knownHostRows({required String query});
 
-  /// The `known_hosts` file OpenWard reads, as the UI names it.
+  /// The `known_hosts` file Vaelik reads, as the UI names it.
   String knownHostsFile();
 
   /// What would keep a tunnel from listening there right now, if anything:
@@ -425,10 +425,10 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   /// Opens or creates the app's data in `data_dir` (the platform's
   /// application support directory).
-  static Future<OpenWard> open({
+  static Future<Vaelik> open({
     required String dataDir,
     bool? requireOnboarding,
-  }) => RustLib.instance.api.crateApiAppOpenWardOpen(
+  }) => RustLib.instance.api.crateApiAppVaelikOpen(
     dataDir: dataDir,
     requireOnboarding: requireOnboarding,
   );
@@ -460,26 +460,26 @@ abstract class OpenWard implements RustOpaqueInterface {
   /// it is cut later it opens again by itself, without a word here.
   Stream<SessionEvent> openTunnel({required String id});
 
-  /// As [`OpenWard::open`], with another home folder and its `.ssh`
+  /// As [`Vaelik::open`], with another home folder and its `.ssh`
   /// (tests: nothing of the tester's, such as their Termius, is seen).
   /// Debug builds only: see [`for_tests`].
-  static Future<OpenWard> openWithHome({
+  static Future<Vaelik> openWithHome({
     required String dataDir,
     required String home,
     bool? requireOnboarding,
-  }) => RustLib.instance.api.crateApiAppOpenWardOpenWithHome(
+  }) => RustLib.instance.api.crateApiAppVaelikOpenWithHome(
     dataDir: dataDir,
     home: home,
     requireOnboarding: requireOnboarding,
   );
 
-  /// As [`OpenWard::open`], with another `~/.ssh` (tests: the tester's
+  /// As [`Vaelik::open`], with another `~/.ssh` (tests: the tester's
   /// own keys and `known_hosts` stay out, the system's too). Debug
   /// builds only: see [`for_tests`].
-  static Future<OpenWard> openWithSshDir({
+  static Future<Vaelik> openWithSshDir({
     required String dataDir,
     required String sshDir,
-  }) => RustLib.instance.api.crateApiAppOpenWardOpenWithSshDir(
+  }) => RustLib.instance.api.crateApiAppVaelikOpenWithSshDir(
     dataDir: dataDir,
     sshDir: sshDir,
   );
@@ -658,7 +658,7 @@ abstract class OpenWard implements RustOpaqueInterface {
   List<TagCount> tags();
 
   /// A new terminal tab, connected to nothing yet: pass it to
-  /// [`OpenWard::connect`] or [`OpenWard::open_local`].
+  /// [`Vaelik::connect`] or [`Vaelik::open_local`].
   /// `scrollback` lines of history; 0 for the default.
   TerminalSession terminal({
     required int cols,
@@ -784,7 +784,7 @@ abstract class OpenWard implements RustOpaqueInterface {
 
   /// Every saved tunnel with its state now, by name.
   /// An event each time a tunnel opens, closes or fails, or its
-  /// connections change: ask [`OpenWard::tunnels`] then.
+  /// connections change: ask [`Vaelik::tunnels`] then.
   Stream<bool> watchTunnels();
 
   /// An event each time the vault changes, whoever changed it: read

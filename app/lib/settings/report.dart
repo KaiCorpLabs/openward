@@ -23,7 +23,7 @@ Future<String> reportText(
   AppLocalizations l,
   String locale,
 ) async {
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final s = ref.read(settingsProvider);
   final library = ref.read(libraryProvider);
   final theme = switch (s.theme) {
@@ -32,7 +32,7 @@ Future<String> reportText(
     ThemeChoice.system => '${s.lightTheme}/${s.darkTheme}',
   };
   return [
-    'OpenWard $appVersion (${l.reportCore} ${coreVersion()})',
+    'Vaelik $appVersion (${l.reportCore} ${coreVersion()})',
     '${Platform.operatingSystem} ${Platform.operatingSystemVersion} · '
         '${Abi.current()} · $locale',
     '${l.reportTheme}: $theme (${s.theme.name}) · '

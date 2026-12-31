@@ -5,23 +5,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/sftp/transfers.dart';
-import 'package:openward/src/rust/api/identities.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/known_hosts.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/programs.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/api/snippets.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/api/workspaces.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/welcome/first_run.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/sftp/transfers.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/known_hosts.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/api/snippets.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/api/workspaces.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/welcome/first_run.dart';
 
 import 'fakes.dart' show event;
 import 'phone.dart';
@@ -113,7 +113,7 @@ class _Core extends PhoneCore {
     ];
   }
 
-  final files = SftpOpenWard();
+  final files = SftpVaelik();
 
   /// A phone has neither other programs nor an `ssh_config`.
   @override
@@ -166,7 +166,7 @@ class _Core extends PhoneCore {
   Future<List<KnownHostRow>> knownHostRows({required String query}) async =>
       const [
         KnownHostRow(
-          source: KnownSourceKind.openWard,
+          source: KnownSourceKind.vaelik,
           id: 'k',
           line: 0,
           text: '',

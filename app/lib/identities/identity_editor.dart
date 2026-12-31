@@ -28,7 +28,7 @@ Future<String?> showIdentityEditor(
 }) async {
   IdentityView? initial;
   try {
-    if (id != null) initial = await ref.read(openWardProvider).identity(id: id);
+    if (id != null) initial = await ref.read(vaelikProvider).identity(id: id);
   } catch (error) {
     if (context.mounted) await showErrorDetails(context, error);
     return null;
@@ -137,7 +137,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
 
   Future<void> _save() async {
     final l = context.l10n;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     _cause = null;
     if (_label.text.trim().isEmpty) {
       return setState(() => _error = l.identityNeedsName);
@@ -182,7 +182,7 @@ class _IdentityEditorState extends ConsumerState<_IdentityEditor> {
     );
     if (!sure || !mounted) return;
     final changed = identitiesChanged(ref);
-    await ref.read(openWardProvider).delete(id: old.id);
+    await ref.read(vaelikProvider).delete(id: old.id);
     changed();
     if (mounted) Navigator.pop(context, true);
   }

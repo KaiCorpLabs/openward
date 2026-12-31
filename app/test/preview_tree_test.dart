@@ -2,8 +2,8 @@
 // and how little it reads again (UI-120).
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/import/preview_tree.dart';
-import 'package:openward/src/rust/api/programs.dart';
+import 'package:vaelik/import/preview_tree.dart';
+import 'package:vaelik/src/rust/api/programs.dart';
 
 ProgramItem _group(String id, {String? parent, bool existing = false}) =>
     ProgramItem(

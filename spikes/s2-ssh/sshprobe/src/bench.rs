@@ -9,7 +9,7 @@ use anyhow::bail;
 use serde_json::json;
 
 use crate::matrix::{Fixtures, tofu};
-use openward_ssh::client::{self, Hop, Target};
+use vaelik_ssh::client::{self, Hop, Target};
 
 fn summary(mut v: Vec<f64>) -> serde_json::Value {
     v.sort_by(f64::total_cmp);
@@ -107,7 +107,7 @@ pub async fn run(fx: &Fixtures, port: u16, json_out: bool) -> anyhow::Result<()>
         client::send(&ch, &[byte]).await?;
         loop {
             match tokio::time::timeout(Duration::from_secs(2), ch.wait()).await {
-                Ok(Some(openward_ssh::russh::ChannelMsg::Data { data }))
+                Ok(Some(vaelik_ssh::russh::ChannelMsg::Data { data }))
                     if data.contains(&byte) =>
                 {
                     break;

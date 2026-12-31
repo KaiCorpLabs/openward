@@ -16,9 +16,9 @@ import 'new_password.dart';
 import 'unlock.dart';
 
 /// False when it was written and went nowhere: a phone's sheet was closed.
-Future<bool> saveRecoveryPdf(OpenWard app, AppLocalizations l) async {
+Future<bool> saveRecoveryPdf(Vaelik app, AppLocalizations l) async {
   final location = await chooseSave(
-    datedName('openward-recovery-kit', 'pdf'),
+    datedName('vaelik-recovery-kit', 'pdf'),
     types: const [
       XTypeGroup(label: 'PDF', extensions: ['pdf']),
     ],
@@ -129,7 +129,7 @@ class _VaultPasswordChangeState extends ConsumerState<VaultPasswordChange> {
     });
     try {
       await ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .changeVaultPassword(
             authorization: authorization.text,
             useKit: useKit,

@@ -1,7 +1,7 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/snippets/run_on_hosts.dart';
-import 'package:openward/tabs/panes.dart';
+import 'package:vaelik/snippets/run_on_hosts.dart';
+import 'package:vaelik/tabs/panes.dart';
 
 /// The grid's rows, each with its panes' count, and the share of each.
 List<int> rowsOf(PaneNode n) => switch (n) {

@@ -1,4 +1,4 @@
-# OpenWard
+# Vaelik
 
 **Cliente SSH con SFTP, túneles y terminales persistentes. Funciona en local y sin cuenta.**
 
@@ -8,8 +8,8 @@ La [build 40](docs/notas/v0.4.md) corrige fallos y no trae funciones nuevas. El 
 
 | Plataforma | Disponibilidad al 31 de diciembre de 2026 |
 |---|---|
-| macOS | [Tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap#openward), o el DMG de la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.10). Vale para Apple Silicon e Intel. Va firmada ad hoc: macOS bloquea la primera apertura de cada versión. |
-| Linux y Windows | En la [release](https://github.com/KaiCorpLabs/openward/releases/tag/v0.4.0-beta.10): `.tar.gz` para Linux (x86_64 y arm64) y `.zip` para Windows x64. No llevan firma de desarrollador; se comprueban con `SHA256SUMS`. En Linux también se pueden compilar con `make package-linux`. |
+| macOS | [Tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap#vaelik), o el DMG de la [release](https://github.com/hesperialabs/vaelik/releases/tag/v0.4.0-beta.10). Vale para Apple Silicon e Intel. Va firmada ad hoc: macOS bloquea la primera apertura de cada versión. |
+| Linux y Windows | En la [release](https://github.com/hesperialabs/vaelik/releases/tag/v0.4.0-beta.10): `.tar.gz` para Linux (x86_64 y arm64) y `.zip` para Windows x64. No llevan firma de desarrollador; se comprueban con `SHA256SUMS`. En Linux también se pueden compilar con `make package-linux`. |
 | Android e iOS | El [cliente móvil](docs/plan/movil.md) está integrado. Faltan pruebas en dispositivos físicos, firma y distribución en tiendas. |
 
 > [!WARNING]
@@ -20,7 +20,7 @@ La [build 40](docs/notas/v0.4.md) corrige fallos y no trae funciones nuevas. El 
 
 ## Principios
 
-- **Uso local gratuito.** Puedes gestionar conexiones y trabajar sin registrarte en OpenWard.
+- **Uso local gratuito.** Puedes gestionar conexiones y trabajar sin registrarte en Vaelik.
 - **Copias y recuperación.** El vault cifrado admite [copias portables](spec/vault-backup-v1.md). Guarda el kit de recuperación y una copia de los datos por separado. Las claves privadas de hardware permanecen en el dispositivo.
 - **Sincronización entre equipos.** El servicio alojado con cifrado de extremo a extremo sigue en desarrollo. El precio acordado es de **4,99 €/mes o 49 €/año**, con **14 días de prueba sin tarjeta**. Los cobros siguen desactivados.
 - **Sin telemetría por defecto.**

@@ -406,7 +406,7 @@ class _General extends ConsumerWidget {
                 TextButton(
                   onPressed: () => showLicensePage(
                     context: context,
-                    applicationName: 'OpenWard',
+                    applicationName: 'Vaelik',
                     applicationVersion: appVersion,
                     applicationIcon: const Padding(
                       padding: EdgeInsets.all(OwSpace.s4),
@@ -425,7 +425,7 @@ class _General extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'OpenWard $appVersion',
+                          'Vaelik $appVersion',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         Text(
@@ -445,7 +445,7 @@ class _General extends ConsumerWidget {
             },
           ),
         ),
-        if (ref.read(openWardProvider).unreadableItems() case final n
+        if (ref.read(vaelikProvider).unreadableItems() case final n
             when n > 0) ...[
           const SizedBox(height: 10),
           Callout(
@@ -493,7 +493,7 @@ class _Terminal extends ConsumerWidget {
     final l = context.l10n;
     final canPersist =
         Device.persistentLocal &&
-        ref.read(openWardProvider).localPersistenceAvailable();
+        ref.read(vaelikProvider).localPersistenceAvailable();
     // Thousands apart with a thin space, as both languages accept: 10 000.
     String lines(int n) =>
         '$n'.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]} ');
@@ -702,7 +702,7 @@ class _Logs extends ConsumerWidget {
     final library = ref.watch(libraryProvider);
     final history = ref.watch(historyProvider);
     final recent = ref.watch(recentProvider.select((r) => r.connections));
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final usage = app.logsUsage();
     final l = context.l10n;
     final c = context.ow.colors;

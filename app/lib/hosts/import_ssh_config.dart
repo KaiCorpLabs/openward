@@ -17,7 +17,7 @@ Future<void> importSshConfig(
   List<ImportPreview>? previews,
 }) async {
   final l = context.l10n;
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final file = ref.read(sshConfigFileProvider);
   // Where to say that it failed, also if this page is gone by then.
   final messenger = ScaffoldMessenger.of(context);

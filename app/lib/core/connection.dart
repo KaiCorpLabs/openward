@@ -40,7 +40,7 @@ abstract class ConnectionController extends ChangeNotifier {
     this.target,
   });
 
-  final OpenWard app;
+  final Vaelik app;
 
   /// The saved host, if it is one.
   final String? hostId;

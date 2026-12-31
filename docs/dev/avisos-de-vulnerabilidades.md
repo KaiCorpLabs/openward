@@ -1,10 +1,10 @@
 # Avisos de vulnerabilidades e incidentes graves
 
-Qué hacer, sin pagar nada, cuando alguien aprovecha un fallo de OpenWard o altera lo que publicamos. Cubre el artículo 14 del [Reglamento de Ciberresiliencia](https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:02024R2847-20241120) (UE) 2024/2847, el CRA, que se aplica **desde el 11 de septiembre de 2026**, también a productos ya publicados (arts. 69.3 y 71.2).
+Qué hacer, sin pagar nada, cuando alguien aprovecha un fallo de Vaelik o altera lo que publicamos. Cubre el artículo 14 del [Reglamento de Ciberresiliencia](https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:02024R2847-20241120) (UE) 2024/2847, el CRA, que se aplica **desde el 11 de septiembre de 2026**, también a productos ya publicados (arts. 69.3 y 71.2).
 
 Fuentes comprobadas el 24 de diciembre de 2026 ([lista](#fuentes)). No es asesoramiento jurídico. Lo que no lleva marca está en la fuente que se cita; **Interpretación** señala una lectura nuestra de una norma o de un campo.
 
-OpenWard sigue este procedimiento también en la beta pública.
+Vaelik sigue este procedimiento también en la beta pública.
 
 ## Si está pasando ahora
 
@@ -24,20 +24,20 @@ OpenWard sigue este procedimiento también en la beta pública.
 Solo dos cosas (art. 14.1 y 14.3):
 
 - **Vulnerabilidad aprovechada activamente** (*Actively Exploited Vulnerability*, AEV): hay pruebas fiables de que alguien malintencionado ha usado un fallo del producto en un sistema sin permiso de su dueño (art. 3.42).
-- **Incidente grave** (*Severe Incident*): un incidente que afecta, o puede afectar, a la capacidad de OpenWard para proteger datos o funciones importantes, o que ha llevado, o puede llevar, código malicioso al producto o a los equipos de sus usuarios (art. 14.5).
+- **Incidente grave** (*Severe Incident*): un incidente que afecta, o puede afectar, a la capacidad de Vaelik para proteger datos o funciones importantes, o que ha llevado, o puede llevar, código malicioso al producto o a los equipos de sus usuarios (art. 14.5).
 
-La tabla aplica a OpenWard los criterios de la guía de INCIBE-CERT (**Interpretación**):
+La tabla aplica a Vaelik los criterios de la guía de INCIBE-CERT (**Interpretación**):
 
 | Qué ha pasado | ¿Se avisa? |
 |---|---|
-| Alguien ha usado un fallo de OpenWard para leer el vault de otra persona o entrar en su equipo, y hay registros que lo muestran | **Sí: AEV** |
-| Lo mismo, a través de un fallo en una dependencia que OpenWard incluye | **Sí: AEV**. Avisa también a quien la mantiene |
+| Alguien ha usado un fallo de Vaelik para leer el vault de otra persona o entrar en su equipo, y hay registros que lo muestran | **Sí: AEV** |
+| Lo mismo, a través de un fallo en una dependencia que Vaelik incluye | **Sí: AEV**. Avisa también a quien la mantiene |
 | Alguien ha entrado en la cuenta de GitHub, en la CI, en el tap de Homebrew o en las credenciales de publicación | **Sí: incidente grave**, aunque aún no haya un paquete alterado: basta con que pueda llegar a haberlo |
 | Un paquete publicado no coincide con su huella y no hay explicación inocente | **Sí: incidente grave** |
 | Se pierde o roban un equipo con acceso para publicar | **Sí: incidente grave**, salvo que puedas descartar que se haya usado ese acceso |
 | Una versión nuestra destruye o expone vaults, sin atacante | **Consulta a INCIBE-CERT**: puede ser un incidente grave, que no exige mala intención |
 | Un investigador informa de un fallo, incluso con prueba de concepto, y no hay indicios de ataque | No. Sigue [SECURITY.md](../../SECURITY.md) |
-| Se publica un CVE, o llega una alerta de Dependabot, sobre una dependencia | No, si el código vulnerable no es alcanzable en OpenWard o nadie lo ha aprovechado en él. Apunta por qué |
+| Se publica un CVE, o llega una alerta de Dependabot, sobre una dependencia | No, si el código vulnerable no es alcanzable en Vaelik o nadie lo ha aprovechado en él. Apunta por qué |
 | Entran en el servidor de un usuario con una contraseña robada por otra vía | No |
 
 Si un mismo ataque es las dos cosas (un fallo aprovechado **y** nuestra publicación comprometida), son dos notificaciones, cada una con sus plazos. La plataforma [no admite todavía avisos voluntarios](https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp/frequently-asked-questions): lo que no es obligatorio no se envía por ella.
@@ -66,7 +66,7 @@ El reloj empieza cuando, tras una evaluación inicial **inmediata**, tienes un g
 
 ## Quién avisa
 
-El **fabricante**: la persona física o jurídica que desarrolla el producto y lo comercializa con su nombre o marca, también gratis (art. 3.13). En OpenWard avisa su propietario. En la plataforma figura como *Primary Assigned Representative*. Quien informa del fallo o colabora en el código no tiene que notificar.
+El **fabricante**: la persona física o jurídica que desarrolla el producto y lo comercializa con su nombre o marca, también gratis (art. 3.13). En Vaelik avisa su propietario. En la plataforma figura como *Primary Assigned Representative*. Quien informa del fallo o colabora en el código no tiene que notificar.
 
 ## Dónde se envía
 
@@ -125,13 +125,13 @@ Si decides **no** avisar, guarda igualmente el motivo y revísalo si aparecen da
 
 ```text
 Notification type:   Actively Exploited Vulnerability | Severe Incident
-Title:               [Active exploitation of | Security incident affecting] OpenWard [version]
+Title:               [Active exploitation of | Security incident affecting] Vaelik [version]
 Summary:             On [date, UTC] we learned that [what happened, one or two sentences].
-                     Affected: OpenWard [versions] on [macOS / Windows / Linux].
+                     Affected: Vaelik [versions] on [macOS / Windows / Linux].
                      Known impact: [...]. Mitigation status: [none yet / in progress / available].
                      This is preliminary; [what is unknown] is still under investigation.
 Member States:       [todos los Estados miembros: ver nota]
-Product Name:        OpenWard
+Product Name:        Vaelik
 Product Version:     [versiones exactas, por ejemplo 0.4.0-beta.5 to 0.4.0-beta.6]
 Date/time you became aware:  [la hora de «certeza razonable» del registro]
 
@@ -140,7 +140,7 @@ Suspected of unlawful or malicious acts:  Yes | Unknown | No
   [con Yes, obligatorio: why we suspect it, one sentence]
 ```
 
-- *Member States*: OpenWard se descarga de una página pública desde cualquier país y no sabemos dónde se usa. Marca todos y explícalo en *AR Note* (**Interpretación**).
+- *Member States*: Vaelik se descarga de una página pública desde cualquier país y no sabemos dónde se usa. Marca todos y explícalo en *AR Note* (**Interpretación**).
 - *Product Type* es opcional: puede quedar vacío.
 - Si algo no debe circular todavía, dilo en *Considered sensitivity of information*: qué dato y qué pasaría si se difunde.
 
@@ -173,7 +173,7 @@ Repásalo antes de enviarlo: no se puede corregir.
 ```text
 Las dos:
 Corrective or mitigating measures taken:   [...]
-Measures that users can take:              Update to OpenWard [version]: [link]. [Other steps]
+Measures that users can take:              Update to Vaelik [version]: [link]. [Other steps]
 
 AEV:
 Date when the measure became available:    [fecha y hora UTC de la publicación]
@@ -194,7 +194,7 @@ Si al mes el incidente sigue abierto, envíalo igual, con lo que falta y cuándo
 
 Es una obligación **aparte** de notificar (art. 14.8): a los afectados y, si procede, a todos, con lo que pueden hacer. No espera a la corrección ni al informe final, y no obliga a publicar detalles técnicos. Si no lo haces a tiempo, puede hacerlo INCIBE-CERT.
 
-No sabemos quién usa OpenWard y **la app no busca actualizaciones ni recibe avisos**, así que el aviso tiene que ser público y estar en todos estos sitios:
+No sabemos quién usa Vaelik y **la app no busca actualizaciones ni recibe avisos**, así que el aviso tiene que ser público y estar en todos estos sitios:
 
 1. **Aviso de seguridad de GitHub** (*Security → Advisories*). Es el principal, y también se puede leer por la API en JSON, lo que cubre el «formato legible por máquina» (**Interpretación**).
 2. **Las notas de las versiones publicadas afectadas**, arriba del todo.
@@ -203,9 +203,9 @@ No sabemos quién usa OpenWard y **la app no busca actualizaciones ni recibe avi
 5. **Respuesta directa** a quien informó y a cualquier afectado que conozcas.
 
 ```text
-Aviso de seguridad de OpenWard · [fecha]
+Aviso de seguridad de Vaelik · [fecha]
 
-[Se está aprovechando un fallo de | Se ha alterado] OpenWard [versiones, sistemas].
+[Se está aprovechando un fallo de | Se ha alterado] Vaelik [versiones, sistemas].
 Qué puede pasar: [una frase, sin detalles que ayuden al ataque].
 
 Qué hacer ahora:
@@ -231,10 +231,10 @@ Si alguien ha tomado la cuenta de GitHub, esos canales no son fiables: recupéra
 
 La corrección sale en la beta siguiente; las anteriores no se corrigen.
 
-**Retirar descargas alteradas.** Están en dos sitios: las versiones de este repositorio y las del [tap](https://github.com/KaiCorpLabs/homebrew-tap). Primero guarda una copia y calcula sus huellas. Compáralas con tu copia de `SHA256SUMS`, no con la publicada, que también puede estar alterada. Después, devuelve la versión a borrador, sin borrarla; en el tap, la etiqueta es `openward-v…`. Orden sin ensayar:
+**Retirar descargas alteradas.** Están en dos sitios: las versiones de este repositorio y las del [tap](https://github.com/KaiCorpLabs/homebrew-tap). Primero guarda una copia y calcula sus huellas. Compáralas con tu copia de `SHA256SUMS`, no con la publicada, que también puede estar alterada. Después, devuelve la versión a borrador, sin borrarla; en el tap, la etiqueta es `vaelik-v…`. Orden sin ensayar:
 
 ```bash
-gh release edit v0.4.0-beta.6 --repo KaiCorpLabs/openward --draft
+gh release edit v0.4.0-beta.6 --repo hesperialabs/vaelik --draft
 ```
 
 **Preparar la beta:**

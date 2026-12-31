@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/history/history.dart';
-import 'package:openward/history/line_tracker.dart';
-import 'package:openward/history/replay.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/send_target.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/history/history.dart';
+import 'package:vaelik/history/line_tracker.dart';
+import 'package:vaelik/history/replay.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/send_target.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
@@ -62,7 +62,7 @@ void main() {
   testWidgets('saved-host effective account changes require review', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final ref = fakeContainer(app);
     final host = HostView(
       id: 'saved',
@@ -110,7 +110,7 @@ void main() {
   testWidgets('replay respects an existing private-line opt-out', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final ref = fakeContainer(app);
     final c = open(ref);
     final context = await window(tester, ref);
@@ -123,7 +123,7 @@ void main() {
   testWidgets('legacy output stays inert until the full snapshot is approved', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final ref = fakeContainer(app);
     final c = open(ref);
     c.customTitle = 'original destination';
@@ -156,7 +156,7 @@ void main() {
   testWidgets('Enter cancels review and never increments history', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final ref = fakeContainer(app);
     final c = open(ref);
     final context = await window(tester, ref);
@@ -174,7 +174,7 @@ void main() {
   testWidgets('own plain command in the same context preserves the fast path', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final ref = fakeContainer(app);
     final c = open(ref);
     final context = await window(tester, ref);
@@ -190,7 +190,7 @@ void main() {
   testWidgets('own cross-host or hidden text requires review, also type-only', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final ref = fakeContainer(app);
     open(ref);
     final context = await window(tester, ref);
@@ -225,7 +225,7 @@ void main() {
   testWidgets(
     'type-only preserves bytes and does not promote screen provenance',
     (tester) async {
-      final app = FakeOpenWard();
+      final app = FakeVaelik();
       final ref = fakeContainer(app);
       final c = open(ref);
       final context = await window(tester, ref);
@@ -246,7 +246,7 @@ void main() {
   testWidgets(
     'replacement shell invalidates consent without delivery or count',
     (tester) async {
-      final app = FakeOpenWard();
+      final app = FakeVaelik();
       final ref = fakeContainer(app);
       final c = open(ref);
       final context = await window(tester, ref);
@@ -266,7 +266,7 @@ void main() {
   testWidgets('broadcast approves only the frozen recipient set', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final ref = fakeContainer(app);
     final a = open(ref)..customTitle = 'first';
     final tab = ref.read(tabsProvider).current as SessionTab;
@@ -295,7 +295,7 @@ void main() {
   });
 
   test('captured delivery refuses closed, replaced and disposed shells', () {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final c = TerminalController(app: app, label: 'here')
       ..phase = Phase.running;
     final first = TerminalSendTarget(c);
@@ -312,7 +312,7 @@ void main() {
   });
 
   test('local restart and cancellation invalidate captured deliveries', () {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final c = TerminalController(app: app, label: 'local')
       ..phase = Phase.running;
     final old = TerminalSendTarget(c);

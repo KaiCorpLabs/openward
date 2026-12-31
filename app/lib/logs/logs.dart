@@ -28,7 +28,7 @@ class LogsNotifier extends Notifier<List<LogEntry>> {
 
   @override
   List<LogEntry> build() {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     _cleared = false;
     _changes = app.watchLogs().listen((id) {
       if (_cleared) return;
@@ -54,7 +54,7 @@ class LogsNotifier extends Notifier<List<LogEntry>> {
     final ids = _changed.nonNulls.toList();
     if (ids.length < _changed.length) return refresh();
     _forget();
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     state = withChanges(state, {for (final id in ids) id: app.log(id: id)});
   }
 
@@ -62,7 +62,7 @@ class LogsNotifier extends Notifier<List<LogEntry>> {
   void refresh() {
     _forget();
     _cleared = false;
-    state = ref.read(openWardProvider).logs();
+    state = ref.read(vaelikProvider).logs();
   }
 
   /// Lets go of them: the vault locked.
@@ -102,7 +102,7 @@ final logsProvider = NotifierProvider<LogsNotifier, List<LogEntry>>(
 /// This device's choices for the logs, kept by the core beside them.
 class LogsConfigNotifier extends Notifier<LogsConfig> {
   @override
-  LogsConfig build() => ref.read(openWardProvider).logsConfig();
+  LogsConfig build() => ref.read(vaelikProvider).logsConfig();
 
   LogsConfig _with({bool? recordLocal, int? keepDays, int? maxBytes}) =>
       LogsConfig(
@@ -113,7 +113,7 @@ class LogsConfigNotifier extends Notifier<LogsConfig> {
 
   /// What these limits would delete as soon as they are [set].
   LogsDoomed wouldDelete({int? keepDays, int? maxBytes}) => ref
-      .read(openWardProvider)
+      .read(vaelikProvider)
       .logsWouldDelete(
         config: _with(keepDays: keepDays, maxBytes: maxBytes),
       );
@@ -126,7 +126,7 @@ class LogsConfigNotifier extends Notifier<LogsConfig> {
       keepDays: keepDays,
       maxBytes: maxBytes,
     );
-    final app = ref.read(openWardProvider)..setLogsConfig(config: next);
+    final app = ref.read(vaelikProvider)..setLogsConfig(config: next);
     state = next;
     return app.applyLogsConfig();
   }

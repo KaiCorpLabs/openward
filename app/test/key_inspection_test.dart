@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/identities/key_inspection.dart';
-import 'package:openward/src/rust/api/identities.dart';
+import 'package:vaelik/identities/key_inspection.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
 
 void main() {
   test('inspection identity snapshots mutable certificate selections', () {

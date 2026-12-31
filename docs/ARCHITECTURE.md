@@ -1,8 +1,8 @@
-# Arquitectura y stack de OpenWard
+# Arquitectura y stack de Vaelik
 
 **Estado:** documento vivo: lo hecho y lo que falta van marcados donde importa (la columna «Estado» de los crates, las listas de seguridad y distribución) · **Revisado:** 2026-11-14 ([ADR-010](adr/ADR-010-monorepo-go-supabase.md): monorepo, Go mínimo, Supabase gestionado y beta de pago); antes, 2026-11-13 (§1.1, §6.2, §7, §12, §13 y §15: toda la sync, de pago y alojada, y el servidor, privado); antes, 2026-11-10 (§4.2, §5 y §6.1, con S4, S6 y D0) · [ADRs](adr/)
 
-OpenWard es un cliente SSH open-core para Windows, macOS, Linux, iOS y Android. Es local-first y su vault de hosts y credenciales tiene formato abierto. La edición gratuita, la Community, es el cliente completo funcionando en local y sin cuenta. La sincronización está cifrada de extremo a extremo (E2EE) y es el servicio de pago: va con una cuenta, en el servicio alojado de OpenWard. No hay sincronización con el almacenamiento del usuario ni servidor autoalojable ([ADR-006](adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)). El dinero sale de servicios con coste real en el servidor: sincronización, equipos y funciones enterprise. La licencia actual mantiene todos los derechos reservados; el plan de apertura del cliente requiere su revisión de lanzamiento. El [estado verificable](plan/estado.md) distingue implementación integrada y objetivos pendientes.
+Vaelik es un cliente SSH open-core para Windows, macOS, Linux, iOS y Android. Es local-first y su vault de hosts y credenciales tiene formato abierto. La edición gratuita, la Community, es el cliente completo funcionando en local y sin cuenta. La sincronización está cifrada de extremo a extremo (E2EE) y es el servicio de pago: va con una cuenta, en el servicio alojado de Vaelik. No hay sincronización con el almacenamiento del usuario ni servidor autoalojable ([ADR-006](adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)). El dinero sale de servicios con coste real en el servidor: sincronización, equipos y funciones enterprise. La licencia actual mantiene todos los derechos reservados; el plan de apertura del cliente requiere su revisión de lanzamiento. El [estado verificable](plan/estado.md) distingue implementación integrada y objetivos pendientes.
 
 ---
 
@@ -79,7 +79,7 @@ flowchart TB
 
   CORE <-->|HTTPS + WebSocket<br/>registros cifrados| SRV
 
-  subgraph SRV[Servidor OpenWard — no fiable para el contenido]
+  subgraph SRV[Servidor Vaelik — no fiable para el contenido]
     API[Go mínimo: autorización, relay, entitlement] --> SDB[(Supabase gestionado: datos)]
     API --> AUTH[Supabase Auth gestionado]
     API --> OBJ[(Disco o S3: segmentos y grabaciones cifradas)]
@@ -103,7 +103,7 @@ flowchart TB
 │  Estado: Riverpod · Navegación: go_router · i18n: es/en                   │
 └───────────────────────▲──────────────────────────┬────────────────────────┘
           eventos/streams│                         │comandos (async)
-┌───────────────────────┴──── openward-ffi (frb) ──▼────────────────────────┐
+┌───────────────────────┴──── vaelik-ffi (frb) ──▼────────────────────────┐
 │  API estable con handles opacos (SessionId, VaultHandle). Sin secretos.   │
 └───────────────────────▲──────────────────────────┬────────────────────────┘
 ┌──────────────────────── Núcleo Rust (tokio) ──────────────────────────────┐
@@ -116,30 +116,30 @@ flowchart TB
 
 | Crate | Responsabilidad | Dependencias clave | Estado |
 |---|---|---|---|
-| `openward-proto` | Tipos de datos del vault, esquemas CBOR versionados, sobres y formato de registros (también es la especificación de `spec/`) | `serde`, `ciborium` | Hecho |
-| `openward-crypto` | AEAD, HPKE, firmas, KDF, jerarquía de claves, kit de recuperación | RustCrypto (`chacha20poly1305`, `ed25519-dalek`, `argon2`, `hpke`, `ml-kem`), `zeroize` | Fase 2 |
-| `openward-vault` | Almacén local SQLite, CRUD de ítems, índice en memoria, herencia de configuración, bloqueo | `rusqlite` | Hecho (sin cifrar hasta la fase 2) |
-| `openward-sync` | Motor de sync (registros por dispositivo, merge y compactación), el cliente del relay y un backend de pruebas | Cliente HTTPS y WebSocket del relay | Fase 2 |
-| `openward-ssh` | Sesiones, autenticación, trait `Signer`, cadenas de saltos, proxy, ProxyCommand, servidor SOCKS5 propio para forwarding dinámico, known hosts, keepalive, reconexión | `russh`, `ssh-key` | Hecho |
-| `openward-sftp` | Navegador remoto, transferencias con cola, reanudación y permisos | `russh-sftp` | Hecho |
-| `openward-term` | Trait `TermEngine` y formato de frames (*damage* por filas) entre el motor y la UI | — | Hecho |
-| `openward-ghostty` | El motor: estado VT, scrollback comprimible, búsqueda, codificación de entrada y respuestas. Único crate con `unsafe` (FFI) | `libghostty-vt` (commit fijado, Zig 0.16, bindings con `bindgen`) | Hecho |
-| `openward-pty` | Terminal local en escritorio | `portable-pty` 0.9.0 fijado (probado en S1.5; sin versión desde febrero de 2025, fork si hace falta) | Hecho |
-| `openward-telnet` | Telnet para un terminal, sin E/S: negociación de opciones (RFC 1143), tamaño de ventana (NAWS), tipo de terminal (TTYPE), eco y binario. El transporte es el de SSH (TCP, proxy, ProxyCommand o un salto) | — | Hecho |
-| `openward-serial` | Puertos serie en escritorio (Android con USB en una fase posterior; iOS no tiene): la lista de los del equipo y uno abierto en exclusiva, con su lector y su escritor | `serialport` 4.10.1 fijado, sin libudev (MPL-2.0; busca mantenedores) | Hecho |
-| `openward-fido` | Llaves de seguridad FIDO2 para SSH (`sk-ssh-ed25519`, `sk-ecdsa-sha2-nistp256`): crearlas y firmar con ellas, con su PIN (que con `verify-required` exige la propia llave) y el toque. Detrás de un trait `Authenticator`: USB HID en escritorio y uno por software para las pruebas | `ctap-hid-fido2` 3.6.1 fijado, con `aws-lc-rs` (MIT/Apache; HIDAPI, BSD) | Hecho |
-| `openward-mosh` | Cliente Mosh clean-room (fase 4) | — | Fase 4 |
-| `openward-import` | Importar ssh_config, Termius (sus datos del equipo: IndexedDB de Chromium sobre LevelDB, campos cifrados con secretbox y la clave del llavero), PuTTY y KiTTY (.reg y carpetas de sesiones), MobaXterm (.mxtsessions), Tabby (config.yaml), SecureCRT (XML y .ini) y CSV (la plantilla de Termius o columnas reconocidas por la cabecera) | — | Hecho |
-| `openward-limits` | Cuántos archivos puede tener abiertos la app: en macOS sube al arrancar los 256 que da el Finder, sin pasar del límite duro, y devuelve los de siempre a los programas que la app lanza para la persona (el shell local, GNU Screen, un ProxyCommand) | `rustix` | Hecho |
-| `openward-measure` | Cuenta lo que reserva en memoria un trozo de código (cuántas veces, bytes y máximo, por hilo), para las pruebas del núcleo. Solo dependencia de desarrollo: no se distribuye | — | Hecho |
-| `openward-integrations` | Tailscale, Vault/OpenBao, step-ca, Teleport, Cloudflare, inventario cloud | `reqwest` | Pendiente |
-| `openward-ai` | Proveedores BYOK y locales, redacción de secretos, servidor MCP | `rmcp` | Fase 3 |
-| `openward-agent` | Agente SSH (socket Unix o named pipe) respaldado por el vault | `ssh-agent-lib` | Pendiente |
-| `openward-app` | Orquestación, casos de uso, políticas y ciclo de vida (el equivalente de `arveil-app`) | — | Hecho |
-| `openward-ffi` | Superficie para Flutter | `flutter_rust_bridge` | Hecho |
-| `openward-cli` | Binario `ow`: conectar, listar, agente, MCP, importar y exportar, pruebas sin UI | `clap` | Pendiente |
+| `vaelik-proto` | Tipos de datos del vault, esquemas CBOR versionados, sobres y formato de registros (también es la especificación de `spec/`) | `serde`, `ciborium` | Hecho |
+| `vaelik-crypto` | AEAD, HPKE, firmas, KDF, jerarquía de claves, kit de recuperación | RustCrypto (`chacha20poly1305`, `ed25519-dalek`, `argon2`, `hpke`, `ml-kem`), `zeroize` | Fase 2 |
+| `vaelik-vault` | Almacén local SQLite, CRUD de ítems, índice en memoria, herencia de configuración, bloqueo | `rusqlite` | Hecho (sin cifrar hasta la fase 2) |
+| `vaelik-sync` | Motor de sync (registros por dispositivo, merge y compactación), el cliente del relay y un backend de pruebas | Cliente HTTPS y WebSocket del relay | Fase 2 |
+| `vaelik-ssh` | Sesiones, autenticación, trait `Signer`, cadenas de saltos, proxy, ProxyCommand, servidor SOCKS5 propio para forwarding dinámico, known hosts, keepalive, reconexión | `russh`, `ssh-key` | Hecho |
+| `vaelik-sftp` | Navegador remoto, transferencias con cola, reanudación y permisos | `russh-sftp` | Hecho |
+| `vaelik-term` | Trait `TermEngine` y formato de frames (*damage* por filas) entre el motor y la UI | — | Hecho |
+| `vaelik-ghostty` | El motor: estado VT, scrollback comprimible, búsqueda, codificación de entrada y respuestas. Único crate con `unsafe` (FFI) | `libghostty-vt` (commit fijado, Zig 0.16, bindings con `bindgen`) | Hecho |
+| `vaelik-pty` | Terminal local en escritorio | `portable-pty` 0.9.0 fijado (probado en S1.5; sin versión desde febrero de 2025, fork si hace falta) | Hecho |
+| `vaelik-telnet` | Telnet para un terminal, sin E/S: negociación de opciones (RFC 1143), tamaño de ventana (NAWS), tipo de terminal (TTYPE), eco y binario. El transporte es el de SSH (TCP, proxy, ProxyCommand o un salto) | — | Hecho |
+| `vaelik-serial` | Puertos serie en escritorio (Android con USB en una fase posterior; iOS no tiene): la lista de los del equipo y uno abierto en exclusiva, con su lector y su escritor | `serialport` 4.10.1 fijado, sin libudev (MPL-2.0; busca mantenedores) | Hecho |
+| `vaelik-fido` | Llaves de seguridad FIDO2 para SSH (`sk-ssh-ed25519`, `sk-ecdsa-sha2-nistp256`): crearlas y firmar con ellas, con su PIN (que con `verify-required` exige la propia llave) y el toque. Detrás de un trait `Authenticator`: USB HID en escritorio y uno por software para las pruebas | `ctap-hid-fido2` 3.6.1 fijado, con `aws-lc-rs` (MIT/Apache; HIDAPI, BSD) | Hecho |
+| `vaelik-mosh` | Cliente Mosh clean-room (fase 4) | — | Fase 4 |
+| `vaelik-import` | Importar ssh_config, Termius (sus datos del equipo: IndexedDB de Chromium sobre LevelDB, campos cifrados con secretbox y la clave del llavero), PuTTY y KiTTY (.reg y carpetas de sesiones), MobaXterm (.mxtsessions), Tabby (config.yaml), SecureCRT (XML y .ini) y CSV (la plantilla de Termius o columnas reconocidas por la cabecera) | — | Hecho |
+| `vaelik-limits` | Cuántos archivos puede tener abiertos la app: en macOS sube al arrancar los 256 que da el Finder, sin pasar del límite duro, y devuelve los de siempre a los programas que la app lanza para la persona (el shell local, GNU Screen, un ProxyCommand) | `rustix` | Hecho |
+| `vaelik-measure` | Cuenta lo que reserva en memoria un trozo de código (cuántas veces, bytes y máximo, por hilo), para las pruebas del núcleo. Solo dependencia de desarrollo: no se distribuye | — | Hecho |
+| `vaelik-integrations` | Tailscale, Vault/OpenBao, step-ca, Teleport, Cloudflare, inventario cloud | `reqwest` | Pendiente |
+| `vaelik-ai` | Proveedores BYOK y locales, redacción de secretos, servidor MCP | `rmcp` | Fase 3 |
+| `vaelik-agent` | Agente SSH (socket Unix o named pipe) respaldado por el vault | `ssh-agent-lib` | Pendiente |
+| `vaelik-app` | Orquestación, casos de uso, políticas y ciclo de vida (el equivalente de `arveil-app`) | — | Hecho |
+| `vaelik-ffi` | Superficie para Flutter | `flutter_rust_bridge` | Hecho |
+| `vaelik-cli` | Binario `ow`: conectar, listar, agente, MCP, importar y exportar, pruebas sin UI | `clap` | Pendiente |
 
-Reglas heredadas de Arveil: `unsafe_code = "forbid"` salvo en `openward-ghostty`, `openward-ffi`, `openward-pty` (un préstamo del descriptor del PTY), `openward-measure` (el asignador de memoria que cuenta, solo en las pruebas) y los firmantes de plataforma (auditados aparte), lockfiles fijados y `cargo-deny` (licencias y avisos de seguridad, lo que haría `cargo-audit`) en la CI, que se ejecuta en local (`tool/ci.sh`). Las licencias de lo que se distribuye las escribe `tool/licenses.sh` para la app.
+Reglas heredadas de Arveil: `unsafe_code = "forbid"` salvo en `vaelik-ghostty`, `vaelik-ffi`, `vaelik-pty` (un préstamo del descriptor del PTY), `vaelik-measure` (el asignador de memoria que cuenta, solo en las pruebas) y los firmantes de plataforma (auditados aparte), lockfiles fijados y `cargo-deny` (licencias y avisos de seguridad, lo que haría `cargo-audit`) en la CI, que se ejecuta en local (`tool/ci.sh`). Las licencias de lo que se distribuye las escribe `tool/licenses.sh` para la app.
 
 ### 3.3 Contrato FFI
 
@@ -185,7 +185,7 @@ El terminal es la pieza que más se nota. Los clientes de escritorio basados en 
 
 - **Transporte:** directo, proxy HTTP CONNECT o SOCKS5, **ProxyCommand** (solo en escritorio; necesario para `cloudflared`, `tsh proxy ssh` y `aws ssm`), cadenas de saltos anidadas (cada salto abre `direct-tcpip` y el siguiente SSH viaja por ese canal) y red Tailscale.
 - **Known hosts:** almacén propio dentro del vault (se sincroniza), lectura opcional de `~/.ssh/known_hosts`, `@cert-authority` (CA de hosts), políticas *strict*, TOFU o preguntar, y gestión de rotación (`hostkeys-00@openssh.com`).
-- **Sesión:** PTY con `TERM` configurable, variables de entorno, snippet de arranque, agent forwarding con **confirmación por uso** opcional, keepalive, **reconexión automática** y la opción de **sesión persistente** (`tmux new -A -s ow-<id>`) para que reconectar sea retomar. La conexión se comprueba en cada keepalive (10 s por defecto) y en cuanto se escribe sin respuesta: «no responde» a los 5 s y perdida, con reconexión, a los dos keepalives (`openward-app::alive`). Se reintenta durante horas mientras no se llega al servidor, y ocho veces si contesta (`openward-app::reconnect`). Cerrar la pestaña cierra también la sesión de tmux; sin conexión, queda apuntada y se cierra en el servidor la próxima vez que una terminal o el explorador de archivos conectan con ese host.
+- **Sesión:** PTY con `TERM` configurable, variables de entorno, snippet de arranque, agent forwarding con **confirmación por uso** opcional, keepalive, **reconexión automática** y la opción de **sesión persistente** (`tmux new -A -s ow-<id>`) para que reconectar sea retomar. La conexión se comprueba en cada keepalive (10 s por defecto) y en cuanto se escribe sin respuesta: «no responde» a los 5 s y perdida, con reconexión, a los dos keepalives (`vaelik-app::alive`). Se reintenta durante horas mientras no se llega al servidor, y ocho veces si contesta (`vaelik-app::reconnect`). Cerrar la pestaña cierra también la sesión de tmux; sin conexión, queda apuntada y se cierra en el servidor la próxima vez que una terminal o el explorador de archivos conectan con ese host.
 - **Una conexión o varias:** cada panel tiene la suya, salvo en los hosts que preguntan algo a la persona al entrar (contraseña, código, frase, PIN o toque), donde los paneles comparten una, al abrir y al volver de un corte. El SFTP y los túneles van por la que haya abierta. Si el servidor no admite más sesiones en una conexión (`MaxSessions`), se abre otra.
 - **Criptografía poscuántica:** `russh` 0.64 ya negocia `mlkem768x25519-sha256` por defecto, comprobado con OpenSSH 10.0 y Dropbear 2025.88 en S2. Con OpenSSH 9.0–9.8 cae a `curve25519`, porque esos servidores solo ofrecen `sntrup761`. La UI muestra en cada sesión si el intercambio de claves fue poscuántico.
 - **FIDO2:** `russh` acepta firmas `sk-*` a través de un `Signer` externo, pero `ssh-key` no sabe firmar `sk`. Por eso la parte CTAP2 la implementamos nosotros (`libfido2` o `ctap-hid-fido2` en escritorio).
@@ -194,7 +194,7 @@ El terminal es la pieza que más se nota. Los clientes de escritorio basados en 
 
 Es poco común en clientes SSH multiplataforma; algunos gestores de contraseñas ya lo ofrecen.
 
-- `openward-agent` publica un socket (`SSH_AUTH_SOCK` o el named pipe `\\.\pipe\openssh-ssh-agent`). Cada uso de clave puede pedir aprobación o biometría. Así `ssh`, `git`, `scp` y VS Code Remote firman con claves del vault, incluidas las de Secure Enclave, sin exportarlas.
+- `vaelik-agent` publica un socket (`SSH_AUTH_SOCK` o el named pipe `\\.\pipe\openssh-ssh-agent`). Cada uso de clave puede pedir aprobación o biometría. Así `ssh`, `git`, `scp` y VS Code Remote firman con claves del vault, incluidas las de Secure Enclave, sin exportarlas.
 - `ow` (CLI): `ow ssh <host>`, `ow ls`, `ow import`, `ow export`, `ow agent`, `ow mcp`, `ow sync`. Habla con la app por IPC local si está abierta y, si no, abre el vault él mismo.
 - Generación opcional de un bloque `Include` para `~/.ssh/config` con `ProxyCommand ow proxy %h %p`, para usar la configuración del vault desde OpenSSH.
 
@@ -206,7 +206,7 @@ Primera implementación en #68: la misma app y el mismo núcleo, con la interfaz
 - **Segundo plano:** iOS suspende los sockets, así que la continuidad se consigue con **reconexión y reenganche automático a tmux** (fase 3) y después con **Mosh** (fase 4). En Android se usa un servicio en primer plano mientras haya sesiones activas.
 - **Modo agente** (para Claude Code o Codex por SSH, fase 3):
   - dictado a stdin con el reconocimiento de voz del SO;
-  - adjuntar imagen o archivo: se sube por SFTP a `~/.openward/uploads/` y se inserta la ruta;
+  - adjuntar imagen o archivo: se sube por SFTP a `~/.vaelik/uploads/` y se inserta la ruta;
   - botones de respuesta rápida;
   - **tmux control mode** (`tmux -CC`): los paneles se renderizan de forma nativa y el scroll es local (resuelve las quejas de scroll con tmux);
   - avisos opcionales mediante un *hook* en el servidor que envía un evento E2EE al relay y de ahí una notificación push.
@@ -247,7 +247,7 @@ Vault ─┬─ Group (parent_id, settings parciales)
 - SQLite con una tabla `items(vault_id, item_id, head_rev, envelope BLOB)` más tablas de sync. **No hace falta SQLCipher**: lo que se guarda ya es el sobre cifrado del ítem, que es el mismo formato que se sincroniza.
 - Al desbloquear, los ítems se descifran en memoria y se crea un índice de búsqueda. [S4](spikes/S4-sync.md) lo midió: con 10.000 hosts, de 92 a 146 ms en la CI de los tres sistemas. Las firmas no se comprueban al desbloquear (lo llevarían a unos 600 ms), sino al recibir cada sobre por la sync.
 - Formato del sobre (`v: 1`, [S4 §5](spikes/S4-sync.md#5-el-sobre-v1)): `{v, vault, item, device, key_gen, parents, nonce, ct, sig}` en CBOR canónico; se rechaza cualquier codificación que no lo sea. La revisión no es un campo: es el SHA-256 del sobre sin la firma. **Tipo, nombres, direcciones, marcas de tiempo y los relojes de campo van dentro de `ct`.**
-- **Fase 1 (sin cifrar):** el sobre es `{v: 0, body}`, con el cuerpo del ítem en claro. La fase 2 escribe sobres `v: 1` en la misma columna y migra fila a fila. El cuerpo (`openward-proto`) no cambia entre fases. Los campos solo se añaden; los desconocidos se conservan al reescribir, y un tipo de ítem desconocido se deja intacto.
+- **Fase 1 (sin cifrar):** el sobre es `{v: 0, body}`, con el cuerpo del ítem en claro. La fase 2 escribe sobres `v: 1` en la misma columna y migra fila a fila. El cuerpo (`vaelik-proto`) no cambia entre fases. Los campos solo se añaden; los desconocidos se conservan al reescribir, y un tipo de ítem desconocido se deja intacto.
 
 ---
 
@@ -305,9 +305,9 @@ Desde el 2026-11-13 hay un solo backend, y es de pago ([ADR-005](adr/ADR-005-syn
 
 | Backend | Plan | Notas |
 |---|---|---|
-| OpenWard Cloud (el relay del servicio alojado) | **De pago**, con una cuenta gratuita y un periodo de prueba | Tiempo real por WebSocket, equipos, historial, recuperación y push |
+| Vaelik Cloud (el relay del servicio alojado) | **De pago**, con una cuenta gratuita y un periodo de prueba | Tiempo real por WebSocket, equipos, historial, recuperación y push |
 | Carpeta local o de red, S3 / R2 / MinIO / B2, WebDAV y Git | Descartados | El modelo los admite, pero no se ofrecen |
-| Relay OpenWard autoalojado | Descartado | No se ofrece servidor autoalojable |
+| Relay Vaelik autoalojado | Descartado | No se ofrece servidor autoalojable |
 
 El backend es un trait (`put_object`, `list(prefix, after)`, `get_object`, `watch?`). El relay añade `watch` (notificación) y el control de acceso. Las pruebas del núcleo usan un backend en memoria o en un directorio, que la app no ofrece.
 
@@ -360,7 +360,7 @@ Es un servicio barato de operar. El cuello de botella no será el cómputo, sino
 
 ## 8. Integraciones
 
-Hay dos interfaces en `openward-integrations`:
+Hay dos interfaces en `vaelik-integrations`:
 
 - **`InventoryProvider`:** lista hosts y los crea como ítems *vinculados* (de solo lectura, refrescados). Tailscale (LocalAPI en escritorio, API con OAuth en móvil), AWS EC2, GCP, Azure, DigitalOcean, Hetzner y Proxmox. **Se ejecutan en el cliente con credenciales del vault**, así que el servidor sigue sin ver nada. Para equipos grandes hay un conector opcional autoalojado.
 - **`CredentialBroker`:** consigue credenciales de corta duración antes de conectar.
@@ -415,7 +415,7 @@ Hay que ser honestos con el cliente: la grabación hecha en el cliente es una at
   - `zeroize` para los secretos;
   - bloqueo automático implementado D4; onboarding y modo temporal D8. No hay acción de copiar secretos guardados o kit; caducidad y exclusión del historial se exigen antes de añadirla;
   - pruebas de propiedades (`proptest`) en los importadores, `known_hosts` y los decodificadores de Termius; `cargo-fuzz` en CBOR y VT, pendiente;
-  - vectores de prueba criptográficos (fase 2, con `openward-crypto`);
+  - vectores de prueba criptográficos (fase 2, con `vaelik-crypto`);
   - interoperabilidad en la CI contra OpenSSH, Dropbear y otros servidores en contenedores (S2); Windows OpenSSH, Tailscale SSH y Teleport, pendientes.
 - **En builds** (todo pendiente; la firma y la notarización, al final de la fase 1):
   - firma en todas las plataformas;
@@ -424,7 +424,7 @@ Hay que ser honestos con el cliente: la grabación hecha en el cliente es una at
   - firmas Sigstore de los artefactos;
   - builds reproducibles del núcleo;
   - feed de actualizaciones firmado con Ed25519.
-- **Auditoría externa** del núcleo criptográfico y del protocolo de sync **antes de lanzar OpenWard Cloud**, y otra del servidor EE antes de vender Enterprise.
+- **Auditoría externa** del núcleo criptográfico y del protocolo de sync **antes de lanzar Vaelik Cloud**, y otra del servidor EE antes de vender Enterprise.
 - **Privacidad:** sin telemetría; informes de fallos solo con consentimiento y sin datos de sesión. La comprobación de actualizaciones se puede desactivar.
 
 ---
@@ -434,7 +434,7 @@ Hay que ser honestos con el cliente: la grabación hecha en el cliente es una at
 Hasta el lanzamiento de la Community, todo el repositorio tiene todos los derechos reservados ([LICENSE](../LICENSE)). Las licencias de abajo son las del lanzamiento ([ADR-007](adr/ADR-007-licencias-y-contribuciones.md#revisión-del-2026-11-10)).
 
 ```
-openward/
+vaelik/
 ├── core/         Rust (workspace)          GPL-3.0      CLA
 ├── app/          Flutter                   GPL-3.0      CLA
 ├── spec/         Formato del vault, sync y API   CC-BY-4.0   CLA
@@ -473,7 +473,7 @@ Se reutilizan los documentos de Arveil `CLIENT_RELEASES.md`, `CLIENT_UPDATES.md`
 | Terminal | `vttest`, `esctest`, golden tests de render | — |
 | App | Widget tests, integration tests en dispositivos reales (Android/iOS) y escritorio | `flutter test`, `integration_test` |
 | Servidor | API, ACL, migraciones, carga de WebSocket | `go test`, k6 |
-| Sync de punta a punta | 3 dispositivos simulados contra el backend de pruebas y contra el relay, con ediciones concurrentes | `openward-cli` sin UI |
+| Sync de punta a punta | 3 dispositivos simulados contra el backend de pruebas y contra el relay, con ediciones concurrentes | `vaelik-cli` sin UI |
 
 ---
 
@@ -494,7 +494,7 @@ en la etapa 1; el cliente Mosh clean-room para Windows y móvil sigue pendiente.
 |---|---|---|
 | **0 · Spikes** (4–6 sem.) | S1 terminal (`alacritty_terminal` vs `libghostty-vt`, ambos con render propio en Flutter); S2 interop de `russh` + build en iOS/Android (`aws-lc-rs` vs `ring`); S3 `flutter_rust_bridge` con streams + firmante Secure Enclave y Keystore; S4 formato de sync sobre carpeta y S3 con `proptest`; S5 teclado e IME en Android y escritorio; S6 selección de HPKE/X-Wing (`hpke-rs` + libcrux vs `hpke`) | ADR-002, ADR-003 y ADR-004 aceptados con números medidos |
 | **1 · MVP local** (v0.1–0.3) | Escritorio. Hosts, grupos y tags con herencia; keychain (generar e importar); identidades; known hosts; terminal con pestañas, división y broadcast; SFTP; port forwarding L/R/D; saltos; proxy y ProxyCommand; snippets; terminal local; importadores (ssh_config, PuTTY, MobaXterm, Termius); temas; paleta; historial local. **Sin cuenta.** | Usable a diario por el equipo; importadores probados con exportaciones reales |
-| **2 · Vault y sync** (v0.4–0.6) | Cifrado, desbloqueo biométrico, kit de recuperación; el motor de sync y el servidor con cuentas, que es su único backend; claves Secure Enclave y Keystore; agente SSH y CLI; firma y notarización antes de publicar; **lanzamiento de la Community de escritorio** (el cliente completo, en local); **apps de Android e iOS**, después de ese lanzamiento y antes de cobrar (decidido el 2026-11-13); **lanzamiento de OpenWard Cloud Sync**, de pago | Auditoría externa del núcleo y el sync superada; convergencia probada |
+| **2 · Vault y sync** (v0.4–0.6) | Cifrado, desbloqueo biométrico, kit de recuperación; el motor de sync y el servidor con cuentas, que es su único backend; claves Secure Enclave y Keystore; agente SSH y CLI; firma y notarización antes de publicar; **lanzamiento de la Community de escritorio** (el cliente completo, en local); **apps de Android e iOS**, después de ese lanzamiento y antes de cobrar (decidido el 2026-11-13); **lanzamiento de Vaelik Cloud Sync**, de pago | Auditoría externa del núcleo y el sync superada; convergencia probada |
 | **3 · Equipos e IA** (v0.7–0.9) | Vaults de equipo con manifiesto, roles, invitaciones y OIDC; auditoría básica; **plan Team alojado**; Tailscale; MCP; IA BYOK o local; modo agente móvil (dictado, adjuntos, teclas, `tmux -CC`, reenganche) | 3 equipos piloto pagando |
 | **4 · Enterprise** (1.x) | SAML, SCIM, políticas, grabación en modo cumplimiento, SIEM, consola EE, Vault, OpenBao, step-ca, Teleport, Cloudflare, SSM, inventario cloud, FIDO2, TPM, **Mosh**, serial; autoalojar para empresas, por decidir entonces ([ADR-006](adr/ADR-006-servidor-open-core.md#revisión-del-2026-11-13)) | Primer contrato enterprise y segunda auditoría |
 

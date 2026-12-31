@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:convert';
 
-import 'package:openward/core/local_documents.dart';
-import 'package:openward/core/json_file.dart';
+import 'package:vaelik/core/local_documents.dart';
+import 'package:vaelik/core/json_file.dart';
 
 class FileLocalDocuments implements LocalDocuments {
   FileLocalDocuments(this.dir);

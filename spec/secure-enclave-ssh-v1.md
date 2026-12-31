@@ -1,6 +1,6 @@
 # Secure Enclave SSH keys v1
 
-Implemented for macOS by `openward-app::enclave`. This is independent of the
+Implemented for macOS by `vaelik-app::enclave`. This is independent of the
 local vault-unlock key: SSH keys are never used to derive vault keys, and the
 unlock factor is never offered to a server. The production backend has no
 software fallback and exposes no private-key export API.
@@ -81,14 +81,14 @@ Old backup references do not resurrect a deleted hardware key.
 
 ## Automated and physical validation
 
-`cargo test --locked -p openward-app enclave` exercises verified DER/SSH framing,
+`cargo test --locked -p vaelik-app enclave` exercises verified DER/SSH framing,
 public metadata, persistence, recovery on another device, cancellation, missing
-keys and late results after lock/unlock. `openward-ffi` tests public-only access,
+keys and late results after lock/unlock. `vaelik-ffi` tests public-only access,
 rename/delete and rejection of private export/passphrases. Flutter widget tests
 cover P-256 selection, recovery warnings, cancelled creation, platform visibility
 and the actions menu.
 
-The S2 server regression runs in Linux CI with `OPENWARD_REQUIRE_SERVERS=1`:
+The S2 server regression runs in Linux CI with `VAELIK_REQUIRE_SERVERS=1`:
 it uses real OpenSSH, `russh`, the encrypted vault and DER/SSH conversion, with
 only the native device backend replaced. It also offers the same key through a
 test agent and verifies that native failure cannot be bypassed by that agent.
@@ -98,7 +98,7 @@ Manual macOS diagnostic (a disposable key is deleted at exit):
 
 ```sh
 cd core
-OPENWARD_TEST_SECURE_ENCLAVE=1 cargo test --locked -p openward-app \
+VAELIK_TEST_SECURE_ENCLAVE=1 cargo test --locked -p vaelik-app \
   physical_touch_id_signs_and_private_key_is_not_exportable -- --ignored --nocapture
 ```
 

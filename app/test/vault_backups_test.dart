@@ -4,19 +4,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/providers.dart';
-import 'package:openward/core/save_file.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/security/backups.dart';
-import 'package:openward/src/rust/api/backups.dart';
-import 'package:openward/src/rust/api/quarantine.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/providers.dart';
+import 'package:vaelik/core/save_file.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/security/backups.dart';
+import 'package:vaelik/src/rust/api/backups.dart';
+import 'package:vaelik/src/rust/api/quarantine.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 import 'fakes.dart';
 
-class Core extends FakeOpenWard {
+class Core extends FakeVaelik {
   int exports = 0, restores = 0, previews = 0;
   bool empty = true;
 
@@ -110,7 +110,7 @@ Widget harness(
   BackupFormat? format,
   Future<bool> Function()? keep,
 }) => ProviderScope(
-  overrides: [openWardProvider.overrideWithValue(core)],
+  overrides: [vaelikProvider.overrideWithValue(core)],
   child: MaterialApp(
     localizationsDelegates: const [
       AppLocalizations.delegate,
@@ -140,7 +140,7 @@ Widget harness(
 
 /// The section of the settings.
 Widget page(Core core) => ProviderScope(
-  overrides: [openWardProvider.overrideWithValue(core)],
+  overrides: [vaelikProvider.overrideWithValue(core)],
   child: MaterialApp(
     localizationsDelegates: const [
       AppLocalizations.delegate,
@@ -226,7 +226,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('That is not the right password.'), findsNothing);
     expect(
-      find.textContaining('not an OpenWard backup, or it is damaged'),
+      find.textContaining('not an Vaelik backup, or it is damaged'),
       findsOneWidget,
     );
     expect(find.text('Details'), findsOneWidget);
@@ -456,8 +456,8 @@ void main() {
   });
   test('a copy has a name of its own', () {
     expect(
-      datedName('openward', 'owvault', now: DateTime(2026, 3, 9, 7, 5)),
-      'openward-2026-03-09-0705.owvault',
+      datedName('vaelik', 'owvault', now: DateTime(2026, 3, 9, 7, 5)),
+      'vaelik-2026-03-09-0705.owvault',
     );
   });
   testWidgets('backup controls are disabled for a legacy vault', (t) async {

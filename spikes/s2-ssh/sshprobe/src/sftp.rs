@@ -1,4 +1,4 @@
-//! SFTP with `russh-sftp` 3.0.1 over `openward-ssh` (plan v0.2, B4: the
+//! SFTP with `russh-sftp` 3.0.1 over `vaelik-ssh` (plan v0.2, B4: the
 //! first risk). Per server: the usual operations, then a file (1 GiB by
 //! default) up and down, each cut partway and resumed from the offset,
 //! checked byte by byte. With `--rtt`, through a relay that delays every
@@ -15,7 +15,7 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
-use openward_ssh::client::{self, Hop, Session, Target};
+use vaelik_ssh::client::{self, Hop, Session, Target};
 
 use crate::matrix::{Fixtures, tofu};
 

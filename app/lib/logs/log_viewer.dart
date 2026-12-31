@@ -45,7 +45,7 @@ class LogViewer extends ChangeNotifier {
       fullScreen = player.fullScreen();
 
   static Future<LogViewer> open(
-    OpenWard app,
+    Vaelik app,
     LogEntry entry, {
     required int scrollback,
   }) async {
@@ -58,13 +58,13 @@ class LogViewer extends ChangeNotifier {
     return LogViewer._(app, entry, player, terminal);
   }
 
-  final OpenWard app;
+  final Vaelik app;
   final LogPlayer player;
   final TerminalController terminal;
   final List<LogMarker> markers;
   final double duration;
 
-  /// False when it stops short: OpenWard closed suddenly, it could not be
+  /// False when it stops short: Vaelik closed suddenly, it could not be
   /// written any more, or its session goes on.
   final bool complete;
 
@@ -332,7 +332,7 @@ class LogViewerNotifier extends Notifier<LogViewer?> {
   /// time, from a moment on, to say so. By the end of a long one the user
   /// may be typing in another tab.
   Future<void> _show(LogEntry entry, {double? at, bool tab = false}) async {
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final scrollback = ref.read(settingsProvider).scrollback;
     final tabs = ref.read(tabsProvider.notifier);
     _stopReading();
@@ -418,7 +418,7 @@ final logViewerProvider = NotifierProvider<LogViewerNotifier, LogViewer?>(
 /// Opens a session's recording by its id (from its pane, a recent
 /// connection), at its end.
 Future<void> openLogById(BuildContext context, WidgetRef ref, String id) async {
-  final e = ref.read(openWardProvider).log(id: id);
+  final e = ref.read(vaelikProvider).log(id: id);
   if (e == null || !e.recorded) return;
   await runAction(context, () => ref.read(logViewerProvider.notifier).open(e));
 }
@@ -448,7 +448,7 @@ void connectAgain(WidgetRef ref, LogEntry e) {
 /// Saves a session with a note, or changes its note.
 Future<void> editNote(BuildContext context, WidgetRef ref, LogEntry e) async {
   final l = context.l10n;
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final changed = _changed(ref, e.id);
   // Whoever asks may be gone by the answer, as in [deleteLog].
   final root = Navigator.of(context, rootNavigator: true).context;
@@ -468,7 +468,7 @@ Future<void> editNote(BuildContext context, WidgetRef ref, LogEntry e) async {
 /// Asked for before the change and called after it, when the widget that
 /// made it may be gone.
 VoidCallback _changed(WidgetRef ref, String id) {
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final logs = ref.read(logsProvider.notifier);
   final viewer = ref.read(logViewerProvider.notifier);
   return () {
@@ -479,7 +479,7 @@ VoidCallback _changed(WidgetRef ref, String id) {
 
 /// Lets a session kept with a note expire as the rest do.
 Future<void> unsaveLog(BuildContext context, WidgetRef ref, LogEntry e) async {
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final changed = _changed(ref, e.id);
   await runAction(context, () => app.unsaveLog(id: e.id));
   changed();
@@ -493,7 +493,7 @@ Future<void> deleteLog(
   LogEntry shown,
 ) async {
   final l = context.l10n;
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final logs = ref.read(logsProvider.notifier);
   // As it is now: its session may have ended since it was read.
   final e = app.log(id: shown.id);
@@ -536,7 +536,7 @@ Future<void> exportLog(
   int? command,
 }) async {
   final l = context.l10n;
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final messenger = ScaffoldMessenger.of(context);
   // With its session going on, or cut short, its entry does not say it.
   if (format == LogFormat.text && e.fullScreen == null && command == null) {
@@ -953,7 +953,7 @@ class _ExportMenu extends ConsumerWidget {
     int? command,
   }) async {
     final l = context.l10n;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final e = viewer.entry;
     var long = false;
     final done = await runAction(context, () async {

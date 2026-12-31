@@ -86,21 +86,21 @@ Future<void> openBackup(BuildContext context, {BackupFormat? format}) async {
     final app = ProviderScope.containerOf(
       context,
       listen: false,
-    ).read(openWardProvider);
+    ).read(vaelikProvider);
     if (!app.vaultTakesARestore()) return startOver(context);
   }
   final to = format == null
       ? null
       : await chooseSave(
           datedName(
-            'openward',
+            'vaelik',
             format == BackupFormat.json ? 'json' : 'owvault',
           ),
         );
   final path = format == null
       ? (await pickFile(
           types: const [
-            XTypeGroup(label: 'OpenWard', extensions: ['owvault', 'json']),
+            XTypeGroup(label: 'Vaelik', extensions: ['owvault', 'json']),
           ],
         ))?.path
       : to?.path;
@@ -128,7 +128,7 @@ class VaultBackups extends ConsumerWidget {
     // What is saved or deleted decides whether it is empty.
     ref.watch(libraryProvider);
     final restores =
-        unlocked && ref.read(openWardProvider).vaultTakesARestore();
+        unlocked && ref.read(vaelikProvider).vaultTakesARestore();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -222,7 +222,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
     setState(() => busy = true);
     try {
       final format = await ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .vaultBackupFormat(path: widget.path);
       if (mounted) setState(() => found = format);
     } on Object catch (e) {
@@ -260,7 +260,7 @@ class _VaultBackupDialogState extends ConsumerState<VaultBackupDialog> {
         ack = false;
       }
     });
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final container = ProviderScope.containerOf(context, listen: false);
     final l = context.l10n;
     var leftOut = 0;

@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/ui/move_draggable.dart';
+import 'package:vaelik/ui/move_draggable.dart';
 
 void main() {
   // A row with nothing else that wants the press, as in the SFTP listings,

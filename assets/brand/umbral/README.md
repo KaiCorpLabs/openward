@@ -1,4 +1,4 @@
-# OpenWard · Umbral
+# Vaelik · Umbral
 
 Identidad aprobada el 19 de octubre de 2026: una O abierta con un chevrón
 separado que representa entrada y avance. **Grafito oscuro es el icono
@@ -15,7 +15,7 @@ como fuente y exportación; no se añade selección automática de icono por tem
 - `preview/`: lámina aprobada de revisión, no utilizable como icono de la app.
 - `SOURCE.md`: guía original del paquete, conservada como referencia histórica.
 
-Origen: `OpenWard-Umbral-review-v1.zip`, SHA-256
+Origen: `Vaelik-Umbral-review-v1.zip`, SHA-256
 `465b610eeaa471fb5571752a259b13a9305ab04cfa60007b51026ee7924513be`.
 Se conservan los archivos seleccionados sin alterar sus bytes. Los ICO/ICNS
 opacos incluidos en el ZIP no se instalan: se vuelven a empaquetar después de
@@ -62,7 +62,7 @@ y grafito en claro, para conservar la abertura y el chevrón.
   catálogo para compilar `AppIcon.icns`; no hay que copiar un ICNS a mano.
 - Windows: `app/windows/runner/resources/app_icon.ico`, con entradas PNG de
   16, 24, 32, 48, 64, 128 y 256 px; `Runner.rc` ya apunta a esta ruta.
-- Linux: `app/linux/openward.png`, 512 px, usado por el empaquetado existente.
+- Linux: `app/linux/vaelik.png`, 512 px, usado por el empaquetado existente.
 
 ### Exportaciones locales
 
@@ -93,5 +93,5 @@ margen de escritorio como si fueran sus másteres a sangre.
   demás escalas en `Assets.car`.
 - Revisada una lámina nativa con AppKit, incluyendo el ICNS compilado y los
   tamaños pequeños sobre fondos claros y oscuros. No se ha instalado ni
-  arrancado una nueva build de OpenWard; tampoco se ha probado en una sesión
+  arrancado una nueva build de Vaelik; tampoco se ha probado en una sesión
   real de Windows o Linux. No se ha ejecutado CI ni publicado una versión.

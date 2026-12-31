@@ -37,7 +37,7 @@ class _KeysPageState extends ConsumerState<KeysPage> {
   @override
   void initState() {
     super.initState();
-    // Files change outside OpenWard: read them again on each visit.
+    // Files change outside Vaelik: read them again on each visit.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(keysProvider.notifier).refresh();
     });

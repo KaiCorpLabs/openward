@@ -21,7 +21,7 @@ class Startup extends StatefulWidget {
   final Future<String> Function() dataDir;
 
   /// Opens the core on it.
-  final Future<OpenWard> Function(String dir) open;
+  final Future<Vaelik> Function(String dir) open;
 
   @override
   State<Startup> createState() => _StartupState();
@@ -79,10 +79,10 @@ class _StartupState extends State<Startup> {
       _show(
         ProviderScope(
           overrides: [
-            openWardProvider.overrideWithValue(core),
+            vaelikProvider.overrideWithValue(core),
             settingsFileProvider.overrideWithValue(settings),
           ],
-          child: const OpenWardApp(),
+          child: const VaelikApp(),
         ),
       );
     } catch (e) {
@@ -168,7 +168,7 @@ class _Name extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('OpenWard', style: Theme.of(context).textTheme.titleLarge),
+            Text('Vaelik', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: OwSpace.s8),
             ExcludeSemantics(
               child: SizedBox(

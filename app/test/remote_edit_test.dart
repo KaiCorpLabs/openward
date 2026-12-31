@@ -9,20 +9,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/errors.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/security/state.dart';
-import 'package:openward/sftp/remote_edit.dart';
-import 'package:openward/sftp/sftp_controller.dart';
-import 'package:openward/sftp/sftp_view.dart';
-import 'package:openward/sftp/transfers.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/sftp/unsaved_edits.dart';
-import 'package:openward/tabs/close_guard.dart';
-import 'package:openward/tabs/tabs.dart';
+import 'package:vaelik/core/errors.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/security/state.dart';
+import 'package:vaelik/sftp/remote_edit.dart';
+import 'package:vaelik/sftp/sftp_controller.dart';
+import 'package:vaelik/sftp/sftp_view.dart';
+import 'package:vaelik/sftp/transfers.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/sftp/unsaved_edits.dart';
+import 'package:vaelik/tabs/close_guard.dart';
+import 'package:vaelik/tabs/tabs.dart';
 
 import 'package:path/path.dart' as p;
 
@@ -92,12 +92,12 @@ void main() {
   final es = lookupAppLocalizations(const Locale('es'));
 
   group('a save of a remote file', () {
-    late SftpOpenWard app;
+    late SftpVaelik app;
     late TransferQueue queue;
     late RemoteEdits edits;
 
     setUp(() {
-      app = SftpOpenWard()..server.write(_remote, 'one');
+      app = SftpVaelik()..server.write(_remote, 'one');
       queue = TransferQueue(app);
       edits = RemoteEdits(app: app, browser: app.server, queue: queue);
     });
@@ -347,8 +347,8 @@ void main() {
         'not followed', () async {
       // On macOS a bare name is an app's.
       final program = Platform.isMacOS
-          ? '/usr/bin/openward-no-such-program'
-          : 'openward-no-such-program';
+          ? '/usr/bin/vaelik-no-such-program'
+          : 'vaelik-no-such-program';
       final entry = await app.server.stat(server: _server, path: _remote);
       String? copy;
       Object? failure;
@@ -397,7 +397,7 @@ void main() {
     });
 
     test('kept elsewhere writes over nothing', () async {
-      final dir = Directory.systemTemp.createTempSync('openward-test-');
+      final dir = Directory.systemTemp.createTempSync('vaelik-test-');
       addTearDown(() => dir.deleteSync(recursive: true));
       final e = await open();
       File(e.local).writeAsStringSync('mine');
@@ -420,7 +420,7 @@ void main() {
   group('the program to open it with', () {
     late Directory dir;
 
-    setUp(() => dir = Directory.systemTemp.createTempSync('openward-test-'));
+    setUp(() => dir = Directory.systemTemp.createTempSync('vaelik-test-'));
     tearDown(() => dir.deleteSync(recursive: true));
 
     test('is a command, whose words quotes keep together', () {
@@ -468,10 +468,10 @@ void main() {
 
     test('may be an app that is not there', () async {
       final file = File('${dir.path}/notes.txt')..writeAsStringSync('x');
-      for (final typed in ['OpenWard No Such App', '"OpenWard No Such App"']) {
+      for (final typed in ['Vaelik No Such App', '"Vaelik No Such App"']) {
         await expectLater(
           openWithProgram(file.path, typed),
-          _fails(EditFailureKind.noProgram, program: 'OpenWard No Such App'),
+          _fails(EditFailureKind.noProgram, program: 'Vaelik No Such App'),
         );
       }
       await expectLater(
@@ -491,7 +491,7 @@ void main() {
   });
 
   group('with a file opened from a tab', () {
-    late SftpOpenWard app;
+    late SftpVaelik app;
     late ProviderContainer container;
     late SftpController c;
     late RemoteEdit e;
@@ -501,7 +501,7 @@ void main() {
     Future<void> open(WidgetTester tester, {bool connected = false}) async {
       await tester.binding.setSurfaceSize(const Size(1000, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      app = SftpOpenWard()..server.write(_remote, 'one');
+      app = SftpVaelik()..server.write(_remote, 'one');
       container = fakeContainer(app);
       c = openSftpTab(container);
       await tester.pumpWidget(sftpApp(container, const Text('elsewhere')));
@@ -673,7 +673,7 @@ void main() {
     testWidgets('and keeping it elsewhere closes with the copy safe', (
       tester,
     ) async {
-      final dir = Directory.systemTemp.createTempSync('openward-test-');
+      final dir = Directory.systemTemp.createTempSync('vaelik-test-');
       addTearDown(() => dir.deleteSync(recursive: true));
       final picker = pickFolder;
       addTearDown(() => pickFolder = picker);

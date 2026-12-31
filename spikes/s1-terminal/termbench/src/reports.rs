@@ -7,7 +7,7 @@
 use serde_json::json;
 
 use crate::{Opts, make_engine};
-use openward_term::Size;
+use vaelik_term::Size;
 
 /// (name, query, what a modern xterm-compatible terminal answers).
 const QUERIES: &[(&str, &str, &str)] = &[

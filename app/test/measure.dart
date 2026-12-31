@@ -1,13 +1,13 @@
 // What the performance findings are measured with: how often each widget is
 // built, how many there are, long lists to do it with, and the line that
 // leaves the figure in the log of a run. How often the core is asked is in
-// `FakeOpenWard.counts`.
+// `FakeVaelik.counts`.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
 
 import 'lock_fakes.dart';
 

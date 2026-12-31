@@ -60,7 +60,7 @@ class RecentErrors {
     final all = RegExp(r'package:[^\s)]+')
         .allMatches('${stack ?? ''}')
         .map((m) => m[0]!);
-    final own = all.where((p) => p.startsWith('package:openward/'));
+    final own = all.where((p) => p.startsWith('package:vaelik/'));
     return (own.isEmpty ? all : own).take(3).toList();
   }
 }

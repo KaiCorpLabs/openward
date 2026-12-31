@@ -2,29 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/local_documents.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/hosts/rail.dart';
-import 'package:openward/hosts/sidebar.dart';
-import 'package:openward/keys/key_dialogs.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/settings/settings_page.dart';
-import 'package:openward/src/rust/api/identities.dart';
-import 'package:openward/src/rust/api/keychain.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/security.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/tunnels.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/tab_strip.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/terminal/palette.dart';
-import 'package:openward/ui/environment.dart';
-import 'package:openward/ui/themes.dart';
-import 'package:openward/ui/tokens.dart';
-import 'package:openward/ui/widgets.dart';
+import 'package:vaelik/core/local_documents.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/hosts/rail.dart';
+import 'package:vaelik/hosts/sidebar.dart';
+import 'package:vaelik/keys/key_dialogs.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/settings/settings_page.dart';
+import 'package:vaelik/src/rust/api/identities.dart';
+import 'package:vaelik/src/rust/api/keychain.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/security.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/tunnels.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/tab_strip.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/terminal/palette.dart';
+import 'package:vaelik/ui/environment.dart';
+import 'package:vaelik/ui/themes.dart';
+import 'package:vaelik/ui/tokens.dart';
+import 'package:vaelik/ui/widgets.dart';
 
 import 'fakes.dart';
 
@@ -33,7 +33,7 @@ class _MockRustApi extends Fake implements RustLibApi {
   String crateApiAppCoreVersion() => '0.1.0-test';
 }
 
-class _UiPolishCore extends FakeOpenWard {
+class _UiPolishCore extends FakeVaelik {
   _UiPolishCore({bool unlocked = false}) {
     if (unlocked) {
       security = SecurityView(
@@ -73,7 +73,7 @@ class _UiPolishCore extends FakeOpenWard {
   }
 
   @override
-  String keyComment() => 'test@openward';
+  String keyComment() => 'test@vaelik';
 
   @override
   Future<List<IdentityView>> identities() async => const [];
@@ -108,7 +108,7 @@ class _UiPolishCore extends FakeOpenWard {
   List<LogSetIn> logsSetIn() => const [];
 
   @override
-  String logsDir() => '/tmp/openward-logs';
+  String logsDir() => '/tmp/vaelik-logs';
 
   @override
   int unreadableItems() => 0;

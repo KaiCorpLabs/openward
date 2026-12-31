@@ -13,7 +13,7 @@ Generado con `termbench reports --engine all`. «—» = sin respuesta.
 | DECRQM sync output (2026) | `CSI ? 2026 ; 2 $ y` | `ESC [?2026;2$y` | `ESC [?2026;2$y` |
 | DECRQM grapheme clusters (2027) | `CSI ? 2027 ; 1|2 $ y` | `ESC [?2027;0$y` | `ESC [?2027;1$y` |
 | Kitty keyboard flags | `CSI ? 0 u` | — | `ESC [?0u` |
-| XTVERSION | `DCS > | name version ST` | — | `ESC P>|OpenWard S1ESC \` |
+| XTVERSION | `DCS > | name version ST` | — | `ESC P>|Vaelik S1ESC \` |
 | OSC 10 foreground | `OSC 10 ; rgb:… ST` | — | `ESC ]10;rgb:d4d4/d4d4/d4d4ESC \` |
 | OSC 11 background | `OSC 11 ; rgb:… ST` | — | `ESC ]11;rgb:1616/1818/1d1dESC \` |
 | OSC 4 palette entry 1 | `OSC 4 ; 1 ; rgb:… ST` | — | `ESC ]4;1;rgb:cccc/6666/6666ESC \` |

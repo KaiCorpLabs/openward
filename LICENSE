@@ -1,4 +1,4 @@
-OpenWard
+Vaelik
 Copyright © 2026 José Manuel Cotarelo Linares (KaiCorp Labs).
 Todos los derechos reservados.
 
@@ -25,7 +25,7 @@ autorizarla, conforme al artículo 4, apartado 3, de la Directiva (UE)
 de este repositorio para entrenar ni ajustar modelos de inteligencia
 artificial.
 
-La marca «OpenWard» y sus logotipos no se licencian.
+La marca «Vaelik» y sus logotipos no se licencian.
 
 Los componentes de terceros que incluye el repositorio conservan sus
 propias licencias, que se indican en NOTICE y en el archivo de licencia de
@@ -35,13 +35,13 @@ Se proporciona tal cual, sin garantías de ningún tipo, en la medida en que
 la ley lo permita. El titular no responde de los daños que cause su uso,
 salvo cuando la ley no permita excluir esa responsabilidad.
 
-Para pedir permiso, abre un issue en https://github.com/KaiCorpLabs/openward.
+Para pedir permiso, abre un issue en https://github.com/hesperialabs/vaelik.
 
 ------------------------------------------------------------------------
 
 English translation. If the two texts differ, the Spanish one prevails.
 
-OpenWard
+Vaelik
 Copyright © 2026 José Manuel Cotarelo Linares (KaiCorp Labs).
 All rights reserved.
 
@@ -66,7 +66,7 @@ authorize it, under Article 4(3) of Directive (EU) 2019/790 and the laws
 that transpose it. The contents of this repository may not be used to
 train or fine-tune artificial intelligence models.
 
-The "OpenWard" name and logos are not licensed.
+The "Vaelik" name and logos are not licensed.
 
 Third-party components included in the repository keep their own
 licenses, given in NOTICE and in each component's license file.
@@ -75,4 +75,4 @@ Provided as is, without warranty of any kind, to the extent the law
 allows. The copyright holder is not liable for any damage arising from its
 use, except where the law does not allow that liability to be excluded.
 
-To ask for permission, open an issue at https://github.com/KaiCorpLabs/openward.
+To ask for permission, open an issue at https://github.com/hesperialabs/vaelik.

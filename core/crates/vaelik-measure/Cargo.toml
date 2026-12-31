@@ -1,0 +1,19 @@
+[package]
+name = "vaelik-measure"
+description = "What a piece of code allocates, for the core's tests: only ever a dev-dependency"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+# Not the workspace lints: an allocator cannot be written without `unsafe`.
+# One `impl` in src/lib.rs has it; the rest of the crate denies it.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"

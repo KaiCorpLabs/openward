@@ -4,7 +4,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' core/rust-toolchain.toml)"
-if grep -n 'toolchain:' core/crates/openward-ffi/cargokit.yaml | grep -v "\"$toolchain\""; then
+if grep -n 'toolchain:' core/crates/vaelik-ffi/cargokit.yaml | grep -v "\"$toolchain\""; then
   echo "error: cargokit.yaml does not use Rust $toolchain (core/rust-toolchain.toml)" >&2
   exit 1
 fi

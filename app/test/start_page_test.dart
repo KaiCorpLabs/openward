@@ -2,8 +2,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/src/rust/frb_generated.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
 
 import 'lock_fakes.dart';
 

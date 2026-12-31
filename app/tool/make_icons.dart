@@ -53,7 +53,7 @@ Future<_Artwork> _artwork(String appearance) async {
 
 void _paint(Canvas c, _Artwork art, int size) {
   c.scale(size / 1024);
-  // Keep OpenWard's existing macOS grid: 824 px body, 100 px inset.
+  // Keep Vaelik's existing macOS grid: 824 px body, 100 px inset.
   // The masters are opaque squares. macOS does not mask them for us.
   final body = RRect.fromRectAndRadius(
     const Rect.fromLTWH(100, 100, 824, 824),
@@ -272,7 +272,7 @@ Future<void> _phones() async {
         await _androidForeground(mono, (108 * k).round()),
       );
       await _write(
-        '$res/drawable-$density/ic_stat_openward.png',
+        '$res/drawable-$density/ic_stat_vaelik.png',
         await _androidStatus(mono, (24 * k).round()),
       );
     }
@@ -307,7 +307,7 @@ void main() {
           await _write('$mac/app_icon_$size.png', pngs[size]!);
         }
         await _write('windows/runner/resources/app_icon.ico', ico);
-        await _write('linux/openward.png', pngs[512]!);
+        await _write('linux/vaelik.png', pngs[512]!);
       }
     }
   });

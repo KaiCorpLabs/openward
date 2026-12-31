@@ -5,15 +5,15 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/platform.dart';
-import 'package:openward/core/settings.dart';
-import 'package:openward/history/history.dart';
-import 'package:openward/home/recent.dart';
-import 'package:openward/l10n/app_localizations.dart';
-import 'package:openward/src/rust/api/local_data.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/tabs.dart';
+import 'package:vaelik/core/platform.dart';
+import 'package:vaelik/core/settings.dart';
+import 'package:vaelik/history/history.dart';
+import 'package:vaelik/home/recent.dart';
+import 'package:vaelik/l10n/app_localizations.dart';
+import 'package:vaelik/src/rust/api/local_data.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/tabs.dart';
 
 import 'fakes.dart';
 import 'measure.dart';
@@ -21,7 +21,7 @@ import 'phone.dart';
 import 'sftp_fakes.dart';
 
 /// Keeps which documents are written.
-class _Counts extends FakeOpenWard {
+class _Counts extends FakeVaelik {
   final writes = <LocalDocument>[];
   @override
   void writeLocalDocument({required LocalDocument kind, required String json}) {
@@ -41,7 +41,7 @@ void main() {
       'closing $onExit',
       skip: !Device.persistentLocal,
       (tester) async {
-        final core = FakeOpenWard();
+        final core = FakeVaelik();
         final container = fakeContainer(core);
         container
             .read(settingsProvider.notifier)
@@ -69,11 +69,11 @@ void main() {
   }
 
   group('UI-164: quitting', () {
-    late FakeOpenWard core;
+    late FakeVaelik core;
     late ProviderContainer ref;
     late TabsNotifier tabs;
     setUp(() {
-      core = FakeOpenWard()..hostList = [phoneHost('h', 'web-1')];
+      core = FakeVaelik()..hostList = [phoneHost('h', 'web-1')];
       ref = fakeContainer(core);
       tabs = ref.read(tabsProvider.notifier);
     });

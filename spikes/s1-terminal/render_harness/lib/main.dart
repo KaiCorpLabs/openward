@@ -38,7 +38,7 @@ class HarnessApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'OpenWard S1 render harness',
+      title: 'Vaelik S1 render harness',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
       home: switch (_page) {

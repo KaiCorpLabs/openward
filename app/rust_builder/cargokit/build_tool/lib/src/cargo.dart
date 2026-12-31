@@ -27,8 +27,8 @@ class CrateInfo {
 
   final String packageName;
 
-  // OpenWard patch: the library file is named after the package with `-`
-  // turned into `_`, as cargo does (`openward-ffi` → `libopenward_ffi.a`).
+  // Vaelik patch: the library file is named after the package with `-`
+  // turned into `_`, as cargo does (`vaelik-ffi` → `libvaelik_ffi.a`).
   String get libraryName => packageName.replaceAll('-', '_');
 
   static CrateInfo parseManifest(String manifest, {final String? fileName}) {

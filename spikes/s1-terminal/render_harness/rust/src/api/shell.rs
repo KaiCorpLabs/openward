@@ -4,7 +4,7 @@
 //! Three backends:
 //! - a shell on a local pty (desktop; Android has /system/bin/sh);
 //! - a remote shell over SSH (`ssh://user@host:port?key=/path`, spike S2),
-//!   with `russh` through the `openward-ssh` crate;
+//!   with `russh` through the `vaelik-ssh` crate;
 //! - a key log, which prints the bytes each input produced. It works on
 //!   every platform (iOS has no local shell) and is how the manual input
 //!   checklist verifies the encoding.
@@ -17,12 +17,12 @@ use std::thread;
 use std::time::Duration;
 
 use flutter_rust_bridge::frb;
-use openward_ghostty::{
+use vaelik_ghostty::{
     GhosttyEngine, KeyAction, KeyInput, MouseAction, MouseButton, MouseInput, Paste,
 };
-use openward_ssh::client::{self as ssh, Auth, Hop, Options, Target};
-use openward_ssh::known_hosts::{KnownHosts, Unknown};
-use openward_term::{FrameEncoder, Size, TermEngine};
+use vaelik_ssh::client::{self as ssh, Auth, Hop, Options, Target};
+use vaelik_ssh::known_hosts::{KnownHosts, Unknown};
+use vaelik_term::{FrameEncoder, Size, TermEngine};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc;
@@ -56,7 +56,7 @@ pub enum PointerButton {
 
 /// Damage since the previous poll, plus what the UI needs to route input.
 pub struct ShellFrame {
-    /// Damage frame v1 (`openward-term` frame.rs).
+    /// Damage frame v1 (`vaelik-term` frame.rs).
     pub frame: Vec<u8>,
     /// The program tracks the mouse: clicks and wheel go to it.
     pub mouse_tracking: bool,
@@ -165,7 +165,7 @@ pub fn create_shell(
     cmd.arg("-l");
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
-    cmd.env("TERM_PROGRAM", "openward-s1");
+    cmd.env("TERM_PROGRAM", "vaelik-s1");
     // Apps started from Finder or the IDE often have no locale.
     if std::env::var_os("LANG").is_none() {
         cmd.env("LANG", "en_US.UTF-8");
@@ -268,7 +268,7 @@ fn create_ssh(
                 ""
             },
             info.verdict
-                .unwrap_or(openward_ssh::known_hosts::Verdict::Unknown),
+                .unwrap_or(vaelik_ssh::known_hosts::Verdict::Unknown),
             info.connect_ms,
         )
         .as_bytes(),
@@ -280,8 +280,8 @@ fn create_ssh(
     rt.spawn(async move {
         while let Some(msg) = read.wait().await {
             match msg {
-                openward_ssh::russh::ChannelMsg::Data { data }
-                | openward_ssh::russh::ChannelMsg::ExtendedData { data, .. } => {
+                vaelik_ssh::russh::ChannelMsg::Data { data }
+                | vaelik_ssh::russh::ChannelMsg::ExtendedData { data, .. } => {
                     let replies = {
                         let mut s = lock(&state2);
                         s.engine.feed(&data);
@@ -295,7 +295,7 @@ fn create_ssh(
                         let _ = replies_tx.send(SshCmd::Data(replies));
                     }
                 }
-                openward_ssh::russh::ChannelMsg::Close => break,
+                vaelik_ssh::russh::ChannelMsg::Close => break,
                 _ => {}
             }
         }
@@ -347,7 +347,7 @@ fn write_sink(sink: &Mutex<Sink>, bytes: &[u8]) {
     }
 }
 
-const KEY_LOG_BANNER: &str = "\x1b[1mOpenWard S1.5 · registro de teclas\x1b[0m\r\n\
+const KEY_LOG_BANNER: &str = "\x1b[1mVaelik S1.5 · registro de teclas\x1b[0m\r\n\
 \x1b[2mCada entrada muestra los bytes que enviaría al programa. \
 ␛ = ESC, ^X = control.\x1b[0m\r\n\r\n";
 
@@ -628,7 +628,7 @@ mod tests {
     #[test]
     fn an_ssh_shell_runs_what_is_typed() {
         let home = std::env::var("HOME").unwrap_or_default();
-        let key = format!("{home}/Library/Caches/openward/s2-fixtures/id_ed25519");
+        let key = format!("{home}/Library/Caches/vaelik/s2-fixtures/id_ed25519");
         if !std::path::Path::new(&key).exists()
             || std::net::TcpStream::connect("127.0.0.1:22100").is_err()
         {

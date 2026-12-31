@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/json_file.dart';
+import 'package:vaelik/core/json_file.dart';
 
 void main() {
   late Directory dir;

@@ -23,19 +23,19 @@ MARGIN = 5  # %
 # The package, and the core: its name inside the package or, on macOS, where
 # it is linked into the executable, the file the .dmg is made from.
 PLATFORMS = {
-    "Linux": ("app/build/OpenWard-*-linux-x64.tar.gz", "bundle/lib/libopenward_ffi.so"),
+    "Linux": ("app/build/Vaelik-*-linux-x64.tar.gz", "bundle/lib/libvaelik_ffi.so"),
     "macOS": (
-        "app/build/OpenWard-*-macos.dmg",
-        "app/build/macos/Build/Products/Release/OpenWard.app/Contents/MacOS/OpenWard",
+        "app/build/Vaelik-*-macos.dmg",
+        "app/build/macos/Build/Products/Release/Vaelik.app/Contents/MacOS/Vaelik",
     ),
-    "Windows": ("app/build/OpenWard-*-windows-x64.zip", "Release/openward_ffi.dll"),
+    "Windows": ("app/build/Vaelik-*-windows-x64.zip", "Release/vaelik_ffi.dll"),
     "Android-arm64": (
         "app/build/app/outputs/flutter-apk/app-release.apk",
-        "lib/arm64-v8a/libopenward_ffi.so",
+        "lib/arm64-v8a/libvaelik_ffi.so",
     ),
     # Another toolchain and an older glibc than the runner's: other sizes.
-    "container-Linux-x86_64": ("app/build/OpenWard-*-linux-x86_64.tar.gz", "OpenWard/lib/libopenward_ffi.so"),
-    "container-Linux-aarch64": ("app/build/OpenWard-*-linux-aarch64.tar.gz", "OpenWard/lib/libopenward_ffi.so"),
+    "container-Linux-x86_64": ("app/build/Vaelik-*-linux-x86_64.tar.gz", "Vaelik/lib/libvaelik_ffi.so"),
+    "container-Linux-aarch64": ("app/build/Vaelik-*-linux-aarch64.tar.gz", "Vaelik/lib/libvaelik_ffi.so"),
 }
 
 

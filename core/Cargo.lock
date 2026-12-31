@@ -2639,7 +2639,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
-name = "openward-app"
+name = "vaelik-app"
 version = "0.4.0-beta.10"
 dependencies = [
  "anyhow",
@@ -2651,19 +2651,19 @@ dependencies = [
  "getrandom 0.4.4",
  "hmac",
  "jni",
- "openward-crypto",
- "openward-fido",
- "openward-ghostty",
- "openward-import",
- "openward-limits",
- "openward-measure",
- "openward-pty",
- "openward-serial",
- "openward-sftp",
- "openward-ssh",
- "openward-telnet",
- "openward-term",
- "openward-vault",
+ "vaelik-crypto",
+ "vaelik-fido",
+ "vaelik-ghostty",
+ "vaelik-import",
+ "vaelik-limits",
+ "vaelik-measure",
+ "vaelik-pty",
+ "vaelik-serial",
+ "vaelik-sftp",
+ "vaelik-ssh",
+ "vaelik-telnet",
+ "vaelik-term",
+ "vaelik-vault",
  "p256",
  "qrcodegen",
  "rand",
@@ -2687,7 +2687,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-crypto"
+name = "vaelik-crypto"
 version = "0.4.0-beta.10"
 dependencies = [
  "argon2",
@@ -2702,7 +2702,7 @@ dependencies = [
  "hpke-rs-crypto",
  "hpke-rs-libcrux",
  "libcrux-kem",
- "openward-measure",
+ "vaelik-measure",
  "proptest",
  "rand_core 0.10.1",
  "serde",
@@ -2714,26 +2714,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-ffi"
+name = "vaelik-ffi"
 version = "0.4.0-beta.10"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
  "jni",
- "openward-app",
- "openward-crypto",
- "openward-fido",
- "openward-import",
- "openward-limits",
- "openward-measure",
- "openward-ssh",
+ "vaelik-app",
+ "vaelik-crypto",
+ "vaelik-fido",
+ "vaelik-import",
+ "vaelik-limits",
+ "vaelik-measure",
+ "vaelik-ssh",
  "serde_json",
  "tempfile",
  "zeroize",
 ]
 
 [[package]]
-name = "openward-fido"
+name = "vaelik-fido"
 version = "0.4.0-beta.10"
 dependencies = [
  "anyhow",
@@ -2745,23 +2745,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-ghostty"
+name = "vaelik-ghostty"
 version = "0.4.0-beta.10"
 dependencies = [
- "openward-measure",
- "openward-term",
+ "vaelik-measure",
+ "vaelik-term",
 ]
 
 [[package]]
-name = "openward-import"
+name = "vaelik-import"
 version = "0.4.0-beta.10"
 dependencies = [
  "base64 0.23.1",
  "crypto_secretbox",
  "glob",
  "keyring",
- "openward-proto",
- "openward-vault",
+ "vaelik-proto",
+ "vaelik-vault",
  "proptest",
  "quick-xml",
  "security-framework",
@@ -2773,18 +2773,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-limits"
+name = "vaelik-limits"
 version = "0.4.0-beta.10"
 dependencies = [
  "rustix",
 ]
 
 [[package]]
-name = "openward-measure"
+name = "vaelik-measure"
 version = "0.4.0-beta.10"
 
 [[package]]
-name = "openward-proto"
+name = "vaelik-proto"
 version = "0.4.0-beta.10"
 dependencies = [
  "ciborium",
@@ -2795,33 +2795,33 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-pty"
+name = "vaelik-pty"
 version = "0.4.0-beta.10"
 dependencies = [
  "anyhow",
  "nix 0.32.0",
- "openward-limits",
+ "vaelik-limits",
  "portable-pty",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
-name = "openward-serial"
+name = "vaelik-serial"
 version = "0.4.0-beta.10"
 dependencies = [
- "openward-proto",
+ "vaelik-proto",
  "serialport",
  "thiserror 2.0.24",
 ]
 
 [[package]]
-name = "openward-sftp"
+name = "vaelik-sftp"
 version = "0.4.0-beta.10"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
- "openward-measure",
- "openward-ssh",
+ "vaelik-measure",
+ "vaelik-ssh",
  "russh-sftp",
  "rustix",
  "tempfile",
@@ -2830,14 +2830,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-ssh"
+name = "vaelik-ssh"
 version = "0.4.0-beta.10"
 dependencies = [
  "anyhow",
  "data-encoding",
  "hmac",
  "md5",
- "openward-limits",
+ "vaelik-limits",
  "pkcs8",
  "proptest",
  "rand",
@@ -2852,26 +2852,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "openward-telnet"
+name = "vaelik-telnet"
 version = "0.4.0-beta.10"
 
 [[package]]
-name = "openward-term"
+name = "vaelik-term"
 version = "0.4.0-beta.10"
 dependencies = [
  "alacritty_terminal",
 ]
 
 [[package]]
-name = "openward-vault"
+name = "vaelik-vault"
 version = "0.4.0-beta.10"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
  "ciborium",
- "openward-crypto",
- "openward-measure",
- "openward-proto",
+ "vaelik-crypto",
+ "vaelik-measure",
+ "vaelik-proto",
  "rusqlite",
  "rustix",
  "serde",

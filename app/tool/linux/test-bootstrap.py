@@ -15,7 +15,7 @@ PINS = Path(__file__).with_name('toolchain-pins.sh')
 
 class BootstrapTests(unittest.TestCase):
     def run_bootstrap(self, arch='x86_64', bad=None):
-        with tempfile.TemporaryDirectory(prefix='openward bootstrap ') as tmp:
+        with tempfile.TemporaryDirectory(prefix='vaelik bootstrap ') as tmp:
             root = Path(tmp)
             context = root / 'context'
             tools = root / 'bin'

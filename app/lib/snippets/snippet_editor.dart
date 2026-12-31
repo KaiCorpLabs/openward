@@ -101,7 +101,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     if (_script.text.trim().isEmpty) {
       return setState(() => _error = l.snippetNeedsCommand);
     }
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final snippets = ref.read(snippetsProvider.notifier);
     try {
       final old = widget.snippet;
@@ -126,7 +126,7 @@ class _SnippetEditorState extends ConsumerState<_SnippetEditor> {
     final old = widget.snippet;
     if (old == null) return;
     final l = context.l10n;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final snippets = ref.read(snippetsProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
     try {

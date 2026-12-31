@@ -3,12 +3,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/logs/log_viewer.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/welcome/whats_new.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/logs/log_viewer.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/welcome/whats_new.dart';
 
 import 'lock_fakes.dart';
 import 'phone.dart';

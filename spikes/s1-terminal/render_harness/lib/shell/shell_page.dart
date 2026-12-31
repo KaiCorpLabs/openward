@@ -124,7 +124,7 @@ class ShellPageState extends State<ShellPage>
     final session = _session!;
     await Future<void>.delayed(const Duration(seconds: 2));
     _echoUs.clear();
-    const text = 'echo openward-s2-latency ';
+    const text = 'echo vaelik-s2-latency ';
     final rng = math.Random(42);
     for (var i = 0; i < 150; i++) {
       await Future<void>.delayed(Duration(milliseconds: 60 + rng.nextInt(121)));

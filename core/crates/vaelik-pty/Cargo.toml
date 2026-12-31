@@ -1,0 +1,33 @@
+[package]
+name = "vaelik-pty"
+description = "Local terminal on desktop: a shell on a pseudo-terminal (portable-pty)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Pinned exactly: no release since 2025-02; fork if it stalls (ARCHITECTURE §3.2).
+portable-pty = "=0.9.0"
+anyhow = "1"
+# A terminal's programs get the limit of open files they always had.
+vaelik-limits = { path = "../vaelik-limits" }
+
+[target.'cfg(unix)'.dependencies]
+# Signals to process groups, and a reader and a writer that notice the shell
+# is gone.
+nix = { version = "0.32", features = ["fs", "signal", "poll"] }
+
+[target.'cfg(windows)'.dependencies]
+# Waiting for the program itself to end.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[lints.rust]
+# Three `unsafe` blocks: borrowing the PTY's descriptor, to duplicate it, and,
+# on Windows, borrowing the program's handle and waiting on it.
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"

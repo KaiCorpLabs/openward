@@ -1,3 +1,3 @@
 #include "Generated.xcconfig"
 EXCLUDED_ARCHS[sdk=iphonesimulator*] = i386 x86_64
-OTHER_LDFLAGS = $(inherited) -force_load "$(BUILT_PRODUCTS_DIR)/libopenward_ffi.a" -framework Security
+OTHER_LDFLAGS = $(inherited) -force_load "$(BUILT_PRODUCTS_DIR)/libvaelik_ffi.a" -framework Security

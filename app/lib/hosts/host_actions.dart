@@ -60,7 +60,7 @@ class HostActions {
     await runAction(
       context,
       () => ref
-          .read(openWardProvider)
+          .read(vaelikProvider)
           .setFavorite(id: h.id, favorite: h.favorite == null),
     );
     refresh();
@@ -76,7 +76,7 @@ class HostActions {
   /// tell it apart.
   Future<void> duplicate(HostView h) async {
     final l = context.l10n;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     String? copy;
     final ok = await runAction(context, () async {
       final s = app.host(id: h.id).spec;
@@ -100,7 +100,7 @@ class HostActions {
   /// there.
   Future<void> moveToGroup(HostView h, String? groupId) async {
     final l = context.l10n;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final ok = await runAction(context, () async {
       final d = app.host(id: h.id);
@@ -154,7 +154,7 @@ class HostActions {
     );
     if (!ok || !context.mounted) return;
     try {
-      await ref.read(openWardProvider).delete(id: id);
+      await ref.read(vaelikProvider).delete(id: id);
     } catch (e) {
       if (!context.mounted) return;
       showErrorNotice(
@@ -172,7 +172,7 @@ class HostActions {
   /// now if it is connected; says what came of it.
   Future<void> findOutSystem(HostView h) async {
     final l = context.l10n;
-    final app = ref.read(openWardProvider);
+    final app = ref.read(vaelikProvider);
     final messenger = ScaffoldMessenger.of(context);
     String text;
     try {

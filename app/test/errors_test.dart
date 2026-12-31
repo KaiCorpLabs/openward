@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/errors.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/l10n/l10n.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/core/errors.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/l10n/l10n.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/ui/themes.dart';
 
 void main() {
   /// Every kind the core sends has words, and none of them is English.
@@ -28,7 +28,7 @@ void main() {
       message: 'storage: disk I/O error',
     );
     expect(saveErrorText(l, storage), l.saveFailed(l.errStorage));
-    // Anything else: inside OpenWard, with the details.
+    // Anything else: inside Vaelik, with the details.
     expect(errorReason(l, StateError('boom')), l.errInternal);
   });
 

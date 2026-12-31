@@ -24,7 +24,7 @@ Future<void> showImport(
   WidgetRef ref, {
   bool sshConfig = true,
 }) async {
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final file = ref.read(sshConfigFileProvider);
   final pick = await showDialog<ImportSource>(
     context: context,

@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:openward/l10n/app_localizations.dart';
-import 'package:openward/sftp/dialogs.dart';
-import 'package:openward/sftp/files.dart';
-import 'package:openward/sftp/format.dart';
-import 'package:openward/sftp/queue_view.dart';
-import 'package:openward/sftp/transfers.dart';
-import 'package:openward/src/rust/api/sftp.dart';
-import 'package:openward/ui/themes.dart';
+import 'package:vaelik/l10n/app_localizations.dart';
+import 'package:vaelik/sftp/dialogs.dart';
+import 'package:vaelik/sftp/files.dart';
+import 'package:vaelik/sftp/format.dart';
+import 'package:vaelik/sftp/queue_view.dart';
+import 'package:vaelik/sftp/transfers.dart';
+import 'package:vaelik/src/rust/api/sftp.dart';
+import 'package:vaelik/ui/themes.dart';
 import 'package:path/path.dart' as p;
 
 import 'fakes.dart';
@@ -1096,7 +1096,7 @@ void main() {
       // Room for three buttons in the letters of the tests, which are wide.
       await tester.binding.setSurfaceSize(const Size(1200, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final app = FakeOpenWard()
+      final app = FakeVaelik()
         ..transferList = [
           job(state: TransferState.failed, incomplete: ['/srv/notes.txt']),
           job(
@@ -1140,7 +1140,7 @@ void main() {
     testWidgets('one that waits for its connection can be paused', (
       tester,
     ) async {
-      final app = FakeOpenWard()
+      final app = FakeVaelik()
         ..transferList = [
           job(
             state: TransferState.failed,
@@ -1224,7 +1224,7 @@ void main() {
           '$width, $scale', (tester) async {
         await tester.binding.setSurfaceSize(Size(width, 600));
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        final app = FakeOpenWard()
+        final app = FakeVaelik()
           ..transferList = [
             job(),
             job(id: 2, state: TransferState.done),
@@ -1283,7 +1283,7 @@ void main() {
     testWidgets('all of them with their why, behind a button', (tester) async {
       await tester.binding.setSurfaceSize(const Size(900, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final app = FakeOpenWard()
+      final app = FakeVaelik()
         ..transferList = [
           job(
             state: TransferState.done,
@@ -1330,7 +1330,7 @@ void main() {
           'out', (tester) async {
         await tester.binding.setSurfaceSize(const Size(900, 700));
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        final app = FakeOpenWard()
+        final app = FakeVaelik()
           ..transferList = [
             job(
               state: state,
@@ -1437,7 +1437,7 @@ void main() {
     });
 
     testWidgets('in the queue', (tester) async {
-      final app = FakeOpenWard()
+      final app = FakeVaelik()
         ..transferList = [
           job(
             state: TransferState.paused,

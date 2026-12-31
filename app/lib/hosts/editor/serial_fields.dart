@@ -179,7 +179,7 @@ class SerialPortField extends ConsumerWidget {
   Future<void> _pick(BuildContext context, WidgetRef ref) async {
     final l = context.l10n;
     final box = context.findRenderObject() as RenderBox?;
-    final ports = await ref.read(openWardProvider).serialPorts();
+    final ports = await ref.read(vaelikProvider).serialPorts();
     if (!context.mounted || box == null) return;
     final at = box.localToGlobal(Offset(0, box.size.height));
     final chosen = await showMenu<SerialPortView>(

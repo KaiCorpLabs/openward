@@ -572,7 +572,7 @@ Future<void> showHostKeyChanged(
   final f = c.closed?.failure;
   if (f == null || f.kind != FailureKind.hostKeyChanged) return;
   final l = context.l10n;
-  final app = ref.read(openWardProvider);
+  final app = ref.read(vaelikProvider);
   final bool? trusted;
   reviewingHostKey.value = true;
   try {
@@ -651,8 +651,8 @@ class _HostKeyChangedDialogState extends State<_HostKeyChangedDialog> {
                       style: monoStyle(context, color: c.text),
                     ),
                     Text(
-                      p.source == KeySourceKind.openWard
-                          ? l.keyInOpenWard
+                      p.source == KeySourceKind.vaelik
+                          ? l.keyInVaelik
                           : l.keyInKnownHosts,
                       style: TextStyle(
                         fontSize: OwText.small,

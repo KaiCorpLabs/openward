@@ -13,7 +13,7 @@ import 'ui/themes.dart';
 import 'ui/tokens.dart';
 import 'ui/widgets.dart';
 
-/// The window when OpenWard cannot open its data: a vault written by a
+/// The window when Vaelik cannot open its data: a vault written by a
 /// newer version (after going back to an older beta), a folder without
 /// permission, a damaged file. Nothing is touched; the user can look at the
 /// folder or quit.
@@ -34,7 +34,7 @@ class StartupErrorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'OpenWard',
+      title: 'Vaelik',
       debugShowCheckedModeBanner: false,
       theme: materialTheme(resolveTheme(const Settings(), Brightness.light)),
       darkTheme: materialTheme(resolveTheme(const Settings(), Brightness.dark)),

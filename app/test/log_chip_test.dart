@@ -5,15 +5,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/history/history.dart';
-import 'package:openward/l10n/app_localizations_es.dart';
-import 'package:openward/logs/log_chip.dart';
-import 'package:openward/src/rust/api/logs.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/src/rust/frb_generated.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/terminal/terminal_pane.dart';
+import 'package:vaelik/history/history.dart';
+import 'package:vaelik/l10n/app_localizations_es.dart';
+import 'package:vaelik/logs/log_chip.dart';
+import 'package:vaelik/src/rust/api/logs.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/src/rust/frb_generated.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/terminal/terminal_pane.dart';
 
 import 'fakes.dart';
 import 'lock_fakes.dart';

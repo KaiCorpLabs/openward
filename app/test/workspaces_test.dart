@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/core/address.dart';
-import 'package:openward/src/rust/api/workspaces.dart';
-import 'package:openward/tabs/tabs.dart';
-import 'package:openward/workspaces/workspaces.dart';
+import 'package:vaelik/core/address.dart';
+import 'package:vaelik/src/rust/api/workspaces.dart';
+import 'package:vaelik/tabs/tabs.dart';
+import 'package:vaelik/workspaces/workspaces.dart';
 
 import 'fakes.dart';
 
@@ -12,7 +12,7 @@ void main() {
   testWidgets('the open tabs, laid out as they are, and opened again', (
     tester,
   ) async {
-    final app = FakeOpenWard();
+    final app = FakeVaelik();
     final container = fakeContainer(app);
     final tabs = container.read(tabsProvider.notifier);
     TabsState state() => container.read(tabsProvider);
@@ -76,7 +76,7 @@ void main() {
   testWidgets('the tab in front, or the last kept one before it', (
     tester,
   ) async {
-    final container = fakeContainer(FakeOpenWard());
+    final container = fakeContainer(FakeVaelik());
     final tabs = container.read(tabsProvider.notifier);
     TabsState state() => container.read(tabsProvider);
 

@@ -1,4 +1,4 @@
-# What building OpenWard for Linux needs, at the versions the repository
+# What building Vaelik for Linux needs, at the versions the repository
 # pins (passed by package-linux.sh): Flutter's Linux toolchain and GTK 3,
 # Rust, and Zig for libghostty-vt.
 FROM docker.io/library/ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852

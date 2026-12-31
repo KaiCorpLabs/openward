@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/sftp/open_safety.dart';
-import 'package:openward/sftp/remote_edit.dart';
-import 'package:openward/terminal/visible_text.dart';
+import 'package:vaelik/sftp/open_safety.dart';
+import 'package:vaelik/sftp/remote_edit.dart';
+import 'package:vaelik/terminal/visible_text.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
@@ -101,7 +101,7 @@ void main() {
         file.path,
       ]);
       expect(mark.exitCode, 0);
-      expect('${mark.stdout}', matches(RegExp(r'^0081;[0-9a-f]+;OpenWard;')));
+      expect('${mark.stdout}', matches(RegExp(r'^0081;[0-9a-f]+;Vaelik;')));
     }
     expect(file.readAsStringSync(), contains('echo hola'));
   });
@@ -113,7 +113,7 @@ void main() {
     UrlLauncherPlatform.instance = launcher;
     addTearDown(() => UrlLauncherPlatform.instance = before);
     const path =
-        r'C:\Users\yo\AppData\Local\Temp\openward-open-x\1\a&calc #1.txt';
+        r'C:\Users\yo\AppData\Local\Temp\vaelik-open-x\1\a&calc #1.txt';
     await openWithSystem(path, os: 'windows');
     expect(launcher.opened, [path]);
   });
@@ -128,11 +128,11 @@ void main() {
     }
 
     final free = folder('${openCopiesPrefix}free');
-    File('${free.path}/.openward-lock').createSync();
+    File('${free.path}/.vaelik-lock').createSync();
     final old = folder('${openCopiesPrefix}old');
     final other = folder('otra-cosa');
     final open = folder('${openCopiesPrefix}open');
-    final lock = File('${open.path}/.openward-lock')..createSync();
+    final lock = File('${open.path}/.vaelik-lock')..createSync();
     Link? link;
     Directory? target;
     if (!Platform.isWindows) {
@@ -141,7 +141,7 @@ void main() {
         ..createSync(target.path);
     }
 
-    // Another OpenWard, open, holds its folder's lock.
+    // Another Vaelik, open, holds its folder's lock.
     final dart = _dart();
     Process? holder;
     if (dart != null) {

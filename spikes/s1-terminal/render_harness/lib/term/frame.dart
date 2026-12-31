@@ -1,6 +1,6 @@
 /// Decoder for damage frames v1, the format the Rust core sends to the UI.
 ///
-/// The reference definition lives in `core/crates/openward-term/src/frame.rs`;
+/// The reference definition lives in `core/crates/vaelik-term/src/frame.rs`;
 /// `test/frame_test.dart` checks this decoder against frames encoded there.
 library;
 

@@ -5,11 +5,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openward/src/rust/api/vault.dart';
-import 'package:openward/src/rust/api/session.dart';
-import 'package:openward/terminal/controller.dart';
-import 'package:openward/terminal/keys.dart';
-import 'package:openward/terminal/terminal_pane.dart';
+import 'package:vaelik/src/rust/api/vault.dart';
+import 'package:vaelik/src/rust/api/session.dart';
+import 'package:vaelik/terminal/controller.dart';
+import 'package:vaelik/terminal/keys.dart';
+import 'package:vaelik/terminal/terminal_pane.dart';
 
 import 'measure.dart';
 import 'phone.dart';
@@ -529,8 +529,8 @@ void main() {
       // The keyboard is away: a tap would bring it.
       tester.testTextInput.hide();
       session.link = const LinkView(
-        url: 'https://openward.test',
-        text: 'openward.test',
+        url: 'https://vaelik.test',
+        text: 'vaelik.test',
         row: 0,
         start: 0,
         end: 10,
@@ -596,8 +596,8 @@ void main() {
           ..above = session.offset - 6
           .._goTo(0)
           ..link = const LinkView(
-            url: 'https://openward.test',
-            text: 'openward.test',
+            url: 'https://vaelik.test',
+            text: 'vaelik.test',
             row: 0,
             start: 0,
             end: 10,

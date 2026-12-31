@@ -1,4 +1,4 @@
-# OpenWard · Umbral
+# Vaelik · Umbral
 ## Paquete de revisión · 19 octubre 2026
 
 Identidad seleccionada: O abierta con un chevrón separado que sugiere entrada y avance. Conserva la dirección de la primera propuesta.
