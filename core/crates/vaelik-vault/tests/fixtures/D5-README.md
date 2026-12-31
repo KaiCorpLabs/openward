@@ -14,5 +14,5 @@ keys. Never use it as a real vault.
 `recovery_portability.rs` recovers the same bytes on all three desktop CI
 platforms, rewraps the password using only the kit, reopens the database and
 checks the original data and account identity. The separate crypto fixture
-`openward-crypto/tests/vectors/recovery-v1.json` pins a portable account-package
+`vaelik-crypto/tests/vectors/recovery-v1.json` pins a portable account-package
 record with public test factors.

@@ -482,13 +482,13 @@ mod tests {
         let row = cells("see https://vaelik.dev/docs. then (https://a.example/x_(y)) ok");
         assert_eq!(
             url_in_row(&row, 6),
-            Some((4, 28, "https://vaelik.dev/docs".into()))
+            Some((4, 26, "https://vaelik.dev/docs".into()))
         );
         // The full stop after the link is not part of it.
-        assert_eq!(url_in_row(&row, 29), None);
+        assert_eq!(url_in_row(&row, 27), None);
         let (start, end, url) = url_in_row(&row, 40).unwrap();
         assert_eq!(url, "https://a.example/x_(y)");
-        assert_eq!((start, end), (37, 59));
+        assert_eq!((start, end), (35, 57));
         assert_eq!(url_in_row(&cells("nohttps://x"), 4), None);
         assert_eq!(url_in_row(&cells("https:// nothing"), 2), None);
         assert_eq!(url_in_row(&cells("(https://.)"), 3), None);

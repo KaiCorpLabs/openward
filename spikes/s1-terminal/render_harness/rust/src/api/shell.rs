@@ -17,15 +17,15 @@ use std::thread;
 use std::time::Duration;
 
 use flutter_rust_bridge::frb;
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use tokio::io::AsyncWriteExt;
+use tokio::sync::mpsc;
 use vaelik_ghostty::{
     GhosttyEngine, KeyAction, KeyInput, MouseAction, MouseButton, MouseInput, Paste,
 };
 use vaelik_ssh::client::{self as ssh, Auth, Hop, Options, Target};
 use vaelik_ssh::known_hosts::{KnownHosts, Unknown};
 use vaelik_term::{FrameEncoder, Size, TermEngine};
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
-use tokio::io::AsyncWriteExt;
-use tokio::sync::mpsc;
 
 use super::term::now_micros;
 

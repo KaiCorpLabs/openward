@@ -423,7 +423,7 @@ fn staged(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .filter(|name| name.starts_with(".vaelik-encrypted-"))
+        .filter(|name| name.contains("-encrypted-") && name.starts_with('.'))
         .collect()
 }
 /// DT-155: a copy of the whole vault, under a password that was given up.
@@ -446,10 +446,11 @@ fn what_an_interrupted_installation_left_goes_when_the_vault_opens() {
             ".vaelik-encrypted-a1.tmp-journal",
             ".vaelik-encrypted-b2.tmp-wal",
             ".vaelik-encrypted-b2.tmp-shm",
+            ".openward-encrypted-b2.tmp",
         ] {
             put(name);
         }
-        assert_eq!(staged(dir.path()).len(), 6, "{vault}");
+        assert_eq!(staged(dir.path()).len(), 7, "{vault}");
     };
     // Whatever only looks like it is somebody else's.
     let others = [
@@ -465,7 +466,7 @@ fn what_an_interrupted_installation_left_goes_when_the_vault_opens() {
     // Not while somebody may still be writing it.
     let held = crate::hold(&path).unwrap();
     assert!(Vault::open(&path).is_err());
-    assert_eq!(staged(dir.path()).len(), 6);
+    assert_eq!(staged(dir.path()).len(), 7);
     drop(held);
     drop(Vault::open(&path).unwrap());
     assert_eq!(staged(dir.path()).len(), 2);

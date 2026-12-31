@@ -27,7 +27,7 @@ Incluye, si puedes:
 | La última beta publicada (hoy, 0.4.0-beta.10) | Sí, en la beta siguiente |
 | Las anteriores, incluida la serie 0.3 | No: actualiza |
 
-No hay versiones estables todavía, y las correcciones no se llevan a betas anteriores.
+No hay versiones estables todavía, y las correcciones no se llevan a betas anteriores. Vaelik se llamaba OpenWard hasta la 0.4.0-beta.10: esta política cubre también esas versiones.
 
 ## Estado actual
 

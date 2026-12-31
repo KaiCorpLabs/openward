@@ -6,10 +6,10 @@
 
 use std::{env, fs, path::Path};
 
+use serde_json::{Value, json};
 use vaelik_term::alacritty::AlacrittyEngine;
 use vaelik_term::frame::{DecodedFrame, decode};
 use vaelik_term::{FrameEncoder, Size, TermEngine};
-use serde_json::{Value, json};
 
 fn frame_json(f: &DecodedFrame) -> Value {
     json!({

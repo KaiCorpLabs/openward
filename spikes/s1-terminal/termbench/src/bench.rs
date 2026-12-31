@@ -5,8 +5,8 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use vaelik_term::{FrameEncoder, Size, TermEngine};
 use serde_json::json;
+use vaelik_term::{FrameEncoder, Size, TermEngine};
 
 use crate::{Opts, cast, make_engine, rss};
 

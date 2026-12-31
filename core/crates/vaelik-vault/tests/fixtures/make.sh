@@ -2,10 +2,10 @@
 # Writes vault-<version>.sqlite with the vault code of a published tag, so
 # the tests open a vault exactly as that version left it:
 #
-#   core/crates/openward-vault/tests/fixtures/make.sh v0.3.1-beta.9 0.3.1
-#   core/crates/openward-vault/tests/fixtures/make.sh v0.3.4-beta.4 0.3.4
-#   core/crates/openward-vault/tests/fixtures/make.sh v0.4.0-beta.5 0.4.0
-#   core/crates/openward-vault/tests/fixtures/make.sh v0.4.0-beta.5 0.4.0-device
+#   core/crates/vaelik-vault/tests/fixtures/make.sh v0.3.1-beta.9 0.3.1
+#   core/crates/vaelik-vault/tests/fixtures/make.sh v0.3.4-beta.4 0.3.4
+#   core/crates/vaelik-vault/tests/fixtures/make.sh v0.4.0-beta.5 0.4.0
+#   core/crates/vaelik-vault/tests/fixtures/make.sh v0.4.0-beta.5 0.4.0-device
 #
 # gen-<version>.rs, with that version's types, goes into a worktree of the
 # tag as an example of openward-vault and runs there. One more with each

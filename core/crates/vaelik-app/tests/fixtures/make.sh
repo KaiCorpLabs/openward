@@ -2,7 +2,7 @@
 # Writes protected-<version>/ with the code of a published tag, so the tests
 # read the history and the recordings exactly as that version left them:
 #
-#   core/crates/openward-app/tests/fixtures/make.sh v0.4.0-beta.5 0.4.0
+#   core/crates/vaelik-app/tests/fixtures/make.sh v0.4.0-beta.5 0.4.0
 #
 # gen-protected-<version>.rs goes into a worktree of the tag as a test of
 # openward-app, which sees what the crate keeps to itself, and runs there. The

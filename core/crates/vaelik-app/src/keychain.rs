@@ -1051,7 +1051,7 @@ mod tests {
             change_passphrase(&local, "~/.ssh/short_pass", Some("otra"), None),
             Err(KeyError::WrongPassphrase)
         );
-        change_passphrase(&local, "~/.ssh/short_pass", Some("vaelik-test"), None).unwrap();
+        change_passphrase(&local, "~/.ssh/short_pass", Some("openward-test"), None).unwrap();
         let k = listed("short_pass");
         assert!(!k.encrypted);
         let written = fs::read_to_string(local.ssh_dir.join("short_pass")).unwrap();

@@ -645,7 +645,7 @@ mod tests {
                 lock(&steps).push(free);
             });
         };
-        let phrase = Some("vaelik-test");
+        let phrase = Some("openward-test");
 
         watch("DT-113 made");
         let old = Some("old phrase");
@@ -688,7 +688,7 @@ mod tests {
                 s.unlock(PASSWORD).unwrap();
             });
         };
-        let phrase = Some("vaelik-test");
+        let phrase = Some("openward-test");
         let pem = format("rsa-aes256.openssl");
 
         lock_and_open("locked, made");
@@ -784,7 +784,7 @@ mod tests {
                 &s,
                 "taken meanwhile",
                 &format("rsa-aes256.openssl"),
-                Some("vaelik-test")
+                Some("openward-test")
             ),
             Err(KeyError::Exists("taken meanwhile".into()))
         );
@@ -821,11 +821,11 @@ mod tests {
 
         // With it, it is kept behind the same one.
         for name in formats {
-            let kept = import(&s, name, &format(name), Some("vaelik-test")).unwrap();
+            let kept = import(&s, name, &format(name), Some("openward-test")).unwrap();
             assert!(kept.encrypted, "{name}");
             let path = Path::new(&kept.path);
             assert_eq!(decode(&s, path, None), Err(DecodeError::Encrypted));
-            assert!(decode(&s, path, Some("vaelik-test")).is_ok(), "{name}");
+            assert!(decode(&s, path, Some("openward-test")).is_ok(), "{name}");
         }
     }
 
@@ -841,7 +841,7 @@ mod tests {
     fn a_key_protected_by_something_else_is_not_asked_for_its_passphrase() {
         let d = tempfile::tempdir().unwrap();
         let s = encrypted(&d.path().join("vault.db"));
-        for phrase in [None, Some("vaelik-test")] {
+        for phrase in [None, Some("openward-test")] {
             assert_eq!(
                 import(&s, "x", &format("rsa-des.openssl"), phrase),
                 Err(KeyError::Unsupported("DES-CBC".into()))

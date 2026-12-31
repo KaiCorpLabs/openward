@@ -2421,7 +2421,7 @@ mod tests {
         let public = PublicKey::from_openssh(text("ecdsa-p256-short.pub").trim()).unwrap();
         for (name, passphrase) in [
             ("ecdsa-p256-short", None),
-            ("ecdsa-p256-short-aes256-gcm", Some("vaelik-test")),
+            ("ecdsa-p256-short-aes256-gcm", Some("openward-test")),
         ] {
             let read = public_key(&text(name), passphrase);
             assert_eq!(

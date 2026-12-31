@@ -7056,7 +7056,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get verifyRequiredNote =>
-      'Lo exigirá la propia llave. Las claves que hiciste así con Vaelik 0.4.0-beta.7 o anterior solo lo llevan escrito en su archivo: hazlas de nuevo.';
+      'Lo exigirá la propia llave. Las claves que hiciste así con la versión 0.4.0-beta.7 o una anterior solo lo llevan escrito en su archivo: hazlas de nuevo.';
 
   @override
   String via(String hops) {
@@ -7698,7 +7698,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get backupKitOnlyExplain =>
-      'Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y Vaelik 0.4.0-beta.5 y anteriores no la abren.';
+      'Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y la versión 0.4.0-beta.5 y las anteriores no la abren.';
 
   @override
   String get backupExportedKitOnly =>
@@ -7977,7 +7977,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get newsPasswordBody =>
-      'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con Vaelik 0.4.0-beta.5 ni con versiones anteriores.';
+      'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con la versión 0.4.0-beta.5 ni con las anteriores.';
 
   @override
   String get newsKitCopyTitle => 'Copias que solo abre el kit';
@@ -8483,7 +8483,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String vaultKitHelp(String fingerprint) {
-    return 'Abre el vault si olvidas la contraseña. Huella del kit en uso: $fingerprint; compárala con la de tu hoja (las de Vaelik 0.4.0-beta.5 y anteriores no la llevan).';
+    return 'Abre el vault si olvidas la contraseña. Huella del kit en uso: $fingerprint; compárala con la de tu hoja (las de la versión 0.4.0-beta.5 y anteriores no la llevan).';
   }
 
   @override

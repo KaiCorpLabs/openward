@@ -11,10 +11,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flutter_rust_bridge::frb;
+use s1_corpus::Workload;
 use vaelik_ghostty::GhosttyEngine;
 use vaelik_term::alacritty::AlacrittyEngine;
 use vaelik_term::{FrameEncoder, Size, TermEngine};
-use s1_corpus::Workload;
 
 #[frb(init)]
 pub fn init_app() {

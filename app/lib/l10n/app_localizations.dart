@@ -10708,7 +10708,7 @@ abstract class AppLocalizations {
   /// No description provided for @verifyRequiredNote.
   ///
   /// In es, this message translates to:
-  /// **'Lo exigirá la propia llave. Las claves que hiciste así con Vaelik 0.4.0-beta.7 o anterior solo lo llevan escrito en su archivo: hazlas de nuevo.'**
+  /// **'Lo exigirá la propia llave. Las claves que hiciste así con la versión 0.4.0-beta.7 o una anterior solo lo llevan escrito en su archivo: hazlas de nuevo.'**
   String get verifyRequiredNote;
 
   /// No description provided for @via.
@@ -11668,7 +11668,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupKitOnlyExplain.
   ///
   /// In es, this message translates to:
-  /// **'Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y Vaelik 0.4.0-beta.5 y anteriores no la abren.'**
+  /// **'Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y la versión 0.4.0-beta.5 y las anteriores no la abren.'**
   String get backupKitOnlyExplain;
 
   /// No description provided for @backupExportedKitOnly.
@@ -12130,7 +12130,7 @@ abstract class AppLocalizations {
   /// No description provided for @newsPasswordBody.
   ///
   /// In es, this message translates to:
-  /// **'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con Vaelik 0.4.0-beta.5 ni con versiones anteriores.'**
+  /// **'Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con la versión 0.4.0-beta.5 ni con las anteriores.'**
   String get newsPasswordBody;
 
   /// No description provided for @newsKitCopyTitle.
@@ -12922,7 +12922,7 @@ abstract class AppLocalizations {
   /// No description provided for @vaultKitHelp.
   ///
   /// In es, this message translates to:
-  /// **'Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de Vaelik 0.4.0-beta.5 y anteriores no la llevan).'**
+  /// **'Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de la versión 0.4.0-beta.5 y anteriores no la llevan).'**
   String vaultKitHelp(String fingerprint);
 
   /// No description provided for @vaultKitPurpose.

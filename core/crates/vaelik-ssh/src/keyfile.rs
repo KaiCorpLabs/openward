@@ -629,7 +629,8 @@ mod tests {
         std::fs::read_to_string(path.join(name)).unwrap()
     }
 
-    const PASSPHRASE: &str = "vaelik-test";
+    // Of the keys in tests/fixtures, made when the app had its old name.
+    const PASSPHRASE: &str = "openward-test";
 
     fn p256_public() -> PublicKey {
         PublicKey::from_openssh(fixture("ecdsa-p256-short.pub").trim()).unwrap()
@@ -759,7 +760,7 @@ mod tests {
     fn a_short_p256_scalar_is_padded() {
         let key = from_openssh(fixture("ecdsa-p256-short")).unwrap();
         assert_eq!(key.public_key().key_data(), p256_public().key_data());
-        assert_eq!(key.comment().as_str_lossy(), "vaelik-test-p256-short");
+        assert_eq!(key.comment().as_str_lossy(), "openward-test-p256-short");
         assert!(!key.is_encrypted());
         let scalar = key.key_data().ecdsa().unwrap().private_key_bytes();
         assert_eq!(scalar.len(), 32);

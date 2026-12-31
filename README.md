@@ -8,9 +8,11 @@ La [build 40](docs/notas/v0.4.md) corrige fallos y no trae funciones nuevas. El 
 
 | Plataforma | Disponibilidad al 31 de diciembre de 2026 |
 |---|---|
-| macOS | [Tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap#vaelik), o el DMG de la [release](https://github.com/hesperialabs/vaelik/releases/tag/v0.4.0-beta.10). Vale para Apple Silicon e Intel. Va firmada ad hoc: macOS bloquea la primera apertura de cada versión. |
+| macOS | [Tap de Homebrew](https://github.com/KaiCorpLabs/homebrew-tap), o el DMG de la [release](https://github.com/hesperialabs/vaelik/releases/tag/v0.4.0-beta.10). Vale para Apple Silicon e Intel. Va firmada ad hoc: macOS bloquea la primera apertura de cada versión. |
 | Linux y Windows | En la [release](https://github.com/hesperialabs/vaelik/releases/tag/v0.4.0-beta.10): `.tar.gz` para Linux (x86_64 y arm64) y `.zip` para Windows x64. No llevan firma de desarrollador; se comprueban con `SHA256SUMS`. En Linux también se pueden compilar con `make package-linux`. |
 | Android e iOS | El [cliente móvil](docs/plan/movil.md) está integrado. Faltan pruebas en dispositivos físicos, firma y distribución en tiendas. |
+
+Vaelik se llamaba OpenWard hasta la 0.4.0-beta.10: las versiones publicadas llevan ese nombre y guardan los datos en otra carpeta, así que una copia compilada desde aquí no ve los de la app instalada.
 
 > [!WARNING]
 > Si eliges **Continuar sin cifrar**, quien tenga acceso al perfil podrá leer los datos. Puedes activar el cifrado después en **Ajustes → Seguridad**. Los perfiles cifrados conservan su método de desbloqueo.

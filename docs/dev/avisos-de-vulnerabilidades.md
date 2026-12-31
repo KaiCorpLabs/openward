@@ -121,6 +121,8 @@ Pendiente:                  [...]
 
 Si decides **no** avisar, guarda igualmente el motivo y revísalo si aparecen datos nuevos.
 
+En las plantillas, nombra cada versión como se publicó: OpenWard hasta la 0.4.0-beta.10, y Vaelik después.
+
 ### Alerta temprana (24 horas)
 
 ```text
@@ -131,7 +133,7 @@ Summary:             On [date, UTC] we learned that [what happened, one or two s
                      Known impact: [...]. Mitigation status: [none yet / in progress / available].
                      This is preliminary; [what is unknown] is still under investigation.
 Member States:       [todos los Estados miembros: ver nota]
-Product Name:        Vaelik
+Product Name:        [Vaelik | OpenWard hasta la 0.4.0-beta.10]
 Product Version:     [versiones exactas, por ejemplo 0.4.0-beta.5 to 0.4.0-beta.6]
 Date/time you became aware:  [la hora de «certeza razonable» del registro]
 
@@ -231,10 +233,10 @@ Si alguien ha tomado la cuenta de GitHub, esos canales no son fiables: recupéra
 
 La corrección sale en la beta siguiente; las anteriores no se corrigen.
 
-**Retirar descargas alteradas.** Están en dos sitios: las versiones de este repositorio y las del [tap](https://github.com/KaiCorpLabs/homebrew-tap). Primero guarda una copia y calcula sus huellas. Compáralas con tu copia de `SHA256SUMS`, no con la publicada, que también puede estar alterada. Después, devuelve la versión a borrador, sin borrarla; en el tap, la etiqueta es `vaelik-v…`. Orden sin ensayar:
+**Retirar descargas alteradas.** Están en dos sitios: las versiones de este repositorio y las del [tap](https://github.com/KaiCorpLabs/homebrew-tap). Primero guarda una copia y calcula sus huellas. Compáralas con tu copia de `SHA256SUMS`, no con la publicada, que también puede estar alterada. Después, devuelve la versión a borrador, sin borrarla; en el tap, la etiqueta es `openward-v…` hasta la 0.4.0-beta.10 y `vaelik-v…` después. Orden sin ensayar, desde una copia de este repositorio:
 
 ```bash
-gh release edit v0.4.0-beta.6 --repo hesperialabs/vaelik --draft
+gh release edit v0.4.0-beta.6 --draft
 ```
 
 **Preparar la beta:**

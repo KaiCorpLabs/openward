@@ -4,7 +4,7 @@
 //! All goes in with what is typed, after Screen's command key: in the
 //! configuration of `LocalServer` that is a byte no UTF-8 text has, so it
 //! works whatever runs inside and nobody types it. Nothing is installed in
-//! the session, which may come from an earlier Vaelik.
+//! the session, which may come from an earlier version.
 
 use std::sync::mpsc::{Receiver, RecvError, Sender, channel};
 use std::thread;

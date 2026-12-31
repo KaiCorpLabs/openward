@@ -107,9 +107,7 @@ pub async fn run(fx: &Fixtures, port: u16, json_out: bool) -> anyhow::Result<()>
         client::send(&ch, &[byte]).await?;
         loop {
             match tokio::time::timeout(Duration::from_secs(2), ch.wait()).await {
-                Ok(Some(vaelik_ssh::russh::ChannelMsg::Data { data }))
-                    if data.contains(&byte) =>
-                {
+                Ok(Some(vaelik_ssh::russh::ChannelMsg::Data { data })) if data.contains(&byte) => {
                     break;
                 }
                 Ok(Some(_)) => {}

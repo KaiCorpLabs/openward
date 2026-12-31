@@ -291,6 +291,9 @@ fn checkpoint(source: &Connection) -> Result<()> {
 }
 /// How the file an installation prepares is called, next to the vault.
 const STAGE: (&str, &str) = (".vaelik-encrypted-", ".tmp");
+/// And how it began until 0.4, when the app had its old name: one left then,
+/// in a folder copied from there, goes too.
+const OLD_STAGE: &str = ".openward-encrypted-";
 /// Deletes what an installation that was cut short left behind: a whole copy
 /// of the vault, under a password the user thinks they gave up. Only with the
 /// lock of the vault, so that nobody is writing one, and only regular files
@@ -307,7 +310,7 @@ pub(crate) fn clean_up(path: &Path) {
                 .iter()
                 .find_map(|suffix| name.strip_suffix(suffix))
                 .unwrap_or(name);
-            name.starts_with(STAGE.0) && name.ends_with(STAGE.1)
+            (name.starts_with(STAGE.0) || name.starts_with(OLD_STAGE)) && name.ends_with(STAGE.1)
         });
         if staged && regular(&dir, &name).is_ok() {
             let _ = dir.remove_file(&name);

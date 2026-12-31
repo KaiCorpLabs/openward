@@ -95,7 +95,7 @@ No hay fallback silencioso de biometría a un llavero sin autenticación adicion
 
 ## 4. Lo que hay en el disco
 
-En la carpeta de datos de la app (en macOS, `~/Library/Application Support/com.hesperialabs.vaelik`; en Linux, `$XDG_DATA_HOME/com.hesperialabs.vaelik`), salvo donde se dice otra cosa.
+En la carpeta de datos de la app (en macOS, `~/Library/Application Support/com.hesperialabs.vaelik`; en Linux, `$XDG_DATA_HOME/com.hesperialabs.vaelik`), salvo donde se dice otra cosa. Hasta la 0.4.0-beta.10 la app tenía otro nombre y otra carpeta, que Vaelik no lee ni borra: si copias tus datos, la carpeta antigua se queda con ellos hasta que la borres.
 
 | Archivo | Qué guarda | Permisos | En 0.4.0-beta.1 | Contrato |
 |---|---|---|---|---|

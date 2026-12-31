@@ -31,6 +31,8 @@ tag="vaelik-v$version"
 [[ -z "$(git -C "$tap" status --porcelain)" ]] ||
   { echo "the tap at $tap has uncommitted changes" >&2; exit 1; }
 git -C "$tap" pull --quiet --ff-only
+# Before anything is published: what follows only updates a cask that is there.
+[[ -f "$cask" ]] || { echo "no $cask: write it in the tap first" >&2; exit 1; }
 
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
   published="$(gh release view "$tag" --repo "$repo" --json assets \

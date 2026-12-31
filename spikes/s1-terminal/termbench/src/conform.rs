@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 
+use serde_json::{Value, json};
 use vaelik_term::frame::{DecodedFrame, attrs, decode};
 use vaelik_term::{Color, FrameEncoder, Size, Style};
-use serde_json::{Value, json};
 
 use crate::{Opts, make_engine};
 

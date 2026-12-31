@@ -2089,7 +2089,7 @@ fn an_ecdsa_key_with_a_short_scalar_logs_in() {
 
     let encrypted = host("pass", BASTION, "ecdsa-p256-short-aes256-ctr");
     let (_t, rx) = f.connect(encrypted, |p| match p {
-        Prompt::Passphrase { retry: false, .. } => text("vaelik-test"),
+        Prompt::Passphrase { retry: false, .. } => text("openward-test"),
         _ => Answer::Cancel,
     });
     let (result, prompts) = outcome(&rx);

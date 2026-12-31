@@ -7031,7 +7031,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get verifyRequiredNote =>
-      'The key itself will demand it. The ones you made this way with Vaelik 0.4.0-beta.7 or earlier only say so in their file: make them again.';
+      'The key itself will demand it. The ones you made this way with version 0.4.0-beta.7 or earlier only say so in their file: make them again.';
 
   @override
   String via(String hops) {
@@ -7670,7 +7670,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupKitOnlyExplain =>
-      'No one can try passwords on it. Without the kit it does not open, and Vaelik 0.4.0-beta.5 and earlier do not open it.';
+      'No one can try passwords on it. Without the kit it does not open, and version 0.4.0-beta.5 and earlier do not open it.';
 
   @override
   String get backupExportedKitOnly =>
@@ -7950,7 +7950,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newsPasswordBody =>
-      'A password with accented letters opens the vault even if another system types them differently. In exchange, a vault protected here, or whose password was changed here, does not open in Vaelik 0.4.0-beta.5 or earlier.';
+      'A password with accented letters opens the vault even if another system types them differently. In exchange, a vault protected here, or whose password was changed here, does not open in version 0.4.0-beta.5 or earlier.';
 
   @override
   String get newsKitCopyTitle => 'Backups only the kit opens';
@@ -8459,7 +8459,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String vaultKitHelp(String fingerprint) {
-    return 'It opens the vault if you forget the password. Fingerprint of the current kit: $fingerprint; compare it with the one on your sheet (those from Vaelik 0.4.0-beta.5 and earlier do not have it).';
+    return 'It opens the vault if you forget the password. Fingerprint of the current kit: $fingerprint; compare it with the one on your sheet (those from version 0.4.0-beta.5 and earlier do not have it).';
   }
 
   @override

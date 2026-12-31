@@ -7,7 +7,8 @@ password value. Both files encode the same lossless snapshot. CI restores them
 on Linux/macOS/Windows into newly generated destination identities and confirms
 that destination credentials, not source credentials, unlock the restored data.
 
-To regenerate from repository root:
+The generator is of when the app was OpenWard. To regenerate, from the root of a
+worktree of `v0.4.0-beta.10`, and then copy `vault-d7.*` here:
 
 ```sh
 mkdir -p core/crates/openward-vault/examples

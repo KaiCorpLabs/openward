@@ -5278,7 +5278,7 @@
   "variantLightOnly": "Claro",
   "verificationTitle": "Verificación",
   "verifyRequired": "Pedir el PIN cada vez que se use",
-  "verifyRequiredNote": "Lo exigirá la propia llave. Las claves que hiciste así con Vaelik 0.4.0-beta.7 o anterior solo lo llevan escrito en su archivo: hazlas de nuevo.",
+  "verifyRequiredNote": "Lo exigirá la propia llave. Las claves que hiciste así con la versión 0.4.0-beta.7 o una anterior solo lo llevan escrito en su archivo: hazlas de nuevo.",
   "via": "vía {hops}",
   "@via": {
     "placeholders": {
@@ -5737,7 +5737,7 @@
   },
   "backupStrength": "Esta copia lleva lo necesario para probar contraseñas sin conexión: es tan fuerte como tu contraseña maestra. Si vas a subirla a la nube o a enviarla, haz que solo se abra con el kit.",
   "backupKitOnly": "Que solo se abra con el kit de recuperación",
-  "backupKitOnlyExplain": "Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y Vaelik 0.4.0-beta.5 y anteriores no la abren.",
+  "backupKitOnlyExplain": "Nadie podrá probar contraseñas con ella. Sin el kit no se abre, y la versión 0.4.0-beta.5 y las anteriores no la abren.",
   "backupExportedKitOnly": "Copia guardada. Solo se abre con el kit de recuperación: consérvalo aparte.",
   "backupOnlyKitOpens": "Esta copia solo se abre con el kit de recuperación que tenía su vault.",
   "backupJsonOpens": "Es una copia en claro: no necesita contraseña ni kit.",
@@ -5863,7 +5863,7 @@
   "newsLockTitle": "Bloquear no cierra lo que estabas editando",
   "newsLockBody": "Un editor a medias vuelve con lo escrito al desbloquear. Solo se cierra lo que enseña o pide un secreto. El bloqueo automático cuenta también el tiempo suspendido.",
   "newsPasswordTitle": "Tu contraseña, desde cualquier teclado",
-  "newsPasswordBody": "Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con Vaelik 0.4.0-beta.5 ni con versiones anteriores.",
+  "newsPasswordBody": "Una contraseña con tildes o eñes abre el vault aunque otro sistema las escriba de otra forma. A cambio, un vault protegido aquí, o con la contraseña cambiada aquí, no se abre con la versión 0.4.0-beta.5 ni con las anteriores.",
   "newsKitCopyTitle": "Copias que solo abre el kit",
   "newsKitCopyBody": "Para subir una copia a la nube o enviarla: solo la abre el kit, y no lleva nada con lo que probar contraseñas. Y si tu vault con contraseña y kit ya tiene datos, Ajustes › Seguridad te lleva a uno nuevo donde restaurar una copia, sin borrar el de ahora.",
   "newsKitTitle": "Saber qué hoja del kit vale",
@@ -6107,7 +6107,7 @@
   "vaultChangeAction": "Cambiar…",
   "vaultRegenerateAction": "Regenerar…",
   "vaultPasswordHelp": "El kit sigue valiendo cuando la cambias.",
-  "vaultKitHelp": "Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de Vaelik 0.4.0-beta.5 y anteriores no la llevan).",
+  "vaultKitHelp": "Abre el vault si olvidas la contraseña. Huella del kit en uso: {fingerprint}; compárala con la de tu hoja (las de la versión 0.4.0-beta.5 y anteriores no la llevan).",
   "@vaultKitHelp": {
     "placeholders": {
       "fingerprint": {
