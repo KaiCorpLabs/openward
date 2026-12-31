@@ -33,8 +33,10 @@ import '../window/shortcuts.dart';
 /// SFTP from the keyboard and importing again, 0.4.0-beta.8 the library that
 /// folds, everything back after a cut, RSA without SHA-1, the history from the
 /// keyboard and logs that say what they lack, 0.4.0-beta.9 a window that does
-/// not wait, huge logs and highlighting rules with a limit.
-const newsVersion = '0.4.0-beta.9';
+/// not wait, huge logs and highlighting rules with a limit, 0.4.0-beta.10
+/// changed keys that do not look new, tunnels that wait for room, a dialog
+/// that keeps the keyboard and the agent of Windows.
+const newsVersion = '0.4.0-beta.10';
 
 /// Who updated and has not seen this release's news yet.
 bool shouldShowNews(Settings s) => s.welcomed && s.seenNews != newsVersion;
@@ -59,9 +61,24 @@ class _WhatsNew extends StatelessWidget {
     String keys(String apple, String other) => macShortcuts ? apple : other;
     // Marked new: what came after who saw the news before.
     final items = [
-      (Icons.speed, l.newsNoWaitTitle, l.newsNoWaitBody, true),
-      (Icons.subject, l.newsHugeLogsTitle, l.newsHugeLogsBody, true),
-      (Icons.format_color_text, l.newsRulesTitle, l.newsRulesBody, true),
+      // A phone has no `~/.ssh` of its own.
+      if (Device.userFiles)
+        (Icons.fingerprint, l.newsKnownTitle, l.newsKnownBody, true),
+      (
+        Icons.swap_horiz,
+        l.newsTunnelRoomTitle,
+        [
+          l.newsTunnelRoomBody,
+          if (Device.system == 'mac' && !Device.mobile) l.newsTunnelRoomMac,
+        ].join(' '),
+        true,
+      ),
+      (Icons.keyboard_outlined, l.newsDialogTitle, l.newsDialogBody, true),
+      if (Device.system == 'win')
+        (Icons.key_outlined, l.newsAgentTitle, l.newsAgentBody, true),
+      (Icons.speed, l.newsNoWaitTitle, l.newsNoWaitBody, false),
+      (Icons.subject, l.newsHugeLogsTitle, l.newsHugeLogsBody, false),
+      (Icons.format_color_text, l.newsRulesTitle, l.newsRulesBody, false),
       (
         Icons.view_sidebar_outlined,
         l.newsRoomTitle,

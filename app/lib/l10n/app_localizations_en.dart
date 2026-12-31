@@ -7807,6 +7807,38 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted · password and recovery kit configured';
 
   @override
+  String get newsKnownTitle => 'A changed key no longer looks new';
+
+  @override
+  String get newsKnownBody =>
+      'A known_hosts with an accent from an old editor was read as empty, and a server\'s changed key was asked about as that of a new one. No longer. If the file cannot be read, other than for lack of permission, the connection fails and says so.';
+
+  @override
+  String get newsTunnelRoomTitle => 'Tunnels that wait for room';
+
+  @override
+  String get newsTunnelRoomBody =>
+      'With hundreds of connections at once, a tunnel that cannot open more says so and waits, instead of closing with those it already had.';
+
+  @override
+  String get newsTunnelRoomMac =>
+      'On macOS many more fit: the app can have 10,240 files and connections open, and not 256.';
+
+  @override
+  String get newsDialogTitle => 'An open dialog keeps the keyboard';
+
+  @override
+  String get newsDialogBody =>
+      'If the terminal reconnects underneath, what you type still goes to the dialog, and not to the server.';
+
+  @override
+  String get newsAgentTitle => 'The Windows SSH agent, always at hand';
+
+  @override
+  String get newsAgentBody =>
+      'If it is busy for a moment, it is waited for. Forwarded to a server, it no longer stops answering after many uses in the same connection.';
+
+  @override
   String get newsNoWaitTitle => 'The window no longer waits';
 
   @override

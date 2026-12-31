@@ -1,6 +1,6 @@
-# Guía de pruebas · 0.4.0-beta.9
+# Guía de pruebas · 0.4.0-beta.10
 
-Candidata build 39. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
+Candidata build 40. Seguimiento: [D8 #37](https://github.com/KaiCorpLabs/openward/issues/37).
 Registrar sistema, arquitectura, versión, commit y enlace de CI del paquete.
 Las pruebas automatizadas no acreditan uso humano ni autenticación física.
 No adjuntar perfiles, contraseñas, kits, claves privadas o registros privados
@@ -11,14 +11,67 @@ al issue. Usar datos ficticios para capturas y errores reproducibles.
 1. Instalar el artefacto de la CI del commit de la PR, comprobando su procedencia
    en el trabajo App de cada sistema. En macOS el snapshot incluye el commit
    en su nombre y `.commit`; Linux/Windows quedan ligados al artefacto y run.
-   Para actualizar desde la beta.8 instalada con el tap en macOS, ejecutar
+   Para actualizar desde la beta.9 instalada con el tap en macOS, ejecutar
    `brew update` y `brew upgrade --cask kaicorplabs/tap/openward`. Comprobar
-   con `brew list --cask --versions openward` que figura `0.4.0-beta.9`.
+   con `brew list --cask --versions openward` que figura `0.4.0-beta.10`.
 2. Crear una copia externa privada del perfil 0.3 y un perfil de prueba separado.
    `OPENWARD_DATA` permite elegir este último al arrancar la app. Usar solo una
    instancia por perfil. No compartir un perfil entre versiones.
 3. Preparar un host de pruebas. Anotar recuentos y contenido de hosts, grupos,
    identidades, snippets y claves antes de migrar, sin incluir secretos en el informe.
+
+## Lo nuevo de la beta 10
+
+Con el perfil de prueba y servidores de prueba. Nada de esto se ha hecho todavía a mano.
+Para empezar por lo que más importa: un `known_hosts` con un acento antiguo y un servidor
+con la clave cambiada, muchas conexiones por un túnel SOCKS en macOS, y el agente de
+OpenSSH en Windows. Las pruebas de `known_hosts` cambian ese archivo, que también usa el
+`ssh` del sistema, y la de quitar una línea sobrescribe `known_hosts.old`: guardar antes
+una copia de los dos, si están, y devolverla al acabar.
+
+**Claves de host**
+
+- En macOS o Linux, añadir a `~/.ssh/known_hosts` una línea con un byte que no es UTF-8:
+  `printf '# jos\351\n' >> ~/.ssh/known_hosts`. Conectar a un servidor que ya estaba en ese
+  archivo y no en OpenWard: entra sin preguntar por su clave. En **Hosts conocidos** salen
+  todas sus claves (los comentarios, como esa línea, no se enseñan).
+- Con esa línea puesta, cambiar en el archivo la clave de ese servidor por otra del mismo
+  tipo (si tiene varias, la Ed25519, que es la que se pide primero) y volver a conectar:
+  avisa de que la clave ha cambiado, y no la pregunta como nueva.
+- En **Hosts conocidos**, quitar otra línea del archivo: las demás siguen igual, y queda una
+  copia en `known_hosts.old`.
+- Mover el archivo a otro sitio, dejar en el suyo un enlace a sí mismo
+  (`ln -s known_hosts known_hosts`, dentro de `~/.ssh`) y conectar: falla y dice que no se
+  ha podido leer `known_hosts`. Con una sesión abierta antes, cortar la red hasta que se
+  pierda la conexión y recuperarla: su tarjeta lo dice, en **Detalles** sale qué archivo
+  es, y al devolver el archivo con `mv -f` encima del enlace (con `cp` falla) la sesión
+  vuelve sola.
+
+**Muchas conexiones a la vez**
+
+- En macOS, con la app cerrada, abrirla con
+  `open --env OPENWARD_DATA=/ruta/del/perfil -a OpenWard`, que le da el mismo límite que el
+  Finder. Con un túnel SOCKS, abrir más de 300 conexiones que duren, poco a poco y desde
+  varios programas (uno solo, desde Terminal, puede no pasar de 256): pasan todas y la
+  ficha del túnel las cuenta.
+- En un terminal local nuevo de OpenWard, `ulimit -n` dice lo mismo que en la app Terminal.
+- En Linux, abrir la app con un límite bajo (`ulimit -n 200`, y la app desde esa misma
+  shell) y llenar un túnel desde otra: su ficha dice que no caben más, las conexiones que ya
+  iban siguen y, al cerrar algunas, entran otras. El aviso se quita del todo cuando ya
+  caben todas las que esperaban.
+
+**Teclado**
+
+- Con un terminal conectado, abrir un diálogo con un campo de texto, cortar la red hasta que
+  se pierda la conexión y recuperarla sin cerrar el diálogo: lo que se escribe sigue
+  entrando en él. Al cerrarlo, el teclado vuelve al terminal.
+
+**Agente SSH en Windows**
+
+- Con el servicio **OpenSSH Authentication Agent** en marcha y una clave cargada con
+  `ssh-add`, abrir varios paneles del mismo host a la vez: todos entran con ella.
+- En un host con el reenvío del agente activado, ejecutar `ssh-add -l` cien veces en la
+  misma sesión: contesta siempre. Repetirlo en macOS y Linux.
 
 ## Lo nuevo de la beta 9
 

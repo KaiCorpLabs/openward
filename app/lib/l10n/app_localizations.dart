@@ -11893,6 +11893,60 @@ abstract class AppLocalizations {
   /// **'Cifrado · contraseña y kit configurados'**
   String get vaultProtectedStatus;
 
+  /// No description provided for @newsKnownTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Una clave cambiada ya no parece nueva'**
+  String get newsKnownTitle;
+
+  /// No description provided for @newsKnownBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Un known_hosts con un acento de un editor antiguo se leía como vacío, y la clave cambiada de un servidor se preguntaba como la de uno nuevo. Ya no. Si el archivo no se puede leer, salvo por falta de permiso, la conexión falla y lo dice.'**
+  String get newsKnownBody;
+
+  /// No description provided for @newsTunnelRoomTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Túneles que esperan a tener sitio'**
+  String get newsTunnelRoomTitle;
+
+  /// No description provided for @newsTunnelRoomBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Con cientos de conexiones a la vez, un túnel que no puede abrir más lo dice y espera, en lugar de cerrarse con las que ya iban.'**
+  String get newsTunnelRoomBody;
+
+  /// No description provided for @newsTunnelRoomMac.
+  ///
+  /// In es, this message translates to:
+  /// **'En macOS caben muchas más: la app puede tener abiertos 10.240 archivos y conexiones, y no 256.'**
+  String get newsTunnelRoomMac;
+
+  /// No description provided for @newsDialogTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Un diálogo abierto se queda con el teclado'**
+  String get newsDialogTitle;
+
+  /// No description provided for @newsDialogBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Si el terminal se reconecta por debajo, lo que escribas sigue yendo al diálogo, y no al servidor.'**
+  String get newsDialogBody;
+
+  /// No description provided for @newsAgentTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'El agente SSH de Windows, siempre a mano'**
+  String get newsAgentTitle;
+
+  /// No description provided for @newsAgentBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Si está ocupado un instante, se le espera. Reenviado a un servidor, ya no deja de contestar tras muchos usos en la misma conexión.'**
+  String get newsAgentBody;
+
   /// No description provided for @newsNoWaitTitle.
   ///
   /// In es, this message translates to:
