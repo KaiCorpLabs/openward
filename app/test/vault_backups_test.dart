@@ -170,7 +170,7 @@ void main() {
     await t.pumpWidget(harness(core));
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
-    expect(find.textContaining('export it from there as JSON'), findsOneWidget);
+    expect(find.textContaining('export that vault as JSON'), findsOneWidget);
     expect(core.previews, 0);
     expect(core.restores, 0);
   });

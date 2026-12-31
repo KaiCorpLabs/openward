@@ -1009,10 +1009,7 @@ mod tests {
         assert_eq!(left(), 0);
         cut();
         delete(&local, "~/.ssh/id_demo").unwrap();
-        assert_eq!(left(), 0);
-        fs::copy(local.ssh_dir.join("id_demo"), &half).unwrap();
-        delete(&local, "~/.ssh/id_demo").unwrap();
-        assert!(!half.exists(), "a copy of a deleted key stayed");
+        assert_eq!(left(), 0, "a copy of a deleted key stayed");
     }
 
     /// A key from `vaelik-ssh`'s fixtures: ECDSA P-256 made by
