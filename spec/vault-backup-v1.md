@@ -174,7 +174,7 @@ an existing file has been replaced. Retry to a new filename after inspection.
 
 1. In Settings → Security, create and save a `.owvault` copy. Keep its password or
    recovery kit separately. Preserve any external SSH files/certificates needed.
-2. On another computer, choose Restore an Vaelik backup on the first screen or
+2. On another computer, choose Restore a Vaelik backup on the first screen or
    in the first-run guide. It sets that vault's password and kit first. Where there
    is a vault with data already, start with a new one, as below; do not delete or
    rename your working data to make room.

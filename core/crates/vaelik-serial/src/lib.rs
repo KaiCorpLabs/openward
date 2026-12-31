@@ -264,7 +264,7 @@ mod tests {
         let missing = if cfg!(windows) {
             "COM250"
         } else {
-            "/com/hesperialabs-no-such-port"
+            "/dev/vaelik-no-such-port"
         };
         assert!(matches!(
             open(missing, &SerialLine::default()),

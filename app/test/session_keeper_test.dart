@@ -52,10 +52,7 @@ void main() {
   tearDown(() {
     Device.debugMobile = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('vaelik/sessions'),
-          null,
-        );
+        .setMockMethodCallHandler(const MethodChannel('vaelik/sessions'), null);
   });
 
   /// A session more, with the start page in front of it.

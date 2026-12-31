@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:path/path.dart' as p;
 import 'package:vaelik/l10n/app_localizations.dart';
 import 'package:vaelik/sftp/dialogs.dart';
 import 'package:vaelik/sftp/files.dart';
@@ -12,7 +13,6 @@ import 'package:vaelik/sftp/queue_view.dart';
 import 'package:vaelik/sftp/transfers.dart';
 import 'package:vaelik/src/rust/api/sftp.dart';
 import 'package:vaelik/ui/themes.dart';
-import 'package:path/path.dart' as p;
 
 import 'fakes.dart';
 import 'sftp_fakes.dart' show FakeServer, FakeWork, fileEntry;

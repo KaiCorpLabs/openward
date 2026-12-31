@@ -15,9 +15,6 @@ void main() {
     // Words, or the URL itself, say nothing about where it goes.
     expect(linkMisleads('the docs', 'https://vaelik.dev'), isFalse);
     expect(linkMisleads('docs', 'https://vaelik.dev'), isFalse);
-    expect(
-      linkMisleads('https://vaelik.dev', 'https://vaelik.dev'),
-      isFalse,
-    );
+    expect(linkMisleads('https://vaelik.dev', 'https://vaelik.dev'), isFalse);
   });
 }

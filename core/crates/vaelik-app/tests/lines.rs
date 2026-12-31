@@ -251,7 +251,7 @@ fn a_serial_port_that_is_not_there() {
     let path = if cfg!(windows) {
         "COM250"
     } else {
-        "/com/hesperialabs-no-such-port"
+        "/dev/vaelik-no-such-port"
     };
     app.open_serial(&term, path.into(), Default::default(), sink);
     assert!(matches!(

@@ -123,9 +123,8 @@ class _HomeState extends ConsumerState<Home> {
     // This device's choice reaches the core now and on every change.
     ref.listenManual(
       settingsProvider.select((s) => s.readOsRelease),
-      (_, enabled) => ref
-          .read(vaelikProvider)
-          .setReadOsReleaseEverywhere(enabled: enabled),
+      (_, enabled) =>
+          ref.read(vaelikProvider).setReadOsReleaseEverywhere(enabled: enabled),
       fireImmediately: true,
     );
     ref.listenManual(

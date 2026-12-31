@@ -659,8 +659,7 @@ Future<void> _walk(WidgetTester tester, _Look look) async {
       await audit("import: Termius's warning");
       await close();
       final termius = await app.readProgramWithKey(
-        path:
-            '$_repo/core/crates/vaelik-import/tests/fixtures/termius/Termius',
+        path: '$_repo/core/crates/vaelik-import/tests/fixtures/termius/Termius',
         termiusKey: List.filled(32, 0x42),
         termiusConfirmed: true,
       );

@@ -7689,7 +7689,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'There is already a file with that name, and it was not replaced. Choose another name.';
 
   @override
-  String get restoreCopy => 'Restore an Vaelik backup…';
+  String get restoreCopy => 'Restore a Vaelik backup…';
 
   @override
   String get restoreCopySetup =>
@@ -8376,7 +8376,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errNotABackup =>
-      'the file is not an Vaelik backup, or it is damaged';
+      'the file is not a Vaelik backup, or it is damaged';
 
   @override
   String get errBackupChanged => 'the backup is no longer the one you checked';

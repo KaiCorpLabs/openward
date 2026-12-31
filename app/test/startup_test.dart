@@ -215,10 +215,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.binding.sendFramesToEngine, isTrue);
-      expect(
-        find.text('Vaelik no ha podido abrir sus datos'),
-        findsOneWidget,
-      );
+      expect(find.text('Vaelik no ha podido abrir sus datos'), findsOneWidget);
       expect(
         find.textContaining('encontrar ni crear la carpeta'),
         findsOneWidget,

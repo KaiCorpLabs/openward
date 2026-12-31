@@ -471,7 +471,7 @@ Los bordes del camino principal: conectar, volver tras un corte, teclear y dejar
 - **Los que entran solos siguen igual:** una conexión por panel, y un corte en una no afecta a las demás.
 - **Cancelar en un panel solo cierra ese.** Los demás siguen esperando la respuesta, también si se cierra el panel que empezó. No confiar en la clave del host y seguir sin la frase de una clave SSH sí valen para todos, y la pregunta lo dice.
 - **Si el servidor no admite más sesiones en una conexión, se abre otra.** OpenSSH admite diez, y las siguientes comparten la segunda. Con un servidor que solo admite una, cada panel pregunta por su cuenta, como antes.
-- **Un panel atascado no para a los demás:** ni un programa que no lee lo que pegas, ni un túnel cuyo cliente deja de leer. Para eso hay cambios en la copia de `russh`, apuntados en su [lista de cambios](../../vendor/russh-0.64.1/OPENWARD_PATCH.md).
+- **Un panel atascado no para a los demás:** ni un programa que no lee lo que pegas, ni un túnel cuyo cliente deja de leer. Para eso hay cambios en la copia de `russh`, apuntados en su [lista de cambios](../../vendor/russh-0.64.1/VAELIK_PATCH.md).
 - **«Detalles de la conexión» dice si es compartida.**
 
 **Límites, conexión compartida:**
@@ -764,7 +764,7 @@ Todos los hallazgos del hito: CX-102, CX-103, CX-104, CX-105, CX-106, CX-107, CX
 - Los diálogos abiertos siguen animándose con el vault bloqueado: los que el bloqueo cierra tienen que acabar de cerrarse.
 - Con Tab no se llega a una tarjeta que está muy lejos de lo que se ve, como ya pasaba en la vista de lista.
 - Arrastrar hasta el final de un pegado muy largo maqueta lo que hay por el camino.
-- Para saber de un corte en el momento, el russh que va en el repositorio gana una función más, apuntada en [`OPENWARD_PATCH.md`](../../vendor/russh-0.64.1/OPENWARD_PATCH.md).
+- Para saber de un corte en el momento, el russh que va en el repositorio gana una función más, apuntada en [`OPENWARD_PATCH.md`](../../vendor/russh-0.64.1/VAELIK_PATCH.md).
 
 **Sin probar, listas, terminal, claves y reposo:** nada a mano. Faltan un lector de pantalla de verdad con mucha salida, el consumo de batería en reposo, claves con muchas rondas (`ssh-keygen -a 100`) y un corte de red con una terminal y un SFTP del mismo host.
 
@@ -997,7 +997,7 @@ Las tablas son el índice: el título de cada hallazgo, el primer sitio donde se
 
 | ID | Grav. | Qué pasa | Dónde | Esf. | Hito |
 |---|---|---|---|---|---|
-| [BR-101](auditoria-0.4-hallazgos.md#br-101) | M | russh vendorizado con parche propio: sin diff verificable, fuera de Dependabot, sin criterio de salida y atado a versiones candidatas de ssh-key, rsa y pkcs1 (a comprobar) | `vendor/russh-0.64.1/OPENWARD_PATCH.md:1-34` | M | Q7 |
+| [BR-101](auditoria-0.4-hallazgos.md#br-101) | M | russh vendorizado con parche propio: sin diff verificable, fuera de Dependabot, sin criterio de salida y atado a versiones candidatas de ssh-key, rsa y pkcs1 (a comprobar) | `vendor/russh-0.64.1/VAELIK_PATCH.md:1-34` | M | Q7 |
 | [BR-102](auditoria-0.4-hallazgos.md#br-102) | M | El borrador de release no se crea al empujar un tag: las betas 0.4.0 no tienen release y sus paquetes caducan a los 14 días | `.github/workflows/ci.yml:554-560` | M | Q0 |
 | [BR-103](auditoria-0.4-hallazgos.md#br-103) | M | Sin alertas de Dependabot: no hay avisos de seguridad para pub, Gradle, CocoaPods ni Actions, y quizá tampoco para russh (a comprobar) | `.github/workflows/ci.yml:540-552` | S | Q0 |
 | [BR-104](auditoria-0.4-hallazgos.md#br-104) | M | main no tiene protección de rama ni comprobaciones obligatorias (a comprobar) | `.github/workflows/ci.yml:13-18` | S | Q0 |

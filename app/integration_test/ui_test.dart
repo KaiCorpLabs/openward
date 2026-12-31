@@ -1687,9 +1687,7 @@ done
     await _settle(tester);
 
     // A port by hand that is not there: said in words, in its tab.
-    final missing = Platform.isWindows
-        ? 'COM250'
-        : '/com/hesperialabs-no-such-port';
+    final missing = Platform.isWindows ? 'COM250' : '/dev/vaelik-no-such-port';
     await tester.tap(field('start.serial'));
     await _settle(tester);
     expect(find.text('Abrir un puerto serie'), findsOneWidget);
@@ -3010,10 +3008,7 @@ Host db
         .indexWhere((l) => l.startsWith('docs '));
     expect(row, isNonNegative);
     double y = (row + 0.5) * m.height;
-    expect(
-      c.session.linkAt(x: 1.5 * m.width, y: y)?.url,
-      'https://vaelik.dev',
-    );
+    expect(c.session.linkAt(x: 1.5 * m.width, y: y)?.url, 'https://vaelik.dev');
     expect(c.session.linkAt(x: 8.5 * m.width, y: y)?.url, 'http://x.test/a');
 
     final size = c.currentRenderer!.metrics.fontSize;

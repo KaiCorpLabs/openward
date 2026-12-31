@@ -92,10 +92,7 @@ Future<void> openBackup(BuildContext context, {BackupFormat? format}) async {
   final to = format == null
       ? null
       : await chooseSave(
-          datedName(
-            'vaelik',
-            format == BackupFormat.json ? 'json' : 'owvault',
-          ),
+          datedName('vaelik', format == BackupFormat.json ? 'json' : 'owvault'),
         );
   final path = format == null
       ? (await pickFile(
@@ -127,8 +124,7 @@ class VaultBackups extends ConsumerWidget {
     final unlocked = ref.watch(securityProvider).phase == VaultPhase.unlocked;
     // What is saved or deleted decides whether it is empty.
     ref.watch(libraryProvider);
-    final restores =
-        unlocked && ref.read(vaelikProvider).vaultTakesARestore();
+    final restores = unlocked && ref.read(vaelikProvider).vaultTakesARestore();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

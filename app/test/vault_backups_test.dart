@@ -226,7 +226,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('That is not the right password.'), findsNothing);
     expect(
-      find.textContaining('not an Vaelik backup, or it is damaged'),
+      find.textContaining('not a Vaelik backup, or it is damaged'),
       findsOneWidget,
     );
     expect(find.text('Details'), findsOneWidget);

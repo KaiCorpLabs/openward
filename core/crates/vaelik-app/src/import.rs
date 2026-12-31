@@ -9,7 +9,7 @@
 //! through along.
 //!
 //! Forwards come in as tunnels of their host, also for hosts imported
-//! before (from an Vaelik without tunnels): a tunnel of the same alias,
+//! before (from a Vaelik without tunnels): a tunnel of the same alias,
 //! kind and port is not brought twice.
 
 use std::collections::{HashMap, HashSet};
@@ -372,7 +372,7 @@ mod tests {
         let paths = Paths::new(dir.path());
         std::fs::create_dir_all(&paths.ssh_dir).unwrap();
         let file = paths.user_config();
-        // Imported by an Vaelik without tunnels.
+        // Imported by a Vaelik without tunnels.
         std::fs::write(&file, "Host db\n  User ops\n").unwrap();
         let mut vault = Vault::open_in_memory().unwrap();
         ssh_config(&mut vault, &SshConfig::load(&file, &paths), None).unwrap();

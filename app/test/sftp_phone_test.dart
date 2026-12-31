@@ -9,12 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:vaelik/core/platform.dart';
 import 'package:vaelik/sftp/sftp_view.dart';
 import 'package:vaelik/src/rust/api/session.dart';
 import 'package:vaelik/src/rust/api/sftp.dart' show ConflictView;
 import 'package:vaelik/src/rust/frb_generated.dart';
-import 'package:path/path.dart' as p;
 
 import 'fakes.dart';
 import 'phone.dart';
